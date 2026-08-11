@@ -42,12 +42,11 @@ SHA-256
 The map-backed read-only verification exited 0 with all 52 adjusted DQ checks
 and all 22 expected/actual non-zero checks matching. Product logs were clean.
 
-Any final release successor may differ from candidate17 only through four
-evidence-document operations: this record and its folder-index link may change,
-the candidate13-named JSON may be removed, and the candidate17 JSON may be
-added. Every production, backend, script, test, architecture-lock, ADR,
-security, manifest, accountability-map, and STRUCTURE blob must remain byte-
-identical to candidate17.
+The original cutover evidence and its subsequent scanner review refer to
+the pre-redaction import. Identifying examples in this record have been
+replaced with fictional labels. The source map is private. The old
+certification does not extend to revised code or inputs. Repeat the
+PostgreSQL cutover checks before authorizing a new import.
 
 The gate preserves three evidence-harness limitations without treating them as
 product failures:
