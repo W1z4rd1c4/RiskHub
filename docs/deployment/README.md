@@ -43,6 +43,7 @@ and managed profile selection; production admission remains gated by #208 and UI
 | Doc | Purpose |
 |---|---|
 | [production.md](./production.md) | Operator quickstart for install, upgrade, smoke, logs, and rollback |
+| [two-host-installation.md](./two-host-installation.md) | Private-network setup for separate application and PostgreSQL hosts, with optional GitHub Actions |
 | [reference.md](./reference.md) | Config keys, derived values, command reference, runtime defaults |
 | [advanced.md](./advanced.md) | Maintainer details, release artifacts, and internal implementation mapping |
 | [releasing.md](./releasing.md) | Tagging, changelog, and GitHub Release publication flow |
