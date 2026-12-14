@@ -106,7 +106,7 @@ jobs:
               -v "$RUNNER_TEMP/runtime-lock/first/manifest.json:/tmp/lock-manifest.json:ro" \
               "riskhub-locked-$lane" -c '
           import importlib.metadata as metadata, json, re, sys
-          import argon2, asyncpg, bcrypt, cryptography, greenlet, psutil, pydantic_core, uvloop
+          import argon2, asyncpg, bcrypt, cryptography, greenlet, psutil, pydantic_core, uvloop, opentelemetry.exporter.otlp.proto.http.trace_exporter
           manifest = json.load(open("/tmp/lock-manifest.json"))
           expected = {name: value["version"] for name, value in manifest["lanes"][sys.argv[1]]["packages"].items()}
           actual = {re.sub(r"[-_.]+", "-", d.metadata["Name"]).lower(): d.version for d in metadata.distributions()}
@@ -187,7 +187,7 @@ jobs:
               -v "$GITHUB_WORKSPACE/backend/locks/cpython313-alpine324-x86_64/manifest.json:/tmp/lock-manifest.json:ro" \
               "riskhub-arm-host-$lane" -c '
           import importlib.metadata as metadata, json, platform, re, sys
-          import argon2, asyncpg, bcrypt, cryptography, greenlet, psutil, pydantic_core, uvloop
+          import argon2, asyncpg, bcrypt, cryptography, greenlet, psutil, pydantic_core, uvloop, opentelemetry.exporter.otlp.proto.http.trace_exporter
           assert platform.machine() == "x86_64"
           manifest = json.load(open("/tmp/lock-manifest.json"))
           expected = {name: value["version"] for name, value in manifest["lanes"][sys.argv[1]]["packages"].items()}
