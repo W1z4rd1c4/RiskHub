@@ -5,7 +5,7 @@ import { getChartTooltipProps } from '@/components/dashboard/chartTooltip';
 import { CardTitle } from '@/components/ui/card';
 import { ChartFrame } from '@/components/ui/ChartFrame';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
-import { useChartTheme } from '@/hooks/useChartTheme';
+import { chartAnnotationText, useChartTheme } from '@/hooks/useChartTheme';
 import { cn } from '@/lib/utils';
 import type { IctCommitteePresentation } from '@/pages/ictRegisterCommittee/buildIctCommitteePresentation';
 
@@ -386,13 +386,13 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                                 <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                                 <XAxis
                                     dataKey="label"
-                                    tick={{ fill: chartTheme.axisTickFill, fontSize: 11, fontWeight: 600 }}
+                                    tick={chartAnnotationText(chartTheme.axisTickFill)}
                                     axisLine={false}
                                     tickLine={false}
                                 />
                                 <YAxis
                                     allowDecimals={false}
-                                    tick={{ fill: chartTheme.axisTickFill, fontSize: 11 }}
+                                    tick={chartAnnotationText(chartTheme.axisTickFill)}
                                     axisLine={false}
                                     tickLine={false}
                                 />
@@ -453,13 +453,13 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                                 <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                                 <XAxis
                                     dataKey="label"
-                                    tick={{ fill: chartTheme.axisTickFill, fontSize: 11, fontWeight: 600 }}
+                                    tick={chartAnnotationText(chartTheme.axisTickFill)}
                                     axisLine={false}
                                     tickLine={false}
                                 />
                                 <YAxis
                                     allowDecimals={false}
-                                    tick={{ fill: chartTheme.axisTickFill, fontSize: 11 }}
+                                    tick={chartAnnotationText(chartTheme.axisTickFill)}
                                     axisLine={false}
                                     tickLine={false}
                                 />

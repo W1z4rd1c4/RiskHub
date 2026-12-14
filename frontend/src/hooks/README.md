@@ -9,6 +9,8 @@ Folder for `frontend/src/hooks` implementation assets.
 - `useActivityLogPageState.ts`
 - `useChartTheme.ts` — Recharts colours read from the theme tokens through `lib/cssTokens.ts`
   (chrome, `--chart-1…8` categorical series, D1 severity and status-tone series); no hex tables.
+  It also owns the chart annotation size (`CHART_ANNOTATION_FONT_SIZE`, 12px) and
+  `chartAnnotationText(fill)` for Recharts axis ticks and reference labels (#190).
 - `useContentTabs.ts` — tab/panel ARIA wiring with roving tabindex and
   Arrow/Home/End (disabled tabs skipped via `isTabDisabled`); the engine behind
   `components/ui/tabs.tsx`. `contentTabId` / `contentPanelId` build the shared ids.
