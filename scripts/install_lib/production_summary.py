@@ -54,13 +54,18 @@ def summary_production_lifecycle(
 ) -> None:
     if user_management == "custom":
         prerequisites = (
-            f"Native accounts with MFA policy: {mfa_policy}\n"
+            "Identity deployment method: native (--user-management custom); guide: docs/deployment/identity-native.md\n"
+            f"  Native accounts with MFA policy: {mfa_policy}\n"
             "  Verified SMTP, retained native keys and independent recovery approver registration are required\n"
             "  Deliver protected admin/CRO handoffs; each recipient chooses their password\n"
-            "  Native production admission remains closed until #208 acceptance"
+            "  Startup refuses any native configuration that lacks the complete secure profile"
         )
     else:
-        prerequisites = "Microsoft Entra app credentials are required"
+        prerequisites = (
+            "Identity deployment method: Microsoft Entra (--user-management entra); "
+            "guide: docs/deployment/identity-entra.md\n"
+            "  Microsoft Entra app credentials are required"
+        )
     if user_management == "custom" and target == "docker":
         rollback = (
             "Use install.sh upgrade with all four pinned artifacts of a compatible release; "

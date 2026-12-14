@@ -182,3 +182,61 @@ def test_auth_session_adr_documents_production_lifetime_rollout_and_rollback() -
     assert "no mass `token_version` bump or refresh-session revocation" in migration
     assert "runtime guard, renderer, preflight checks, and managed config" in rollback
     assert "Changing only the environment values back to 60 fails closed" in rollback
+
+
+@pytest.mark.parametrize("policy", ["required", "optional"])
+def test_runtime_startup_admits_complete_secure_native_profile(tmp_path, monkeypatch, policy) -> None:
+    from tests.backend.pytest.test_identity_foundations import secure_native_settings
+
+    monkeypatch.setenv("API_WORKERS", "4")
+    validate_settings_for_runtime(
+        secure_native_settings(
+            tmp_path,
+            local_mfa_policy=policy,
+            database_url="postgresql+asyncpg://riskhub:tests@prod-db:5432/riskhub",
+            trusted_proxies=["127.0.0.1", "::1"],
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("override", "expected_fragment"),
+    [
+        ({"local_smtp_password_file": None}, "LOCAL_SMTP_PASSWORD_FILE"),
+        ({"local_recovery_approvers_file": None}, "LOCAL_RECOVERY_APPROVERS_FILE"),
+        ({"redis_url": None}, "REDIS_URL"),
+        ({"entra_tenant_id": "00000000-0000-0000-0000-000000000000"}, "ENTRA configuration must be unset"),
+    ],
+)
+def test_runtime_startup_refuses_incomplete_or_mixed_native_profile(
+    tmp_path, monkeypatch, override, expected_fragment
+) -> None:
+    from tests.backend.pytest.test_identity_foundations import secure_native_settings
+
+    monkeypatch.setenv("API_WORKERS", "4")
+    settings = secure_native_settings(
+        tmp_path,
+        database_url="postgresql+asyncpg://riskhub:tests@prod-db:5432/riskhub",
+        trusted_proxies=["127.0.0.1", "::1"],
+        **override,
+    )
+    with pytest.raises(RuntimeError, match=f"FATAL: .*{expected_fragment}"):
+        validate_settings_for_runtime(settings)
+
+
+def test_runtime_startup_kdf_budget_tracks_configured_api_workers(tmp_path, monkeypatch) -> None:
+    from tests.backend.pytest.test_identity_foundations import secure_native_settings
+
+    monkeypatch.setenv("API_WORKERS", "16")
+    settings = secure_native_settings(
+        tmp_path,
+        database_url="postgresql+asyncpg://riskhub:tests@prod-db:5432/riskhub",
+        trusted_proxies=["127.0.0.1", "::1"],
+    )
+    with pytest.raises(RuntimeError, match="LOCAL_KDF_MEMORY_BUDGET_MIB"):
+        validate_settings_for_runtime(settings)
+
+
+def test_runtime_startup_refuses_native_configuration_in_entra_method() -> None:
+    with pytest.raises(RuntimeError, match="LOCAL_SMTP_HOST"):
+        validate_settings_for_runtime(_baseline_production_settings(local_smtp_host="smtp.example.com"))
