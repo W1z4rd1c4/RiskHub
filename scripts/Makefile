@@ -168,7 +168,8 @@ quality-repo-contracts:
 	bash -n scripts/install.sh scripts/compose.sh scripts/dev.sh scripts/deploy.sh
 	python3 -m py_compile backend/scripts/migrate_controls.py backend/scripts/migrate_kris.py backend/scripts/migrate_risks.py backend/scripts/seed_users.py backend/scripts/seed_demo.py
 	python3 scripts/security/validate_authz_capability_contract.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"
-	cd backend && $(BACKEND_PYTHON) -m pytest -q ../tests/backend/pytest/test_repo_hygiene_contracts.py
+	python3 scripts/quality/validate_additive_evidence_docs.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"
+	cd backend && $(BACKEND_PYTHON) -m pytest -q ../tests/backend/pytest/test_repo_hygiene_contracts.py ../tests/backend/pytest/test_additive_evidence_docs_validator.py
 
 # Run full lint suite
 lint: lint-frontend lint-backend

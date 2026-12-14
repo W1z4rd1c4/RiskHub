@@ -265,6 +265,23 @@ check for that commit. Dispatch with the branch's real merge base (the pull requ
 target, normally `main`); the repository-contract step enforces that the base is a
 pull-request base branch that does not already contain `HEAD`.
 
+Dated evidence is additive. `scripts/quality/validate_additive_evidence_docs.py` runs in
+`make -f scripts/Makefile quality-repo-contracts` (so in the required `Frontend + Repo
+Contracts` check) with the same `AUTHZ_CONTRACT_BASE_REF` as the authorization contract. It
+compares every file that exists under `docs/audits/`, `docs/dora-ict-register/` or
+`docs/security/reports/` at that base with the working tree: each old line must still be
+present, in order, so inserting or appending lines (a dated note) passes, while editing,
+deleting, moving or renaming a protected file fails. Lines end at `\n` and are compared
+byte for byte; a binary file must stay identical. A reviewed correction is declared in a
+commit message line that starts exactly with `Evidence-Correction: <path> <reason>`
+(normally beside the other trailers): `<path>` is one protected file's repository-relative
+path and `<reason>` is required. Only commits in `<base>..HEAD` count, a declaration waives
+exactly that file for the range, uncommitted edits are never waived, and a malformed
+declaration or one naming a path outside the three roots fails the check. Add the dated
+correction note to the file as well (DOCUMENTATION_OWNERSHIP.md, Conflict Resolution 4).
+`tests/backend/pytest/test_additive_evidence_docs_validator.py` holds the seeded-violation
+cases and runs in the same target.
+
 Hosted versus local gates: run the full suites hosted. The backend SQLite regression
 takes 55-95 minutes on a hosted runner; the Postgres regression, the frontend Vitest
 coverage gate, the container scans and the Gitleaks history scan also belong to the hosted

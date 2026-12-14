@@ -117,6 +117,13 @@ The following are archival, not live trackers:
 - dated audit and release reports;
 - historical implementation logs and evidence captures.
 
+2026-12-14: the additive rule for `docs/audits/`, `docs/dora-ict-register/` and
+`docs/security/reports/` is enforced by
+`scripts/quality/validate_additive_evidence_docs.py` in `quality-repo-contracts`. A
+correction that must change or remove an existing line there is declared with an
+`Evidence-Correction: <path> <reason>` commit-message line; the semantics are in
+[docs/development/README.md](development/README.md#hosted-ci-runs).
+
 Generated `tests/results/`, local runtime logs, and CI artifacts are transient
 evidence. They stay outside the active documentation tree and must not be linked
 as durable truth unless a reviewed, immutable report records their identity and
