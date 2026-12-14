@@ -5,7 +5,7 @@ import { ControlCreateDialog } from '@/components/ControlCreateDialog';
 import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { ControlGaugeCard } from '@/components/controls/ControlGaugeCard';
 import { Button } from '@/components/ui/button';
-import { CardHeader, CardTitle, MotionCard } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { ControlEffectiveness, RiskControlLink } from '@/types/risk';
 
@@ -56,10 +56,7 @@ export function RiskLinkedControlsSection({
     const hasControls = activeControls.length > 0 || draftControls.length > 0 || archivedControls.length > 0;
 
     return (
-        <MotionCard
-            initial={{ opacity: 1, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-        >
+        <Card>
             <CardHeader
                 icon={CheckCircle2}
                 title={t('overview.mitigating_controls', { ns: 'risks' })}
@@ -166,7 +163,7 @@ export function RiskLinkedControlsSection({
                     onRefreshData();
                 }}
             />
-        </MotionCard>
+        </Card>
     );
 }
 

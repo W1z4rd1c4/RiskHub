@@ -1,22 +1,10 @@
-import { motion } from 'framer-motion';
 import { Building2, Link as LinkIcon, Star, Tag, User } from 'lucide-react';
 
 import { UserAvatar } from '@/components/access/UserAvatar';
 import { RiskTypeBadge } from '@/components/ui/RiskTypeBadge';
-import { CardHeader, MotionCard } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { Risk } from '@/types/risk';
-
-// #191: the cards enter together once data is ready; no per-card stagger.
-const container = {
-    hidden: { opacity: 1 },
-    show: { opacity: 1 },
-};
-
-const item = {
-    hidden: { opacity: 1, y: 20 },
-    show: { opacity: 1, y: 0 },
-};
 
 interface RiskSummaryCardsProps {
     risk: Risk;
@@ -38,14 +26,10 @@ export function RiskSummaryCards({
     const { t } = useTranslation(['risks', 'common']);
     const typeColor = getColor(risk.risk_type);
 
+    // #191: the cards render in place once data is ready (no entrance slide).
     return (
-        <motion.div
-            variants={container}
-            initial="hidden"
-            animate="show"
-            className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
-        >
-            <MotionCard variants={item} className="flex flex-col">
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <Card className="flex flex-col">
                 <CardHeader icon={Tag} title={t('overview.classification', { ns: 'risks' })} divider />
 
                 <div className="space-y-4">
@@ -74,9 +58,9 @@ export function RiskSummaryCards({
                         </span>
                     </div>
                 </div>
-            </MotionCard>
+            </Card>
 
-            <MotionCard variants={item} className="flex flex-col">
+            <Card className="flex flex-col">
                 <CardHeader icon={User} title={t('overview.ownership', { ns: 'risks' })} divider />
 
                 <div className="space-y-5">
@@ -100,9 +84,9 @@ export function RiskSummaryCards({
                         </div>
                     </div>
                 </div>
-            </MotionCard>
+            </Card>
 
-            <MotionCard variants={item} className="flex flex-col">
+            <Card className="flex flex-col">
                 <CardHeader icon={LinkIcon} title={t('overview.connections', { ns: 'risks' })} divider />
 
                 <div className="space-y-4">
@@ -125,7 +109,7 @@ export function RiskSummaryCards({
                         <span className="text-lg text-foreground font-bold tabular-nums">{linkedVendorCount ?? '—'}</span>
                     </div>
                 </div>
-            </MotionCard>
-        </motion.div>
+            </Card>
+        </div>
     );
 }

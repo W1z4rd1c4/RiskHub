@@ -11,10 +11,11 @@ import { withPresentation } from './helpers/presentation';
  *
  *  - CSS: every computed transition / animation is removed (duration 0, animation `none`), and a
  *    loading spinner stands still while its `role="status"` label still says what is loading.
- *  - Framer: an entrance transform (Risk detail overview cards), the Dashboard filter disclosure
- *    (height) and a dialog (backdrop opacity + surface scale) are at their final values from the
- *    first rendered frame, and focus still moves into the dialog.
- *  - Migrated consumers (Dashboard, KRI detail overview) render in place in both modes.
+ *  - Framer: the Dashboard filter disclosure (height) and a dialog (backdrop opacity + surface
+ *    scale) are at their final values from the first rendered frame, and focus still moves into
+ *    the dialog; a filter chip leaving (an opacity exit, which `MotionConfig` alone would still
+ *    fade) is gone without an intermediate frame, so `useMotionTransition` must honour the setting.
+ *  - Migrated consumers (Dashboard, Risk and KRI detail overviews) render in place in both modes.
  *
  * The no-preference runs are the control: they show each probe does see the motion it removes.
  */
@@ -42,6 +43,15 @@ async function recordFrames(page: Page): Promise<void> {
         };
         requestAnimationFrame(tick);
     });
+}
+
+/** Lets the page paint `count` more animation frames (so an entrance would be sampled). */
+async function nextFrames(page: Page, count = 10): Promise<void> {
+    await page.evaluate(async (frames) => {
+        for (let index = 0; index < frames; index += 1) {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+    }, count);
 }
 
 async function framesWithMotion(page: Page): Promise<number> {
@@ -115,15 +125,25 @@ test.describe('Reduced motion (#191)', { tag: '@ui-motion' }, () => {
             const toggle = page.locator('button[aria-controls][aria-expanded="false"]').filter({ hasText: 'Filters' });
             const heights = await toggle.evaluate(async (button) => {
                 const panelId = button.getAttribute('aria-controls');
+                const height = () => document.getElementById(panelId ?? '')?.getBoundingClientRect().height ?? -1;
                 (button as HTMLButtonElement).click();
                 const frames: number[] = [];
                 for (let index = 0; index < 20; index += 1) {
                     await new Promise((resolve) => requestAnimationFrame(resolve));
-                    frames.push(document.getElementById(panelId ?? '')?.getBoundingClientRect().height ?? -1);
+                    frames.push(height());
                 }
-                await new Promise((resolve) => setTimeout(resolve, 500));
-                return { frames, final: document.getElementById(panelId ?? '')?.getBoundingClientRect().height ?? -1 };
+                // The final height: polled per frame until it holds for 10 frames (no fixed wait).
+                let stable = 0;
+                let last = height();
+                for (let index = 0; index < 600 && stable < 10; index += 1) {
+                    await new Promise((resolve) => requestAnimationFrame(resolve));
+                    const next = height();
+                    stable = Math.abs(next - last) < 0.5 ? stable + 1 : 0;
+                    last = next;
+                }
+                return { frames, final: last, settled: stable >= 10 };
             });
+            expect(heights.settled, 'disclosure height settled').toBe(true);
             expect(heights.final).toBeGreaterThan(0);
             const partial = heights.frames.filter((height) => height >= 0 && Math.abs(height - heights.final) > 1);
             if (reduced) expect(partial, 'disclosure frames below the final height').toEqual([]);
@@ -159,7 +179,37 @@ test.describe('Reduced motion (#191)', { tag: '@ui-motion' }, () => {
             await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
         });
 
-        test(`Detail overviews: Framer entrance removed, migrated KRI overview in place: ${motion}`, async ({ croPage: page }) => {
+        test(`Filter chip removal leaves no fading frame under reduced motion: ${motion}`, async ({ croPage: page }) => {
+            test.setTimeout(90_000);
+            await openAs(page, '/', motion);
+            const toggle = page.locator('button[aria-controls][aria-expanded="false"]').filter({ hasText: 'Filters' });
+            const panel = page.locator(`[id="${await toggle.getAttribute('aria-controls')}"]`);
+            await toggle.click();
+            await panel.getByRole('button', { name: 'Critical', exact: true }).click();
+            const remove = page.getByRole('button', { name: /^Remove .*Critical filter$/ });
+            await expect(remove).toBeVisible();
+            await nextFrames(page, 30);
+
+            // The chip's exit is an opacity fade (plus a scale `MotionConfig` drops): under reduced
+            // motion `useMotionTransition('disclosure')` is instant, so no frame shows it part-faded.
+            const opacities = await remove.evaluate(async (button) => {
+                const chip = button.parentElement as HTMLElement;
+                (button as HTMLButtonElement).click();
+                const frames: number[] = [];
+                for (let index = 0; index < 30; index += 1) {
+                    await new Promise((resolve) => requestAnimationFrame(resolve));
+                    frames.push(chip.isConnected ? Number(getComputedStyle(chip).opacity) : -1);
+                }
+                return frames;
+            });
+            await expect(remove).toHaveCount(0);
+            expect(opacities.at(-1), 'chip removed').toBe(-1);
+            const fading = opacities.filter((opacity) => opacity > 0 && opacity < 1);
+            if (reduced) expect(fading, 'chip exit frames part-faded').toEqual([]);
+            else expect(fading.length, 'chip exit frames part-faded').toBeGreaterThan(0);
+        });
+
+        test(`Detail overviews: Risk and KRI overviews render in place: ${motion}`, async ({ croPage: page }) => {
             test.setTimeout(90_000);
             const [risk, kri] = await Promise.all([
                 getRiskByCode(E2E_RISKS.PRIORITY_PRIVILEGED_APPROVAL.code),
@@ -168,17 +218,17 @@ test.describe('Reduced motion (#191)', { tag: '@ui-motion' }, () => {
             expect(risk?.id && kri?.id, 'fixtures').toBeTruthy();
             await recordFrames(page);
 
-            // Risk overview summary cards still enter with a Framer y-offset; reduced motion removes it.
+            // The migrated Risk overview (summary, assessment, linked controls / vendors, KRI cards)
+            // has no entrance in either mode.
             await openAs(page, `/risks/${risk!.id}`, motion);
             await expect(page.locator('#main-content .glass').first()).toBeVisible();
-            await expect.poll(() => framesWithMotion(page).then((count) => count > 0 || reduced)).toBe(true);
-            const riskFrames = await framesWithMotion(page);
-            if (reduced) expect(riskFrames, 'Risk overview frames with an entrance in flight').toBeLessThanOrEqual(1);
-            else expect(riskFrames, 'Risk overview frames with an entrance in flight').toBeGreaterThan(1);
+            await nextFrames(page);
+            expect(await framesWithMotion(page), 'Risk overview frames with an entrance in flight').toBe(0);
 
             // The migrated KRI overview has no entrance in either mode.
             await openAs(page, `/kris/${kri!.id}`, motion);
             await expect(page.getByTestId('kri-linked-risk-section')).toBeVisible();
+            await nextFrames(page);
             expect(await framesWithMotion(page), 'KRI overview frames with an entrance in flight').toBe(0);
             if (reduced) expect(await longestCssMotion(page)).toEqual({ transition: 0, animated: 0 });
         });

@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { useId } from 'react';
 import { useRiskThresholds } from '@/hooks/useRiskHubConfig';
 import { useTranslation } from '@/i18n/hooks';
@@ -94,10 +93,8 @@ export function RiskScoreMatrix({
                                     ? <span className="text-foreground font-bold">{cellScore}</span>
                                     : null;
                                 const visualCell = (
-                                    <motion.span
+                                    <span
                                         key={`${p}-${i}`}
-                                        initial={{ opacity: 1, scale: 0.8 }}
-                                        animate={{ opacity: 1, scale: 1 }}
                                         className={`${cellClasses} ${onSelect
                                             ? 'hover:scale-105 active:scale-95 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background'
                                             : 'm-0.5'
@@ -105,7 +102,7 @@ export function RiskScoreMatrix({
                                         title={onSelect ? cellTitle : undefined}
                                     >
                                         {selectedScore}
-                                    </motion.span>
+                                    </span>
                                 );
 
                                 if (!onSelect) {

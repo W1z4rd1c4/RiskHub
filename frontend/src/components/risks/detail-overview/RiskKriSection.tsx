@@ -2,7 +2,7 @@ import { FileText, Plus } from 'lucide-react';
 
 import { KRIGaugeCard } from '@/components/kri/KRIGaugeCard';
 import { Button } from '@/components/ui/button';
-import { CardHeader, MotionCard } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { OverdueKRI } from '@/types/kri';
 import type { Risk } from '@/types/risk';
@@ -25,7 +25,7 @@ export function RiskKriSection({
     const { t } = useTranslation(['risks', 'common']);
 
     return (
-        <MotionCard variants={item} initial="hidden" animate="show" className="flex flex-col">
+        <Card className="flex flex-col">
             <CardHeader
                 icon={FileText}
                 title={t('overview.risk_appetite_indicators', { ns: 'risks' })}
@@ -59,11 +59,6 @@ export function RiskKriSection({
                     <p className="text-xs text-muted-foreground max-w-xs mx-auto">{t('overview.kris_help_text', { ns: 'risks' })}</p>
                 </div>
             )}
-        </MotionCard>
+        </Card>
     );
 }
-
-const item = {
-    hidden: { opacity: 1, y: 20 },
-    show: { opacity: 1, y: 0 },
-};

@@ -17,6 +17,7 @@ import type { SafeTFunction } from '@/i18n/hooks';
 import { formatDateValue, formatTimeValue } from '@/i18n/formatters';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { toneClass } from '@/lib/tones';
+import { useMotionTransition, usePrefersReducedMotion } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import type { ApprovalRequest } from '@/types/approval';
 
@@ -52,6 +53,9 @@ export function ApprovalList({
     onCancel,
     t,
 }: ApprovalListProps) {
+    const disclosureTransition = useMotionTransition('disclosure');
+    const reduceMotion = usePrefersReducedMotion();
+
     if (loading) {
         return (
             <LoadingState className="py-20" />
@@ -239,9 +243,10 @@ export function ApprovalList({
                             expandedRows.has(approval.id) &&
                             canViewPendingChanges && (
                                 <motion.div
-                                    initial={{ height: 0, opacity: 1 }}
+                                    initial={reduceMotion ? false : { height: 0, opacity: 1 }}
                                     animate={{ height: 'auto', opacity: 1 }}
                                     exit={{ height: 0, opacity: 0 }}
+                                    transition={disclosureTransition}
                                     className="bg-tint/[0.03] border-t border-border px-6 py-4"
                                 >
                                     <h4 className={cn(CARD_TITLE_ROLE_CLASS, 'mb-3')}>

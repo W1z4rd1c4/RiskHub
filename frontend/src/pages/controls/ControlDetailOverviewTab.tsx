@@ -7,7 +7,7 @@ import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { RiskQuickViewModal } from '@/components/RiskQuickViewModal';
 import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CardHeader, CardTitle, MotionCard } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, MotionCard } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { RelatedRecordSummary, type RelatedRecordMetadataItem } from '@/components/ui/related-record-summary';
 import { AccessDeniedState, EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
@@ -206,10 +206,7 @@ export function ControlDetailOverviewTab({
                 </MotionCard>
             </motion.div>
 
-            <MotionCard
-                initial={{ opacity: 1, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-            >
+            <Card>
                 <CardHeader
                     icon={ShieldAlert}
                     title={t('controls:detail.mitigated_risks')}
@@ -307,7 +304,7 @@ export function ControlDetailOverviewTab({
                     isOpen={isRiskModalOpen && linkedRisksOutcome !== 'denied'}
                     onClose={onCloseRiskModal}
                 />
-            </MotionCard>
+            </Card>
         </DetailSectionStack>
     );
 }

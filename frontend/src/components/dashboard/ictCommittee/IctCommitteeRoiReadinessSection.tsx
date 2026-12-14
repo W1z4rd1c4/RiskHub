@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
+import { INSTANT_TRANSITION } from '@/lib/motion';
 import type { IctCommitteePresentation } from '@/pages/ictRegisterCommittee/buildIctCommitteePresentation';
 
 type RoiPresentation = IctCommitteePresentation['roiReadiness'];
@@ -36,7 +37,7 @@ function RoiTemplateReadiness({
                         className={`h-full rounded-full ${template.readinessBarClass}`}
                         initial={false}
                         animate={{ width: `${template.readinessPct ?? 0}%` }}
-                        transition={{ duration: 0 }}
+                        transition={INSTANT_TRANSITION}
                     />
                 </div>
                 <span className="text-foreground font-bold tabular-nums text-sm w-16 text-right">

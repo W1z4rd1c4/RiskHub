@@ -270,7 +270,7 @@ export function UsersPage() {
     const directoryTotalPages = Math.max(1, Math.ceil(directoryTotal / DIRECTORY_PAGE_SIZE));
 
     return (
-        <PageContainer className="animate-in fade-in duration-500">
+        <PageContainer>
             <UsersPageHeader
                 allowAuthModeActions={allowAuthModeActions}
                 canRunDirectoryCheck={canCheckDirectory}

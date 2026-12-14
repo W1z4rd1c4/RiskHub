@@ -16,7 +16,7 @@ import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotic
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CardHeader, MotionCard } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { TabList, TabPanel } from '@/components/ui/tabs';
 import { ControlRiskLoadingOverlay } from '@/components/controls/ControlRiskLoadingOverlay';
 import { translateUiMessage, useTranslation } from '@/i18n/hooks';
@@ -212,10 +212,7 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
 
             {/* History Tab */}
             <TabPanel tab="history" activeTab={workflow.activeTab} idPrefix={CONTROL_TABS_ID_PREFIX}>
-                {workflow.activeTab === 'history' && <MotionCard
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                >
+                {workflow.activeTab === 'history' && <Card>
                     <CardHeader
                         icon={History}
                         title={t('controls:detail.execution_audit_trail')}
@@ -240,7 +237,7 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
                         onIssueCreated={(issue) => navigate(`/issues/${issue.id}`)}
                         refreshKey={workflow.historyKey}
                     />
-                </MotionCard>}
+                </Card>}
             </TabPanel>
 
             {/* Mounted only while open (PG-22): the modal's dirty-task guard registers a

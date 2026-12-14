@@ -1,7 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 
 import { RiskScoreMatrix } from '@/components/RiskScoreMatrix';
-import { CardHeader, MotionCard } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { Risk } from '@/types/risk';
 
@@ -13,10 +13,7 @@ export function RiskAssessmentSection({ risk }: RiskAssessmentSectionProps) {
     const { t } = useTranslation(['risks']);
 
     return (
-        <MotionCard
-            initial={{ opacity: 1, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-        >
+        <Card>
             <CardHeader icon={ShieldAlert} title={t('scores_heading', { ns: 'risks' })} divider />
 
             <div className="flex flex-col md:flex-row items-center justify-center gap-12 md:gap-24 py-4">
@@ -37,6 +34,6 @@ export function RiskAssessmentSection({ risk }: RiskAssessmentSectionProps) {
                     size="medium"
                 />
             </div>
-        </MotionCard>
+        </Card>
     );
 }

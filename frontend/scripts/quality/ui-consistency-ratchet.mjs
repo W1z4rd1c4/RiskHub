@@ -49,6 +49,12 @@ const MOTION_DELAY_RE = new RegExp(
     String.raw`(?=\s*(?:[,}]|:(?!\s*(?:number|string|boolean)\b)))`,
   'g',
 );
+// #191 motion-duration (C2-S2): a numeric `duration` literal (optionally quoted key, in object-key
+// position like MOTION_DELAY_RE) in a Framer file outside `lib/motion.ts`. Framer timing comes from
+// the named transitions (`useMotionTransition`, `INSTANT_TRANSITION`), so reduced motion removes it.
+// Known limits, accepted: a duration computed into a variable, and a transition object kept in a
+// module that does not import Framer Motion (e.g. props passed to `MotionCard`), are not counted.
+const MOTION_DURATION_RE = new RegExp(String.raw`${KEY_LEAD}(["']?)duration\1\s*:\s*[-+]?\.?\d`, 'g');
 // #187 segmented-adhoc: an opening `<Button …>` tag that is pressed (`aria-pressed=`, or an
 // `'aria-pressed':` key in a `{...{ … }}` spread) and swaps in its look by state itself:
 // - any `variant={…}` ternary (`on ? 'accent' : 'ghost'`, a tone such as `on ? 'success' :
@@ -239,6 +245,16 @@ export const PATTERNS = [
     // start together. Counted in Framer files only (see MOTION_DELAY_RE for the rule and limits).
     regex: MOTION_DELAY_RE,
     fileFilter: FRAMER_IMPORT_RE,
+    kind: 'source',
+    covers: 'UIC-17 (#191)',
+  },
+  {
+    id: 'motion-duration',
+    // #191 (C2-S2): numeric Framer `duration:` literals outside the motion vocabulary
+    // (`src/lib/motion.ts`); counted in Framer files only (see MOTION_DURATION_RE).
+    regex: MOTION_DURATION_RE,
+    fileFilter: FRAMER_IMPORT_RE,
+    exclude: /^src\/lib\/motion\.ts$/,
     kind: 'source',
     covers: 'UIC-17 (#191)',
   },

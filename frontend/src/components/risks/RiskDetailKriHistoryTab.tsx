@@ -2,7 +2,7 @@ import { History } from 'lucide-react';
 import type { HistoryTimelineItem } from '@/types/history';
 import { HistoryTimeline } from '@/components/history';
 import { TableErrorState } from '@/components/tables/tableError/TableErrorState';
-import { CardHeader, MotionCard } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 
@@ -27,10 +27,7 @@ export function RiskDetailKriHistoryTab({
         ? t('common:detail_load.stale_description')
         : t('common:errors.load_failed');
     return (
-        <MotionCard
-            initial={{ opacity: 1, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-        >
+        <Card>
             <CardHeader
                 icon={History}
                 title={t('history_tab.aggregated_kri_history', { ns: 'risks' })}
@@ -69,6 +66,6 @@ export function RiskDetailKriHistoryTab({
                     />
                 </>
             )}
-        </MotionCard>
+        </Card>
     );
 }

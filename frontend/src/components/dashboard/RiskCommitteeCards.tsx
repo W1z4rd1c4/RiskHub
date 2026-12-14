@@ -8,6 +8,7 @@ import { buildVendorDetailPath } from '@/pages/vendors/vendorDetailPresentation'
 import { useRiskThresholds } from '@/hooks/useRiskHubConfig';
 import { classifyRiskScore, ordinalSeverityBand, severityClass, type SeverityBand } from '@/lib/severity';
 import type { StatusTone } from '@/lib/tones';
+import { useMotionTransition } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Card, cardClassName, CardHeader } from '@/components/ui/card';
@@ -85,70 +86,65 @@ function CriticalRisksCard({
     const { thresholds } = useRiskThresholds();
 
     return (
-        <motion.div
-            initial={{ opacity: 1, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-        >
-            <Card as="section" className="h-full">
-                <CardHeader
-                    title={t('risk_committee.critical_risks')}
-                    icon={AlertTriangle}
-                    actions={summary.critical_risks_total > 0 ? (
-                        <Link to={COMMITTEE_LINKS.criticalRisks} className={VIEW_ALL_LINK_CLASS}>
-                            {t('risk_committee.view_all_critical_risks', { ns: 'dashboard' })}
-                        </Link>
-                    ) : null}
-                />
+        <Card as="section" className="h-full">
+            <CardHeader
+                title={t('risk_committee.critical_risks')}
+                icon={AlertTriangle}
+                actions={summary.critical_risks_total > 0 ? (
+                    <Link to={COMMITTEE_LINKS.criticalRisks} className={VIEW_ALL_LINK_CLASS}>
+                        {t('risk_committee.view_all_critical_risks', { ns: 'dashboard' })}
+                    </Link>
+                ) : null}
+            />
 
-                {summary.critical_risks.length === 0 ? (
-                    <EmptyState layout="section" title={t('risk_committee.no_critical_risks')} className="py-6" />
-                ) : (
-                    <div className="space-y-3">
-                        <p className="text-xs font-semibold text-muted-foreground">
-                            {t('risk_committee.top_of_total', {
-                                ns: 'dashboard',
-                                shown: summary.critical_risks.length,
-                                total: summary.critical_risks_total,
-                            })}
-                        </p>
-                        {summary.critical_risks.map((risk) => (
-                            <div
-                                key={risk.id}
-                                className="bg-tint/5 rounded-xl p-4 border border-border hover:border-border transition-colors"
-                            >
-                                <div className="flex items-start justify-between gap-2 mb-2">
-                                    <div className="flex flex-col gap-0.5">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-sm font-bold text-foreground leading-tight">
-                                                {risk.name}
-                                            </span>
-                                            {risk.is_priority && (
-                                                <Star aria-hidden="true" className="h-3 w-3 text-warning-text fill-warning-text shrink-0" />
-                                            )}
-                                        </div>
-                                        <div className="text-eyebrow flex items-center gap-2">
-                                            <span>{risk.process}</span>
-                                        </div>
+            {summary.critical_risks.length === 0 ? (
+                <EmptyState layout="section" title={t('risk_committee.no_critical_risks')} className="py-6" />
+            ) : (
+                <div className="space-y-3">
+                    <p className="text-xs font-semibold text-muted-foreground">
+                        {t('risk_committee.top_of_total', {
+                            ns: 'dashboard',
+                            shown: summary.critical_risks.length,
+                            total: summary.critical_risks_total,
+                        })}
+                    </p>
+                    {summary.critical_risks.map((risk) => (
+                        <div
+                            key={risk.id}
+                            className="bg-tint/5 rounded-xl p-4 border border-border hover:border-border transition-colors"
+                        >
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                                <div className="flex flex-col gap-0.5">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-sm font-bold text-foreground leading-tight">
+                                            {risk.name}
+                                        </span>
+                                        {risk.is_priority && (
+                                            <Star aria-hidden="true" className="h-3 w-3 text-warning-text fill-warning-text shrink-0" />
+                                        )}
                                     </div>
-                                    <ScoreWithBand score={risk.net_score} band={classifyRiskScore(risk.net_score, thresholds)} t={t} />
-                                </div>
-                                <div className="flex items-center gap-3 mb-3 text-xs text-muted-foreground font-medium bg-nested w-fit px-3 py-1 rounded-lg border border-border">
-                                    <div className="flex items-center gap-1.5">
-                                        <div aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent/50" />
-                                        <span>{risk.owner_name}</span>
+                                    <div className="text-eyebrow flex items-center gap-2">
+                                        <span>{risk.process}</span>
                                     </div>
-                                    <span aria-hidden="true" className="w-px h-2 bg-tint/10" />
-                                    <span>{risk.department_name}</span>
                                 </div>
-                                <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed">
-                                    {risk.description}
-                                </p>
+                                <ScoreWithBand score={risk.net_score} band={classifyRiskScore(risk.net_score, thresholds)} t={t} />
                             </div>
-                        ))}
-                    </div>
-                )}
-            </Card>
-        </motion.div>
+                            <div className="flex items-center gap-3 mb-3 text-xs text-muted-foreground font-medium bg-nested w-fit px-3 py-1 rounded-lg border border-border">
+                                <div className="flex items-center gap-1.5">
+                                    <div aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent/50" />
+                                    <span>{risk.owner_name}</span>
+                                </div>
+                                <span aria-hidden="true" className="w-px h-2 bg-tint/10" />
+                                <span>{risk.department_name}</span>
+                            </div>
+                            <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed">
+                                {risk.description}
+                            </p>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </Card>
     );
 }
 
@@ -160,115 +156,108 @@ function CriticalVendorsCard({
     t: SafeTFunction;
 }) {
     return (
-        <motion.div
-            initial={{ opacity: 1, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-        >
-            <Card as="section" className="h-full">
-                <CardHeader
-                    title={t('risk_committee.high_risk_vendors', { ns: 'dashboard' })}
-                    icon={Handshake}
-                    actions={summary.can_view_vendors && (summary.critical_vendors_total ?? 0) > 0 ? (
-                        <Link to={COMMITTEE_LINKS.highRiskVendors} className={VIEW_ALL_LINK_CLASS}>
-                            {t('risk_committee.view_all_high_risk_vendors', { ns: 'dashboard' })}
-                        </Link>
-                    ) : null}
-                />
+        <Card as="section" className="h-full">
+            <CardHeader
+                title={t('risk_committee.high_risk_vendors', { ns: 'dashboard' })}
+                icon={Handshake}
+                actions={summary.can_view_vendors && (summary.critical_vendors_total ?? 0) > 0 ? (
+                    <Link to={COMMITTEE_LINKS.highRiskVendors} className={VIEW_ALL_LINK_CLASS}>
+                        {t('risk_committee.view_all_high_risk_vendors', { ns: 'dashboard' })}
+                    </Link>
+                ) : null}
+            />
 
-                {!summary.can_view_vendors ? (
-                    <p className="text-muted-foreground text-sm">
-                        {t('risk_committee.restricted_by_access_scope', { ns: 'dashboard' })}
+            {!summary.can_view_vendors ? (
+                <p className="text-muted-foreground text-sm">
+                    {t('risk_committee.restricted_by_access_scope', { ns: 'dashboard' })}
+                </p>
+            ) : summary.critical_vendors.length === 0 ? (
+                <EmptyState layout="section" title={t('risk_committee.no_vendors_in_scope')} className="py-6" />
+            ) : (
+                <div className="space-y-3">
+                    <p className="text-xs font-semibold text-muted-foreground">
+                        {t('risk_committee.top_of_total', {
+                            ns: 'dashboard',
+                            shown: summary.critical_vendors.length,
+                            total: summary.critical_vendors_total ?? 0,
+                        })}
                     </p>
-                ) : summary.critical_vendors.length === 0 ? (
-                    <EmptyState layout="section" title={t('risk_committee.no_vendors_in_scope')} className="py-6" />
-                ) : (
-                    <div className="space-y-3">
-                        <p className="text-xs font-semibold text-muted-foreground">
-                            {t('risk_committee.top_of_total', {
-                                ns: 'dashboard',
-                                shown: summary.critical_vendors.length,
-                                total: summary.critical_vendors_total ?? 0,
-                            })}
-                        </p>
-                        {summary.critical_vendors.map((v) => (
-                            <Link
-                                key={v.id}
-                                to={buildVendorDetailPath(v.id, 'assessments', 'schedule')}
-                                className="block w-full text-left bg-tint/5 rounded-xl p-4 border border-border hover:bg-tint/10 transition-colors focus-ring"
-                            >
-                                <div className="flex items-center justify-between gap-2 mb-2">
-                                    <p className="text-sm font-bold text-foreground truncate">{v.name}</p>
-                                    <ScoreWithBand score={`${v.risk_score_1_5}/5`} band={ordinalSeverityBand(v.risk_score_1_5)} t={t} />
-                                </div>
-                                <p className="text-eyebrow">
-                                    {v.department_name} · {v.process}{v.subprocess ? ` / ${v.subprocess}` : ''}
-                                </p>
-                            </Link>
-                        ))}
-                    </div>
-                )}
-            </Card>
-        </motion.div>
+                    {summary.critical_vendors.map((v) => (
+                        <Link
+                            key={v.id}
+                            to={buildVendorDetailPath(v.id, 'assessments', 'schedule')}
+                            className="block w-full text-left bg-tint/5 rounded-xl p-4 border border-border hover:bg-tint/10 transition-colors focus-ring"
+                        >
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                                <p className="text-sm font-bold text-foreground truncate">{v.name}</p>
+                                <ScoreWithBand score={`${v.risk_score_1_5}/5`} band={ordinalSeverityBand(v.risk_score_1_5)} t={t} />
+                            </div>
+                            <p className="text-eyebrow">
+                                {v.department_name} · {v.process}{v.subprocess ? ` / ${v.subprocess}` : ''}
+                            </p>
+                        </Link>
+                    ))}
+                </div>
+            )}
+        </Card>
     );
 }
 
 function DepartmentExposureCard({ summary, t }: { summary: DashboardCommitteeSummary; t: SafeTFunction }) {
+    // A bar reads its value on mount and moves to a new reading with the named value change.
+    const barTransition = useMotionTransition('valueChange');
+
     return (
-        <motion.div
-            initial={{ opacity: 1, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-        >
-            <Card as="section" className="h-full">
-                <CardHeader title={t('sections.risk_exposure_by_dept')} icon={Building2} />
+        <Card as="section" className="h-full">
+            <CardHeader title={t('sections.risk_exposure_by_dept')} icon={Building2} />
 
-                {summary.department_exposure.length === 0 ? (
-                    <EmptyState layout="section" title={t('risk_committee.no_department_exposure_data')} className="py-6" />
-                ) : (
-                    <div className="space-y-3">
-                        {summary.department_exposure.map((dept) => {
-                            const maxExposure = summary.department_exposure[0]?.total_exposure || 1;
-                            const barWidth = (dept.total_exposure / maxExposure) * 100;
-                            const riskCountLabel = t('risk_committee.risk_count', {
-                                count: dept.risk_count,
-                                ns: 'dashboard',
-                            });
+            {summary.department_exposure.length === 0 ? (
+                <EmptyState layout="section" title={t('risk_committee.no_department_exposure_data')} className="py-6" />
+            ) : (
+                <div className="space-y-3">
+                    {summary.department_exposure.map((dept) => {
+                        const maxExposure = summary.department_exposure[0]?.total_exposure || 1;
+                        const barWidth = (dept.total_exposure / maxExposure) * 100;
+                        const riskCountLabel = t('risk_committee.risk_count', {
+                            count: dept.risk_count,
+                            ns: 'dashboard',
+                        });
 
-                            return (
-                                <div
-                                    key={dept.id}
-                                    className="bg-tint/5 rounded-xl p-4 border border-border"
-                                >
-                                    <div className="flex items-center justify-between mb-2">
-                                        <span className="text-sm font-bold text-foreground">{dept.name}</span>
-                                        <span className="font-heading text-sm font-bold tabular-nums text-foreground">
-                                            {dept.total_exposure}
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 mb-2">
-                                        <div className="flex-1 h-1.5 bg-tint/5 rounded-full overflow-hidden">
-                                            <motion.div
-                                                aria-label={`${dept.name}: ${dept.total_exposure}; ${riskCountLabel}`}
-                                                aria-valuemax={maxExposure}
-                                                aria-valuemin={0}
-                                                aria-valuenow={dept.total_exposure}
-                                                initial={{ width: 0 }}
-                                                animate={{ width: `${barWidth}%` }}
-                                                transition={{ duration: 0.5 }}
-                                                className="h-full bg-chart-2 rounded-full"
-                                                role="progressbar"
-                                            />
-                                        </div>
-                                    </div>
-                                    <p className="text-eyebrow">
-                                        {riskCountLabel}
-                                    </p>
+                        return (
+                            <div
+                                key={dept.id}
+                                className="bg-tint/5 rounded-xl p-4 border border-border"
+                            >
+                                <div className="flex items-center justify-between mb-2">
+                                    <span className="text-sm font-bold text-foreground">{dept.name}</span>
+                                    <span className="font-heading text-sm font-bold tabular-nums text-foreground">
+                                        {dept.total_exposure}
+                                    </span>
                                 </div>
-                            );
-                        })}
-                    </div>
-                )}
-            </Card>
-        </motion.div>
+                                <div className="flex items-center gap-2 mb-2">
+                                    <div className="flex-1 h-1.5 bg-tint/5 rounded-full overflow-hidden">
+                                        <motion.div
+                                            aria-label={`${dept.name}: ${dept.total_exposure}; ${riskCountLabel}`}
+                                            aria-valuemax={maxExposure}
+                                            aria-valuemin={0}
+                                            aria-valuenow={dept.total_exposure}
+                                            initial={false}
+                                            animate={{ width: `${barWidth}%` }}
+                                            transition={barTransition}
+                                            className="h-full bg-chart-2 rounded-full"
+                                            role="progressbar"
+                                        />
+                                    </div>
+                                </div>
+                                <p className="text-eyebrow">
+                                    {riskCountLabel}
+                                </p>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </Card>
     );
 }
 
@@ -276,42 +265,37 @@ function RecentActivityCard({ summary, t }: { summary: DashboardCommitteeSummary
     // PG-39: relative dates come from the shared locale-aware formatter.
     const format = useFormat();
     return (
-        <motion.div
-            initial={{ opacity: 1, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-        >
-            <Card as="section" className="h-full">
-                <CardHeader title={t('sections.recent_activity')} icon={Activity} />
+        <Card as="section" className="h-full">
+            <CardHeader title={t('sections.recent_activity')} icon={Activity} />
 
-                {summary.recent_activity.length === 0 ? (
-                    <EmptyState layout="section" title={t('risk_committee.no_recent_significant_activity')} className="py-6" />
-                ) : (
-                    <div className="space-y-3 max-h-80 overflow-y-auto">
-                        {summary.recent_activity.map((activity) => (
-                            <div
-                                key={activity.id}
-                                className="bg-tint/5 rounded-xl p-3 border border-border"
-                            >
-                                <div className="flex items-start gap-2">
-                                    <Badge tone={ACTION_TONES[activity.action] ?? 'neutral'} size="sm">
-                                        {translateCode(t, 'risk_committee.actions', activity.action)}
-                                    </Badge>
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-xs text-foreground font-medium truncate">
-                                            {activity.entity_name}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                                            <Clock aria-hidden="true" className="h-3 w-3" />
-                                            <time dateTime={activity.created_at}>{format.relative(activity.created_at)}</time>
-                                        </p>
-                                    </div>
+            {summary.recent_activity.length === 0 ? (
+                <EmptyState layout="section" title={t('risk_committee.no_recent_significant_activity')} className="py-6" />
+            ) : (
+                <div className="space-y-3 max-h-80 overflow-y-auto">
+                    {summary.recent_activity.map((activity) => (
+                        <div
+                            key={activity.id}
+                            className="bg-tint/5 rounded-xl p-3 border border-border"
+                        >
+                            <div className="flex items-start gap-2">
+                                <Badge tone={ACTION_TONES[activity.action] ?? 'neutral'} size="sm">
+                                    {translateCode(t, 'risk_committee.actions', activity.action)}
+                                </Badge>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-xs text-foreground font-medium truncate">
+                                        {activity.entity_name}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
+                                        <Clock aria-hidden="true" className="h-3 w-3" />
+                                        <time dateTime={activity.created_at}>{format.relative(activity.created_at)}</time>
+                                    </p>
                                 </div>
                             </div>
-                        ))}
-                    </div>
-                )}
-            </Card>
-        </motion.div>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </Card>
     );
 }
 
@@ -323,9 +307,7 @@ export function RiskCommitteeSummaryContent({
     t: SafeTFunction;
 }) {
     return (
-        <motion.div
-            initial={{ opacity: 1 }}
-            animate={{ opacity: 1 }}
+        <div
             className="space-y-6"
         >
             <QuarterlyComparisonWidget />
@@ -339,6 +321,6 @@ export function RiskCommitteeSummaryContent({
                 <DepartmentExposureCard summary={summary} t={t} />
                 <RecentActivityCard summary={summary} t={t} />
             </div>
-        </motion.div>
+        </div>
     );
 }

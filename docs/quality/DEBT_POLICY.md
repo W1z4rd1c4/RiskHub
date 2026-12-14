@@ -29,7 +29,8 @@ Ratcheted by `npm run quality:ui-ratchet` (G-RATCHET, `frontend/scripts/quality/
    `<button>`/text inputs/`<table>` outside the primitives, `dark:` variants, `style=` props,
    `btn-primary`/`btn-secondary`, arbitrary colours/z-index/radii, ad-hoc spinners, `transition-all`,
    inline pill recipes (`pill-inline`), Framer `delay`/`delayChildren`/`staggerChildren` object
-   keys in files that import Framer Motion (`motion-delay`, #191), Tailwind `delay-*` utilities,
+   keys in files that import Framer Motion (`motion-delay`, #191), numeric Framer `duration:`
+   literals in those files outside `src/lib/motion.ts` (`motion-duration`, #191), Tailwind `delay-*` utilities,
    arbitrary delay properties and `transitionDelay`/`animationDelay` keys (`style-delay`, #191),
    `transition-delay`/`animation-delay` in stylesheets (`css-delay`, #191), hand-styled pressed
    `<Button>` view options instead of the shared `SegmentedControl` (`segmented-adhoc`, #187),

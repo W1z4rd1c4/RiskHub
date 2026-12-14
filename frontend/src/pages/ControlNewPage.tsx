@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import { useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -115,22 +114,16 @@ export function ControlNewPage() {
             {gateState !== 'allowed' ? (
                 <FormCapabilityGateState state={gateState} onRetry={() => { createGateState.retry(); vendorContextGate.retry(); }} />
             ) : (
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5 }}
-                >
-                    <ControlForm
-                        allowRiskLinking={!isVendorContext}
-                        onSuccess={isVendorContext
-                            ? handleVendorContextSuccess
-                            : (controlId) => navigate(
-                                appendRegisterReturnTo(`/controls/${controlId}`, controlListReturnTo),
-                            )}
-                        onCancel={() => navigate(isVendorContext ? returnTo! : controlListReturnTo)}
-                        firstStepBackLabel={isVendorContext ? t('vendors:links.actions.back_to_vendor') : undefined}
-                    />
-                </motion.div>
+                <ControlForm
+                    allowRiskLinking={!isVendorContext}
+                    onSuccess={isVendorContext
+                        ? handleVendorContextSuccess
+                        : (controlId) => navigate(
+                            appendRegisterReturnTo(`/controls/${controlId}`, controlListReturnTo),
+                        )}
+                    onCancel={() => navigate(isVendorContext ? returnTo! : controlListReturnTo)}
+                    firstStepBackLabel={isVendorContext ? t('vendors:links.actions.back_to_vendor') : undefined}
+                />
             )}
         </PageContainer>
     );

@@ -21,8 +21,10 @@ Internal modules behind the public `@/pages/DashboardPage` route facade.
   render in place once data is ready, with no entrance slide or scale and no Framer `delay` /
   `delayChildren` sequences (UI ratchet `motion-delay`, hard zero). What moves is feedback from
   the motion vocabulary (`components/ui/README.md`): matrix-cell press, the filter panel and
-  chips (`disclosure`), hover colours. Reduced motion removes all of it (CSS rule,
-  `MotionPreferences`, `useMotionTransition`).
+  chips (`disclosure`), a Risk Committee exposure bar moving to a new reading (`valueChange`,
+  mounted at its value), hover colours. Reduced motion removes all of it (CSS rule,
+  `MotionPreferences`, `useMotionTransition`; numeric Framer durations are ratchet
+  `motion-duration`, hard zero).
 - States (#191): the overview's first load and failure are page-level (nothing to show);
   the KRI breach and KRI status widgets load, fail and retry inside their own card.
 - The freshness pill is an operational timestamp: 12px sentence case (`text-xs`), not an

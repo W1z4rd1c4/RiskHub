@@ -96,7 +96,7 @@ describe('readable content entry motion', () => {
         expect(failures).toEqual([]);
     });
 
-    it('renders Risk summary text fully opaque while retaining its initial translation', () => {
+    it('renders Risk summary text fully opaque and in place (#191: no entrance on detail overview cards)', () => {
         const { container } = render(
             <MemoryRouter>
                 <RiskSummaryCards
@@ -108,10 +108,10 @@ describe('readable content entry motion', () => {
         );
         const cards = container.querySelectorAll('.glass');
         expect(cards).toHaveLength(3);
-        expect(cards[0].parentElement).toHaveStyle({ opacity: '1' });
+        expect((cards[0].parentElement as HTMLElement).style.opacity).toBe('');
         for (const card of cards) {
-            expect(card).toHaveStyle({ opacity: '1' });
-            expect((card as HTMLElement).style.transform).toContain('translateY(20px)');
+            expect((card as HTMLElement).style.opacity).toBe('');
+            expect((card as HTMLElement).style.transform).toBe('');
         }
     });
 

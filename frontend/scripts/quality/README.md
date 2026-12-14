@@ -37,7 +37,8 @@ Folder for `frontend/scripts/quality` implementation assets.
   its reason in the script), whose counts live in `ui-consistency-baseline.json` and may only go down.
   `--update-baseline` locks in decreases and refuses increases unless `--force` (pure file moves only). A pattern
   may narrow where it counts with `lineFilter` (only on lines that also match) or `fileFilter` (only in files whose
-  content matches, e.g. `motion-delay` in files that import Framer Motion). Runs in `lint.yml` and
+  content matches, e.g. `motion-delay` and `motion-duration` in files that import Framer Motion) and skip a
+  sanctioned file with `exclude` (`motion-duration` skips the vocabulary, `src/lib/motion.ts`). Runs in `lint.yml` and
   `maintenance-governance.yml`.
 Keep this README updated when responsibilities or structure in this folder change.
 `validate-login-dependency-graph.mjs` is the production-build structural gate for

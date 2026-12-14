@@ -95,6 +95,31 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('motion-delay', "// unlike framer-motion\nconst retry = { delay: 300 };")).toBe(0);
   });
 
+  // #191 (C2-S2) motion-duration: Framer timing comes from `lib/motion.ts` named transitions.
+  it('counts numeric Framer duration literals in Framer files at hard zero (#191, C2-S2)', () => {
+    expect(pattern('motion-duration').hardZero).toBe(true);
+    expect(count('motion-duration', framer('<motion.div transition={{ duration: 0.5 }} />'))).toBe(1);
+    expect(count('motion-duration', framer('<motion.div transition={{ duration: 0 }} />'))).toBe(1);
+    expect(count('motion-duration', framer("transition={{ opacity: { duration: 0.2 }, 'duration': 1 }}"))).toBe(2);
+    expect(count('motion-duration', framer("const t = { ease: 'easeOut', duration: .3 };"))).toBe(1);
+    expect(count('motion-duration', framer('animate(el, { x: 1 }, { duration: 300 / 1000 });'))).toBe(1);
+    expect(count('motion-duration', framer('const t = {\n  // slow on purpose\n  duration: 0.5,\n};'))).toBe(1);
+    expect(count('motion-duration', framer('<motion.div transition={reduce ? { duration: 0 } : named} />'))).toBe(1);
+    expect(count('motion-duration', "import { motion } from 'motion/react';\nconst t = { duration: 0.4 };")).toBe(1);
+    expect(count('motion-duration', "import type { Transition } from 'framer-motion';\nconst t: Transition = { duration: 1 };")).toBe(1);
+  });
+
+  it('leaves named transitions, non-literal durations, look-alike keys and non-Framer files uncounted (#191, C2-S2)', () => {
+    expect(count('motion-duration', framer('<motion.div transition={{ duration: seconds(MOTION_DURATION_MS.base) }} />'))).toBe(0);
+    expect(count('motion-duration', framer('<motion.div transition={pointerTransition} /> <motion.div transition={INSTANT_TRANSITION} />'))).toBe(0);
+    expect(count('motion-duration', framer('const t = { duration };\ninterface Opts { duration: number }'))).toBe(0);
+    expect(count('motion-duration', framer('const x = { durationMs: 300, animationDuration: 2 }; className="duration-500"'))).toBe(0);
+    // Outside Framer files a duration is ordinary code (toasts, timers).
+    expect(count('motion-duration', 'toast({ title, duration: 4000 });')).toBe(0);
+    // The vocabulary itself is the one sanctioned place for the numbers.
+    expect(count('motion-duration', framer('const INSTANT = { duration: 0 };'), 'src/lib/motion.ts')).toBe(0);
+  });
+
   it('counts CSS and Tailwind delays at hard zero (R2-P2)', () => {
     expect(pattern('style-delay').hardZero).toBe(true);
     expect(pattern('css-delay').hardZero).toBe(true);
@@ -156,6 +181,7 @@ describe('ui-consistency-ratchet patterns', () => {
       'text-white', 'raw-palette', 'white-alpha', 'micro-font', 'micro-font-inline', 'font-black',
       'arbitrary-color', 'hex-literal', 'text-accent-as-text', 'dark-variant', 'inline-style', 'raw-button',
       'raw-text-input', 'raw-table', 'btn-classes', 'z-arbitrary', 'transition-all', 'motion-delay',
+      'motion-duration',
       'style-delay', 'css-delay', 'radius-offscale', 'pill-inline', 'spinner-adhoc', 'segmented-adhoc',
       'time-eyebrow', 'heading-eyebrow', 'dialog-width-override', 'raw-glass-card',
       'card-padding-override', 'card-header-spacing',

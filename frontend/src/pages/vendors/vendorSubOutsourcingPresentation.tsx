@@ -6,6 +6,7 @@ import { RowActionButton } from '@/components/tables/RowActionButton';
 import type { Column } from '@/components/tables/SortableTable';
 import { Badge } from '@/components/ui/badge';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { INSTANT_TRANSITION } from '@/lib/motion';
 import type { Tone } from '@/lib/tones';
 import type { VendorSubOutsourcing, VendorSubOutsourcingWritePayload } from '@/types/vendorSubOutsourcing';
 
@@ -205,7 +206,7 @@ export function buildVendorSubOutsourcingColumns({
                     className="flex flex-col gap-0.5"
                     initial={false}
                     animate={{ paddingLeft: `${depth * DEPTH_INDENT_PX}px` }}
-                    transition={{ duration: 0 }}
+                    transition={INSTANT_TRANSITION}
                 >
                     <span className="text-sm font-bold text-foreground">
                         {depth > 0 ? <span className="text-muted-foreground">↳ </span> : null}

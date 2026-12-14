@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { Edit } from 'lucide-react';
 import { useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -68,24 +67,18 @@ export function ControlEditPage() {
                 ]}
             />
 
-            <motion.div
-                initial={{ opacity: 1, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5 }}
-            >
-                {resolveCapabilityFlag(control.capabilities, 'can_update') ? (
-                    <ControlForm
-                        initialData={control}
-                        isEdit={true}
-                        allowRiskLinking={resolveCapabilityFlag(control.capabilities, 'can_link_risk')}
-                        onCancel={() => navigate(detailPath)}
-                        onSuccess={() => navigate(detailPath)}
-                        approvalReturnTo={detailPath}
-                    />
-                ) : (
-                    <FormCapabilityGateState state="denied" />
-                )}
-            </motion.div>
+            {resolveCapabilityFlag(control.capabilities, 'can_update') ? (
+                <ControlForm
+                    initialData={control}
+                    isEdit={true}
+                    allowRiskLinking={resolveCapabilityFlag(control.capabilities, 'can_link_risk')}
+                    onCancel={() => navigate(detailPath)}
+                    onSuccess={() => navigate(detailPath)}
+                    approvalReturnTo={detailPath}
+                />
+            ) : (
+                <FormCapabilityGateState state="denied" />
+            )}
         </PageContainer>
     );
 }

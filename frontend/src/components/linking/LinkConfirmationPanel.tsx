@@ -3,6 +3,7 @@ import { Link as LinkIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/hooks';
+import { useMotionTransition, usePrefersReducedMotion } from '@/lib/motion';
 
 import { getResultTitle } from './linkSearchPresentation';
 import type { LinkMode, SearchResultItem } from './linkTypes';
@@ -25,14 +26,17 @@ export function LinkConfirmationPanel({
     isLinking,
 }: LinkConfirmationPanelProps) {
     const { t } = useTranslation(['common', 'controls', 'kris', 'risks']);
+    const disclosureTransition = useMotionTransition('disclosure');
+    const reduceMotion = usePrefersReducedMotion();
 
     return (
         <AnimatePresence>
             {selectedTargetId && selectedResult && (
                 <motion.div
-                    initial={{ opacity: 1, height: 0 }}
+                    initial={reduceMotion ? false : { opacity: 1, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
+                    transition={disclosureTransition}
                     className="overflow-hidden"
                 >
                     <div className="bg-accent/5 border border-accent/20 rounded-xl p-4 space-y-4">

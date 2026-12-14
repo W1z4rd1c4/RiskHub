@@ -589,21 +589,26 @@ Framer uses the same values through `lib/motion.ts`
 | --- | --- | --- | --- |
 | Colour feedback | `transition-colors duration-fast` (pointer/focus) or `duration-base` (cards, rows) — `duration-base` is the default | — | hover, focus and selected colour of a control, card or link |
 | Movement feedback | `transition-[transform,opacity]` or the specific properties (`transition-[color,transform,translate]`), `duration-base`; the `interactive-card` hover lift is the `slow` value (300ms) | `whileHover` / `whileTap` transforms | a card lift (`interactive-card`, `motion-safe:hover:-translate-y-1`), an arrow nudging toward its destination, matrix-cell press |
-| Disclosure | `transition-opacity duration-fast` for a reveal | `disclosure` (200ms) | a panel opening to its height, filter chips appearing/leaving, a focus-revealed affordance |
-| Overlay | — | `overlay` (backdrop opacity, 200ms) and `surface` (dialog 95 %→100 % scale, 10px rise, 200ms) | dialogs (`DialogShell`) |
-| Value change | — | `valueChange` (300ms) | a gauge pointer (`MetricGaugeSvg`) moving to a new reading; a fill that must read at once on mount keeps `duration: 0` (ICT ROI readiness bars) |
+| Disclosure | `transition-opacity duration-fast` for a reveal | `disclosure` (200ms) | a panel opening to its height (Dashboard filters, an approval row's proposed changes, the link confirmation panel), filter chips or activity entries appearing/leaving, a focus-revealed affordance |
+| Overlay | — | `overlay` (backdrop opacity, 200ms) and `surface` (dialog 95 %→100 % scale, 10px rise, 200ms) | dialogs (`DialogShell`), the Control risk-fetch busy overlay |
+| Value change | — | `valueChange` (300ms) | a gauge pointer (`MetricGaugeSvg`) or a Risk Committee exposure bar moving to a new reading (each mounts at its value, `initial={false}`); a value that must read at once takes `INSTANT_TRANSITION` (ICT ROI readiness bars, the sub-outsourcing tree indent) |
 | Page / section entrance | none | none | sections render in place once their data is ready; no `delay`, stagger or slide-in (UI ratchet `motion-delay`, `style-delay`, `css-delay`) |
 
 `transition-all` is banned (ratchet hard zero and ESLint); name the
 properties that carry the feedback. A longer or different transition needs an
-interaction purpose recorded beside it.
+interaction purpose recorded beside it. Framer timing comes only from
+`lib/motion.ts` (`useMotionTransition(name)` or `INSTANT_TRANSITION`): a
+numeric `duration:` literal in any other file that imports Framer Motion fails
+the UI ratchet (`motion-duration`, hard zero). Gesture feedback
+(`whileHover` / `whileTap`) keeps Framer's default spring; it is a transform,
+so `MotionConfig` drops it under reduced motion.
 
 **Reduced motion.** `index.css` removes every CSS animation and transition
 under `prefers-reduced-motion: reduce`; `MotionPreferences` (`components/ui/MotionPreferences.tsx`, mounted in `App.tsx`) sets
 `<MotionConfig reducedMotion="user">`, which drops Framer transforms, and
 `useMotionTransition` makes the named Framer transitions instant (opacity and
 height included). An instant transition still paints the `initial` pose for
-one frame, so the dialog and the filter disclosure pass `initial={false}` when
+one frame, so the dialog and the height disclosures pass `initial={false}` when
 `usePrefersReducedMotion()` is true and mount at their final pose. A spinner then stands still beside its unchanged
 `role="status"` label, so no state or action depends on motion
 (`tests/frontend/e2e/ui-reduced-motion.spec.ts`).

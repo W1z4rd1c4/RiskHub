@@ -30,15 +30,25 @@ export const MOTION_TRANSITIONS = {
 
 export type MotionTransitionName = keyof typeof MOTION_TRANSITIONS;
 
+/**
+ * No tween: a value that must read at once (a readiness fill on mount, a tree-row indent) and
+ * what every named transition becomes under `prefers-reduced-motion: reduce`.
+ */
+export const INSTANT_TRANSITION = { duration: 0 } as const satisfies Transition;
+
 /** What every named transition becomes under `prefers-reduced-motion: reduce`. */
-export const REDUCED_MOTION_TRANSITION = { duration: 0 } as const satisfies Transition;
+export const REDUCED_MOTION_TRANSITION = INSTANT_TRANSITION;
 
 /**
  * The named transition, or an instant one when the user asked for reduced motion.
  *
  * `<MotionConfig reducedMotion="user">` (App.tsx) only removes transform and layout
- * animation; opacity fades and attribute tweens (an SVG `cx`) would still play. Every
- * Framer consumer takes its timing from here so the preference removes all of it.
+ * animation; opacity fades, height disclosures and attribute tweens (an SVG `cx`) would still
+ * play. Every Framer tween (enter, exit, disclosure, layout, value change) takes its timing from
+ * here (`useMotionTransition` or `INSTANT_TRANSITION`) so the preference removes all of it; a
+ * numeric `duration:` anywhere else in a Framer file fails the UI ratchet (`motion-duration`).
+ * Only gesture feedback (`whileHover` / `whileTap` transforms) keeps Framer's default spring,
+ * and MotionConfig drops those transforms under reduced motion.
  */
 export function useMotionTransition(name: MotionTransitionName): Transition {
     return usePrefersReducedMotion() ? REDUCED_MOTION_TRANSITION : MOTION_TRANSITIONS[name];

@@ -22,6 +22,7 @@ import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 
 import { getDiffPair, titleCaseCode } from './activityLogPresentation';
 import { MotionCard } from '@/components/ui/card';
+import { useMotionTransition } from '@/lib/motion';
 
 interface ActivityLogEntriesProps {
     entries: ActivityLogEntry[];
@@ -59,6 +60,8 @@ const normalizeActivityLabel = (value: string) => value.trim().replace(/\s+/g, '
 
 export function ActivityLogEntries({ entries, outcome, needsRiskSelection = false, onRetry }: ActivityLogEntriesProps) {
     const { t } = useTranslation('common');
+    // An entry leaving the list (and the others closing the gap) is a disclosure.
+    const disclosureTransition = useMotionTransition('disclosure');
     const format = useFormat();
 
     if (outcome.kind === 'initial-loading') {
@@ -131,6 +134,7 @@ export function ActivityLogEntries({ entries, outcome, needsRiskSelection = fals
                         initial={false}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95 }}
+                        transition={disclosureTransition}
                         padding="compact"
                         className="relative overflow-hidden"
                     >

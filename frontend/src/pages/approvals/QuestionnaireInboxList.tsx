@@ -7,7 +7,7 @@ import type { SafeTFunction } from '@/i18n/hooks';
 import { formatDateValue } from '@/i18n/formatters';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 import type { RiskQuestionnaireListItem } from '@/types/riskQuestionnaire';
-import { MotionCard } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 
 interface QuestionnaireInboxListProps {
     questionnaires: RiskQuestionnaireListItem[];
@@ -78,10 +78,9 @@ export function QuestionnaireInboxList({
                 </>
             )}
             {(outcome.kind === 'content' || hasStaleData) && questionnaires.map((questionnaire) => (
-                <MotionCard padding="none"
+                <Card
+                    padding="none"
                     key={questionnaire.id}
-                    initial={{ opacity: 1, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
                     className="overflow-hidden"
                 >
                     <div className="p-6 flex flex-col lg:flex-row lg:items-center gap-6">
@@ -123,7 +122,7 @@ export function QuestionnaireInboxList({
                             </Button>
                         </div>
                     </div>
-                </MotionCard>
+                </Card>
             ))}
         </div>
     );
