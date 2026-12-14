@@ -26,11 +26,9 @@ SQLAlchemy-Utils 0.41.2: nothing in the repository imports it. No other
 production or development pin changes. The runtime graph still contains 63
 packages; DB tasks add only `psycopg2-binary` (64 packages).
 
-redis 8.2.1 was published on PyPI on the review day. The repository has no
-dependency cooldown policy (`.github/dependabot.yml` sets no `cooldown`), so the
-owner decision holds redis at 8.2.0 (published 2026-11-23): 8.2.1 changes only
-cluster, pub/sub, failover and blocking-command paths, none of which
-`backend/app` uses, and fixes no advisory. A later refresh may take it.
+redis is pinned at 8.2.0 (published 2026-11-23), not 8.2.1; #224 records why.
+8.2.1 changes only cluster, pub/sub, failover and blocking-command paths, none
+of which `backend/app` uses, and fixes no advisory. A later refresh may take it.
 
 The development lock was regenerated with
 `refresh_python_dependency_lock.py --upgrade-package` for exactly sqlalchemy,
@@ -39,7 +37,7 @@ prometheus-fastapi-instrumentator, pydantic, pydantic-core, pydantic-settings,
 httpx, pip, pwdlib, pyotp, bcrypt, argon2-cffi-bindings, redis, structlog,
 protobuf and ruff, retaining every other pin; `pip check` passed. A full
 `--check` resolution differs only by three development-only releases published
-on the review day (platformdirs 4.15.0, python-discovery 1.9.13 and virtualenv
+on 2026-12-14 (platformdirs 4.15.0, python-discovery 1.9.13 and virtualenv
 21.18.0, all below pre-commit); they are left to the scheduled Python Dev Lock
 Refresh.
 

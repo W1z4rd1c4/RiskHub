@@ -407,8 +407,7 @@ The reviewed data-layer family (#224) pins SQLAlchemy 2.1.10 and asyncpg 0.32.0;
 `sqlalchemy-utils` is no longer a dependency because nothing imports it. The reviewed
 auth/infra family (#224) pins pwdlib 0.4.2, bcrypt 5.1.0, PyOTP 2.12.5,
 argon2-cffi-bindings 26.2.0, structlog 26.1.0, redis 8.2.0, protobuf 7.37.0 and pip 26.3.1;
-redis stays on 8.2.0 because 8.2.1 was published on the review day and only fixes cluster,
-pub/sub and failover paths RiskHub does not use.
+redis is pinned at 8.2.0 rather than 8.2.1, and #224 records why.
 `tests/backend/pytest/test_dependency_baseline_docs.py` requires every version named in
 these pins lists to equal the exact pin `backend/requirements-dev.txt`
 installs, and requires each reviewed package above to stay named.
