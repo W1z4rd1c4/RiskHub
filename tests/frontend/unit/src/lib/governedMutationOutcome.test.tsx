@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { governedMutationRejection, governedMutationSuccess, isApprovalCreatedResponse } from '@/lib/governedMutationOutcome';
 import { useEntityDetailMutationWorkflow } from '@/pages/detail/useEntityDetailMutationWorkflow';
-import { parseUpdateResult } from '@/lib/approvalUi';
+import { isApprovalCreatedResponse as approvalUiIsApprovalCreatedResponse, parseUpdateResult } from '@/lib/approvalUi';
+import { isApprovalCreatedResponse as approvalTypesIsApprovalCreatedResponse } from '@/types/approval';
 import { approvalRequestHref } from '@/pages/approvals/approvalNavigation';
 import { ApiClientError } from '@/services/apiClient';
 import { reasonBody, reasonField, withReason } from '@/services/api/governedReason';
@@ -53,6 +54,13 @@ describe('governed mutation outcome interface', () => {
         } else {
             expect(governedMutationSuccess(response)).toEqual({ kind: 'applied', response });
         }
+    });
+
+    it('exposes one approval-created rule through the type and UI facades', () => {
+        // #255: the facades re-export the owner's function object; a second
+        // implementation, even an equivalent one, is a different object.
+        expect(approvalTypesIsApprovalCreatedResponse).toBe(isApprovalCreatedResponse);
+        expect(approvalUiIsApprovalCreatedResponse).toBe(isApprovalCreatedResponse);
     });
 
     it('keeps the legacy adapter shape with the same malformed-envelope refusal', () => {

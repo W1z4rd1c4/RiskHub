@@ -769,6 +769,36 @@ describe('governed backend rejection (#246)', () => {
 });
 
 
+describe('canonical governed outcome rule (#255)', () => {
+    it.each(['save_failed', 'pending_change_exists'] as const)(
+        'maps a %s outcome through the shared governed rule, neither saving nor queuing',
+        async (messageKey) => {
+            if (messageKey === 'save_failed') {
+                // A 202-shaped body without a valid approval id is malformed, not queued.
+                const malformed = processApprovalQueuedResponseSchema.parse({
+                    status: 'approval_required', message: 'Submitted', approval_id: 88, action_type: 'edit',
+                    pending_fields: ['notes'], proposal_id: 'proposal-asset-malformed', proposal_version: 1,
+                });
+                Reflect.set(malformed, 'approval_id', 0);
+                mockUpdateAsset.mockResolvedValue(malformed);
+            } else {
+                mockUpdateAsset.mockRejectedValue(new ApiClientError({
+                    status: 409, code: 'asset_pending_mutation', messageKey: 'errors.request_failed',
+                }));
+            }
+            const { onApprovalQueued, onSaved } = await renderForm(nonProtectedAsset);
+            fireEvent.change(screen.getByTestId('asset-form-notes'), { target: { value: 'Governed outcome draft' } });
+            fireEvent.click(screen.getByTestId('asset-form-submit'));
+
+            await waitFor(() => expect(mockUpdateAsset).toHaveBeenCalledTimes(1));
+            expect(await screen.findByText(i18n.t(`assets:form.errors.${messageKey}`))).toBeInTheDocument();
+            expect(onSaved).not.toHaveBeenCalled();
+            expect(onApprovalQueued).not.toHaveBeenCalled();
+        },
+    );
+});
+
+
 describe('reason capability authority (#247)', () => {
     it('requires a reason from capability even when displayed Asset derivation is unprotected', async () => {
         const initial = { ...nonProtectedAsset, capabilities: { ...nonProtectedAsset.capabilities, protected_change_requires_approval: true } } as Asset;

@@ -6,6 +6,8 @@ import { processApi } from '@/services/processApi';
 import { vendorApi } from '@/services/vendorApi';
 import { vendorContractApi } from '@/services/vendorContractApi';
 import { threatApi } from '@/services/threatApi';
+import { vendorLinkApi } from '@/services/vendorLinkApi';
+import { vendorSubOutsourcingApi } from '@/services/vendorSubOutsourcingApi';
 import { riskRegisterLinksApi } from '@/services/threatApi';
 
 function parseBody(body: BodyInit | null | undefined): unknown {
@@ -81,6 +83,33 @@ describe('canonical governed request normalization (#246)', () => {
         await execute('  Independent review  ');
         expect(parseBody(fetchMock.mock.calls[1]?.[1]?.body)).toEqual({ request_reason: 'Independent review' });
     });
+    it.each([
+        ['Vendor Risk link', (reason: string) => vendorLinkApi.linkRisk(9, 3, reason), { risk_id: 3 }],
+        ['Vendor Control link', (reason: string) => vendorLinkApi.linkControl(9, 4, reason), { control_id: 4 }],
+        ['Vendor KRI link', (reason: string) => vendorLinkApi.linkKRI(9, 5, reason), { kri_id: 5 }],
+    ] as const)('normalizes the %s reason through the shared serializer', async (_family, execute, payload) => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(queuedResponse()));
+        vi.stubGlobal('fetch', fetchMock);
+        await execute('   ');
+        expect(parseBody(fetchMock.mock.calls[0]?.[1]?.body)).toEqual(payload);
+        await execute('  Material register change  ');
+        expect(parseBody(fetchMock.mock.calls[1]?.[1]?.body)).toEqual({ ...payload, request_reason: 'Material register change' });
+    });
+
+    it.each([
+        ['Vendor Risk unlink', (reason: string) => vendorLinkApi.unlinkRisk(9, 3, reason)],
+        ['Vendor Control unlink', (reason: string) => vendorLinkApi.unlinkControl(9, 4, reason)],
+        ['Vendor KRI unlink', (reason: string) => vendorLinkApi.unlinkKRI(9, 5, reason)],
+        ['Sub-outsourcing archive', (reason: string) => vendorSubOutsourcingApi.archiveEntry(9, 6, reason)],
+    ] as const)('normalizes the %s DELETE reason without a blank body', async (_family, execute) => {
+        const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(queuedResponse('archive')));
+        vi.stubGlobal('fetch', fetchMock);
+        await execute('   ');
+        expect(fetchMock.mock.calls[0]?.[1]?.body).toBeUndefined();
+        await execute('  Material register change  ');
+        expect(parseBody(fetchMock.mock.calls[1]?.[1]?.body)).toEqual({ request_reason: 'Material register change' });
+    });
+
     it('normalizes governed orphan intake without inventing an optional reason', async () => {
         const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => Promise.resolve(queuedResponse()));
         vi.stubGlobal('fetch', fetchMock);

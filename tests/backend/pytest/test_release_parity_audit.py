@@ -5880,3 +5880,163 @@ def test_below_floor_host_node_is_reported_as_unavailable_runtime(monkeypatch, t
     unavailable = next(item for item in audit.findings if item["id"] == "ENV-dev-sh-node-runtime-unavailable")
     assert unavailable["required_floor"] == "24.15.0"
     assert unavailable["summary"].endswith("on this host (engines.node floor 24.15.0).")
+
+
+def _bare_release_audit(tmp_path: Path) -> ReleaseParityAudit:
+    """A facade instance with tmp artifact dirs and a recording command runner (no repo writes)."""
+    audit = AUDIT_MODULE.ReleaseParityAudit.__new__(AUDIT_MODULE.ReleaseParityAudit)
+    for name in ("artifact_root", "logs_dir", "meta_dir", "fingerprints_dir", "deps_dir", "ui_dir", "tmp_dir"):
+        setattr(audit, name, tmp_path / name)
+    audit.run_id = "delegation"
+    audit.baseline = {}
+    audit.toolchain_fingerprint = {}
+    audit.phase_runner = PHASE_RUNNER_MODULE.ReleaseParityPhaseRunner()
+    audit.commands = []
+
+    def record(command_id: str, command: str, **kwargs):
+        audit.commands.append((command_id, command, kwargs))
+        return SimpleNamespace(rc=0, log_path=str(tmp_path / f"{command_id}.log"))
+
+    audit._run = record
+    audit._write_json = lambda *_args, **_kwargs: None
+    return audit
+
+
+# Facade operation -> the phase owner it must delegate to (#255: replaces the
+# release-parity file-layout, placeholder-marker and facade-thinness source pins).
+_RELEASE_FACADE_DELEGATIONS = {
+    "capture_toolchain": lambda audit: audit._capture_toolchain(),
+    "capture_startup_preflight": lambda audit: audit._capture_startup_preflight(),
+    "detect_dev_sh_effective_node": lambda audit: audit._detect_dev_sh_effective_node(),
+    "port_listeners": lambda audit: audit._port_listeners(8000),
+    "capture_login_screenshot": lambda audit: audit._capture_screenshot("ui", "http://127.0.0.1", Path("ui.png")),
+    "capture_backend_fingerprint": lambda audit: audit._capture_backend_fingerprint("ctx", "http://127.0.0.1"),
+    "stop_local_dev_processes": lambda audit: audit._stop_local_dev_processes(),
+    "compose_down": lambda audit: audit._compose_down("cleanup_compose_down"),
+    "capture_release_baseline": lambda audit: audit._capture_baseline(),
+    "extract_static_resolution": lambda audit: audit._extract_static_resolution(),
+    "prepare_prod_env_files": lambda audit: audit._prepare_prod_env_files(
+        secret_dir=Path("secrets"), runtime_dir=Path("runtime")
+    ),
+    "prepare_deploy_cli_prod_layout": lambda audit: audit._prepare_deploy_cli_prod_layout(),
+    "run_dynamic_paths": lambda audit: audit._run_dynamic_paths(),
+    "release_parity_phases": lambda audit: audit.run(),
+}
+
+
+@pytest.mark.parametrize("owner", sorted(_RELEASE_FACADE_DELEGATIONS))
+def test_release_parity_facade_delegates_each_phase_to_its_owner(
+    monkeypatch, tmp_path: Path, owner: str
+) -> None:
+    """Each facade operation runs its owner exactly once with the facade's own collaborators."""
+    audit = _bare_release_audit(tmp_path)
+    calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
+
+    def owner_stub(*args, **kwargs):
+        calls.append((args, kwargs))
+        return [] if owner == "release_parity_phases" else {"owner": owner}
+
+    monkeypatch.setattr(AUDIT_MODULE, owner, owner_stub)
+    _RELEASE_FACADE_DELEGATIONS[owner](audit)
+
+    assert len(calls) == 1, f"{owner} was not delegated to"
+    assert audit.commands == [], "the facade ran a command itself instead of its owner"
+    passed = [*calls[0][0], *calls[0][1].values()]
+    if owner in {"capture_toolchain", "capture_login_screenshot", "stop_local_dev_processes", "compose_down"}:
+        assert audit._run in passed, "the owner must run commands through the facade's runner"
+
+
+def test_release_parity_cleanup_owner_issues_local_and_compose_cleanup(tmp_path: Path) -> None:
+    audit = _bare_release_audit(tmp_path)
+
+    audit._stop_local_dev_processes()
+    audit._compose_down("cleanup_compose_down_final", required=True)
+
+    (local_id, local_command, local_kwargs), (compose_id, compose_command, compose_kwargs) = audit.commands
+    assert local_id == "cleanup_local_dev_processes" and local_kwargs == {"required": False}
+    assert "screen -S riskhub-backend -X quit" in local_command
+    assert "screen -S riskhub-frontend -X quit" in local_command
+    assert (compose_id, compose_command) == ("cleanup_compose_down_final", "./scripts/compose.sh down")
+    assert compose_kwargs == {"required": True, "timeout_sec": 240}
+
+
+def test_release_parity_runtime_executes_the_owned_prod_dry_run_commands(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """The dynamic-path runner executes exactly the commands `runtime_commands` builds."""
+    backend_env, frontend_env = tmp_path / "backend.env", tmp_path / "frontend.env"
+    config, secrets, runtime = tmp_path / "config", tmp_path / "secrets", tmp_path / "runtime"
+    audit = _bare_release_audit(tmp_path)
+    audit.run_prod_readiness = False
+    audit.runtime_fingerprints = []
+    audit._prepare_prod_env_files = lambda **_kwargs: (backend_env, frontend_env)
+    audit._prepare_deploy_cli_prod_layout = lambda: (config, secrets, runtime)
+    audit._iso = lambda _value: "2026-08-03T00:00:00+00:00"
+    audit._utc_now = lambda: None
+    audit._stop_local_dev_processes = lambda: None
+    audit._compose_down = lambda command_id, **_kwargs: SimpleNamespace(
+        rc=0, log_path=str(tmp_path / f"{command_id}.log")
+    )
+    audit._ingest_latest_existing_prod_readiness = lambda: None
+    audit._append_ci_runtime_fingerprints = lambda: None
+    audit._ensure_startup_path_runtime_coverage = lambda: None
+    monkeypatch.setattr(RUNTIME_MODULE, "_append_dev_full_runtime", lambda audit: None)
+    monkeypatch.setattr(RUNTIME_MODULE, "_append_compose_runtime", lambda audit, containers: None)
+    monkeypatch.setattr(RUNTIME_MODULE, "_append_component_runtime_paths", lambda audit: None)
+
+    RUNTIME_MODULE.run_dynamic_paths(audit)
+
+    executed = {command_id: command for command_id, command, _kwargs in audit.commands}
+    owned = {"secret_dir": secrets, "runtime_dir": runtime}
+    assert executed["path_deploy_cli_prod_docker_dryrun"] == (
+        RUNTIME_COMMANDS_MODULE.deploy_cli_prod_docker_dry_run_command(config=config, **owned)
+    )
+    assert executed["path_backend_db_runtime_prod_dryrun"] == (
+        RUNTIME_COMMANDS_MODULE.backend_db_runtime_prod_dry_run_command(
+            backend_env=backend_env, run_id="delegation", **owned
+        )
+    )
+    assert executed["path_backend_runtime_prod_dryrun"] == (
+        RUNTIME_COMMANDS_MODULE.backend_runtime_prod_dry_run_command(
+            backend_env=backend_env, run_id="delegation", **owned
+        )
+    )
+    assert executed["path_frontend_runtime_prod_dryrun"] == (
+        RUNTIME_COMMANDS_MODULE.frontend_runtime_prod_dry_run_command(
+            frontend_env=frontend_env, run_id="delegation", **owned
+        )
+    )
+
+
+def test_prod_readiness_shell_is_a_launcher_for_the_python_cli(tmp_path: Path) -> None:
+    """The shell entrypoint execs the package CLI once, with its arguments, and does nothing else."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "python3.log"
+    fake_python = bin_dir / "python3"
+    fake_python.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$PYTHONPATH" "$@" "--" >> "$FAKE_PYTHON_LOG"\n', encoding="utf-8"
+    )
+    fake_python.chmod(0o755)
+
+    result = subprocess.run(
+        [
+            "bash",
+            str(REPO_ROOT / "scripts" / "security" / "run_prod_readiness_audit_local.sh"),
+            "--run-id",
+            "launcher check",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_PYTHON_LOG": str(log)},
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    invocations = log.read_text(encoding="utf-8").split("--\n")[:-1]
+    assert len(invocations) == 1, invocations
+    pythonpath, *argv = invocations[0].splitlines()
+    assert pythonpath.split(os.pathsep)[0] == str(REPO_ROOT / "scripts" / "security")
+    assert argv == ["-m", "prod_readiness_audit.cli", "--run-id", "launcher check"]

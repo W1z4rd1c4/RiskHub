@@ -1,62 +1,28 @@
-"""Architecture deepening locks for family D: tooling, core runtime and frontend text."""
+"""Tooling, core-runtime and frontend dependency rules that behaviour tests cannot express (family D).
+
+#255: the release-parity, prod-readiness, logging, scheduler and frontend source-text
+locks are replaced by behaviour tests (release-parity facade delegation and command
+ownership, the prod-readiness launcher, scheduler/logging runtime tests, vitest
+component and service tests) or removed with a pointer to the test that already
+asserts the decision. Each retired lock and its pointer is listed in
+docs/development/private-api-boundary-pilot.md ("Tooling and frontend tranche").
+
+What remains are dependency-direction rules checked by import analysis, each with a
+seeded violation in this file.
+"""
 
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from collections.abc import Mapping
+from pathlib import Path, PurePosixPath
 
 import pytest
 
-from tests.backend.pytest._architecture_deepening_support import (
-    REPO_ROOT,
-    _assigned_names,
-    _calls_private_audit_method,
-    _defined_function_count,
-    _defined_function_names,
-    _production_frontend_import_count,
-    _source,
-)
+from tests.backend.pytest._architecture_deepening_support import REPO_ROOT
+from tests.backend.pytest.architecture._private_api_boundary import Surface, violations
 
 pytestmark = pytest.mark.contract
-
-
-def test_corrective_architecture_gate_rejects_shallow_split_modules_tooling() -> None:
-    release_modules = {
-        "scripts/security/release_parity_audit/toolchain.py": ("capture_toolchain",),
-        "scripts/security/release_parity_audit/startup_preflight.py": (
-            "detect_dev_sh_effective_node",
-            "port_listeners",
-        ),
-        "scripts/security/release_parity_audit/screenshots.py": ("capture_login_screenshot",),
-        "scripts/security/release_parity_audit/fingerprints.py": ("capture_backend_fingerprint",),
-        "scripts/security/release_parity_audit/cleanup.py": ("stop_local_dev_processes", "compose_down"),
-        "scripts/security/release_parity_audit/facade.py": ("release_parity_phases",),
-    }
-    for relative_path, required_functions in release_modules.items():
-        assert _defined_function_count(relative_path) >= len(required_functions)
-        for function_name in required_functions:
-            assert function_name in _defined_function_names(relative_path)
-
-    audit_source = _source("scripts/security/release_parity_audit/audit.py")
-    for leaked_runtime_detail in (
-        '["docker", "info"]',
-        "subprocess.Popen(",
-        "await page.screenshot",
-        "git worktree add --detach",
-        "screen -S riskhub-backend -X quit",
-    ):
-        assert leaked_runtime_detail not in audit_source
-
-    prod_script = _source("scripts/security/run_prod_readiness_audit_local.sh")
-    for leaked_shell_implementation in ("<<'PY'", "run_cmd()", "p3_build_push_backend_deploy"):
-        assert leaked_shell_implementation not in prod_script
-
-    logging_source = _source("backend/app/core/logging.py")
-    for leaked_logging_detail in ("structlog.configure(", "root_logger.addHandler", 'open(log_path, "rb")'):
-        assert leaked_logging_detail not in logging_source
-    # The scheduler facade is collapsed entirely; runtime details live only in
-    # scheduler_runtime (see test_scheduler_runtime_is_the_only_scheduler_home).
-    assert not (REPO_ROOT / "backend/app/core/scheduler.py").exists()
 
 
 def test_backend_service_modules_do_not_import_endpoint_adapters() -> None:
@@ -76,211 +42,180 @@ def test_backend_service_modules_do_not_import_endpoint_adapters() -> None:
     assert offenders == [], "\n".join(offenders)
 
 
-def test_access_user_rows_consume_workflow_projection_models() -> None:
-    row_source = _source("frontend/src/components/access/AccessUserRow.tsx")
-    table_source = _source("frontend/src/components/access/UsersTable.tsx")
-    page_source = _source("frontend/src/pages/UsersPage.tsx")
+# --- Release-parity facade: phases spawn processes, the facade does not --------------
 
-    assert "actionModel: AccessUserActionModel" in row_source
-    assert "presentationModel: AccessUserPresentationModel" in row_source
-    assert "buildAccessUserActionModel(" not in row_source
-    assert "buildAccessUserPresentationModel(" not in row_source
-
-    assert "actionModelsByUserId" in table_source
-    assert "presentationModelsByUserId" in table_source
-    assert "accessWorkflow.actionModelsByUserId" in page_source
-    assert "accessWorkflow.presentationModelsByUserId" in page_source
+_RELEASE_FACADE = "scripts/security/release_parity_audit/audit.py"
+_RELEASE_FACADE_MODULE = "release_parity_audit.audit"
+# The facade may use `os.path` to bootstrap its import path; process, shell and browser
+# work belongs to the phase owners it delegates to.
+_PROCESS_SURFACES = (
+    Surface("subprocess", {}, {}, ()),
+    Surface("playwright", {}, {}, ()),
+    Surface("os", {"path": ("service",)}, {}, ()),
+)
 
 
-def test_issue_remediation_card_consumes_workflow_capability_projection() -> None:
-    card_source = _source("frontend/src/components/issues/RemediationPlanCard.tsx")
-    workflow_source = _source("frontend/src/components/issues/remediation/useRemediationPlanWorkflow.ts")
-
-    assert "resolveCapabilityFlag" not in card_source
-    for projected_capability in (
-        "workflow.canAssignOwner",
-        "workflow.canUpdateProgress",
-        "workflow.canRequestException",
-        "workflow.canApproveException",
-        "workflow.canClose",
-    ):
-        assert projected_capability in card_source
-
-    for backend_capability in (
-        "can_assign_owner",
-        "can_start_remediation",
-        "can_update_remediation_progress",
-        "can_request_exception",
-        "can_approve_exception",
-        "can_close",
-        "can_use_owner_lookup",
-    ):
-        assert backend_capability in workflow_source
+def _release_facade_process_violations(source: str) -> list[str]:
+    return violations(source, _RELEASE_FACADE_MODULE, _PROCESS_SURFACES)
 
 
-def test_approval_row_lock_contract_uses_ast_instead_of_source_strings() -> None:
-    contract_source = _source("tests/backend/pytest/test_edit_risk_control_concurrency.py")
-
-    assert "ast.parse" in contract_source
-    assert "_compact_source" not in contract_source
-    assert "re.sub" not in contract_source
+def test_release_parity_audit_facade_does_not_spawn_processes() -> None:
+    """The facade delegates runtime work (Docker, screenshots, worktrees, cleanup) to its phases."""
+    source = (REPO_ROOT / _RELEASE_FACADE).read_text(encoding="utf-8")
+    assert _release_facade_process_violations(source) == []
 
 
-def test_release_parity_runtime_commands_are_owned_by_command_module() -> None:
-    runtime_source = _source("scripts/security/release_parity_audit/runtime.py")
-    command_source = _source("scripts/security/release_parity_audit/runtime_commands.py")
-
-    assert {
-        "deploy_cli_prod_docker_dry_run_command",
-        "backend_db_runtime_prod_dry_run_command",
-        "backend_runtime_prod_dry_run_command",
-        "frontend_runtime_prod_dry_run_command",
-    } <= _defined_function_names("scripts/security/release_parity_audit/runtime_commands.py")
-    assert "from release_parity_audit.runtime_commands import" in runtime_source
-
-    for runtime_command_literal in (
-        "./scripts/deploy.sh deploy --target docker",
-        "backend/scripts/runtime/db/prod.sh",
-        "backend/scripts/runtime/prod.sh",
-        "frontend/scripts/runtime/prod.sh",
-    ):
-        assert runtime_command_literal not in runtime_source
-        assert runtime_command_literal in command_source
+@pytest.mark.parametrize(
+    "seed",
+    [
+        "import subprocess as sp\nsp.Popen(['docker', 'info'])",
+        "from subprocess import check_output\ncheck_output(['git', 'worktree', 'add', '--detach'])",
+        "from importlib import import_module\nimport_module('subprocess').run(['screen', '-S', 'x', '-X', 'quit'])",
+        "from playwright.async_api import async_playwright\nasync_playwright()",
+        "os.system('docker info')",
+    ],
+)
+def test_release_parity_facade_process_seed_is_caught(seed: str) -> None:
+    source = (REPO_ROOT / _RELEASE_FACADE).read_text(encoding="utf-8")
+    assert _release_facade_process_violations(source + "\n" + seed)
 
 
-def test_core_logging_facade_does_not_own_split_implementations() -> None:
-    logging_source = _source("backend/app/core/logging.py")
-    for logging_detail in (
-        "def _resolve_logging_config",
-        "def _build_json_formatter",
-        "def _build_console_handler",
-        "def _build_file_handler",
-    ):
-        assert logging_detail not in logging_source
+# --- Frontend: production code consumes the tested workflow helpers -------------------
+
+_FRONTEND_SRC = "frontend/src"
+# Workflow helper -> the module that owns it. Behaviour tests exercise each helper
+# directly; this rule is what ties those tests to the production consumers.
+WORKFLOW_HELPER_OWNERS = {
+    "nextEntityFormStep": "components/forms/entityFormWorkflow.ts",
+    "previousEntityFormStep": "components/forms/entityFormWorkflow.ts",
+    "useApprovalQueued": "hooks/useApprovalQueued.ts",
+    "resetLinkPaginationOnSearch": "components/linking/linkManagementState.ts",
+    "resolveLinkActionOutcome": "components/linking/linkManagementState.ts",
+    "buildQuestionnaireComparisonModel": "components/risks/risk-questionnaire-detail/questionnaireDetailWorkflow.ts",
+    "buildOrphanResolutionLabel": "components/governance/orphanResolutionState.ts",
+    "resolveOrphanStaleTarget": "components/governance/orphanResolutionState.ts",
+}
+# D12 / PM-2: every entity detail workflow announces approval-queued outcomes through
+# the shared hook rather than a local notice.
+APPROVAL_QUEUED_CONSUMERS = (
+    "pages/detail/useRiskDetailState.ts",
+    "pages/detail/useKriDetailState.ts",
+    "pages/controls/useControlDetailWorkflow.ts",
+    "pages/ProcessDetailPage.tsx",
+    "pages/VendorDetailPage.tsx",
+    "pages/AssetDetailPage.tsx",
+)
+
+_TS_COMMENT = re.compile(r"/\*[\s\S]*?\*/|(?<![:'\"])//[^\n]*")
+_TS_IMPORT = re.compile(
+    r"\bimport\s+(?:type\s+)?(?P<clause>[\w$\s,{}*]+?)\s+from\s+['\"](?P<spec>[^'\"]+)['\"]\s*;?"
+)
 
 
-def test_scheduler_runtime_is_the_only_scheduler_home() -> None:
-    # The compat facade is collapsed: no second copy of runtime state, no sync
-    # machinery, no callback re-injection. scheduler_runtime owns everything.
-    assert not (REPO_ROOT / "backend/app/core/scheduler.py").exists()
-
-    runtime_functions = _defined_function_names("backend/app/core/scheduler_runtime.py")
-    assert {
-        "configure_scheduler",
-        "execute_tracked_job",
-        "execute_tracked_job_with_session",
-        "get_db_context",
-        "get_scheduler_runtime_state",
-        "setup_scheduler",
-        "start_scheduler",
-        "start_scheduler_async",
-        "stop_scheduler",
-        "stop_scheduler_async",
-    } <= runtime_functions
-    assert {"runtime_state", "outbox_dispatch_state"} <= _assigned_names("backend/app/core/scheduler_runtime.py")
-    assert "ModuleType" not in _source("backend/app/core/scheduler_runtime.py")
+def _production_frontend_sources() -> dict[str, str]:
+    root = REPO_ROOT / _FRONTEND_SRC
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(root.rglob("*.ts*"))
+        if path.suffix in {".ts", ".tsx"} and not re.search(r"\.(test|spec)\.tsx?$", path.name)
+    }
 
 
-def test_release_and_prod_readiness_modules_are_not_placeholder_markers() -> None:
-    for relative_path in (
-        "scripts/security/release_parity_audit/toolchain.py",
-        "scripts/security/release_parity_audit/startup_preflight.py",
-        "scripts/security/release_parity_audit/screenshots.py",
-        "scripts/security/release_parity_audit/fingerprints.py",
-        "scripts/security/release_parity_audit/cleanup.py",
-        "scripts/security/release_parity_audit/facade.py",
-    ):
-        source = _source(relative_path)
-        assert source.count("@dataclass") <= 2
-        assert len(_defined_function_names(relative_path)) >= 1
+def _resolve_specifier(importer: str, spec: str, sources: Mapping[str, str]) -> str | None:
+    if spec.startswith("@/"):
+        base = PurePosixPath(spec[2:])
+    elif spec.startswith("."):
+        base = PurePosixPath(importer).parent / spec
+    else:
+        return None
+    parts: list[str] = []
+    for part in base.parts:
+        if part == "..":
+            if parts:
+                parts.pop()
+        elif part != ".":
+            parts.append(part)
+    stem = "/".join(parts)
+    for candidate in (stem, f"{stem}.ts", f"{stem}.tsx", f"{stem}/index.ts", f"{stem}/index.tsx"):
+        if candidate in sources:
+            return candidate
+    return None
 
-    prod_script = _source("scripts/security/run_prod_readiness_audit_local.sh")
-    assert "def score_phase" not in prod_script
-    assert "matrix = json.loads(matrix_path.read_text" not in prod_script
+
+def _named_imports(importer: str, source: str, sources: Mapping[str, str]) -> tuple[dict[str, tuple[str, str]], str]:
+    """Local binding -> (resolved owner module, imported name), and the source without imports/comments."""
+    code = _TS_COMMENT.sub("", source)
+    bindings: dict[str, tuple[str, str]] = {}
+    for match in _TS_IMPORT.finditer(code):
+        owner = _resolve_specifier(importer, match["spec"], sources)
+        named = re.search(r"\{([^}]*)\}", match["clause"])
+        if owner is None or named is None:
+            continue
+        for item in named.group(1).split(","):
+            item = re.sub(r"^\s*type\s+", "", item).strip()
+            if not item:
+                continue
+            imported, _, local = item.partition(" as ")
+            bindings[(local or imported).strip()] = (owner, imported.strip())
+    return bindings, _TS_IMPORT.sub("", code)
 
 
-def test_release_parity_audit_delegates_phase_implementation() -> None:
-    assert {
-        "capture_release_baseline",
-    } <= _defined_function_names("scripts/security/release_parity_audit/baseline.py")
-    assert {
-        "extract_static_resolution",
-    } <= _defined_function_names("scripts/security/release_parity_audit/static_resolution.py")
-    assert {
-        "prepare_prod_env_files",
-        "prepare_deploy_cli_prod_layout",
-    } <= _defined_function_names("scripts/security/release_parity_audit/env_preparation.py")
-    assert not _calls_private_audit_method("scripts/security/release_parity_audit/facade.py")
+def _uses_owner_helper(importer: str, sources: Mapping[str, str], helper: str, owner: str) -> bool:
+    bindings, body = _named_imports(importer, sources[importer], sources)
+    return any(
+        target == (owner, helper) and re.search(rf"(?<![\w$.]){re.escape(local)}\b", body)
+        for local, target in bindings.items()
+    )
 
-    audit_source = _source("scripts/security/release_parity_audit/audit.py")
-    for leaked_phase_detail in (
-        "subprocess.check_output",
-        ".read_text(",
-        ".write_text(",
-        "re.findall(",
-    ):
-        assert leaked_phase_detail not in audit_source
+
+def _workflow_helper_violations(sources: Mapping[str, str]) -> list[str]:
+    errors = []
+    for helper, owner in WORKFLOW_HELPER_OWNERS.items():
+        consumers = [path for path in sources if path != owner and _uses_owner_helper(path, sources, helper, owner)]
+        if not consumers:
+            errors.append(f"{helper}: no production module imports and uses it from {owner}")
+    owner = WORKFLOW_HELPER_OWNERS["useApprovalQueued"]
+    for consumer in APPROVAL_QUEUED_CONSUMERS:
+        bindings, body = _named_imports(consumer, sources[consumer], sources)
+        if not any(
+            target == (owner, "useApprovalQueued") and re.search(rf"(?<![\w$.]){re.escape(local)}\s*\(", body)
+            for local, target in bindings.items()
+        ):
+            errors.append(f"{consumer}: does not call useApprovalQueued imported from {owner}")
+    return errors
 
 
 def test_frontend_workflow_helpers_are_used_by_production_code() -> None:
-    for export_name in (
-        "nextEntityFormStep",
-        "previousEntityFormStep",
-        "useApprovalQueued",
-        "resetLinkPaginationOnSearch",
-        "resolveLinkActionOutcome",
-        "buildQuestionnaireComparisonModel",
-        "buildOrphanResolutionLabel",
-        "resolveOrphanStaleTarget",
-    ):
-        assert _production_frontend_import_count(export_name) >= 2
-
-    # D12 / PM-2 replaced resolveSubmitOutcome with the shared queued-approval
-    # notice flow. Require real consumers, not just the hook's own definition.
-    for relative_path in (
-        "frontend/src/pages/detail/useRiskDetailState.ts",
-        "frontend/src/pages/detail/useKriDetailState.ts",
-        "frontend/src/pages/controls/useControlDetailWorkflow.ts",
-        "frontend/src/pages/ProcessDetailPage.tsx",
-        "frontend/src/pages/VendorDetailPage.tsx",
-        "frontend/src/pages/AssetDetailPage.tsx",
-    ):
-        source = _source(relative_path)
-        assert re.search(
-            r"import\s*\{[^}]*\buseApprovalQueued\b[^}]*\}\s*from\s*"
-            r"['\"]@/hooks/useApprovalQueued['\"]",
-            source,
-        ), relative_path
-        assert re.search(r"\buseApprovalQueued\s*\(", source), relative_path
+    assert _workflow_helper_violations(_production_frontend_sources()) == []
 
 
-def test_governed_frontend_outcomes_have_one_rule_owner() -> None:
-    owner = _source("frontend/src/lib/governedMutationOutcome.ts")
-    assert owner.count("function isApprovalCreatedResponse(") == 1
-    for facade in ("frontend/src/types/approval.ts", "frontend/src/lib/approvalUi.ts"):
-        source = _source(facade)
-        assert "function isApprovalCreatedResponse(" not in source
-        assert "governedMutationOutcome" in source
-    for form in (
-        "frontend/src/pages/processes/ProcessForm.tsx",
-        "frontend/src/pages/assets/AssetForm.tsx",
-        "frontend/src/pages/threats/ThreatForm.tsx",
-        "frontend/src/components/vendor-form/useVendorSubmit.ts",
-    ):
-        source = _source(form)
-        assert "governedMutationSuccess(" in source
-        assert "governedMutationRejection(" in source
-    for module in (
-        "processApi",
-        "assetApi",
-        "vendorApi",
-        "threatApi",
-        "vendorContractApi",
-        "vendorLinkApi",
-        "vendorSubOutsourcingApi",
-        "orphanedItemsApi",
-    ):
-        source = _source(f"frontend/src/services/{module}.ts")
-        assert "api/governedReason" in source
-        assert "JSON.stringify({ request_reason:" not in source
-        assert "request_reason: requestReason" not in source
+@pytest.mark.parametrize(
+    "path,old,new",
+    [
+        # The import is dropped and the call goes to a local copy of the hook.
+        (
+            "pages/detail/useRiskDetailState.ts",
+            "import { approvalIdFromResponse, useApprovalQueued } from '@/hooks/useApprovalQueued';",
+            "import { approvalIdFromResponse } from '@/hooks/useApprovalQueued';\n"
+            "const useApprovalQueued = () => () => undefined;",
+        ),
+        # Imported but never called: a mention is not a consumer.
+        (
+            "pages/AssetDetailPage.tsx",
+            "    const announceApprovalQueued = useApprovalQueued();",
+            "    const announceApprovalQueued = () => undefined; // useApprovalQueued()",
+        ),
+        # The step helpers' only consumer re-implements them instead of importing.
+        (
+            "components/forms/FormStepContext.tsx",
+            "import { nextEntityFormStep, previousEntityFormStep } from './entityFormWorkflow';",
+            "const nextEntityFormStep = ({ currentStep }: { currentStep: number }) => currentStep + 1;\n"
+            "const previousEntityFormStep = ({ currentStep }: { currentStep: number }) => currentStep - 1;",
+        ),
+    ],
+)
+def test_workflow_helper_bypass_seed_is_caught(path: str, old: str, new: str) -> None:
+    sources = _production_frontend_sources()
+    assert old in sources[path]
+    sources[path] = sources[path].replace(old, new)
+    assert _workflow_helper_violations(sources)
