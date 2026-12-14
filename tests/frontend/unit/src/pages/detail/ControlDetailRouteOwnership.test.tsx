@@ -1,13 +1,15 @@
 const { getControlMock, getLinkedRisksMock, getRiskMock, unlinkRiskMock } = vi.hoisted(() => ({ getControlMock: vi.fn(), getLinkedRisksMock: vi.fn(), getRiskMock: vi.fn(), unlinkRiskMock: vi.fn() }));
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router-dom';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ControlDetailPage } from '@/pages/ControlDetailPage';
+import { useControlDetailWorkflow } from '@/pages/controls/useControlDetailWorkflow';
 import { ApiClientError } from '@/services/apiClient';
 import { createTestQueryClient } from '@test/queryClient';
 import { renderWithoutProviders as render } from '@test/render';
+import type { Control } from '@/types/control';
 
 
 function deferred<T>() {
@@ -310,5 +312,31 @@ describe('Control detail route ownership', () => {
 
         expect(screen.queryByText('linked:Risk A')).not.toBeInTheDocument();
         expect(getLinkedRisksMock.mock.calls.filter(([id]) => id === 1)).toHaveLength(1);
+    });
+
+    it('keeps one reused workflow instance owned by B when a late A unlink finishes', async () => {
+        const unlinkA = deferred<void>();
+        unlinkRiskMock.mockReturnValueOnce(unlinkA.promise);
+        getLinkedRisksMock.mockImplementation((id: number) => Promise.resolve([link(id, `Risk ${id}`)]));
+        const { result, rerender } = renderHook(({ controlId }: { controlId: number }) => useControlDetailWorkflow({
+            control: control(controlId) as unknown as Control,
+            controlId,
+            fetchControl: () => Promise.resolve(),
+            navigate: vi.fn(),
+            returnTo: '/controls',
+        }), { initialProps: { controlId: 1 }, wrapper: MemoryRouter });
+        await waitFor(() => expect(result.current.linkedRisks.map(({ risk }) => risk?.name)).toEqual(['Risk 1']));
+        act(() => { void result.current.handleUnlinkRisk(1); });
+        expect(unlinkRiskMock).toHaveBeenCalledExactlyOnceWith(1, 1);
+
+        rerender({ controlId: 2 });
+        await waitFor(() => expect(result.current.linkedRisks.map(({ risk }) => risk?.name)).toEqual(['Risk 2']));
+        getLinkedRisksMock.mockClear();
+        await act(async () => {
+            unlinkA.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(getLinkedRisksMock).not.toHaveBeenCalled();
+        expect(result.current.linkedRisks.map(({ risk }) => risk?.name)).toEqual(['Risk 2']);
     });
 });

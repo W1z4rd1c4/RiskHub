@@ -1,10 +1,11 @@
 const { getKriMock, getHistoryMock, getRiskMock, requestHistoryEditMock, deleteKriMock } = vi.hoisted(() => ({ getKriMock: vi.fn(), getHistoryMock: vi.fn(), getRiskMock: vi.fn(), requestHistoryEditMock: vi.fn(), deleteKriMock: vi.fn() }));
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router-dom';
+import { RouterProvider, createMemoryRouter, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KRIDetailPage } from '@/pages/KRIDetailPage';
+import { useKriDetailState } from '@/pages/detail/useKriDetailState';
 import { ApiClientError } from '@/services/apiClient';
 import { createTestQueryClient } from '@test/queryClient';
 import { renderWithoutProviders as render } from '@test/render';
@@ -106,6 +107,19 @@ vi.mock('@/components/issues/IssueQuickCreateModal', () => ({
         isOpen ? <div>issue-for:{contextEntityLabel}</div> : null
     ),
 }));
+
+// The page keys its route by id; this harness reuses one hook instance across
+// records so the hook's own owner tracking is what keeps A and B apart.
+let unkeyedKri: ReturnType<typeof useKriDetailState> | null = null;
+function UnkeyedKriDetail() {
+    const { id } = useParams<{ id: string }>();
+    const state = useKriDetailState({ rawId: id, returnTo: '/kris' });
+    unkeyedKri = state;
+    return <div>
+        <h1>{state.kri?.metric_name ?? 'loading'}</h1>
+        <span>linked:{state.linkedRisk?.name ?? '-'}</span>
+    </div>;
+}
 
 describe('KRI detail route ownership', () => {
     beforeEach(() => {
@@ -255,5 +269,54 @@ describe('KRI detail route ownership', () => {
         expect(screen.getByText('linked:masked')).toBeInTheDocument();
         expect(screen.queryByText('linked:Protected Risk')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'retry-linked-risk' })).not.toBeInTheDocument();
+    });
+
+    it('keeps one reused hook instance owned by B when late A responses finish', async () => {
+        const deletion = deferred<void>();
+        getKriMock.mockImplementation((id: number) => Promise.resolve(kri(id)));
+        getHistoryMock.mockResolvedValue({ items: [], total: 0 });
+        getRiskMock.mockImplementation((id: number) => Promise.resolve({ id, name: `Risk ${id}` }));
+        deleteKriMock.mockReturnValueOnce(deletion.promise);
+        const router = createMemoryRouter([
+            { path: '/kris/:id', element: <UnkeyedKriDetail /> },
+            { path: '/kris', element: <div>KRI register</div> },
+        ], { initialEntries: ['/kris/1'] });
+        render(<QueryClientProvider client={createTestQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+        expect(await screen.findByText('linked:Risk 10')).toBeInTheDocument();
+        act(() => { void unkeyedKri?.handleDelete('Owner reason'); });
+        expect(deleteKriMock).toHaveBeenCalledExactlyOnceWith(1, 'Owner reason');
+
+        await act(async () => router.navigate('/kris/2'));
+        expect(await screen.findByRole('heading', { name: 'KRI 2' })).toBeInTheDocument();
+        expect(await screen.findByText('linked:Risk 20')).toBeInTheDocument();
+
+        await act(async () => {
+            deletion.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(router.state.location.pathname).toBe('/kris/2');
+        expect(screen.queryByText('KRI register')).not.toBeInTheDocument();
+    });
+
+    it('loads the newly requested history page on the same KRI', async () => {
+        getKriMock.mockImplementation((id: number) => Promise.resolve(kri(id)));
+        getRiskMock.mockImplementation((id: number) => Promise.resolve({ id, name: `Risk ${id}` }));
+        getHistoryMock.mockImplementation((_id: number, params: { page: number }) => Promise.resolve({
+            items: [{ id: params.page * 100, value: params.page, unit: '%', period_end: '2026-08-31' }],
+            total: 60,
+        }));
+        const router = createMemoryRouter([
+            { path: '/kris/:id', element: <KRIDetailPage /> },
+        ], { initialEntries: ['/kris/1'] });
+        render(<QueryClientProvider client={createTestQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+        expect(await screen.findByRole('heading', { name: 'KRI 1' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('tab', { name: /History/ }));
+        expect(await screen.findByRole('button', { name: 'history:100' })).toBeInTheDocument();
+
+        const search = new URLSearchParams(router.state.location.search);
+        search.set('history_page', '2');
+        await act(async () => router.navigate(`/kris/1?${search.toString()}`));
+        expect(await screen.findByRole('button', { name: 'history:200' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'history:100' })).not.toBeInTheDocument();
     });
 });

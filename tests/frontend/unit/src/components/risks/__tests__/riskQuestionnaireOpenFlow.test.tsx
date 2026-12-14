@@ -309,6 +309,32 @@ describe('RiskQuestionnaireDetail open flow', () => {
         expect(onChanged).not.toHaveBeenCalled();
     });
 
+    it('shows questionnaire B and ignores a late A read after one detail moves from A to B', async () => {
+        const readA = deferred<RiskQuestionnaireDetailType>();
+        vi.mocked(riskQuestionnairesApi.get).mockImplementation((id) => (
+            id === 123 ? readA.promise : Promise.resolve(sentQuestionnaire({ id: 124, status: 'in_progress', answers: completeAnswers }))
+        ));
+        const view = render(
+            <RiskQuestionnaireDetail isOpen onClose={() => {}} questionnaireId={123} risk={baseRisk} />,
+        );
+        view.rerender(
+            <RiskQuestionnaireDetail isOpen onClose={() => {}} questionnaireId={124} risk={baseRisk} />,
+        );
+
+        expect(await screen.findByRole('button', { name: 'risks:questionnaire.actions.save' })).toBeInTheDocument();
+        await act(() => Promise.resolve(readA.resolve(sentQuestionnaire({
+            status: 'submitted',
+            capabilities: {
+                can_open: false,
+                can_save_draft: false,
+                can_submit: false,
+                can_request_clarification: false,
+                can_respond_to_clarifications: false,
+            },
+        }))));
+        expect(screen.getByRole('button', { name: 'risks:questionnaire.actions.save' })).toBeInTheDocument();
+    });
+
     it('clears protected detail and actions when the next questionnaire is denied', async () => {
         vi.mocked(riskQuestionnairesApi.get).mockImplementation((id) => (
             id === 124

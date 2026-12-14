@@ -1,11 +1,12 @@
 const { getRiskMock, getLinkedControlsMock, getLinkedVendorsMock, getOverdueMock, deleteRiskMock, linkControlMock } = vi.hoisted(() => ({ getRiskMock: vi.fn(), getLinkedControlsMock: vi.fn(), getLinkedVendorsMock: vi.fn(), getOverdueMock: vi.fn(), deleteRiskMock: vi.fn(), linkControlMock: vi.fn() }));
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router-dom';
+import { RouterProvider, createMemoryRouter, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import { RiskDetailPage } from '@/pages/RiskDetailPage';
+import { useRiskDetailState } from '@/pages/detail/useRiskDetailState';
 import { createTestQueryClient } from '@test/queryClient';
 import { renderWithoutProviders as render } from '@test/render';
 
@@ -129,6 +130,19 @@ vi.mock('@/components/ConfirmDialog', () => ({
     }) => isOpen ? <button type="button" onClick={() => onConfirm('Owner reason')}>confirm-archive</button> : null,
 }));
 
+// The page keys its route by id; this harness reuses one hook instance across
+// records so the hook's own owner tracking is what keeps A and B apart.
+let unkeyedRisk: ReturnType<typeof useRiskDetailState> | null = null;
+function UnkeyedRiskDetail() {
+    const { id } = useParams<{ id: string }>();
+    const state = useRiskDetailState({ rawId: id, returnTo: '/risks' });
+    unkeyedRisk = state;
+    return <div>
+        <h1>{state.risk?.name ?? 'loading'}</h1>
+        {state.linkedControls.map(({ control }) => <span key={control?.name}>linked:{control?.name}</span>)}
+    </div>;
+}
+
 describe('Risk detail route ownership', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -226,6 +240,31 @@ describe('Risk detail route ownership', () => {
         await act(() => Promise.resolve(linkA.resolve(linkedControl(91))));
         expect(getLinkedControlsMock).not.toHaveBeenCalled();
         expect(router.state.location.pathname).toBe('/risks/1');
+    });
+
+    it('keeps one reused hook instance owned by B when late A responses finish', async () => {
+        const deleteA = deferred<void>();
+        deleteRiskMock.mockReturnValueOnce(deleteA.promise);
+        getLinkedControlsMock.mockImplementation((id: number) => Promise.resolve([linkedControl(id)]));
+        const router = createMemoryRouter([
+            { path: '/risks/:id', element: <UnkeyedRiskDetail /> },
+            { path: '/risks', element: <div>Risk register</div> },
+        ], { initialEntries: ['/risks/1'] });
+        render(<QueryClientProvider client={createTestQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+        await screen.findByText('linked:Control 1');
+        act(() => { void unkeyedRisk?.handleArchive('Owner reason'); });
+        expect(deleteRiskMock).toHaveBeenCalledExactlyOnceWith(1, 'Owner reason');
+
+        await act(async () => router.navigate('/risks/2'));
+        expect(await screen.findByRole('heading', { name: 'Risk 2' })).toBeInTheDocument();
+        expect(await screen.findByText('linked:Control 2')).toBeInTheDocument();
+
+        await act(async () => {
+            deleteA.resolve();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(router.state.location.pathname).toBe('/risks/2');
+        expect(screen.queryByText('Risk register')).not.toBeInTheDocument();
     });
 
 });
