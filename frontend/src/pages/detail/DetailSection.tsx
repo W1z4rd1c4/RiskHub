@@ -36,7 +36,6 @@ interface DetailSectionStackProps {
     children: ReactNode;
     /** Names the stack for tests, e.g. `risk-overview-sections`. */
     testId?: string;
-    className?: string;
 }
 
 /**
@@ -45,9 +44,9 @@ interface DetailSectionStackProps {
  * section that renders nothing leaves no orphan margin. Side-by-side summary cards stay in
  * their own grid as one section of the stack.
  */
-export function DetailSectionStack({ children, testId, className }: DetailSectionStackProps) {
+export function DetailSectionStack({ children, testId }: DetailSectionStackProps) {
     return (
-        <div data-testid={testId} className={cn(DETAIL_SECTION_GAP_CLASS, className)}>
+        <div data-testid={testId} className={DETAIL_SECTION_GAP_CLASS}>
             {children}
         </div>
     );
