@@ -7,7 +7,10 @@ full scheduler), onboarding (bootstrap and enrollment), login, refresh, admin,
 status, recovery (password reset, key-material verification) and doctor (operator
 diagnostics), then an in-place upgrade (the candidate DB-task image re-runs
 migrations and preflight over the populated installation and the restarted API
-serves the same User).
+serves the same User) and an identity-safe restore (the DB-task image's
+``scripts.identity_restore`` backs the installation up, verifies the backup in a
+fresh database and restores it with a new signing authority; the restarted API
+serves the same administrator and rejects every pre-restore session).
 
 With ``NATIVE_NEGATIVE_NETWORK_RUNTIME_IMAGE`` and ``NATIVE_NEGATIVE_NETWORK_DBTASKS_IMAGE``
 the processes run inside those backend images (``target=docker``, lane
@@ -85,7 +88,7 @@ if str(ROOT / "scripts/security") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts/security"))
 LANES = importlib.import_module("release_parity_audit.identity_lanes")
 JOURNEYS: tuple[str, ...] = (
-    "startup", "onboarding", "login", "refresh", "admin", "status", "recovery", "doctor", "upgrade",
+    "startup", "onboarding", "login", "refresh", "admin", "status", "recovery", "doctor", "upgrade", "restore",
 )
 POLICIES = ("required", "optional")
 PASSWORD = "Negative network acceptance passphrase 58!"
@@ -104,7 +107,7 @@ DBTASKS_IMAGE = os.environ.get("NATIVE_NEGATIVE_NETWORK_DBTASKS_IMAGE", "")
 TARGET = "docker" if RUNTIME_IMAGE and DBTASKS_IMAGE else "process"
 CONTAINER_RECORDER = "/opt/riskhub-egress/recorder.py"
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
-# Every journey release parity requires runs here (this lane adds ``upgrade``).
+# Every journey release parity requires runs here.
 assert set(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS) <= set(JOURNEYS)
 
 
@@ -660,7 +663,13 @@ def _native_files(directory: Path) -> dict[str, str]:
             for index in (1, 2)
         ],
     }
+    # The installed, file-backed JWT signing authority (owner-readable like a managed
+    # install's 0440 key): identity restore replaces this file and writes its cutover
+    # marker beside it.
+    signing_key = _write_private(directory / "secret_key", secrets.token_urlsafe(48))
+    os.chmod(signing_key, 0o440)
     return {
+        "signing_key": signing_key,
         "keyring": _write_private(directory / "local_auth_keyring", json.dumps(keyring)),
         "approvers": _write_private(directory / "local_recovery_approvers", json.dumps(approvers)),
         "smtp_password": _write_private(directory / "local_smtp_password", "negative-network-mail-secret\n"),
@@ -760,7 +769,7 @@ class NativeLane:
         self.settings = {
             "DATABASE_URL": with_endpoint(database_url, self.internal["postgres"]),
             "REDIS_URL": with_endpoint(redis_url, self.internal["redis"]),
-            "SECRET_KEY": secrets.token_urlsafe(48),
+            "SECRET_KEY_FILE": files["signing_key"],
             "DEBUG": "false",
             "MOCK_AUTH_ENABLED": "false",
             "AUTH_MODE": "password",
@@ -789,6 +798,8 @@ class NativeLane:
         # Every container this lane names, so cleanup can ``docker rm -f`` whatever survived.
         self.containers: list[str] = []
         self.journeys: list[str] = []
+        # Disposable databases the restore journey creates beside the lane database.
+        self.scratch_databases: list[str] = []
 
     def phase(self, name: str) -> None:
         with self.log.open("a") as stream:
@@ -886,6 +897,31 @@ class NativeLane:
         )
         self.server = None
 
+    def private_dir(self, name: str) -> Path:
+        """A new owner-only (0700) operator directory under the lane root."""
+        directory = self.root / name
+        directory.mkdir(mode=0o700)
+        return directory
+
+    def scratch_database(self, label: str) -> str:
+        """Create an empty database beside the lane's; return its URL as the lane processes reach it."""
+        from sqlalchemy.engine import make_url
+
+        lane_url = make_url(self.database_url)
+        name = f"{lane_url.database}_{label}"
+        admin_url = lane_url.set(drivername="postgresql", database="postgres").render_as_string(hide_password=False)
+        asyncio.run(_database(admin_url, name))
+        self.scratch_databases.append(name)
+        return make_url(self.settings["DATABASE_URL"]).set(database=name).render_as_string(hide_password=False)
+
+    def drop_scratch_databases(self) -> None:
+        from sqlalchemy.engine import make_url
+
+        admin_url = make_url(self.database_url).set(drivername="postgresql", database="postgres")
+        for name in self.scratch_databases:
+            asyncio.run(_database(admin_url.render_as_string(hide_password=False), name, drop=True))
+        self.scratch_databases.clear()
+
     def remove_containers(self) -> None:
         """``docker rm -f`` every container this lane named (none are left running)."""
         if TARGET == "docker":
@@ -965,7 +1001,7 @@ def _csrf(client: httpx.Client) -> None:
     client.headers["X-CSRF-Token"] = client.cookies.get("riskhub_csrf_token")
 
 
-def _login(lane: NativeLane, client: httpx.Client, email: str, password: str, backup: str | None) -> dict:
+def _password_step(client: httpx.Client, email: str, password: str) -> httpx.Response:
     client.headers.pop("Authorization", None)
     _csrf(client)
     login = client.post("/api/v1/auth/login", json={"email": email, "password": password})
@@ -973,12 +1009,24 @@ def _login(lane: NativeLane, client: httpx.Client, email: str, password: str, ba
         time.sleep(min(int(login.json().get("retry_after", 60)), 61) + 1)
         _csrf(client)
         login = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    return login
+
+
+def _mfa_step(lane: NativeLane, client: httpx.Client, email: str, password: str, code: str | None,
+              method: str) -> httpx.Response:
+    login = _password_step(client, email, password)
     if lane.policy == "required":
         assert login.status_code == 202 and login.json()["status"] == "mfa_required", login.text
         login = client.post(
             "/api/v1/auth/local/mfa/verify",
-            json={"challenge": login.json()["challenge"], "code": backup, "method": "recovery_code"},
+            json={"challenge": login.json()["challenge"], "code": code, "method": method},
         )
+    return login
+
+
+def _login(lane: NativeLane, client: httpx.Client, email: str, password: str, code: str | None,
+           *, method: str = "recovery_code") -> dict:
+    login = _mfa_step(lane, client, email, password, code, method)
     assert login.status_code == 200, login.text
     client.headers["Authorization"] = "Bearer " + login.json()["access_token"]
     client.headers["X-CSRF-Token"] = client.cookies.get("riskhub_csrf_token")
@@ -987,7 +1035,8 @@ def _login(lane: NativeLane, client: httpx.Client, email: str, password: str, ba
     return me.json()
 
 
-def _enroll(lane: NativeLane, client: httpx.Client, credential: str) -> list[str]:
+def _enroll(lane: NativeLane, client: httpx.Client, credential: str) -> tuple[list[str], str | None]:
+    """Complete enrollment; return the recovery codes and the TOTP secret (none under optional MFA)."""
     import pyotp
 
     _csrf(client)
@@ -995,15 +1044,15 @@ def _enroll(lane: NativeLane, client: httpx.Client, credential: str) -> list[str
     assert started.status_code == 202, started.text
     if lane.policy == "optional":
         assert started.json()["status"] == "completed", started.text
-        return []
+        return [], None
     setup = client.post("/api/v1/auth/local/mfa/setup", json={"challenge": started.json()["challenge"]})
     assert setup.status_code == 200, setup.text
-    code = pyotp.parse_uri(setup.json()["provisioning_uri"]).now()
+    totp = pyotp.parse_uri(setup.json()["provisioning_uri"])
     confirmed = client.post(
-        "/api/v1/auth/local/mfa/confirm", json={"challenge": setup.json()["challenge"], "code": code}
+        "/api/v1/auth/local/mfa/confirm", json={"challenge": setup.json()["challenge"], "code": totp.now()}
     )
     assert confirmed.status_code == 200, confirmed.text
-    return confirmed.json()["recovery_codes"]
+    return confirmed.json()["recovery_codes"], totp.secret
 
 
 def _drive_native_journey(lane: NativeLane) -> dict:
@@ -1027,7 +1076,9 @@ def _drive_native_journey(lane: NativeLane) -> dict:
             "--admin-email", admin, "--cro-email", "native-cro@example.com",
             "--admin-file", str(lane.root / "handoff/admin.json"), "--cro-file", str(lane.root / "handoff/cro.json"),
         )
-        codes = _enroll(lane, client, json.loads((lane.root / "handoff/admin.json").read_text())["credential"])
+        codes, totp_secret = _enroll(
+            lane, client, json.loads((lane.root / "handoff/admin.json").read_text())["credential"]
+        )
 
         lane.phase("login")
         admin_id = _login(lane, client, admin, PASSWORD, codes[0] if codes else None)["id"]
@@ -1098,10 +1149,121 @@ def _drive_native_journey(lane: NativeLane) -> dict:
         assert upgraded["id"] == admin_id, (upgraded, admin_id)
         assert client.get(f"/api/v1/users/{colleague}/local-auth/status").status_code == 200
     lane.stop()
+    restore = _drive_restore_journey(lane, admin=admin, admin_id=admin_id, codes=codes, totp_secret=totp_secret)
     return {"release_admission": doctor["release_admission"], "doctor_delivery": probed.get("delivery"),
             "scheduler_jobs": jobs,
             "upgrade": {"kind": "in-place: candidate images over the populated installation",
-                        "user_id_stable": True}}
+                        "user_id_stable": True},
+            "restore": restore}
+
+
+RESTORE_SOURCE = "INC-208-negative-network-restore"
+POST_BACKUP_EMAIL = "native-post-backup@example.com"
+CSRF_COOKIE, REFRESH_COOKIE = "riskhub_csrf_token", "riskhub_refresh_token"
+
+
+def _last_json(stdout: str) -> dict:
+    return json.loads(stdout.strip().splitlines()[-1])
+
+
+def _drive_restore_journey(lane: NativeLane, *, admin: str, admin_id: int, codes: list[str],
+                           totp_secret: str | None) -> dict:
+    """Planned identity-safe restore with the DB-task image's operator tool (docs/security/identity-restore.md).
+
+    The CRO completes enrollment (a restorable native backup needs it) and the admin holds
+    a session; under maintenance ``scripts.identity_restore`` backs the installation up.
+    A later change follows (a new invitation and, under required MFA, a recovery code
+    consumed after the backup). The backup is verified in a fresh empty database, then
+    restored (another fresh validation database, new operation directory, new signing
+    authority), the cutover verified and the candidate preflight re-run. The restarted
+    API serves the same administrator after a fresh factor proof, rejects the pre-restore
+    access token, refresh token and recovery codes, and no longer knows the post-backup
+    invitation.
+    """
+    import pyotp
+
+    from app.services._identity_restore.admission import RESTORE_CONTRACT_VERSION
+
+    def restore_cli(*args: str) -> dict:
+        return _last_json(lane.run(DBTASKS_IMAGE, "scripts.identity_restore", *args))
+
+    lane.phase("restore")
+    lane.start()
+    with lane.client() as cro:
+        _enroll(lane, cro, json.loads((lane.root / "handoff/cro.json").read_text())["credential"])
+    with lane.client() as client:
+        _login(lane, client, admin, RESET_PASSWORD, codes[3] if codes else None)
+        stale_access, stale_refresh = client.headers["Authorization"], client.cookies.get(REFRESH_COOKIE)
+        assert stale_refresh and client.get("/api/v1/auth/me").status_code == 200
+    lane.stop()
+
+    evidence, backups = lane.private_dir("restore-evidence"), lane.private_dir("restore-backups")
+    key = str(evidence / "evidence-key")
+    assert restore_cli("init-evidence-key", "--output", key) == {"status": "evidence-key-created"}
+    application = _write_private(evidence / "application.json", json.dumps({"source_commit": git_sha()}))
+    artifacts = ("--dump", str(backups / "installation.dump"), "--manifest", str(backups / "installation.json"),
+                 "--evidence-key-file", key)
+    backup = restore_cli("--maintenance-confirmed", "backup", *artifacts, "--application-identity", application)
+    assert backup["status"] == "backup-created", backup
+    installation = ("--installation-id", backup["installation_id"])
+
+    lane.start()
+    with lane.client() as client:
+        _login(lane, client, admin, RESET_PASSWORD, codes[4] if codes else None)
+        _csrf(client)
+        later = client.post("/api/v1/users/invitations", json={"email": POST_BACKUP_EMAIL, "name": "Post-backup"})
+        assert later.status_code == 202, later.text
+    lane.stop()
+
+    verify_url = _write_private(evidence / "verify-database-url", lane.scratch_database("verify"))
+    verified = restore_cli("--maintenance-confirmed", "verify-backup", *artifacts, *installation,
+                           "--validation-database-url-file", verify_url)
+    assert verified["status"] == "backup-verified" and verified["dump_sha256"] == backup["dump_sha256"], verified
+    restore_url = _write_private(evidence / "restore-database-url", lane.scratch_database("restore"))
+    restored = restore_cli("--maintenance-confirmed", "restore", *artifacts, *installation,
+                           "--validation-database-url-file", restore_url,
+                           "--operation-dir", str(lane.private_dir("restore-operation")), "--source", RESTORE_SOURCE)
+    assert restored["status"] == "cutover-complete", restored
+    cutover_step = int(time.time()) // 30
+    cutover = restore_cli("verify-cutover")
+    assert cutover["status"] == "verified" and cutover["epoch"] == restored["epoch"], cutover
+    assert cutover["administrator_recovery_required"] is False, cutover
+    review = restore_cli("review-status", "--user-id", str(admin_id))
+    assert review["restore_quarantined"] is False and review["credential_recovery_pending"] is False, review
+    lane.run(DBTASKS_IMAGE, "scripts.identity_preflight", "--restore-contract", str(RESTORE_CONTRACT_VERSION))
+
+    lane.start()
+    with lane.client() as client:
+        assert client.get("/api/v1/auth/me", headers={"Authorization": stale_access}).status_code == 401
+        _csrf(client)
+        replayed = client.post("/api/v1/auth/refresh", headers={
+            "Cookie": f"{CSRF_COOKIE}={client.cookies.get(CSRF_COOKIE)}; {REFRESH_COOKIE}={stale_refresh}"})
+        assert replayed.status_code == 401, replayed.text
+        rejected_codes = 0
+        if totp_secret is not None:
+            # The cutover consumes every recovery code: one the backup holds unused although
+            # it was consumed after the backup, and one never used at all.
+            for code in (codes[4], codes[5]):
+                rejected = _mfa_step(lane, client, admin, RESET_PASSWORD, code, "recovery_code")
+                assert rejected.status_code == 401, rejected.text
+                rejected_codes += 1
+            while int(time.time()) // 30 <= cutover_step:  # the cutover advanced the factor to its step
+                time.sleep(1)
+            me = _login(lane, client, admin, RESET_PASSWORD, pyotp.TOTP(totp_secret).now(), method="totp")
+        else:
+            me = _login(lane, client, admin, RESET_PASSWORD, None)
+        assert me["id"] == admin_id, (me, admin_id)
+        listed = client.get("/api/v1/users", params={"limit": 1000})
+        assert listed.status_code == 200, listed.text
+        emails = {user["email"] for user in listed.json()}
+        assert "native-colleague@example.com" in emails and POST_BACKUP_EMAIL not in emails, emails
+    lane.stop()
+    return {"kind": "planned identity-safe restore: scripts.identity_restore backup, verify-backup (fresh database), "
+                    "restore (fresh validation database), verify-cutover, review-status and preflight",
+            "epoch": restored["epoch"], "users": restored.get("users"), "quarantined": restored.get("quarantined"),
+            "user_id_stable": True, "administrator_recovery_required": False,
+            "pre_restore_access_token_rejected": True, "pre_restore_refresh_token_rejected": True,
+            "recovery_codes_rejected": rejected_codes, "post_backup_invitation_absent": True}
 
 
 async def _database(admin_url: str, name: str, *, drop: bool = False) -> None:
@@ -1156,7 +1318,8 @@ def _lane_cleanup_steps(lane: NativeLane | None, boundary: DockerNetworkBoundary
     """
     steps: list[tuple[str, Callable[[], object]]] = []
     if lane is not None:
-        steps += [("stop API", lane.stop), ("remove lane containers", lane.remove_containers)]
+        steps += [("stop API", lane.stop), ("remove lane containers", lane.remove_containers),
+                  ("drop restore scratch databases", lane.drop_scratch_databases)]
     if boundary is not None:
         def recheck() -> None:
             boundary.probe(RUNTIME_IMAGE, stage="after_run")

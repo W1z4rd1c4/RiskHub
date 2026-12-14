@@ -317,12 +317,13 @@ when all succeeded, `null` when none ran; each is listed in `process_exits`, and
 API's own exit on the SIGTERM the lane sends, marked `stopped_by_lane`, counts as
 success),
 `blocked_hosts`, `journeys` (`startup`, `onboarding`, `login`, `refresh`, `admin`,
-`status`, `recovery`, `doctor`, `upgrade`), `command`, plus `attempts` (each refused
+`status`, `recovery`, `doctor`, `upgrade`, `restore`), `command`, plus `attempts` (each refused
 lookup/connection with phase, process and `violation` `microsoft` or `external`),
 `observed_events`, `internal_destinations` (`host:port` of every recorded connect),
 `internal_dependencies` (`postgres`/`redis`/`smtp` as seen by the processes, each
-port also in `internal_destinations`), `release_admission`, `scheduler_jobs` and
-`upgrade`. Docker results add `images` (`runtime`/`dbtasks` tags), `image_ids`
+port also in `internal_destinations`), `release_admission`, `scheduler_jobs`,
+`upgrade` and `restore` (cutover epoch, user/quarantine counts and the post-restore
+checks). Docker results add `images` (`runtime`/`dbtasks` tags), `image_ids`
 (`sha256:` image IDs from `docker image inspect`) and `boundary` (`network`,
 `bridge`, `iptables_chain`, `rules`, `dns_sinkhole`, `forward_blocked`,
 `input_blocked`, `probe_results` with `external_tcp`, `microsoft_dns`,
