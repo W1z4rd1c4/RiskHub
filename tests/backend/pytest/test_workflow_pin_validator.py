@@ -173,6 +173,102 @@ def test_validator_accepts_digest_pinned_scanner_docker_run_refs(
     assert not errors
 
 
+CHECKOUT = "actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
+
+
+def _errors_for(tmp_path: Path, name: str, text: str) -> list[str]:
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    return _load_validator_module().validate_workflow(path)
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (
+            "ci.yml",
+            "on: pull_request\njobs:\n  build:\n    steps:\n"
+            f"      - uses: {CHECKOUT}\n        with:\n"
+            "          allow-unsafe-pr-checkout: true\n",
+        ),
+        (
+            "action.yml",
+            "runs:\n  using: composite\n  steps:\n"
+            f"    - uses: {CHECKOUT}\n      with:\n"
+            "        allow-unsafe-pr-checkout: false\n",
+        ),
+    ],
+    ids=["workflow", "composite-action"],
+)
+def test_validator_rejects_allow_unsafe_pr_checkout(
+    tmp_path: Path, name: str, text: str
+) -> None:
+    errors = _errors_for(tmp_path, name, text)
+
+    assert any("allow-unsafe-pr-checkout" in error for error in errors), errors
+
+
+PR_HEAD_CHECKOUT_STEPS = (
+    "jobs:\n  build:\n    steps:\n"
+    f"      - uses: {CHECKOUT}\n        with:\n"
+    "          ref: ${{ github.event.pull_request.head.sha }}\n"
+)
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    [
+        "on:\n  pull_request_target:\n    types: [opened]\n",
+        "on: pull_request_target\n",
+        "on: [push, pull_request_target]\n",
+        "'on':\n  - push\n  - pull_request_target\n",
+        "on:\n  workflow_run:\n    workflows: [CI]\n",
+    ],
+    ids=["mapping", "scalar", "flow-list", "block-list", "workflow-run"],
+)
+@pytest.mark.parametrize(
+    "head_ref",
+    [
+        "${{ github.event.pull_request.head.sha }}",
+        "${{ github.head_ref }}",
+        "${{ github.event.workflow_run.head_sha }}",
+        "refs/pull/${{ github.event.number }}/merge",
+    ],
+    ids=["pr-head-sha", "head-ref", "workflow-run-head-sha", "refs-pull"],
+)
+def test_validator_rejects_privileged_trigger_checking_out_pr_head(
+    tmp_path: Path, trigger: str, head_ref: str
+) -> None:
+    steps = PR_HEAD_CHECKOUT_STEPS.replace(
+        "${{ github.event.pull_request.head.sha }}", head_ref
+    )
+    errors = _errors_for(tmp_path, "privileged.yml", trigger + steps)
+
+    assert any("untrusted pull-request head" in error for error in errors), errors
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # pull_request runs without base-repository secrets for forks.
+        "on: pull_request\n" + PR_HEAD_CHECKOUT_STEPS,
+        # A privileged trigger that checks out the base ref is allowed.
+        "on:\n  pull_request_target:\njobs:\n  label:\n    steps:\n"
+        f"      - uses: {CHECKOUT}\n",
+        # Comments do not configure anything.
+        "on: pull_request  # not pull_request_target\njobs:\n  build:\n"
+        f"    steps:\n      - uses: {CHECKOUT}  # allow-unsafe-pr-checkout: no\n",
+        # A run-script assignment is not a trigger.
+        "on: push\njobs:\n  lock:\n    steps:\n"
+        '      - run: echo "workflow_run=${GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"\n'
+        "      - run: echo ${{ github.head_ref }}\n",
+    ],
+    ids=["pull-request-head", "target-base-checkout", "comments", "run-script"],
+)
+def test_validator_accepts_safe_pr_checkouts(tmp_path: Path, text: str) -> None:
+    assert _errors_for(tmp_path, "safe.yml", text) == []
+
+
 def test_validator_scans_python_shell_makefile_and_workflow_scanner_refs(
     tmp_path: Path,
 ) -> None:

@@ -781,7 +781,8 @@ def test_contract_validator_keeps_backend_trivy_blocking_and_frontend_evidence(
     assert any("pre-scan" in error or "backend findings" in error for error in errors)
 
 
-REVIEWED_TRIVY_VERSION_INPUT = "          version: 'v0.77.0'\n"
+# Derived from the validator so a scanner bump has one enforced source of truth.
+REVIEWED_TRIVY_VERSION_INPUT = f"          version: '{_validator_module().TRIVY_VERSION}'\n"
 
 
 @pytest.mark.parametrize(

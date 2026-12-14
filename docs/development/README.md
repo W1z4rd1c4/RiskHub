@@ -1,7 +1,7 @@
 # RiskHub Development Startup
 
 > **Version**: 1.4
-> **Last Updated**: 2026-09-30
+> **Last Updated**: 2026-12-14
 > **Audience**: Engineering, QA
 
 Back to tree: [`docs/DOCUMENTATION_TREE.md`](../DOCUMENTATION_TREE.md)
@@ -228,13 +228,17 @@ Deferred migrations from the September dependency backlog are tracked separately
 - [Frontend framework, styling and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/223).
 - [Backend framework, crypto, test and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/224).
 
-The GitHub Actions major upgrades from that backlog
-([#225](https://github.com/W1z4rd1c4/RiskHub/issues/225)) have landed:
-`actions/checkout` v7, `actions/setup-python` v7, `actions/setup-node` v7,
-`actions/cache` v6 and `gitleaks/gitleaks-action` v3, all on the Node 24 action
-runtime (runner v2.327.1 or later; GitHub-hosted runners qualify). Checkout v7
-refuses fork pull-request code under `pull_request_target` and `workflow_run`;
-no workflow uses those triggers, and `allow-unsafe-pr-checkout` must not be set.
+The GitHub Actions majors from that backlog
+([#225](https://github.com/W1z4rd1c4/RiskHub/issues/225); its status is tracked
+on the issue) are pinned in the workflows as `actions/checkout` v7,
+`actions/setup-python` v7, `actions/setup-node` v7, `actions/cache` v6 and
+`gitleaks/gitleaks-action` v3, all on the Node 24 action runtime (runner
+v2.327.1 or later; GitHub-hosted runners qualify). Checkout v7 refuses fork
+pull-request code under `pull_request_target` and `workflow_run`; no workflow
+uses those triggers. `scripts/security/validate_workflow_pins.py` rejects any
+`allow-unsafe-pr-checkout` input and any `pull_request_target` or `workflow_run`
+workflow that references the pull-request head (`github.event.pull_request.head`,
+`github.head_ref`, `github.event.workflow_run.head_*` or `refs/pull/`).
 Setup-node v7 no longer exports a placeholder `NODE_AUTH_TOKEN`; no workflow
 sets `registry-url`. Setup-python v7 removed the unused `pip-install` input.
 
@@ -273,10 +277,25 @@ Action updates must retain verified immutable upstream SHAs and their version
 comments. When the reviewed checkout, setup-python, Trivy or SARIF upload action
 changes, update its exact identity in
 `scripts/security/validate_frontend_container_gate.py` and the matching
-mutation-test anchors. When `.github/workflows/release.yml` changes, refresh its
-reviewed Git blob identity in `docs/development/ci-gate-contract.json` and run the
-contributor contract check. Preserve workflow permissions, conditions and
-negative security cases.
+mutation-test anchors. A Trivy scanner release bump (the `version:` input, not
+the action) touches every one of these places in the same change:
+
+- the three `version:` inputs of the backend, frontend and DB-tasks Trivy steps in
+  `.github/workflows/security.yml` (the frontend validator pins the backend and
+  frontend steps; `test_security_workflow_trivy_scans_share_one_explicit_scanner_version`
+  requires all three to match);
+- `TRIVY_VERSION` in `scripts/security/validate_frontend_container_gate.py`, from
+  which the mutation-test anchor in
+  `tests/backend/pytest/test_frontend_container_security_contract.py` is derived;
+- `docs/security/frontend-container-vulnerability-policy.md`: the explicit
+  reviewed release in the scan-input list and the SARIF schema-URI range ("through
+  the pinned ..."), after re-confirming the new release still emits an accepted
+  schema URI and driver identity. No test checks these lines; update them by hand.
+
+When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
+identity in `docs/development/ci-gate-contract.json` and run the contributor
+contract check. Preserve workflow permissions, conditions and negative security
+cases.
 
 Before merging a maintenance batch, require clean dependency installs, security
 audits, frontend unit/lint/type/build checks, full backend regression, applicable
