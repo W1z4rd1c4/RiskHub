@@ -23,10 +23,10 @@ NATIVE_TELEMETRY_DISABLED: TelemetryConfig = {
 
 
 def normalize_otlp_traces_endpoint(endpoint: str) -> str:
-    stripped = endpoint.strip()
-    if stripped.endswith(OTLP_HTTP_TRACES_PATH):
-        return stripped
-    return f"{stripped.rstrip('/')}{OTLP_HTTP_TRACES_PATH}"
+    base = endpoint.strip().rstrip("/")
+    if base.endswith(OTLP_HTTP_TRACES_PATH):
+        return base
+    return f"{base}{OTLP_HTTP_TRACES_PATH}"
 
 
 def _configure_otlp_exporter(endpoint: str, service_name: str) -> None:

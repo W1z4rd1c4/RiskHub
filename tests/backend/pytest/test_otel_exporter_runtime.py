@@ -217,8 +217,13 @@ def _trace_exports(stub: OtlpCollectorStub) -> list[ExportTraceServiceRequest]:
 
 @pytest.mark.parametrize(
     "endpoint_suffix",
-    ["", "/", OTLP_TRACES_PATH],
-    ids=["collector-base-url", "collector-base-url-trailing-slash", "traces-endpoint"],
+    ["", "/", OTLP_TRACES_PATH, OTLP_TRACES_PATH + "/"],
+    ids=[
+        "collector-base-url",
+        "collector-base-url-trailing-slash",
+        "traces-endpoint",
+        "traces-endpoint-trailing-slash",
+    ],
 )
 def test_startup_with_endpoint_exports_spans_as_otlp_protobuf(
     collector: OtlpCollectorStub, monkeypatch: pytest.MonkeyPatch, endpoint_suffix: str
