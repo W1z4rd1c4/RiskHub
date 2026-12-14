@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control';
+import { SegmentedControl, type SegmentedControlOption, type SegmentedControlProps } from '@/components/ui/segmented-control';
 import { renderWithoutProviders, screen, within } from '@test/render';
 
 /**
@@ -21,6 +21,20 @@ const OPTIONS: ReadonlyArray<SegmentedControlOption<View>> = [
     { value: 'archived', label: 'Archived', disabled: true },
     { value: 'timeline', label: 'Timeline' },
 ];
+
+/**
+ * Compile-time pins (R2-S-g5), checked by `npm run typecheck:tests`: the group's accessible
+ * name is required. Props with neither `aria-label` nor `aria-labelledby` must not be assignable
+ * to `SegmentedControlProps`, while either one alone is. Making both optional turns
+ * `NameRequired` into `false` and the `true` assignment below into a type error.
+ */
+type UnnamedProps = Omit<SegmentedControlProps<View>, 'aria-label' | 'aria-labelledby'>;
+type NameRequired = UnnamedProps & { 'aria-label'?: undefined; 'aria-labelledby'?: undefined } extends SegmentedControlProps<View>
+    ? false
+    : true;
+type AriaLabelSuffices = UnnamedProps & { 'aria-label': string } extends SegmentedControlProps<View> ? true : false;
+type LabelledBySuffices = UnnamedProps & { 'aria-labelledby': string } extends SegmentedControlProps<View> ? true : false;
+const groupNameContract: [NameRequired, AriaLabelSuffices, LabelledBySuffices] = [true, true, true];
 
 async function expectNoAxeViolations(node: Element): Promise<void> {
     const results = await axe.run(node, {
@@ -144,6 +158,41 @@ describe('SegmentedControl', () => {
         expect(hoverClasses).not.toContain('hover:bg-accent');
     });
 
+    it('keeps the selected fill under hover, as the pill tab and the main register view switch do (R2-P1)', () => {
+        // jsdom applies no Tailwind stylesheet and cannot evaluate `:hover`, so there is no
+        // behavioural seam here: the rendered class contract is the only unit-level pin. The
+        // computed colours are proven in the browser by theme-contrast-matrix.spec.ts
+        // ("active register view settled hover background" = hsl(var(--accent))).
+        renderWithoutProviders(<Harness />);
+        const selected = screen.getByRole('button', { name: 'Table' });
+        expect(selected).toHaveAttribute('aria-pressed', 'true');
+        const selectedHover = selected.className.split(/\s+/).filter((c) => c.startsWith('aria-pressed:hover:'));
+        expect(selectedHover.filter((c) => c.startsWith('aria-pressed:hover:bg-'))).toEqual(['aria-pressed:hover:bg-accent']);
+        expect(selectedHover.filter((c) => c.startsWith('aria-pressed:hover:text-'))).toEqual(['aria-pressed:hover:text-accent-foreground']);
+    });
+
+    it('marks the selected option with a non-colour indicator that unselected options never draw (R2-P3)', async () => {
+        // WCAG 1.4.1: the selection is also a shape (an inset bar under the label), not only the
+        // accent fill. The indicator exists only in the aria-pressed state, so it follows the
+        // selection; jsdom cannot render ::after, so the browser geometry is asserted in
+        // ui-control-alignment.spec.ts and the attribute-driven recipe here.
+        const user = userEvent.setup();
+        renderWithoutProviders(<Harness />);
+        const indicator = (button: HTMLElement) =>
+            button.className.split(/\s+/).filter((c) => c.startsWith('aria-pressed:after:'));
+        for (const button of within(screen.getByRole('group', { name: 'Register view' })).getAllByRole('button')) {
+            expect(indicator(button)).toEqual(
+                expect.arrayContaining(['aria-pressed:after:absolute', 'aria-pressed:after:h-0.5', 'aria-pressed:after:bg-current']),
+            );
+            // Unconditional pseudo-element classes would draw the bar on every option.
+            expect(button.className.split(/\s+/).filter((c) => c.startsWith('after:'))).toEqual([]);
+            expect(button).toHaveClass('relative');
+        }
+        await user.click(screen.getByRole('button', { name: 'Grouped' }));
+        expect(screen.getByRole('button', { name: 'Grouped' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
     it('offers the named compact density (32px frame)', () => {
         renderWithoutProviders(<Harness size="compact" />);
         expect(screen.getByRole('group', { name: 'Register view' })).toHaveClass('rounded-lg', 'p-0.5');
@@ -169,6 +218,12 @@ describe('SegmentedControl', () => {
         expect(ref.current).toBe(group);
         expect(within(group).getAllByRole('button').every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
         expect(SegmentedControl.displayName).toBe('SegmentedControl');
+    });
+
+    it('requires an accessible group name at the type level (R2-S-g5)', () => {
+        // The assertion lives in the `groupNameContract` type annotation above; this keeps the
+        // compile-time pin referenced from a running test.
+        expect(groupNameContract).toEqual([true, true, true]);
     });
 
     it('has no structural axe violations', async () => {
