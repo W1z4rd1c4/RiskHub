@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import i18n from '@/i18n';
+import { toSafeT } from '@/i18n/hooks';
 import { ApprovalList } from '@/pages/approvals/ApprovalList';
 import type { ApprovalRequest } from '@/types/approval';
 
@@ -83,7 +84,7 @@ describe('ApprovalList governed Process mutation', () => {
                 loading={false}
                 expandedRows={new Set()}
                 locale={locale}
-                t={i18n.getFixedT(locale, 'approvals') as never}
+                t={toSafeT(i18n.getFixedT(locale, 'approvals'))}
                 {...handlers}
             />,
         );
@@ -98,7 +99,7 @@ describe('ApprovalList governed Process mutation', () => {
                 approvals={[governedApproval(true)]}
                 loading={false}
                 expandedRows={new Set([84])}
-                t={t as never}
+                t={t}
                 {...handlers}
             />,
         );
@@ -114,7 +115,7 @@ describe('ApprovalList governed Process mutation', () => {
                 approvals={[governedApproval(false)]}
                 loading={false}
                 expandedRows={new Set([84])}
-                t={t as never}
+                t={t}
                 {...handlers}
             />,
         );
@@ -136,7 +137,7 @@ describe('ApprovalList governed Process mutation', () => {
                 ]}
                 loading={false}
                 expandedRows={new Set()}
-                t={t as never}
+                t={t}
                 {...handlers}
             />,
         );
@@ -159,7 +160,7 @@ describe('ApprovalList governed Process mutation', () => {
                 ]}
                 loading={false}
                 expandedRows={new Set()}
-                t={t as never}
+                t={t}
                 {...handlers}
             />,
         );
@@ -198,7 +199,7 @@ describe('ApprovalList governed Process mutation', () => {
                 approvals={[approval]}
                 loading={false}
                 expandedRows={new Set([84])}
-                t={t as never}
+                t={t}
                 {...handlers}
             />,
         );

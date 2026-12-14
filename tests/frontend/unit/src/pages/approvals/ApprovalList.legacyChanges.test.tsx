@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '@/i18n';
 import { formatDateTimeValue, formatDateValue, formatNumberValue } from '@/i18n/formatters';
+import { toSafeT } from '@/i18n/hooks';
 import { ApprovalList } from '@/pages/approvals/ApprovalList';
 import { approvalRequestSchema } from '@/services/api/schemas';
 import type { ApprovalRequest } from '@/types/approval';
@@ -70,7 +71,7 @@ function renderLegacyApproval(locale: 'en' | 'cs', approvals = [legacyApproval()
             loading={false}
             expandedRows={new Set(approvals.map(({ id }) => id))}
             locale={locale}
-            t={i18n.getFixedT(locale, 'approvals') as never}
+            t={toSafeT(i18n.getFixedT(locale, 'approvals'))}
             {...handlers}
         />,
     );
