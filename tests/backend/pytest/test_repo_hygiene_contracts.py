@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -164,55 +165,125 @@ def test_top_level_readmes_are_curated(rel_path: str, placeholder: str) -> None:
 # its matches fails a required check. They need no database. This guard lives in one
 # of those files, so the target itself reports a file dropped from it; dropping this
 # file is still caught when the backend suite runs it.
+REPO_CONTRACTS_TARGET = "quality-repo-contracts"
 REPO_CONTRACTS_REQUIRED_TESTS = (
     "../tests/backend/pytest/test_repo_hygiene_contracts.py",
     "../tests/backend/pytest/test_additive_evidence_docs_validator.py",
     "../tests/backend/pytest/test_contributor_command_contract.py",
     "../tests/backend/pytest/test_dependabot_cooldown.py",
     "../tests/backend/pytest/test_workflow_pin_validator.py",
+    "../tests/backend/pytest/test_frontend_container_security_contract.py",
 )
-_REPO_CONTRACTS_PYTEST_PREFIX = "cd backend && $(BACKEND_PYTHON) -m pytest -q"
-_REPO_CONTRACTS_TEST_FILE = re.compile(r"\.\./tests/backend/pytest/test_[a-z0-9_]+\.py")
+EXPECTED_REPO_CONTRACTS_RECIPE = (
+    "bash -n scripts/install.sh scripts/compose.sh scripts/dev.sh scripts/deploy.sh",
+    "python3 -m py_compile backend/scripts/migrate_controls.py backend/scripts/migrate_kris.py"
+    " backend/scripts/migrate_risks.py backend/scripts/seed_users.py backend/scripts/seed_demo.py",
+    'python3 scripts/security/validate_authz_capability_contract.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"',
+    'python3 scripts/quality/validate_additive_evidence_docs.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"',
+    "cd backend && $(BACKEND_PYTHON) -m pytest -q " + " ".join(REPO_CONTRACTS_REQUIRED_TESTS),
+)
+# Special targets that change how a failing recipe line is reported.
+_ERROR_MASKING_SPECIAL_TARGETS = (".IGNORE", ".ONESHELL", ".POSIX")
+# Variables whose value must be the Makefile's own `NAME ?= ...` default.
+_DEFAULTED_VARIABLES = ("AUTHZ_CONTRACT_BASE_REF", "BACKEND_PYTHON")
+_BUILTIN_DEFAULTS = {"SHELL": "/bin/sh", ".SHELLFLAGS": "-c"}
+_MAKE_ENVIRONMENT_VARIABLES = ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEFILES", "BACKEND_PYTHON")
 
 
-def _repo_contracts_pytest_problems(makefile_text: str) -> list[str]:
-    """Problems that would let the target pass without running every listed test.
+def _make_database(makefile: Path) -> subprocess.CompletedProcess[str]:
+    """GNU make's own view of the target: `-p` prints the database, `-q` runs nothing.
 
-    The pytest recipe line must be exactly the prefix followed by whole test files,
-    so a selection option (`-k`, `--deselect`, a `::` node id), a shell operator
-    (`|| true`, `;`, `|`) or any other token is refused, and no recipe line of the
-    target may start with make's ignore-errors prefix `-`.
+    The environment is clean (as in CI, where no make variable is set), so what is
+    printed comes from the Makefile alone.
     """
-    target = re.search(
-        r"^quality-repo-contracts:\n((?:\t.*\n)+)", makefile_text, re.MULTILINE
+    make = shutil.which("make")
+    assert make is not None, "GNU make is required to read the effective recipe"
+    return subprocess.run(
+        [make, "-f", str(makefile), "-pq", REPO_CONTRACTS_TARGET],
+        cwd=REPO_ROOT,
+        env={"PATH": os.environ["PATH"], "LC_ALL": "C"},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
     )
-    if target is None:
-        return ["scripts/Makefile has no quality-repo-contracts target"]
-    lines = [line[1:] for line in target.group(1).splitlines()]
-    problems = [
-        f"recipe line ignores errors: {line!r}"
-        for line in lines
-        if "-" in line[: len(line) - len(line.lstrip("@+-"))]
+
+
+def _database_variables(section: str) -> dict[str, tuple[str, str]]:
+    """Map each variable to (origin comment, value) from the `# Variables` section."""
+    variables: dict[str, tuple[str, str]] = {}
+    origin = ""
+    for line in section.splitlines():
+        if line.startswith("# "):
+            origin = line
+            continue
+        match = re.fullmatch(r"(\S+) :?= ?(.*)", line)
+        if match is not None:
+            variables[match.group(1)] = (origin, match.group(2))
+    return variables
+
+
+def _repo_contracts_target_problems(makefile: Path) -> list[str]:
+    """Everything in make's effective view that lets the target pass on a failure."""
+    result = _make_database(makefile)
+    problems: list[str] = []
+    if result.returncode not in (0, 1) or result.stderr.strip():
+        problems.append(f"make -pq exited {result.returncode}: {result.stderr.strip()}")
+    database = result.stdout
+    if "\n# Files\n" not in database or "\n# Variables\n" not in database:
+        return [*problems, "make printed no database"]
+    variables_section = database.split("\n# Variables\n", 1)[1].split("\n# Files\n", 1)[0]
+    files_section = database.split("\n# Files\n", 1)[1].split("\n# VPATH Search Paths", 1)[0]
+    if "# No pattern-specific variable values." not in variables_section:
+        problems.append("pattern-specific variables are defined")
+
+    makefile_lines = makefile.read_text(encoding="utf-8").splitlines()
+    variables = _database_variables(variables_section)
+    flags = variables.get("MAKEFLAGS", ("", ""))[1].split(" -- ", 1)[0].split()
+    letters = flags[0] if flags and not flags[0].startswith("-") else ""
+    if set(letters) & {"i", "k"} or set(flags) & {"-i", "-k", "--ignore-errors", "--keep-going"}:
+        problems.append(f"MAKEFLAGS ignores errors or keeps going: {flags}")
+    for name, value in _BUILTIN_DEFAULTS.items():
+        if variables.get(name) != ("# default", value):
+            problems.append(f"{name} is not make's default {value!r}: {variables.get(name)}")
+    for name in _DEFAULTED_VARIABLES:
+        origin, value = variables.get(name, ("", ""))
+        defined_at = re.fullmatch(r"# makefile \(from '(.+)', line (\d+)\)", origin)
+        if defined_at is None or Path(defined_at.group(1)) != makefile:
+            problems.append(f"{name} is not defined by the Makefile itself: {origin!r}")
+            continue
+        if makefile_lines[int(defined_at.group(2)) - 1] != f"{name} ?= {value}":
+            problems.append(f"{name} is not the Makefile's `{name} ?= ...` default")
+
+    for line in files_section.splitlines():
+        if line.split(":", 1)[0] in _ERROR_MASKING_SPECIAL_TARGETS and ":" in line:
+            problems.append(f"special target changes error handling: {line!r}")
+    target_lines = [
+        line
+        for line in files_section.splitlines()
+        if line.split(":", 1)[0] == REPO_CONTRACTS_TARGET and ":" in line
     ]
-    pytest_lines = [line.lstrip("@+-") for line in lines if "pytest" in line]
-    if len(pytest_lines) != 1:
-        return [*problems, f"expected one pytest recipe line, found {len(pytest_lines)}"]
-    (pytest_line,) = pytest_lines
-    if not pytest_line.startswith(_REPO_CONTRACTS_PYTEST_PREFIX + " "):
-        return [*problems, f"pytest recipe line has another form: {pytest_line!r}"]
-    tokens = pytest_line[len(_REPO_CONTRACTS_PYTEST_PREFIX) :].split()
-    extra = [token for token in tokens if not _REPO_CONTRACTS_TEST_FILE.fullmatch(token)]
-    if extra:
-        problems.append(f"pytest recipe line has more than test files: {extra}")
-    for required in REPO_CONTRACTS_REQUIRED_TESTS:
-        if tokens.count(required) != 1:
-            problems.append(f"{required} runs {tokens.count(required)} times, not once")
+    rules = [line for line in target_lines if line == f"{REPO_CONTRACTS_TARGET}:"]
+    others = [
+        line
+        for line in target_lines
+        if line != f"{REPO_CONTRACTS_TARGET}:"
+        and not re.fullmatch(rf"{REPO_CONTRACTS_TARGET}: \.SHELLSTATUS := \d+", line)
+    ]
+    if len(rules) != 1 or others:
+        problems.append(f"expected one plain rule and no target-specific values: {target_lines}")
+        return problems
+    entry = files_section.split(f"\n{REPO_CONTRACTS_TARGET}:\n", 1)[1].split("\n\n", 1)[0]
+    if "#  Phony target (prerequisite of .PHONY)." not in entry:
+        problems.append(f"{REPO_CONTRACTS_TARGET} is not phony, so a file of that name skips it")
+    recipe = tuple(line[1:] for line in entry.splitlines() if line.startswith("\t"))
+    if recipe != EXPECTED_REPO_CONTRACTS_RECIPE:
+        problems.append(f"effective recipe differs: {recipe}")
     return problems
 
 
 def test_required_repo_contracts_target_runs_the_ci_contract_tests() -> None:
-    makefile = (REPO_ROOT / "scripts" / "Makefile").read_text(encoding="utf-8")
-    assert _repo_contracts_pytest_problems(makefile) == []
+    assert _repo_contracts_target_problems(REPO_ROOT / "scripts" / "Makefile") == []
 
     lint = yaml.safe_load(
         (REPO_ROOT / ".github" / "workflows" / "lint.yml").read_text(encoding="utf-8")
@@ -224,61 +295,82 @@ def test_required_repo_contracts_target_runs_the_ci_contract_tests() -> None:
         )
     )
     assert job["name"] in ci_contract["required_on_protected_main"]
-    assert any(
-        "make -f scripts/Makefile quality-repo-contracts" in str(step.get("run", ""))
+    steps = [
+        step
         for step in job["steps"]
-    )
+        if "make -f scripts/Makefile quality-repo-contracts" in str(step.get("run", ""))
+    ]
+    assert len(steps) == 1
+    run = str(steps[0]["run"])
+    assert run.startswith("set -euo pipefail\n")
+    assert (
+        'AUTHZ_CONTRACT_BASE_REF="$AUTHZ_CONTRACT_BASE_REF" make -f scripts/Makefile'
+        " quality-repo-contracts | tee lint-repo-contracts.log\n"
+    ) in run
+    for scope in (lint, job, steps[0]):
+        assert not set(scope.get("env") or {}) & set(_MAKE_ENVIRONMENT_VARIABLES), scope.get("env")
 
 
 _QRC_PYTEST = (
-    _REPO_CONTRACTS_PYTEST_PREFIX + " ../tests/backend/pytest/test_repo_hygiene_contracts.py"
+    "\tcd backend && $(BACKEND_PYTHON) -m pytest -q ../tests/backend/pytest/test_repo_hygiene_contracts.py"
 )
 _COOLDOWN_TEST = "../tests/backend/pytest/test_dependabot_cooldown.py"
+_REPO_CONTRACTS_SEEDS: dict[str, tuple[str, str] | str] = {
+    # Appended Makefile text: GNU make constructs that made the target exit 0 on a
+    # seeded failure while the first rule's text still looked right.
+    "second-rule": "\nquality-repo-contracts:\n\ttrue\n",
+    "ignore-special": "\n.IGNORE: quality-repo-contracts\n",
+    "makeflags-ignore-errors": "\nMAKEFLAGS += -i\n",
+    "makeflags-keep-going": "\nMAKEFLAGS += --keep-going\n",
+    "target-specific-python": "\nquality-repo-contracts: BACKEND_PYTHON = true\n",
+    "pattern-specific-python": "\nquality-%: BACKEND_PYTHON = true\n",
+    "override-python": "\noverride BACKEND_PYTHON = true\n",
+    "fixed-authz-base": "\nAUTHZ_CONTRACT_BASE_REF = HEAD\n",
+    "oneshell": "\n.ONESHELL:\n",
+    "posix": "\n.POSIX:\n",
+    "shell-true": "\nSHELL := /bin/true\n",
+    "shellflags": "\n.SHELLFLAGS := -c true\n",
+    "extra-prerequisite": "\nquality-repo-contracts: help\n",
+    # Replacements in the Makefile text.
+    "not-phony": (" quality-repo-contracts readme-coverage", " readme-coverage"),
+    "or-true": (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST} || true"),
+    "ignore-errors-prefix": (_QRC_PYTEST, _QRC_PYTEST.replace("\tcd", "\t-cd", 1)),
+    "silent-ignore-errors-prefix": (_QRC_PYTEST, _QRC_PYTEST.replace("\tcd", "\t@-cd", 1)),
+    "keyword-filter": (_QRC_PYTEST, _QRC_PYTEST.replace(" -q ", " -q -k 'not stale' ")),
+    "deselect": (
+        f" {_COOLDOWN_TEST}",
+        f" {_COOLDOWN_TEST} --deselect ../tests/backend/pytest/test_contributor_command_contract.py"
+        "::test_validator_rejects_a_stale_release_workflow_blob",
+    ),
+    "narrowed-to-one-node": (
+        " ../tests/backend/pytest/test_workflow_pin_validator.py",
+        " ../tests/backend/pytest/test_workflow_pin_validator.py"
+        "::test_grype_lanes_log_every_match_and_write_the_json_report",
+    ),
+    "command-separator": (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST}; true"),
+    "pipe": (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST} | tee /dev/null"),
+    "ignore-errors-on-validator": (
+        "\tpython3 scripts/security/validate_authz_capability_contract.py",
+        "\t-python3 scripts/security/validate_authz_capability_contract.py",
+    ),
+    "dropped-hygiene-guard": (f"-q {REPO_CONTRACTS_REQUIRED_TESTS[0]}", "-q"),
+    **{
+        f"dropped-{Path(required).stem}": (f" {required}", "")
+        for required in REPO_CONTRACTS_REQUIRED_TESTS[1:]
+    },
+}
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        (f"-q {REPO_CONTRACTS_REQUIRED_TESTS[0]}", "-q"),
-        *[(f" {required}", "") for required in REPO_CONTRACTS_REQUIRED_TESTS[1:]],
-        (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST} || true"),
-        (f"\t{_QRC_PYTEST}", f"\t-{_QRC_PYTEST}"),
-        (f"\t{_QRC_PYTEST}", f"\t@-{_QRC_PYTEST}"),
-        (_QRC_PYTEST, _QRC_PYTEST.replace(" -q ", " -q -k 'not stale' ")),
-        (_QRC_PYTEST, _QRC_PYTEST.replace(" -q ", " -q -k'not stale' ")),
-        (
-            f" {_COOLDOWN_TEST}",
-            f" {_COOLDOWN_TEST} --deselect"
-            " ../tests/backend/pytest/test_contributor_command_contract.py"
-            "::test_validator_rejects_a_stale_release_workflow_blob",
-        ),
-        (
-            " ../tests/backend/pytest/test_workflow_pin_validator.py",
-            " ../tests/backend/pytest/test_workflow_pin_validator.py"
-            "::test_grype_lanes_log_every_match_and_write_the_json_report",
-        ),
-        (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST}; true"),
-        (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST} | tee /dev/null"),
-        (
-            "\tpython3 scripts/security/validate_authz_capability_contract.py",
-            "\t-python3 scripts/security/validate_authz_capability_contract.py",
-        ),
-    ],
-    ids=[
-        *[f"dropped-{Path(required).stem}" for required in REPO_CONTRACTS_REQUIRED_TESTS],
-        "or-true",
-        "ignore-errors-prefix",
-        "silent-ignore-errors-prefix",
-        "keyword-filter",
-        "attached-keyword-filter",
-        "deselect",
-        "narrowed-to-one-node",
-        "command-separator",
-        "pipe",
-        "ignore-errors-on-validator",
-    ],
-)
-def test_repo_contracts_target_check_rejects_seeded_bypasses(old: str, new: str) -> None:
-    makefile = (REPO_ROOT / "scripts" / "Makefile").read_text(encoding="utf-8")
-    assert makefile.count(old) == 1
-    assert _repo_contracts_pytest_problems(makefile.replace(old, new)) != []
+@pytest.mark.parametrize("seed", sorted(_REPO_CONTRACTS_SEEDS))
+def test_repo_contracts_target_check_rejects_seeded_bypasses(tmp_path: Path, seed: str) -> None:
+    makefile_text = (REPO_ROOT / "scripts" / "Makefile").read_text(encoding="utf-8")
+    mutation = _REPO_CONTRACTS_SEEDS[seed]
+    if isinstance(mutation, str):
+        mutated = makefile_text + mutation
+    else:
+        old, new = mutation
+        assert makefile_text.count(old) == 1, old
+        mutated = makefile_text.replace(old, new)
+    makefile = tmp_path / "Makefile"
+    makefile.write_text(mutated, encoding="utf-8")
+    assert _repo_contracts_target_problems(makefile) != []
