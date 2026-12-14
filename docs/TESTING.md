@@ -399,8 +399,10 @@ journeys are skipped by owner decision ([ADR-019 §5](./adr/ADR-019-separate-ide
 
 `tests/backend/pytest/test_native_negative_network.py` boots every native process in
 non-debug mode with the complete secure profile, under each `LOCAL_MFA_POLICY`, and
-runs the startup, onboarding, login, refresh, admin, status, recovery and doctor
-journeys.
+runs the startup, onboarding, login, refresh, admin, status, recovery, doctor and
+in-place upgrade journeys (the upgrade re-runs migrations and preflight from the
+candidate DB-task image over the populated installation and signs the same User in
+again; no previous-release image is involved).
 
 Two layers keep and count the zero-egress result:
 
