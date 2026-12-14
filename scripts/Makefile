@@ -153,7 +153,7 @@ test-e2e:
 
 # Run frontend lint, debt budget and UI-consistency ratchet
 lint-frontend:
-	cd frontend && npm run lint && npx tsc --noEmit && npm run cleanup:deadcode && npm run build && npm run quality:debt && npm run quality:ui-ratchet
+	cd frontend && npm run lint && npm run typecheck && npm run cleanup:deadcode && npm run build && npm run quality:debt && npm run quality:ui-ratchet
 
 # Run backend lint
 lint-backend:
