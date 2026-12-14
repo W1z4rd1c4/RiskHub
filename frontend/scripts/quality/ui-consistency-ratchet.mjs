@@ -50,6 +50,25 @@ const MOTION_DELAY_RE = new RegExp(
     `["']?(?:delay(?:Children)?|staggerChildren)`,
   'g',
 );
+// #187 segmented-adhoc: an opening `<Button …>` tag that has `aria-pressed=` and swaps in the
+// selected look itself: an accent `variant={… ? … : …}` ternary (either branch), or a solid accent /
+// foreground fill class chosen by `?`, `:` or `&&`, or keyed by a `cn({ 'bg-accent': on })` object.
+// The tag is scanned as balanced `{…}` groups (up to three levels) and quoted strings, so a `>`
+// inside an attribute (`aria-pressed={n > 0}`, `=>`) does not end it, and a class string after the
+// tag is never read. Tints (`bg-accent/10`) and other tokens (`bg-accent-foreground`) are not fills.
+const BRACES_1 = '\\{[^{}]*\\}';
+const BRACES_2 = `\\{(?:[^{}]|${BRACES_1})*\\}`;
+const BRACES_3 = `\\{(?:[^{}]|${BRACES_2})*\\}`;
+const TAG_PART = `(?:${BRACES_3}|"[^"]*"|'[^']*'|[^>{}"'])`;
+const INSIDE_BRACES = `\\{(?:[^{}]|${BRACES_2})*?(?:\\{(?:[^{}]|${BRACES_1})*?(?:\\{[^{}]*?)?)?`;
+const SELECTED_FILL = `(?<=["'\`\\s])bg-(?:accent|foreground)(?![\\w/-])`;
+const SELECTED_LOOK =
+  `\\bvariant=\\{[^{}]*\\?[^{}]*["'\`]accent["'\`]|` +
+  `${INSIDE_BRACES}(?:(?:\\?|:|&&)\\s*["'\`][^"'\`]*${SELECTED_FILL}|["'\`][^"'\`]*${SELECTED_FILL}[^"'\`]*["'\`]\\s*:)`;
+const SEGMENTED_ADHOC_RE = new RegExp(
+  `<${MEMBER}Button\\b(?=${TAG_PART}*?\\baria-pressed=)(?=${TAG_PART}*?(?:${SELECTED_LOOK}))`,
+  'g',
+);
 const PALETTE =
   'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 
@@ -172,15 +191,10 @@ export const PATTERNS = [
   {
     id: 'segmented-adhoc',
     kind: 'source',
-    // #187 / §4.12: a pressed `<Button>` whose selected look is swapped in locally — a
-    // `variant={… ? 'accent' : …}` ternary or a conditional accent/foreground fill class — instead
-    // of the shared `SegmentedControl` (whose `aria-pressed:` recipe draws the selection). The
-    // look-aheads stay inside the opening tag; an arrow `=>` is not its end.
-    regex: new RegExp(
-      `<${MEMBER}Button\\b(?=(?:=>|[^>])*\\baria-pressed=)` +
-        `(?=(?:=>|[^>])*(?:\\bvariant=\\{[^}]*\\?\\s*["'\`]accent["'\`]|\\?\\s*["'\`][^"'\`]*\\bbg-(?:accent|foreground)\\b))`,
-      'g',
-    ),
+    // #187 / §4.12: a pressed `<Button>` whose selected look is swapped in locally instead of the
+    // shared `SegmentedControl` (whose `aria-pressed:` recipe draws the selection). See
+    // SEGMENTED_ADHOC_RE for the forms counted.
+    regex: SEGMENTED_ADHOC_RE,
     exclude: UI_PRIMITIVES_RE,
     covers: 'DS-12, UIC-10 (#187)',
   },
