@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Badge } from '@/components/ui/badge';
@@ -48,10 +49,29 @@ describe('RelatedRecordSummary', () => {
     );
 
     it('is static without an action: no control, no hover affordance', () => {
-        renderWithoutProviders(<RelatedRecordSummary title="Static record" />);
-        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        renderWithoutProviders(
+            <>
+                <RelatedRecordSummary title="Static record" />
+                <RelatedRecordSummary title="Action record" action={{ onActivate: vi.fn() }} />
+            </>,
+        );
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
-        expect(screen.getByRole('article', { name: 'Static record' })).not.toHaveAttribute('data-interactive');
+        const staticCard = screen.getByRole('article', { name: 'Static record' });
+        const actionCard = screen.getByRole('article', { name: 'Action record' });
+        expect(within(staticCard).queryByRole('button')).not.toBeInTheDocument();
+        expect(staticCard).not.toHaveAttribute('data-interactive');
+        // C1-P2: only the summary with an action takes the shared hover recipe (`interactive-card`);
+        // the computed hover surface is measured in tests/frontend/e2e/ui-related-records.spec.ts.
+        expect(staticCard).not.toHaveClass('interactive-card');
+        expect(actionCard).toHaveAttribute('data-interactive', 'true');
+        expect(actionCard).toHaveClass('interactive-card');
+    });
+
+    it('forwards its ref to the article and names itself for DevTools (#188 C1-S4)', () => {
+        const ref = createRef<HTMLElement>();
+        renderWithoutProviders(<RelatedRecordSummary ref={ref} title="Referenced record" />);
+        expect(ref.current).toBe(screen.getByRole('article', { name: 'Referenced record' }));
+        expect(RelatedRecordSummary.displayName).toBe('RelatedRecordSummary');
     });
 
     it('makes the title the one keyboard action of a compact summary and forwards activation', async () => {

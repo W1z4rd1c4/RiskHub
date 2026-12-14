@@ -17,7 +17,7 @@ import {
 import { waitForDataLoad } from '../helpers/wait';
 import { ApprovalsPage } from '../pages/ApprovalsPage';
 
-const APPROVAL_CARD = '.space-y-4 .glass';
+const APPROVAL_CARD = '.space-y-4 [data-slot="card"]';
 
 async function getAssetBusinessOwnerId(assetId: number): Promise<number> {
     const token = await getDemoToken({

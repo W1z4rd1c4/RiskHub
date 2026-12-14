@@ -106,6 +106,20 @@ describe('Card', () => {
         expect(section).not.toHaveAttribute('animate');
         expect(section.parentElement?.tagName).not.toBe('SECTION');
     });
+
+    it('marks every card surface with data-slot="card" and names MotionCard for DevTools (#188 C1-g1, C1-S4)', () => {
+        renderWithoutProviders(
+            <>
+                <Card data-testid="plain">Plain</Card>
+                <Card as="button" data-testid="action">Action</Card>
+                <MotionCard data-testid="motion" initial={false}>Motion</MotionCard>
+            </>,
+        );
+        for (const testId of ['plain', 'action', 'motion']) {
+            expect(screen.getByTestId(testId)).toHaveAttribute('data-slot', 'card');
+        }
+        expect(MotionCard.displayName).toBe('MotionCard');
+    });
 });
 
 describe('CardHeader / CardTitle', () => {
@@ -171,5 +185,17 @@ describe('CardHeader / CardTitle', () => {
         expect(plain).not.toHaveClass('border-b');
         expect(divided).toHaveClass('mb-6', 'border-b', 'border-border', 'pb-4');
         expect(divided).not.toHaveClass('mb-4');
+    });
+
+    it('carries the card padding and rule itself when inset over an edge-to-edge body (#185)', () => {
+        renderWithoutProviders(
+            <Card padding="none">
+                <CardHeader title="Departments" inset />
+                <table><tbody><tr><td>Row</td></tr></tbody></table>
+            </Card>,
+        );
+        const inset = screen.getByRole('heading', { name: 'Departments' }).closest('[data-slot="card-header"]');
+        expect(inset).toHaveClass('p-6', 'border-b', 'border-border');
+        expect(inset).not.toHaveClass('mb-4');
     });
 });

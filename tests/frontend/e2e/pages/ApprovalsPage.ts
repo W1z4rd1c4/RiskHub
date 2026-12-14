@@ -42,8 +42,9 @@ export class ApprovalsPage {
     }
 
     get approvalCards(): Locator {
-        // Cards are wrapped by motion divs; do not assume direct child relationship.
-        return this.page.locator('.space-y-4 .glass');
+        // The approval cards are `Card`s (`data-slot="card"`, #188); the `glass` utility also styles
+        // non-card surfaces such as the register search field, so it is not a card hook.
+        return this.page.locator('.space-y-4 [data-slot="card"]');
     }
 
     get resolutionDialog(): Locator {

@@ -79,7 +79,7 @@ describe('KRI overview linked-Risk section states (#191)', () => {
         const alert = within(section).getByRole('alert');
         expect(alert).toHaveTextContent('Failed to load data.');
         // A section failure is not framed as a second card inside the section card.
-        expect(alert.closest('.glass')).toBe(section);
+        expect(alert.closest('[data-slot="card"]')).toBe(section);
         expect(document.activeElement).toBe(document.body);
         expectSafeSiblingsVisible();
 

@@ -156,7 +156,7 @@ describe('ControlDetailPage contextual issue dirty guards', () => {
         const router = renderControlHistory();
 
         await waitFor(() => expect(screen.getAllByRole('button', { name: 'New issue' })).toHaveLength(2));
-        const executionCard = screen.getByText('Failed').closest('.glass');
+        const executionCard = screen.getByText('Failed').closest('[data-slot="card"]');
         expect(executionCard).not.toBeNull();
         await user.click(within(executionCard as HTMLElement).getByRole('button', { name: 'New issue' }));
 

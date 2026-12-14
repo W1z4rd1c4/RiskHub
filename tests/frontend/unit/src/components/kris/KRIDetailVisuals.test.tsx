@@ -90,7 +90,7 @@ describe('KRI detail visuals', () => {
         );
 
         // #191: the history sections render in place at full opacity, with no entrance offset.
-        const historyCards = document.querySelectorAll<HTMLElement>('.glass');
+        const historyCards = document.querySelectorAll<HTMLElement>('[data-slot="card"]');
         expect(historyCards).toHaveLength(3);
         for (const card of historyCards) {
             expect(card.style.opacity).toBe('');
@@ -170,7 +170,7 @@ describe('KRI detail visuals', () => {
         );
 
         // #191: the overview sections render in place at full opacity, with no entrance offset.
-        const overviewCards = document.querySelectorAll<HTMLElement>('.glass');
+        const overviewCards = document.querySelectorAll<HTMLElement>('[data-slot="card"]');
         expect(overviewCards).toHaveLength(4);
         for (const card of overviewCards) {
             expect(card.style.opacity).toBe('');

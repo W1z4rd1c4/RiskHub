@@ -68,6 +68,7 @@ export const Card = React.forwardRef<HTMLElement, CardProps>(
                 ref={ref as React.Ref<HTMLButtonElement & HTMLDivElement>}
                 {...(isButton ? { type: 'button' as const } : null)}
                 {...props}
+                data-slot="card"
                 className={cn(
                     cardClassName({ padding, tone, interactive }),
                     isButton && 'block w-full text-left focus-ring',
@@ -85,6 +86,7 @@ Card.displayName = 'Card';
  * a second box around the surface.
  */
 export const MotionCard = motion.create(Card);
+MotionCard.displayName = 'MotionCard';
 
 /**
  * Title roles (§4.5, ui README "Typography roles"). The recipe follows the role, the element follows
@@ -132,12 +134,21 @@ export interface CardHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElemen
      * The header owns this spacing; callers do not add `mb-*` / `pb-*` / `border-b` classes.
      */
     divider?: boolean;
+    /**
+     * The header row of a `padding="none"` card whose body runs edge to edge (a table): the header
+     * carries the card's own 24px padding and a bottom rule, with no gap below the rule.
+     */
+    inset?: boolean;
 }
 
-/** The one gap between a card header and the card body (with and without a divider rule). */
+/**
+ * The one gap between a card header and the card body (plain, with a divider rule, or inset). A header
+ * that is the last child of its container (a header row wrapper) keeps no trailing margin.
+ */
 const CARD_HEADER_SPACING = {
-    plain: 'mb-4',
-    divider: 'mb-6 border-b border-border pb-4',
+    plain: 'mb-4 last:mb-0',
+    divider: 'mb-6 border-b border-border pb-4 last:mb-0',
+    inset: 'border-b border-border p-6',
 } as const;
 
 export function CardHeader({
@@ -149,6 +160,7 @@ export function CardHeader({
     description,
     actions,
     divider = false,
+    inset = false,
     className,
     ...props
 }: CardHeaderProps) {
@@ -158,7 +170,7 @@ export function CardHeader({
             {...props}
             className={cn(
                 'flex flex-wrap items-start justify-between gap-4',
-                CARD_HEADER_SPACING[divider ? 'divider' : 'plain'],
+                CARD_HEADER_SPACING[inset ? 'inset' : divider ? 'divider' : 'plain'],
                 className,
             )}
         >

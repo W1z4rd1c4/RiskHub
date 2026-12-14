@@ -139,7 +139,7 @@ function ActionElement({
     );
 }
 
-export function RelatedRecordSummary({
+export const RelatedRecordSummary = React.forwardRef<HTMLElement, RelatedRecordSummaryProps>(function RelatedRecordSummary({
     variant = 'compact',
     title,
     titleAs: Heading = 'h3',
@@ -153,7 +153,7 @@ export function RelatedRecordSummary({
     action,
     className,
     'data-testid': testId,
-}: RelatedRecordSummaryProps) {
+}, ref) {
     const headingId = React.useId();
     const actionLabelId = React.useId();
     const identifierId = React.useId();
@@ -239,6 +239,7 @@ export function RelatedRecordSummary({
 
     return (
         <Card
+            ref={ref}
             as="article"
             tone="nested"
             padding={expanded ? 'default' : 'compact'}
@@ -283,4 +284,5 @@ export function RelatedRecordSummary({
             )}
         </Card>
     );
-}
+});
+RelatedRecordSummary.displayName = 'RelatedRecordSummary';
