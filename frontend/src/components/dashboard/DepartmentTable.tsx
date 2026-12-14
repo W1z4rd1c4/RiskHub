@@ -54,7 +54,7 @@ export function DepartmentTable({ canUseDepartmentFilter, canReadDepartments, me
         <WidgetShell title={t('department_table.title')}>
             {canReadDepartments !== true && <p className="p-3 text-sm text-muted-foreground">{t('destinations.department_unavailable')}</p>}
             {/* GAP-D-10: sortable headers are buttons with `aria-sort` on the `th` (ui/table, D14). */}
-            <Table className="text-left" regionLabel={t('department_table.title')}>
+            <Table density="compact" className="text-left" regionLabel={t('department_table.title')}>
                 <THead>
                     <TR>
                         {sortableHeader('department_name', 'department_table.columns.department', 'left')}
