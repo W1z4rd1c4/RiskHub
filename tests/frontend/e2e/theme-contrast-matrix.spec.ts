@@ -9,6 +9,7 @@ import { getApiBaseUrl, getControlByName, getDemoTokenByAccountName, getVendorBy
 import { DEMO_ACCOUNTS, loginAsDemoUser, logout } from './helpers/login';
 import { E2E_CONTROLS, E2E_VENDORS } from './fixtures/e2e-data';
 import { normalizeComputedColor, readComputedColor } from './helpers/computedColor';
+import { compareIncompleteCounts } from './helpers/incompleteContrastBaseline';
 import { measureRenderedContrast, renderedContrast } from './helpers/renderedContrast';
 import { waitForDataLoad } from './helpers/wait';
 
@@ -21,6 +22,7 @@ const VIEWPORTS = [
 ] as const;
 
 const STATIC_AUDIT_ROUTES = [
+  '/',
   '/issues',
   '/kris',
   '/departments',
@@ -116,7 +118,8 @@ type AxeResults = Awaited<ReturnType<AxeBuilder['analyze']>>;
 
 // Ratchet for unresolved axe `incomplete` colour-contrast nodes (NEW-V1-02):
 // per theme@viewport and route (detail ids normalised to `:id`), the count may
-// only go down. Rewrite after an intended improvement with
+// only go down, and a decrease fails until it is recorded
+// (`compareIncompleteCounts`). Rewrite after an intended improvement with
 // `UPDATE_CONTRAST_BASELINE=1 … theme-contrast-matrix.spec.ts --workers=1`; `=1` refuses to
 // raise a recorded count, `UPDATE_CONTRAST_BASELINE=force` is for a reviewed increase only.
 const INCOMPLETE_BASELINE_PATH = path.resolve(__dirname, 'theme-contrast-incomplete-baseline.json');
@@ -441,6 +444,24 @@ test('hover sampling retains the interaction when async content moves its target
   expect(Number(await button.getAttribute('data-enters'))).toBeGreaterThanOrEqual(2);
 });
 
+test('incomplete-contrast ratchet fails a raised count and an unrecorded decrease', () => {
+  const baseline = { '/controls/:id': 1, '/issues': 0, '/retired': 2 };
+  // Seeded raise: an unknown route counts as 0, a known route above its record fails.
+  expect(compareIncompleteCounts(baseline, { '/controls/:id': 2, '/issues': 0, '/retired': 2 }).raised)
+    .toEqual(['/controls/:id 1 -> 2']);
+  expect(compareIncompleteCounts(baseline, { '/new-route': 1, '/controls/:id': 1, '/retired': 2 }).raised)
+    .toEqual(['/new-route 0 -> 1']);
+  // Seeded unrecorded decreases: a lower count, and a non-zero route the audit no longer visits.
+  expect(compareIncompleteCounts(baseline, { '/controls/:id': 0, '/issues': 0, '/retired': 2 }).unrecorded)
+    .toEqual(['/controls/:id 1 -> 0']);
+  expect(compareIncompleteCounts(baseline, { '/controls/:id': 1, '/issues': 0 }).unrecorded)
+    .toEqual(['/retired 2 -> not audited']);
+  // Matching counts pass both ways.
+  expect(compareIncompleteCounts(baseline, { '/controls/:id': 1, '/issues': 0, '/retired': 2 }))
+    .toEqual({ raised: [], unrecorded: [] });
+  expect(compareIncompleteCounts({}, { '/': 0 })).toEqual({ raised: [], unrecorded: [] });
+});
+
 test.describe('UX-24 audited theme matrix', () => {
   for (const theme of THEMES) {
     test(`keeps migrated Button hover pairs readable and semantic in ${theme}`, async ({ page }) => {
@@ -561,27 +582,25 @@ test.describe('UX-24 audited theme matrix', () => {
 
         const matrixKey = `${theme}@${viewport.width}`;
         const counts = Object.fromEntries(Object.entries(unresolved).map(([route, nodes]) => [route, nodes.length]));
+        const comparison = compareIncompleteCounts(readIncompleteBaseline()?.matrix[matrixKey] ?? {}, counts);
         if (UPDATE_CONTRAST_BASELINE) {
           expect(testInfo.config.workers, 'UPDATE_CONTRAST_BASELINE must run with --workers=1').toBe(1);
-          const previous = readIncompleteBaseline()?.matrix[matrixKey] ?? {};
-          const raised = Object.entries(counts)
-            .filter(([route, count]) => previous[route] !== undefined && count > previous[route])
-            .map(([route, count]) => `${route} ${previous[route]} -> ${count}`);
           if (!FORCE_CONTRAST_BASELINE) {
-            expect(raised, `${matrixKey}: UPDATE_CONTRAST_BASELINE=1 only lowers counts; use =force for a reviewed increase`)
+            expect(comparison.raised, `${matrixKey}: UPDATE_CONTRAST_BASELINE=1 only lowers counts; use =force for a reviewed increase`)
               .toEqual([]);
           }
           writeIncompleteBaseline(matrixKey, counts);
           return;
         }
-        const baseline = readIncompleteBaseline()?.matrix[matrixKey] ?? {};
-        for (const [route, count] of Object.entries(counts)) {
-          expect.soft(
-            count,
-            `${matrixKey} ${route}: unresolved axe-incomplete contrast nodes rose above the baseline (${baseline[route] ?? 0}): ${
-              JSON.stringify(unresolved[route], null, 2)}`,
-          ).toBeLessThanOrEqual(baseline[route] ?? 0);
-        }
+        expect.soft(
+          comparison.raised,
+          `${matrixKey}: unresolved axe-incomplete contrast nodes rose above the baseline: ${JSON.stringify(unresolved, null, 2)}`,
+        ).toEqual([]);
+        expect.soft(
+          comparison.unrecorded,
+          `${matrixKey}: unresolved counts fell below the baseline; record the improvement with `
+            + '`UPDATE_CONTRAST_BASELINE=1 … theme-contrast-matrix.spec.ts --workers=1`',
+        ).toEqual([]);
       });
     }
   }
