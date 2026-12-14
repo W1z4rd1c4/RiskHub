@@ -1,23 +1,11 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 
 import structlog
 
 from app.core import logging_config, logging_handlers
-
-
-def default_active_logging_config(*, log_level: str, json_console: bool, rotation_size_mb: int, retention_count: int):
-    return {
-        "log_level": log_level,
-        "json_console": json_console,
-        "app_rotation_size_mb": rotation_size_mb,
-        "app_retention_count": retention_count,
-        "audit_rotation_size_mb": rotation_size_mb,
-        "audit_retention_count": retention_count,
-    }
 
 
 def log_settings(
@@ -192,8 +180,3 @@ def tail_log_file_runtime(log_path: Path, line_count: int = 100) -> tuple[list[s
     avg_line_size = file_size / max(len(lines), 1) if lines else 100
     total_estimate = int(file_size / avg_line_size) if avg_line_size > 0 else 0
     return lines[-line_count:], total_estimate
-
-
-@dataclass(frozen=True)
-class LoggingRuntimeCommand:
-    name: str

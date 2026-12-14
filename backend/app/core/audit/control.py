@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.activity_logger import build_change_set, log_activity
+from app.core.activity_logger import log_activity
 from app.core.audit._emit import emit_adapter
 from app.core.audit.changes import resolve_audit_changes
 from app.core.audit.labels import safe_entity_label
@@ -15,10 +15,6 @@ from app.models.activity_log import ActivityAction, ActivityEntityType
 
 def control_display_name(control: Control) -> str:
     return control.name or safe_entity_label("CTRL", control.id)
-
-
-def control_update_changes(control: Control, updates: dict[str, object]) -> dict[str, dict[str, object]] | None:
-    return build_change_set(control, updates)
 
 
 async def control_created(
