@@ -616,19 +616,13 @@ def violations(
 SCANNED_FOLDERS = ("backend/app", "backend/scripts", "scripts")
 
 
-def caller_violations(
-    root: Path,
-    surfaces: tuple[Surface, ...] | None = None,
-    *,
-    exceptions: frozenset[tuple[str, str]] = frozenset(),
-) -> list[str]:
-    """The repository-wide caller scan: every production module under `root` against the declarations.
+def production_modules(root: Path) -> list[tuple[str, Path]]:
+    """(dotted module name, path) for every production module under the scanned folders of `root`.
 
     Sandboxed move proofs pass their copied tree as `root`; it must contain every
     scanned folder, so a missing copy cannot shrink the scan.
     """
-    surfaces = load_surfaces(root) if surfaces is None else surfaces
-    errors: list[str] = []
+    modules = []
     for relative in SCANNED_FOLDERS:
         folder = root / relative
         assert folder.is_dir(), f"private API scan folder missing: {folder}"
@@ -637,13 +631,25 @@ def caller_violations(
                 continue
             base = root / "backend" if path.is_relative_to(root / "backend") else root
             parts = path.relative_to(base).with_suffix("").parts
-            caller = ".".join(parts[:-1] if path.name == "__init__.py" else parts)
-            errors.extend(
-                violations(
-                    path.read_text(), caller, surfaces, is_package=path.name == "__init__.py", exceptions=exceptions
-                )
-            )
-    return errors
+            modules.append((".".join(parts[:-1] if path.name == "__init__.py" else parts), path))
+    return modules
+
+
+def caller_violations(
+    root: Path,
+    surfaces: tuple[Surface, ...] | None = None,
+    *,
+    exceptions: frozenset[tuple[str, str]] = frozenset(),
+) -> list[str]:
+    """The repository-wide caller scan: every production module under `root` against the declarations."""
+    surfaces = load_surfaces(root) if surfaces is None else surfaces
+    return [
+        error
+        for caller, path in production_modules(root)
+        for error in violations(
+            path.read_text(), caller, surfaces, is_package=path.name == "__init__.py", exceptions=exceptions
+        )
+    ]
 
 
 def copy_scanned_folders(root: Path, sandbox: Path) -> None:
@@ -867,6 +873,126 @@ def module_bindings(module: str, root: Path = _REPO_ROOT) -> dict[str, str]:
 def star_sources(module: str, root: Path = _REPO_ROOT) -> tuple[str, ...]:
     """Modules that `module` star-imports, so any name it does not bind may come from them."""
     return _module_index(module, root)[1]
+
+
+_CANONICAL_LAZY_GETATTR = ast.dump(
+    ast.parse(
+        "def __getattr__(name: str) -> Any:\n"
+        "    if name not in _BINDINGS:\n"
+        '        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")\n'
+        "    module_name, attribute_name = _BINDINGS[name]\n"
+        "    return getattr(import_module(module_name), attribute_name)\n"
+    ).body[0]
+)
+
+
+def lazy_root_violations(source: str, module: str) -> list[str]:
+    """A module that resolves names lazily must do it only through one literal `_BINDINGS` map.
+
+    `module_bindings` reads that map statically; any other lazy resolution (another
+    map name, a computed map, a fallback in `__getattr__`) would hide what the root
+    reaches from every dependency rule. A declared root's type-checking imports,
+    `_BINDINGS` and `CALLER_EXPORTS` must also name the same objects.
+    """
+    tree = ast.parse(source)
+
+    def binds(node: ast.AST, name: str) -> bool:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return node.name == name
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            return any((alias.asname or alias.name.split(".")[0]) == name for alias in node.names)
+        return isinstance(node, ast.Name) and node.id == name and not isinstance(node.ctx, ast.Load)
+
+    def module_level(statements: list[ast.stmt]):
+        # Module scope only: a class's own `__getattr__` method is not a lazy module root.
+        for statement in statements:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                yield statement
+                continue
+            for node in ast.walk(statement):
+                yield node
+
+    getattr_bindings = [node for node in module_level(tree.body) if binds(node, "__getattr__")]
+    if not getattr_bindings:
+        return []
+    errors: list[str] = []
+    getattr_defs = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "__getattr__"]
+    if len(getattr_bindings) != 1 or len(getattr_defs) != 1:
+        errors.append(f"{module}: __getattr__ must be one top-level function")
+    elif ast.dump(getattr_defs[0]) != _CANONICAL_LAZY_GETATTR:
+        errors.append(f"{module}: __getattr__ must resolve only through _BINDINGS")
+    import_module_bindings = [node for node in module_level(tree.body) if binds(node, "import_module")]
+    if not (
+        len(import_module_bindings) == 1
+        and isinstance(import_module_bindings[0], ast.ImportFrom)
+        and import_module_bindings[0].module == "importlib"
+        and import_module_bindings[0] in tree.body
+    ):
+        errors.append(f"{module}: import_module must be importlib.import_module")
+    maps = [
+        node
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "_BINDINGS"
+    ]
+    uses = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "_BINDINGS"]
+    lazy: object = None
+    if len(maps) == 1:
+        try:
+            lazy = ast.literal_eval(maps[0].value)
+        except ValueError:
+            lazy = None
+    if not (
+        isinstance(lazy, dict)
+        and all(
+            isinstance(name, str)
+            and isinstance(target, tuple)
+            and len(target) == 2
+            and all(isinstance(part, str) for part in target)
+            for name, target in lazy.items()
+        )
+    ):
+        errors.append(f"{module}: _BINDINGS must be one top-level literal {{name: (module, attribute)}} dict")
+        return errors
+    if len(uses) != 3:  # the literal and the two reads in the canonical __getattr__
+        errors.append(f"{module}: _BINDINGS is used outside the canonical __getattr__")
+    exports = next(
+        (
+            node.value
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "CALLER_EXPORTS" for target in node.targets)
+        ),
+        None,
+    )
+    if exports is None:
+        return errors
+    typed = {
+        alias.asname or alias.name: (node.module, alias.name)
+        for statement in tree.body
+        if isinstance(statement, ast.If)
+        and isinstance(statement.test, ast.Name)
+        and statement.test.id == "TYPE_CHECKING"
+        for node in statement.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    declared = set(ast.literal_eval(exports))
+    for label, left, right in (
+        ("TYPE_CHECKING imports", set(typed), set(lazy)),
+        ("_BINDINGS", set(lazy), declared),
+        ("CALLER_EXPORTS", declared, set(typed)),
+    ):
+        if left != right:
+            errors.append(f"{module}: {label} drift {sorted(left ^ right)}")
+    errors.extend(
+        f"{module}: TYPE_CHECKING binds {name} to {typed[name]} but _BINDINGS to {lazy[name]}"
+        for name in sorted(set(typed) & set(lazy))
+        if typed[name] != lazy[name]
+    )
+    return errors
 
 
 def resolve_reexports(target: str, root: Path = _REPO_ROOT) -> list[str]:

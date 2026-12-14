@@ -879,3 +879,82 @@ def test_dependency_rule_follows_public_reexports(tmp_path: Path, seeded: str) -
         )
         == []
     )
+
+
+_LAZY_ROOT = "app.services._quarterly_comparison"
+_LAZY_SOURCE = ROOT / "backend/app/services/_quarterly_comparison/__init__.py"
+_LAZY_FIRST = '    "PERIOD_METRICS": ("app.services._quarterly_comparison.composition", "PERIOD_METRICS"),\n'
+_LAZY_RETURN = "    return getattr(import_module(module_name), attribute_name)\n"
+
+
+def test_lazy_roots_resolve_only_through_their_literal_bindings_map() -> None:
+    """Dependency rules read `_BINDINGS` statically, so it must be the only lazy resolution."""
+    from tests.backend.pytest.architecture._private_api_boundary import lazy_root_violations, production_modules
+
+    lazy = [
+        (module, path) for module, path in production_modules(ROOT) if "__getattr__" in path.read_text(encoding="utf-8")
+    ]
+    assert len(lazy) >= 19
+    errors = [error for module, path in lazy for error in lazy_root_violations(path.read_text(), module)]
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "diagnostic"),
+    [
+        # A differently named map with its own resolver.
+        ("_BINDINGS", "_LAZY", "_BINDINGS must be one top-level literal"),
+        ("_BINDINGS = {", "_EXTRA: dict = {}\n_BINDINGS = {**_EXTRA,", "_BINDINGS must be one top-level literal"),
+        (
+            "\n\ndef __getattr__",
+            "\n_BINDINGS.update({'x': ('app.services._x', 'y')})\n\ndef __getattr__",
+            "used outside",
+        ),
+        ("\n\ndef __getattr__", "\n_BINDINGS = dict(_BINDINGS)\n\ndef __getattr__", "_BINDINGS must be one"),
+        (
+            _LAZY_RETURN,
+            _LAZY_RETURN.replace("return ", "value = ") + "    return value or import_module('app.services._x')\n",
+            "resolve only through _BINDINGS",
+        ),
+        ("\n\ndef __getattr__", "\n\n__getattr__ = print\n\ndef __getattr__", "one top-level function"),
+        ("\n\ndef __getattr__", "\n\ndef import_module(name):\n    return name\n\ndef __getattr__", "importlib"),
+        # Drift between the three name lists, pair by pair, and between their targets.
+        (_LAZY_FIRST, "", "TYPE_CHECKING imports drift"),
+        ('    "PERIOD_METRICS": ("service",),\n', "", "_BINDINGS drift"),
+        (
+            "    from app.services._quarterly_comparison.composition import PERIOD_METRICS as PERIOD_METRICS\n",
+            "",
+            "CALLER_EXPORTS drift",
+        ),
+        (_LAZY_FIRST, _LAZY_FIRST.replace("composition", "periods", 1), "TYPE_CHECKING binds PERIOD_METRICS"),
+    ],
+    ids=[
+        "renamed-map",
+        "computed-map",
+        "mutated-map",
+        "rebound-map",
+        "getattr-fallback",
+        "getattr-rebound",
+        "shadowed-import-module",
+        "typing-vs-bindings",
+        "bindings-vs-exports",
+        "exports-vs-typing",
+        "target-drift",
+    ],
+)
+def test_seeded_lazy_root_drift_fails(old: str, new: str, diagnostic: str) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import lazy_root_violations
+
+    source = _LAZY_SOURCE.read_text()
+    assert lazy_root_violations(source, _LAZY_ROOT) == []
+    assert old in source
+    seeded = source.replace(old, new) if old == "_BINDINGS" else source.replace(old, new, 1)
+    errors = lazy_root_violations(seeded, _LAZY_ROOT)
+    assert any(diagnostic in error for error in errors), errors
+
+
+def test_class_getattr_is_not_a_lazy_module_root() -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import lazy_root_violations
+
+    source = "class Proxy:\n    def __getattr__(self, name):\n        return name\n"
+    assert lazy_root_violations(source, "app.services.proxy") == []
