@@ -2,37 +2,27 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
 
-from tests.backend.pytest.architecture._private_api_boundary import load_surfaces, violations
+from tests.backend.pytest.architecture._private_api_boundary import (
+    SCANNED_FOLDERS,
+    caller_violations,
+    copy_scanned_folders,
+    load_surfaces,
+    violations,
+)
 
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
-_SCANNED = ("backend/app", "backend/scripts", "scripts")
-
-
-def _caller_violations(root: Path) -> list[str]:
-    """The table-driven scan of `test_all_service_and_endpoint_callers_use_declared_pilot_boundaries`."""
-    surfaces = load_surfaces(root)
-    errors: list[str] = []
-    for folder in (root / relative for relative in _SCANNED):
-        for path in sorted(folder.rglob("*.py")):
-            base = root / "backend" if path.is_relative_to(root / "backend") else root
-            parts = path.relative_to(base).with_suffix("").parts
-            caller = ".".join(parts[:-1] if path.name == "__init__.py" else parts)
-            errors.extend(violations(path.read_text(), caller, surfaces, is_package=path.name == "__init__.py"))
-    return errors
 
 
 def test_moving_kri_history_governance_inside_the_package_keeps_callers_valid(tmp_path: Path) -> None:
     """Move a declared implementation module; only the package's own wiring changes."""
     sandbox = tmp_path / "repo"
-    for relative in _SCANNED:
-        shutil.copytree(ROOT / relative, sandbox / relative, ignore=shutil.ignore_patterns("__pycache__", ".venv"))
+    copy_scanned_folders(ROOT, sandbox)
     package = sandbox / "backend/app/services/_kri_history"
     original = package / "governance.py"
     moved = package / "history_governance.py"
@@ -52,18 +42,18 @@ def test_moving_kri_history_governance_inside_the_package_keeps_callers_valid(tm
     assert not original.exists()
     changed_outside_package = [
         str(path.relative_to(sandbox))
-        for relative in _SCANNED
+        for relative in SCANNED_FOLDERS
         for path in (sandbox / relative).rglob("*.py")
         if not path.is_relative_to(package) and path.read_bytes() != (ROOT / path.relative_to(sandbox)).read_bytes()
     ]
     assert changed_outside_package == []
     assert load_surfaces(sandbox) == load_surfaces(ROOT)
-    assert _caller_violations(sandbox) == []
+    assert caller_violations(sandbox) == []
 
     # The same move is caught if a caller had kept the old implementation path.
     endpoint = sandbox / "backend/app/api/v1/endpoints/kris/history.py"
     endpoint.write_text(endpoint.read_text() + "\nfrom app.services._kri_history.history_governance import *\n")
-    assert _caller_violations(sandbox)
+    assert caller_violations(sandbox)
 
 
 _DENIED = [
