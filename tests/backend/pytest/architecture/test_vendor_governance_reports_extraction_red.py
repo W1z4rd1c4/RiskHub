@@ -25,7 +25,11 @@ def test_endpoint_does_not_redefine_row_formatters() -> None:
     src = inspect.getsource(ep)
     assert "def _annual_report_rows" not in src
     assert "def _dora_register_rows" not in src
-    assert "from app.services._vendor_governance.reports import" in src
+    from app.services import _vendor_governance as vendor_governance
+
+    # The endpoint renders the governance row formatters themselves, however it imports them.
+    assert ep.annual_report_rows is vendor_governance.annual_report_rows
+    assert ep.dora_register_rows is vendor_governance.dora_register_rows
 
 
 def test_annual_headers_preserved() -> None:
