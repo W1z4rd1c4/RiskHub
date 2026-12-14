@@ -23,6 +23,8 @@ export const MOTION_TRANSITIONS = {
     overlay: { duration: seconds(MOTION_DURATION_MS.base) },
     /** Dialog surface rising into place from 95 % scale and 10px below. */
     surface: { duration: seconds(MOTION_DURATION_MS.base), ease: 'easeOut' },
+    /** Disclosure: a panel opening to its content height, or a filter chip appearing / leaving. */
+    disclosure: { duration: seconds(MOTION_DURATION_MS.base), ease: 'easeOut' },
     /** A value mark moving to a new reading (gauge pointer, progress fill). */
     valueChange: { duration: seconds(MOTION_DURATION_MS.slow), ease: 'easeOut' },
 } as const satisfies Record<string, Transition>;
@@ -31,20 +33,6 @@ export type MotionTransitionName = keyof typeof MOTION_TRANSITIONS;
 
 /** What every named transition becomes under `prefers-reduced-motion: reduce`. */
 export const REDUCED_MOTION_TRANSITION = { duration: 0 } as const satisfies Transition;
-
-/** Dialog surface entrance/exit pose for the `surface` transition. */
-export const SURFACE_ENTRANCE = {
-    initial: { scale: 0.95, y: 10 },
-    animate: { scale: 1, y: 0 },
-    exit: { scale: 0.95, y: 10 },
-} as const;
-
-/** Backdrop entrance/exit pose for the `overlay` transition. */
-export const OVERLAY_ENTRANCE = {
-    initial: { opacity: 0 },
-    animate: { opacity: 1 },
-    exit: { opacity: 0 },
-} as const;
 
 /**
  * The named transition, or an instant one when the user asked for reduced motion.

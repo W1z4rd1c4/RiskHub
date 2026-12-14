@@ -25,6 +25,7 @@ import {
 import { lookupApi } from '../../services/lookupApi';
 import { ThemedSelect } from '../ui/ThemedSelect';
 import { useTranslation } from '@/i18n/hooks';
+import { useMotionTransition } from '@/lib/motion';
 import { logError } from '@/services/logger';
 import { ControlForm, ControlStatus, isControlForm, isControlStatus } from '@/types/control';
 import type { DashboardFilterScope } from '@/types/dashboard';
@@ -52,6 +53,8 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
 
     const [departments, setDepartments] = useState<Department[]>([]);
     const [isExpanded, setIsExpanded] = useState(false);
+    // #191 `disclosure`: the panel opening and chips appearing/leaving; instant under reduced motion.
+    const disclosureTransition = useMotionTransition('disclosure');
     const [departmentLoadError, setDepartmentLoadError] = useState<Error | null>(null);
     const { t } = useTranslation(['dashboard', 'common']);
     const panelId = useId();
@@ -164,6 +167,7 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
                                     initial={{ opacity: 1, scale: 0.8 }}
                                     animate={{ opacity: 1, scale: 1 }}
                                     exit={{ opacity: 0, scale: 0.8 }}
+                                    transition={disclosureTransition}
                                     className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent/10 py-0.5 pl-3 pr-0.5 text-xs font-bold text-accent-text whitespace-nowrap"
                                 >
                                     {chip.label}
@@ -203,6 +207,7 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
                             initial={{ height: 0, opacity: 1 }}
                             animate={{ height: 'auto', opacity: 1 }}
                             exit={{ height: 0, opacity: 0 }}
+                            transition={disclosureTransition}
                             className="overflow-hidden"
                         >
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 mt-4 border-t border-border">
