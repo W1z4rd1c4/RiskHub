@@ -45,9 +45,9 @@ const labels = {
         destinationGroup: 'Destinations',
         displayName: 'Vendor outage',
         evidenceLinks: [
-            ['/activity-log', 'Open Activity Log'],
-            ['/audit-trail', 'Open Control Execution History'],
-            ['/vendor-reports', 'Open Vendor Reports'],
+            ['/activity-log', 'Open activity log'],
+            ['/audit-trail', 'Open control execution history'],
+            ['/vendor-reports', 'Open vendor reports'],
         ] as const,
         goTo: 'Go to',
         notFound: 'Page not found',

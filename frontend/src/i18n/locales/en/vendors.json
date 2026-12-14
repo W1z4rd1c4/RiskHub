@@ -206,7 +206,7 @@
     "actions": {
       "manage": "Manage links",
       "link_existing": "Link Existing",
-      "manage_existing": "Manage Existing Links",
+      "manage_existing": "Manage existing links",
       "add_risk": "Add Risk",
       "add_control": "Add Control",
       "add_kri": "Add KRI",

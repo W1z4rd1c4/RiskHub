@@ -508,7 +508,7 @@ test.describe('Issue #163 request-owned desktop states', () => {
                 await expect(controlCard).toBeVisible();
                 await assertDesktopState(page, `${journey.locale} Risk content, empty, and sidecar error`);
 
-                await page.getByRole('button', { name: /Manage Existing Links|Spravovat existující propojení/i }).click();
+                await page.getByRole('button', { name: /Manage existing links|Spravovat existující propojení/i }).click();
                 const linkDialog = page.getByTestId('link-management-dialog');
                 await linkDialog.getByRole('button', { name: /Remove link: Settlement review|Odebrat vazbu: Settlement review/i }).click();
                 await page.getByRole('alertdialog').getByRole('button', { name: /Remove link|Odebrat propojení/i }).click();
