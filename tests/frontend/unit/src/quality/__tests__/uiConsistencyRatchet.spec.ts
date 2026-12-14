@@ -114,6 +114,19 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('font-black', 'font-black md:font-black font-bold')).toBe(2);
   });
 
+  it('counts numeric inline font sizes below the 11px floor (#190, D6) but not 11px+ or named sizes', () => {
+    expect(pattern('micro-font-inline').hardZero).toBe(true);
+    // Seeded bypasses: Recharts tick objects, SVG/JSX props and CSS-in-JS strings.
+    expect(count('micro-font-inline', 'tick={{ fill: chartTheme.axisTickFill, fontSize: 10, fontWeight: 700 }}')).toBe(1);
+    expect(count('micro-font-inline', '<text fontSize={9} /> <Label fontSize="8" />')).toBe(2);
+    expect(count('micro-font-inline', "labelStyle={{ fontSize: '10px' }} const s = { \"fontSize\": \"10.5px\" };")).toBe(2);
+    expect(count('micro-font-inline', 'label={{ value, fontSize : 7.5 }}')).toBe(1);
+    // Not counted: the floor and above, rem/em sizes, larger numbers that start with 1, and named constants.
+    expect(count('micro-font-inline', 'tick={{ fontSize: 11 }} tick={{ fontSize: 12, fontWeight: 500 }}')).toBe(0);
+    expect(count('micro-font-inline', "labelStyle={{ fontSize: '12px' }} <text fontSize={100} /> <text fontSize={14.5} />")).toBe(0);
+    expect(count('micro-font-inline', "style.fontSize = '0.75rem'; tick={{ fontSize: CHART_ANNOTATION_FONT_SIZE }} fontSize: '1em'")).toBe(0);
+  });
+
   it('bans raw elements outside primitives but not inside them', () => {
     const source = '<button type="button" /> <input value={v} /> <textarea /> <table>';
     expect(count('raw-button', source)).toBe(1);

@@ -62,6 +62,20 @@ export interface ChartTheme {
     };
 }
 
+/**
+ * Chart annotation role (`components/ui/README.md`, "Typography roles"; ADR-015 D6): axis ticks
+ * and reference-line labels are `text-xs font-medium`, 12px / 500, the same recipe as the
+ * `ChartFrame` legend. Recharts draws SVG text from props, so this is the one source for that
+ * size: never a per-chart literal (the UI ratchet holds `micro-font-inline` at zero).
+ */
+export const CHART_ANNOTATION_FONT_SIZE = 12;
+const CHART_ANNOTATION_FONT_WEIGHT = 500;
+
+/** Recharts text props (`tick`, `label`) for an annotation in the chart annotation role. */
+export function chartAnnotationText(fill: string): { fill: string; fontSize: number; fontWeight: number } {
+    return { fill, fontSize: CHART_ANNOTATION_FONT_SIZE, fontWeight: CHART_ANNOTATION_FONT_WEIGHT };
+}
+
 /** A token, or a token with an alpha. */
 type TokenRef = CssCustomProperty | readonly [CssCustomProperty, number];
 type TokenGroup<T> = { [K in keyof T]: TokenRef };

@@ -24,7 +24,8 @@ Blocked by `npm run quality:debt`:
 Ratcheted by `npm run quality:ui-ratchet` (G-RATCHET, `frontend/scripts/quality/ui-consistency-ratchet.mjs`):
 
 1. Design-system debt patterns from the 2026-09-30 UI-consistency audit (§4.1): `text-white`,
-   raw palette colours, white/black alpha utilities, sub-11px fonts, `font-black`, raw
+   raw palette colours, white/black alpha utilities, sub-11px fonts (Tailwind `text-[…px]` classes and
+   numeric inline `fontSize` values such as chart tick objects, `micro-font-inline`, #190), `font-black`, raw
    `<button>`/text inputs/`<table>` outside the primitives, `dark:` variants, `style=` props,
    `btn-primary`/`btn-secondary`, arbitrary colours/z-index/radii, ad-hoc spinners, `transition-all`,
    inline pill recipes (`pill-inline`), Framer `delay`/`delayChildren`/`staggerChildren` object

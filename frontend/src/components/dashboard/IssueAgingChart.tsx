@@ -1,6 +1,6 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartFrame } from '@/components/ui/ChartFrame';
-import { useChartTheme } from '@/hooks/useChartTheme';
+import { chartAnnotationText, useChartTheme } from '@/hooks/useChartTheme';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import type { IssueAgingBucket } from '@/types/dashboard';
 import { getChartTooltipProps } from './chartTooltip';
@@ -40,13 +40,13 @@ export function IssueAgingChart({ buckets }: IssueAgingChartProps) {
                             dataKey="bucket"
                             axisLine={false}
                             tickLine={false}
-                            tick={{ fill: chartTheme.axisTickFill, fontSize: 11 }}
+                            tick={chartAnnotationText(chartTheme.axisTickFill)}
                         />
                         <YAxis
                             allowDecimals={false}
                             axisLine={false}
                             tickLine={false}
-                            tick={{ fill: chartTheme.axisTickFill, fontSize: 11 }}
+                            tick={chartAnnotationText(chartTheme.axisTickFill)}
                         />
                         <Tooltip
                             {...tooltipProps}

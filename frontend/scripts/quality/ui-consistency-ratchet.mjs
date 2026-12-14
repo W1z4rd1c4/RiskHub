@@ -118,6 +118,16 @@ export const PATTERNS = [
     covers: 'DS-22',
   },
   { id: 'micro-font', kind: 'source', regex: /text-\[(?:[0-9]|10)(?:\.\d+)?px\]/g, covers: 'DS-14' },
+  {
+    id: 'micro-font-inline',
+    kind: 'source',
+    // #190 (UIC-15, D6): a numeric inline font size below the 11px floor — a Recharts tick or
+    // label object (`fontSize: 10`), an SVG/JSX prop (`fontSize={9}`) or a CSS-in-JS string
+    // (`fontSize: '10px'`) — escapes `micro-font`, which only sees Tailwind classes. Chart
+    // annotations take `CHART_ANNOTATION_FONT_SIZE` from the chart theme instead.
+    regex: /\bfontSize["']?\s*(?::|=\{?)\s*['"`]?(?:[0-9]|10)(?:\.\d+)?(?:px)?(?![\w.%])/g,
+    covers: 'DS-14, UIC-15 (#190)',
+  },
   { id: 'font-black', kind: 'source', regex: /(?<![\w-])(?:[a-z-]+:)*font-black(?![\w-])/g, covers: 'DS-14 (D6)' },
   {
     id: 'arbitrary-color',

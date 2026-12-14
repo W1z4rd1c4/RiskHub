@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { ChartTheme } from '@/hooks/useChartTheme';
+import { CHART_ANNOTATION_FONT_SIZE, type ChartTheme } from '@/hooks/useChartTheme';
 
 export interface ChartTooltipOptions {
     contentStyle?: CSSProperties;
@@ -40,7 +40,7 @@ export function getChartTooltipProps(
         },
         itemStyle: {
             color: chartTheme.tooltipTextPrimary,
-            fontSize: '12px',
+            fontSize: CHART_ANNOTATION_FONT_SIZE,
             fontWeight: 600,
             padding: '2px 0',
         },
