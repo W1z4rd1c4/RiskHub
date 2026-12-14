@@ -16,7 +16,7 @@ import { X, type LucideIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/hooks';
-import { OVERLAY_ENTRANCE, SURFACE_ENTRANCE, useMotionTransition } from '@/lib/motion';
+import { useMotionTransition } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 /**
@@ -390,7 +390,9 @@ function DialogShellRoot({
                 <AnimatePresence>
                     <div className={DIALOG_CONTAINER}>
                         <motion.div
-                            {...OVERLAY_ENTRANCE}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
                             transition={overlayTransition}
                             className={DIALOG_BACKDROP}
                             data-dialog-backdrop="true"
@@ -399,7 +401,9 @@ function DialogShellRoot({
 
                         <motion.div
                             ref={dialogRef}
-                            {...SURFACE_ENTRANCE}
+                            initial={{ scale: 0.95, y: 10 }}
+                            animate={{ scale: 1, y: 0 }}
+                            exit={{ scale: 0.95, y: 10 }}
                             transition={surfaceTransition}
                             onAnimationComplete={() => {
                                 const dialog = dialogRef.current;
