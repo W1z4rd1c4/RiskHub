@@ -408,17 +408,44 @@ def test_dependency_lock_requires_a_pip_pin(
     assert "unsafe pip lock: pip must be pinned at or above 26.2.2" in module.validate()
 
 
-def test_dependency_lock_rejects_unsafe_pytest(
+def _locked_pytest_pin() -> str:
+    lock_content = _dependency_lock_module().LOCK.read_text(encoding="utf-8")
+    match = re.search(r"^pytest==[^\n]+\n", lock_content, flags=re.MULTILINE)
+    assert match is not None
+    return match.group(0)
+
+
+@pytest.mark.parametrize("unsafe_version", ["8.4.2", "9.0.2"])
+def test_dependency_lock_rejects_pytest_below_security_floor(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    unsafe_version: str,
+):
+    # The policy is the 9.0.3 security floor, not whichever pytest the
+    # resolver currently locks, so swap out the live pin rather than a literal.
+    module = _temporary_dependency_lock(
+        tmp_path,
+        monkeypatch,
+        replacements={_locked_pytest_pin(): f"pytest=={unsafe_version}\n"},
+    )
+
+    assert (
+        f"unsafe pytest lock: pytest=={unsafe_version} is below fixed version 9.0.3"
+        in module.validate()
+    )
+
+
+def test_dependency_lock_accepts_pytest_at_security_floor(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
     module = _temporary_dependency_lock(
         tmp_path,
         monkeypatch,
-        replacements={"pytest==9.1.1\n": "pytest==9.0.2\n"},
+        replacements={_locked_pytest_pin(): "pytest==9.0.3\n"},
     )
 
-    assert "unsafe pytest lock: pytest==9.0.2 is below fixed version 9.0.3" in module.validate()
+    assert not [error for error in module.validate() if "unsafe pytest lock" in error]
 
 
 def test_dependency_lock_rejects_refresher_pip_version_regression(

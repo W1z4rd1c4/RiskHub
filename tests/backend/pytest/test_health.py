@@ -5,6 +5,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 import app.api.v1.endpoints.health as health_endpoint
 from app.main import app
+from tests.backend.pytest._app_state_test_support import StatePatch
 
 
 @pytest.mark.asyncio
@@ -60,13 +61,13 @@ async def test_readyz_returns_service_unavailable_for_database_errors(client_fac
 @pytest.mark.asyncio
 async def test_readyz_stays_ready_when_redis_is_disconnected(
     client_factory,
-    monkeypatch: pytest.MonkeyPatch,
+    state_patch: StatePatch,
 ) -> None:
     class _BrokenRedis:
         async def ping(self):
             raise RedisError("redis offline")
 
-    monkeypatch.setattr(app.state, "redis", _BrokenRedis(), raising=False)
+    state_patch.setattr(app.state, "redis", _BrokenRedis(), raising=False)
     async with client_factory() as client:
         readiness = await client.get("/api/v1/readyz")
         health = await client.get("/api/v1/health")

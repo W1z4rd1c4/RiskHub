@@ -9,7 +9,30 @@ records the imported artifact and verification requirements. CI compares every
 generated input byte-for-byte with fresh native output. This README is the sole
 documentation exception to that directory comparison.
 
-## Security refresh: 2026-12-14
+## Development lock refresh: 2026-12-14 (supersedes #332)
+
+The canonical full development-lock refresh
+(`refresh_python_dependency_lock.py`, as the scheduled Python Dev Lock Refresh
+workflow runs it) does not change any direct production pin, but the runtime
+locks are constrained by the development lock, so it moves these transitive
+production wheels: annotated-doc 0.0.5 -> 0.0.7, anyio 4.15.1 -> 4.16.0,
+certifi 2026.10.19 -> 2026.11.20, charset-normalizer 3.5.2 -> 3.5.3, click
+8.5.0 -> 8.5.1, googleapis-common-protos 1.75.5 -> 1.76.0, httptools 0.8.0 ->
+0.9.0, idna 3.20 -> 3.22, MarkupSafe 3.0.3 -> 3.0.4, pycparser 3.0 -> 3.12,
+PyYAML 6.0.3 -> 6.0.4, typing-inspection 0.4.4 -> 0.4.5, tzlocal 5.4.4 ->
+5.4.5, uvloop 0.23.0 -> 0.24.0 and websockets 17.1 -> 17.4. The runtime graph
+still contains 63 packages; DB tasks add only `psycopg2-binary` (64 packages).
+`requirements-pip.lock` is unchanged.
+
+Generated twice in the digest-pinned `python:3.13.18-alpine3.24@sha256:9ef1a599…b960e`
+image with byte-identical outputs; `verify` passed two clean, wheel-only,
+hash-enforced installs, `pip check` and exact inventories for both lanes, and
+the rendered candidate Dockerfile equals `backend/Dockerfile`. As for the
+previous refresh, the local run used the base image rather than the
+`builder-base` stage; hosted CI must repeat the native comparison, image builds
+and container scans against the PR commit before merge.
+
+## Previous security refresh: 2026-12-14
 
 dnspython is updated from 2.9.0 to 2.9.2 for CVE-2026-128089
 (GHSA-vvf4-9x63-8xvv, unbounded WKS service numbers in zone text). This is the

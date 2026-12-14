@@ -12,7 +12,7 @@ from app.models import InstallationIdentity
 
 
 @pytest_asyncio.fixture
-async def native_context(tmp_path, monkeypatch, db_session):
+async def native_context(tmp_path, state_patch, db_session):
     key_file = tmp_path / "native-keys.json"
     key_file.write_text(
         json.dumps(
@@ -51,7 +51,7 @@ async def native_context(tmp_path, monkeypatch, db_session):
     from app.main import app
 
     redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
-    monkeypatch.setattr(app.state, "redis", redis)
+    state_patch.setattr(app.state, "redis", redis)
     yield settings
     await redis.aclose()
 

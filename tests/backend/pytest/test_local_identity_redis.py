@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.redis_integration]
 
 
 async def test_reset_http_redis_outage_is_generic_and_does_not_consume_grant(
-    credential_account, native_context, client_factory, db_session, monkeypatch,
+    credential_account, native_context, client_factory, db_session, state_patch,
 ):
     from app.main import app
     from app.models import InstallationIdentity
@@ -32,12 +32,12 @@ async def test_reset_http_redis_outage_is_generic_and_does_not_consume_grant(
     uid = credential_account
     try:
         assert await redis.ping()
-        monkeypatch.setattr(app.state, "redis", redis)
+        state_patch.setattr(app.state, "redis", redis)
         async with client_factory(settings=native_context, headers={"Origin": "http://test"}) as client:
             await login_password_only(client, "journey@example.com")
             raw = await request_reset(client, db_session, native_context, uid)
             before = await snapshot(db_session, uid)
-            monkeypatch.setattr(app.state, "redis", unavailable)
+            state_patch.setattr(app.state, "redis", unavailable)
             bodies = []
             for email in ["journey@example.com", "absent@example.com"]:
                 result = await client.post(BASE + "/password/reset/request", json={"email": email})
@@ -47,7 +47,7 @@ async def test_reset_http_redis_outage_is_generic_and_does_not_consume_grant(
             result = await client.post(BASE + "/password/reset/complete", json={"grant": raw, "password": NEW_PASSWORD})
             assert result.status_code == 503, result.text
             assert await snapshot(db_session, uid) == before
-            monkeypatch.setattr(app.state, "redis", redis)
+            state_patch.setattr(app.state, "redis", redis)
             result = await client.post(BASE + "/password/reset/complete", json={"grant": raw, "password": NEW_PASSWORD})
             assert result.status_code == 200, result.text
     finally:
@@ -63,7 +63,7 @@ async def test_reset_http_limits_use_real_shared_redis_without_credential_mutati
     native_context,
     client_factory,
     db_session,
-    monkeypatch,
+    state_patch,
     scope,
 ):
     from app.main import app
@@ -80,7 +80,7 @@ async def test_reset_http_limits_use_real_shared_redis_without_credential_mutati
     try:
         for redis in clients:
             assert await redis.ping()
-        monkeypatch.setattr(app.state, "redis", clients[0])
+        state_patch.setattr(app.state, "redis", clients[0])
         async with client_factory(settings=native_context, headers={"Origin": "http://test"}) as client:
             await login_password_only(client, "journey@example.com")
             baseline = await snapshot(db_session, uid)
@@ -90,7 +90,7 @@ async def test_reset_http_limits_use_real_shared_redis_without_credential_mutati
                 baseline = await snapshot(db_session, uid)
             count = {"target": 4, "source": 31, "artifact": 5, "redeem_source": 11}[scope]
             for index in range(count):
-                monkeypatch.setattr(app.state, "redis", clients[index % 2])
+                state_patch.setattr(app.state, "redis", clients[index % 2])
                 await csrf(client)
                 if scope in {"target", "source"}:
                     email = (
@@ -188,7 +188,7 @@ async def test_native_limits_are_shared_across_clients_and_fail_closed():
 
 
 async def test_native_lifespan_connects_real_redis_before_password_login(
-    native_context, client_factory, db_session, test_user, monkeypatch
+    native_context, client_factory, db_session, test_user, monkeypatch, state_patch
 ):
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
@@ -214,11 +214,11 @@ async def test_native_lifespan_connects_real_redis_before_password_login(
 
     # The fixture owns its migrated database and scheduler. Exercise the real
     # lifespan and Redis bootstrap without disposing shared test infrastructure.
-    monkeypatch.setattr(main.app.state, "settings", native_context)
-    monkeypatch.setattr(main.app.state, "account_lockout", main.app.state.account_lockout)
-    monkeypatch.setattr(main.app.state, "sso_challenge_store", main.app.state.sso_challenge_store)
-    monkeypatch.setattr(main.app.state, "db_engine", SimpleNamespace(dispose=AsyncMock()))
-    monkeypatch.setattr(main.app.state, "db_sessionmaker", sessions)
+    state_patch.setattr(main.app.state, "settings", native_context)
+    state_patch.setattr(main.app.state, "account_lockout", main.app.state.account_lockout)
+    state_patch.setattr(main.app.state, "sso_challenge_store", main.app.state.sso_challenge_store)
+    state_patch.setattr(main.app.state, "db_engine", SimpleNamespace(dispose=AsyncMock()))
+    state_patch.setattr(main.app.state, "db_sessionmaker", sessions)
     monkeypatch.setattr(main, "enforce_schema_head", AsyncMock())
     monkeypatch.setattr(main, "start_scheduler_async", AsyncMock())
     monkeypatch.setattr(main, "stop_scheduler_async", AsyncMock())
@@ -237,7 +237,7 @@ async def test_native_lifespan_connects_real_redis_before_password_login(
 
 
 async def test_invitation_public_target_limit_is_shared_across_real_redis_clients(
-    native_context, client_factory, db_session, test_user, test_user_employee, monkeypatch
+    native_context, client_factory, db_session, test_user, test_user_employee, state_patch
 ):
     from sqlalchemy import select
 
@@ -254,14 +254,14 @@ async def test_invitation_public_target_limit_is_shared_across_real_redis_client
     try:
         for redis in clients:
             assert await redis.ping()
-        monkeypatch.setattr(main.app.state, "redis", clients[0])
+        state_patch.setattr(main.app.state, "redis", clients[0])
         uid = await create_invitation(client_factory, native_context, db_session, test_user,
                                       test_user_employee.role_id, email="shared-limit@example.com")
         for index in range(3):
             await db_session.refresh(test_user)
             async with client_factory(current_user=test_user, settings=native_context,
                                       headers={"Origin": "http://test"}) as client:
-                monkeypatch.setattr(main.app.state, "redis", clients[(index + 1) % 2])
+                state_patch.setattr(main.app.state, "redis", clients[(index + 1) % 2])
                 await csrf(client)
                 response = await client.post(f"/api/v1/users/{uid}/invitations/resend",
                                              json={"reason": "Shared Redis threshold evidence"})
@@ -281,7 +281,7 @@ async def test_invitation_public_target_limit_is_shared_across_real_redis_client
 
 @pytest.mark.parametrize("scope", ["actor", "redeem_source", "artifact"])
 async def test_invitation_public_limits_use_shared_redis_without_authority_side_effects(
-    native_context, client_factory, db_session, test_user, test_user_employee, monkeypatch, scope
+    native_context, client_factory, db_session, test_user, test_user_employee, state_patch, scope
 ):
     from sqlalchemy import select
 
@@ -299,7 +299,7 @@ async def test_invitation_public_limits_use_shared_redis_without_authority_side_
     try:
         for redis in clients:
             assert await redis.ping()
-        monkeypatch.setattr(main.app.state, "redis", clients[0])
+        state_patch.setattr(main.app.state, "redis", clients[0])
         if scope == "actor":
             test_user.local_enrollment_state, test_user.local_email_verified_at = "enrolled", utc_now()
             await db_session.commit()
@@ -308,7 +308,7 @@ async def test_invitation_public_limits_use_shared_redis_without_authority_side_
                 await db_session.refresh(test_user)
                 async with client_factory(current_user=test_user, settings=native_context,
                                           headers={"Origin": "http://test"}) as client:
-                    monkeypatch.setattr(main.app.state, "redis", clients[index % 2])
+                    state_patch.setattr(main.app.state, "redis", clients[index % 2])
                     await csrf(client)
                     result = await client.post("/api/v1/users/invitations", json={
                         "email": f"actor-limit-{index}@example.com", "name": "Rate fixture", "role_id": role_id,
@@ -332,7 +332,7 @@ async def test_invitation_public_limits_use_shared_redis_without_authority_side_
             count = 11 if scope == "redeem_source" else 5
             for index in range(count):
                 async with client_factory(settings=native_context, headers={"Origin": "http://test"}) as client:
-                    monkeypatch.setattr(main.app.state, "redis", clients[index % 2])
+                    state_patch.setattr(main.app.state, "redis", clients[index % 2])
                     await csrf(client)
                     result = await client.post("/api/v1/auth/local/enrollment/start", json={
                         "grant": "0" * 32 + "." + "A" * 43 if scope == "redeem_source" else wrong,
@@ -353,7 +353,7 @@ async def test_invitation_public_limits_use_shared_redis_without_authority_side_
             )).scalars().all()
             if scope == "artifact":
                 async with client_factory(settings=native_context, headers={"Origin": "http://test"}) as client:
-                    monkeypatch.setattr(main.app.state, "redis", clients[0])
+                    state_patch.setattr(main.app.state, "redis", clients[0])
                     await csrf(client)
                     denied = await client.post("/api/v1/auth/local/enrollment/start",
                                                json={"grant": raw, "password": PASSWORD})

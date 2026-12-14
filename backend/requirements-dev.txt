@@ -2,6 +2,6 @@
 # Human-edited intent lives in requirements-dev.in; exact resolution is installed
 # from requirements-dev-constraints.txt for both local setup and CI.
 # input-sha256: 25256e4769736c8bb654511aa46dafc9ccbf3af0ffd131d7601776eb690a04af
-# lock-sha256: f02b88275feef20a10f1c40ca820b4a3f05b816ca5963bfd726b2b969d0dbdca
+# lock-sha256: 7000eed2d7acd8916b8b97c8a4e55f5d628c8f704ba6bf75fa83f9a770f7a216
 -r requirements-dev.in
 -r requirements-dev-constraints.txt

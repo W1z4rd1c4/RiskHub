@@ -61,6 +61,7 @@ from app.main import app
 from app.models import Department, Risk, Role, User
 from app.models.risk import RiskStatus
 from app.models.user import AccessScope
+from tests.backend.pytest._app_state_test_support import StatePatch
 
 _ALEMBIC_INI_PATH = _BACKEND_ROOT / "alembic.ini"
 _USING_POSTGRES = TEST_DATABASE_URL.startswith("postgresql")
@@ -880,6 +881,17 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
         yield ac
 
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def state_patch() -> Generator[StatePatch, None, None]:
+    """Patch Starlette ``State`` (``app.state``); use instead of ``monkeypatch.setattr``.
+
+    See ``_app_state_test_support`` for why monkeypatch cannot restore ``State``.
+    """
+    patch = StatePatch()
+    yield patch
+    patch.undo()
 
 
 @pytest.fixture
