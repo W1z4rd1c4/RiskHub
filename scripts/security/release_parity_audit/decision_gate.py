@@ -13,36 +13,21 @@ Standard library only: the gate runs with the runner's plain ``python3``.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 from release_parity_audit.reporting import release_decision_summary_lines, summary_markdown
+from release_parity_audit.strict_json import DuplicateKeyError, loads_unique
 
 BLOCKING_SEVERITIES = frozenset({"P0", "P1"})
 
 
-class _DuplicateKey(ValueError):
-    def __init__(self, key: str) -> None:
-        super().__init__(key)
-        self.key = key
-
-
-def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise _DuplicateKey(key)
-        result[key] = value
-    return result
-
-
 def _read_json(path: Path) -> tuple[object | None, str | None]:
     try:
-        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object), None
+        return loads_unique(path.read_text(encoding="utf-8")), None
     except FileNotFoundError:
         return None, f"{path.name} was not written"
-    except _DuplicateKey as exc:
+    except DuplicateKeyError as exc:
         return None, f"{path.name} repeats key {exc.key!r}"
     except (OSError, UnicodeError, ValueError) as exc:
         return None, f"{path.name} is unreadable ({type(exc).__name__})"

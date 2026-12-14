@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -33,6 +34,7 @@ from app.core.production_contract import (
 
 from release_parity_audit.negative_network_boundary import boundary_failures
 from release_parity_audit.runtime_commands import deploy_cli_prod_docker_dry_run_command
+from release_parity_audit.strict_json import DuplicateKeyError, loads_unique
 from release_parity_audit.types import CommandResult
 
 PASS = "PASS"
@@ -99,6 +101,32 @@ NEGATIVE_NETWORK_INTERNAL_DEPENDENCIES: tuple[str, ...] = ("postgres", "redis", 
 # Docker-target results name both images they ran (tags) and their content ids.
 NEGATIVE_NETWORK_IMAGE_ROLES: tuple[str, ...] = ("runtime", "dbtasks")
 _IMAGE_ID_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
+
+
+def _load_egress_recorder() -> Any:
+    """The producer's own egress recorder: the one source of what a Microsoft identity host is.
+
+    Loaded by path (it is a standalone, stdlib-only script mounted into the lane
+    containers); importing it installs no hook.
+    """
+    path = Path(__file__).resolve().parents[3] / "tests" / "backend" / "pytest" / "_native_egress_recorder.py"
+    spec = importlib.util.spec_from_file_location("riskhub_native_egress_recorder", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load the native egress recorder from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_EGRESS_RECORDER = _load_egress_recorder()
+# Every Microsoft identity suffix the recorder refuses must be blocked at the boundary.
+NEGATIVE_NETWORK_REQUIRED_BLOCKED_HOSTS: tuple[str, ...] = tuple(
+    f"*.{suffix}" for suffix in _EGRESS_RECORDER.MICROSOFT_IDENTITY_SUFFIXES
+)
+
+
+def _is_microsoft_identity_host(host: object) -> bool:
+    return bool(_EGRESS_RECORDER.is_microsoft_identity_host(host))
 
 # One valid-looking foreign input per method, used to prove mixed configs are refused.
 _FOREIGN_CONFIG_PROBES: dict[str, tuple[str, str]] = {
@@ -735,8 +763,8 @@ def evaluate_negative_network_result(
         )
     evidence = (str(path),)
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        payload = loads_unique(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError, DuplicateKeyError) as exc:
         return LaneCheckResult(check_id, FAIL, f"malformed negative-network result: {exc}", evidence)
     if not isinstance(payload, dict):
         return LaneCheckResult(check_id, FAIL, "malformed negative-network result: not an object", evidence)
@@ -798,7 +826,12 @@ def evaluate_negative_network_result(
     attempt_log = payload.get("attempts")
     if not isinstance(attempt_log, list) or not all(isinstance(item, dict) for item in attempt_log):
         return fail("negative-network result has no attempts list to recount")
-    recounted = sum(1 for item in attempt_log if item.get("violation") == "microsoft")
+    # Reclassify every destination with the recorder's own policy, whatever its label.
+    recounted = sum(
+        1
+        for item in attempt_log
+        if item.get("violation") == "microsoft" or _is_microsoft_identity_host(item.get("host"))
+    )
     if recounted != attempts:
         return fail(
             f"attempts list records {recounted} Microsoft identity attempt(s) "
@@ -809,11 +842,17 @@ def evaluate_negative_network_result(
     violations = [item for item in attempt_log if item.get("violation")]
     if violations:
         return fail(f"{len(violations)} egress violation(s) recorded in attempts; zero required")
-    if payload.get("exit_code") != 0:
-        return fail(f"negative-network command exit code is {payload.get('exit_code')!r}")
+    if attempt_log:
+        return fail(f"{len(attempt_log)} egress attempt(s) recorded; a PASS records none")
+    exit_code = payload.get("exit_code")
+    if type(exit_code) is not int or exit_code != 0:
+        return fail(f"negative-network command exit code is {exit_code!r}, expected integer 0")
     hosts = payload.get("blocked_hosts")
     if not isinstance(hosts, list) or not hosts or not all(isinstance(h, str) and h for h in hosts):
         return fail("negative-network result lists no blocked_hosts at the environment boundary")
+    unlisted = [host for host in NEGATIVE_NETWORK_REQUIRED_BLOCKED_HOSTS if host not in hosts]
+    if unlisted:
+        return fail("negative-network blocked_hosts omits Microsoft identity hosts: " + ", ".join(unlisted))
     covered = set(journeys) if isinstance(journeys, list) else set()
     missing = [name for name in NEGATIVE_NETWORK_REQUIRED_JOURNEYS if name not in covered]
     if missing:
@@ -845,6 +884,11 @@ def _negative_network_vacuity(payload: Mapping[str, Any], lane: IdentityLane) ->
     destinations = payload.get("internal_destinations")
     if not isinstance(destinations, list) or not destinations:
         return "negative-network result lists no internal_destinations"
+    microsoft = [
+        item for item in destinations if isinstance(item, str) and _is_microsoft_identity_host(item.rsplit(":", 1)[0])
+    ]
+    if microsoft:
+        return "negative-network result reached a Microsoft identity destination: " + ", ".join(microsoft)
     seen_ports = {_port(item) for item in destinations} - {None}
     dependencies = payload.get("internal_dependencies")
     if not isinstance(dependencies, dict):

@@ -338,7 +338,10 @@ and `generated_at`, with per-spec `specs` entries. Release workflows run the bac
 target before the parity audit.
 
 Release parity accepts a backend `PASS` only when it is non-vacuous: the `attempts`
-list must recount to the attempt field and hold no violation, `observed_events` must
+list must recount to the attempt field (each destination reclassified with the
+recorder's own Microsoft host policy, whatever its label) and be empty, `exit_code`
+must be the integer 0, `blocked_hosts` must name every recorder suffix as `*.<suffix>`,
+no JSON key may repeat, `observed_events` must
 be positive, the `internal_dependencies` (`postgres`, `redis`, `smtp`) must appear in
 `internal_destinations`, and a Docker result must carry `images`, `sha256` `image_ids`
 and a closed `boundary`. The producer and the evaluator check the boundary with one
