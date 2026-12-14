@@ -75,10 +75,11 @@ behind it.
 - [`FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md`](./FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md):
   Closeout record separating the automated gate (build/test/lint/i18n/authz, direct strict-zero
   jsx-a11y + axe, validated dialog inventory and browser matrix) from the
-  human-owned manual / assistive-technology pass and C6 (SC 1.4.4/1.4.10) reproduction, both
-  **SKIPPED_BY_OWNER** by the owner's 2026-12-14 decision (not passed), plus the ultrareview and
-  merge-decision status and a 2026-12-14 current-`main` refresh of the automated exit-gate
-  evidence. Records the #55–#70 process deviation honestly; no WCAG conformance claimed.
+  **human-owned + pending** manual / assistive-technology pass, C6 (SC 1.4.4/1.4.10) reproduction,
+  ultrareview, and merge decision. Records the #55–#70 process deviation honestly; no WCAG conformance claimed.
+  2026-12-14 addendum (§8): the owner skipped the manual / assistive-technology pass and C6
+  reproduction (**SKIPPED_BY_OWNER**, not passed); §8 also records the ultrareview and
+  merge-decision status and a current-`main` refresh of the automated exit-gate evidence.
 - [`RELEASE-HARDENING-RETROSPECTIVE-2026-08-08.md`](./RELEASE-HARDENING-RETROSPECTIVE-2026-08-08.md):
   Retrospective record (#108) of release-evidence commit `2425ecbe`'s true scope, the four
   expiring security acceptances with their release-acceptance owner, and the five refuted
