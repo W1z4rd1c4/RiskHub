@@ -1,9 +1,10 @@
 const { getKri, restoreKri, getHistory } = vi.hoisted(() => ({ getKri: vi.fn(), restoreKri: vi.fn(), getHistory: vi.fn() }));
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider, useParams } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KRIDetailPage } from '@/pages/KRIDetailPage';
+import { useKriDetailState } from '@/pages/detail/useKriDetailState';
 import { ApiClientError } from '@/services/apiClient';
 import { createTestQueryClient } from '@test/queryClient';
 import { renderWithoutProviders as render } from '@test/render';
@@ -38,6 +39,18 @@ function start() {
         { initialEntries: ['/kris/1'] });
     render(<QueryClientProvider client={createTestQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
     return router;
+}
+
+// The page keys its route by id; this harness reuses one hook instance across
+// records so the restore hook's own owner tracking decides what it applies.
+function UnkeyedKriRestore() {
+    const { id } = useParams<{ id: string }>();
+    const { kri, restoreState } = useKriDetailState({ rawId: id, returnTo: '/kris' });
+    return <div>
+        <h1>{kri?.metric_name ?? 'loading'}</h1>
+        <span>restore:{restoreState.outcome}</span>
+        <button type="button" onClick={() => void restoreState.restore()}>restore-kri</button>
+    </div>;
 }
 
 describe('KRI restore outcomes', () => {
@@ -233,4 +246,16 @@ describe('KRI restore outcomes', () => {
         expect(restoreKri).toHaveBeenCalledTimes(1);
     });
 
+    it('applies the B restore when one reused hook instance moved from A to B', async () => {
+        restoreKri.mockImplementation((id: number) => Promise.resolve(record(id, false)));
+        const router = createMemoryRouter([{ path: '/kris/:id', element: <UnkeyedKriRestore /> }],
+            { initialEntries: ['/kris/1'] });
+        render(<QueryClientProvider client={createTestQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+        await screen.findByRole('heading', { name: 'Liquidity 1' });
+        await act(async () => router.navigate('/kris/2'));
+        await screen.findByRole('heading', { name: 'Liquidity 2' });
+        fireEvent.click(screen.getByRole('button', { name: 'restore-kri' }));
+        expect(await screen.findByText('restore:success')).toBeInTheDocument();
+        expect(restoreKri).toHaveBeenCalledExactlyOnceWith(2);
+    });
 });

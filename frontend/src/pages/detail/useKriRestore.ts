@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { ApiClientError } from '@/services/apiClient';
@@ -35,8 +35,14 @@ export function useKriRestore({ kri, resourceId, setResource, refresh }: Restore
     const generationRef = useRef(0);
     const activeSession = session.bootstrapStatus === 'authenticated' && session.user !== null && !session.logoutPending;
 
-    useEffect(() => {
+    // Committed with the render, like the other detail owner refs, so a
+    // response that settles before passive effects run is checked against B.
+    useLayoutEffect(() => {
         ownerRef.current = resourceId;
+        return () => { ownerRef.current = null; };
+    }, [resourceId]);
+
+    useEffect(() => {
         let previous = getSessionSnapshot();
         let previousOwner = getSessionOwnershipSnapshot();
         const unsubscribe = subscribeSessionSnapshot(() => {
@@ -56,7 +62,6 @@ export function useKriRestore({ kri, resourceId, setResource, refresh }: Restore
         });
         return () => {
             generationRef.current += 1;
-            ownerRef.current = null;
             unsubscribe();
         };
     }, [resourceId]);
