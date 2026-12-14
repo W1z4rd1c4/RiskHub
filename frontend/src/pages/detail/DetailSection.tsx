@@ -28,3 +28,27 @@ export function DetailSection({ title, icon, description, actions, children, tes
         </Card>
     );
 }
+
+/** The one named default gap between the sections of a detail overview (PageContainer rhythm). */
+const DETAIL_SECTION_GAP_CLASS = 'space-y-8';
+
+interface DetailSectionStackProps {
+    children: ReactNode;
+    /** Names the stack for tests, e.g. `risk-overview-sections`. */
+    testId?: string;
+    className?: string;
+}
+
+/**
+ * The vertical section stack of a detail overview (#183, UIC-01). A tab panel or fragment
+ * has no spacing of its own, so every overview root owns its inter-section gap here; a
+ * section that renders nothing leaves no orphan margin. Side-by-side summary cards stay in
+ * their own grid as one section of the stack.
+ */
+export function DetailSectionStack({ children, testId, className }: DetailSectionStackProps) {
+    return (
+        <div data-testid={testId} className={cn(DETAIL_SECTION_GAP_CLASS, className)}>
+            {children}
+        </div>
+    );
+}

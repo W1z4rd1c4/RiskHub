@@ -13,6 +13,7 @@ import { AccessDeniedState, EmptyState, ErrorState, LoadingState } from '@/compo
 import { translateUiMessage } from '@/i18n/hooks';
 import { getControlEffectivenessMeta } from '@/lib/monitoringStatus';
 import { formatControlForm, formatControlFrequency, getControlRiskLevelColor } from '@/pages/controls/controlsPagePresentation';
+import { DetailSectionStack } from '@/pages/detail/DetailSection';
 import type { Control, ControlRiskLink } from '@/types/control';
 import type { ControlEffectiveness, Risk } from '@/types/risk';
 
@@ -85,12 +86,10 @@ function LinkedRiskCard({
     );
 }
 
+// #191: the summary cards enter together; no per-card stagger.
 const container = {
     hidden: { opacity: 1 },
-    show: {
-        opacity: 1,
-        transition: { staggerChildren: 0.1 },
-    },
+    show: { opacity: 1 },
 };
 
 const item = {
@@ -121,7 +120,7 @@ export function ControlDetailOverviewTab({
     onRetryLinkedRisks,
 }: ControlDetailOverviewTabProps) {
     return (
-        <>
+        <DetailSectionStack testId="control-overview-sections">
             <motion.div
                 variants={container}
                 initial={false}
@@ -203,7 +202,6 @@ export function ControlDetailOverviewTab({
             <motion.div
                 initial={{ opacity: 1, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.5 }}
                 className="glass-card"
             >
                 <CardHeader
@@ -304,6 +302,6 @@ export function ControlDetailOverviewTab({
                     onClose={onCloseRiskModal}
                 />
             </motion.div>
-        </>
+        </DetailSectionStack>
     );
 }

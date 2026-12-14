@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
 import { useFormat, type SafeTFunction } from '@/i18n/hooks';
+import { DetailSectionStack } from '@/pages/detail/DetailSection';
 import type { Issue } from '@/types/issue';
 
 import { IssueMetaBlock } from './IssueMetaBlock';
@@ -18,7 +19,7 @@ export function IssueOverviewTab({ issue, sourceLabel, t }: IssueOverviewTabProp
     const format = useFormat();
     const formatDateTime = (value: string | null) => format.dateTime(value) || t('common:fallbacks.not_set');
     return (
-        <section className="space-y-5" data-testid="issue-overview-panel">
+        <DetailSectionStack testId="issue-overview-panel">
             <Card as="section" className="space-y-4">
                 <dl className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     <IssueMetaBlock
@@ -132,6 +133,6 @@ export function IssueOverviewTab({ issue, sourceLabel, t }: IssueOverviewTabProp
                     )}
                 </div>
             </Card>
-        </section>
+        </DetailSectionStack>
     );
 }
