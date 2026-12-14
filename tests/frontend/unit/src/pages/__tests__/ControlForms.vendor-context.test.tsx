@@ -93,12 +93,15 @@ describe('ControlNewPage vendor context', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'submit' }));
 
+        // linkControl is called synchronously on submit; navigation follows its
+        // resolution, and React commits the toast in a later task than that. Wait
+        // for the outcome itself, not only for the call.
         await waitFor(() => {
             expect(mockLinkControl).toHaveBeenCalledWith(12, 88);
+            expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
+            // D9 / FB-01: the vendor-context outcome is a toast, not router state.
+            expect(document.querySelector('li[data-tone="success"]')).not.toBeNull();
         });
-        expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
-        // D9 / FB-01: the vendor-context outcome is a toast, not router state.
-        expect(document.querySelector('li[data-tone="success"]')).not.toBeNull();
     });
 
     it('returns to the vendor with a warning when the link queues for approval', async () => {
@@ -130,6 +133,8 @@ describe('ControlNewPage vendor context', () => {
         render(<ControlNewPage />, { wrapper: FeedbackProvider });
 
         await waitFor(() => expect(mockGetVendor).toHaveBeenCalledWith(12));
+        // The label is also absent while the capability check is pending: wait for the denial.
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
         expect(screen.queryByTestId('control-back-label')).not.toBeInTheDocument();
     });
 
