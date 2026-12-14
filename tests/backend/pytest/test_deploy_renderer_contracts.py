@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -1031,3 +1033,42 @@ def test_renderer_refuses_a_redis_password_the_config_writers_cannot_carry(passw
         assert "redis_password must be a single line" in result.stderr
         assert "first" not in result.stderr + result.stdout
         assert not (tmp / "out" / "redis_url").exists()
+
+
+def _render_module():
+    """render.py loaded in-process, so a test can drive ``main`` and patch its collaborators."""
+    name = "riskhub_deploy_render_under_test"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, RENDERER)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module  # dataclasses resolve their module while it executes
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+def _render_in_process(render, argv: list[str], capsys) -> tuple[int, str, str]:
+    try:
+        rc = render.main(argv)
+    except SystemExit as exc:
+        rc = exc.code if isinstance(exc.code, int) else 1
+    captured = capsys.readouterr()
+    return rc, captured.out, captured.err
+
+
+# R3-3: validate() judges the URL redis_url() actually renders with the startup rule,
+# so a future redis_url() (a configurable host, a dropped quote()) cannot render a
+# REDIS_URL that startup refuses. Pinned here because today's quote() keeps it valid.
+def test_validate_refuses_a_rendered_redis_url_that_startup_would_refuse(tmp_path, monkeypatch, capsys) -> None:
+    render = _render_module()
+    _write_config(tmp_path / "riskhub.env")
+    _write_secrets(tmp_path / "secrets")
+    argv = ["validate-profile", "--config", str(tmp_path / "riskhub.env"), "--secret-dir", str(tmp_path / "secrets")]
+    assert _render_in_process(render, argv, capsys)[0] == 0
+
+    monkeypatch.setattr(render.DeployConfig, "redis_url", lambda self, target, secrets: "redis://:a#b@redis:6379/0")
+    rc, out, err = _render_in_process(render, argv, capsys)
+    assert rc == 1
+    assert "redis_password does not render a valid REDIS_URL" in err
+    assert "a#b" not in out + err
+
