@@ -57,6 +57,15 @@ below it until it is recorded with `UPDATE_CONTRAST_BASELINE=1 … --workers=1`.
 
 `ui-control-alignment.spec.ts` (#186, #187) runs in the real shell against the seeded backend. It checks that the four Activity Log filters share one top/bottom edge, are 40px high, keep the search icon centred and cause no document-level horizontal overflow, in English and Czech at 1024x600, 1280x720 and 1440x900; that the detail Edit action renders identically (one outline treatment with the Pencil icon) on the Risk, Control, KRI, Asset, Process, Threat and Vendor headers at 1440x900 in English; and that the Risk register's segmented view control draws its 2px selection indicator on the selected option only, moving it when another view is chosen (1440x900, English). Run it with `--project=ci --workers=1`.
 
+`ui-consistency-matrix.spec.ts` (#182, tag `@ui-matrix`) is the cross-archetype closure check: one
+test per archetype (dashboard/report, register, entity detail, editor, workbench, admin workbench)
+× theme × locale loads every representative route once and resizes it through 1024x600, 1280x720,
+1440x900 and 1920x1080. From the rendered DOM it asserts no document-level horizontal overflow,
+exactly one visible `h1`, main content right of the sidebar, unclipped page-header controls and tabs
+(or a keyboard-reachable scroll region), no overlapping header/tab controls, and no clipped heading,
+button or tab text without an ellipsis plus title/accessible name. Each test attaches a compact
+`ui-consistency-matrix.json` summary. Run it alone with `--project=ci --workers=1 --grep @ui-matrix`.
+
 `notification-dropdown-layout.spec.ts` runs the real application shell and inbox against
 intercepted API responses. It checks six/ten loaded notifications and pending-to-loaded keyboard
 journeys at 1280x720 and 1280x480, keeping header/footer actions inside the viewport. Run without
