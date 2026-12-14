@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass
 from importlib.util import resolve_name
 from pathlib import Path
@@ -765,20 +766,17 @@ def bound_object_violations(
     module: object,
     surfaces: tuple[Surface, ...],
     exported: dict[int, list[tuple[Surface, str, object]]] | None = None,
-    *,
-    caller: str | None = None,
-    roles: bool = True,
 ) -> list[str]:
     """Globals of a loaded caller that its role may not hold, by whatever path they arrived.
 
     A declared object must be declared for the caller's role in at least one package
-    that exports it (skipped with `roles=False`); a function or class defined inside
-    a declared package that no package exports may not be held at all.
+    that exports it; a function or class defined inside a declared package that no
+    package exports may not be held at all.
     """
     import inspect
 
     exported = exported_objects(surfaces) if exported is None else exported
-    caller = caller or module.__name__
+    caller = module.__name__
     errors = []
     for local, value in sorted(vars(module).items()):
         if local.startswith("__") or isinstance(value, _PRIMITIVES):
@@ -786,7 +784,7 @@ def bound_object_violations(
         owners = [entry for entry in exported.get(id(value), ()) if entry[2] is value]
         owners = [(surface, name) for surface, name, _ in owners if not surface.internal(caller)]
         if owners:
-            if roles and not any(surface.role(caller) in surface.exports[name] for surface, name in owners):
+            if not any(surface.role(caller) in surface.exports[name] for surface, name in owners):
                 declared = ", ".join(f"{surface.package}.{name}" for surface, name in owners)
                 errors.append(f"private API {caller}: holds {local} = {declared} outside its declared role")
             continue
@@ -796,6 +794,49 @@ def bound_object_violations(
                 if defined_in.startswith(surface.package + ".") and not surface.internal(caller):
                     errors.append(f"private API {caller}: holds undeclared {defined_in}.{value.__name__} as {local}")
     return errors
+
+
+PINNED_HOLDINGS = Path(__file__).with_name("_private_api_pinned_holdings.toml")
+_HOLDING = re.compile(r"private API (?P<caller>\S+): holds \S+ = (?P<declared>\S+) outside its declared role$")
+
+
+def load_pinned_holdings(path: Path = PINNED_HOLDINGS) -> frozenset[tuple[str, str]]:
+    """The exact, shrink-only list of (endpoint, declared object) holdings outside a role (no expiry)."""
+    registry = load_architecture_registry(path, decision="ARC-05")
+    assert set(registry) == {"schema_version", "kind", "decision", "holdings"}, sorted(registry)
+    entries = registry["holdings"]
+    assert isinstance(entries, list), "private API pinned holdings must be a list"
+    result: set[tuple[str, str]] = set()
+    for entry in entries:
+        assert isinstance(entry, dict) and set(entry) == {"caller", "holds", "reason", "issue"}, (
+            f"private API pinned holding fields: {entry!r}"
+        )
+        caller, holds = entry["caller"], entry["holds"]
+        assert isinstance(caller, str) and caller.startswith("app.api.v1.endpoints."), f"pinned caller: {entry!r}"
+        assert isinstance(holds, str) and holds.startswith("app.services._"), f"pinned holding target: {entry!r}"
+        assert isinstance(entry["reason"], str) and entry["reason"].strip(), f"pinned holding reason: {entry!r}"
+        assert entry["issue"] == "#254", f"pinned holding issue reference: {entry!r}"
+        assert (caller, holds) not in result, f"duplicate pinned holding: {entry!r}"
+        result.add((caller, holds))
+    return frozenset(result)
+
+
+def holding_drift(errors: list[str], pinned: frozenset[tuple[str, str]], *, ceiling: int) -> dict[str, list[str]]:
+    """Bound-object violations against the pinned holdings: exact match, no growth past `ceiling`."""
+    observed: set[tuple[str, str]] = set()
+    unpinned = []
+    for error in errors:
+        match = _HOLDING.match(error)
+        if match and (match["caller"], match["declared"]) in pinned:
+            observed.add((match["caller"], match["declared"]))
+        else:
+            unpinned.append(error)
+    drift = {
+        "unpinned": sorted(unpinned),
+        "stale_pinned": sorted(f"{caller} holds {holds}" for caller, holds in pinned - observed),
+        "over_ceiling": [f"{len(pinned)} > {ceiling}"] if len(pinned) > ceiling else [],
+    }
+    return {kind: entries for kind, entries in drift.items() if entries}
 
 
 # --- Dependency-direction import rules -------------------------------------------------

@@ -14,8 +14,10 @@ from tests.backend.pytest.architecture._private_api_boundary import (
     declared_packages,
     endpoint_dependency_violations,
     exported_objects,
+    holding_drift,
     load_exceptions,
     load_pending_declarations,
+    load_pinned_holdings,
     load_required_packages,
     load_surfaces,
     violations,
@@ -36,6 +38,9 @@ PENDING_DECLARATION_CEILING = 0
 # a package cannot leave the required list (with or without its declaration) unless
 # this pin changes in the same reviewed change.
 REQUIRED_PACKAGE_FLOOR = 25
+# Pinned ceiling on `_private_api_pinned_holdings.toml` (policy: pilot doc, "Registries
+# and pinned lists"). Two endpoint holdings await a facade-vs-re-routing decision.
+PINNED_HOLDING_CEILING = 2
 
 
 @pytest.mark.parametrize(
@@ -815,20 +820,76 @@ def endpoint_modules() -> list[str]:
     return [info.name for info in pkgutil.walk_packages(endpoints.__path__, endpoints.__name__ + ".")]
 
 
-def test_endpoints_hold_no_undeclared_private_object() -> None:
-    """Whatever import path it took, no endpoint holds a private function or class nobody declared."""
+def _real_endpoint_holdings() -> list[str]:
     from importlib import import_module
 
     surfaces = load_surfaces(ROOT)
     exported = exported_objects(surfaces)
     modules = endpoint_modules()
     assert len(modules) > 100
-    errors = [
-        error
-        for name in modules
-        for error in bound_object_violations(import_module(name), surfaces, exported, roles=False)
-    ]
-    assert errors == []
+    return [error for name in modules for error in bound_object_violations(import_module(name), surfaces, exported)]
+
+
+def test_endpoints_hold_only_objects_declared_for_their_role() -> None:
+    """Whatever import path it took, an endpoint holds no undeclared private object and no
+    declared object outside its role, except the exact pinned holdings."""
+    pinned = load_pinned_holdings()
+    assert holding_drift(_real_endpoint_holdings(), pinned, ceiling=PINNED_HOLDING_CEILING) == {}
+
+
+_SEEDED_HOLDING = (
+    "private API app.api.v1.endpoints.seeded_probe: holds flag_orphaned_items = "
+    "app.services._orphaned_items.flag_orphaned_items outside its declared role"
+)
+
+
+def test_seeded_holding_drift_fails() -> None:
+    real = _real_endpoint_holdings()
+    pinned = load_pinned_holdings()
+    # A new laundering fails even while the pinned ones are present.
+    assert holding_drift([*real, _SEEDED_HOLDING], pinned, ceiling=PINNED_HOLDING_CEILING) == {
+        "unpinned": [_SEEDED_HOLDING]
+    }
+    # A holding that is fixed leaves its entry stale.
+    fixed = sorted(pinned)[0]
+    remaining = [error for error in real if f"{fixed[0]}:" not in error]
+    assert holding_drift(remaining, pinned, ceiling=PINNED_HOLDING_CEILING) == {
+        "stale_pinned": [f"{fixed[0]} holds {fixed[1]}"]
+    }
+    # Pinning a third holding to make it pass exceeds the ceiling.
+    third = ("app.api.v1.endpoints.seeded_probe", "app.services._orphaned_items.flag_orphaned_items")
+    assert holding_drift([*real, _SEEDED_HOLDING], pinned | {third}, ceiling=PINNED_HOLDING_CEILING) == {
+        "over_ceiling": [f"{PINNED_HOLDING_CEILING + 1} > {PINNED_HOLDING_CEILING}"]
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "diagnostic"),
+    [
+        ('issue = "#254"', 'issue = "#254"\nexpires = 2027-01-31', "pinned holding fields"),
+        ('issue = "#254"', 'issue = "#999"', "pinned holding issue"),
+        ('reason = "Reaches', 'reason = " "\nnote = "Reaches', "pinned holding fields"),
+        ('caller = "app.api.v1.endpoints.dashboard.quarterly"', 'caller = "app.services.x"', "pinned caller"),
+        (
+            'caller = "app.api.v1.endpoints.dashboard.quarterly"',
+            'caller = "app.api.v1.endpoints.controls.crud.detail"',
+            "",
+        ),
+    ],
+)
+def test_pinned_holdings_registry_fails_closed(tmp_path: Path, old: str, new: str, diagnostic: str) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import PINNED_HOLDINGS
+
+    original = PINNED_HOLDINGS.read_text()
+    assert old in original
+    path = tmp_path / PINNED_HOLDINGS.name
+    path.write_text(original.replace(old, new, 1))
+    if diagnostic:
+        with pytest.raises(AssertionError, match=diagnostic):
+            load_pinned_holdings(path)
+    else:
+        # Retargeting an entry to another endpoint is a different (unobserved) holding.
+        assert holding_drift(_real_endpoint_holdings(), load_pinned_holdings(path), ceiling=2)
 
 
 @pytest.mark.parametrize(
