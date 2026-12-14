@@ -419,7 +419,10 @@ redis is pinned at 8.2.0 rather than 8.2.1, and #224 records why.
 `tests/backend/pytest/test_dependency_baseline_docs.py` requires every version named in
 these pins lists to equal the exact pin `backend/requirements-dev.txt`
 installs, requires each reviewed package above to stay named, and requires the
-ruff-pre-commit hook `rev` in `.pre-commit-config.yaml` to equal the Ruff pin.
+ruff-pre-commit hook `rev` in `.pre-commit-config.yaml` to be the `v<version>` tag
+of that Ruff pin. `tests/backend/pytest/test_pre_commit_tooling_alignment.py`
+checks the other hooks: the Bandit rev and its high-severity threshold, the
+Gitleaks rev, and that the Ruff hooks run the Backend Quality Ruff command.
 Dependency-audit exceptions remain governed by the security contracts.
 
 Action updates must retain verified immutable upstream SHAs and their version
