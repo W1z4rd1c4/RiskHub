@@ -2,22 +2,9 @@
 
 ## Status and scope
 
-The production Dockerfile consumes the committed native runtime/DB-task locks
-with forced, wheel-only, hash-enforced installs
-(`--force-reinstall --require-hashes --only-binary=:all:`). The initial inputs
-and the Docker cutover come from the successful hosted native run recorded below
-and reached main in #303 (`95fb41dc`). **T4 activation is delivered with
-activated-head CI evidence:** the exact PR-head run
-[38658084562](https://github.com/W1z4rd1c4/RiskHub/actions/runs/38658084562)
-and the main push run
-[38695235503](https://github.com/W1z4rd1c4/RiskHub/actions/runs/38695235503)
-passed the fresh native comparison, candidate Dockerfile equality, both image
-builds, imports and exact inventories; Security Scanning (both production image
-scans) and Startup Smoke also passed on that main commit. Source review was the
-scoped independent review recorded in #303; GitHub recorded no approving review
-(0/1) and the merge used a user-authorized admin bypass. #294 tracks the formal
-T4 disposition. Each later lock refresh needs the same hosted checks on its own
-commit; container scans fail whenever a locked wheel gains an advisory.
+The production Dockerfile installs the committed native runtime/DB-task locks
+with `--force-reinstall --require-hashes --only-binary=:all:`; see #303 for the
+cutover and #294 (T4) for its delivery status and acceptance evidence.
 The workflow continues to generate and verify candidates without publishing them.
 The platform-independent pip 26.2.2 resolver wheel remains pinned to its reviewed
 official-PyPI hash, and CI verifies its downloaded bytes before executing it.

@@ -10,8 +10,10 @@ on November 13, 2026, before regenerating the native Alpine locks.
 - CPython 3.13.18 rejects compromised eMudhra intermediate CA keys
   (CVE-2026-115557). See the
   [Python release](https://www.python.org/downloads/release/python-31318/).
-- dnspython 2.9.0 bounds DNS name decompression work (CVE-2026-114605).
-  Both production lanes and the development/audit lock use that reviewed version.
+- dnspython 2.9.2 bounds WKS service numbers parsed from zone text
+  (CVE-2026-128089, GHSA-vvf4-9x63-8xvv); 2.9.0 already bounds DNS name
+  decompression work (CVE-2026-114605). Both production lanes and the
+  development/audit lock use dnspython 2.9.2.
 - CPython 3.13.16 fixes CVE-2026-82049 (tarfile hard-link-to-symlink extraction),
   CVE-2026-19445 (SNI callback context lifetime), and CVE-2026-19553 (missing
   hostname validation in `SSLContext.wrap_bio`). See the
