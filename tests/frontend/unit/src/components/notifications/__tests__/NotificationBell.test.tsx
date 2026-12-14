@@ -121,6 +121,28 @@ describe('NotificationBell read-state controls', () => {
         expectLabelInName(bell);
     });
 
+    it.each([
+        ['en', 14, '14 unread'],
+        ['cs', 14, '14 nepřečtených'],
+        ['cs', 22, '22 nepřečtených'],
+    ] as const)('in %s describes a capped bell with the exact count of %d', async (language, unread, description) => {
+        await i18n.changeLanguage(language);
+        render(<MemoryRouter><NotificationBell unreadCount={unread} onUnreadCountChange={() => undefined} /></MemoryRouter>);
+
+        const bell = screen.getByTestId('notification-bell-button');
+        expect(bell).toHaveAccessibleDescription(description);
+        expectLabelInName(bell);
+    });
+
+    it.each([0, 3, 9])('adds no description when the badge shows the exact count (%d)', async (unread) => {
+        await i18n.changeLanguage('en');
+        render(<MemoryRouter><NotificationBell unreadCount={unread} onUnreadCountChange={() => undefined} /></MemoryRouter>);
+
+        const bell = screen.getByTestId('notification-bell-button');
+        expect(bell).not.toHaveAttribute('aria-describedby');
+        expect(bell).toHaveAccessibleDescription('');
+    });
+
     it('closes on Escape and returns focus to the bell (AX-10)', async () => {
         render(<MemoryRouter><BellHarness /></MemoryRouter>);
 

@@ -226,6 +226,10 @@ Deferred migrations from the September dependency backlog are tracked separately
 
 - [Runtime baselines: Node 26 / Python 3.14](https://github.com/W1z4rd1c4/RiskHub/issues/222).
 - [Frontend framework, styling and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/223).
+  Two same-major holds from it are `ignore` entries in `.github/dependabot.yml`
+  so grouped npm updates stop re-proposing them: `eslint-plugin-react-hooks`
+  stays on 7.0.x (7.1 adds new diagnostics in existing hooks) and
+  `eslint-plugin-react-refresh` on 0.4.x. Remove each entry when its migration lands.
 - [Backend framework, crypto, test and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/224).
 
 The GitHub Actions majors from that backlog
