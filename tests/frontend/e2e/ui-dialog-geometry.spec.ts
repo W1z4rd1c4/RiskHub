@@ -3,6 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/auth.fixture';
 import { E2E_RISKS } from './fixtures/e2e-data';
 import { getApiBaseUrl, getDemoToken, getKRIByMetricName, getRiskByCode } from './helpers/api-auth';
+import { THEMES, LOCALES, expectPresentation, withPresentation } from './helpers/presentation';
+import { renderedContrast } from './helpers/renderedContrast';
 import { waitForDataLoad } from './helpers/wait';
 
 /**
@@ -13,7 +15,10 @@ import { waitForDataLoad } from './helpers/wait';
  * - the Create control wizard (`workspace`, 48rem) keeps its ownership and risk-link steps usable
  *   in Czech: no horizontal overflow, fields wide enough for their values (or titled when a value
  *   truncates), the shared DialogBody padding, and the wizard footer reachable;
- * - the Record value dialog keeps its footer reachable in Czech.
+ * - the Record value dialog keeps its footer reachable in Czech;
+ * - #189 c8: one destructive confirm (Risk archive, reason required) is driven through its
+ *   default/validation, long-content, danger, pending, error and retained-rationale states in every
+ *   theme × EN/CS with the archive request held or failed by route interception (nothing is archived).
  */
 
 const VIEWPORT = { width: 1024, height: 600 } as const;
@@ -235,5 +240,92 @@ test.describe('dialog geometry at 1024×600 (#189)', () => {
         const footer = dialog.getByRole('button', { name: 'Zrušit', exact: true });
         await expectUsableStep(dialog, footer, 'record value');
         await expectReachable(dialog.getByRole('button', { name: 'Zavřít', exact: true }), 'close button');
+    });
+    test('a destructive confirm keeps every state readable in every theme and language (#189 c8)', async ({ croPage: page }) => {
+        test.setTimeout(240_000);
+        await page.setViewportSize(VIEWPORT);
+        const risk = await getRiskByCode(E2E_RISKS.PRIORITY_PRIVILEGED_APPROVAL.code);
+        expect(risk?.id, 'risk fixture').toBeTruthy();
+        const longReason = Array.from({ length: 60 }, (_, index) => `Retired control evidence item ${index + 1}.`).join(' ');
+
+        for (const theme of THEMES) {
+            for (const locale of LOCALES) {
+                const label = `${theme} ${locale}`;
+                await withPresentation(page, { theme, locale });
+                await page.goto(`/risks/${risk!.id}`);
+                await waitForDataLoad(page, 30_000);
+                await expectPresentation(page, { theme, locale });
+
+                await page.getByRole('button', { name: locale === 'en' ? 'Archive' : 'Archivovat', exact: true }).click();
+                const dialog = page.getByRole('alertdialog');
+                await expect(dialog, `${label}: confirm opens`).toBeVisible();
+                await expect.poll(() => dialog.evaluate((element) => getComputedStyle(element).transform))
+                    .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+                const reason = dialog.locator('textarea');
+                const confirm = dialog.locator('button[type="submit"]');
+                const cancel = dialog.getByRole('button', { name: locale === 'en' ? 'Cancel' : 'Zrušit', exact: true });
+
+                // Default + validation: the required rationale gates the destructive commit.
+                await expect(reason, `${label}: rationale is required`).toHaveAttribute('aria-required', 'true');
+                await expect(confirm, `${label}: commit waits for a rationale`).toBeDisabled();
+                await reason.fill('   ');
+                await expect(confirm, `${label}: whitespace is not a rationale`).toBeDisabled();
+
+                // Long content: the dialog stays inside the viewport and the footer reachable.
+                await reason.fill(longReason);
+                await expectUsableStep(dialog, confirm, `${label} long rationale`);
+                await expectReachable(cancel, `${label} long rationale: Cancel`);
+
+                // Danger: the commit is the destructive role with a readable label.
+                const destructive = await page.evaluate(() => {
+                    const probe = document.createElement('span');
+                    probe.style.backgroundColor = 'hsl(var(--destructive))';
+                    document.body.append(probe);
+                    const color = getComputedStyle(probe).backgroundColor;
+                    probe.remove();
+                    return color;
+                });
+                await expect(confirm).toBeEnabled();
+                await expect.poll(() => confirm.evaluate((element) => getComputedStyle(element).backgroundColor), {
+                    message: `${label}: destructive commit`,
+                }).toBe(destructive);
+                expect(await renderedContrast(confirm), `${label}: commit label contrast`).toBeGreaterThanOrEqual(4.5);
+
+                // Pending: the held request keeps the dialog open, busy and un-closable.
+                let release: (status: number) => void = () => undefined;
+                const held = new Promise<number>((resolve) => { release = resolve; });
+                await page.route(`**/api/v1/risks/${risk!.id}?*`, async (route, request) => {
+                    if (request.method() !== 'DELETE') {
+                        await route.fallback();
+                        return;
+                    }
+                    const status = await held;
+                    await route.fulfill({ status, json: { detail: 'E2E held archive failure' } });
+                });
+                const idleLabel = (await confirm.textContent())?.trim();
+                await confirm.click();
+                await expect(dialog, `${label}: pending marks the dialog busy`).toHaveAttribute('aria-busy', 'true');
+                await expect(confirm, `${label}: pending commit`).toBeDisabled();
+                await expect(confirm, `${label}: pending label`).not.toHaveText(idleLabel ?? '');
+                await expect(cancel, `${label}: pending blocks Cancel`).toBeDisabled();
+                await expect(reason, `${label}: pending locks the rationale`).toBeDisabled();
+                await page.keyboard.press('Escape');
+                await expect(dialog, `${label}: Escape cannot close a pending dialog`).toBeVisible();
+
+                // Error + retained rationale: the failure is shown in the dialog and nothing typed is lost.
+                release(500);
+                await expect(dialog, `${label}: no longer busy`).not.toHaveAttribute('aria-busy', 'true');
+                const error = dialog.locator('[data-dialog-body="true"] [role="alert"], [data-dialog-body="true"] [role="status"]').last();
+                await expect(error, `${label}: error shown in the dialog`).toBeVisible();
+                expect(await renderedContrast(error), `${label}: error contrast`).toBeGreaterThanOrEqual(4.5);
+                await expect(reason, `${label}: rationale retained after the error`).toHaveValue(longReason);
+                await expect(confirm, `${label}: commit available to retry`).toBeEnabled();
+                await expectReachable(confirm, `${label} error: commit`);
+
+                await page.unroute(`**/api/v1/risks/${risk!.id}?*`);
+                await cancel.click();
+                await expect(dialog, `${label}: Cancel closes`).toBeHidden();
+            }
+        }
     });
 });
