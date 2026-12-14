@@ -31,9 +31,9 @@ import { waitForDataLoad } from './helpers/wait';
  *  (d) page-header controls and tabs are not clipped, unless their scroll container is an explicit
  *      keyboard-reachable overflow region (focusable, or a roving-focus tab list);
  *  (e) no two visible interactive controls of the page header or a tab list overlap;
- *  (f) heading / button / tab text is not clipped, unless it ends in an ellipsis and the full
- *      text stays available as a title or accessible name. A selected value truncated inside a
- *      select/combobox trigger is a form-field variant: it is listed in the summary, not failed.
+ *  (f) heading / button / tab text — including the selected value of a select/combobox trigger —
+ *      is not clipped, unless it ends in an ellipsis and the full text stays available as a title
+ *      or accessible name (#186 c5: usable widths, or the full value on the trigger).
  *
  * Each (archetype, theme, locale) is one test so the matrix spreads over the `ci` shards; within a
  * test every route loads once and is resized through the viewports (no reload per width). Run it
@@ -163,14 +163,12 @@ interface ProbeResult {
     tabs: number;
     scrollRegions: number;
     namedTruncations: number;
-    /** Selected values truncated inside a select/combobox trigger: recorded, not a violation. */
-    fieldValueTruncations: string[];
     violations: string[];
 }
 
 interface RouteSummary {
     route: string;
-    viewports: Record<string, Omit<ProbeResult, 'violations' | 'fieldValueTruncations'> & { violations: number; fieldValueTruncations: number }>;
+    viewports: Record<string, Omit<ProbeResult, 'violations'> & { violations: number }>;
 }
 
 async function lookupId(collection: string, search: string, field: string, token: string): Promise<number> {
@@ -290,7 +288,7 @@ function probeLayout(): ProbeResult {
     // (c) main content inside the app frame, not under the sidebar.
     if (!main) {
         violations.push('(c) no #main-content');
-        return { h1: headings.length, controls: 0, tabs: 0, scrollRegions: 0, namedTruncations: 0, fieldValueTruncations: [], violations };
+        return { h1: headings.length, controls: 0, tabs: 0, scrollRegions: 0, namedTruncations: 0, violations };
     }
     const mainBox = main.getBoundingClientRect();
     const sidebarRight = sidebar ? sidebar.getBoundingClientRect().right : 0;
@@ -353,11 +351,9 @@ function probeLayout(): ProbeResult {
         });
     }
 
-    // (f) heading / button / tab text clipping. A select/combobox trigger is a form field, not an
-    // action: its selected value may truncate (the full option stays in the listbox), so those are
-    // recorded in the summary for review instead of failing the contract.
+    // (f) heading / button / tab text clipping, select/combobox triggers included: a truncated
+    // selected value must expose the full value as the trigger's title or accessible name.
     let namedTruncations = 0;
-    const fieldValueTruncations: string[] = [];
     const textOwners = [...main.querySelectorAll('h1, h2, h3, h4, h5, h6, button, [role="tab"], [role="button"]')].filter(isVisible);
     const checked = new Set<Element>();
     for (const owner of textOwners) {
@@ -378,8 +374,6 @@ function probeLayout(): ProbeResult {
                 .some((candidate) => accessibleText(candidate).includes(fullText.slice(0, 20)));
             if (ellipsis && named) {
                 namedTruncations += 1;
-            } else if (ellipsis && element.closest('[role="combobox"]')) {
-                fieldValueTruncations.push(describe(element));
             } else {
                 violations.push(`(f) clipped text (scroll ${element.scrollWidth}x${element.scrollHeight} > client ${element.clientWidth}x${element.clientHeight}, ellipsis=${ellipsis}, named=${named}): ${describe(element)}`);
             }
@@ -388,7 +382,7 @@ function probeLayout(): ProbeResult {
 
     return {
         h1: headings.length, controls: headerControls.length, tabs: tabs.length, scrollRegions, namedTruncations,
-        fieldValueTruncations, violations,
+        violations,
     };
 }
 
@@ -411,7 +405,6 @@ async function runArchetype(page: Page, testInfo: TestInfo, archetype: Archetype
     const ids = await resolveIds();
     const failures: string[] = [];
     const summary: RouteSummary[] = [];
-    const fieldValueTruncations = new Set<string>();
 
     for (const [index, route] of archetype.routes(ids).entries()) {
         await page.setViewportSize(VIEWPORTS[0]);
@@ -423,10 +416,7 @@ async function runArchetype(page: Page, testInfo: TestInfo, archetype: Archetype
             await page.setViewportSize(viewport);
             await settle(page);
             const result = await page.evaluate(probeLayout);
-            routeSummary.viewports[label] = {
-                ...result, violations: result.violations.length, fieldValueTruncations: result.fieldValueTruncations.length,
-            };
-            result.fieldValueTruncations.forEach((field) => fieldValueTruncations.add(`${route} ${label}: ${field}`));
+            routeSummary.viewports[label] = { ...result, violations: result.violations.length };
             failures.push(...result.violations.map((violation) => `${route} ${label}: ${violation}`));
         }
         summary.push(routeSummary);
@@ -435,8 +425,7 @@ async function runArchetype(page: Page, testInfo: TestInfo, archetype: Archetype
     await testInfo.attach('ui-consistency-matrix.json', {
         contentType: 'application/json',
         body: JSON.stringify({
-            archetype: archetype.archetype, ...presentation, failures,
-            fieldValueTruncations: [...fieldValueTruncations], routes: summary,
+            archetype: archetype.archetype, ...presentation, failures, routes: summary,
         }),
     });
     expect(failures, `${archetype.archetype} ${presentation.theme} ${presentation.locale}: layout violations`).toEqual([]);

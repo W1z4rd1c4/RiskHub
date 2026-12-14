@@ -102,6 +102,27 @@ describe('ThemedSelect — accessible name (N13 / C1)', () => {
     });
 });
 
+describe('ThemedSelect — full selected value (#186 c5)', () => {
+    it('exposes the full selected option label as the trigger title, and none while empty', () => {
+        const long = 'Tomáš Novotný — it.head@riskhub.local · IT · Department Head';
+        const { rerender } = renderWithoutProviders(
+            <ThemedSelect value="owner" onValueChange={() => {}} options={[{ value: 'owner', label: long }]} triggerAriaLabel="Owner" />,
+        );
+        expect(screen.getByRole('combobox')).toHaveAttribute('title', long);
+        expect(screen.getByRole('combobox')).toHaveTextContent(long);
+
+        rerender(<ThemedSelect value="" onValueChange={() => {}} options={[{ value: 'owner', label: long }]} triggerAriaLabel="Owner" />);
+        expect(screen.getByRole('combobox')).not.toHaveAttribute('title');
+    });
+
+    it('titles the empty option label when the select allows clearing', () => {
+        renderWithoutProviders(
+            <ThemedSelect value="" onValueChange={() => {}} options={OPTIONS} allowEmpty emptyLabel="Všechna oddělení" triggerAriaLabel="Oddělení" />,
+        );
+        expect(screen.getByRole('combobox')).toHaveAttribute('title', 'Všechna oddělení');
+    });
+});
+
 describe('select.tsx — tokenization (S6 / FR-P2a-3)', () => {
     it('trigger uses tokens + focus-visible ring, not hardcoded colours', () => {
         renderWithoutProviders(

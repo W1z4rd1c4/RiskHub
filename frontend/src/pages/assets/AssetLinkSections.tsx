@@ -651,7 +651,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
 
                     {canManageLinks ? (
                         <div className="space-y-3 border-t border-border pt-4">
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                                 <Field label={t('links.assets.direction_label')}>
                                     {(field) => (
                                         <ThemedSelect

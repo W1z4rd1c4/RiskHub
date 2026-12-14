@@ -132,6 +132,11 @@ export function ThemedSelect({
         return options
     }, [options, allowEmpty, resolvedEmptyLabel])
 
+    // #186 c5: a long selected value (a "Name — email · Department" owner, a long Czech label)
+    // may truncate inside a fixed-width trigger; the trigger's title keeps the full value
+    // available on hover and to assistive technology.
+    const selectedLabel = allOptions.find((option) => option.value === internalValue)?.label
+
     const optionTestIdForValue = (optionValue: string): string | undefined => {
         if (!optionTestIdPrefix) {
             return undefined
@@ -147,6 +152,7 @@ export function ThemedSelect({
                 id={id}
                 className={cn("min-w-[130px]", className)}
                 data-testid={triggerTestId}
+                title={selectedLabel}
                 aria-label={resolvedTriggerAriaLabel}
                 aria-labelledby={ariaLabelledby}
                 aria-describedby={ariaDescribedby}
