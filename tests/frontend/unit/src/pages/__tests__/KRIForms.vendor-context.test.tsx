@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { KRINewPage } from '@/pages/KRINewPage';
+import i18n from '@/i18n';
 
 const mockNavigate = vi.fn();
 const mockGetKRIs = vi.fn<typeof MockkriApiModule.kriApi.getKRIs>();
@@ -143,8 +144,10 @@ describe('KRINewPage vendor context', () => {
         render(<KRINewPage />);
 
         await waitFor(() => expect(mockGetVendor).toHaveBeenCalledWith(12));
-        // The label is also absent while the capability check is pending: wait for the denial.
-        expect(await screen.findByRole('alert')).toBeInTheDocument();
+        // The label is also absent while the capability check is pending, and the gate's
+        // error state is an alert too: wait for the denial heading and text themselves.
+        const denial = await screen.findByRole('heading', { name: i18n.t('common:access.denied') });
+        expect(denial.closest('[role="alert"]')).toHaveTextContent(i18n.t('common:errors.forbidden'));
         expect(screen.queryByTestId('kri-back-label')).not.toBeInTheDocument();
     });
 });
