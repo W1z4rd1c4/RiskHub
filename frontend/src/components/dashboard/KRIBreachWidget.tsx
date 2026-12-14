@@ -27,12 +27,14 @@ function KRIBreachPopulation({ departmentId, canUseDepartmentFilter, canReadDepa
     const [breaches, setBreaches] = useState<KeyRiskIndicator[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<Error | null>(null);
+    // #191: a section-scoped Retry re-runs this widget's own request; the error (and its focused
+    // Retry button) stays on screen, marked busy, until the retry settles.
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         let cancelled = false;
         const fetchBreaches = async () => {
             setIsLoading(true);
-            setError(null);
             try {
                 const params = departmentId ? { department_id: departmentId } : undefined;
                 const data = await kriApi.getBreaches(params);
@@ -56,16 +58,16 @@ function KRIBreachPopulation({ departmentId, canUseDepartmentFilter, canReadDepa
         return () => {
             cancelled = true;
         };
-    }, [departmentId]);
+    }, [departmentId, attempt]);
 
     const loadingFallback = (
-        <div className="glass-card h-[300px]">
+        <Card className="h-[300px]">
             <LoadingState className="h-full" label={t('common:loading.named', { name: t('kri.active_breaches') })} testId="widget-loading" />
-        </div>
+        </Card>
     );
 
     const emptyFallback = (
-        <div className="glass-card h-full">
+        <Card className="h-full">
             <EmptyState
                 icon={Activity}
                 title={t('kri.appetite_maintained')}
@@ -73,19 +75,25 @@ function KRIBreachPopulation({ departmentId, canUseDepartmentFilter, canReadDepa
                 className="h-full"
                 testId="widget-empty"
             />
-        </div>
+        </Card>
     );
 
     const errorFallback = (
-        <div className="glass-card h-full">
-            <ErrorState title={t('kri.breaches_load_failed')} className="h-full" testId="widget-error" />
-        </div>
+        <Card className="h-full">
+            <ErrorState
+                title={t('kri.breaches_load_failed')}
+                onRetry={() => setAttempt((value) => value + 1)}
+                isRetrying={isLoading}
+                className="h-full"
+                testId="widget-error"
+            />
+        </Card>
     );
 
     return (
         <WidgetShell
             title={t('kri.active_breaches')}
-            isLoading={isLoading}
+            isLoading={isLoading && !error}
             error={error}
             isEmpty={breaches.length === 0}
             emptyLabel={t('kri.no_breaches_org')}

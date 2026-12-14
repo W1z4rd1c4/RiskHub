@@ -1,5 +1,5 @@
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -106,6 +106,33 @@ describe('dashboard widget error states', () => {
         expect(statusError).toHaveAttribute('role', 'alert');
         expect(statusError).toHaveTextContent('kri.status_load_failed');
         expect(statusError).not.toHaveTextContent('status api unavailable');
+    });
+
+    it.each([
+        ['breach', () => getBreachesMock, () => <KRIBreachWidget />],
+        ['status', () => getOverdueMock, () => <KRIStatusWidget />],
+    ] as const)('retries the %s widget in place: Retry keeps focus, stays busy, then shows the data (#191)', async (_name, failing, widget) => {
+        const user = userEvent.setup();
+        let settle: (value: unknown[]) => void = () => undefined;
+        failing().mockRejectedValueOnce(new Error('unavailable'));
+        failing().mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+
+        render(<MemoryRouter>{widget()}</MemoryRouter>);
+
+        const error = await screen.findByTestId('widget-error');
+        const retry = within(error).getByRole('button', { name: 'actions.retry' });
+        retry.focus();
+        await user.keyboard('{Enter}');
+
+        // While the retry is in flight the failure stays, with its Retry focused and busy.
+        expect(screen.getByTestId('widget-error')).toBe(error);
+        expect(retry).toHaveFocus();
+        expect(retry).toHaveAttribute('aria-busy', 'true');
+        expect(screen.queryByTestId('widget-loading')).not.toBeInTheDocument();
+
+        settle([]);
+        await waitFor(() => expect(screen.queryByTestId('widget-error')).not.toBeInTheDocument());
+        expect(await screen.findByTestId('widget-empty')).toBeInTheDocument();
     });
 
     it('shows a non-blocking department filter error when departments cannot load', async () => {

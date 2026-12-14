@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { ClipboardList } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -88,44 +87,39 @@ export function DashboardSummarySections({
                 // 1024–1279px three `lg` thirds (~13rem) clipped the EN/CS labels, so the summary
                 // stacks above one deliberate two-up chart row instead.
                 <div className={ISSUES_ROW_CLASS} data-testid="dashboard-issues-row">
-                    <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full min-w-0" data-testid="dashboard-issues-summary">
+                    <div className="h-full min-w-0" data-testid="dashboard-issues-summary">
                         <IssuesSummaryCard issueSummary={issueSummary} links={issueLinks} />
-                    </motion.div>
+                    </div>
 
                     {/* #190 c3: the two charts are one comparable pair. A shared header row (subgrid)
                         keeps both plots on one top edge when a longer (CS) title wraps. */}
                     <div className={ISSUE_CHART_PAIR_CLASS}>
-                        <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className={ISSUE_CHART_CELL_CLASS} data-testid="dashboard-issue-aging-card">
+                        <div className={ISSUE_CHART_CELL_CLASS} data-testid="dashboard-issue-aging-card">
                             <Card as="section" className={ISSUE_CHART_CELL_CLASS}>
                                 <CardHeader title={issueAgingTitle} />
                                 <IssueAgingChart buckets={issueAging.buckets} />
                             </Card>
-                        </motion.div>
+                        </div>
 
-                        <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className={ISSUE_CHART_CELL_CLASS} data-testid="dashboard-issue-severity-card">
+                        <div className={ISSUE_CHART_CELL_CLASS} data-testid="dashboard-issue-severity-card">
                             <Card as="section" className={ISSUE_CHART_CELL_CLASS}>
                                 <CardHeader title={issueSeverityTitle} />
                                 <OpenIssuesBySeverityChart items={issueSeverity.items} />
                             </Card>
-                        </motion.div>
+                        </div>
                     </div>
                 </div>
             ) : null}
 
             {summary && summary.controls_by_status && Object.keys(summary.controls_by_status).length > 0 ? (
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                >
-                    <Card as="section">
-                        <CardHeader title={categoryAnalyticsTitle} icon={ClipboardList} className="mb-6" />
-                        <CategoryBreakdownCharts
-                            controlsByStatus={summary.controls_by_status}
-                            controlsByForm={summary.controls_by_form}
-                            controlsByFrequency={summary.controls_by_frequency}
-                        />
-                    </Card>
-                </motion.div>
+                <Card as="section">
+                    <CardHeader title={categoryAnalyticsTitle} icon={ClipboardList} className="mb-6" />
+                    <CategoryBreakdownCharts
+                        controlsByStatus={summary.controls_by_status}
+                        controlsByForm={summary.controls_by_form}
+                        controlsByFrequency={summary.controls_by_frequency}
+                    />
+                </Card>
             ) : null}
         </>
     );

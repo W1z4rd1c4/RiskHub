@@ -68,21 +68,20 @@ export function RiskDistributionMatrix({ distribution, onCellClick }: RiskDistri
                                     </>
                                 ) : null;
                                 const cellClassName = cn(
-                                    'flex h-16 w-16 flex-col items-center justify-center gap-1 whitespace-normal rounded-xl border border-border backdrop-blur-xl transition-[transform,scale,opacity] duration-300',
+                                    'flex h-16 w-16 flex-col items-center justify-center gap-1 whitespace-normal rounded-xl border border-border backdrop-blur-xl transition-[transform,scale,opacity] duration-slow',
                                     getCellClasses(p, i),
                                     count > 0 ? 'scale-100 shadow-md' : 'scale-95',
                                     isClickable && 'cursor-pointer focus-ring hover:opacity-80',
                                 );
                                 const cellTitle = `${t('risk_distribution_matrix.cell_title', { probability: p, impact: i, count, level })}${isClickable ? t('risk_distribution_matrix.click_to_view') : ''}`;
 
-                                // The motion wrapper owns the entrance and hover/tap scale; a clickable
+                                // The motion wrapper owns the hover/tap press feedback (#191: no entrance; cells
+                                // render at rest once the matrix data is ready); a clickable
                                 // cell is a <Button> without a variant because its fill is the data-driven
                                 // severity heat colour (lib/severity), not an action tone.
                                 return (
                                     <motion.div
                                         key={`${p}-${i}`}
-                                        initial={{ opacity: 1, scale: 0.8 }}
-                                        animate={{ opacity: 1, scale: 1 }}
                                         whileHover={isClickable ? { scale: 1.08, y: -3 } : undefined}
                                         whileTap={isClickable ? { scale: 0.95 } : undefined}
                                         className="m-1.5"
