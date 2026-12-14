@@ -192,6 +192,21 @@ describe('ErrorState', () => {
         expect(screen.getByRole('button', { name: 'Retry' })).toHaveClass('h-8');
     });
 
+    it('renders the title as a heading at the requested level; level 1 is the route focus target', () => {
+        const { rerender } = renderWithoutProviders(<ErrorState layout="section" title="Linked risk" headingLevel={3} />);
+        const sectionHeading = screen.getByRole('heading', { level: 3, name: 'Linked risk' });
+        expect(sectionHeading).not.toHaveAttribute('data-page-title');
+        expect(screen.getByRole('alert')).toContainElement(sectionHeading);
+
+        rerender(<ErrorState layout="page" title="Record unavailable" headingLevel={1} />);
+        const pageHeading = screen.getByRole('heading', { level: 1, name: 'Record unavailable' });
+        expect(pageHeading).toHaveAttribute('data-page-title');
+        expect(pageHeading).toHaveAttribute('tabindex', '-1');
+
+        rerender(<ErrorState title="Sessions" />);
+        expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    });
+
     it('renders extra actions next to retry', () => {
         renderWithoutProviders(<ErrorState onRetry={vi.fn()} actions={<a href="/departments">Back to departments</a>} layout="page" />);
         expect(screen.getByRole('alert')).toHaveClass('min-h-[60vh]');
