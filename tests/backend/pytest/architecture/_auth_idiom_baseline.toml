@@ -1,7 +1,8 @@
 # ADR-011 frozen body/local `_require_*` route auth helpers (exact path + helper).
 # Durable, non-increasing declaration: no calendar expiry. The consumer rejects
-# any helper outside this exact list and any stale entry, so the list can only
-# shrink. New route auth uses `require_permission`/`require_business_permission`
+# any helper outside this exact list, any stale entry, and any entry beyond the
+# POLICY_HELPER_CEILING pinned in test_w12_auth_idiom_ratchet_red.py, so the
+# list can only shrink. New route auth uses `require_permission`/`require_business_permission`
 # or a shared dependency in `backend/app/api/v1/endpoints/_auth_dependencies.py`.
 # 2026-12-14: orphaned_items.py and vendor_reports.py moved to shared dependencies.
 schema_version = 1

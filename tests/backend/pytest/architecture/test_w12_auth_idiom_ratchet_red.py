@@ -12,6 +12,13 @@ pytestmark = pytest.mark.contract
 REPO_ROOT = Path(__file__).resolve().parents[4]
 ENDPOINTS = REPO_ROOT / "backend/app/api/v1/endpoints"
 BASELINE = Path(__file__).parent / "_auth_idiom_baseline.toml"
+# Non-increasing ceiling for the ADR-011 registry (2026-12-14 review). The registry
+# may drop entries; growing it requires a deliberate edit here plus an ADR-011
+# superseding decision. Remove names from this ceiling when they are retired.
+POLICY_HELPER_CEILING: dict[str, frozenset[str]] = {
+    "backend/app/api/v1/endpoints/access.py": frozenset({"_require_access_user_write", "_require_privileged"}),
+    "backend/app/api/v1/endpoints/directory.py": frozenset({"_require_directory_admin"}),
+}
 ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete"}
 PERMISSION_DEPENDENCIES = {"require_permission", "require_business_permission"}
 CONTEXT_DEPENDENCIES = {
@@ -91,6 +98,17 @@ def _load_policy_helpers(path: Path = BASELINE) -> dict[str, frozenset[str]]:
     return helpers
 
 
+def _growth_beyond_ceiling(
+    helpers: dict[str, frozenset[str]],
+    ceiling: dict[str, frozenset[str]] = POLICY_HELPER_CEILING,
+) -> dict[str, list[str]]:
+    return {
+        rel_path: sorted(names - ceiling.get(rel_path, frozenset()))
+        for rel_path, names in helpers.items()
+        if names - ceiling.get(rel_path, frozenset())
+    }
+
+
 def _route_auth_findings(
     source: str,
     rel_path: str,
@@ -129,6 +147,31 @@ def _route_auth_findings(
         for lineno in _forbidden_inline_role_checks(node):
             offenders.append(f"{rel_path}:{lineno} inline current_user role/admin check in {node.name}")
     return offenders, used_helpers
+
+
+def test_policy_helper_registry_does_not_grow() -> None:
+    assert _growth_beyond_ceiling(_load_policy_helpers()) == {}
+
+
+def test_seeded_registry_growth_is_rejected(tmp_path: Path) -> None:
+    grown = BASELINE.read_text(encoding="utf-8") + (
+        "\n[[policy_helpers]]\n"
+        'path = "backend/app/api/v1/endpoints/orphaned_items.py"\n'
+        'helpers = ["_require_extra"]\n'
+        'contract = "docs/security/authorization-capability-contract.json"\n'
+        'rationale = "Seeded growth."\n'
+    )
+    path = tmp_path / BASELINE.name
+    path.write_text(grown.replace('"_require_directory_admin"]', '"_require_directory_admin", "_require_more"]'))
+    assert _growth_beyond_ceiling(_load_policy_helpers(path)) == {
+        "backend/app/api/v1/endpoints/directory.py": ["_require_more"],
+        "backend/app/api/v1/endpoints/orphaned_items.py": ["_require_extra"],
+    }
+
+
+def test_registry_may_shrink_below_ceiling() -> None:
+    shrunk = {"backend/app/api/v1/endpoints/access.py": frozenset({"_require_privileged"})}
+    assert _growth_beyond_ceiling(shrunk) == {}
 
 
 def test_route_auth_idioms_use_canonical_dependencies_or_allowlisted_helpers() -> None:
