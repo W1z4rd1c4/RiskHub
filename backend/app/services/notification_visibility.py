@@ -2,11 +2,9 @@
 
 from typing import Any
 
-from sqlalchemy import Boolean, String, and_, cast, false, func, literal, or_, select, true
+from sqlalchemy import String, and_, cast, false, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.elements import ColumnElement
-from sqlalchemy.sql.functions import FunctionElement
 
 from app.core.permissions import (
     control_visibility_clause,
@@ -16,11 +14,9 @@ from app.core.permissions import (
     risk_visibility_clause,
     vendor_visibility_clause,
 )
-from app.core.sql_uuid import CanonicalUuid4
 from app.models import (
     ApprovalRequest,
     Control,
-    GovernedMutationProposal,
     Issue,
     KeyRiskIndicator,
     Notification,
@@ -37,16 +33,6 @@ from app.services._approval_queue import (
     valid_vendor_approvals,
 )
 from app.services._governed_mutations import (
-    ASSET_SCENARIO_KEY,
-    VENDOR_SCENARIO_KEY,
-    IdentityTrim,
-    JsonFieldArrayLength,
-    JsonFieldArrayText,
-    JsonFieldBoolean,
-    JsonFieldText,
-    JsonFieldType,
-    JsonObjectLength,
-    JsonType,
     any_governed_mutation_proposal_exists_clause,
     live_asset_resolver_approval_ids,
     valid_asset_approval_ids,
@@ -57,61 +43,6 @@ from app.services.approval_scenario_policy import (
     governed_process_requester_clause,
     process_approval_resolver_clause,
 )
-
-
-class _JsonBoundedShape(FunctionElement):
-    type = Boolean()
-    inherit_cache = True
-
-
-class _JsonFieldArrayEquals(FunctionElement):
-    type = Boolean()
-    inherit_cache = True
-
-
-@compiles(_JsonFieldArrayEquals, "sqlite")
-def _compile_json_field_array_equals_sqlite(element, compiler, **kw):
-    document, key, expected = [compiler.process(item, **kw) for item in element.clauses]
-    return f"(json_extract({document}, '$.' || {key}) = json({expected}))"
-
-
-@compiles(_JsonFieldArrayEquals, "postgresql")
-def _compile_json_field_array_equals_postgresql(element, compiler, **kw):
-    document, key, expected = [compiler.process(item, **kw) for item in element.clauses]
-    return f"(({document}->({key})) = ({expected})::jsonb)"
-
-
-@compiles(_JsonBoundedShape, "sqlite")
-def _compile_json_bounded_shape_sqlite(element, compiler, **kw):
-    (document,) = [compiler.process(value, **kw) for value in element.clauses]
-    tree = f"json_tree({document})"
-    depth = (
-        "((length(fullkey) - length(replace(fullkey, '.', ''))) + "
-        "(length(fullkey) - length(replace(fullkey, '[', ''))))"
-    )
-    return (
-        f"((SELECT count(*) FROM {tree}) <= 512 AND "
-        f"NOT EXISTS (SELECT 1 FROM {tree} WHERE {depth} > 12) AND "
-        f"NOT EXISTS (SELECT 1 FROM {tree} WHERE parent IS NOT NULL "
-        "GROUP BY parent HAVING count(*) > 128))"
-    )
-
-
-@compiles(_JsonBoundedShape, "postgresql")
-def _compile_json_bounded_shape_postgresql(element, compiler, **kw):
-    (document,) = [compiler.process(value, **kw) for value in element.clauses]
-    return (
-        "(WITH RECURSIVE walk(value, depth) AS ("
-        f"SELECT {document}, 0 UNION ALL "
-        "SELECT child.value, walk.depth + 1 FROM walk "
-        "CROSS JOIN LATERAL jsonb_path_query(walk.value, '$.*') AS child(value) "
-        "WHERE walk.depth <= 12 AND jsonb_typeof(walk.value) IN ('object', 'array')"
-        ") SELECT count(*) <= 512 AND coalesce(max(depth), 0) <= 12 AND NOT bool_or("
-        "CASE jsonb_typeof(value) "
-        "WHEN 'array' THEN jsonb_array_length(value) > 128 "
-        "WHEN 'object' THEN (SELECT count(*) FROM jsonb_object_keys(value)) > 128 "
-        "ELSE false END) FROM walk)"
-    )
 
 
 async def visible_notification_clause(db: AsyncSession, current_user: User) -> ColumnElement[bool]:
@@ -423,101 +354,6 @@ def _approval_exists_clause(
             or_(*direct_clauses, scenario_clause),
         )
         .exists()
-    )
-
-
-def _strict_vendor_proposal_shape_clause() -> ColumnElement[bool]:
-    scenario = GovernedMutationProposal.scenario_snapshot
-    roles_length = JsonFieldArrayLength(scenario, literal("approver_roles"))
-    first_role = JsonFieldArrayText(
-        scenario,
-        literal("approver_roles"),
-        literal(0),
-    )
-    second_role = JsonFieldArrayText(
-        scenario,
-        literal("approver_roles"),
-        literal(1),
-    )
-    return and_(
-        CanonicalUuid4(GovernedMutationProposal.proposal_id),
-        IdentityTrim(GovernedMutationProposal.primary_resource_name) != "",
-        JsonType(scenario) == "object",
-        JsonObjectLength(scenario) == 3,
-        JsonFieldText(scenario, literal("key")) == VENDOR_SCENARIO_KEY,
-        JsonFieldBoolean(scenario, literal("requires_approval")) == "true",
-        JsonFieldType(scenario, literal("approver_roles")) == "array",
-        roles_length.in_((1, 2)),
-        first_role.in_(("risk_manager", "cro")),
-        or_(roles_length == 1, second_role.in_(("risk_manager", "cro"))),
-        or_(roles_length == 1, second_role != first_role),
-        _JsonFieldArrayEquals(
-            scenario,
-            literal("approver_roles"),
-            ApprovalRequest.scenario_approver_roles,
-        ),
-        JsonType(GovernedMutationProposal.base_versions) == "object",
-        JsonType(GovernedMutationProposal.before_snapshot) == "object",
-        JsonType(GovernedMutationProposal.after_snapshot) == "object",
-        JsonType(GovernedMutationProposal.derived_impact_snapshot) == "object",
-        JsonType(GovernedMutationProposal.proposed_changes) == "object",
-        JsonType(GovernedMutationProposal.impacted_resources_snapshot)
-        == "array",
-        _JsonBoundedShape(GovernedMutationProposal.scenario_snapshot),
-        _JsonBoundedShape(GovernedMutationProposal.base_versions),
-        _JsonBoundedShape(GovernedMutationProposal.before_snapshot),
-        _JsonBoundedShape(GovernedMutationProposal.after_snapshot),
-        _JsonBoundedShape(GovernedMutationProposal.derived_impact_snapshot),
-        _JsonBoundedShape(GovernedMutationProposal.proposed_changes),
-        _JsonBoundedShape(
-            GovernedMutationProposal.impacted_resources_snapshot
-        ),
-    )
-
-
-def _strict_asset_proposal_shape_clause() -> ColumnElement[bool]:
-    """SQL-side fail-closed envelope checks for correlated notification reads."""
-    scenario = GovernedMutationProposal.scenario_snapshot
-    roles_length = JsonFieldArrayLength(scenario, literal("approver_roles"))
-    first_role = JsonFieldArrayText(
-        scenario,
-        literal("approver_roles"),
-        literal(0),
-    )
-    second_role = JsonFieldArrayText(
-        scenario,
-        literal("approver_roles"),
-        literal(1),
-    )
-    return and_(
-        CanonicalUuid4(GovernedMutationProposal.proposal_id),
-        JsonType(scenario) == "object",
-        JsonObjectLength(scenario) == 3,
-        JsonFieldText(scenario, literal("key")) == ASSET_SCENARIO_KEY,
-        JsonFieldBoolean(scenario, literal("requires_approval")) == "true",
-        JsonFieldType(scenario, literal("approver_roles")) == "array",
-        roles_length.in_((1, 2)),
-        first_role.in_(("risk_manager", "cro")),
-        or_(roles_length == 1, second_role.in_(("risk_manager", "cro"))),
-        or_(roles_length == 1, second_role != first_role),
-        _JsonFieldArrayEquals(
-            scenario,
-            literal("approver_roles"),
-            ApprovalRequest.scenario_approver_roles,
-        ),
-        JsonType(GovernedMutationProposal.base_versions) == "object",
-        JsonType(GovernedMutationProposal.before_snapshot) == "object",
-        JsonType(GovernedMutationProposal.after_snapshot) == "object",
-        JsonType(GovernedMutationProposal.derived_impact_snapshot) == "object",
-        JsonType(GovernedMutationProposal.proposed_changes) == "object",
-        JsonType(GovernedMutationProposal.impacted_resources_snapshot) == "array",
-        _JsonBoundedShape(GovernedMutationProposal.scenario_snapshot),
-        _JsonBoundedShape(GovernedMutationProposal.base_versions),
-        _JsonBoundedShape(GovernedMutationProposal.before_snapshot),
-        _JsonBoundedShape(GovernedMutationProposal.after_snapshot),
-        _JsonBoundedShape(GovernedMutationProposal.derived_impact_snapshot),
-        _JsonBoundedShape(GovernedMutationProposal.proposed_changes),
-        _JsonBoundedShape(GovernedMutationProposal.impacted_resources_snapshot),
     )
 
 

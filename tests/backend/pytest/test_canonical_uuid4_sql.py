@@ -13,7 +13,6 @@ from app.models import (
     ApprovalRequest,
     ApprovalResourceType,
     ApprovalStatus,
-    GovernedMutationProposal,
     User,
 )
 from app.services._governed_mutations.process_identity import (
@@ -25,20 +24,13 @@ from app.services._governed_mutations.process_identity import (
     strict_governed_process_identity,
     valid_governed_process_proposal_exists_clause,
 )
-from app.services.notification_visibility import (
-    CanonicalUuid4 as NotificationCanonicalUuid4,
-)
-from app.services.notification_visibility import (
-    _strict_asset_proposal_shape_clause,
-    _strict_vendor_proposal_shape_clause,
-)
 
 VALID_UUID = "12345678-1234-4234-8234-123456789abc"
 MISPLACED_HYPHEN_UUID = "-2345678-1234-4234-8234-123456789abc"
 
 
 def test_callers_share_cacheable_boolean_sql_predicate() -> None:
-    assert ProcessCanonicalUuid4 is NotificationCanonicalUuid4 is CanonicalUuid4
+    assert ProcessCanonicalUuid4 is CanonicalUuid4
     expression = CanonicalUuid4(literal(VALID_UUID, String()))
     assert isinstance(expression.type, Boolean)
     assert expression._generate_cache_key() is not None
@@ -49,7 +41,6 @@ def test_callers_share_cacheable_boolean_sql_predicate() -> None:
     "predicate",
     [
         pytest.param(ProcessCanonicalUuid4, id="process"),
-        pytest.param(NotificationCanonicalUuid4, id="notification"),
     ],
 )
 async def test_sql_predicate_rejects_misplaced_hyphen(
@@ -213,64 +204,3 @@ async def test_process_identity_exists_clause_uses_shared_uuid_validation(
         .select_from(ApprovalRequest)
         .where(ApprovalRequest.id == approval.id)
     ) is expected
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("resource_type", [ApprovalResourceType.ASSET, ApprovalResourceType.VENDOR])
-@pytest.mark.parametrize(
-    "corruption", [None, "uuid", "scenario"], ids=["canonical", "misplaced_hyphen", "invalid_envelope"]
-)
-async def test_notification_shape_callers_use_shared_uuid_validation(
-    db_session: AsyncSession,
-    test_user_employee: User,
-    resource_type: ApprovalResourceType,
-    corruption: str | None,
-) -> None:
-    resource_name = "UUID notification shape"
-    scenario_key = f"protected_{resource_type.value}_edit"
-    approval = ApprovalRequest(
-        resource_type=resource_type,
-        resource_id=900_001,
-        resource_name=resource_name,
-        action_type=ApprovalActionType.EDIT,
-        requested_by_id=test_user_employee.id,
-        reason="UUID SQL regression",
-        status=ApprovalStatus.PENDING,
-        scenario_key=scenario_key,
-        scenario_approver_roles=["cro"],
-        requires_privileged_approval=False,
-    )
-    db_session.add(approval)
-    await db_session.flush()
-    proposal = GovernedMutationProposal(
-        proposal_id=MISPLACED_HYPHEN_UUID if corruption == "uuid" else VALID_UUID,
-        approval_request_id=approval.id,
-        mutation_kind=f"{resource_type.value}.edit",
-        primary_resource_type=resource_type.value,
-        primary_resource_id=approval.resource_id,
-        primary_resource_name=resource_name,
-        requested_by_id=test_user_employee.id,
-        scenario_snapshot={
-            "key": "wrong_scenario" if corruption == "scenario" else scenario_key,
-            "requires_approval": True,
-            "approver_roles": ["cro"],
-        },
-        base_versions={},
-        before_snapshot={},
-        after_snapshot={},
-        derived_impact_snapshot={},
-        proposed_changes={},
-        impacted_resources_snapshot=[],
-    )
-    db_session.add(proposal)
-    await db_session.flush()
-    shape_clause = (
-        _strict_asset_proposal_shape_clause()
-        if resource_type == ApprovalResourceType.ASSET
-        else _strict_vendor_proposal_shape_clause()
-    )
-    assert await db_session.scalar(
-        select(shape_clause)
-        .join(ApprovalRequest, GovernedMutationProposal.approval_request_id == ApprovalRequest.id)
-        .where(GovernedMutationProposal.id == proposal.id)
-    ) is (corruption is None)
