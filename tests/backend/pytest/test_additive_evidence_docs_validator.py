@@ -208,6 +208,55 @@ def test_base_without_a_merge_base_fails_closed(repo: tuple[Path, str]) -> None:
     assert "merge-base" in result.stderr
 
 
+def test_criss_cross_history_with_two_merge_bases_fails_closed(repo: tuple[Path, str]) -> None:
+    root, _ = repo
+    _fork_feature_branch(root)
+    _write(root, "docs/guide.md", "# Guide\n\nbranch text\n")
+    _commit(root, "Branch work outside the evidence tree")
+    _git(root, "checkout", "-q", "main")
+    _write(root, AUDIT, "# Audit\n\n- finding one\n- finding two\n\n2026-12-14: main-only dated note\n")
+    _commit(root, "Main adds a dated note")
+    # Criss-cross: each side merges the other's pre-merge tip, so the two tips
+    # have two merge bases, the branch-side one without main's dated note.
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "feature~0")
+    _git(root, "checkout", "-q", "feature")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "main^1")
+    main_tip = _git(root, "rev-parse", "main")
+    assert len(_git(root, "merge-base", "--all", main_tip, "HEAD").split()) == 2
+    # The branch deletes the line main added; a branch-side merge base would miss it.
+    _write(root, AUDIT, "# Audit\n\n- finding one\n- finding two\n")
+    _commit(root, "Branch drops main's dated note")
+    result = _run(root, main_tip)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "ambiguous merge base" in result.stderr
+    assert "rebase onto the base branch" in result.stderr
+
+
+def test_base_that_already_contains_head_fails_closed(repo: tuple[Path, str]) -> None:
+    root, base = repo
+    _write(root, AUDIT, "# Audit\n\n- finding one\n- finding two\n\n2026-12-14: dated note\n")
+    before = _commit(root, "Add a dated note")
+    # A force-push that rewinds the branch: the push's "before" commit is a
+    # descendant of HEAD, so the merge base is HEAD and nothing would be compared.
+    _git(root, "reset", "-q", "--hard", base)
+    result = _run(root, before)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "already contains HEAD" in result.stderr
+
+
+@pytest.mark.parametrize("base_ref", ["HEAD", "sha"])
+def test_base_equal_to_head_still_checks_the_working_tree(repo: tuple[Path, str], base_ref: str) -> None:
+    root, _ = repo
+    _write(root, AUDIT, "# Audit\n\n- finding one\n- finding two\n\n2026-12-14: dated note\n")
+    head = _commit(root, "Add a dated note")
+    ref = head if base_ref == "sha" else "HEAD"
+    # The first-push fallback passes HEAD itself: committed work passes, uncommitted edits are checked.
+    result = _run(root, ref)
+    assert result.returncode == 0, result.stdout + result.stderr
+    _write(root, AUDIT, "# Audit\n\n- finding one\n")
+    _assert_violation(_run(root, ref), AUDIT)
+
+
 SHOT = "docs/security/reports/shot.png"
 
 

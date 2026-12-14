@@ -10,6 +10,17 @@ base, not the base tip, means only the branch's own changes count: lines the
 base branch gained after the fork are not the branch's deletions. A modified,
 deleted, moved or renamed protected file fails.
 
+The merge base must be unambiguous and must not be ``HEAD`` itself:
+
+- a criss-cross history (the base and ``HEAD`` merged each other) has more than
+  one merge base, and a base on the branch side could miss lines the base
+  branch added, so the check refuses to pick one; rebase onto the base branch;
+- a base that already contains ``HEAD`` (for example the previous tip of a
+  force-push that rewound the branch) has ``HEAD`` as its merge base, which
+  would compare the working tree only with itself, so the check refuses it.
+  ``--base-ref`` naming ``HEAD`` exactly is the deliberate exception: the
+  first-push fallback checks the working tree against the last commit.
+
 The comparison is byte-exact and line-based (lines end at ``\\n`` only):
 
 - the old file's lines must form an ordered subsequence of the new file's
@@ -39,7 +50,8 @@ space before the colon).
 
 Exit status: 0 when every protected file is additive or waived, 1 on a
 violation or malformed declaration, 2 when git cannot resolve the base or its
-merge base with ``HEAD``.
+merge base with ``HEAD``, or the merge base is ambiguous or is ``HEAD`` for a
+base other than ``HEAD``.
 """
 
 from __future__ import annotations
@@ -66,6 +78,10 @@ _PREVIEW_LIMIT = 120
 
 class GitError(RuntimeError):
     """git could not answer; the check fails closed."""
+
+
+class UnusableBaseError(RuntimeError):
+    """The base gives no single, meaningful merge base; the check fails closed."""
 
 
 @dataclass(frozen=True)
@@ -97,7 +113,22 @@ def resolve_base(repo_root: Path, base_ref: str) -> str:
 
 
 def resolve_merge_base(repo_root: Path, base_sha: str) -> str:
-    return _decode(_git(repo_root, "merge-base", base_sha, "HEAD")).strip()
+    merge_bases = _decode(_git(repo_root, "merge-base", "--all", base_sha, "HEAD")).split()
+    if not merge_bases:
+        raise GitError(f"git merge-base --all {base_sha} HEAD returned no merge base")
+    if len(merge_bases) > 1:
+        raise UnusableBaseError(
+            f"ambiguous merge base: {base_sha[:12]} and HEAD have {len(merge_bases)} merge bases "
+            f"({', '.join(sha[:12] for sha in merge_bases)}), as in a criss-cross merge history; "
+            f"rebase onto the base branch"
+        )
+    head_sha = resolve_base(repo_root, "HEAD")
+    if merge_bases[0] == head_sha and base_sha != head_sha:
+        raise UnusableBaseError(
+            f"base {base_sha[:12]} already contains HEAD, so the merge base is HEAD and nothing "
+            f"would be compared; pass the branch's real base (or HEAD to check uncommitted changes)"
+        )
+    return merge_bases[0]
 
 
 def protected_base_entries(repo_root: Path, base_sha: str) -> list[BaseEntry]:
@@ -248,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         violations, notes, checked = validate(args.repo_root, args.base_ref)
-    except GitError as exc:
+    except (GitError, UnusableBaseError) as exc:
         print(f"additive evidence check cannot run for base {args.base_ref!r}: {exc}", file=sys.stderr)
         return 2
     for note in notes:

@@ -271,7 +271,13 @@ Contracts` check) with the same `AUTHZ_CONTRACT_BASE_REF` as the authorization c
 compares every file that exists under `docs/audits/`, `docs/dora-ict-register/` or
 `docs/security/reports/` at the merge base of that base and `HEAD` with the working tree, so
 only the branch's own changes count: lines the base branch gains after the fork never fail a
-branch that did not touch them. Each old line must still be present, in order, so inserting
+branch that did not touch them. The check exits 2 instead of guessing when that merge base
+is unusable: a criss-cross history (the base and the branch merged each other) has several
+merge bases, and one on the branch side could miss lines the base branch added, so rebase
+onto the base branch; a base that already contains `HEAD` (such as the previous tip of a push
+that rewound the branch) has `HEAD` itself as merge base and would compare nothing. A base of
+exactly `HEAD`, the fallback for a branch's first push, still checks uncommitted edits against
+the last commit. Each old line must still be present, in order, so inserting
 or appending lines (a dated note) passes, while editing, deleting, moving or renaming a
 protected file fails. Lines end at `\n` and are compared byte for byte. A binary file (one
 with a NUL byte or invalid UTF-8) and a symlink must stay byte-identical, so even added
