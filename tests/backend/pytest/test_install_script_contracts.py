@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DIGEST = "a" * 64
 
 
-def test_install_and_deploy_runtime_plan_modules_are_importable() -> None:
+def test_install_runtime_modules_are_importable() -> None:
     import importlib
 
     env = os.environ.copy()
