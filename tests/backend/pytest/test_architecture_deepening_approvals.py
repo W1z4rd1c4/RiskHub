@@ -136,6 +136,8 @@ def test_entity_mutation_approval_plans_do_not_import_the_lifecycle_module() -> 
         "import app.services._entity_mutation_lifecycle as root\nroot.update_risk_detail\n",
         "import sys\nsys.modules['app.services._entity_mutation_lifecycle.lifecycle'].update_risk_detail\n",
         "import importlib\nimportlib.import_module('.lifecycle', 'app.services._entity_mutation_lifecycle')\n",
+        "from .lifecycle import *\n",
+        "from app.services._entity_mutation_lifecycle import *\n",
     ],
 )
 def test_approval_plans_lifecycle_import_rule_rejects_seeded_imports(source: str) -> None:
