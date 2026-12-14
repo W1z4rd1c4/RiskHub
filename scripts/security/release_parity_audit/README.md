@@ -106,8 +106,11 @@ only the matrix and writes no `decision.json`.
   each literally `true`; `probe_results` `external_tcp`, `microsoft_dns`,
   `external_dns_udp` and `host_input` each exactly `blocked`; `control.internal_tcp`
   exactly `reachable`; `probe_stages` exactly `["before_run", "after_run"]` (the
-  recorded probe outcome is the one taken after the journeys); and `reject_rule_hits`
-  an integer (not a boolean) above 0.
+  recorded probe outcome is the one taken after the journeys); `reject_rule_hits`
+  an integer (not a boolean) above 0; and a `rules` list containing
+  `-A FORWARD -j DOCKER-USER (FORWARD position 1)`, the producer's record that Docker's
+  DOCKER-USER jump was `FORWARD`'s first rule at install and after the run (a rule above
+  it would decide forwarded packets before the boundary jump is consulted).
 - CI producers: the Release Parity Gate (`release.yml`), the audit-only readiness
   workflow and `release-parity-fast.yml` run `make -f scripts/Makefile
   identity-negative-network` against disposable PostgreSQL/Redis before evaluating the

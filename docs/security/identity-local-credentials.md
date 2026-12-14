@@ -348,7 +348,8 @@ be positive, the `internal_dependencies` (`postgres`, `redis`, `smtp`) must appe
 and a closed `boundary`. The producer and the evaluator check the boundary with one
 rule set, `scripts/security/release_parity_audit/negative_network_boundary.py`: all
 four probes `blocked`, every boundary flag literally `true`, the control probe
-`reachable`, both probe stages and a positive integer `reject_rule_hits`. The exact rules are in
+`reachable`, both probe stages, a positive integer `reject_rule_hits` and a `rules` record
+that `-A FORWARD -j DOCKER-USER` was `FORWARD`'s first rule. The exact rules are in
 `scripts/security/release_parity_audit/README.md`.
 
 ## Native browser experience (#205)
