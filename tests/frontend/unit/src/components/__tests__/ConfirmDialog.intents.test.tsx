@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { resolveConfirmCopy } from '@/components/confirmDialogCopy';
 import i18n from '@/i18n';
-import type { SafeTFunction } from '@/i18n/hooks';
+import { toSafeT, type SafeTFunction } from '@/i18n/hooks';
 
 /**
  * Audit 2026-09-30 §4.11 / roadmap 1.7 (D10, PG-07, PG-22, PM-1): ConfirmDialog
@@ -36,7 +36,7 @@ function deferred() {
 }
 
 function fixedT(lng: 'en' | 'cs'): SafeTFunction {
-    return i18n.getFixedT(lng, 'common');
+    return toSafeT(i18n.getFixedT(lng, 'common'));
 }
 
 afterEach(async () => {

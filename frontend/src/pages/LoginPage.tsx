@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { translateUiMessage, useTranslation } from '@/i18n/hooks';
+import { toSafeT, translateUiMessage, useTranslation } from '@/i18n/hooks';
 import { sanitizeReturnTo } from '@/services/authRedirect';
 import { AuthConfigErrorView, LoadingLoginView, LoginNotConfiguredView } from '@/pages/login/LoginStateViews';
 import { NativeLoginView } from '@/pages/native/NativeLoginView';
@@ -109,13 +109,8 @@ export default function LoginPage() {
     });
 
     const resolveFixedTranslate = useMemo(
-        () => (language: ProdLanguage, namespace: 'auth' | 'errorKeys') => {
-            if (typeof i18n.getFixedT === 'function') {
-                return i18n.getFixedT(language, namespace) as (key: string) => string;
-            }
-            const translator = i18n as { t: (key: string, options?: Record<string, unknown>) => string };
-            return ((key: string) => translator.t(key, { lng: language, ns: namespace })) as (key: string) => string;
-        },
+        () => (language: ProdLanguage, namespace: 'auth' | 'errorKeys') =>
+            toSafeT(i18n.getFixedT(language, namespace)),
         [i18n],
     );
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import i18n from '@/i18n';
+import { toSafeT } from '@/i18n/hooks';
 import { VENDOR_CONTROLLED_CODES, vendorValueLabel } from '@/lib/vendorValues';
 import { vendorDerivedInputsSchema } from '@/services/api/schemas/entities/vendors';
 import type { VendorDerivedInputs } from '@/types/vendor';
@@ -12,7 +13,7 @@ describe('Vendor canonical value presentation', () => {
 
     it.each(['en', 'cs'] as const)('resolves every controlled code in %s without leaking an i18n key', async (locale) => {
         await i18n.changeLanguage(locale);
-        const t = i18n.getFixedT(locale, 'vendors');
+        const t = toSafeT(i18n.getFixedT(locale, 'vendors'));
 
         for (const [field, codes] of Object.entries(VENDOR_CONTROLLED_CODES)) {
             for (const code of codes) {
@@ -24,7 +25,7 @@ describe('Vendor canonical value presentation', () => {
     });
 
     it('uses a localized unknown fallback instead of exposing an unrecognized code', () => {
-        const t = i18n.getFixedT('en', 'vendors');
+        const t = toSafeT(i18n.getFixedT('en', 'vendors'));
         expect(vendorValueLabel(t, 'tier', 'obsolete-db-label')).toBe(t('values.unknown'));
     });
 
@@ -45,7 +46,7 @@ describe('Vendor canonical value presentation', () => {
         serviceDisruption,
     }) => {
         await i18n.changeLanguage(locale);
-        const t = i18n.getFixedT(locale, 'vendors');
+        const t = toSafeT(i18n.getFixedT(locale, 'vendors'));
 
         expect(vendorValueLabel(t, 'reintegration', 'highly_complex')).toBe(reintegration);
         expect(vendorValueLabel(t, 'service_disruption_impact', 'high')).toBe(serviceDisruption);

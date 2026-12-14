@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import type { Namespace as I18nextNamespace, TFunction } from 'i18next';
 import { useTranslation as useI18nextTranslation } from 'react-i18next';
 import type { Namespace } from './types';
 import { useLanguageContext } from '@/contexts/LanguageContext';
@@ -35,6 +36,42 @@ export type SafeTFunction = {
     (key: string, defaultValue: string, options: TranslationOptions): string;
 };
 
+const ERROR_KEYS_PREFIX = 'errorKeys.';
+
+/**
+ * Adapts any raw i18next `t` (`i18n.getFixedT(lng, ns)`, `i18n.t`, react-i18next's `t`) to
+ * the repo's `SafeTFunction` contract, outside React as well as inside `useTranslation`:
+ * - `t(key, fallbackString)` and `t(key, fallbackString, options)` become the object-form
+ *   `defaultValue`;
+ * - an `errorKeys.*` key is looked up in the `errorKeys` namespace.
+ *
+ * i18next types `t` with the resource keys (and, since v27, requires the options of a string
+ * with `{{variables}}`); `SafeTFunction` deliberately takes any string key because keys are
+ * often built at runtime (`values.${field}.${code}`). This is the single place that widens a
+ * typed `t` to string keys; call sites never cast a `TFunction`.
+ */
+export function toSafeT<Ns extends I18nextNamespace, KPrefix>(t: TFunction<Ns, KPrefix>): SafeTFunction {
+    // The one typed-key -> string-key boundary (see the doc comment above).
+    const rawT = t as unknown as (key: string, options?: TranslationOptions) => string;
+    return (key: string, arg2?: string | TranslationOptions, arg3?: TranslationOptions) => {
+        const useErrorNamespace = key.startsWith(ERROR_KEYS_PREFIX);
+        const normalizedKey = useErrorNamespace
+            ? key.slice(ERROR_KEYS_PREFIX.length)
+            : key;
+        const normalizeOptions = (
+            value?: TranslationOptions,
+        ): TranslationOptions | undefined => {
+            if (!useErrorNamespace) return value;
+            return { ...(value ?? {}), ns: 'errorKeys' };
+        };
+
+        if (typeof arg2 === 'string') {
+            return rawT(normalizedKey, normalizeOptions({ defaultValue: arg2, ...(arg3 ?? {}) }));
+        }
+        return rawT(normalizedKey, normalizeOptions(arg2));
+    };
+}
+
 /**
  * Repo-wide translation hook.
  *
@@ -44,8 +81,8 @@ export type SafeTFunction = {
  * - react-i18next's `t` overloads + TS can sometimes hit internal compiler errors
  *   (we observed this in `npm run build`).
  *
- * This wrapper normalizes those call shapes to the object-form `defaultValue`,
- * while keeping behavior identical.
+ * This wrapper normalizes those call shapes to the object-form `defaultValue`
+ * (see `toSafeT`), while keeping behavior identical.
  */
 export function useTranslation<NS extends Namespace = 'common'>(
     ns?: NS | readonly NS[],
@@ -57,36 +94,15 @@ export function useTranslation<NS extends Namespace = 'common'>(
         ns as unknown as I18nextNs,
         options as I18nextOptions,
     );
-    const rawT = result.t as unknown as (key: string, options?: TranslationOptions) => string;
 
     // Ensure `t` identity is stable across renders when i18next's `t` is stable.
     // Many components include `t` in hook dependency arrays; an unstable `t` reference
     // can cause effect loops and repeated refetching.
-    const t = useCallback(
-        (key: string, arg2?: string | TranslationOptions, arg3?: TranslationOptions) => {
-            const useErrorNamespace = key.startsWith('errorKeys.');
-            const normalizedKey = useErrorNamespace
-                ? key.slice('errorKeys.'.length)
-                : key;
-            const normalizeOptions = (
-                value?: TranslationOptions,
-            ): TranslationOptions | undefined => {
-                if (!useErrorNamespace) return value;
-                return { ...(value ?? {}), ns: 'errorKeys' };
-            };
-
-            if (typeof arg2 === 'string') {
-                return rawT(normalizedKey, normalizeOptions({ defaultValue: arg2, ...(arg3 ?? {}) }));
-            }
-            return rawT(normalizedKey, normalizeOptions(arg2));
-        },
-        [rawT]
-    ) as SafeTFunction;
+    const t = useMemo(() => toSafeT(result.t), [result.t]);
 
     return { ...result, t };
 }
 
-const ERROR_KEYS_PREFIX = 'errorKeys.';
 /** `ns:key.path` (for example `kris:errors.load_failed`). */
 const NAMESPACED_KEY_PATTERN = /^[A-Za-z][\w-]*:[\w-]+(?:\.[\w-]+)*$/;
 /** `segment.segment` key in the caller's default namespace (no whitespace). */

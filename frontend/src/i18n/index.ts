@@ -80,6 +80,9 @@ export function createDynamicLocaleBackend<T extends { resources: Record<string,
 ) {
     return {
         type: 'backend' as const,
+        // `read(language, namespace, callback)`: i18next 27 deprecates guessing the
+        // calling convention from the parameter count (debug-mode console warning).
+        callbackApi: true,
         init: () => undefined,
         read: (
             language: string,
