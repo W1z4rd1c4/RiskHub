@@ -285,8 +285,11 @@ pick the purpose, never a width:
 `max-h-[calc(100dvh-2rem)]`; `DialogBody` is the one scroll region between the
 pinned header and footer (`data-dialog-body`), so a long form never pushes the
 close button or the footer actions off a 1024×600 viewport. Layout inside the
-dialog goes on `DialogBody` / `DialogFooter`. The ratchet's
-`dialog-width-override` pattern holds `className` on `DialogShell` at zero.
+dialog goes on `DialogBody` / `DialogFooter`; the body keeps its own `p-6`
+padding (no caller padding override). The ratchet's
+`dialog-width-override` pattern holds `className` on `DialogShell` at zero, and
+`tests/frontend/e2e/ui-dialog-geometry.spec.ts` measures the widths, the body
+scroll, footer reachability and the dialog states at 1024×600.
 
 ## View selectors: content tabs and segmented controls
 
@@ -308,6 +311,8 @@ a segmented option by the `bg-accent` fill with `shadow-sm` inside the
 `bg-nested/60` track plus a 2px inset bar in the label colour under the label.
 Hover never paints or removes either selection: the selected tab keeps its
 underline and `text-accent-text`, the selected option keeps its `bg-accent` fill.
+`tests/frontend/e2e/ui-selector-families.spec.ts` measures both families (rest,
+hover, selected, selected-while-hovered, keyboard focus) on real routes.
 
 A tab panel that needs a surface puts a `Card` inside its `TabPanel`; the tab
 strip itself is never framed. `KRIStatusWidget` uses the named `compact`

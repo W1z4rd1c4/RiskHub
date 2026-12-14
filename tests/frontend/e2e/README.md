@@ -57,13 +57,38 @@ below it until it is recorded with `UPDATE_CONTRAST_BASELINE=1 … --workers=1`.
 
 `ui-control-alignment.spec.ts` (#186, #187) runs in the real shell against the seeded backend. It checks that the four Activity Log filters share one top/bottom edge, are 40px high, keep the search icon centred and cause no document-level horizontal overflow, in English and Czech at 1024x600, 1280x720 and 1440x900; that the detail Edit action renders identically (one outline treatment with the Pencil icon) on the Risk, Control, KRI, Asset, Process, Threat and Vendor headers at 1440x900 in English; and that the Risk register's segmented view control draws its 2px selection indicator on the selected option only, moving it when another view is chosen (1440x900, English). Run it with `--project=ci --workers=1`.
 
+`ui-action-vocabulary.spec.ts` (#181, #186) renders the action roles of the ui README "Action
+vocabulary" on real routes (detail headers, wizard and form footers, dialog footers, workflow
+cards) and checks that each role draws one treatment: Cancel/Back are never the primary commit, a
+workflow card has at most one primary, and compact utilities are 32px named icon buttons.
+
+`ui-dialog-geometry.spec.ts` (#189) runs at 1024x600: the long Edit KRI dialog at the `wide`
+width scrolls only its body and keeps close/footer actions reachable inside the focus trap; the
+Create control wizard (`workspace`) keeps its ownership and risk-link steps usable in Czech; the
+Record value dialog keeps its footer reachable; and the Risk archive confirm is driven through its
+default, validation, long-content, danger, pending, error and retained-rationale states in every
+theme × EN/CS with the archive request held or failed by route interception.
+
+`ui-page-inset.spec.ts` (#181) proves that the app shell's `<main>` owns ordinary page spacing:
+KRI detail and Approvals start their page header at the reference register's
+content edge at 1024x600 and 1440x900.
+
+`ui-selector-families.spec.ts` (#187) checks the two view-selector families on real routes: content
+tabs share one recipe on Issue detail and the Admin console (keyboard arrows/Home/End select, the
+URL follows through Back/Forward) and the Dashboard risk-level filter is a segmented control with
+the Activity Log view switch's look. In both families hover never looks selected, the selected
+option keeps its look under hover and keyboard focus is distinct.
+
+Run any of these alone from `frontend/` with
+`npx playwright test -c playwright.config.ts --project=ci --workers=1 ../tests/frontend/e2e/<spec>.spec.ts`.
+
 `ui-consistency-matrix.spec.ts` (#182, tag `@ui-matrix`) is the cross-archetype closure check: one
 test per archetype (dashboard/report, register, entity detail, editor, workbench, admin workbench)
 × theme × locale loads every representative route once and resizes it through 1024x600, 1280x720,
 1440x900 and 1920x1080. From the rendered DOM it asserts no document-level horizontal overflow,
 exactly one visible `h1`, main content right of the sidebar, unclipped page-header controls and tabs
 (or a keyboard-reachable scroll region), no overlapping header/tab controls, and no clipped heading,
-button or tab text without an ellipsis plus title/accessible name. Each test attaches a compact
+button, tab or select/combobox value without an ellipsis plus title/accessible name. Each test attaches a compact
 `ui-consistency-matrix.json` summary. Run it alone with `--project=ci --workers=1 --grep @ui-matrix`.
 
 `notification-dropdown-layout.spec.ts` runs the real application shell and inbox against
