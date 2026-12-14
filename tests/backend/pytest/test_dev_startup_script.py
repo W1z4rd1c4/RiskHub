@@ -16,7 +16,11 @@ FRONTEND_RUNTIME_SCRIPTS = (
     REPO_ROOT / "frontend" / "scripts" / "runtime" / "test.sh",
 )
 NODE_GUARD_SCRIPTS = (DEV_SCRIPT, *FRONTEND_RUNTIME_SCRIPTS)
+STARTUP_PREFLIGHT = REPO_ROOT / "scripts" / "security" / "release_parity_audit" / "startup_preflight.py"
 ENGINES_FLOOR = re.compile(r"\^(\d+)\.(\d+)\.0")
+# A Node major or floor written as a literal instead of read from engines.node:
+# node@24, "v24*", required_major: int = 24, NodeFloor(24, 15, 0).
+HARDCODED_NODE_FLOOR = re.compile(r'node@\d|["/]v\d|\b\w*major\w*\b[^=\n]*=\s*\d|NodeFloor\(\s*\d')
 
 
 def test_dev_script_runs_schema_preflight_before_local_backend_startup() -> None:
@@ -108,6 +112,11 @@ def node_floor_drift(engines_node: str, files: dict[str, str]) -> list[str]:
             for claim in (f"Node {major}.{minor} or a later {major}.x", f"`^{major}.{minor}.0`"):
                 if claim not in text:
                     errors.append(f"{name}: missing {claim!r}")
+        elif name.endswith(".py"):
+            if "engines_node_floor()" not in text:
+                errors.append(f"{name}: does not read the Node floor from engines.node")
+            for literal in HARDCODED_NODE_FLOOR.findall(text):
+                errors.append(f"{name}: hardcoded Node floor {literal!r}, read engines.node instead")
         elif name == "frontend/Dockerfile":
             if not re.search(rf"^FROM node:{major}-alpine@sha256:", text, re.MULTILINE):
                 errors.append(f"{name}: builder image is not node:{major}-alpine")
@@ -118,6 +127,7 @@ def _node_declaration_files() -> dict[str, str]:
     paths = (*NODE_GUARD_SCRIPTS, *(REPO_ROOT / name for name in (".nvmrc", ".node-version", ".tool-versions")))
     files = {path.relative_to(REPO_ROOT).as_posix(): path.read_text(encoding="utf-8") for path in paths}
     files["frontend/Dockerfile"] = (REPO_ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+    files[STARTUP_PREFLIGHT.relative_to(REPO_ROOT).as_posix()] = STARTUP_PREFLIGHT.read_text(encoding="utf-8")
     for doc in ("docs/development/README.md", ".planning/codebase/STACK.md"):
         files[doc] = (REPO_ROOT / doc).read_text(encoding="utf-8")
     return files
@@ -143,6 +153,26 @@ def test_node_version_declarations_match_frontend_engines_floor() -> None:
         ("frontend/Dockerfile", "FROM node:24-alpine", "FROM node:22-alpine"),
         ("docs/development/README.md", "Node 24.15 or a later 24.x", "Node 24 or later"),
         (".planning/codebase/STACK.md", "`^24.15.0`", "`24.x`"),
+        (
+            "scripts/security/release_parity_audit/startup_preflight.py",
+            "node_floor = floor or engines_node_floor()",
+            "node_floor = floor or NodeFloor(24, 15, 0)",
+        ),
+        (
+            "scripts/security/release_parity_audit/startup_preflight.py",
+            "floor: NodeFloor | None = None,",
+            "floor: NodeFloor | None = None,\n    required_major: int = 24,",
+        ),
+        (
+            "scripts/security/release_parity_audit/startup_preflight.py",
+            'nvm_root.glob(f"v{major}.*/bin")',
+            'nvm_root.glob("v24*/bin")',
+        ),
+        (
+            "scripts/security/release_parity_audit/startup_preflight.py",
+            'brew_formula = f"node@{node_floor.major}"',
+            'brew_formula = "node@24"',
+        ),
     ),
 )
 def test_seeded_node_floor_drift_is_reported(name: str, old: str, new: str) -> None:
