@@ -33,7 +33,7 @@ Use [`docs/DOCUMENTATION_TREE.md`](docs/DOCUMENTATION_TREE.md) for full cross-do
 | Quick Commands | `scripts/install.sh`<br>`scripts/dev.sh`<br>`scripts/compose.sh`<br>`scripts/deploy.sh`<br>`scripts/Makefile`<br>`docs/development/README.md`<br>`docs/deployment/reference.md` | full | RiskHub Maintainer | 2026-04-05 |
 | Demo/Dev Auth (local) | `scripts/install.sh`<br>`scripts/dev.sh`<br>`docs/development/README.md`<br>`.planning/codebase/INTEGRATIONS.md` | full | RiskHub Maintainer | 2026-04-05 |
 | Repo Hygiene | `AGENTS.md`<br>`.planning/codebase/STRUCTURE.md` | full | RiskHub Maintainer | 2026-08-24 |
-| Prompting and Tooling Best Practices (OpenAI-Aligned) | `AGENTS.md` | full | RiskHub Maintainer | 2026-08-24 |
+| Prompting and Tooling Best Practices (OpenAI-Aligned) | `AGENTS.md`<br>`docs/agent/EXECUTION_PROTOCOL.md` | full | RiskHub Maintainer | 2026-12-14 |
 | Skills | `docs/agent/SKILLS_RESOLUTION.md` | full | RiskHub Maintainer | 2026-02-16 |
 
 ## Mission
@@ -340,7 +340,11 @@ Canonical Source: this section in `AGENTS.md`, `.planning/codebase/STRUCTURE.md`
 
 Canonical Source: this section in `AGENTS.md`
 
-Task framing and verification follow [`docs/agent/EXECUTION_PROTOCOL.md`](docs/agent/EXECUTION_PROTOCOL.md) and the [Testing Matrix](#testing-matrix).
+This section owns one rule: frame and verify work with the repository's own procedure, not generic prompting advice.
+
+- Task framing and verification steps: [`docs/agent/EXECUTION_PROTOCOL.md`](docs/agent/EXECUTION_PROTOCOL.md).
+- Verification commands by change type: the [Testing Matrix](#testing-matrix).
+- Tool-specific prompting and orchestration deltas live in [`docs/agent/CODEX_WORKING_RULES.md`](docs/agent/CODEX_WORKING_RULES.md) and [`CLAUDE.md`](CLAUDE.md); they link to `AGENTS.md` instead of restating its rules.
 
 ## Skills
 
