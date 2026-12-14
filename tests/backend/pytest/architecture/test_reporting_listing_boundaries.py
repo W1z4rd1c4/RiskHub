@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from tests.backend.pytest.architecture._private_api_boundary import (
+    declared_packages,
     load_surfaces,
     violations,
 )
@@ -62,51 +63,32 @@ def test_declared_root_exports_resolve_and_unknown_attribute_refuses(package):
         getattr(module, "definitely_undeclared")
 
 
-@pytest.mark.parametrize(
-    "first",
-    [
-        "app.services.risk_row_criteria",
-        "app.services.approval_intake",
-        "app.core.approval_helpers",
-        "app.services._register_listings",
-        "app.services._reporting",
-        "app.services._dashboard_metrics",
-        "app.services._monitoring_status",
-        "app.services._quarterly_comparison",
-        # Capability projections import declared package roots (#254), not leaf modules.
-        "app.services._authorization_capabilities",
-        "app.services._risk_questionnaires",
-        "app.services._control_execution",
-        # Family B and C declared package roots (#254): each must compose cold, first.
-        "app.services._orphaned_items",
-        "app.services._identity_access_lifecycle",
-        "app.services._directory_identity",
-        "app.services._auth_session",
-        "app.services._vendor_governance",
-        "app.services._vendor_links",
-        "app.services._issue_workflow",
-        "app.services._issue_register",
-        "app.services._riskhub_config",
-        "app.services._deadline_execution",
-        "app.services._notification_inbox",
-        "app.services._activity_log_query",
-        "app.services._admin_telemetry",
-        # Family A declared package roots (#254): each must compose cold, first.
-        "app.services._approval_queue",
-        "app.services._approval_execution",
-        "app.services._entity_mutation_lifecycle",
-        "app.services._kri_history",
-        "app.services._governed_mutations",
-    ],
+# First imports that are not declared package roots; every declared root is added by
+# discovery, so a new declaration is composed cold without editing this list.
+_UNDECLARED_FIRST_IMPORTS = (
+    "app.services.risk_row_criteria",
+    "app.services.approval_intake",
+    "app.core.approval_helpers",
+    # Capability projections import declared package roots (#254), not leaf modules.
+    "app.services._authorization_capabilities",
 )
+_DECLARED_ROOTS = declared_packages(ROOT)
+
+
+@pytest.mark.parametrize("first", (*_UNDECLARED_FIRST_IMPORTS, *_DECLARED_ROOTS))
 def test_cold_import_order_and_mounted_endpoints(first):
+    # Lazy roots bind nothing on import, so every declared name is resolved too:
+    # first the first root's names cold, then every root's names after the app composes.
     script = (
-        f"import importlib; importlib.import_module({first!r}); "
+        f"import importlib; first = importlib.import_module({first!r}); "
+        "[getattr(first, name) for name in getattr(first, 'CALLER_EXPORTS', ())]; "
         "from app.main import app; paths=app.openapi()['paths']; "
         "assert '/api/v1/issues/export' in paths; assert '/api/v1/kris/export' in paths; "
         "from app.schemas.control import ControlRead; from app.schemas.kri import KRIResponse; "
         "from app.schemas.risk import RiskRead; "
-        "assert all(model.model_json_schema() for model in (ControlRead, KRIResponse, RiskRead))"
+        "assert all(model.model_json_schema() for model in (ControlRead, KRIResponse, RiskRead)); "
+        f"roots = [importlib.import_module(root) for root in {_DECLARED_ROOTS!r}]; "
+        "[getattr(root, name) for root in roots for name in root.CALLER_EXPORTS]"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
