@@ -373,9 +373,12 @@ def build_prod_readiness_phases(
         ProdReadinessPhase(
             "operator_lifecycle",
             (
+                # A fresh init must name its identity deployment method (ADR-019);
+                # audit_inputs then writes the Entra profile this lifecycle deploys.
                 ProdReadinessCommand(
                     "p2_deploy_cli_init",
-                    f"{runtime_env} ./scripts/deploy.sh init --target docker {deploy_common}",
+                    f"{runtime_env} ./scripts/deploy.sh init --target docker "
+                    f"--user-management entra {deploy_common}",
                     timeout_sec=600,
                 ),
                 ProdReadinessCommand(

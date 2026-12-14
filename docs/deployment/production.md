@@ -93,11 +93,14 @@ The guided installer initializes config if needed, prompts for the required non-
 Advanced/manual config scaffolding remains available:
 
 ```bash
-./scripts/deploy.sh init --target docker --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets
-./scripts/deploy.sh init --target linux --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets
+./scripts/deploy.sh init --target docker --user-management entra --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets
+./scripts/deploy.sh init --target linux --user-management entra --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets
 ```
 
-`init` creates the non-secret config, the secret-file scaffold, and the persistent runtime directory under `/etc/riskhub/runtime` (or your configured runtime path).
+A fresh `init` or `secrets-init` must name the identity deployment method
+(`--user-management entra` or `--user-management custom`; see
+[identity-entra.md](identity-entra.md) and [identity-native.md](identity-native.md)); it never
+defaults to Entra. `init` creates the non-secret config, the secret-file scaffold, and the persistent runtime directory under `/etc/riskhub/runtime` (or your configured runtime path).
 
 Edit `/etc/riskhub/riskhub.env` for non-secrets and then run:
 
