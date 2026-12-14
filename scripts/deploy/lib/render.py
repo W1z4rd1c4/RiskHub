@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "backend"))
 from app.core.production_contract import (  # noqa: E402
     IDENTITY_CONTRACT_VERSION,
     KNOWN_WEAK_SECRET_KEYS,
+    IDENTITY_METHOD_SECRET_FILES,
     IDENTITY_PROFILE_CHOICES,
     LOCAL_KDF_SLOTS_PER_PROCESS,
     LOCAL_KDF_MEMORY_MIB,
@@ -27,6 +28,8 @@ from app.core.production_contract import (  # noqa: E402
     IdentityProfileInputs,
     NativeSecureProfileInputs,
     enforce_identity_release_admission,
+    foreign_identity_method_inputs,
+    identity_method_for,
     native_secure_profile_violations,
     resolve_identity_profile,
 )
@@ -52,6 +55,30 @@ SECRET_PLACEHOLDERS = {
 
 class RenderError(ValueError):
     pass
+
+
+METHOD_LABELS = {"entra": "Microsoft Entra", "custom": "native (custom)"}
+
+
+def _require_single_method(method: str, foreign: tuple[str, ...]) -> None:
+    """Fail closed when another deployment method's inputs are present (ADR-019)."""
+    if foreign:
+        raise RenderError(
+            f"The {METHOD_LABELS[method]} identity deployment method must not configure "
+            f"another method's inputs: {', '.join(foreign)}. Remove them; switching "
+            "methods is a governed maintenance procedure (ADR-019)."
+        )
+
+
+def _require_single_method_secret_dir(method: str, secret_dir: Path) -> None:
+    # lexists needs only search permission, so an unlistable directory is still checked.
+    present = [
+        name
+        for names in IDENTITY_METHOD_SECRET_FILES.values()
+        for name in names
+        if os.path.lexists(secret_dir / name)
+    ]
+    _require_single_method(method, foreign_identity_method_inputs(method, {}, present))
 
 
 def _parse_env_file(path: Path) -> dict[str, str]:
@@ -256,6 +283,7 @@ class DeploySecrets:
         return _read_secret_file(self.redis_password_path, "redis_password")
 
     def validate(self, config: "DeployConfig") -> str:
+        _require_single_method_secret_dir(config.method, self.secret_dir)
         database_url = self.database_url
         parsed_database = urlparse(database_url)
         if (
@@ -410,6 +438,11 @@ class DeployConfig:
 
         auth_mode = values.get("AUTH_MODE", "microsoft_sso")
         directory_provider = values.get("DIRECTORY_PROVIDER", "graph")
+        method = identity_method_for(auth_mode, directory_provider)
+        if method is not None:
+            _require_single_method(
+                method, foreign_identity_method_inputs(method, values)
+            )
         # Legacy omitted tuples retain Entra semantics. Explicit inputs are never
         # silently overwritten, including provider fields irrelevant to rendering.
         try:
@@ -623,6 +656,12 @@ class DeployConfig:
         )
 
     @property
+    def method(self) -> str:
+        method = identity_method_for(self.auth_mode, self.directory_provider)
+        assert method is not None
+        return method
+
+    @property
     def hostname(self) -> str:
         parsed = urlparse(self.public_url)
         assert parsed.hostname is not None
@@ -699,13 +738,9 @@ class DeployConfig:
             "REDIS_URL_FILE": str(runtime_dir / "redis_url"),
             "METRICS_ENABLED": self.metrics_enabled,
             "OTEL_SERVICE_NAME": self.otel_service_name,
-            "ENTRA_JIT_PROVISIONING_ENABLED": "false",
-            "AUTH_SSO_ALLOW_EMAIL_LINK": "false",
             "REFRESH_TOKEN_MIGRATION_GRACE": "false",
             "ACCESS_TOKEN_EXPIRE_MINUTES": "30",
             "PLATFORM_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES": "15",
-            "AUTH_SSO_REQUIRE_CHALLENGE": "true",
-            "AD_DEPROVISION_CHECK_INTERVAL_MINUTES": "15",
             "BOOTSTRAP_ADMIN_EMAIL": self.bootstrap_admin_email,
             "BOOTSTRAP_ADMIN_ROLE": "admin",
             "BOOTSTRAP_ADMIN_ACCESS_SCOPE": "global",
@@ -728,6 +763,10 @@ class DeployConfig:
             values.update(
                 ENTRA_TENANT_ID=self.entra_tenant_id,
                 ENTRA_CLIENT_ID=self.entra_client_id,
+                ENTRA_JIT_PROVISIONING_ENABLED="false",
+                AUTH_SSO_ALLOW_EMAIL_LINK="false",
+                AUTH_SSO_REQUIRE_CHALLENGE="true",
+                AD_DEPROVISION_CHECK_INTERVAL_MINUTES="15",
             )
         if self.bootstrap_admin_external_id:
             values["BOOTSTRAP_ADMIN_EXTERNAL_ID"] = self.bootstrap_admin_external_id
@@ -751,6 +790,10 @@ class DeployConfig:
             )
         elif credential_mode == "secret":
             values["ENTRA_CLIENT_SECRET_FILE"] = str(secret_dir / "entra_client_secret")
+        # Rendering invariant: only shared keys plus the selected method's keys.
+        _require_single_method(
+            self.method, foreign_identity_method_inputs(self.method, values)
+        )
         return "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
 
     def frontend_env(self, target: str) -> str:
@@ -775,9 +818,6 @@ class DeployConfig:
             "TARGET": target,
             "AUTH_MODE": self.auth_mode,
             "DIRECTORY_PROVIDER": self.directory_provider,
-            "LOCAL_MFA_POLICY": self.local_mfa_policy
-            if self.auth_mode == "password"
-            else "not-applicable",
             "IDENTITY_CONTRACT_VERSION": str(IDENTITY_CONTRACT_VERSION),
             "PUBLIC_URL": self.public_url,
             "SERVER_NAME": self.hostname,
@@ -788,7 +828,6 @@ class DeployConfig:
             "RUNTIME_DIR": str(runtime_dir),
             "REDIS_URL_FILE": str(runtime_dir / "redis_url"),
             "REDIS_PASSWORD_FILE": str(secret_dir / "redis_password"),
-            "ENTRA_GRAPH_CREDENTIAL_MODE": credential_mode,
             "API_WORKERS": str(self.api_workers),
             "FRONTEND_BIND_PORT": str(self.frontend_bind_port),
             "BACKEND_BIND_HOST": "127.0.0.1",
@@ -798,6 +837,10 @@ class DeployConfig:
             "SCHEDULER_ENABLED": "true",
             "SCHEDULER_WORKERS": "1",
         }
+        if self.auth_mode == "password":
+            values["LOCAL_MFA_POLICY"] = self.local_mfa_policy
+        else:
+            values["ENTRA_GRAPH_CREDENTIAL_MODE"] = credential_mode
         if target == "docker":
             values["DOCKER_NETWORK_SUBNET"] = self.docker_network_subnet
         return _render_shell_assignments(values)
@@ -991,6 +1034,8 @@ def main(argv: Iterable[str] | None = None) -> int:
         elif args.command == "admit-release":
             config = DeployConfig.from_env_file(Path(args.config))
             secret_dir = Path(args.secret_dir) if args.secret_dir else None
+            if secret_dir is not None:
+                _require_single_method_secret_dir(config.method, secret_dir)
             try:
                 # Without --secret-dir, protected files are validated by
                 # secrets-check/write-runtime/preflight before replacement.

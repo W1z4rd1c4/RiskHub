@@ -26,8 +26,10 @@ Stdlib-only Python control plane behind the public `./scripts/install.sh` wrappe
 - Keep `scripts/install.sh` as the stable public entrypoint.
 - New installer behavior must remain covered by `tests/backend/pytest/test_install_script_contracts.py`.
 
-The native preparation option is `--user-management custom`, with required MFA by
-default or explicit `--mfa-policy optional`. Doctor does not scaffold missing
-production secrets or change identity authority. Runtime diagnostics distinguish
-delivery degradation, security unavailability and pending account enrollment.
-Source production admission remains closed until #208.
+The identity deployment method is chosen explicitly for a fresh install:
+`--user-management entra` or `--user-management custom` (native, with required MFA by
+default or explicit `--mfa-policy optional`); unattended fresh installs without the
+flag fail. Existing configuration keeps its recorded method (ADR-019). Doctor does not
+scaffold missing production secrets or change identity authority. Runtime diagnostics
+distinguish delivery degradation, security unavailability, pending account enrollment
+and `release_admission=refused` for an incomplete secure native profile.

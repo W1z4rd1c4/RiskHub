@@ -231,9 +231,19 @@ def test_fresh_and_recorded_identity_choices(tmp_path):
     common = importlib.import_module("install_lib.common")
     options = common.SharedOptions(yes=True)
     config = tmp_path / "riskhub.env"
+    # ADR-019: a fresh unattended install never defaults its deployment method.
+    with pytest.raises(RuntimeError, match="--user-management entra or --user-management custom"):
+        identity.select_identity(
+            config, user_management=None, mfa_policy=None, options=options
+        )
     assert identity.select_identity(
-        config, user_management=None, mfa_policy=None, options=options
+        config, user_management="entra", mfa_policy=None, options=options
     ) == ("entra", "required")
+    with pytest.raises(RuntimeError, match="applies only to custom"):
+        identity.select_identity(
+            config, user_management="entra", mfa_policy="optional", options=options
+        )
+    assert identity.recorded_identity(config) is None
     assert identity.select_identity(
         config, user_management="custom", mfa_policy="optional", options=options
     ) == ("custom", "optional")
@@ -340,7 +350,7 @@ def test_native_policy_preserved_and_authority_switch_refused(tmp_path):
     )
 
 
-def test_native_secret_scaffold_preserves_existing_keys_and_unused_entra_files(
+def test_native_secret_scaffold_preserves_files_but_render_refuses_entra_secrets(
     tmp_path,
 ):
     config, secrets = native_files(tmp_path)
@@ -350,6 +360,7 @@ def test_native_secret_scaffold_preserves_existing_keys_and_unused_entra_files(
     result = renderer("init-local-secrets", "--secret-dir", secrets)
     assert result.returncode == 0
     assert {p.name: p.read_bytes() for p in secrets.iterdir()} == before
+    out = tmp_path / "out"
     rendered = renderer(
         "write-runtime",
         "--config",
@@ -359,14 +370,137 @@ def test_native_secret_scaffold_preserves_existing_keys_and_unused_entra_files(
         "--secret-dir",
         secrets,
         "--out-dir",
-        tmp_path / "out",
+        out,
+    )
+    # ADR-019: a native installation never carries Entra credentials.
+    assert rendered.returncode != 0 and "entra_client_secret" in rendered.stderr
+    assert "unused-operator-value" not in rendered.stderr
+    assert not (out / "backend.env").exists()
+    unrelated.unlink()
+    rendered = renderer(
+        "write-runtime", "--config", config, "--target", "docker",
+        "--secret-dir", secrets, "--out-dir", out,
     )
     assert rendered.returncode == 0, rendered.stderr
-    mounts = renderer(
-        "secret-mount-paths", "--config", tmp_path / "out" / "backend.env"
-    )
-    assert mounts.returncode == 0 and str(unrelated) not in mounts.stdout
+    mounts = renderer("secret-mount-paths", "--config", out / "backend.env")
+    assert mounts.returncode == 0 and "entra" not in mounts.stdout
     assert str(secrets / "local_auth_keyring") in mounts.stdout
+
+
+ENTRA_ONLY_RUNTIME_KEYS = (
+    "ENTRA_",
+    "AUTH_SSO_",
+    "AD_DEPROVISION_",
+    "GRAPH_",
+    "BOOTSTRAP_ADMIN_EXTERNAL_ID",
+    "BOOTSTRAP_CRO_EXTERNAL_ID",
+)
+
+
+@pytest.mark.parametrize("target", ["docker", "linux"])
+def test_each_method_renders_only_its_own_keys(tmp_path, target):
+    from tests.backend.pytest.test_deploy_renderer_contracts import _write_config as write_entra
+    from tests.backend.pytest.test_deploy_renderer_contracts import _write_secrets as write_entra_secrets
+
+    (tmp_path / "native").mkdir()
+    native_config, native_secrets = native_files(tmp_path / "native")
+    entra_config, entra_secrets = tmp_path / "entra.env", tmp_path / "entra-secrets"
+    write_entra(entra_config, AUTH_MODE="microsoft_sso", DIRECTORY_PROVIDER="graph")
+    write_entra_secrets(entra_secrets)
+    for name, config, secrets in (
+        ("native", native_config, native_secrets),
+        ("entra", entra_config, entra_secrets),
+    ):
+        out = tmp_path / f"{name}-out"
+        result = renderer(
+            "write-runtime", "--config", config, "--target", target,
+            "--secret-dir", secrets, "--out-dir", out,
+        )
+        assert result.returncode == 0, result.stderr
+        backend = _parse_env(out / "backend.env")
+        metadata = (out / "metadata.env").read_text()
+        if name == "native":
+            assert not [key for key in backend if key.startswith(ENTRA_ONLY_RUNTIME_KEYS)]
+            assert "ENTRA_" not in metadata
+            assert backend["LOCAL_MFA_POLICY"] == "required"
+        else:
+            assert not [key for key in backend if key.startswith("LOCAL_")]
+            assert "LOCAL_" not in metadata
+            assert backend["ENTRA_JIT_PROVISIONING_ENABLED"] == "false"
+            assert backend["AUTH_SSO_ALLOW_EMAIL_LINK"] == "false"
+        # The rendered runtime passes the same shared profile validation as preflight.
+        validated = renderer("validate-profile", "--config", out / "backend.env", "--secret-dir", secrets)
+        assert validated.returncode == 0, validated.stderr
+        assert validated.stdout.strip() == ("custom" if name == "native" else "entra")
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "LOCAL_MFA_POLICY=required",
+        "LOCAL_SMTP_HOST=smtp.example.com",
+        "LOCAL_AUTH_KEYRING_FILE=/etc/riskhub/secrets/local_auth_keyring",
+        "LOCAL_KDF_MEMORY_BUDGET_MIB=1024",
+        "LOCAL_SMTP_PASSWORD_FILE=/etc/riskhub/secrets/local_smtp_password",
+    ],
+)
+@pytest.mark.parametrize("command", ["show-json", "admit-release", "validate-profile"])
+def test_entra_method_refuses_native_configuration(tmp_path, setting, command):
+    from tests.backend.pytest.test_deploy_renderer_contracts import _write_config as write_entra
+    from tests.backend.pytest.test_deploy_renderer_contracts import _write_secrets as write_entra_secrets
+
+    config, secrets = tmp_path / "riskhub.env", tmp_path / "secrets"
+    key, value = setting.split("=", 1)
+    write_entra(config, **{key: value})
+    write_entra_secrets(secrets)
+    args = ["--config", config]
+    if command != "admit-release":
+        args += ["--secret-dir", secrets]
+    if command == "show-json":
+        args += ["--target", "docker"]
+    result = renderer(command, *args)
+    assert result.returncode != 0 and not result.stdout
+    assert key in result.stderr and "ADR-019" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "ENTRA_JIT_PROVISIONING_ENABLED=false",
+        "AUTH_SSO_ALLOW_EMAIL_LINK=false",
+        "AUTH_SSO_REQUIRE_CHALLENGE=true",
+        "AD_DEPROVISION_CHECK_INTERVAL_MINUTES=15",
+        "GRAPH_TIMEOUT_SECONDS=10",
+        "ENTRA_CLIENT_CERTIFICATE_THUMBPRINT=AAAA",
+    ],
+)
+def test_native_method_refuses_entra_configuration_by_name(tmp_path, setting):
+    config, secrets = native_files(tmp_path)
+    config.write_text(config.read_text() + setting + "\n")
+    result = renderer("show-json", "--config", config, "--target", "docker", "--secret-dir", secrets)
+    key = setting.split("=", 1)[0]
+    assert result.returncode != 0 and not result.stdout
+    assert key in result.stderr and "ADR-019" in result.stderr
+
+
+@pytest.mark.parametrize("name", ["local_auth_keyring", "local_smtp_password", "local_recovery_approvers"])
+@pytest.mark.parametrize("command", ["write-runtime", "validate-profile", "admit-release"])
+def test_entra_method_refuses_native_secret_files(tmp_path, name, command):
+    from tests.backend.pytest.test_deploy_renderer_contracts import _write_config as write_entra
+    from tests.backend.pytest.test_deploy_renderer_contracts import _write_secrets as write_entra_secrets
+
+    config, secrets = tmp_path / "riskhub.env", tmp_path / "secrets"
+    write_entra(config)
+    write_entra_secrets(secrets)
+    (secrets / name).write_text("native-only-material")
+    out = tmp_path / "out"
+    args = ["--config", config, "--secret-dir", secrets]
+    if command == "write-runtime":
+        args += ["--target", "linux", "--out-dir", out]
+    result = renderer(command, *args)
+    assert result.returncode != 0 and name in result.stderr
+    assert "native-only-material" not in result.stderr
+    assert not (out / "backend.env").exists()
 
 
 @pytest.mark.parametrize("policy", ["required", "optional"])
@@ -642,3 +776,51 @@ def test_restored_signing_marker_is_mounted_with_installed_authority(tmp_path):
     mounts = renderer("secret-mount-paths", "--config", tmp_path / "out" / "backend.env")
     assert mounts.returncode == 0
     assert str(marker) in mounts.stdout.splitlines()
+
+
+def _preflight_backend_env(backend_env: Path, secrets: Path) -> subprocess.CompletedProcess:
+    import os
+    import shlex
+
+    script = f"""
+set -euo pipefail
+source {shlex.quote(str(REPO_ROOT / 'scripts/prod/lib/common.sh'))}
+source {shlex.quote(str(REPO_ROOT / 'scripts/prod/lib/preflight.sh'))}
+preflight_backend_env {shlex.quote(str(backend_env))}
+"""
+    return subprocess.run(
+        ["bash", "-c", script],
+        env={**os.environ, "RISKHUB_DEFAULT_SECRET_DIR": str(secrets)},
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize("method", ["entra", "custom"])
+def test_preflight_validates_each_method_against_its_own_invariants(tmp_path, method):
+    from tests.backend.pytest.test_deploy_renderer_contracts import _write_config as write_entra
+    from tests.backend.pytest.test_deploy_renderer_contracts import _write_secrets as write_entra_secrets
+
+    if method == "custom":
+        config, secrets = native_files(tmp_path)
+    else:
+        config, secrets = tmp_path / "riskhub.env", tmp_path / "secrets"
+        write_entra(config)
+        write_entra_secrets(secrets)
+    out = tmp_path / "out"
+    rendered = renderer("write-runtime", "--config", config, "--target", "linux",
+                        "--secret-dir", secrets, "--runtime-dir", out, "--out-dir", out)
+    assert rendered.returncode == 0, rendered.stderr
+    backend_env = out / "backend.env"
+    accepted = _preflight_backend_env(backend_env, secrets)
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+    if method == "custom":
+        # A native runtime carrying an Entra-only key is mixed, even with a safe value.
+        backend_env.write_text(backend_env.read_text() + "ENTRA_JIT_PROVISIONING_ENABLED=false\n")
+        refused = _preflight_backend_env(backend_env, secrets)
+        assert refused.returncode != 0
+        assert "ENTRA_JIT_PROVISIONING_ENABLED" in refused.stderr
+    else:
+        backend_env.write_text(backend_env.read_text() + "LOCAL_SMTP_HOST=smtp.example.com\n")
+        refused = _preflight_backend_env(backend_env, secrets)
+        assert refused.returncode != 0 and "LOCAL_SMTP_HOST" in refused.stderr
