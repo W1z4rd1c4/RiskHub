@@ -10,7 +10,6 @@ pytest-postgresql==9.1.1
 syrupy==6.1.1
 aiosqlite>=0.20.0
 fakeredis>=2.31.0
-sqlalchemy-utils>=0.43,<0.44
 testcontainers[redis]>=4.8.0
 
 # Security/tooling
