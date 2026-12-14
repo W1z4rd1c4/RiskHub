@@ -451,6 +451,22 @@ the action) touches every one of these places in the same change:
   `test_vulnerability_policy_names_the_pinned_trivy_scanner_version` requires
   both lines to name `TRIVY_VERSION`.
 
+A Syft or Grype release bump pins the Docker Hub index digest of the upstream release
+tag, after confirming that the image's `org.opencontainers.image.revision` label is the
+commit the tag names in the upstream repository, and touches every one of these places
+in the same change:
+
+- the `anchore/syft` and `anchore/grype` refs of the backend and DB-tasks lanes in
+  `.github/workflows/security.yml`;
+- `SYFT_IMAGE` and `GRYPE_IMAGE` in `scripts/security/prod_readiness_audit/phases.py`;
+- `REVIEWED_SYFT_IMAGE` and `REVIEWED_GRYPE_IMAGE` in
+  `tests/backend/pytest/test_workflow_pin_validator.py`, whose drift checks fail on any
+  other Syft/Grype ref or a changed occurrence count in either file;
+- the `Generate Backend SBOM (Syft)` and `Run Grype on Backend SBOM` entries of
+  `EXPECTED_BACKEND_RUN_STEP_SHA256` in `scripts/security/validate_frontend_container_gate.py`
+  (the SHA-256 of each step's exact `run:` text); confirm that swapping the old refs
+  back into the new text reproduces the previous hashes, so only the image changed.
+
 When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
 identity in `docs/development/ci-gate-contract.json` and run the contributor
 contract check. Preserve workflow permissions, conditions and negative security

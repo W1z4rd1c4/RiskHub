@@ -77,10 +77,10 @@ EXPECTED_PRODUCTION_STEP_NAMES = [
 ]
 EXPECTED_BACKEND_RUN_STEP_SHA256 = {
     "Generate Backend SBOM (Syft)": (
-        "ae9295934d17a536ae24b81c81c829558185af8ec4a79cdb652d9a750fa817ed"
+        "aeb2a763e8b61ffe5a892c4cb960671af04fd95cd144e108df88080db96945ee"
     ),
     "Run Grype on Backend SBOM": (
-        "9f338d28ee2b06c06246a06c591207539ae7372d020f677291093e51a1c61035"
+        "1983fa3237fd4c1c1ed28a96bd14c75ca9b19124d29fc88ea4d0debfd00bfca9"
     ),
     "Fail on unresolved Grype HIGH/CRITICAL": (
         "168646568c5ce6ce70ecab7051066616e1b1a6ea9f4a54e45e9250be11689edb"

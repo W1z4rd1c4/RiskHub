@@ -339,7 +339,7 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${PWD}:/repo" \
-            anchore/syft:v1.42.3@sha256:5999d209a342e55e9edf70bf8930fb5b86d8f2a783fa401178372c50e21b1d36 riskhub-backend:scan -o json > sbom-backend.json
+            anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a riskhub-backend:scan -o json > sbom-backend.json
 
       - name: Run Grype on Backend SBOM
         if: always()
@@ -348,7 +348,7 @@ jobs:
           docker run --rm \
             -v "${PWD}:/repo" \
             -w /repo \
-            anchore/grype:v0.110.0@sha256:af65fbc0c664691067788fe95ff88760b435543e45595eb2ca6f102fc476fbe1 \
+            anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
             sbom:/repo/sbom-backend.json \
             --config /repo/backend/security/grype-ignore.yaml \
             -o json > grype-backend.json
@@ -455,11 +455,11 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${PWD}:/repo" \
-            anchore/syft:v1.42.3@sha256:5999d209a342e55e9edf70bf8930fb5b86d8f2a783fa401178372c50e21b1d36 riskhub-dbtasks:scan -o json > sbom-dbtasks.json
+            anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a riskhub-dbtasks:scan -o json > sbom-dbtasks.json
           docker run --rm \
             -v "${PWD}:/repo" \
             -w /repo \
-            anchore/grype:v0.110.0@sha256:af65fbc0c664691067788fe95ff88760b435543e45595eb2ca6f102fc476fbe1 \
+            anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
             sbom:/repo/sbom-dbtasks.json \
             --config /repo/backend/security/grype-ignore.yaml \
             --fail-on high -o json > grype-dbtasks.json
