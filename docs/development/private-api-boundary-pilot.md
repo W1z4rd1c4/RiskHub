@@ -194,8 +194,53 @@ pending file and the ceiling. The caller exception list
 
 ### Family A tranche
 
-Not started: `_approval_queue`, `_approval_execution`, `_entity_mutation_lifecycle`,
-`_kri_history`, `_governed_mutations` are pending.
+`_approval_queue`, `_approval_execution`, `_entity_mutation_lifecycle`, `_kri_history`
+and `_governed_mutations` declare their caller names. Each root binds them through a
+lazy literal `_BINDINGS` map with typed `TYPE_CHECKING` re-exports. Lazy roots keep
+the `_monitoring_status` → `_kri_history` load order and the queue/entity/governed
+mutual imports acyclic; cold imports of every rewritten module and of `app.main` pass.
+Production callers import the package roots, which the codemod rewrote as
+imports-only. Endpoint roles: `approval_read_adapter` (approvals detail/resolve:
+read projections and "my queue" reads) and `kri_read_adapter` (KRI breaches/detail/
+due-soon/overdue: `KRIHistoryService`, `visible_linked_vendors`). The default
+endpoint surface is the queue, entity-lifecycle, KRI-history governance and
+privilege-context operations. `_governed_mutations` is service-only. Cross-package
+private names became public (`process_identity` `IdentityTrim`/`Json*`). Duplicate
+leaf names got distinct root names (`asset_`/`vendor_impact_from_derived`,
+`PROCESS_`/`ACCOUNTABILITY_ALLOWED_APPROVER_ROLES`). The forwarding
+`asset_mutations` resolvers were deleted. This was the last pending tranche: the
+pending list is empty and its ceiling is 0. The registry seeds use synthetic
+registries. `test_approvals_private_boundaries.py` proves a tolerated move of
+`_kri_history/governance.py` and seeded role and undeclared-name violations.
+
+| Lock (`test_architecture_deepening_approvals.py`, #) | Outcome |
+|---|---|
+| #4 notification helpers: no duplicate `can_view` | Removed → `test_approval_workflow.py::TestApprovalWorkflow::test_notification_recipients_skip_hidden_approval_resource` |
+| #5 `can_resolve_approvals` call sites | Kept (D, AST call-site rule) + seeded calls |
+| #6 `resolve_approval_privilege_tier` location | Removed (P) → `test_approval_privilege_tier.py::test_privilege_tier_matches_legacy_ladder_for_privileged_scenario_match` |
+| #7 fixed vendor policy authority | Kept (D, AST names) + seeded sources |
+| #21 entity routes use lifecycle | P deleted; import half → `_entity_mutation_lifecycle` endpoint surface (seeded in `test_approvals_private_boundaries.py`); behaviour → `test_approvals.py::test_delete_request_allowed_when_edit_request_pending`, `test_kris_rbac.py::test_non_privileged_edit_requires_approval`, `test_kris_rbac.py::test_privileged_user_can_edit_directly` |
+| #22 lifecycle split modules | P/S deleted (declaration); endpoint ban → `test_architecture_deepening_tooling.py::test_backend_service_modules_do_not_import_endpoint_adapters`; policy → `test_pending_delete_policy.py::test_pending_delete_assertions_preserve_active_completed_and_pending_contracts` |
+| #23 split modules own implementation | Kept the D half as a resolved import rule (`approval_plans` may not import `lifecycle` in any form) + seeded imports; name/forwarder S deleted |
+| #41 KRI history routes use governance | P deleted; import half → `kri_read_adapter`/default roles (seeded); behaviour → `test_kris_value_submission_api.py::test_non_privileged_value_submission_returns_202`, `test_kris_history_corrections_api.py::test_kri_correction_requires_privileged_approval`, `::test_reporting_owner_without_write_can_read_but_not_correct_history` |
+| #42 KRI intake/projection modules | Deleted (P/S); endpoint ban → #33 (above) |
+| #43 no private direct-apply wrapper | Removed → `test_kris_value_submission_api.py::test_direct_record_value_creates_kri_value_activity` |
+| #44 approval KRI audit owner | Replaced → `test_approved_kri_history_audit_once.py` (HTTP; one KRI_VALUE + one KRI UPDATE per approval) |
+| #45 KRI vendor assignment via bridge | Kept as identity rule (no import line pinned) + seeded second implementation; S → `test_kris_rbac.py::test_non_privileged_vendor_link_edit_is_approval_gated_and_applies_on_approval`, `test_kri_protected_vendor_link_guard.py::test_approval_execution_rejects_removing_protected_vendor` |
+| #46 approved delete archives via plan | Replaced → `test_approved_delete_archive_unit_of_work.py` (HTTP, risk/control/KRI; audit failure → 500, approval pending, record live) |
+| #47 restore activity redaction | Removed → `test_activity_log.py::test_risk_restore_activity_log_keeps_safe_restore_description` |
+| #48 queue routes use the package | Deleted (P/S); import rule → `_approval_queue` declaration and roles (seeded) |
+| #49 queue root uses helper modules | Deleted (P; rewritten from S when the root became lazy); declaration owns it |
+| #50 queue root inlines no intake/query | Removed → `test_approval_intake_boundary.py::test_intake_commits_approval_audit_and_outbox_once`, `test_approval_queue_visibility.py::test_visibility_filter_applies_before_pagination` |
+| #68 auto-reject consolidated | Removed (P) → `test_approval_side_effect_dispatch.py::test_kri_auto_reject_paths_propagate_reason_through_apply_auto_rejection`, `test_approvals.py::test_stale_kri_history_correction_auto_rejects_at_apply_time` |
+| #69 endpoints use `build_approval_read` | Removed → `test_approval_response_parity.py::test_approval_resolution_and_detail_endpoints_return_same_read_shape`; import half → `approval_read_adapter` role |
+| #73 legacy status refusal order | Removed (S, source order) → `test_legacy_risk_status_characterization.py::test_public_resolution_of_historical_status_intent`, `::test_public_restore_preserves_atomic_outcome_for_legacy_storage` |
+
+Mutation evidence: an inlined control archive without audit and a commit before the
+risk archive audit fail #46's replacement. A duplicated value-created audit, a
+dropped correction KRI UPDATE, and an extra approval-side audit fail #44's.
+Ordering the refusal before the staleness check fails #73's pointer, and
+persisting the display name fails #47's.
 
 ### Family B tranche
 
