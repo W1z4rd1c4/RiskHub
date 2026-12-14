@@ -1,6 +1,5 @@
 import { DEPARTMENT_POPULATION_ANCHOR, populatedDashboardDepartments } from './dashboardStats';
 import { useId } from 'react';
-import { motion } from 'framer-motion';
 import { AlertTriangle, Building2, ShieldAlert, TrendingUp } from 'lucide-react';
 
 import { ControlTrendChart } from '@/components/dashboard/ControlTrendChart';
@@ -78,42 +77,28 @@ export function DashboardRiskSections({
               * two-up row below it instead of an accidental one-cell second row).
               */}
             <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="min-w-0"
-                    data-testid="dashboard-control-trend-card"
-                >
+                <div className="min-w-0" data-testid="dashboard-control-trend-card">
                     <Card as="section" className="flex h-full flex-col">
                         <CardHeader title={controlExecutionTitle} icon={TrendingUp} className="mb-8" />
                         <div className="flex min-h-[300px] flex-1 flex-col justify-center">
                             <ControlTrendChart data={trends} emptyMessage={noExecutionHistoryLabel} />
                         </div>
                     </Card>
-                </motion.div>
+                </div>
 
-                <motion.div
-                    initial={{ opacity: 1, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="grid min-w-0 content-start gap-8 grid-cols-2 xl:grid-cols-1"
-                >
+                <div className="grid min-w-0 content-start gap-8 grid-cols-2 xl:grid-cols-1">
                     <div className="min-w-0" data-testid="dashboard-kri-breach-widget">
                         <KRIBreachWidget canReadDepartments={canReadDepartments} canUseDepartmentFilter={canUseDepartmentFilter} />
                     </div>
                     <div className="min-w-0" data-testid="dashboard-kri-status-widget">
                         <KRIStatusWidget />
                     </div>
-                </motion.div>
+                </div>
             </div>
 
             {/* Two matrices side by side only when each card fits the full 5x5 matrix (29rem). */}
             <div className="grid gap-8 [grid-template-columns:repeat(auto-fit,minmax(min(100%,29rem),1fr))]">
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="min-w-0"
-                    data-testid="dashboard-gross-risk-matrix-card"
-                >
+                <div className="min-w-0" data-testid="dashboard-gross-risk-matrix-card">
                     <Card as="section" className="flex h-full flex-col">
                         <CardHeader title={grossMatrixTitle} icon={ShieldAlert} className="mb-8" />
                         <div className="flex flex-1 items-center justify-center pb-4">
@@ -123,13 +108,8 @@ export function DashboardRiskSections({
                             />
                         </div>
                     </Card>
-                </motion.div>
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="min-w-0"
-                    data-testid="dashboard-net-risk-matrix-card"
-                >
+                </div>
+                <div className="min-w-0" data-testid="dashboard-net-risk-matrix-card">
                     <Card as="section" className="flex h-full flex-col">
                         <CardHeader title={netMatrixTitle} icon={ShieldAlert} className="mb-8" />
                         <div className="flex flex-1 items-center justify-center pb-4">
@@ -139,7 +119,7 @@ export function DashboardRiskSections({
                             />
                         </div>
                     </Card>
-                </motion.div>
+                </div>
             </div>
 
             <section className="space-y-6" aria-labelledby={historicalTitleId}>
@@ -152,45 +132,30 @@ export function DashboardRiskSections({
                 </div>
 
                 <div className="grid gap-8 lg:grid-cols-2">
-                    <motion.div
-                        initial={{ opacity: 1, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                    >
-                        <Card className="h-full overflow-hidden">
-                            <CardHeader title={riskCreationTitle} titleAs="h3" icon={TrendingUp} className="mb-8" />
-                            <RiskTrendChart data={riskTrends} />
-                        </Card>
-                    </motion.div>
+                    <Card className="h-full overflow-hidden">
+                        <CardHeader title={riskCreationTitle} titleAs="h3" icon={TrendingUp} className="mb-8" />
+                        <RiskTrendChart data={riskTrends} />
+                    </Card>
 
-                    <motion.div
-                        initial={{ opacity: 1, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                    >
-                        <Card className="h-full overflow-hidden">
-                            <CardHeader title={breachHistoryTitle} titleAs="h3" icon={AlertTriangle} className="mb-8" />
-                            <KRIBreachHistoryChart data={breachTrends} />
-                        </Card>
-                    </motion.div>
+                    <Card className="h-full overflow-hidden">
+                        <CardHeader title={breachHistoryTitle} titleAs="h3" icon={AlertTriangle} className="mb-8" />
+                        <KRIBreachHistoryChart data={breachTrends} />
+                    </Card>
                 </div>
             </section>
 
-            <motion.div
-                initial={{ opacity: 1, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-            >
-                <Card as="section" id={DEPARTMENT_POPULATION_ANCHOR} tabIndex={-1} aria-label={departmentVisibilityTitle} padding="none" className="overflow-hidden">
-                    <CardHeader
-                        title={departmentVisibilityTitle}
-                        icon={Building2}
-                        className="mb-0 border-b border-border p-6"
-                    />
-                    <DepartmentTable
-                        canReadDepartments={canReadDepartments}
-                        canUseDepartmentFilter={canUseDepartmentFilter}
-                        metrics={populatedDashboardDepartments(departmentMetrics)}
-                    />
-                </Card>
-            </motion.div>
+            <Card as="section" id={DEPARTMENT_POPULATION_ANCHOR} tabIndex={-1} aria-label={departmentVisibilityTitle} padding="none" className="overflow-hidden">
+                <CardHeader
+                    title={departmentVisibilityTitle}
+                    icon={Building2}
+                    className="mb-0 border-b border-border p-6"
+                />
+                <DepartmentTable
+                    canReadDepartments={canReadDepartments}
+                    canUseDepartmentFilter={canUseDepartmentFilter}
+                    metrics={populatedDashboardDepartments(departmentMetrics)}
+                />
+            </Card>
 
             <RiskDrilldownModal
                 isOpen={riskModal.isOpen}

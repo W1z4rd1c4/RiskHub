@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { HelpCircle, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 
 import { useFormat } from '@/i18n/hooks';
@@ -91,9 +90,7 @@ export function QuarterMetricCard({
         : null;
 
     return (
-        <motion.div
-            initial={{ opacity: 1, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
+        <div
             aria-label={label || keyName}
             className={`bg-tint/5 rounded-xl p-4 border ${showUncertainty ? 'border-warning/20' : 'border-border'}`}
             role="group"
@@ -142,6 +139,6 @@ export function QuarterMetricCard({
                     </p>
                 </div>
             ) : null}
-        </motion.div>
+        </div>
     );
 }

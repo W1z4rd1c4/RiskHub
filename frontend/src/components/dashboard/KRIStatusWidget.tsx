@@ -1,5 +1,5 @@
 import { buildDashboardDrillthrough } from '@/pages/dashboard/dashboardStats';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Clock, ArrowRight, CalendarClock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from '@/i18n/hooks';
@@ -27,12 +27,18 @@ export function KRIStatusWidget() {
     const [dueSoonKRIs, setDueSoonKRIs] = useState<DueSoonKRI[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<Error | null>(null);
+    // #191: a section-scoped Retry re-runs this widget's own requests; the error (and its focused
+    // Retry button) stays on screen, marked busy, until the retry settles.
+    const [attempt, setAttempt] = useState(0);
+    const isRetryRef = useRef(false);
 
     useEffect(() => {
         let cancelled = false;
         const fetchData = async () => {
             setIsLoading(true);
-            setError(null);
+            // A department change is a new first load (the old failure no longer applies); a Retry keeps it.
+            if (!isRetryRef.current) setError(null);
+            isRetryRef.current = false;
             try {
                 const params = departmentId ? { department_id: departmentId } : undefined;
                 const [overdue, dueSoon] = await Promise.all([
@@ -61,7 +67,7 @@ export function KRIStatusWidget() {
         return () => {
             cancelled = true;
         };
-    }, [departmentId, t]);
+    }, [departmentId, t, attempt]);
 
     const getUrgencyColor = (days: number, isOverdue: boolean) => {
         if (isOverdue) {
@@ -74,15 +80,15 @@ export function KRIStatusWidget() {
     };
 
     const loadingFallback = (
-        <div className="glass-card h-[300px]">
+        <Card className="h-[300px]">
             <LoadingState className="h-full" label={t('common:loading.named', { name: t('kri.status_title') })} testId="widget-loading" />
-        </div>
+        </Card>
     );
 
     const hasNoItems = overdueKRIs.length === 0 && dueSoonKRIs.length === 0;
 
     const emptyFallback = (
-        <div className="glass-card h-full">
+        <Card className="h-full">
             <EmptyState
                 icon={Clock}
                 title={t('kri.all_current')}
@@ -90,13 +96,22 @@ export function KRIStatusWidget() {
                 className="h-full"
                 testId="widget-empty"
             />
-        </div>
+        </Card>
     );
 
     const errorFallback = (
-        <div className="glass-card h-full">
-            <ErrorState title={t('kri.status_load_failed')} className="h-full" testId="widget-error" />
-        </div>
+        <Card className="h-full">
+            <ErrorState
+                title={t('kri.status_load_failed')}
+                onRetry={() => {
+                    isRetryRef.current = true;
+                    setAttempt((value) => value + 1);
+                }}
+                isRetrying={isLoading}
+                className="h-full"
+                testId="widget-error"
+            />
+        </Card>
     );
 
     const statusTabs: Array<TabItem<TabType>> = [
@@ -111,7 +126,7 @@ export function KRIStatusWidget() {
     return (
         <WidgetShell
             title={t('kri.status_title')}
-            isLoading={isLoading}
+            isLoading={isLoading && !error}
             error={error}
             isEmpty={hasNoItems}
             emptyLabel={t('kri.no_due_soon')}

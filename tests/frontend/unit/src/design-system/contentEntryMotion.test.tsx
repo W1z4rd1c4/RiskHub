@@ -103,7 +103,7 @@ describe('readable content entry motion', () => {
         }
     });
 
-    it('renders Dashboard metric text fully opaque while retaining its entry scale', () => {
+    it('renders Dashboard metric text fully opaque and in place (#191: no entrance on Dashboard sections)', () => {
         render(<QuarterMetricCard
             label="Open issues" keyName="open_issues" thisValue={4} lastValue={3}
             isSnapshotMetric={false} currentSnapshotAvailable compareSnapshotAvailable
@@ -111,7 +111,7 @@ describe('readable content entry motion', () => {
             t={(key) => key}
         />);
         const card = screen.getByLabelText('Open issues');
-        expect(card).toHaveStyle({ opacity: '1' });
-        expect(card.style.transform).toContain('scale(0.95)');
+        expect(card.style.opacity).toBe('');
+        expect(card.style.transform).toBe('');
     });
 });
