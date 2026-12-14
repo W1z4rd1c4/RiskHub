@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useAuthz } from '@/authz/useAuthz';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Card } from '@/components/ui/card';
 import { TabList, TabPanel } from '@/components/ui/tabs';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { useTranslation } from '@/i18n/hooks';
@@ -62,19 +63,18 @@ export function AdminConsolePage() {
                 activeTab={activeTab}
                 onChange={setActiveTab}
                 idPrefix={TABS_ID_PREFIX}
-                variant="pill"
                 ariaLabel={t('console.title')}
             />
 
             {tabDefs.map((tab) => (
-                <TabPanel key={tab.id} tab={tab.id} activeTab={activeTab} idPrefix={TABS_ID_PREFIX} className="glass-card p-6">
+                <TabPanel key={tab.id} tab={tab.id} activeTab={activeTab} idPrefix={TABS_ID_PREFIX}>
                     {activeTab === tab.id ? (
-                        <>
+                        <Card>
                             {tab.id === 'health' && <HealthPanel />}
                             {tab.id === 'logs' && <LogsPanel />}
                             {tab.id === 'audit' && <AuditLogsPanel />}
                             {tab.id === 'sessions' && <SessionsPanel />}
-                        </>
+                        </Card>
                     ) : null}
                 </TabPanel>
             ))}

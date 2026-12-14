@@ -14,11 +14,13 @@ import { cn } from '@/lib/utils';
  *   10px-radius options in a 4px inset), `compact` the named 32px density (28px
  *   options in a 2px inset), so it lines up with inputs and buttons in a row.
  * - The selected option is drawn from `aria-pressed` on theme tokens (filled
- *   `bg-accent` + `shadow-sm` on the `bg-nested/60` track, the same type, track
- *   and selected fill as the `pill` tab) plus a non-colour cue: a 2px inset bar
- *   in the label colour under the label (WCAG 1.4.1). Hover tints unselected
- *   options only; the selected fill stays `bg-accent` under hover, and focus
- *   uses the shared `focus-ring`.
+ *   `bg-accent` + `shadow-sm` on the `bg-nested/60` track) plus a non-colour
+ *   cue: a 2px inset bar in the label colour under the label (WCAG 1.4.1).
+ *   Hover tints unselected options only; the selected fill stays `bg-accent`
+ *   under hover. The type, icon size, hover tint, `focus-ring` and disabled
+ *   tokens are the ones the content tabs in `tabs.tsx` use, so the two families
+ *   differ only in how selection is drawn (a filled option with an inset bar
+ *   here, an accent underline on a divider there).
  * - Every enabled option is a Tab stop and activates with Enter / Space;
  *   ArrowLeft / ArrowRight / Home / End move focus between enabled options
  *   without changing the selection.

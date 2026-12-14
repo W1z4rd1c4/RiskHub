@@ -72,13 +72,11 @@ export function ActivityLogPage() {
 
             {/* Tabs (AX-07, D8): a real tablist with roving tabindex and arrow keys */}
             <TabList
-                variant="pill"
                 tabs={TABS.map((tab) => ({ id: tab.id, label: t(tab.labelKey), testId: `activity-log-tab-${tab.id}` }))}
                 activeTab={state.activeTab}
                 onChange={state.setActiveTab}
                 idPrefix={ACTIVITY_LOG_TABS_ID_PREFIX}
                 ariaLabel={t('activity_log.entity_tabs_label')}
-                className="self-start"
             />
 
             {/* Filter Bar (view mode + filters) */}

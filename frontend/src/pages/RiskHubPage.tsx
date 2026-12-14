@@ -4,6 +4,7 @@ import { useAuthz } from '@/authz/useAuthz';
 import { RolesPanel, DepartmentsPanel, RiskTypesPanel, SystemSettingsPanel, ApprovalScenariosPanel, RiskQuestionnairesPanel } from '@/components/riskhub';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Card } from '@/components/ui/card';
 import { TabList, TabPanel } from '@/components/ui/tabs';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { ReadAccessDeniedState } from '@/pages/shared/ReadAccessDeniedState';
@@ -59,18 +60,21 @@ export function RiskHubPage() {
                 activeTab={activeTab}
                 onChange={setActiveTab}
                 idPrefix={TABS_ID_PREFIX}
-                variant="pill"
                 ariaLabel={t('riskhub.title')}
             />
 
             {tabIds.map((tab) => (
-                <TabPanel key={tab} tab={tab} activeTab={activeTab} idPrefix={TABS_ID_PREFIX} className="glass-card p-6">
-                    {activeTab === tab && tab === 'risk-types' ? <RiskTypesPanel /> : null}
-                    {activeTab === tab && tab === 'settings' ? <SystemSettingsPanel /> : null}
-                    {activeTab === tab && tab === 'approvals' ? <ApprovalScenariosPanel /> : null}
-                    {activeTab === tab && tab === 'roles' ? <RolesPanel /> : null}
-                    {activeTab === tab && tab === 'departments' ? <DepartmentsPanel /> : null}
-                    {activeTab === tab && tab === 'questionnaires' ? <RiskQuestionnairesPanel /> : null}
+                <TabPanel key={tab} tab={tab} activeTab={activeTab} idPrefix={TABS_ID_PREFIX}>
+                    {activeTab === tab ? (
+                        <Card>
+                            {tab === 'risk-types' ? <RiskTypesPanel /> : null}
+                            {tab === 'settings' ? <SystemSettingsPanel /> : null}
+                            {tab === 'approvals' ? <ApprovalScenariosPanel /> : null}
+                            {tab === 'roles' ? <RolesPanel /> : null}
+                            {tab === 'departments' ? <DepartmentsPanel /> : null}
+                            {tab === 'questionnaires' ? <RiskQuestionnairesPanel /> : null}
+                        </Card>
+                    ) : null}
                 </TabPanel>
             ))}
 

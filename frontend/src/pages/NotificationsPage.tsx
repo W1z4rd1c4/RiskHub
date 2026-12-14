@@ -321,7 +321,6 @@ export function NotificationsPage() {
                 activeTab={activeTab}
                 onChange={setActiveTab}
                 idPrefix={tabsIdPrefix}
-                variant="pill"
                 ariaLabel={t('title')}
             />
 
