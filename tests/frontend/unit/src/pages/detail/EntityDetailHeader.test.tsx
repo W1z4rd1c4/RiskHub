@@ -17,7 +17,6 @@ describe('EntityDetailHeader', () => {
             <EntityDetailHeader
                 back={{ label: 'Back to risks', onClick: () => undefined }}
                 identifier="RISK-WITH-A-VERY-LONG-UNBROKEN-IDENTIFIER"
-                identifierSeparatorLabel="Identifier separator"
                 title="A very long decision-record title"
                 statuses={<span>Active</span>}
                 metadata={<span>Operations</span>}
@@ -40,7 +39,6 @@ describe('EntityDetailHeader', () => {
     it('omits the optional identifier and separator together', () => {
         render(
             <EntityDetailHeader
-                identifierSeparatorLabel="Identifier separator"
                 title="Asset name"
             />,
         );

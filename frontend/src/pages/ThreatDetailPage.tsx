@@ -237,9 +237,7 @@ export function ThreatDetailPage({ mode = 'view' }: ThreatDetailPageProps) {
                 statuses={(
                     <Badge tone={getThreatStatusTone(status)}>{t(`status.${status}`)}</Badge>
                 )}
-                metadata={threat.category ? (
-                    <span className="font-bold text-accent-text">{threatCategoryLabel(t, threat.category)}</span>
-                ) : undefined}
+                metadata={threat.category ? <span>{threatCategoryLabel(t, threat.category)}</span> : undefined}
                 description={threat.relevant_subject || undefined}
                 actions={(
                     <>

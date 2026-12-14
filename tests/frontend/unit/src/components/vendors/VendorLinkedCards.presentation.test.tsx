@@ -99,7 +99,12 @@ describe('vendor linked cards', () => {
         const articles = screen.getAllByRole('article');
         expect(articles).toHaveLength(2);
         expect(screen.getByRole('heading', { level: 3, name: 'Backup test' })).toBeInTheDocument();
-        expect(screen.getByRole('heading', { level: 3, name: 'R-0022: Ransomware' })).toBeInTheDocument();
+        // #185: the risk code is its own element, never concatenated into the card title.
+        const riskHeading = screen.getByRole('heading', { level: 3, name: 'Ransomware' });
+        const riskCode = screen.getByText('R-0022');
+        expect(riskHeading).not.toHaveTextContent('R-0022');
+        expect(riskHeading.contains(riskCode)).toBe(false);
+        expect(screen.getByRole('button', { name: 'Ransomware' })).toHaveAccessibleDescription('R-0022');
         expect(screen.getByText('controls:status.archived')).toHaveAttribute('data-tone', 'neutral');
         expect(screen.getByText('risks:status.archived')).toHaveAttribute('data-tone', 'neutral');
         expect(screen.getByText('common:labels.gross: 12')).toHaveAttribute('data-severity', 'high');

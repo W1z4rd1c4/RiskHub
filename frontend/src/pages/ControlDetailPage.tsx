@@ -119,7 +119,6 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
             <EntityDetailHeader
                 back={{ label: t('controls:detail.back_to_catalog'), onClick: () => void navigate(returnTo) }}
                 breadcrumbs={[{ label: t('navigation:sidebar.controls'), to: returnTo }, { label: control.name }]}
-                identifierSeparatorLabel={t('detail_header.identifier_separator')}
                 title={control.name}
                 statuses={(
                     <>
@@ -222,7 +221,7 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
                     <CardHeader
                         icon={History}
                         title={t('controls:detail.execution_audit_trail')}
-                        className="mb-8 border-b border-border pb-4"
+                        divider
                         actions={canLogExecution ? (
                             <Button
                                 variant="accent"

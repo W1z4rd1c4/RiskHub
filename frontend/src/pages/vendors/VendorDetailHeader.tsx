@@ -49,7 +49,6 @@ export function VendorDetailHeader({
             back={{ label: t('actions.back_to_register'), onClick: onBack }}
             breadcrumbs={[{ label: t('title'), to: registerHref }, { label: vendor.name }]}
             identifier={vendor.registration_id}
-            identifierSeparatorLabel={tCommon('detail_header.identifier_separator')}
             title={vendor.name}
             statuses={(
                 <Badge tone={getVendorStatusTone(displayStatus)}>

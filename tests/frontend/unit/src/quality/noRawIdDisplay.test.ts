@@ -49,6 +49,18 @@ const guardedFiles = [
     'frontend/src/components/dashboard/ictCommittee/IctCommitteeExecutiveSummarySection.tsx',
     'frontend/src/components/dashboard/ictCommittee/IctCommitteeRoiReadinessSection.tsx',
     'frontend/src/pages/ictRegisterCommittee/buildIctCommitteePresentation.ts',
+    // #185 entity headers and identifier cards: the identifier slot shows the business code
+    // (risk code, F-code, registration id, department code) or nothing, never the database id.
+    'frontend/src/pages/detail/EntityDetailHeader.tsx',
+    'frontend/src/pages/RiskDetailPage.tsx',
+    'frontend/src/pages/KRIDetailPage.tsx',
+    'frontend/src/pages/IssueDetailPage.tsx',
+    'frontend/src/pages/ProcessDetailPage.tsx',
+    'frontend/src/pages/AssetDetailPage.tsx',
+    'frontend/src/pages/ThreatDetailPage.tsx',
+    'frontend/src/pages/vendors/VendorDetailHeader.tsx',
+    'frontend/src/pages/departments/DepartmentDetailHeader.tsx',
+    'frontend/src/components/vendors/VendorLinkedRiskCard.tsx',
 ] as const;
 
 const rawIdFallbackPatterns = [
@@ -57,6 +69,9 @@ const rawIdFallbackPatterns = [
     /(?:owner_id|department_id|user_id|role_id|resource_id|outsourcing_owner_user_id)\.toString\(\)/,
     // `#${...id...}` template fallbacks (e.g. `#${row.targetId}`, `#${link.vendor_id}`).
     /#\$\{[^}]*[iI]d[^}]*\}/,
+    // #185: a database id passed as the header identifier, or as a fallback for a missing code.
+    /\bidentifier=\{[^}]*\.id\b/,
+    /(?:_code|registration_id|\.code)\s*(?:\?\?|\|\|)\s*(?:String\()?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\.id\b/,
 ];
 
 describe('frontend raw ID display guardrails', () => {
@@ -65,6 +80,29 @@ describe('frontend raw ID display guardrails', () => {
 
         for (const pattern of rawIdFallbackPatterns) {
             expect(source).not.toMatch(pattern);
+        }
+    });
+
+    it('catches a database id used as the header identifier or as its fallback (#185)', () => {
+        const seeded = [
+            '<EntityDetailHeader identifier={risk.id} title={risk.name} />',
+            '<EntityDetailHeader identifier={String(process.id)} title={process.l1_process} />',
+            '<EntityDetailHeader identifier={vendor.registration_id ?? vendor.id} title={vendor.name} />',
+            '<EntityDetailHeader identifier={department.code || String(department.id)} title={department.name} />',
+            "const code = risk.risk_id_code || String(risk.id);",
+        ];
+        for (const source of seeded) {
+            expect(rawIdFallbackPatterns.some((pattern) => pattern.test(source)), source).toBe(true);
+        }
+        const clean = [
+            '<EntityDetailHeader identifier={risk.risk_id_code} title={risk.name} />',
+            '<EntityDetailHeader identifier={vendor.registration_id} title={vendor.name} />',
+            'navigate(`/risks/${risk.id}/edit`)',
+            'contextEntityId={risk.id}',
+            '.filter((contract) => !contract.is_archived || String(contract.id) === fields.contract_id)',
+        ];
+        for (const source of clean) {
+            expect(rawIdFallbackPatterns.some((pattern) => pattern.test(source)), source).toBe(false);
         }
     });
 
