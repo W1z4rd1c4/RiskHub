@@ -28,9 +28,9 @@
   },
   "aria": {
     "bell": "Oznámení",
-    "bell_unread": "Oznámení, {{count}} nepřečtených",
     "bell_unread_one": "Oznámení, {{count}} nepřečtené",
     "bell_unread_few": "Oznámení, {{count}} nepřečtená",
+    "bell_unread_many": "Oznámení, {{count}} nepřečteného",
     "bell_unread_other": "Oznámení, {{count}} nepřečtených",
     "bell_unread_capped": "Oznámení, více než {{max}} nepřečtených",
     "bell_unread_exact_one": "{{count}} nepřečtené",
