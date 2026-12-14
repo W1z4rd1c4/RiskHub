@@ -1,5 +1,6 @@
 # RiskHub Security Scanning Workflow
-# Runs security scans on every PR and push to main
+# Runs security scans on every PR and push to main/develop, nightly/weekly on a
+# schedule, and on manual dispatch (workflow_dispatch) for a pushed branch.
 
 name: Security Scanning
 
@@ -13,6 +14,15 @@ on:
     - cron: '0 2 * * *'
     # Run weekly on Sunday at 00:00 UTC
     - cron: '0 0 * * 0'
+  # Manual hosted run of every scan for a pushed branch. `base_ref` keeps one
+  # dispatch interface across Lint, Backend Tests and Security; no job here diffs.
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: Base branch for diff-scoped checks
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -502,11 +512,12 @@ jobs:
           GITLEAKS_CONFIG: .gitleaks.toml
 
   # Security Headers Check
+  # Runs on pull requests and manual dispatches (the hosted pre-PR lane).
   security-headers:
     name: Security Headers Verification
     runs-on: ubuntu-latest
     needs: [python-security, frontend-security]
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     defaults:
       run:
         working-directory: backend

@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
+import shutil
+import stat
+import subprocess
 import tomllib
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VALIDATOR_PATH = REPO_ROOT / "scripts" / "security" / "validate_workflow_pins.py"
@@ -598,6 +603,207 @@ def test_lint_workflow_fetches_full_history_for_checkout() -> None:
     )
 
     assert pattern.search(text), "lint job checkout must fetch full history"
+
+
+HOSTED_DISPATCH_WORKFLOWS = (LINT_WORKFLOW, BACKEND_POSTGRES_WORKFLOW, SECURITY_WORKFLOW)
+DISPATCH_TRIGGER = {
+    "inputs": {
+        "base_ref": {
+            "description": "Base branch for diff-scoped checks",
+            "required": False,
+            "default": "main",
+            "type": "string",
+        }
+    }
+}
+# Jobs of the hosted workflows that do not run on every event, with their exact reason.
+EVENT_GATED_JOBS = {
+    ("lint.yml", "pr-merge-result-build"): "github.event_name == 'pull_request'",
+    ("security.yml", "redis-resilience-integration"): "github.event_name == 'schedule'",
+    ("security.yml", "security-headers"): (
+        "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'"
+    ),
+}
+UNTRUSTED_RUN_EXPRESSION = re.compile(
+    r"\$\{\{[^}]*(?:\binputs\.|github\.event\.|github\.base_ref|github\.head_ref)"
+)
+
+
+def _load_workflow_yaml(path: Path) -> dict:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def _workflow_triggers(workflow: dict) -> dict:
+    # PyYAML (YAML 1.1) reads the bare `on` key as boolean True.
+    return workflow.get("on", workflow.get(True))
+
+
+def _run_steps_interpolating_untrusted_values(workflow: dict) -> list[str]:
+    offenders = []
+    for job_id, job in workflow.get("jobs", {}).items():
+        for index, step in enumerate(job.get("steps", [])):
+            run = step.get("run")
+            if isinstance(run, str) and UNTRUSTED_RUN_EXPRESSION.search(run):
+                offenders.append(f"{job_id}[{index}]")
+    return offenders
+
+
+def test_hosted_workflows_offer_one_manual_dispatch_interface() -> None:
+    for path in HOSTED_DISPATCH_WORKFLOWS:
+        triggers = _workflow_triggers(_load_workflow_yaml(path))
+        assert triggers["workflow_dispatch"] == DISPATCH_TRIGGER, path.name
+        assert set(triggers) >= {"push", "pull_request", "workflow_dispatch"}, path.name
+
+
+def test_hosted_workflow_jobs_run_on_dispatch_unless_reviewed_event_gated() -> None:
+    for path in HOSTED_DISPATCH_WORKFLOWS:
+        for job_id, job in _load_workflow_yaml(path)["jobs"].items():
+            expected = EVENT_GATED_JOBS.get((path.name, job_id))
+            assert job.get("if") == expected, f"{path.name}:{job_id}"
+
+
+def test_hosted_workflows_pass_inputs_and_event_fields_only_through_env() -> None:
+    for path in HOSTED_DISPATCH_WORKFLOWS:
+        assert _run_steps_interpolating_untrusted_values(_load_workflow_yaml(path)) == [], (
+            path.name
+        )
+
+
+def test_untrusted_run_interpolation_check_rejects_seeded_violations() -> None:
+    seeded = {
+        "jobs": {
+            "lint": {
+                "steps": [
+                    {"run": 'git fetch origin "${{ inputs.base_ref }}"'},
+                    {"run": 'echo "${{ github.event.pull_request.title }}"'},
+                    {"run": 'echo "${{github.head_ref}}"'},
+                    {"run": 'echo "$BASE"', "env": {"BASE": "${{ inputs.base_ref }}"}},
+                    {"run": 'test "$(git rev-parse HEAD)" = "${{ github.sha }}"'},
+                ]
+            }
+        }
+    }
+    assert _run_steps_interpolating_untrusted_values(seeded) == [
+        "lint[0]",
+        "lint[1]",
+        "lint[2]",
+    ]
+
+
+def test_frontend_repo_contracts_job_runs_the_i18n_gate_as_a_blocking_step() -> None:
+    job = _load_workflow_yaml(LINT_WORKFLOW)["jobs"]["lint"]
+    assert job["name"] == "Frontend + Repo Contracts"
+    assert "continue-on-error" not in job
+    steps = [step for step in job["steps"] if "npm run i18n:test" in str(step.get("run", ""))]
+    assert len(steps) == 1
+    step = steps[0]
+    assert "if" not in step
+    assert "continue-on-error" not in step
+    assert step.get("working-directory") == "frontend"
+    assert step["run"].startswith("set -euo pipefail\n")
+
+
+def _repo_contract_step() -> dict:
+    job = _load_workflow_yaml(LINT_WORKFLOW)["jobs"]["lint"]
+    return next(
+        step
+        for step in job["steps"]
+        if step.get("name") == "Repo artifact + script syntax contracts"
+    )
+
+
+def _run_repo_contract_step(tmp_path: Path, env: dict[str, str]) -> tuple[int, str]:
+    """Run the step's shell with `make` stubbed and `git fetch` recorded."""
+    real_git = shutil.which("git")
+    assert real_git is not None
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    record = tmp_path / "record.txt"
+    stubs = {
+        "make": f'#!/bin/sh\necho "make base=$AUTHZ_CONTRACT_BASE_REF $*" >> "{record}"\n',
+        "git": (
+            "#!/bin/sh\n"
+            f'if [ "$1" = fetch ]; then echo "git $*" >> "{record}"; exit 0; fi\n'
+            f'exec "{real_git}" "$@"\n'
+        ),
+    }
+    for name, body in stubs.items():
+        stub = bin_dir / name
+        stub.write_text(body, encoding="utf-8")
+        stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+    step = _repo_contract_step()
+    declared = set(step["env"])
+    assert declared == {"PR_BASE_REF", "PUSH_BEFORE_SHA", "DISPATCH_BASE_REF"}
+    completed = subprocess.run(
+        ["bash", "-c", step["run"]],
+        cwd=tmp_path,
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            **{name: "" for name in declared},
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = record.read_text(encoding="utf-8") if record.exists() else ""
+    return completed.returncode, output
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        (
+            {"GITHUB_EVENT_NAME": "pull_request", "PR_BASE_REF": "develop"},
+            "make base=origin/develop",
+        ),
+        (
+            {"GITHUB_EVENT_NAME": "push", "PUSH_BEFORE_SHA": "a" * 40},
+            f"make base={'a' * 40}",
+        ),
+        (
+            {"GITHUB_EVENT_NAME": "push", "PUSH_BEFORE_SHA": "0" * 40},
+            "make base=HEAD",
+        ),
+        (
+            {"GITHUB_EVENT_NAME": "workflow_dispatch", "DISPATCH_BASE_REF": "main"},
+            "git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main\n"
+            "make base=origin/main",
+        ),
+        (
+            {
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "DISPATCH_BASE_REF": "feat/identity-group-7",
+            },
+            "git fetch --no-tags origin "
+            "+refs/heads/feat/identity-group-7:refs/remotes/origin/feat/identity-group-7\n"
+            "make base=origin/feat/identity-group-7",
+        ),
+    ],
+)
+def test_repo_contract_step_selects_the_diff_base_per_event(
+    tmp_path: Path, env: dict[str, str], expected: str
+) -> None:
+    returncode, output = _run_repo_contract_step(tmp_path, env)
+    assert returncode == 0
+    assert output.splitlines()[:-1] == expected.splitlines()[:-1]
+    assert output.splitlines()[-1].startswith(expected.splitlines()[-1] + " ")
+
+
+@pytest.mark.parametrize(
+    "base_ref",
+    ["main; touch pwned", "main..evil", "refs/../x", "-oops", "main lock", "", "@{-1}", "HEAD"],
+)
+def test_repo_contract_step_rejects_a_malformed_dispatch_base_ref(
+    tmp_path: Path, base_ref: str
+) -> None:
+    returncode, output = _run_repo_contract_step(
+        tmp_path,
+        {"GITHUB_EVENT_NAME": "workflow_dispatch", "DISPATCH_BASE_REF": base_ref},
+    )
+    assert returncode != 0
+    assert output == ""
+    assert not (tmp_path / "pwned").exists()
 
 
 def test_maintenance_workflow_keeps_backend_job_informational_only() -> None:

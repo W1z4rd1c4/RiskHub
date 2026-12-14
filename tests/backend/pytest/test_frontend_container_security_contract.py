@@ -571,6 +571,21 @@ def test_contract_validator_rejects_noop_status_recorder(tmp_path: Path) -> None
             "  push:\n    branches: [main, develop]\n",
             "  push:\n    branches: [main, develop]\n    tags: ['v*']\n",
         ),
+        (
+            "        default: main\n",
+            "        default: main\n"
+            "      image_ref:\n"
+            "        description: Image to scan\n"
+            "        type: string\n",
+        ),
+        (
+            "        type: string\n",
+            "        type: choice\n        options: [main]\n",
+        ),
+        (
+            "  workflow_dispatch:\n",
+            "  repository_dispatch:\n  workflow_dispatch:\n",
+        ),
     ],
 )
 def test_contract_validator_rejects_narrowed_production_triggers(
@@ -1323,3 +1338,11 @@ def test_contract_validator_locks_backend_code_scanning_upload(
 
     errors = _validate_workflow_text(tmp_path, workflow.replace(original, mutated, 1))
     assert any("backend SARIF upload" in error for error in errors)
+
+
+def test_contract_validator_requires_the_approved_manual_dispatch(tmp_path: Path) -> None:
+    workflow = SECURITY_WORKFLOW.read_text(encoding="utf-8")
+    start = workflow.index("  workflow_dispatch:\n")
+    end = workflow.index("\npermissions:", start)
+    errors = _validate_workflow_text(tmp_path, workflow[:start] + workflow[end:])
+    assert any("must define workflow_dispatch trigger" in error for error in errors)

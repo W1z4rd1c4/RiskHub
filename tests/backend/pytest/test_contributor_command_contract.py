@@ -261,6 +261,21 @@ def test_contributor_command_rejects_unknown_command():
     assert "Unknown RiskHub command" in result.stderr
 
 
+def test_hosted_full_suite_workflows_record_the_manual_dispatch_lane():
+    payload = _ci_contract()
+    for basename in ("lint.yml", "backend-postgres.yml", "security.yml"):
+        events = payload["workflow_contracts"][f".github/workflows/{basename}"]["events"]
+        assert events["workflow_dispatch"] == {"inputs": ["base_ref"]}
+    checks = {(Path(c["workflow"]).name, c["job_id"]): c for c in payload["checks"]}
+    assert checks[("backend-postgres.yml", "sqlite-tests")]["runtime_budget"] == "55-95 min"
+    assert checks[("security.yml", "security-headers")]["job_if_equals"] == (
+        "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'"
+    )
+    assert checks[("lint.yml", "pr-merge-result-build")]["job_if_equals"] == (
+        "github.event_name == 'pull_request'"
+    )
+
+
 def test_identity_stack_gates_preserve_push_and_blocking_semantics():
     payload = _ci_contract()
     for basename in ("lint.yml", "backend-postgres.yml", "e2e.yml", "security.yml"):
