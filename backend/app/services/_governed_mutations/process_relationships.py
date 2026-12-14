@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,9 +44,6 @@ from app.services._vendor_governance.policy import assert_vendor_not_pending_gov
 from app.services._vendor_owner_lock import acquire_vendor_owner_identity_locks
 
 from .process_identity import canonical_process_display_name
-
-if TYPE_CHECKING:
-    from sqlalchemy.engine import Row
 
 RelationshipType = Literal["risk", "asset", "vendor"]
 RelationshipAction = Literal["add", "update", "remove"]
@@ -89,22 +86,21 @@ async def snapshot_process_relationship_authorization(
     process_owner_ids = {row.process_owner_user_id for row in process_rows}
     department_ids = {row.owning_department_id for row in process_rows if row.owning_department_id is not None}
     related_owner_ids: set[int] = set()
-    row: Row[Any] | None
     related_state: tuple[object, ...]
     if relationship_type == "risk":
-        row = (
+        risk_row = (
             await db.execute(
                 select(Risk.id, Risk.owner_id, Risk.department_id, Risk.is_archived).where(Risk.id == related_id)
             )
         ).one_or_none()
-        if row is None:
+        if risk_row is None:
             raise ConflictError("Referenced Risk is no longer eligible")
-        related_state = (row.owner_id, row.department_id, row.is_archived)
-        related_owner_ids = {row.owner_id} if row.owner_id is not None else set()
-        if row.department_id is not None:
-            department_ids.add(row.department_id)
+        related_state = (risk_row.owner_id, risk_row.department_id, risk_row.is_archived)
+        related_owner_ids = {risk_row.owner_id} if risk_row.owner_id is not None else set()
+        if risk_row.department_id is not None:
+            department_ids.add(risk_row.department_id)
     elif relationship_type == "asset":
-        row = (
+        asset_row = (
             await db.execute(
                 select(
                     Asset.id,
@@ -115,21 +111,23 @@ async def snapshot_process_relationship_authorization(
                 ).where(Asset.id == related_id)
             )
         ).one_or_none()
-        if row is None:
+        if asset_row is None:
             raise ConflictError("Referenced Asset is no longer eligible")
         related_state = (
-            row.business_owner_user_id,
-            row.ict_owner_user_id,
-            row.owning_department_id,
-            row.is_archived,
+            asset_row.business_owner_user_id,
+            asset_row.ict_owner_user_id,
+            asset_row.owning_department_id,
+            asset_row.is_archived,
         )
         related_owner_ids = {
-            owner_id for owner_id in (row.business_owner_user_id, row.ict_owner_user_id) if owner_id is not None
+            owner_id
+            for owner_id in (asset_row.business_owner_user_id, asset_row.ict_owner_user_id)
+            if owner_id is not None
         }
-        if row.owning_department_id is not None:
-            department_ids.add(row.owning_department_id)
+        if asset_row.owning_department_id is not None:
+            department_ids.add(asset_row.owning_department_id)
     else:
-        row = (
+        vendor_row = (
             await db.execute(
                 select(
                     Vendor.id,
@@ -139,12 +137,12 @@ async def snapshot_process_relationship_authorization(
                 ).where(Vendor.id == related_id)
             )
         ).one_or_none()
-        if row is None:
+        if vendor_row is None:
             raise ConflictError("Referenced Vendor is no longer eligible")
-        related_state = (row.outsourcing_owner_user_id, row.department_id, row.is_archived)
-        related_owner_ids = {row.outsourcing_owner_user_id}
-        if row.department_id is not None:
-            department_ids.add(row.department_id)
+        related_state = (vendor_row.outsourcing_owner_user_id, vendor_row.department_id, vendor_row.is_archived)
+        related_owner_ids = {vendor_row.outsourcing_owner_user_id}
+        if vendor_row.department_id is not None:
+            department_ids.add(vendor_row.department_id)
 
     # Match the identity-lifecycle namespace order: Process -> Asset -> Vendor.
     await acquire_process_owner_identity_locks(db, user_ids=process_owner_ids)
@@ -283,7 +281,6 @@ async def lock_process_relationship_targets(
         raise ValidationError("Invalid governed relationship impact set")
     optimistic = dict(
         (await db.execute(select(Process.id, Process.process_owner_user_id).where(Process.id.in_(process_ids))))
-        .tuples()
         .all()
     )
     if set(optimistic) != process_ids:

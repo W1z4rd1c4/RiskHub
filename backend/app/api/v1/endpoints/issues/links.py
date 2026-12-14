@@ -22,7 +22,9 @@ async def _resolve_link_department_and_access(
     db: AsyncSession,
     current_user: User,
     payload: IssueLinkCreate,
-) -> int:
+) -> int | None:
+    # A department-less risk/control yields None, which never matches the
+    # (non-null) issue department and is rejected by the caller.
     if payload.risk_id is not None:
         row = (await db.execute(select(Risk.id, Risk.department_id).where(Risk.id == payload.risk_id))).one_or_none()
         if row is None or not await can_read_risk_id(db, current_user, payload.risk_id):

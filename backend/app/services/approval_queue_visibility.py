@@ -128,7 +128,7 @@ async def build_visible_pending_approvals_query(
     current_user: User,
     resource_type: ApprovalResourceType | None = None,
     include_requester: bool = True,
-) -> Select[tuple[ApprovalRequest]]:
+) -> Select[ApprovalRequest]:
     """Build the canonical pending-approval visibility query before pagination."""
     valid_extended_ids = await valid_extended_process_approval_ids(
         db,

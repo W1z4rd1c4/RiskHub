@@ -356,7 +356,7 @@ async def legacy_pending_change_actor_safe_labels(
         user_scope = _legacy_user_visibility_clause(current_user)
         if user_scope is not None:
             user_query = user_query.where(user_scope)
-        visible_user_labels = dict((await db.execute(user_query)).tuples().all())
+        visible_user_labels = dict((await db.execute(user_query)).all())
 
     bounded_department_ids = sorted(department_ids)[:MAX_LOOKUP_SIZE]
     department_labels: dict[int, str] = {}
@@ -370,7 +370,7 @@ async def legacy_pending_change_actor_safe_labels(
             department_query = department_query.where(
                 Department.id.in_(scoped_department_ids) if scoped_department_ids else false()
             )
-        department_labels = dict((await db.execute(department_query)).tuples().all())
+        department_labels = dict((await db.execute(department_query)).all())
 
     bounded_vendor_ids = sorted(vendor_ids)[:MAX_LOOKUP_SIZE]
     vendor_labels: dict[int, str] = {}
@@ -389,7 +389,7 @@ async def legacy_pending_change_actor_safe_labels(
                             Vendor.is_archived.is_(False),
                         )
                     )
-                ).tuples().all()
+                ).all()
             )
 
     return ActorSafeLegacyLabels(

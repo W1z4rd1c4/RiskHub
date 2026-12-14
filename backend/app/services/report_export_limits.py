@@ -41,7 +41,7 @@ def enforce_sync_export_byte_limit(byte_count: int, *, maximum: int = MAX_SYNC_E
 
 async def preflight_export_query(
     db: AsyncSession,
-    query: Select[tuple[int]],
+    query: Select[int],
     *,
     maximum: int = MAX_SYNC_EXPORT_ROWS,
 ) -> list[int]:
@@ -53,7 +53,7 @@ async def preflight_export_query(
 
 async def execute_bounded_export_query(
     db: AsyncSession,
-    query: Select[tuple[_ExportModel]],
+    query: Select[_ExportModel],
     *,
     maximum: int = MAX_SYNC_EXPORT_ROWS,
 ) -> list[_ExportModel]:

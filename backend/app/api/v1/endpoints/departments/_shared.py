@@ -153,4 +153,4 @@ async def _sum_net_scores_by_dept(db: AsyncSession) -> dict[int, int]:
         .where(Risk.live())
         .group_by(Risk.department_id)
     )
-    return {dept_id: (total or 0) for dept_id, total in result.all()}
+    return {dept_id: (total or 0) for dept_id, total in result.all() if dept_id is not None}

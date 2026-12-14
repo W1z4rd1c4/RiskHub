@@ -55,7 +55,7 @@ def resolve_department_access_roster_target(
     return target_department_id
 
 
-def build_access_users_query(current_user: User) -> Select[tuple[User]]:
+def build_access_users_query(current_user: User) -> Select[User]:
     """Apply the shared Admin-row boundary for access and organization rosters.
 
     This is separate from permissioned generic directory discovery and from

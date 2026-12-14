@@ -192,7 +192,6 @@ async def _lock_asset_departments_resources_and_references(
                 select(Asset.id, Asset.owning_department_id).where(Asset.id.in_(sorted(asset_ids))).order_by(Asset.id)
             )
         )
-        .tuples()
         .all()
     )
     department_ids = (

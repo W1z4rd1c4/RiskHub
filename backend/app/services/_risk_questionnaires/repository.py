@@ -59,7 +59,7 @@ async def find_open_questionnaire_for_risk(db: AsyncSession, risk_id: int) -> Ri
     return result.scalar_one_or_none()
 
 
-async def questionnaire_inbox_query(db: AsyncSession, current_user: User) -> Select[tuple[RiskQuestionnaire]]:
+async def questionnaire_inbox_query(db: AsyncSession, current_user: User) -> Select[RiskQuestionnaire]:
     owner_clause = RiskQuestionnaire.assigned_to_user_id == current_user.id
     role_name = getattr(getattr(current_user, "role", None), "name", None)
     action_clause = owner_clause

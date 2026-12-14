@@ -78,7 +78,6 @@ async def lock_governed_process_resolution_suffix(
                 .order_by(Process.id)
             )
         )
-        .tuples()
         .all()
     )
     department_ids = sorted(
