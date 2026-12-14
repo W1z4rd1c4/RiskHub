@@ -24,21 +24,25 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
 
+      # Event fields reach the shell only through env, never through `${{ }}` in run.
       - name: Classify E2E scope
         id: e2e-scope
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           run_e2e=true
           base_ref=""
 
-          if [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            base_ref="${{ github.event.before }}"
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
-            base_ref="origin/${{ github.base_ref }}"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            base_ref="$PUSH_BEFORE_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            base_ref="origin/$PR_BASE_REF"
           fi
 
-          if [ -n "$base_ref" ] && git rev-parse --verify "$base_ref^{commit}" >/dev/null 2>&1; then
-            mapfile -t changed_paths < <(git diff --name-only --diff-filter=ACMRTUXB "$base_ref" HEAD)
+          if [ -n "$base_ref" ] && base_commit="$(git rev-parse --verify --quiet --end-of-options "$base_ref^{commit}")"; then
+            mapfile -t changed_paths < <(git diff --name-only --diff-filter=ACMRTUXB --end-of-options "$base_commit" HEAD --)
             run_e2e=false
 
             if [ "${#changed_paths[@]}" -eq 0 ]; then
