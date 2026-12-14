@@ -28,9 +28,9 @@
   },
   "aria": {
     "bell": "Notifications",
-    "bell_unread": "Notifications, {{count}} unread",
     "bell_unread_one": "Notifications, {{count}} unread",
     "bell_unread_few": "Notifications, {{count}} unread",
+    "bell_unread_many": "Notifications, {{count}} unread",
     "bell_unread_other": "Notifications, {{count}} unread",
     "bell_unread_capped": "Notifications, more than {{max}} unread",
     "bell_unread_exact_one": "{{count}} unread",
