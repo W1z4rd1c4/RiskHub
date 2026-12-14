@@ -25,7 +25,8 @@ Canonical runtime notes for RiskHub backend tests.
 
 - Patch `app.state` (or any Starlette `State`) through the `state_patch` fixture in
   `tests/backend/pytest/conftest.py`, never `monkeypatch.setattr`.
-- Since pytest 9.2 (pytest-dev/pytest#15099) `monkeypatch.setattr` takes its undo value
+- Since pytest 9.2.0 (pytest-dev/pytest#10644, fixed by pytest-dev/pytest#14969)
+  `monkeypatch.setattr` takes its undo value
   from the target's instance `__dict__`. `State` keeps attributes in a private mapping,
   so pytest records them as absent and deletes `app.state.redis`, `settings`, `db_engine`,
   etc. on teardown, breaking every later test that uses the module-global app.

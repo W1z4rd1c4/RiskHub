@@ -1,7 +1,8 @@
 """Patch Starlette ``State`` (e.g. the global ``app.state``) with exact restore.
 
 Use the ``state_patch`` fixture instead of ``monkeypatch.setattr`` for any
-``State`` object. Since pytest 9.2 (pytest-dev/pytest#15099) monkeypatch takes
+``State`` object. Since pytest 9.2.0 (pytest-dev/pytest#10644, fixed by
+pytest-dev/pytest#14969) monkeypatch takes
 its undo value from the target's instance ``__dict__``. ``State`` stores its
 attributes in a private mapping behind ``__setattr__``/``__getattr__``, so
 pytest records "absent" and *deletes* the attribute on teardown, leaking a
