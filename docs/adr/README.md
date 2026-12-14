@@ -23,3 +23,4 @@ This directory records architecture decisions that should not be re-litigated by
 - [ADR-017 Retained Compatibility Surfaces](./ADR-017-retained-compatibility-surfaces.md)
 
 - [ADR-018 — Deployment identity foundations](./ADR-018-identity-foundations.md): group-1 binding, eligibility, authority and reserved local contracts; native production remains gated.
+- [ADR-019 — Separate Entra and native identity deployment methods](./ADR-019-separate-identity-deployment-methods.md): explicit per-installation method, method-owned config/secrets that fail closed when mixed, secure-profile native admission and per-method release-parity lanes.
