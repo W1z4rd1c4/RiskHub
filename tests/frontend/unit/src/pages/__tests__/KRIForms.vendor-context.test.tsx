@@ -102,7 +102,8 @@ describe('KRINewPage vendor context', () => {
             expect(mockGetVendor).toHaveBeenCalledWith(12);
         });
 
-        fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+        // The form (and its cancel action) renders only after the capability check resolves.
+        fireEvent.click(await screen.findByRole('button', { name: 'cancel' }));
 
         expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
     });
@@ -142,6 +143,8 @@ describe('KRINewPage vendor context', () => {
         render(<KRINewPage />);
 
         await waitFor(() => expect(mockGetVendor).toHaveBeenCalledWith(12));
+        // The label is also absent while the capability check is pending: wait for the denial.
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
         expect(screen.queryByTestId('kri-back-label')).not.toBeInTheDocument();
     });
 });
