@@ -145,6 +145,21 @@ export const PATTERNS = [
     covers: 'DS-17',
   },
   {
+    id: 'segmented-adhoc',
+    kind: 'source',
+    // #187 / §4.12: a pressed `<Button>` whose selected look is swapped in locally — a
+    // `variant={… ? 'accent' : …}` ternary or a conditional accent/foreground fill class — instead
+    // of the shared `SegmentedControl` (whose `aria-pressed:` recipe draws the selection). The
+    // look-aheads stay inside the opening tag; an arrow `=>` is not its end.
+    regex: new RegExp(
+      `<${MEMBER}Button\\b(?=(?:=>|[^>])*\\baria-pressed=)` +
+        `(?=(?:=>|[^>])*(?:\\bvariant=\\{[^}]*\\?\\s*["'\`]accent["'\`]|\\?\\s*["'\`][^"'\`]*\\bbg-(?:accent|foreground)\\b))`,
+      'g',
+    ),
+    exclude: UI_PRIMITIVES_RE,
+    covers: 'DS-12, UIC-10 (#187)',
+  },
+  {
     id: 'important-css',
     kind: 'css',
     regex: /!important\b/g,

@@ -4,6 +4,7 @@ import { RiskPickerOption } from '@/components/risks/RiskPickerOption';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useTranslation } from '@/i18n/hooks';
 import type { RiskSummary } from '@/types/risk';
@@ -66,24 +67,16 @@ export function KriRiskSelectionStep({
                     {t('kris:actions.link_risk')}
                 </h2>
                 {vendorContext ? (
-                    <div className="flex items-center gap-1 rounded-lg border border-border bg-nested p-1" role="group" aria-label={t('kris:vendor_assignment.risk_scope')}>
-                        <Button
-                            size="compact"
-                            variant={showOnlyVendorLinkedRisks ? 'accent' : 'ghost'}
-                            aria-pressed={showOnlyVendorLinkedRisks}
-                            onClick={() => onShowOnlyVendorLinkedRisksChange(true)}
-                        >
-                            {t('kris:vendor_assignment.vendor_risks_only')}
-                        </Button>
-                        <Button
-                            size="compact"
-                            variant={!showOnlyVendorLinkedRisks ? 'accent' : 'ghost'}
-                            aria-pressed={!showOnlyVendorLinkedRisks}
-                            onClick={() => onShowOnlyVendorLinkedRisksChange(false)}
-                        >
-                            {t('kris:vendor_assignment.all_readable_risks')}
-                        </Button>
-                    </div>
+                    // #187: a view setting of the risk list below, so the shared segmented control.
+                    <SegmentedControl
+                        aria-label={t('kris:vendor_assignment.risk_scope')}
+                        options={[
+                            { value: 'vendor', label: t('kris:vendor_assignment.vendor_risks_only') },
+                            { value: 'all', label: t('kris:vendor_assignment.all_readable_risks') },
+                        ]}
+                        value={showOnlyVendorLinkedRisks ? 'vendor' : 'all'}
+                        onValueChange={(scope) => onShowOnlyVendorLinkedRisksChange(scope === 'vendor')}
+                    />
                 ) : null}
             </div>
 
