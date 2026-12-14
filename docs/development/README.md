@@ -251,7 +251,8 @@ that references `inputs`, `github.event`, `github.base_ref`, `github.head_ref` o
 `github` context, in any letter case, in dot or bracket form, inside a function call, or
 through `env.NAME` where any `env:` level sets `NAME` from such a value (relays included).
 That data reaches a shell only as an environment variable read as `"$NAME"`.
-`test_every_workflow_and_local_action_passes_untrusted_data_only_through_env` enforces it
+`test_every_workflow_and_local_action_passes_untrusted_data_only_through_env` enforces it,
+in the required `Frontend + Repo Contracts` check (see `quality-repo-contracts` below),
 over the pin validator's own default file discovery, reading each file with the same PyYAML
 node composer the pin validator uses; `E2E Tests` scopes its run from `github.event.before`
 and `github.base_ref` that way, resolving the base with
@@ -494,16 +495,22 @@ When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
 identity in `docs/development/ci-gate-contract.json` (the output of
 `git hash-object .github/workflows/release.yml`) and run the contributor contract
 check. Preserve workflow permissions, conditions and negative security cases.
-`tests/backend/pytest/test_contributor_command_contract.py` and
-`tests/backend/pytest/test_dependabot_cooldown.py` run in
-`make -f scripts/Makefile quality-repo-contracts`, so a stale `git_blob_sha`, any other
-drift from `ci-gate-contract.json` or a shortened Dependabot cooldown fails the required
-`Frontend + Repo Contracts` check, not only the backend suite.
-`test_required_repo_contracts_target_runs_the_ci_contract_tests` fails if either file
-leaves that target, if the target's pytest line holds anything besides
-`cd backend && $(BACKEND_PYTHON) -m pytest -q` and test files (such as `-k`,
-`--deselect`, `|| true`, a pipe or `;`), or if any recipe line of the target starts with
-make's ignore-errors prefix `-`.
+`make -f scripts/Makefile quality-repo-contracts`, which the required `Frontend + Repo
+Contracts` check runs, runs five whole test files that need no database:
+`test_repo_hygiene_contracts.py`, `test_additive_evidence_docs_validator.py`,
+`test_contributor_command_contract.py`, `test_dependabot_cooldown.py` and
+`test_workflow_pin_validator.py` (all in `tests/backend/pytest/`). So a stale
+`git_blob_sha` or other drift from `ci-gate-contract.json`, a shortened Dependabot
+cooldown, a workflow that interpolates untrusted data into a shell, or a Grype lane that
+hides its matches fails a required check, not only the backend suite.
+`test_required_repo_contracts_target_runs_the_ci_contract_tests`, in
+`test_repo_hygiene_contracts.py`, fails if any of the five leaves that target, if the
+target's pytest line holds anything besides `cd backend && $(BACKEND_PYTHON) -m pytest -q`
+and whole test files (such as `-k`, `--deselect`, a `::` node id, `|| true`, a pipe or
+`;`), or if any recipe line of the target starts with make's ignore-errors prefix `-`.
+Because the guard runs inside the target, the required check reports any of the other
+four leaving it; removing `test_repo_hygiene_contracts.py` itself is caught when the
+backend suite runs the guard.
 
 Before merging a maintenance batch, require clean dependency installs, security
 audits, frontend unit/lint/type/build checks, full backend regression, applicable
