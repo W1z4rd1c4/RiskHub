@@ -205,7 +205,10 @@ def test_runtime_startup_admits_complete_secure_native_profile(tmp_path, monkeyp
         ({"local_smtp_password_file": None}, "LOCAL_SMTP_PASSWORD_FILE"),
         ({"local_recovery_approvers_file": None}, "LOCAL_RECOVERY_APPROVERS_FILE"),
         ({"redis_url": None}, "REDIS_URL"),
-        ({"entra_tenant_id": "00000000-0000-0000-0000-000000000000"}, "ENTRA configuration must be unset"),
+        (
+            {"entra_tenant_id": "00000000-0000-0000-0000-000000000000"},
+            "ENTRA configuration must be unset.*ENTRA_TENANT_ID",
+        ),
     ],
 )
 def test_runtime_startup_refuses_incomplete_or_mixed_native_profile(

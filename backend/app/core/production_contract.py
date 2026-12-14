@@ -210,20 +210,25 @@ def resolve_identity_profile(settings: Settings | IdentityProfileInputs) -> Iden
     if settings.auth_mode == "password":
         if settings.directory_provider != "none":
             raise ValueError("AUTH_MODE=password requires DIRECTORY_PROVIDER=none in production")
-        if any(
-            (
-                settings.entra_tenant_id,
-                settings.entra_client_id,
-                settings.normalized_entra_client_secret,
-                settings.normalized_entra_client_certificate_thumbprint,
-                settings.normalized_entra_client_certificate_private_key,
-                settings.entra_credential_fingerprint,
-                settings.entra_oidc_discovery_url,
-                settings.entra_business_role_attribute_name,
-                settings.entra_allowed_email_domains,
+        configured_entra = [
+            name
+            for name, value in (
+                ("ENTRA_TENANT_ID", settings.entra_tenant_id),
+                ("ENTRA_CLIENT_ID", settings.entra_client_id),
+                ("ENTRA_CLIENT_SECRET", settings.normalized_entra_client_secret),
+                ("ENTRA_CLIENT_CERTIFICATE_THUMBPRINT", settings.normalized_entra_client_certificate_thumbprint),
+                ("ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY", settings.normalized_entra_client_certificate_private_key),
+                ("ENTRA_CREDENTIAL_FINGERPRINT", settings.entra_credential_fingerprint),
+                ("ENTRA_OIDC_DISCOVERY_URL", settings.entra_oidc_discovery_url),
+                ("ENTRA_BUSINESS_ROLE_ATTRIBUTE_NAME", settings.entra_business_role_attribute_name),
+                ("ENTRA_ALLOWED_EMAIL_DOMAINS", settings.entra_allowed_email_domains),
             )
-        ):
-            raise ValueError("ENTRA configuration must be unset for the local identity profile")
+            if value
+        ]
+        if configured_entra:
+            raise ValueError(
+                "ENTRA configuration must be unset for the local identity profile: " + ", ".join(configured_entra)
+            )
         return IdentityProfile("password", "none", None)
     raise ValueError("AUTH_MODE must be microsoft_sso or password for a production identity profile")
 
