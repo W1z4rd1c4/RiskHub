@@ -21,8 +21,9 @@ Stdlib-only Python control plane behind the public `./scripts/install.sh` wrappe
 - `doctor.py`
   - Doctor payloads and safe repair orchestration.
   - The dev doctor reports `node_major_invalid` when the PATH Node is missing or
-    below the `engines.node` floor, using the same `status.py` resolver as the
-    status payload's `node` entry.
+    outside the `engines.node` range (`^24.15.0`: below 24.15 or another major,
+    such as 26), using the same `status.py` resolver as the status payload's
+    `node` entry.
 - `runtime_state.py`
   - `install-state.json` lifecycle metadata helpers.
 
