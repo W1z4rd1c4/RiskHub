@@ -18,14 +18,29 @@ from install_lib.runtime_state import (
     production_status_payload,
     resolve_production_target,
 )
+from security.release_parity_audit.startup_preflight import engines_node_floor, parse_node_version
 
 
 def resolved_dev_node_status() -> dict:
+    """Check the PATH Node against the engines.node floor that scripts/dev.sh enforces."""
+    floor = engines_node_floor()
+    status = {
+        "present": False,
+        "version": None,
+        "major": None,
+        "required_major": floor.major,
+        "required_floor": str(floor),
+        "valid": False,
+    }
     if not command_exists("node"):
-        return {"present": False, "major": None, "required_major": 24, "valid": False}
-    result = run_capture(["node", "-p", "process.versions.node.split('.')[0]"])
-    major = int(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip().isdigit() else None
-    return {"present": major is not None, "major": major, "required_major": 24, "valid": major == 24}
+        return status
+    result = run_capture(["node", "-p", "process.versions.node"])
+    version = result.stdout.strip() if result.returncode == 0 else ""
+    parsed = parse_node_version(version)
+    if parsed is None:
+        return status
+    major = parsed[0]
+    return {**status, "present": True, "version": version, "major": major, "valid": floor.accepts(version)}
 
 
 def demo_status_payload() -> dict:
