@@ -91,6 +91,12 @@ def test_declared_root_exports_resolve_and_unknown_attribute_refuses(package):
         "app.services._notification_inbox",
         "app.services._activity_log_query",
         "app.services._admin_telemetry",
+        # Family A declared package roots (#254): each must compose cold, first.
+        "app.services._approval_queue",
+        "app.services._approval_execution",
+        "app.services._entity_mutation_lifecycle",
+        "app.services._kri_history",
+        "app.services._governed_mutations",
     ],
 )
 def test_cold_import_order_and_mounted_endpoints(first):
