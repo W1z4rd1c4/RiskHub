@@ -148,4 +148,6 @@ added no manual exceptions; the two original exceptions were later retired
 (2026-12-14, see above). Remaining #254/#255 families,
 ADR016 lock-order obligations and later replay/refusal/frontend assertions remain
 outside this tranche. The #269 documentation-authority change was declined by the
-owner on 2026-12-14; the authorization contract Markdown stays canonical.
+owner on 2026-12-14
+([decision](https://github.com/W1z4rd1c4/RiskHub/issues/269#issuecomment-7698232385));
+the authorization contract Markdown stays canonical.
