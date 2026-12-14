@@ -7,17 +7,43 @@ intent below reconstructs that supported historical payload; no current API is
 claimed to accept archived. This is not an arbitrary malformed-enum fixture.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.core import activity_logger
 from app.models import ApprovalRequest, ApprovalStatus, Risk
 from app.models.activity_log import ActivityLog
 from app.models.approval_request import ApprovalActionType, ApprovalResourceType
 from app.models.outbox_event import OutboxEvent
 from tests.backend.pytest.factories import create_test_risk
+
+
+@contextmanager
+def siem_audit_events() -> Iterator[list[tuple[str, str, int]]]:
+    """SIEM audit events, which leave the process when emitted, outside the database transaction."""
+    emitted: list[tuple[str, str, int]] = []
+
+    def capture(event: str, **data: object) -> None:
+        emitted.append((event, str(data["entity_type"]), int(str(data["entity_id"]))))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(activity_logger, "audit_logger", SimpleNamespace(info=capture))
+        yield emitted
+
+
+def committed_audit_events(before: dict, after: dict) -> list[tuple[str, str, int]]:
+    """The SIEM events a request may emit: one per activity row it committed, in order."""
+    assert after["audits"][: len(before["audits"])] == before["audits"]
+    return [
+        (action.value, entity.value, int(entity_id))
+        for entity, entity_id, action, _ in after["audits"][len(before["audits"]) :]
+    ]
 
 
 async def observe(engine, risk_id, approval_id=None):
@@ -108,14 +134,17 @@ async def test_public_resolution_of_historical_status_intent(
     before = await observe(async_engine, risk_id, approval_id)
     actor = test_user_employee if case == "unauthorized" else test_user_cro
     actor_id = actor.id
-    async with client_factory(headers={"X-Mock-User-Id": str(actor_id)}, raise_app_exceptions=False) as client:
-        response = await client.post(
-            f"/api/v1/approvals/{approval_id}/approve", json={"resolution_notes": "Review historical status change"}
-        )
-        detail = await client.get(f"/api/v1/risks/{risk_id}")
+    with siem_audit_events() as emitted:
+        async with client_factory(headers={"X-Mock-User-Id": str(actor_id)}, raise_app_exceptions=False) as client:
+            response = await client.post(
+                f"/api/v1/approvals/{approval_id}/approve", json={"resolution_notes": "Review historical status change"}
+            )
+            detail = await client.get(f"/api/v1/risks/{risk_id}")
     await db_session.rollback()
     after = await observe(async_engine, risk_id, approval_id)
     print({"case": case, "resolve_http": response.status_code, "detail_http": detail.status_code, "after": after})
+    # The SIEM stream cannot be rolled back: it may only carry what the database committed.
+    assert emitted == committed_audit_events(before, after)
     if case == "unauthorized":
         assert response.status_code == 403
         assert after == before
@@ -140,12 +169,14 @@ async def test_public_resolution_of_historical_status_intent(
         assert "current lifecycle" in response.json()["detail"]["message"]
         assert after == before
         assert detail.status_code == 200
-        async with client_factory(headers={"X-Mock-User-Id": str(actor_id)}, raise_app_exceptions=False) as client:
-            repeated = await client.post(
-                f"/api/v1/approvals/{approval_id}/approve", json={"resolution_notes": "Repeat refused legacy edit"}
-            )
+        with siem_audit_events() as emitted:
+            async with client_factory(headers={"X-Mock-User-Id": str(actor_id)}, raise_app_exceptions=False) as client:
+                repeated = await client.post(
+                    f"/api/v1/approvals/{approval_id}/approve", json={"resolution_notes": "Repeat refused legacy edit"}
+                )
         await db_session.rollback()
         assert repeated.status_code == 400
+        assert emitted == []
         assert await observe(async_engine, risk_id, approval_id) == before
 
 
@@ -195,19 +226,23 @@ async def test_public_restore_preserves_atomic_outcome_for_legacy_storage(
     before = await observe(async_engine, risk_id)
     actor = test_user_cro if authorized else test_user_employee
     actor_id = actor.id
-    async with client_factory(headers={"X-Mock-User-Id": str(actor_id)}, raise_app_exceptions=False) as client:
-        response = await client.post(f"/api/v1/risks/{risk_id}/restore")
+    with siem_audit_events() as emitted:
+        async with client_factory(headers={"X-Mock-User-Id": str(actor_id)}, raise_app_exceptions=False) as client:
+            response = await client.post(f"/api/v1/risks/{risk_id}/restore")
     await db_session.rollback()
     after = await observe(async_engine, risk_id)
     print(
         {"restore_status": status, "flag": flag, "authorized": authorized, "http": response.status_code, "after": after}
     )
+    # The SIEM stream cannot be rolled back: a refused restore may emit no audit event.
+    assert emitted == committed_audit_events(before, after)
     if not authorized:
         assert response.status_code == 403 and after == before
     elif not flag:
         assert response.status_code == 400 and after == before
     elif status in {"active", "emerging"}:
         assert response.status_code == 200
+        assert emitted == [("update", "risk", risk_id)]
         assert after["risk"][0:2] == (status, False)
         assert len(after["audits"]) == 1 and after["audits"][0][2] == "update"
         assert after["audits"][0][3] == {
@@ -221,10 +256,12 @@ async def test_public_restore_preserves_atomic_outcome_for_legacy_storage(
         assert response.json()["detail"]["code"] == "risk_restore_status_unsupported"
         assert "migration" in response.json()["detail"]["message"]
         assert after == before
-        async with client_factory(headers={"X-Mock-User-Id": str(actor_id)}, raise_app_exceptions=False) as client:
-            repeated = await client.post(f"/api/v1/risks/{risk_id}/restore")
+        with siem_audit_events() as emitted:
+            async with client_factory(headers={"X-Mock-User-Id": str(actor_id)}, raise_app_exceptions=False) as client:
+                repeated = await client.post(f"/api/v1/risks/{risk_id}/restore")
         await db_session.rollback()
         assert repeated.status_code == 409
+        assert emitted == []
         assert await observe(async_engine, risk_id) == before
 
 

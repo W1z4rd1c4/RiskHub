@@ -269,13 +269,16 @@ registries. `test_approvals_private_boundaries.py` proves a tolerated move of
 | #50 queue root inlines no intake/query | Removed → `test_approval_intake_boundary.py::test_intake_commits_approval_audit_and_outbox_once`, `test_approval_queue_visibility.py::test_visibility_filter_applies_before_pagination` |
 | #68 auto-reject consolidated | Removed (P) → `test_approval_side_effect_dispatch.py::test_kri_auto_reject_paths_propagate_reason_through_apply_auto_rejection`, `test_approvals.py::test_stale_kri_history_correction_auto_rejects_at_apply_time` |
 | #69 endpoints use `build_approval_read` | Removed → `test_approval_response_parity.py::test_approval_resolution_and_detail_endpoints_return_same_read_shape`; import half → `approval_read_adapter` role |
-| #73 legacy status refusal order | Removed (S, source order) → `test_legacy_risk_status_characterization.py::test_public_resolution_of_historical_status_intent`, `::test_public_restore_preserves_atomic_outcome_for_legacy_storage` |
+| #73 legacy status refusal order | Removed (S, source order) → `test_legacy_risk_status_characterization.py::test_public_resolution_of_historical_status_intent`, `::test_public_restore_preserves_atomic_outcome_for_legacy_storage`; both also capture the SIEM audit stream (emitted outside the transaction) and require it to equal the committed activity rows, so a refusal after the audit call fails |
 
 Mutation evidence: an inlined control archive without audit and a commit before the
 risk archive audit fail #46's replacement. A duplicated value-created audit, a
 dropped correction KRI UPDATE, and an extra approval-side audit fail #44's.
-Ordering the refusal before the staleness check fails #73's pointer, and
-persisting the display name fails #47's.
+Ordering the refusal before the staleness check fails #73's pointer. Moving the
+restore refusal after `risk_restored(...)`, or the edit status check after
+`risk_updated(...)`, emits a SIEM "update" event for a refused request and fails
+the SIEM assertions (SQLite and PostgreSQL); before them both mutants passed.
+Persisting the display name fails #47's.
 
 ### Family B tranche
 
