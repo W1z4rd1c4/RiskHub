@@ -503,21 +503,28 @@ identity in `docs/development/ci-gate-contract.json` (the output of
 `git hash-object .github/workflows/release.yml`) and run the contributor contract
 check. Preserve workflow permissions, conditions and negative security cases.
 `make -f scripts/Makefile quality-repo-contracts`, which the required `Frontend + Repo
-Contracts` check runs, runs five whole test files that need no database:
+Contracts` check runs, runs six whole test files that need no database:
 `test_repo_hygiene_contracts.py`, `test_additive_evidence_docs_validator.py`,
-`test_contributor_command_contract.py`, `test_dependabot_cooldown.py` and
-`test_workflow_pin_validator.py` (all in `tests/backend/pytest/`). So a stale
-`git_blob_sha` or other drift from `ci-gate-contract.json`, a shortened Dependabot
-cooldown, a workflow that interpolates untrusted data into a shell, or a Grype lane that
-hides its matches fails a required check, not only the backend suite.
+`test_contributor_command_contract.py`, `test_dependabot_cooldown.py`,
+`test_workflow_pin_validator.py` and `test_frontend_container_security_contract.py` (all
+in `tests/backend/pytest/`). So a stale `git_blob_sha` or other drift from
+`ci-gate-contract.json`, a shortened Dependabot cooldown, a workflow that interpolates
+untrusted data into a shell, or a rewritten Grype step fails a required check, not only
+the backend suite.
 `test_required_repo_contracts_target_runs_the_ci_contract_tests`, in
-`test_repo_hygiene_contracts.py`, fails if any of the five leaves that target, if the
-target's pytest line holds anything besides `cd backend && $(BACKEND_PYTHON) -m pytest -q`
-and whole test files (such as `-k`, `--deselect`, a `::` node id, `|| true`, a pipe or
-`;`), or if any recipe line of the target starts with make's ignore-errors prefix `-`.
-Because the guard runs inside the target, the required check reports any of the other
-four leaving it; removing `test_repo_hygiene_contracts.py` itself is caught when the
-backend suite runs the guard.
+`test_repo_hygiene_contracts.py`, reads GNU make's own database for the target
+(`make -f scripts/Makefile -pq quality-repo-contracts`, clean environment, `LC_ALL=C`)
+rather than the Makefile text. It fails unless make reports no warnings, exactly one plain
+phony rule with no prerequisites and no target- or pattern-specific variables (other
+than make's own `.SHELLSTATUS`), no `.IGNORE`, `.ONESHELL` or `.POSIX`, no `i` or `k` in `MAKEFLAGS`, make's default
+`SHELL` and `.SHELLFLAGS`, `AUTHZ_CONTRACT_BASE_REF` and `BACKEND_PYTHON` defined only
+by the Makefile's own `?=` lines, and an effective recipe equal to the expected five lines,
+the last running those six files whole. It also requires the lint step to run that target
+under `set -euo pipefail` with no make variable (`MAKEFLAGS`, `MFLAGS`, `GNUMAKEFLAGS`,
+`MAKEFILES`, `BACKEND_PYTHON`) set in the workflow, job or step `env`. Because the guard
+runs inside the target, the required check reports any of the other five files leaving
+it; removing `test_repo_hygiene_contracts.py` itself is caught when the backend suite
+runs the guard.
 
 Before merging a maintenance batch, require clean dependency installs, security
 audits, frontend unit/lint/type/build checks, full backend regression, applicable
