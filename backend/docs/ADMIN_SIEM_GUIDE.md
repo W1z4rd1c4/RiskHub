@@ -119,11 +119,29 @@ cd backend
 python scripts/verify_audit_logs.py
 ```
 
-The script checks:
-- ✓ Valid JSON format
-- ✓ Required SIEM fields present
-- ✓ Logger name is `audit` or `audit.*` (separation enforcement)
-- ✓ No password/secret leakage
+With no argument, the script reads `backend/logs/audit.json.log` and
+`backend/logs/app.json.log` and checks:
+- ✓ Valid JSON format in the audit log
+- ✓ Required SIEM fields present (`timestamp`, `level`, `event`, `logger`)
+- ✓ Logger name is `audit` or `audit.*` in the audit log
+- ✓ Log separation, in both directions: the app log holds no `audit` or `audit.*`
+  entries, and the audit log holds only `audit` or `audit.*` entries. The check
+  runs when either file exists.
+- ⚠ Possible password, token or secret-key values, and a missing `request_id`,
+  are reported as warnings and do not fail the run. A missing audit log is
+  reported the same way.
+
+Exit codes:
+
+| Code | Meaning |
+|------|---------|
+| `0` | Every check passed (warnings allowed) |
+| `1` | Verification errors in the audit log (invalid JSON, missing required fields) and no separation violation |
+| `2` | Log-separation violation: an audit entry in the app log, or a non-audit entry in the audit log. Takes precedence over `1` |
+
+`python scripts/verify_audit_logs.py <file>` verifies that one file instead,
+requiring the `audit` logger when the file name contains `audit`, and exits `0`
+or `1`; it does not run the separation check.
 
 ## Security & Privacy
 
