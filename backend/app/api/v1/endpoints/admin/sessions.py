@@ -7,7 +7,7 @@ from app.core.security import require_permission
 from app.db.session import get_db
 from app.models import User
 from app.schemas.admin import ActiveSessionResponse
-from app.services._admin_telemetry.lifecycle import revoke_admin_user_sessions
+from app.services._admin_telemetry import revoke_admin_user_sessions
 from app.services._auth_session_workflow import (
     SessionWorkflowError,
     list_active_session_projections,

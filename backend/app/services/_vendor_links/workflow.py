@@ -36,7 +36,7 @@ from app.services._monitoring_response import (
     serialize_control_brief_for_link,
     serialize_kri_response,
 )
-from app.services._vendor_governance.links import (
+from app.services._vendor_governance import (
     VendorLinkField,
     VendorLinkModel,
     create_vendor_link,

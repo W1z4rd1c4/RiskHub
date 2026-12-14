@@ -6,7 +6,7 @@ from typing import Any, Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Issue, User
-from app.services._issue_register.linked_context import build_issue_linked_visibility
+from app.services._issue_register import build_issue_linked_visibility
 
 from .rows import _issue_to_row
 

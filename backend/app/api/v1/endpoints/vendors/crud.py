@@ -23,16 +23,14 @@ from app.services import _register_listings as vendor_listing
 from app.services._collection_contracts import CollectionQuery
 from app.services._register_listings import list_vendor_governance
 from app.services._reporting import render_vendor_register_csv
-from app.services._vendor_governance.lifecycle import (
+from app.services._vendor_governance import (
+    assert_vendor_export_allowed,
+    assert_vendor_list_allowed,
     create_vendor_detail,
     read_vendor_detail,
     update_vendor_detail,
 )
-from app.services._vendor_governance.policy import (
-    assert_vendor_export_allowed,
-    assert_vendor_list_allowed,
-)
-from app.services._vendor_governance.projection import get_visible_vendor_risk_ids as _get_visible_risk_ids
+from app.services._vendor_governance import get_visible_vendor_risk_ids as _get_visible_risk_ids
 
 router = APIRouter()
 

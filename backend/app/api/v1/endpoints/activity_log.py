@@ -10,8 +10,8 @@ from app.core.security import require_business_permission
 from app.db.session import get_db
 from app.models import User
 from app.schemas.activity_log import ActivityLogActorLookup, ActivityLogListResponse
-from app.services._activity_log_query.criteria import build_activity_log_query_criteria
-from app.services._activity_log_query.query import (
+from app.services._activity_log_query import (
+    build_activity_log_query_criteria,
     list_activity_log_actions,
     list_activity_log_actors,
     list_activity_log_entity_types,

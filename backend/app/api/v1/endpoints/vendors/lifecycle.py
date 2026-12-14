@@ -8,7 +8,7 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas.approval_request import ApprovalQueuedResponse
 from app.schemas.vendor import VendorArchiveRequest, VendorRead
-from app.services._vendor_governance.lifecycle import archive_vendor_detail, restore_vendor_detail
+from app.services._vendor_governance import archive_vendor_detail, restore_vendor_detail
 
 router = APIRouter()
 

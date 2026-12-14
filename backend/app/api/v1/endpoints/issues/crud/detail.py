@@ -6,7 +6,7 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas.issue import IssueRead
 from app.services._issue_register import serialize_issue_read_for_actor
-from app.services._issue_workflow.loading import get_readable_issue_or_404
+from app.services._issue_workflow import get_readable_issue_or_404
 
 router = APIRouter()
 

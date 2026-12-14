@@ -6,7 +6,7 @@ from app.core.exceptions import ValidationError
 from app.db.session import get_db
 from app.models import User
 from app.schemas.riskhub import GlobalConfigRead, GlobalConfigUpdate
-from app.services._riskhub_config.global_config import (
+from app.services._riskhub_config import (
     list_all_global_configs,
     list_global_config_category,
     update_global_config,

@@ -13,7 +13,7 @@ from app.schemas.vendor_sub_outsourcing import (
     VendorSubOutsourcingRead,
     VendorSubOutsourcingUpdate,
 )
-from app.services._vendor_governance.sub_outsourcing_lifecycle import (
+from app.services._vendor_governance import (
     archive_vendor_sub_outsourcing_detail,
     create_vendor_sub_outsourcing_detail,
     list_vendor_sub_outsourcing_collection,

@@ -10,7 +10,7 @@ from app.schemas.issue import (
     IssueExceptionRequestCreate,
     IssueExceptionRevokeRequest,
 )
-from app.services._issue_workflow.lifecycle import (
+from app.services._issue_workflow import (
     approve_exception_detail,
     request_exception_detail,
     revoke_exception_detail,

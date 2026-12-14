@@ -42,7 +42,7 @@ from app.services._governed_mutations.process_updates import (
     active_governed_process_mutation_ids,
     assert_no_pending_process_mutation,
 )
-from app.services._vendor_governance.policy import lock_vendor_ordinary_mutation
+from app.services._vendor_governance import lock_vendor_ordinary_mutation
 from app.services.transaction_boundary import commit_service_boundary
 
 from .asset_apply import apply_asset_relationship

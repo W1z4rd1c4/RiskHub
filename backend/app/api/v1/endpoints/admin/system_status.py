@@ -13,7 +13,7 @@ from app.schemas.admin import (
     SystemHealthResponse,
     SystemStatsResponse,
 )
-from app.services._admin_telemetry.lifecycle import (
+from app.services._admin_telemetry import (
     build_outbox_status_snapshot,
     build_scheduler_status_snapshot,
     build_system_health_snapshot,

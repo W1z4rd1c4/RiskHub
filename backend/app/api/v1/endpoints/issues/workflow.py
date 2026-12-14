@@ -11,7 +11,7 @@ from app.schemas.issue import (
     IssueRead,
     IssueStartRemediationRequest,
 )
-from app.services._issue_workflow.lifecycle import (
+from app.services._issue_workflow import (
     assign_issue_detail,
     close_issue_detail,
     start_remediation_detail,

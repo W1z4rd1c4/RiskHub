@@ -8,11 +8,13 @@ from app.core.security import require_permission
 from app.db.session import get_db
 from app.models import Control, ControlExecution, IssueLink, KeyRiskIndicator, Risk, User
 from app.schemas.issue import IssueLinkCreate, IssueLinkRead
-from app.services._issue_register.linked_context import issue_source_link, link_matches_issue_source
-from app.services._issue_register.serialization import serialize_issue_link
-from app.services._issue_register.source_mutation import resolve_vendor_department_and_access
-from app.services._issue_workflow.loading import get_writable_issue_or_404
-from app.services._issue_workflow.transitions import ensure_issue_not_closed
+from app.services._issue_register import (
+    issue_source_link,
+    link_matches_issue_source,
+    resolve_vendor_department_and_access,
+    serialize_issue_link,
+)
+from app.services._issue_workflow import ensure_issue_not_closed, get_writable_issue_or_404
 from app.services.transaction_boundary import commit_service_transaction
 
 router = APIRouter()

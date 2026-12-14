@@ -60,7 +60,7 @@ from app.services._monitoring_response import (
     serialize_kri_response,
     serialize_risk_read,
 )
-from app.services._vendor_links.kri_bridge import assign_vendors_to_kri, validate_assignable_vendors
+from app.services._vendor_links import assign_vendors_to_kri, validate_assignable_vendors
 from app.services.authorization_capabilities import control_capabilities, kri_capabilities, risk_capabilities
 from app.services.transaction_boundary import commit_service_boundary
 

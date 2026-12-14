@@ -129,12 +129,13 @@ from app.services._ict_register_reference.vendor_values import (
     VENDOR_CONTROLLED_CODES_BY_FIELD,
     vendor_controlled_value_code,
 )
-from app.services._vendor_governance.contract_lifecycle import (
+from app.services._vendor_governance import (
     create_vendor_contract_detail,
+    create_vendor_detail,
     update_vendor_contract_detail,
+    update_vendor_detail,
 )
-from app.services._vendor_governance.lifecycle import create_vendor_detail, update_vendor_detail
-from app.services._vendor_links.workflow import link_vendor_target
+from app.services._vendor_links import link_vendor_target
 from app.services.transaction_boundary import (
     commit_service_boundary,
     defer_service_boundary_commits,
