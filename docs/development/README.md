@@ -239,10 +239,17 @@ on the issue) are pinned in the workflows as `actions/checkout` v7,
 `gitleaks/gitleaks-action` v3, all on the Node 24 action runtime (runner
 v2.327.1 or later; GitHub-hosted runners qualify). Checkout v7 refuses fork
 pull-request code under `pull_request_target` and `workflow_run`; no workflow
-uses those triggers. `scripts/security/validate_workflow_pins.py` rejects any
-`allow-unsafe-pr-checkout` input and any `pull_request_target` or `workflow_run`
-workflow that references the pull-request head (`github.event.pull_request.head`,
-`github.head_ref`, `github.event.workflow_run.head_*` or `refs/pull/`).
+uses those triggers. `scripts/security/validate_workflow_pins.py` parses each
+workflow and action with PyYAML (pinned `PyYAML==6.0.3`, installed by the jobs
+that run it) and walks the parsed structure, so quoting and flow style cannot
+hide anything. It rejects any `allow-unsafe-pr-checkout` input (any key case,
+or as an `INPUT_` environment variable), every unpinned `uses:` or `image:`/
+`container:` reference, and any workflow with a privileged trigger
+(`pull_request_target`, `workflow_run`, `issue_comment`, `issues`, `discussion`,
+`discussion_comment`, `fork`, `watch`) that references pull-request code
+(`github.event.pull_request.head`, `...merge_commit_sha`, `github.head_ref`,
+`github.event.workflow_run.head_*` or `pull_requests`, `refs/pull/`,
+`pull/<n>/head|merge`, or `gh pr checkout`).
 Setup-node v7 no longer exports a placeholder `NODE_AUTH_TOKEN`; no workflow
 sets `registry-url`. Setup-python v7 removed the unused `pip-install` input.
 

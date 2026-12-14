@@ -25,6 +25,9 @@ jobs:
       - name: Production contract docs parity
         run: python3 scripts/security/validate_production_contract_docs.py
 
+      - name: Install pinned workflow parser
+        run: python3 -m pip install 'PyYAML==6.0.3'
+
       - name: Workflow pinning contract
         run: python3 scripts/security/validate_workflow_pins.py
 
