@@ -39,5 +39,5 @@ Row schema:
 | quick_commands | `Quick Commands` | `AGENTS.md`; `scripts/install.sh`; `scripts/dev.sh`; `scripts/compose.sh`; `scripts/deploy.sh`; `scripts/Makefile`; `docs/development/README.md`; `docs/deployment/reference.md` | full | none | 2026-08-24 |
 | demo_dev_auth_local | `Demo/Dev Auth (local)` | `AGENTS.md`; `scripts/install.sh`; `scripts/dev.sh`; `docs/development/README.md`; `.planning/codebase/INTEGRATIONS.md` | full | none | 2026-08-24 |
 | repo_hygiene | `Repo Hygiene` | `AGENTS.md`; `.planning/codebase/STRUCTURE.md` | full | Tool-specific files link to the canonical section and do not repeat it. | 2026-08-24 |
-| prompting_tooling_best_practices | `Prompting and Tooling Best Practices (OpenAI-Aligned)` | `AGENTS.md` | full | Tool-specific files link to the canonical section and do not repeat it. | 2026-08-24 |
+| prompting_tooling_best_practices | `Prompting and Tooling Best Practices (OpenAI-Aligned)` | `AGENTS.md`; `docs/agent/EXECUTION_PROTOCOL.md` | full | `AGENTS.md` owns the routing rule (use the repository's procedure, not generic prompting advice); the execution protocol owns the framing and verification steps and the Testing Matrix the commands. Tool-specific files link to the canonical section and do not repeat it. | 2026-12-14 |
 | skills | `Skills` | `AGENTS.md`; `docs/agent/SKILLS_RESOLUTION.md` | full | none | 2026-08-24 |
