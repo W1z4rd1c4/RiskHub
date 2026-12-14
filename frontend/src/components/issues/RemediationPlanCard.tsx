@@ -53,7 +53,6 @@ export function RemediationPlanCard({ issue }: RemediationPlanCardProps) {
                         canWrite={workflow.canRequestException}
                         exceptionExpiresAt={workflow.exceptionExpiresAt}
                         exceptionReason={workflow.exceptionReason}
-                        isInProgress={workflow.isInProgress}
                         isSubmitting={workflow.isSubmitting}
                         onApproveException={workflow.handleApproveException}
                         onExceptionExpiresAtChange={workflow.setExceptionExpiresAt}

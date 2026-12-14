@@ -104,7 +104,7 @@ export function ProgressSection({
             {canWrite && (
                 <CardFooter className="justify-start">
                     <Button
-                        variant={isInProgress ? 'accent' : 'secondary'}
+                        variant={isInProgress ? 'accent' : 'outline'}
                         onClick={onUpdateProgress}
                         disabled={isSubmitting}
                     >

@@ -240,6 +240,29 @@ wrappers stay in their presentation modules and choose the tone and the
 translated label, because status vocabulary, tone, and workflow meaning are not
 interchangeable. Severity bands always go through `SeverityBadge`.
 
+## Action vocabulary
+
+One set of roles for every action row (#181 criterion 4, #186; audit §4.7
+action-row contract). Pick the role from what the action does, never from the
+emphasis wanted on one page; the variant follows the role:
+
+| Role | `Button` | Where | Rules |
+| --- | --- | --- | --- |
+| Primary commit | `variant="accent"`, default size (40px), labelled | wizard Next / submit, form Save / Create, dialog confirm, the step a workflow card recommends now | At most one per action row, placed first in a header row and rightmost in a footer. A workflow card may move the commit to the step its state recommends (`isReadyForValidation ? 'accent' : 'outline'`); it never uses a tone variant for emphasis. |
+| Leave a form | `variant="secondary"`, labelled | Cancel / Back in `DialogFooter`, `WizardFooter` and single-page form footers (Vendor form) | Left of the commit; never the commit's look. |
+| Secondary action | `variant="outline"`, labelled, leading `size-4` icon | detail-header actions (`DetailEditButton`, New issue, Restore / Unarchive, Refresh), the other actions of a workflow card | Every ordinary detail action keeps a visible label. |
+| Destructive | `variant="destructive"`, labelled | Archive, Delete, dialog `intent="destructive"` | Last in the row. |
+| Compact utility | `size="compact"` (32px) or `size="iconCompact"` (32px icon-only) on `outline` / `ghost` | dialog close, clear a picked value, Retry / Refresh inside an `InlineMessage`, table row actions (`RowActionButton`) | Icon-only only here, always with a localized `aria-label` (enforced at the type level). |
+
+`warning` and `success` are task tones, not emphasis: `warning` for the
+break-glass enable confirm and `success` for KRI "Record value" and the
+approval `approve` decision. Do not swap them in by workflow state. All roles
+share the 12px radius (10px compact), `size-4` icons, the `focus-ring` focus,
+`disabled` / `aria-disabled` opacity and the `isLoading` spinner with
+`aria-busy`; button types (`type="submit"` only for the form's commit) and
+capability gates stay with the caller. The rendered contract is covered by
+`tests/frontend/e2e/ui-action-vocabulary.spec.ts`.
+
 ## View selectors: content tabs and segmented controls
 
 Two presentation families (#187, audit §4.12, D8); pick by the interaction
