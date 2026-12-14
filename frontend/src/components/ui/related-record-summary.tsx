@@ -89,6 +89,15 @@ export interface RelatedRecordSummaryProps {
     'data-testid'?: string;
 }
 
+/** Metadata: label and value on one row in a compact card, stacked in a two-up grid when expanded. */
+const METADATA_LIST_CLASS: Record<RelatedRecordSummaryVariant, string> = {
+    compact: 'grid gap-2',
+    expanded: 'grid gap-4 sm:grid-cols-2 lg:grid-cols-1',
+};
+const METADATA_ITEM_CLASS: Record<RelatedRecordSummaryVariant, string> = {
+    compact: 'flex min-w-0 items-baseline justify-between gap-3',
+    expanded: 'min-w-0',
+};
 const TITLE_CLASS = cn(CARD_TITLE_ROLE_CLASS, '[overflow-wrap:anywhere]');
 const STRETCHED_ACTION_CLASS =
     "focus-ring rounded-md after:absolute after:inset-0 after:rounded-xl after:content-['']";
@@ -192,12 +201,9 @@ export function RelatedRecordSummary({
     ) : null;
 
     const metadataBlock = metadata && metadata.length > 0 ? (
-        <dl className={expanded ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-1' : 'grid gap-2'}>
+        <dl className={METADATA_LIST_CLASS[variant]}>
             {metadata.map((item) => (
-                <div
-                    key={item.id}
-                    className={expanded ? 'min-w-0' : 'flex min-w-0 items-baseline justify-between gap-3'}
-                >
+                <div key={item.id} className={METADATA_ITEM_CLASS[variant]}>
                     <dt className="text-eyebrow shrink-0">{item.label}</dt>
                     <dd
                         className={cn(
