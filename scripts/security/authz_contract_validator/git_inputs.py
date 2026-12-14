@@ -19,17 +19,22 @@ file content, path spelling, attributes or user configuration:
   fails closed;
 - untracked files get a synthesized all-added patch from their content;
 - the base ref is data, never an option or a range: a value that starts with
-  ``-`` is refused, the rest is resolved once with
-  ``git rev-parse --verify --end-of-options <ref>^{commit}`` to exactly one
-  commit id, and only that id reaches ``git diff`` (after
-  ``--end-of-options``). Otherwise ``--output=<path>`` writes a file, and
-  ``--cached``, ``--`` or ``A..B`` silently change what the gate compares.
+  ``-`` is refused, and the runner resolves the rest once, with
+  ``resolve_base_commit`` (``git rev-parse --verify --end-of-options
+  <ref>^{commit}``), to exactly one commit id. A name that git reports as
+  ambiguous (a tag and a branch alike) is refused rather than resolved to the
+  tag. ``changed_files`` and ``changed_file_diffs`` accept only that resolved
+  id, and only it reaches ``git diff`` (after ``--end-of-options``). Otherwise
+  ``--output=<path>`` writes a file, and ``--cached``, ``--``, ``A..B`` or a
+  same-named tag silently change what the gate compares.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 
 DIFF_HEADER_PREFIX = "diff --git "
@@ -65,13 +70,16 @@ def _decode(raw: bytes) -> str:
     return raw.decode("utf-8", errors="surrogateescape")
 
 
-def run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+def run_git(
+    repo_root: Path, *args: str, env_overrides: Mapping[str, str] | None = None
+) -> subprocess.CompletedProcess[bytes]:
     """Run git and return raw bytes; callers decode each record explicitly."""
     return subprocess.run(
         ["git", *args],
         cwd=repo_root,
         check=False,
         capture_output=True,
+        env=None if env_overrides is None else {**os.environ, **env_overrides},
     )
 
 
@@ -89,18 +97,27 @@ def resolve_base_commit(repo_root: Path, base_ref: str) -> str:
     Option-shaped values are refused before git sees them, and the
     ``^{commit}`` peel after ``--end-of-options`` makes git treat the value as
     a single revision: ranges (``A..B``, ``A^!``), trees, blobs, pathspecs and
-    unknown names all fail ``--verify``.
+    unknown names all fail ``--verify``. git resolves an ambiguous name (a tag
+    and a branch alike) to the tag with only a warning, so the warning is
+    forced on, read in the C locale, and refused.
     """
     if not base_ref or base_ref.startswith("-"):
         raise ValueError(f"invalid base ref {base_ref!r}: must name a commit, not an option")
     result = run_git(
         repo_root,
+        "-c",
+        "core.warnAmbiguousRefs=true",
         "rev-parse",
         "--verify",
-        "--quiet",
         "--end-of-options",
         f"{base_ref}^{{commit}}",
+        env_overrides={"LC_ALL": "C"},
     )
+    if b"is ambiguous" in result.stderr:
+        raise ValueError(
+            f"invalid base ref {base_ref!r}: refname is ambiguous; name it in full,"
+            " such as refs/heads/<name> or refs/tags/<name>"
+        )
     records = result.stdout.split()
     if (
         result.returncode != 0
@@ -109,6 +126,15 @@ def resolve_base_commit(repo_root: Path, base_ref: str) -> str:
     ):
         raise ValueError(f"invalid base ref {base_ref!r}: does not resolve to one commit")
     return records[0].decode("ascii")
+
+
+def _require_resolved_commit(base_commit: str) -> str:
+    """Fail closed unless ``base_commit`` is an id from ``resolve_base_commit``."""
+    if _OBJECT_ID.fullmatch(base_commit.encode("utf-8", errors="replace")) is None:
+        raise ValueError(
+            f"invalid base commit {base_commit!r}: pass the id resolve_base_commit returned"
+        )
+    return base_commit
 
 
 def _nul_separated(output: bytes) -> list[str]:
@@ -154,8 +180,8 @@ def _untracked_names(repo_root: Path) -> list[str]:
     return _nul_separated(output)
 
 
-def changed_files(repo_root: Path, base_ref: str) -> list[Path]:
-    base_commit = resolve_base_commit(repo_root, base_ref)
+def changed_files(repo_root: Path, base_commit: str) -> list[Path]:
+    _require_resolved_commit(base_commit)
     names = _changed_tracked_names(repo_root, base_commit) + _untracked_names(repo_root)
     return sorted({Path(name) for name in names})
 
@@ -269,8 +295,8 @@ def _untracked_diff(repo_root: Path, name: str) -> list[str]:
     return lines
 
 
-def changed_file_diffs(repo_root: Path, base_ref: str) -> dict[Path, str]:
-    base_commit = resolve_base_commit(repo_root, base_ref)
+def changed_file_diffs(repo_root: Path, base_commit: str) -> dict[Path, str]:
+    _require_resolved_commit(base_commit)
     known_paths = set(_changed_tracked_names(repo_root, base_commit))
     diffs = _tracked_diffs(repo_root, base_commit, known_paths)
     for name in _untracked_names(repo_root):

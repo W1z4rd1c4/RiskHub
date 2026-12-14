@@ -39,12 +39,16 @@ def _load_json(path: Path) -> Any:
         raise ValueError(f"{path}: invalid JSON: {exc}") from exc
 
 
-def _changed_files(base_ref: str) -> list[Path]:
-    return git_input_collector.changed_files(REPO_ROOT, base_ref)
+def _resolve_base_commit(base_ref: str) -> str:
+    return git_input_collector.resolve_base_commit(REPO_ROOT, base_ref)
 
 
-def _changed_file_diffs(base_ref: str) -> dict[Path, str]:
-    return git_input_collector.changed_file_diffs(REPO_ROOT, base_ref)
+def _changed_files(base_commit: str) -> list[Path]:
+    return git_input_collector.changed_files(REPO_ROOT, base_commit)
+
+
+def _changed_file_diffs(base_commit: str) -> dict[Path, str]:
+    return git_input_collector.changed_file_diffs(REPO_ROOT, base_commit)
 
 
 _validate_manifest = lambda manifest, *, run_discovery=True: contract_manifest.validate_manifest(
@@ -90,6 +94,7 @@ def validate(base_ref: str, skip_doc_touch: bool) -> list[Finding]:
         load_json=_load_json,
         path_exists=lambda path: _repo_path(path).is_file(),
         read_text=lambda path: _repo_path(path).read_text(encoding="utf-8"),
+        resolve_base_commit=_resolve_base_commit,
         skip_doc_touch=skip_doc_touch,
         validate_business_route_nav_context=_validate_business_route_nav_context,
         validate_capability_catalog=_validate_capability_catalog,
