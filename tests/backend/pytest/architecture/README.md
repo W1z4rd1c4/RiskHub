@@ -120,3 +120,12 @@ discovery in `test_private_api_boundaries.py`:
 Neither file is generated from imports. `_private_api_exceptions.toml` is
 unchanged: it stays empty, with per-entry expiry for future reviewed caller
 exceptions. See `docs/development/private-api-boundary-pilot.md`.
+
+#### Correction — 2026-12-14
+
+Two statements in the section above are superseded. Discovery accepts any of
+`CALLER_EXPORTS`, `CALLER_ROLES` or `CALLER_FACADES` as a declaration (and
+rejects later mutation or reflection of them), not only `CALLER_EXPORTS`. The
+pending file is not deleted when it empties: the empty list and
+`PENDING_DECLARATION_CEILING = 0` stay, so a re-added entry fails, and the
+required list is also pinned from below by `REQUIRED_PACKAGE_FLOOR`.

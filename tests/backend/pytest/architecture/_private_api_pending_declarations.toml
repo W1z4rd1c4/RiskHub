@@ -6,8 +6,11 @@
 # package now declares) and a missing entry both fail. Its length may not exceed
 # PENDING_DECLARATION_CEILING in test_private_api_boundaries.py, so an entry
 # cannot be re-added once the ceiling is lowered. No calendar expiry applies.
-# A family tranche that declares a package deletes its entry here and lowers the
-# ceiling in the same change; the last tranche deletes this file and the ceiling.
+# The list is empty and the ceiling is 0; both stay, so a re-added entry fails.
+# A package that becomes required later declares in the same change that adds it
+# to the required list. If it cannot, it gets an entry here with a reason, and the
+# same reviewed change raises the ceiling by one; the change that declares it
+# deletes the entry and lowers the ceiling again.
 # Each entry needs `package`, a non-empty `reason` and an `issue` reference to #254.
 schema_version = 1
 kind = "architecture"
