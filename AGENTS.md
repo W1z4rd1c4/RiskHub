@@ -311,7 +311,7 @@ Local dev is expected to run in **demo-friendly auth mode** (keeps Playwright E2
   - `MOCK_AUTH_ENABLED=true`
 - `./scripts/install.sh demo` is the supported first-run Docker onboarding surface and routes to `./scripts/compose.sh up`.
 - `./scripts/compose.sh up` keeps the same dev/demo auth posture for the Docker onboarding path and serves the login picker at `http://localhost/login`.
-- Local startup/runtime parity with CI and Docker requires Node major `24` (`.nvmrc` and `.node-version`).
+- Local startup/runtime parity with CI and Docker requires Node 24.15 or a later 24.x (`engines.node` `^24.15.0`; `.nvmrc` and `.node-version` select major `24`).
 - Local `./scripts/dev.sh` serves the demo login picker on the Vite frontend at `http://localhost:5173/login`.
 - Docker `./scripts/compose.sh up` serves the same picker through nginx at `http://localhost/login`.
 - Docker-origin Playwright runs still require `FRONTEND_URL=http://localhost`, and the shared login helper is origin-aware for both the local Vite frontend and the Docker nginx surface.
