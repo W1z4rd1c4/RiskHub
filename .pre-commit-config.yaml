@@ -49,7 +49,8 @@ repos:
         args: ["--ini", "backend/.bandit", "--severity-level", "high"]
         files: ^backend/app/.*\.py$
 
-  # Secrets detection - Gitleaks (the Security workflow's scanner version; also detects private keys)
+  # Secrets detection - Gitleaks (rev == the Gitleaks image tag the prod-readiness audit
+  # scans with, scripts/security/prod_readiness_audit/phases.py; also detects private keys)
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.24.3
     hooks:

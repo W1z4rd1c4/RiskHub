@@ -16,7 +16,9 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PRE_COMMIT_CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
 DEV_CONSTRAINTS = REPO_ROOT / "backend/requirements-dev-constraints.txt"
-# The prod-readiness audit pins the Gitleaks version used by the Security workflow scanner.
+# The Gitleaks hook rev must equal the tag of the pinned Gitleaks image the prod-readiness
+# audit scans with (GITLEAKS_IMAGE, p4_gitleaks_scan). The Security workflow's
+# gitleaks-action chooses its own scanner version, which this repository does not pin.
 GITLEAKS_PIN_SOURCE = REPO_ROOT / "scripts/security/prod_readiness_audit/phases.py"
 LINT_WORKFLOW = REPO_ROOT / ".github/workflows/lint.yml"
 CI_RUFF_COMMAND = "ruff check --config ruff.toml app ../tests/backend/pytest scripts"
@@ -62,6 +64,22 @@ def _alignment_errors(config_text: str, constraints: str, gitleaks_source: str) 
     return errors
 
 
+def _backend_commands(workflow_text: str) -> list[str]:
+    """Commands that a workflow step runs from backend/ (working-directory or a `cd backend` line)."""
+    commands: list[str] = []
+    for job in (yaml.safe_load(workflow_text).get("jobs") or {}).values():
+        job_cwd = ((job.get("defaults") or {}).get("run") or {}).get("working-directory")
+        for step in job.get("steps") or []:
+            cwd = step.get("working-directory", job_cwd)
+            for line in str(step.get("run", "")).splitlines():
+                line = line.strip()
+                if line.startswith("cd "):
+                    cwd = line[3:].strip()
+                elif line and cwd == "backend":
+                    commands.append(line.split("|", 1)[0].strip())
+    return commands
+
+
 def _repository_inputs() -> tuple[str, str, str]:
     return (
         PRE_COMMIT_CONFIG.read_text(encoding="utf-8"),
@@ -72,7 +90,37 @@ def _repository_inputs() -> tuple[str, str, str]:
 
 def test_pre_commit_hooks_match_repository_tool_pins_and_thresholds():
     assert _alignment_errors(*_repository_inputs()) == []
-    assert f"          cd backend\n          {CI_RUFF_COMMAND} |" in LINT_WORKFLOW.read_text(encoding="utf-8")
+    # The ruff hooks run CI_RUFF_COMMAND from backend/; Backend Quality must run the same.
+    assert CI_RUFF_COMMAND in _backend_commands(LINT_WORKFLOW.read_text(encoding="utf-8"))
+
+
+WORKFLOW_SAMPLE = """
+jobs:
+  backend-quality:
+    steps:
+      - name: Backend Ruff gate
+        run: |
+          set -euo pipefail
+          cd backend
+          ruff check --config ruff.toml app ../tests/backend/pytest scripts | tee ../lint.log
+"""
+WORKING_DIRECTORY_SAMPLE = WORKFLOW_SAMPLE.replace("          cd backend\n", "").replace(
+    "        run: |", "        working-directory: backend\n        run: |"
+)
+
+
+@pytest.mark.parametrize(
+    ("workflow", "found"),
+    [
+        (WORKFLOW_SAMPLE, True),
+        (WORKING_DIRECTORY_SAMPLE, True),
+        (WORKFLOW_SAMPLE.replace("          cd backend\n", ""), False),
+        (WORKFLOW_SAMPLE.replace("cd backend", "cd frontend"), False),
+        (WORKFLOW_SAMPLE.replace("app ../tests/backend/pytest scripts", "app"), False),
+    ],
+)
+def test_backend_ruff_command_is_found_only_when_run_from_backend(workflow: str, found: bool):
+    assert (CI_RUFF_COMMAND in _backend_commands(workflow)) is found
 
 
 @pytest.mark.parametrize(
