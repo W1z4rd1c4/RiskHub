@@ -750,6 +750,18 @@ def test_regression_interpreter_probe_rejects_unusable_candidates_without_raisin
     assert usable.rejected == found.rejected[:1]
 
 
+def test_regression_interpreter_defaults_to_the_process_environment(monkeypatch, tmp_path: Path) -> None:
+    """The audit facade passes no environment; the phase reads the process's own, same names and order."""
+    (tmp_path / "backend").mkdir()
+    monkeypatch.setenv("BACKEND_PYTHON", sys.executable)
+    monkeypatch.setenv("RISKHUB_IDENTITY_LANE_PYTHON", str(tmp_path / "missing-lane-python"))
+
+    found = LANES.resolve_regression_python(tmp_path)
+
+    assert found.python == sys.executable
+    assert found.rejected == (f"{tmp_path / 'missing-lane-python'}: not a file",)
+
+
 def test_failing_stubbed_graph_regressions_fail_the_entra_lanes(tmp_path: Path) -> None:
     logs = tmp_path / "logs"
     logs.mkdir()

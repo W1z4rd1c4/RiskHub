@@ -1072,13 +1072,20 @@ class RegressionInterpreter:
 _REGRESSION_PROBE_TIMEOUT_SEC = 60
 
 
-def resolve_regression_python(repo_root: Path, environ: Mapping[str, str]) -> RegressionInterpreter:
+def resolve_regression_python(
+    repo_root: Path, environ: Mapping[str, str] | None = None
+) -> RegressionInterpreter:
     """First interpreter that can run the backend regressions (pytest + app deps).
 
     Never raises: a missing backend directory or an interpreter whose probe cannot run
     is recorded as a rejection, so the regression checks are INFRA_BLOCKED with a reason
     instead of the probe aborting the whole audit.
+
+    ``environ`` defaults to this process's environment. This phase owns that read: the
+    audit facade delegates environment and process work to its phases.
     """
+    if environ is None:
+        environ = os.environ
     backend_dir = repo_root / "backend"
     if not backend_dir.is_dir():
         return RegressionInterpreter(None, (f"{backend_dir}: no backend directory to run regressions from",))
