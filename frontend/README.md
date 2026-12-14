@@ -79,7 +79,7 @@ and dialog screenshots for all three themes at 1024px and 1440px widths.
 | Focus indication | `--ring` | `ring-ring` |
 | Meaningful muted icon | `--icon-muted` | `text-icon-muted` |
 
-Literal `white` remains literal white. Use `accent-foreground` on an accent fill and `accent-text` on ordinary surfaces. Base `.glass-card` surfaces are static; an actionable card must opt into `.interactive-card`. User-readable copy is at least 12px (`text-xs`). Two bounded counters may remain at 10px: abbreviated permissions and their overflow count (`data-testid="permission-summary-badge"`), and the numeric linked-risk count (`data-testid="control-linked-risk-count"`). Reduced-motion behavior is owned by the global `prefers-reduced-motion` rule and Framer Motion configuration in `App.tsx`.
+Literal `white` remains literal white. Use `accent-foreground` on an accent fill and `accent-text` on ordinary surfaces. Base `Card` surfaces are static; an actionable card must opt into `interactive` (the `interactive-card` recipe). User-readable copy is at least 12px (`text-xs`). Two bounded counters may remain at 10px: abbreviated permissions and their overflow count (`data-testid="permission-summary-badge"`), and the numeric linked-risk count (`data-testid="control-linked-risk-count"`). Reduced-motion behavior is owned by the global `prefers-reduced-motion` rule and Framer Motion configuration in `App.tsx`.
 
 ## Commands
 

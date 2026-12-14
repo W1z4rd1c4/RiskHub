@@ -35,8 +35,9 @@ Ratcheted by `npm run quality:ui-ratchet` (G-RATCHET, `frontend/scripts/quality/
    `<Button>` view options instead of the shared `SegmentedControl` (`segmented-adhoc`, #187),
    `<time>` elements styled as `.text-eyebrow` (`time-eyebrow`, #181), headings or `CardTitle`s
    styled as `.text-eyebrow` (`heading-eyebrow`, #185), a `className` on
-   `DialogShell` instead of its purpose `size` (`dialog-width-override`, #189), and `!important` in
-   `src/**/*.css`.
+   `DialogShell` instead of its purpose `size` (`dialog-width-override`, #189), a hand-written
+   `glass-card` class token outside `src/components/ui/` instead of `Card` / `MotionCard` /
+   `cardClassName()` (`raw-glass-card`, #188), and `!important` in `src/**/*.css`.
 2. Since Phase 4 (audit §5.6 item 4.5) every pattern is a hard zero — any match fails, with no
    baseline tolerance — except the allowlisted ones: `hex-literal` (stored risk-type colour data
    in `src/hooks/useRiskHubConfig.ts`), `important-css` (the reduced-motion override in
