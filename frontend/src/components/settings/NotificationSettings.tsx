@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from 'react';
+import { useCallback, useState, useEffect, useId } from 'react';
 import { Bell, AlertTriangle } from 'lucide-react';
 import { useFeedback } from '@/hooks/useFeedback';
 import { useTranslation } from '@/i18n/hooks';
@@ -45,11 +45,7 @@ export function NotificationSettings() {
     const [updating, setUpdating] = useState<string | null>(null);
     const [errorKey, setErrorKey] = useState<string | null>(null);
 
-    useEffect(() => {
-        void loadPreferences();
-    }, []);
-
-    const loadPreferences = async () => {
+    const loadPreferences = useCallback(async () => {
         try {
             setLoading(true);
             setErrorKey(null);
@@ -61,7 +57,11 @@ export function NotificationSettings() {
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        void loadPreferences();
+    }, [loadPreferences]);
 
     const handleToggle = async (key: keyof NotificationPreferences, value: boolean) => {
         if (!preferences) return;

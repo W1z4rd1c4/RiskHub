@@ -168,6 +168,31 @@ describe('collection state model', () => {
         expect(result.current.isQueryCurrent('query-b')).toBe(true);
     });
 
+    it('keeps forQuery stable across renders until the collection state changes', () => {
+        const { result, rerender } = renderHook(() => useCollectionDataState<{ id: number }>());
+        act(() => {
+            result.current.beginQuery('query-a');
+            result.current.applySuccess('query-a', {
+                items: [{ id: 1 }],
+                groups: [],
+                capabilities: null,
+                total: 1,
+            });
+        });
+        const loadedForQuery = result.current.forQuery;
+
+        rerender();
+
+        expect(result.current.forQuery).toBe(loadedForQuery);
+        expect(result.current.forQuery('query-a').items).toEqual([{ id: 1 }]);
+        act(() => {
+            result.current.beginQuery('query-b');
+        });
+        expect(result.current.forQuery).not.toBe(loadedForQuery);
+        expect(result.current.forQuery('query-a').isCurrentQuery).toBe(false);
+        expect(result.current.forQuery('query-b')).toMatchObject({ isCurrentQuery: true, items: [] });
+    });
+
     it('applies a success patch while preserving capabilities and loaded state in one place', () => {
         const state = createCollectionInitialState<{ id: number }>();
         const nextState = applyCollectionStatePatch(state, createCollectionSuccessPatch({

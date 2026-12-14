@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { controlApi } from '@/services/controlApi';
 import { riskApi } from '@/services/riskApi';
@@ -54,7 +54,9 @@ export function useControlDetailWorkflow({
     const hasSuccessfulLinkedRisksLoadRef = useRef(false);
     const linkedRisksControllerRef = useRef<AbortController | null>(null);
     const riskQuickViewControllerRef = useRef<AbortController | null>(null);
-    detailOwnerRef.current = controlId;
+    useLayoutEffect(() => {
+        detailOwnerRef.current = controlId;
+    }, [controlId]);
 
     const { t } = useTranslation('common');
     const feedback = useFeedback();

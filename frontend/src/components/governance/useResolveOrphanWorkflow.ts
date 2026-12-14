@@ -82,6 +82,10 @@ export function useResolveOrphanWorkflow({
     const departmentRequestRef = useRef(0);
     const modalGenerationRef = useRef(0);
 
+    // Primitive keys so the loaders' memoization tracks exactly what they read.
+    const orphanItemType = orphan?.item_type;
+    const orphanItemId = orphan?.item_id;
+
     const clearInitTimer = useCallback(() => {
         if (initTimerRef.current) {
             clearTimeout(initTimerRef.current);
@@ -90,24 +94,24 @@ export function useResolveOrphanWorkflow({
     }, []);
 
     const fetchControlStatus = useCallback(async () => {
-        if (orphan?.item_type === 'control') {
-            const risks = await controlApi.getLinkedRisks(orphan.item_id);
+        if (orphanItemType === 'control' && orphanItemId !== undefined) {
+            const risks = await controlApi.getLinkedRisks(orphanItemId);
             setLinkedRisks(risks);
         }
-    }, [orphan?.item_id, orphan?.item_type]);
+    }, [orphanItemId, orphanItemType]);
 
     const loadDepartments = useCallback(async (query?: string, generation = modalGenerationRef.current) => {
-        if (orphan?.item_type === 'vendor' || orphan?.item_type === 'threat') {
+        if (orphanItemType === 'vendor' || orphanItemType === 'threat') {
             if (generation === modalGenerationRef.current) setAllDepartments([]);
             return;
         }
-        if (orphan?.item_type === 'process' || orphan?.item_type === 'asset') {
+        if (orphanItemType === 'process' || orphanItemType === 'asset') {
             const requestId = ++departmentRequestRef.current;
             const params = {
                 limit: 50,
                 q: query?.trim() || undefined,
             };
-            const departments = orphan.item_type === 'asset'
+            const departments = orphanItemType === 'asset'
                 ? await lookupApi.getAssetDepartments(params)
                 : await lookupApi.getProcessDepartments(params);
             if (generation === modalGenerationRef.current && requestId === departmentRequestRef.current) {
@@ -117,7 +121,7 @@ export function useResolveOrphanWorkflow({
         }
         const departments = await departmentApi.getDepartments();
         if (generation === modalGenerationRef.current) setAllDepartments(departments);
-    }, [orphan?.item_type]);
+    }, [orphanItemType]);
 
     const loadRisks = useCallback(async () => {
         const response = await riskApi.getRisks({ limit: 100 });
@@ -125,7 +129,7 @@ export function useResolveOrphanWorkflow({
     }, []);
 
     const loadUsers = useCallback(async (query?: string, generation = modalGenerationRef.current) => {
-        if (orphan?.item_type === 'threat') {
+        if (orphanItemType === 'threat') {
             const requestId = ++ownerRequestRef.current;
             const stewards = await lookupApi.getThreatStewards({
                 limit: 50,
@@ -142,13 +146,13 @@ export function useResolveOrphanWorkflow({
             }
             return;
         }
-        if (orphan?.item_type === 'process' || orphan?.item_type === 'asset' || orphan?.item_type === 'vendor') {
+        if (orphanItemType === 'process' || orphanItemType === 'asset' || orphanItemType === 'vendor') {
             const requestId = ++ownerRequestRef.current;
             const params = { limit: 50, q: query?.trim() || undefined };
             let owners;
-            if (orphan.item_type === 'asset') {
+            if (orphanItemType === 'asset') {
                 owners = await lookupApi.getAssetOwners(params);
-            } else if (orphan.item_type === 'vendor') {
+            } else if (orphanItemType === 'vendor') {
                 owners = await lookupApi.getVendorOwners(params);
             } else {
                 owners = await lookupApi.getProcessOwners(params);
@@ -167,7 +171,7 @@ export function useResolveOrphanWorkflow({
         }
         const activeUsers = (await userApi.listUsers(0, 100)) as OrphanUserRead[];
         if (generation === modalGenerationRef.current) setUsers(toActiveUserOptions(activeUsers));
-    }, [orphan?.item_type]);
+    }, [orphanItemType]);
 
     useEffect(() => {
         if (!isOpen || !isInitialized || !['process', 'asset', 'vendor', 'threat'].includes(orphan?.item_type ?? '')) return;
@@ -208,11 +212,11 @@ export function useResolveOrphanWorkflow({
                 loadDepartments(undefined, generation),
             ];
 
-            if (orphan?.item_type === 'control' || orphan?.item_type === 'kri') {
+            if (orphanItemType === 'control' || orphanItemType === 'kri') {
                 promises.push(loadRisks());
             }
 
-            if (orphan?.item_type === 'control') {
+            if (orphanItemType === 'control') {
                 promises.push(fetchControlStatus());
             }
 
@@ -227,7 +231,7 @@ export function useResolveOrphanWorkflow({
             logError('Failed to initialize resolution data:', err);
             setErrorKey(apiClient.toUiMessageKey(err));
         }
-    }, [clearInitTimer, fetchControlStatus, loadDepartments, loadRisks, loadUsers, orphan?.item_type]);
+    }, [clearInitTimer, fetchControlStatus, loadDepartments, loadRisks, loadUsers, orphanItemType]);
 
     useEffect(() => {
         const generation = ++modalGenerationRef.current;

@@ -114,32 +114,31 @@ export function useRemediationPlanWorkflow({ issue }: UseRemediationPlanWorkflow
         return requested[0]?.id;
     }, [issue.exceptions]);
 
-    function setDirtyField(
+    // Dirty bookkeeping runs in the change handler, not inside a state updater
+    // or during render: React may call updaters during render, where refs must
+    // not be read or written.
+    const setDirtyField = useCallback((
         field: WorkflowField,
         setter: Dispatch<SetStateAction<string>>,
-    ): Dispatch<SetStateAction<string>> {
-        return (value) => {
-            setter((previous) => {
-                const next = typeof value === 'function' ? value(previous) : value;
-                if (next === acceptedDraftRef.current[field]) {
-                    dirtyFieldsRef.current.delete(field);
-                } else {
-                    dirtyFieldsRef.current.add(field);
-                }
-                return next;
-            });
-        };
-    }
+        value: string,
+    ): void => {
+        if (value === acceptedDraftRef.current[field]) {
+            dirtyFieldsRef.current.delete(field);
+        } else {
+            dirtyFieldsRef.current.add(field);
+        }
+        setter(value);
+    }, []);
 
-    const setAssignOwnerId = setDirtyField('assignOwnerId', setAssignOwnerIdState);
-    const setAssignDueAt = setDirtyField('assignDueAt', setAssignDueAtState);
-    const setProgressPercent = setDirtyField('progressPercent', setProgressPercentState);
-    const setRemediationStatus = setDirtyField('remediationStatus', setRemediationStatusState);
-    const setBlockerReason = setDirtyField('blockerReason', setBlockerReasonState);
-    const setCompletionNotes = setDirtyField('completionNotes', setCompletionNotesState);
-    const setExceptionReason = setDirtyField('exceptionReason', setExceptionReasonState);
-    const setExceptionExpiresAt = setDirtyField('exceptionExpiresAt', setExceptionExpiresAtState);
-    const setValidationNote = setDirtyField('validationNote', setValidationNoteState);
+    const setAssignOwnerId = (value: string) => setDirtyField('assignOwnerId', setAssignOwnerIdState, value);
+    const setAssignDueAt = (value: string) => setDirtyField('assignDueAt', setAssignDueAtState, value);
+    const setProgressPercent = (value: string) => setDirtyField('progressPercent', setProgressPercentState, value);
+    const setRemediationStatus = (value: string) => setDirtyField('remediationStatus', setRemediationStatusState, value);
+    const setBlockerReason = (value: string) => setDirtyField('blockerReason', setBlockerReasonState, value);
+    const setCompletionNotes = (value: string) => setDirtyField('completionNotes', setCompletionNotesState, value);
+    const setExceptionReason = (value: string) => setDirtyField('exceptionReason', setExceptionReasonState, value);
+    const setExceptionExpiresAt = (value: string) => setDirtyField('exceptionExpiresAt', setExceptionExpiresAtState, value);
+    const setValidationNote = (value: string) => setDirtyField('validationNote', setValidationNoteState, value);
 
     function markFieldsClean(fields: WorkflowField[]): void {
         for (const field of fields) {

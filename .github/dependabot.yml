@@ -21,10 +21,6 @@ updates:
           - "version-update:semver-minor"
           - "version-update:semver-patch"
     ignore:
-      # held for #223 review: 7.1.x adds ~25 compiler/ref diagnostics in existing hooks.
-      - dependency-name: "eslint-plugin-react-hooks"
-        versions:
-          - ">= 7.1.0"
       # held for #223 review: pre-1.0 minor, treated as breaking.
       - dependency-name: "eslint-plugin-react-refresh"
         versions:

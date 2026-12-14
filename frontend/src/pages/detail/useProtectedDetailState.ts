@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useRef } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 
 import { useSessionMutationOwner } from '@/hooks/useMutationOwner';
@@ -26,10 +26,14 @@ export function useProtectedDetailState<T extends RestorableRecord>({ mode, enti
     const location = useLocation();
     const detail = useDetailQuery({ enabled: mode !== 'new', entity, rawId: id, load });
     const owner = useSessionMutationOwner(JSON.stringify([location.pathname, location.search, location.hash, detail.resourceId]));
-    const pending = useMemo(() => ({ epoch: owner.epoch, value: false }), [owner.epoch]);
+    // Synchronous double-submit lock per owner epoch; a ref because the handler
+    // mutates it. An older in-flight restore releases only the lock it captured.
+    const pendingRef = useRef({ epoch: owner.epoch, value: false });
     const restoreWithFeedback = useRestoreWithFeedback();
     const { resource, refetch } = detail;
     const restoreRecord = useCallback(async () => {
+        if (pendingRef.current.epoch !== owner.epoch) pendingRef.current = { epoch: owner.epoch, value: false };
+        const pending = pendingRef.current;
         if (!resource || pending.value) return;
         const isCurrent = owner.capture();
         pending.value = true;
@@ -40,7 +44,7 @@ export function useProtectedDetailState<T extends RestorableRecord>({ mode, enti
         } finally {
             pending.value = false;
         }
-    }, [name, owner, pending, refetch, resource, restore, restoreWithFeedback]);
+    }, [name, owner, refetch, resource, restore, restoreWithFeedback]);
     return {
         ...detail, restoreRecord,
         canArchive: resolveCapabilityFlag(resource?.capabilities, 'can_archive'),

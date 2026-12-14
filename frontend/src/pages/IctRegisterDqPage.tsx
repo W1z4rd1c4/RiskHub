@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, CircleDashed } from 'lucide-react';
 
@@ -180,9 +180,11 @@ export function IctRegisterDqPage() {
     const [details, setDetails] = useState<Record<string, DqDetailState>>({});
     const activeDetail = useRef<{ checkId: string; offset: number } | null>(null);
     const detailGeneration = useRef(0);
-    activeDetail.current = queryState.expandedCheckId
-        ? { checkId: queryState.expandedCheckId, offset: queryState.detailOffset }
-        : null;
+    const expandedCheckId = queryState.expandedCheckId;
+    const detailOffset = queryState.detailOffset;
+    useLayoutEffect(() => {
+        activeDetail.current = expandedCheckId ? { checkId: expandedCheckId, offset: detailOffset } : null;
+    }, [detailOffset, expandedCheckId]);
 
     useEffect(() => {
         const rawOffset = searchParams.get('dq_offset');

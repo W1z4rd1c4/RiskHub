@@ -32,7 +32,6 @@ export function useKriRestore({ kri, resourceId, setResource, refresh }: Restore
     const [reconciliationFailed, setReconciliationFailed] = useState(false);
     const busyRef = useRef(false);
     const ownerRef = useRef<number | null>(resourceId);
-    ownerRef.current = resourceId;
     const generationRef = useRef(0);
     const activeSession = session.bootstrapStatus === 'authenticated' && session.user !== null && !session.logoutPending;
 

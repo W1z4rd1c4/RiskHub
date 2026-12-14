@@ -1,5 +1,5 @@
 import { executeGovernedMutation, type LinkMutationContinuation } from '@/lib/governedMutationOutcome';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { approvalIdFromResponse, useApprovalQueued } from '@/hooks/useApprovalQueued';
@@ -112,7 +112,9 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
         resourceId,
     } = useDetailQuery<Risk>({ entity: 'risk', rawId, load: loadRisk });
     const detailOwnerRef = useRef(resourceId);
-    detailOwnerRef.current = resourceId;
+    useLayoutEffect(() => {
+        detailOwnerRef.current = resourceId;
+    }, [resourceId]);
 
     useEffect(() => () => {
         detailOwnerRef.current = null;

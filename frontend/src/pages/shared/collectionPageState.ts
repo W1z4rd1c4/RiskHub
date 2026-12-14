@@ -206,12 +206,13 @@ export function useCollectionDataState<
     TItem,
     TCapabilities extends object = CollectionCapabilities,
 >() {
-    const [state, setState] = useState<CollectionStateSnapshot<TItem, TCapabilities>>(
-        createCollectionInitialState<TItem, TCapabilities>
-    );
+    const [state, setState] = useState<CollectionStateSnapshot<TItem, TCapabilities>>(createCollectionInitialState<TItem, TCapabilities>);
     const [isLoading, setIsLoading] = useState(true);
     const committedQueryIdentityRef = useRef<string | null>(null);
+    // The snapshot's query: the ref serves handlers, the state keeps forQuery render-pure.
     const stateQueryIdentityRef = useRef<string | null>(null);
+    const [stateQueryIdentity, setStateQueryIdentity] = useState<string | null>(null);
+    const ownStateQuery = useCallback((queryIdentity: string | null) => { stateQueryIdentityRef.current = queryIdentity; setStateQueryIdentity(queryIdentity); }, []);
     const commitQueryIdentity = useCallback((queryIdentity: string) => { committedQueryIdentityRef.current = queryIdentity; }, []);
     const isQueryCurrent = useCallback((queryIdentity: string) => committedQueryIdentityRef.current === queryIdentity, []);
 
@@ -225,23 +226,23 @@ export function useCollectionDataState<
     ) => {
         const successPayload = typeof queryIdentityOrPayload === 'string' ? payload : queryIdentityOrPayload;
         if (!successPayload) return;
-        if (typeof queryIdentityOrPayload === 'string') stateQueryIdentityRef.current = queryIdentityOrPayload;
+        if (typeof queryIdentityOrPayload === 'string') ownStateQuery(queryIdentityOrPayload);
         applyPatch(createCollectionSuccessPatch(successPayload));
-    }, [applyPatch]) as ApplyCollectionSuccess<TItem, TCapabilities>;
+    }, [applyPatch, ownStateQuery]) as ApplyCollectionSuccess<TItem, TCapabilities>;
 
     const beginQuery = useCallback((queryIdentity: string) => {
         const canRetainCurrentData = stateQueryIdentityRef.current === queryIdentity;
         if (!canRetainCurrentData) {
-            stateQueryIdentityRef.current = queryIdentity;
+            ownStateQuery(queryIdentity);
             setState(createCollectionInitialState<TItem, TCapabilities>());
         }
         return canRetainCurrentData;
-    }, []);
+    }, [ownStateQuery]);
 
-    const forQuery = (queryIdentity: string) => {
-        const isCurrentQuery = stateQueryIdentityRef.current === queryIdentity;
+    const forQuery = useCallback((queryIdentity: string) => {
+        const isCurrentQuery = stateQueryIdentity === queryIdentity;
         return { ...(isCurrentQuery ? state : createCollectionInitialState<TItem, TCapabilities>()), isCurrentQuery };
-    };
+    }, [state, stateQueryIdentity]);
 
     const applyFailure = useCallback((error: unknown, options: CollectionLoadFailureOptions = {}) => {
         const patch = createCollectionFailurePatch<TItem, TCapabilities>(error, options);
@@ -252,10 +253,10 @@ export function useCollectionDataState<
     const setErrorKey = useCallback((errorKey: string | null) => setState((state) => ({ ...state, errorKey })), []);
 
     const reset = useCallback(() => {
-        stateQueryIdentityRef.current = null;
+        ownStateQuery(null);
         setState(createCollectionInitialState<TItem, TCapabilities>());
         setIsLoading(true);
-    }, []);
+    }, [ownStateQuery]);
 
     const outcome = resolveCollectionOutcome(state, isLoading);
 

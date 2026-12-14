@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -100,7 +100,16 @@ export function useProtectedDetailShell({
     const location = useLocation();
     const returnTo = resolveRegisterReturnTo(new URLSearchParams(location.search).get('return_to'), `/${namespace}`);
     const owner = useSessionMutationOwner(JSON.stringify([location.pathname, location.search, location.hash, resourceId]));
-    const busy = useMemo(() => ({ epoch: owner.epoch, archive: false, cancellation: false }), [owner.epoch]);
+    // Synchronous double-submit locks, one set per owner epoch. They live in a
+    // ref because handlers mutate them; a new epoch starts unlocked while an
+    // older in-flight request releases only the set it captured.
+    const busyRef = useRef({ epoch: owner.epoch, archive: false, cancellation: false });
+    const busyForCurrentEpoch = () => {
+        if (busyRef.current.epoch !== owner.epoch) {
+            busyRef.current = { epoch: owner.epoch, archive: false, cancellation: false };
+        }
+        return busyRef.current;
+    };
     const [ownedDialogs, setOwnedDialogs] = useState({ epoch: owner.epoch, value: emptyDialogs });
     const dialogs = ownedDialogs.epoch === owner.epoch ? ownedDialogs.value : emptyDialogs;
     if (ownedDialogs.epoch !== owner.epoch) setOwnedDialogs({ epoch: owner.epoch, value: emptyDialogs });
@@ -112,6 +121,7 @@ export function useProtectedDetailShell({
     const announceApprovalQueued = useApprovalQueued();
 
     const archiveRecord = async (reason?: string) => {
+        const busy = busyForCurrentEpoch();
         if (!dialogs.archive || busy.archive) return;
         const target = dialogs.archive;
         const isCurrent = owner.capture();
@@ -141,6 +151,7 @@ export function useProtectedDetailShell({
     };
 
     const cancelPendingChange = async () => {
+        const busy = busyForCurrentEpoch();
         if (!dialogs.cancellation || busy.cancellation) return;
         const target = dialogs.cancellation;
         const isCurrent = owner.capture();

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { KRIModalSaveResult } from '@/components/kri/KRIModal';
@@ -36,7 +36,9 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
     const historyPage = Number.isSafeInteger(requestedPage) && requestedPage > 0
         && requestedPage <= Math.floor(Number.MAX_SAFE_INTEGER / KRI_HISTORY_PAGE_SIZE) ? requestedPage : 1;
     const historyPageRef = useRef(historyPage);
-    historyPageRef.current = historyPage;
+    useLayoutEffect(() => {
+        historyPageRef.current = historyPage;
+    }, [historyPage]);
     const setHistoryPage = useCallback((page: number) => {
         const next = new URLSearchParams(historyParams);
         if (page === 1) next.delete('history_page');
@@ -100,7 +102,9 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
         load: loadKRI,
     });
     const detailOwnerRef = useRef<number | null>(kriId);
-    detailOwnerRef.current = kriId;
+    useLayoutEffect(() => {
+        detailOwnerRef.current = kriId;
+    }, [kriId]);
     const historySnapshot = historyForQuery(`${kriId}:${historyPage}`);
     const history = historySnapshot.items;
     const historyTotal = historySnapshot.totalCount;

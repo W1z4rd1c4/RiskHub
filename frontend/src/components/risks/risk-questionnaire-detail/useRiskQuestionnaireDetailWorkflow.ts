@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { apiClient, isSingleRecordUnavailableError } from '@/services/apiClient';
 import { isAbortError } from '@/services/api/requestRuntime';
@@ -58,7 +58,9 @@ export function useRiskQuestionnaireDetailWorkflow({
     const actionControllerRef = useRef<AbortController | null>(null);
     const activeActionRef = useRef<QuestionnaireAction | null>(null);
     const clarificationMutationVersionRef = useRef(0);
-    questionnaireOwnerRef.current = isOpen ? questionnaireId : null;
+    useLayoutEffect(() => {
+        questionnaireOwnerRef.current = isOpen ? questionnaireId : null;
+    }, [isOpen, questionnaireId]);
 
     const resetOwnedState = useCallback(() => {
         setLoading(false);

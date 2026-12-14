@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useFeedback } from '@/hooks/useFeedback';
 import { apiClient, isSingleRecordUnavailableError } from '@/services/apiClient';
@@ -50,13 +50,16 @@ export function useRiskQuestionnairesTabData({
     const [latestSubmittedRefreshKey, setLatestSubmittedRefreshKey] = useState(0);
     const [loadOutcome, setLoadOutcome] = useState<RiskQuestionnairesLoadOutcome>('initial-loading');
     const ownerRef = useRef<number | null>(riskId);
-    const itemsOwnerRef = useRef<number | null>(null);
+    // The risk the loaded items belong to; read during render, so it is state.
+    const [itemsOwner, setItemsOwner] = useState<number | null>(null);
     const latestSubmittedRef = useRef<RiskQuestionnaireDetail | null>(null);
     const hasSuccessfulLoadRef = useRef(false);
     const latestSubmittedControllerRef = useRef<AbortController | null>(null);
     const refreshControllerRef = useRef<AbortController | null>(null);
     const sendControllerRef = useRef<AbortController | null>(null);
-    ownerRef.current = riskId;
+    useLayoutEffect(() => {
+        ownerRef.current = riskId;
+    }, [riskId]);
 
     useEffect(() => () => {
         ownerRef.current = null;
@@ -66,8 +69,8 @@ export function useRiskQuestionnairesTabData({
     }, []);
 
     const ownedItems = useMemo(
-        () => (itemsOwnerRef.current === riskId ? items : []),
-        [items, riskId],
+        () => (itemsOwner === riskId ? items : []),
+        [items, itemsOwner, riskId],
     );
     const openItem = useMemo(
         () => ownedItems.find((item) => item.status === 'sent' || item.status === 'in_progress') ?? null,
@@ -161,7 +164,7 @@ export function useRiskQuestionnairesTabData({
         try {
             const data = await riskQuestionnairesApi.listForRisk(ownerId, { signal: controller.signal });
             if (controller.signal.aborted || ownerRef.current !== ownerId) return;
-            itemsOwnerRef.current = ownerId;
+            setItemsOwner(ownerId);
             setItems(data);
             hasSuccessfulLoadRef.current = true;
             setLoadOutcome('content');
@@ -175,7 +178,7 @@ export function useRiskQuestionnairesTabData({
                     return;
                 }
                 setItems([]);
-                itemsOwnerRef.current = null;
+                setItemsOwner(null);
                 setSelectedId(null);
                 latestSubmittedControllerRef.current?.abort();
                 latestSubmittedRef.current = null;
@@ -207,7 +210,7 @@ export function useRiskQuestionnairesTabData({
         sendControllerRef.current?.abort();
         latestSubmittedControllerRef.current?.abort();
         hasSuccessfulLoadRef.current = false;
-        itemsOwnerRef.current = null;
+        setItemsOwner(null);
         latestSubmittedRef.current = null;
         setItems([]);
         setSelectedId(null);
@@ -269,7 +272,7 @@ export function useRiskQuestionnairesTabData({
         openItem,
         reconcile,
         refresh,
-        selectedId: itemsOwnerRef.current === riskId ? selectedId : null,
+        selectedId: itemsOwner === riskId ? selectedId : null,
         sending,
         setSelectedId,
     };

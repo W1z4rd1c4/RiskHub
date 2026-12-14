@@ -108,7 +108,7 @@ export function useVendorsPageState(
     const listParams = useStableRegisterRequestParams(requestParams);
     const { queryIdentity, getExportParams } = useCommittedRegisterQuery(listParams, commitQueryIdentity);
     const runRowRestore = useRestoreWithFeedback(queryIdentity);
-    const queryState = forQuery(queryIdentity);
+    const queryState = useMemo(() => forQuery(queryIdentity), [forQuery, queryIdentity]);
     const { capabilities, errorKey, groups, hasLoadedOnce, isAccessDenied, items, totalCount } = queryState;
     const isLoading = collectionIsLoading || !queryState.isCurrentQuery;
     const visibleFacets = queryState.isCurrentQuery ? facets : {};

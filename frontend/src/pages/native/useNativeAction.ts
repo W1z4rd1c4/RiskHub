@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NativeAuthError, type NativeErrorKind } from '@/services/nativeAuthApi';
 import { clearAuthenticatedSession, getSessionOwnershipSnapshot, isSessionOwnershipCurrent, subscribeSessionSnapshot } from '@/services/session';
 
@@ -8,7 +8,9 @@ export function useNativeAction(onInvalidated: () => void = () => undefined) {
     const completing = useRef(false);
     const flight = useRef<AbortController | null>(null);
     const invalidated = useRef(onInvalidated);
-    invalidated.current = onInvalidated;
+    useLayoutEffect(() => {
+        invalidated.current = onInvalidated;
+    }, [onInvalidated]);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<NativeErrorKind | 'expired' | null>(null);
     const cancel = useCallback(() => {

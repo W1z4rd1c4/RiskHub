@@ -1,5 +1,5 @@
 import { reasonField } from '@/services/api/governedReason';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { Field } from '@/components/ui/field';
@@ -183,7 +183,9 @@ export function ProcessForm({
         fields.owning_department_id,
     ].join('|');
     const protectionRoutingSignatureRef = useRef(protectionRoutingSignature);
-    protectionRoutingSignatureRef.current = protectionRoutingSignature;
+    useLayoutEffect(() => {
+        protectionRoutingSignatureRef.current = protectionRoutingSignature;
+    }, [protectionRoutingSignature]);
 
     useEffect(() => {
         setServerRequiredRoutingSignature(null);
