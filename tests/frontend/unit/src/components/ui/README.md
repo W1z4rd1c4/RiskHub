@@ -14,7 +14,12 @@ sizes, `srLabel`, `SeverityBadge` D1 bands with en/cs labels), `card.test.tsx`
 (role by tone, `live` override, named dismiss), `tabs.test.tsx` (roles, ids,
 roving tabindex, Arrow/Home/End skipping disabled tabs, variants) and
 `tablePrimitives.test.tsx` (scroll region, header recipe, sortable `TH`,
-`TableRowButton`).
+`TableRowButton`). `segmentedControl.test.tsx` covers the segmented view
+control (#187): a named `aria-pressed` group rather than a tablist, every
+activation reported, Tab/Enter/Space plus focus-only Arrow/Home/End skipping
+disabled options, the `aria-pressed:` token recipe (hover never paints the
+selected fill), the compact density, `aria-labelledby`, group `disabled`, the
+forwarded ref and an axe pass.
 
 Form-control contract tests (audit §4.8, roadmap 1.5): `formControls.test.tsx`
 (Textarea, Checkbox, Switch, RadioGroup, NativeSelect: names, required, error

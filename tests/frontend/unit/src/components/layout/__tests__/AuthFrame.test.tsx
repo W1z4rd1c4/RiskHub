@@ -55,8 +55,13 @@ describe('LanguageSwitch (GAP-C-22)', () => {
         expect(english).toHaveAttribute('aria-pressed', 'true');
         expect(czech).toHaveAttribute('aria-pressed', 'false');
 
-        await userEvent.setup().click(czech);
+        const user = userEvent.setup();
+        await user.click(czech);
         expect(onChange).toHaveBeenCalledWith('cs');
+        // Choosing the pressed language again is still reported (it supersedes a pending switch).
+        await user.click(english);
+        expect(onChange).toHaveBeenLastCalledWith('en');
+        expect(onChange).toHaveBeenCalledTimes(2);
     });
 
     it('names the group by its visible label and can be disabled', () => {

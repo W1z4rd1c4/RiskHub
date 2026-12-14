@@ -3,6 +3,7 @@ import { Plus, Search, User, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { LoadingState } from '@/components/ui/state';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import type { SafeTFunction } from '@/i18n/hooks';
@@ -101,36 +102,27 @@ export function ControlFormOwnershipStep({
         ) : null}
 
         {/* GAP-D-06: role chips show the translated role name; the code stays the filter value. */}
-        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label={t('risks:form.owner_search.role_filter')}>
-          <Button
-            size="compact"
-            variant={!roleFilter ? 'accent' : 'secondary'}
-            aria-pressed={!roleFilter}
-            onClick={() => setRoleFilter('')}
-          >
-            {t('common:labels.all')}
-          </Button>
-          {uniqueRoles.map((role) => (
-            <Button
-              key={role}
-              size="compact"
-              variant={roleFilter === role ? 'accent' : 'secondary'}
-              aria-pressed={roleFilter === role}
-              onClick={() => {
-                setRoleFilter(role);
-                const usersWithRole = users.filter((u) => u.role_name === role);
-                if (usersWithRole.length === 1) {
-                  handleInputChange('control_owner_id', usersWithRole[0].id);
-                } else {
-                  handleInputChange('control_owner_id', undefined);
-                  handleInputChange('department_id', undefined);
-                }
-              }}
-            >
-              {roleLabel(role)}
-            </Button>
-          ))}
-        </div>
+        <SegmentedControl
+          aria-label={t('risks:form.owner_search.role_filter')}
+          size="compact"
+          className="mb-3"
+          options={[
+            { value: '', label: t('common:labels.all') },
+            ...uniqueRoles.map((role) => ({ value: role, label: roleLabel(role) })),
+          ]}
+          value={roleFilter}
+          onValueChange={(role) => {
+            setRoleFilter(role);
+            if (!role) return;
+            const usersWithRole = users.filter((u) => u.role_name === role);
+            if (usersWithRole.length === 1) {
+              handleInputChange('control_owner_id', usersWithRole[0].id);
+            } else {
+              handleInputChange('control_owner_id', undefined);
+              handleInputChange('department_id', undefined);
+            }
+          }}
+        />
 
         {formData.control_owner_id ? (
           <div className="flex items-center justify-between bg-accent/10 border border-accent/20 rounded-xl px-4 py-3 animate-in zoom-in-95 duration-200">
