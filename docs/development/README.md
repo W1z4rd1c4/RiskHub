@@ -269,10 +269,12 @@ Dated evidence is additive. `scripts/quality/validate_additive_evidence_docs.py`
 `make -f scripts/Makefile quality-repo-contracts` (so in the required `Frontend + Repo
 Contracts` check) with the same `AUTHZ_CONTRACT_BASE_REF` as the authorization contract. It
 compares every file that exists under `docs/audits/`, `docs/dora-ict-register/` or
-`docs/security/reports/` at that base with the working tree: each old line must still be
-present, in order, so inserting or appending lines (a dated note) passes, while editing,
-deleting, moving or renaming a protected file fails. Lines end at `\n` and are compared
-byte for byte; a binary file must stay identical. A reviewed correction is declared in a
+`docs/security/reports/` at the merge base of that base and `HEAD` with the working tree, so
+only the branch's own changes count: lines the base branch gains after the fork never fail a
+branch that did not touch them. Each old line must still be present, in order, so inserting
+or appending lines (a dated note) passes, while editing, deleting, moving or renaming a
+protected file fails. Lines end at `\n` and are compared byte for byte; a binary file must
+stay identical. A reviewed correction is declared in a
 commit message line that starts exactly with `Evidence-Correction: <path> <reason>`
 (normally beside the other trailers): `<path>` is one protected file's repository-relative
 path and `<reason>` is required. Only commits in `<base>..HEAD` count, a declaration waives
