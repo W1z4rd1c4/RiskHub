@@ -11,23 +11,23 @@ def _conflict(detail: str) -> None:
     raise ConflictError(detail)
 
 
-def _status_value(value: object) -> str:
+def status_value(value: object) -> str:
     raw_value = getattr(value, "value", value)
     return str(raw_value)
 
 
-def _is_remediation_complete(remediation: IssueRemediationPlan | None) -> bool:
+def is_remediation_complete(remediation: IssueRemediationPlan | None) -> bool:
     if remediation is None:
         return False
     return (
-        _status_value(remediation.status) == IssueRemediationStatus.completed.value
+        status_value(remediation.status) == IssueRemediationStatus.completed.value
         and int(remediation.progress_percent or 0) >= 100
     )
 
 
 def _completion_updates(remediation: IssueRemediationPlan, now: datetime) -> dict[str, object]:
     updates: dict[str, object] = {}
-    if _status_value(remediation.status) != IssueRemediationStatus.completed.value:
+    if status_value(remediation.status) != IssueRemediationStatus.completed.value:
         updates["status"] = IssueRemediationStatus.completed.value
     if int(remediation.progress_percent or 0) < 100:
         updates["progress_percent"] = 100
@@ -41,8 +41,8 @@ def _normalized_note(value: str) -> str | None:
     return value.strip() or None
 
 
-def _ensure_issue_not_closed(issue: Issue, action_label: str) -> None:
-    if _status_value(issue.status) == IssueStatus.closed.value:
+def ensure_issue_not_closed(issue: Issue, action_label: str) -> None:
+    if status_value(issue.status) == IssueStatus.closed.value:
         _conflict(f"Cannot {action_label} a closed issue")
 
 
@@ -68,8 +68,8 @@ REMEDIATION_TRANSITIONS: dict[str, set[str]] = {
 
 
 def _ensure_issue_transition(current_status: str, next_status: str) -> None:
-    current_status = _status_value(current_status)
-    next_status = _status_value(next_status)
+    current_status = status_value(current_status)
+    next_status = status_value(next_status)
     if next_status == current_status:
         return
     allowed = ISSUE_TRANSITIONS.get(current_status, set())
@@ -78,8 +78,8 @@ def _ensure_issue_transition(current_status: str, next_status: str) -> None:
 
 
 def _ensure_remediation_transition(current_status: str, next_status: str) -> None:
-    current_status = _status_value(current_status)
-    next_status = _status_value(next_status)
+    current_status = status_value(current_status)
+    next_status = status_value(next_status)
     if next_status == current_status:
         return
     allowed = REMEDIATION_TRANSITIONS.get(current_status, set())

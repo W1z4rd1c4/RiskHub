@@ -14,7 +14,7 @@ from app.core.permissions import is_issue_owner_assignable_to_department
 from app.models import Issue, User
 from app.models.issue import IssueStatus
 
-from .transitions import _ensure_issue_not_closed, _get_or_init_remediation
+from .transitions import _get_or_init_remediation, ensure_issue_not_closed
 
 
 @dataclass(frozen=True)
@@ -90,7 +90,7 @@ async def assign_issue(
     target_date: datetime | None,
     actor: User,
 ) -> IssueAssignmentResult:
-    _ensure_issue_not_closed(issue, "assign")
+    ensure_issue_not_closed(issue, "assign")
 
     due_at = coerce_utc(due_at) or due_at
     target_date = coerce_utc(target_date) or due_at

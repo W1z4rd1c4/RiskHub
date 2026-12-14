@@ -243,7 +243,7 @@ async def _resolve_user_name(db: AsyncSession, user_id: int | None) -> str | Non
     return (await db.execute(select(User.name).where(User.id == user_id))).scalar_one_or_none()
 
 
-async def _serialize_exception_with_user_names(db: AsyncSession, exception: IssueException) -> IssueExceptionRead:
+async def serialize_exception_with_user_names(db: AsyncSession, exception: IssueException) -> IssueExceptionRead:
     requested_by_name: str | None = None
     if exception.requested_by_id is not None:
         requested_by_name = _label_or_fallback(
