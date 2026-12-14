@@ -42,12 +42,31 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('transition-all', 'transition-colors transition-[transform,opacity] transition-allow')).toBe(0);
   });
 
-  it('counts declared Framer entrance delays (#191) but not durations or other delay names', () => {
+  it('counts Framer transition delays and staggers (#191), including shorthand and nested keys', () => {
+    expect(pattern('motion-delay').hardZero).toBe(true);
     expect(count('motion-delay', 'transition={{ delay: 0.6 }} transition={{ delay: 0.3 + index * 0.1, duration: 0.5 }}')).toBe(2);
     expect(count('motion-delay', 'const v = { show: { transition: { delayChildren: 0.2 } } };')).toBe(1);
     expect(count('motion-delay', "transition={{ 'delay': 1 }} transition={{ delay : motionDelay }}")).toBe(2);
+    // Seeded bypasses: a variant stagger, a shorthand key, a multi-line variant transition,
+    // a per-property transition, a spread transition and a transition object kept in a variable.
+    expect(count('motion-delay', 'const container = { show: { opacity: 1, transition: { staggerChildren: 0.1 } } };')).toBe(1);
+    expect(count('motion-delay', '<motion.div transition={{ duration: 0.2, delay }} />')).toBe(1);
+    expect(count('motion-delay', ['show: {', '    transition: {', '        duration: 0.3,', '        staggerChildren: 0.05,', '    },', '},'].join('\n'))).toBe(1);
+    expect(count('motion-delay', '<motion.div transition={{ opacity: { duration: 0.2, delay: 0.1 } }} />')).toBe(1);
+    expect(count('motion-delay', '<motion.ul transition={{ ...spring, delayChildren: stagger(0.1) }} />')).toBe(1);
+    expect(count('motion-delay', 'const fadeTransition: Transition = { duration: 0.2, delay: 0.4 };')).toBe(1);
+  });
+
+  it('does not count delay names outside Framer transition objects', () => {
+    expect(count('motion-delay', 'function wait(delay: number) { return sleep(delay); }')).toBe(0);
+    expect(count('motion-delay', 'interface Opts { delay: number; staggerChildren?: number }')).toBe(0);
+    expect(count('motion-delay', 'const ms = fast ? delay : 0;')).toBe(0);
+    expect(count('motion-delay', 'const debounced = useDebounce(value, { delay: 300 });')).toBe(0);
     expect(count('motion-delay', 'transition={{ duration: 0.2 }} retryDelay: 3 debounceDelayMs: 300 setTimeout(go, delay)')).toBe(0);
-    expect(pattern('motion-delay').hardZero).toBe(true);
+    expect(count('motion-delay', '<motion.div transition={{ duration: fast ? delay : 0 }} />')).toBe(0);
+    // The transition object ends at its closing brace; a later options object is not inside it.
+    expect(count('motion-delay', '<motion.div transition={{ duration: 0.2 }} />\n<Tooltip options={{ delay: 300 }} />')).toBe(0);
+    expect(count('motion-delay', '<div className="transition-colors" data-x={{ delay: 1 }} />')).toBe(0);
   });
 
   it('counts sub-11px arbitrary font sizes and font-black only', () => {

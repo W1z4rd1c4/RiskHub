@@ -34,6 +34,22 @@ const TABLE_PRIMITIVES_RE = /^src\/components\/(?:ui\/|tables\/SortableTable\.ts
 const MEMBER = '(?:[A-Za-z_$][\\w$]*\\.)?';
 // `motion.create('button')` / legacy `motion('button')` build the same raw element.
 const motionFactory = (tags) => `\\bmotion(?:\\.create)?\\(\\s*["'\`](?:${tags})["'\`]`;
+// #191 motion-delay: a Framer timing key (`delay`, `delayChildren`, `staggerChildren`, quoted or
+// shorthand) in key position of a transition object: the `transition={{ … }}` prop, a variant's
+// `transition: { … }` key, a `…Transition = { … }` variable, or one per-property object nested in
+// them (`transition={{ opacity: { delay } }}`). The look-behind cannot cross the transition
+// object's closing brace, so function parameters, interfaces, ternaries and other option objects
+// (`useDebounce(v, { delay: 300 })`) are not counted.
+const TRANSITION_OPEN =
+  '(?:\\btransition\\s*(?:=\\s*\\{[^{}]*|:\\s*[^{},;]*?)|' +
+  '\\b(?:const|let|var)\\s+[\\w$]*[Tt]ransition[\\w$]*\\s*(?::[^=;{}]*)?=\\s*)\\{';
+const TRANSITION_BODY = '(?:[^{}]|\\{[^{}]*\\})*';
+const MOTION_DELAY_RE = new RegExp(
+  `(?<![\\w$])(?=["']?(?:delay(?:Children)?|staggerChildren)["']?\\s*[:,}])` +
+    `(?<=${TRANSITION_OPEN}(?:${TRANSITION_BODY},|${TRANSITION_BODY}\\{(?:[^{}]*,)?)?\\s*)` +
+    `["']?(?:delay(?:Children)?|staggerChildren)`,
+  'g',
+);
 const PALETTE =
   'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 
@@ -130,9 +146,10 @@ export const PATTERNS = [
   { id: 'transition-all', kind: 'source', regex: /(?<![\w-])(?:[a-z-]+:)*transition-all(?![\w-])/g, covers: 'DS-31' },
   {
     id: 'motion-delay',
-    // #191 (UIC-17): Framer `delay` / `delayChildren` transition keys hold operational content
-    // behind staged entrance sequences after its data is ready. Entrances start together.
-    regex: /(?<![\w$])['"]?(?:delay|delayChildren)['"]?\s*:/g,
+    // #191 (UIC-17): Framer `delay` / `delayChildren` / `staggerChildren` timing keys hold
+    // operational content behind staged entrance sequences after its data is ready; entrances
+    // start together. Only keys of a Framer transition count (see MOTION_DELAY_RE).
+    regex: MOTION_DELAY_RE,
     kind: 'source',
     covers: 'UIC-17 (#191)',
   },
