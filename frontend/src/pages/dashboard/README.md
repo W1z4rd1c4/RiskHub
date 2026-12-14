@@ -12,8 +12,11 @@ Internal modules behind the public `@/pages/DashboardPage` route facade.
   (`auto-fit`, 11rem minimum) for 3–6 capability-visible metrics; the Control Execution chart
   owns the main track and both KRI widgets form its side column from `xl` (20–24rem), sitting
   in one two-up row below the chart at 1024–1279px; the Gross/Net matrices sit side by side only
-  when each card fits the full 5×5 matrix (29rem). `ui-composition-geometry.spec.ts` asserts
-  this at 1024/1280/1440/1920 in all themes and both locales.
+  when each card fits the full 5×5 matrix (29rem). The Issues summary is a 17–20rem side column
+  beside the aging/severity chart pair from `xl` and stacks above that two-up chart row at
+  1024–1279px (`ISSUES_ROW_CLASS`). `ui-composition-geometry.spec.ts` asserts this at
+  1024/1280/1440/1920 in all themes and both locales, and again with long EN/CS labels, large
+  formatted values, empty regions and a held (loading) overview request.
 - Motion (#191): sections enter together once data is ready; no Framer `delay` /
   `delayChildren` entrance sequences (UI ratchet `motion-delay`, hard zero). The global
   `<MotionConfig reducedMotion="user">` and the CSS reduced-motion rule still apply.
