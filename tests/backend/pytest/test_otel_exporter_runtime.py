@@ -11,13 +11,16 @@ endpoint. Nothing leaves 127.0.0.1.
 from __future__ import annotations
 
 import gzip
+import logging
 import os
 import threading
+import traceback
 import zlib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -35,7 +38,10 @@ from app.core.config import Settings
 from app.main import create_app
 
 LOOPBACK = "127.0.0.1"
+ENDPOINT_ENV = "OTEL_EXPORTER_OTLP_ENDPOINT"
 OTLP_TRACES_PATH = "/v1/traces"
+URL_SECRET = "s3cr3t-in-url-4b9e"
+URL_USERINFO = f"otel-user:{URL_SECRET}"
 SERVICE_NAME = "riskhub-otel-wire-test"
 QUERY_SECRET = "query-secret-7f3a9c0e"
 BEARER_SECRET = "bearer-secret-51d2b8aa"
@@ -46,6 +52,7 @@ FLUSH_TIMEOUT_MILLIS = 5_000
 class CollectorRequest:
     method: str
     path: str
+    query: str
     content_type: str | None
     body: bytes
 
@@ -71,15 +78,17 @@ class OtlpCollectorStub:
                     body = gzip.decompress(body)
                 elif encoding == "deflate":
                     body = zlib.decompress(body)
+                target = urlsplit(self.path)
                 collector._record(
                     CollectorRequest(
                         method=self.command,
-                        path=self.path,
+                        path=target.path,
+                        query=target.query,
                         content_type=self.headers.get("Content-Type"),
                         body=body,
                     )
                 )
-                if self.path != OTLP_TRACES_PATH:
+                if target.path != OTLP_TRACES_PATH:
                     self.send_error(404)
                     return
                 payload = ExportTraceServiceResponse().SerializeToString()
@@ -216,19 +225,23 @@ def _trace_exports(stub: OtlpCollectorStub) -> list[ExportTraceServiceRequest]:
 
 
 @pytest.mark.parametrize(
-    "endpoint_suffix",
-    ["", "/", OTLP_TRACES_PATH, OTLP_TRACES_PATH + "/"],
-    ids=[
-        "collector-base-url",
-        "collector-base-url-trailing-slash",
-        "traces-endpoint",
-        "traces-endpoint-trailing-slash",
+    ("endpoint_suffix", "expected_query"),
+    [
+        pytest.param("", "", id="collector-base-url"),
+        pytest.param("/", "", id="collector-base-url-trailing-slash"),
+        pytest.param(OTLP_TRACES_PATH, "", id="traces-endpoint"),
+        pytest.param(OTLP_TRACES_PATH + "/", "", id="traces-endpoint-trailing-slash"),
+        pytest.param("?tenant=riskhub", "tenant=riskhub", id="collector-base-url-query"),
+        pytest.param("/?tenant=riskhub", "tenant=riskhub", id="collector-base-url-trailing-slash-query"),
+        pytest.param(OTLP_TRACES_PATH + "?tenant=riskhub&a=1", "tenant=riskhub&a=1", id="traces-endpoint-query"),
+        pytest.param(OTLP_TRACES_PATH + "/?tenant=riskhub", "tenant=riskhub", id="traces-endpoint-slash-query"),
     ],
 )
 def test_startup_with_endpoint_exports_spans_as_otlp_protobuf(
-    collector: OtlpCollectorStub, monkeypatch: pytest.MonkeyPatch, endpoint_suffix: str
+    collector: OtlpCollectorStub, monkeypatch: pytest.MonkeyPatch, endpoint_suffix: str, expected_query: str
 ) -> None:
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.base_url + endpoint_suffix)
+    """Only the path is normalized to /v1/traces; a query string reaches the collector intact."""
+    monkeypatch.setenv(ENDPOINT_ENV, collector.base_url + endpoint_suffix)
 
     create_app(_settings_from_environment(otel_service_name=SERVICE_NAME))
 
@@ -246,6 +259,7 @@ def test_startup_with_endpoint_exports_spans_as_otlp_protobuf(
     [request] = collector.requests
     assert request.method == "POST"
     assert request.path == OTLP_TRACES_PATH
+    assert request.query == expected_query
     assert request.content_type == "application/x-protobuf"
     export = _decode(request)
     [resource_spans] = export.resource_spans
@@ -266,7 +280,7 @@ def test_startup_without_endpoint_installs_no_tracer_provider(
     isolated_global_tracing: None, monkeypatch: pytest.MonkeyPatch, endpoint: str | None
 ) -> None:
     if endpoint is not None:
-        monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
+        monkeypatch.setenv(ENDPOINT_ENV, endpoint)
 
     create_app(_settings_from_environment())
 
@@ -279,11 +293,57 @@ def test_startup_without_endpoint_installs_no_tracer_provider(
         span.end()
 
 
+def _assert_refused_without_echo(
+    excinfo: pytest.ExceptionInfo[RuntimeError],
+    endpoint: str,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> str:
+    """The startup error names the variable but never repeats its value, which may hold credentials."""
+    message = str(excinfo.value)
+    assert ENDPOINT_ENV in message
+    reported = "".join(traceback.format_exception(excinfo.value))
+    captured = capsys.readouterr()
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    for output in (reported, captured.out, captured.err, logged):
+        assert endpoint not in output
+        assert URL_SECRET not in output
+    assert isinstance(trace.get_tracer_provider(), trace.ProxyTracerProvider)
+    return message
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/V1/TRACES", "/v1/Traces/", "/V1/traces?tenant=riskhub"],
+    ids=["upper", "mixed-trailing-slash", "upper-with-query"],
+)
+def test_startup_refuses_a_case_variant_of_the_traces_path(
+    isolated_global_tracing: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    path: str,
+) -> None:
+    """OTLP paths are case-sensitive: /V1/TRACES is not the traces path, and appending
+
+    /v1/traces to it would post to a path no collector serves. Startup refuses it.
+    """
+    caplog.set_level(logging.DEBUG)
+    endpoint = f"http://{URL_USERINFO}@{LOOPBACK}:4318{path}"
+    monkeypatch.setenv(ENDPOINT_ENV, endpoint)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        create_app(_settings_from_environment())
+
+    message = _assert_refused_without_echo(excinfo, endpoint, capsys, caplog)
+    assert "case-sensitive" in message
+
+
 def test_request_query_strings_and_tokens_never_reach_the_collector(
     collector: OtlpCollectorStub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """FastAPI's native request tracing records raw query strings; it stays off (#224)."""
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.base_url)
+    monkeypatch.setenv(ENDPOINT_ENV, collector.base_url)
     client = TestClient(create_app(_settings_from_environment(otel_service_name=SERVICE_NAME)))
     provider = _installed_sdk_provider()
 

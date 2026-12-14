@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit, urlunsplit
 
 from fastapi.telemetry import TelemetryConfig
 
 if TYPE_CHECKING:
     from app.core.config import Settings
 
+OTLP_ENDPOINT_ENV = "OTEL_EXPORTER_OTLP_ENDPOINT"
 OTLP_HTTP_TRACES_PATH = "/v1/traces"
 
 # FastAPI's native telemetry would trace every request (raw query strings included)
@@ -23,10 +25,25 @@ NATIVE_TELEMETRY_DISABLED: TelemetryConfig = {
 
 
 def normalize_otlp_traces_endpoint(endpoint: str) -> str:
-    base = endpoint.strip().rstrip("/")
-    if base.endswith(OTLP_HTTP_TRACES_PATH):
-        return base
-    return f"{base}{OTLP_HTTP_TRACES_PATH}"
+    """Return the OTLP/HTTP traces URL for a collector base URL or traces endpoint.
+
+    Only the URL path changes: trailing slashes are dropped and /v1/traces is appended
+    unless the path already ends with it. The query string is kept. OTLP paths are
+    case-sensitive, so a path ending in another spelling of /v1/traces (/V1/TRACES) is
+    neither the traces path nor a plausible base path; it is refused rather than doubled.
+    Errors name the variable, never its value, which may carry credentials.
+    """
+    parts = urlsplit(endpoint.strip())
+    path = parts.path.rstrip("/")
+    if not path.endswith(OTLP_HTTP_TRACES_PATH):
+        if path.lower().endswith(OTLP_HTTP_TRACES_PATH):
+            raise RuntimeError(
+                f"{OTLP_ENDPOINT_ENV} must end in {OTLP_HTTP_TRACES_PATH} in lower case when it names the "
+                "traces endpoint (OTLP paths are case-sensitive). The value is not shown because it may "
+                "contain credentials."
+            )
+        path = f"{path}{OTLP_HTTP_TRACES_PATH}"
+    return urlunsplit(parts._replace(path=path))
 
 
 def _configure_otlp_exporter(endpoint: str, service_name: str) -> None:
