@@ -103,4 +103,32 @@ describe('initial locale loading', () => {
         expect(instance.t('ready', { defaultValue: 'ready' })).toBe('Ano');
         expect(importCzech).toHaveBeenCalledTimes(3);
     });
+
+    it('loads through the dynamic backend without an i18next deprecation warning', async () => {
+        localStorage.setItem('riskhub-language', 'en');
+        vi.resetModules();
+
+        const { createDynamicLocaleBackend, default: i18n } = await import('@/i18n');
+        const warnings: unknown[][] = [];
+        const instance = i18n.createInstance();
+        await instance
+            .use({
+                type: 'logger',
+                log: () => undefined,
+                warn: (args: unknown[]) => { warnings.push(args); },
+                error: (args: unknown[]) => { warnings.push(args); },
+            })
+            .use(createDynamicLocaleBackend(() => Promise.resolve({ resources: { common: { ready: 'Ano' } } })))
+            .init({
+                debug: true,
+                lng: 'cs',
+                fallbackLng: false,
+                supportedLngs: ['en', 'cs'],
+                defaultNS: 'common',
+                ns: ['common'],
+            });
+
+        expect(instance.t('ready', { defaultValue: 'missing' })).toBe('Ano');
+        expect(warnings.flat().join('\n')).not.toMatch(/DEPRECATED/);
+    });
 });

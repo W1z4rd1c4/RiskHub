@@ -10,7 +10,7 @@ import { RiskQuestionnaireActions } from '@/components/risks/risk-questionnaire-
 import i18n from '@/i18n';
 import type { Risk } from '@/types/risk';
 import type { ApprovalRequest } from '@/types/approval';
-import type { SafeTFunction } from '@/i18n/hooks';
+import { toSafeT } from '@/i18n/hooks';
 import '@/index.css';
 
 const params = new URLSearchParams(location.search);
@@ -20,7 +20,7 @@ const locale = params.get('locale') ?? 'en';
 localStorage.setItem('riskhub-theme', params.get('theme') ?? 'light');
 document.documentElement.lang = locale;
 await i18n.changeLanguage(locale);
-const t = i18n.getFixedT(locale, family === 'approval' ? 'approvals' : 'risks') as SafeTFunction;
+const t = toSafeT(i18n.getFixedT(locale, family === 'approval' ? 'approvals' : 'risks'));
 const users = [{ id: 1, name: 'Alice Novak', email: 'alice@example.test', role_name: 'risk_manager', department_id: 1 }];
 const history = [
   { id: 1, kri_id: 1, period_start: '2026-07-01', period_end: '2026-07-31', recorded_at: '2026-08-01T10:00:00Z', value: state === 'breach' ? 8 : 12, lower_limit: 0, upper_limit: 10, unit: '%', breach_status: state === 'breach' ? 'within' : 'above', recorded_by_name: 'Alice Novak' },

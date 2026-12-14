@@ -8,6 +8,8 @@ Folder for `tests/frontend/unit/src/i18n` implementation assets.
 
 - `__tests__/`
 - `hooks.spec.tsx`
+- `toSafeT.test.ts` — `toSafeT()` over a real `getFixedT`: fallback-string call
+  shapes, `errorKeys.*` routing and Czech plural selection for runtime-built keys.
 - `useFormat.test.tsx` — `useFormat()` (dates, numbers, percent, currency,
   metric units, relative dates; `''` for null, invalid or impossible dates and
   `NaN`; calendar dates `YYYY-MM-DD` keep their day in every timezone) in en and

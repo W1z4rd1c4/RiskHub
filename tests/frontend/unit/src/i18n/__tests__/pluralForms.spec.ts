@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import i18n from '@/i18n';
+import { toSafeT } from '@/i18n/hooks';
 
 // The unit-test i18n singleton bundles every locale, so a fixed translator per language
 // exercises the real en/cs resources without changing the global language.
@@ -30,5 +31,25 @@ describe('locale plural families (GAP-B-14)', () => {
     expect(en('admin:access.of_users', { shown: 2, count: 8 })).toBe('2 of 8 users');
     expect(cs('admin:access.of_users', { shown: 1, count: 1 })).toBe('1 z 1 uživatele');
     expect(cs('ictRegisterDq:rows_scoped', { shown: 5, count: 7 })).toContain('z 7 řádků');
+  });
+
+  it('never renders the raw key for a Czech fraction when a family has no _many form', async () => {
+    // Every cs family without `_many` also has its plain key, which i18next resolves first.
+    expect(cs('risks:columns.control_count', { count: 1.5 })).toBe('1.5 kontrol');
+
+    // Without a plain key, the missing `_many` form falls back to `_other` of the same
+    // language (CLDR lateral inheritance, i18next 27.1+), not to the raw key.
+    const instance = i18n.createInstance();
+    await instance.init({
+      lng: 'cs',
+      fallbackLng: 'en',
+      resources: {
+        cs: { common: { items_one: '{{count}} položka', items_few: '{{count}} položky', items_other: '{{count}} položek' } },
+      },
+    });
+    const t = toSafeT(instance.getFixedT('cs', 'common'));
+    expect(t('items', { count: 1 })).toBe('1 položka');
+    expect(t('items', { count: 4 })).toBe('4 položky');
+    expect(t('items', { count: 1.5 })).toBe('1.5 položek');
   });
 });

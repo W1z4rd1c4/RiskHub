@@ -1,15 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import i18n from '@/i18n';
+import { toSafeT } from '@/i18n/hooks';
 import { formatAuditEvent } from '@/pages/admin-console/sections/audit/auditPresentation';
 
 function auditTranslator(language: 'en' | 'cs') {
-    const fixedT = i18n.getFixedT(language, 'admin');
-    return (key: string, options?: Record<string, unknown>) => fixedT(
-        key,
-        typeof options?.defaultValue === 'string' ? options.defaultValue : key,
-        options,
-    );
+    return toSafeT(i18n.getFixedT(language, 'admin'));
 }
 
 // The `event` values the backend writes to the audit log (`ActivityAction` plus the two

@@ -86,10 +86,13 @@ Source of truth: `frontend/src/i18n/formatters.ts` (pure functions) and `fronten
   digits strip every separator before saving (see `SystemSettingsPanel`).
 - **Plurals:** any string with `{{count}}` is a plural family rendered with `t(key, { count })`
   or `format.count(count, 'ns:key')`; i18next picks the form (`cs`: 1 → `_one`, 2–4 → `_few`,
-  0 and 5+ → `_other`; `en`: `_one` / `_other`). Czech fractions (`1.5`) select `_many`, and a
-  family without `_many` then renders its raw key, so counts must be whole numbers (round first)
-  or the family must add `_many`. Never choose the form in code (`count === 1 ? … : …`) and never
-  build the phrase by concatenation.
+  0 and 5+ → `_other`; `en`: `_one` / `_other`). Czech fractions (`1.5`) select `_many`; a
+  family without `_many` falls back to its plain key when it has one, else to its `_other` form
+  (i18next 27 CLDR lateral inheritance), which reads wrong for a fraction ("1.5 položek"), so
+  counts must be whole numbers (round first) or the family must add `_many`. Never choose the form
+  in code (`count === 1 ? … : …`) and never build the phrase by concatenation.
+- **Empty values:** i18next 27 treats an empty translation (`""`) like a missing key (it falls
+  back instead of rendering nothing), so never ship `""` as a translation.
 - **Calendar dates:** a date-only value (`YYYY-MM-DD`) formats as that calendar day in every
   timezone (it is parsed as local midnight, not UTC midnight); timestamps with a time part keep
   their instant semantics.
@@ -100,6 +103,12 @@ Source of truth: `frontend/src/i18n/formatters.ts` (pure functions) and `fronten
   `apiClient.toUiMessageKey()`), a namespaced key (`kris:errors.save_failed`), a key in the
   caller's namespace or already-translated text with `translateUiMessage(t, keyOrMessage)`.
   Unknown `errorKeys.*` keys fall back to `errorKeys.unknown`.
+- **Translators outside components:** `useTranslation()` from `@/i18n/hooks` returns a
+  `SafeTFunction` (any string key, `t(key, fallback)` call shapes, `errorKeys.*` routing). Where a
+  fixed language or namespace is needed without the hook (`i18n.getFixedT(lng, ns)` in the
+  pre-auth login, E2E harnesses or tests), wrap it with `toSafeT(...)`. i18next's own `TFunction`
+  only takes typed resource keys and, since i18next 27, requires the options of a string with
+  `{{variables}}`; never cast it to `SafeTFunction` or to a `(key: string) => string` type.
 - **Document language:** `LanguageProvider` keeps `<html lang>` in sync with the UI language on
   every route (AX-09); pages rendered inside it must not set `document.documentElement.lang`
   themselves. The standalone production-login preview entry (`prod-login-preview.tsx`) has no
