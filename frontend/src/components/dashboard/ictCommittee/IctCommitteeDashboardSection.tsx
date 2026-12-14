@@ -36,7 +36,7 @@ export function IctCommitteeDashboardSection({ presentation }: { presentation: D
             </h3>
             <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
                 {presentation.stateTiles.map((tile) => (
-                    <Link key={tile.key} to={tile.href} className={cn(cardClassName(), 'block hover:bg-tint/5 transition-colors focus-ring')}>
+                    <Link key={tile.key} to={tile.href} className={cn(cardClassName({ interactive: true }), 'block focus-ring')}>
                         <div data-testid={`committee-state-${tile.key}`}>
                             <p className="text-muted-foreground text-xs font-medium min-h-8">{tile.label}</p>
                             <p className={`text-2xl font-bold mt-1 tabular-nums ${tile.countClass}`}>

@@ -131,7 +131,8 @@ export function ActivityLogEntries({ entries, outcome, needsRiskSelection = fals
                         initial={false}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95 }}
-                        className="relative overflow-hidden border border-border p-5"
+                        padding="compact"
+                        className="relative overflow-hidden"
                     >
                         {(() => {
                             const entityTypeLabel = t(`activity_log.entity_types.${entry.entity_type}`, {
