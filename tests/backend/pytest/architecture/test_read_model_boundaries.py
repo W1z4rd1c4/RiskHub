@@ -66,42 +66,18 @@ def test_new_root_declarations_resolve_without_module_escape_hatches(package):
 
 
 @pytest.mark.parametrize(
-    "package,name,lock",
+    "package,name",
     [
-        (
-            "_dashboard_metrics",
-            "build_dashboard_summary_metrics",
-            "test_dashboard_routes_use_metric_composition_module",
-        ),
-        (
-            "_dashboard_metrics",
-            "build_issue_summary_metrics",
-            "test_dashboard_issue_metric_routes_delegate_to_metric_module",
-        ),
-        (
-            "_monitoring_status",
-            "apply_kri_monitoring_rows",
-            "test_monitoring_export_rows_are_owned_by_monitoring_status_module",
-        ),
-        (
-            "_quarterly_comparison",
-            "build_quarterly_comparison",
-            "test_quarterly_comparison_service_is_composition_facade",
-        ),
-        (
-            "_dashboard_metrics",
-            "load_risk_distribution",
-            "test_dashboard_cell_filter_reuses_configured_range_owner",
-        ),
-        (
-            "_dashboard_metrics",
-            "load_risks_by_cell",
-            "test_dashboard_cell_filter_reuses_configured_range_owner",
-        ),
+        ("_dashboard_metrics", "build_dashboard_summary_metrics"),
+        ("_dashboard_metrics", "build_issue_summary_metrics"),
+        ("_monitoring_status", "apply_kri_monitoring_rows"),
+        ("_quarterly_comparison", "build_quarterly_comparison"),
+        ("_dashboard_metrics", "load_risk_distribution"),
+        ("_dashboard_metrics", "load_risks_by_cell"),
     ],
 )
 def test_root_wrapper_mutants_do_not_replace_canonical_implementation(
-    monkeypatch, package, name, lock
+    monkeypatch, package, name
 ):
     from tests.backend.pytest import test_architecture_deepening_read_models as locks
 
@@ -113,7 +89,111 @@ def test_root_wrapper_mutants_do_not_replace_canonical_implementation(
 
     monkeypatch.setattr(root, name, forwarder)
     with pytest.raises(AssertionError):
-        getattr(locks, lock)()
+        locks.test_declared_read_models_bind_one_canonical_implementation()
+
+
+@pytest.mark.parametrize(
+    "consumer,name",
+    [
+        ("app.api.v1.endpoints.dashboard.summary", "build_dashboard_summary_metrics"),
+        ("app.api.v1.endpoints.dashboard.issues_metrics", "build_issue_aging_metrics"),
+        ("app.services.quarterly_comparison_service", "build_quarterly_comparison"),
+        ("app.api.v1.endpoints.dashboard.risks", "load_risks_by_cell"),
+    ],
+)
+def test_adapter_copy_of_canonical_read_model_is_detected(monkeypatch, consumer, name):
+    """An adapter-local copy with identical code and globals still fails the identity lock."""
+    from types import FunctionType
+
+    from tests.backend.pytest import test_architecture_deepening_read_models as locks
+
+    module = import_module(consumer)
+    canonical = getattr(module, name)
+    copy = FunctionType(
+        canonical.__code__,
+        canonical.__globals__,
+        canonical.__name__,
+        canonical.__defaults__,
+        canonical.__closure__,
+    )
+    copy.__kwdefaults__ = canonical.__kwdefaults__
+    monkeypatch.setattr(module, name, copy)
+    with pytest.raises(AssertionError, match=name):
+        locks.test_declared_read_models_bind_one_canonical_implementation()
+
+
+@pytest.mark.parametrize(
+    "name", ["get_configured_risk_level_ranges", "build_risk_level_condition_from_ranges", "risk_visibility_clause"]
+)
+def test_cell_loader_with_private_policy_copy_is_detected(monkeypatch, name):
+    """A cell loader that resolves its range or visibility policy from a private copy fails."""
+    from types import FunctionType
+
+    from app.services import _dashboard_metrics
+    from tests.backend.pytest import test_architecture_deepening_read_models as locks
+
+    loader = _dashboard_metrics.load_risks_by_cell
+    policy = loader.__globals__[name]
+
+    def private_copy(*args, **kwargs):
+        return policy(*args, **kwargs)
+
+    detached = FunctionType(
+        loader.__code__,
+        {**loader.__globals__, name: private_copy},
+        loader.__name__,
+        loader.__defaults__,
+        loader.__closure__,
+    )
+    detached.__kwdefaults__ = loader.__kwdefaults__
+    monkeypatch.setattr(_dashboard_metrics, "load_risks_by_cell", detached)
+    with pytest.raises(AssertionError):
+        locks.test_dashboard_cell_filter_reuses_configured_range_owner()
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    [
+        "def derive_kri_monitoring_snapshot(row):\n    return row\n",
+        "from app.services._monitoring_status import KRIMonitoringFacts\n",
+        "def _int_value(value):\n    return int(value)\n",
+    ],
+)
+def test_report_builder_owning_monitoring_derivation_is_detected(monkeypatch, fragment):
+    import inspect
+
+    from app.services import _reporting
+    from tests.backend.pytest import test_architecture_deepening_read_models as locks
+
+    builder_module = inspect.getmodule(_reporting.get_export_builder("kris"))
+    original = inspect.getsource
+    monkeypatch.setattr(
+        inspect,
+        "getsource",
+        lambda obj: original(obj) + "\n" + fragment if obj is builder_module else original(obj),
+    )
+    with pytest.raises(AssertionError):
+        locks.test_monitoring_export_rows_are_owned_by_monitoring_status_module()
+
+
+@pytest.mark.parametrize(
+    "name", ["CollectionQuery", "build_grouped_collection_response", "build_grouped_collection_page"]
+)
+def test_endpoint_collection_contract_copy_is_detected(monkeypatch, name):
+    from types import FunctionType
+
+    from app.api.v1.endpoints import _collection as adapter
+    from app.services import _collection_contracts as contracts
+    from tests.backend.pytest import test_architecture_deepening_read_models as locks
+
+    canonical = getattr(contracts, name)
+    if isinstance(canonical, type):
+        copy = type(name, (canonical,), {})
+    else:
+        copy = FunctionType(canonical.__code__, canonical.__globals__, name, canonical.__defaults__)
+    monkeypatch.setattr(adapter, name, copy, raising=False)
+    with pytest.raises(AssertionError, match=name):
+        locks.test_endpoint_collection_helpers_reuse_service_contracts()
 
 
 def test_monitoring_classifier_reexport_keeps_its_existing_population_owner():
@@ -206,17 +286,25 @@ def test_real_read_model_move_preserves_unchanged_public_journeys(
 
 
 @pytest.mark.parametrize(
-    "module_name,fragment,lock_name",
+    "module_name,fragment",
     [
-        ("summary", "select(func.count(Control.id))", "test_dashboard_routes_use_metric_composition_module"),
-        ("quarterly", "QuarterlyMetricSnapshot", "test_dashboard_routes_use_metric_composition_module"),
-        *[("issues_metrics", fragment, "test_dashboard_issue_metric_routes_delegate_to_metric_module")
-          for fragment in ("select(Issue)", "get_issue_scope_clause", "issue_has_active_approved_exception",
-                           "def _load_scoped_issues", "def _open_unsuppressed_issues", "def _issue_age_days")],
+        # Route-owned Control count (was: "select(func.count(Control.id))").
+        ("summary", "from sqlalchemy import func, select\nfrom app.models import Control"),
+        # Route-owned quarterly snapshot read (was: "QuarterlyMetricSnapshot").
+        ("quarterly", "from app.models.quarterly_metric_snapshot import QuarterlyMetricSnapshot"),
+        # Route-owned Issue population, scope and exception policy (was: "select(Issue)",
+        # "get_issue_scope_clause", "issue_has_active_approved_exception" and the local
+        # "_load_scoped_issues"/"_open_unsuppressed_issues"/"_issue_age_days" helpers that need them).
+        ("issues_metrics", "from sqlalchemy import select\nfrom app.models import Issue"),
+        ("issues_metrics", "from .....models.issue import Issue"),
+        ("issues_metrics", "import sqlalchemy as sa"),
+        ("issues_metrics", "from app.core.permissions import get_issue_scope_clause"),
+        ("issues_metrics", "from app.services.issue_visibility_service import issue_has_active_approved_exception"),
+        ("risks", "from app.models import Risk"),
     ],
 )
 def test_endpoint_owned_policy_fragments_still_fail_with_canonical_bindings(
-    monkeypatch, module_name, fragment, lock_name
+    monkeypatch, module_name, fragment
 ):
     import inspect
 
@@ -224,8 +312,9 @@ def test_endpoint_owned_policy_fragments_still_fail_with_canonical_bindings(
 
     endpoint = import_module("app.api.v1.endpoints.dashboard." + module_name)
     original = inspect.getsource
-    # Keep every canonical binding intact; an additional route-owned policy must fail.
+    # Keep every canonical binding intact; an additional route-owned policy dependency must fail.
+    locks.test_dashboard_metric_adapters_do_not_import_metric_policy()
     monkeypatch.setattr(inspect, "getsource", lambda obj: original(obj) + "\n" + fragment
                         if obj is endpoint else original(obj))
     with pytest.raises(AssertionError):
-        getattr(locks, lock_name)()
+        locks.test_dashboard_metric_adapters_do_not_import_metric_policy()

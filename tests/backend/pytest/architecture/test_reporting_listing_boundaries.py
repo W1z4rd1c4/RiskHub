@@ -196,4 +196,4 @@ def test_declared_planner_wrapper_cannot_evade_implementation_ownership(
 
     monkeypatch.setattr(_register_listings, name, forwarder)
     with pytest.raises(AssertionError):
-        locks.test_register_listing_entity_modules_own_planners()
+        locks.test_declared_read_models_bind_one_canonical_implementation()

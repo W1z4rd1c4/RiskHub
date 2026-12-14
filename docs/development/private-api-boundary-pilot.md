@@ -358,6 +358,37 @@ kept for lack of a behaviour seam.
 
 ### Tooling and frontend tranche
 
-Not started. The deepening locks are split per family into
+#255 for the tooling, core-runtime and frontend locks, and the #254 name pins on
+the already-declared read-model packages. Name-location pins on declared packages
+are deleted: the declaration and the checker own them. Source-text checks become
+behaviour tests at the highest existing seam, or are removed with a pointer to a
+test that already fails when the decision breaks. Each pointer and each new test
+was mutation-checked against production code. Two kinds of lock remain because no
+behaviour test can express them. One is runtime identity of a single canonical
+implementation, since an equivalent copy returns the same values. The other is an
+import-direction rule. Each remaining lock has a seeded violation.
+
+Read models (`test_architecture_deepening_read_models.py`):
+
+| Lock | Outcome |
+|---|---|
+| #1, #2: questionnaire and Control-execution route text | Removed: endpoint roles in the declarations reject the low-level names. Seeds: `architecture/test_private_api_boundaries.py::test_real_endpoint_sources_reject_aliased_low_level_access`. HTTP: `api/v1/test_risk_questionnaires.py`; new `test_executions.py::test_execution_list_and_detail_hide_linked_risks_without_risk_read` and `test_cross_department_access.py::test_risk_control_links_hide_controls_outside_reader_scope`; `test_controls.py::test_control_linked_risks_show_direct_owner_risk_and_redact_hidden_risk` |
+| #3, #8: split-module names | Deleted P pins. The `_monitoring_response` import is already locked by `architecture/test_control_execution_monitoring_inlined_red.py`; the endpoint ban is #33 |
+| #17 (read-model part): Issue planner, grouped helpers | Planner: identity lock below and `test_char_register_listings_non_kri.py::test_issue_department_group_highlight_is_high_critical`. Helpers: `test_endpoint_collection_helpers_reuse_service_contracts` |
+| #20, #24-#26, #28, #29, #32, #34, #35, #72: declared canonical names | One lock, `test_declared_read_models_bind_one_canonical_implementation`: root, facade and adapter bindings are the single non-forwarding implementation. HTTP: `test_reporting_boundary_http.py::test_actual_http_listing_reaches_declared_canonical_planner` and the `test_read_model_boundary_http.py` call-through and bypass mutants |
+| #24-#29: list route substrings | Removed: identity lock and HTTP planner call-through above |
+| #27: collection contracts | Replaced by runtime identity: `test_endpoint_collection_helpers_reuse_service_contracts` |
+| #30, #31: export definitions | Removed: `test_reporting_boundary_http.py` CSV and denial journeys; `test_reports_rbac.py::TestUnifiedExportEndpoints::test_scoped_as_of_risk_export_excludes_replayed_foreign_department` |
+| #32: monitoring derivation names | Kept as an AST rule; report builders own no monitoring derivation |
+| #34, #35: dashboard route substrings | Kept as import rule `test_dashboard_metric_adapters_do_not_import_metric_policy`; HTTP issue-population mutants unchanged |
+| #71: report criteria literals and stage order | Removed: `test_risk_report_population_parity.py` replay-order and shared-predicate mutants; the search population is now also asserted absolutely |
+| #72: configured range and visibility owners | Kept as runtime identity of the loaders' policy dependencies |
+
+Seeds for the read-model locks are in `architecture/test_read_model_boundaries.py`
+and `architecture/test_reporting_listing_boundaries.py`. They cover forwarders,
+adapter copies, private policy copies, builder derivations, contract copies and
+policy imports.
+
+The deepening locks are split per family into
 `tests/backend/pytest/test_architecture_deepening_{approvals,identity,operations,tooling,read_models}.py`
 with shared helpers in `_architecture_deepening_support.py`.
