@@ -42,7 +42,7 @@
 
 **Backend highlights (`backend/requirements.txt`):**
 - `fastapi`, `uvicorn[standard]`, `sqlalchemy[asyncio]`, `asyncpg`, `alembic`
-- `PyJWT[crypto]`, `passlib[bcrypt]`, `bcrypt==4.1.3`
+- `PyJWT[crypto]`, `pwdlib` with the `bcrypt` and `argon2-cffi` backends, `pyotp`
 - `redis`, `APScheduler`, `structlog`, `prometheus-fastapi-instrumentator`, `opentelemetry-sdk`
 - Runtime dependency set is pinned to exact versions in `backend/requirements.txt` for release reproducibility
 
