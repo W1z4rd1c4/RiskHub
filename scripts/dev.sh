@@ -140,7 +140,7 @@ configure_required_node_runtime() {
     local nvm_candidate
     while IFS= read -r nvm_candidate; do
         candidate_dirs+=("$nvm_candidate/bin")
-    done < <(find "$HOME/.nvm/versions/node" -maxdepth 1 -type d -name "v${NODE_MAJOR_REQUIRED}.*" 2>/dev/null | sort -r || true)
+    done < <(find "$HOME/.nvm/versions/node" -maxdepth 1 -type d -name "v${NODE_MAJOR_REQUIRED}.*" 2>/dev/null | sort -rV || true)
 
     local candidate_dir
     for candidate_dir in "${candidate_dirs[@]}"; do

@@ -245,3 +245,59 @@ def test_dev_script_node_candidates_enforce_engines_node_floor(tmp_path: Path, v
     result = subprocess.run(["bash", "-c", program], capture_output=True, text=True, timeout=20, check=False)
 
     assert (result.returncode == 0) is accepted, result.stderr
+
+
+def _fake_nvm_install(home: Path, version: str) -> None:
+    install = home / ".nvm" / "versions" / "node" / f"v{version}"
+    install.mkdir(parents=True)
+    _fake_node_bin(install, version).rename(install / "bin")
+
+
+@pytest.mark.parametrize(
+    ("installed", "expected"),
+    (
+        (("24.9.0", "24.14.9", "24.21.0"), "24.21.0"),
+        (("24.15.9", "24.15.10"), "24.15.10"),
+        (("24.14.9", "22.22.2"), None),
+    ),
+)
+def test_dev_script_prefers_newest_nvm_node_at_or_above_floor(
+    tmp_path: Path, installed: tuple[str, ...], expected: str | None
+) -> None:
+    home = tmp_path / "home"
+    for version in installed:
+        _fake_nvm_install(home, version)
+    configure = _dev_script_function("configure_required_node_runtime")
+    # Keep a host Homebrew node@24, which dev.sh tries before NVM, out of the result.
+    for homebrew_bin in ("/opt/homebrew/opt/node@24/bin", "/usr/local/opt/node@24/bin"):
+        assert homebrew_bin in configure
+        configure = configure.replace(homebrew_bin, str(tmp_path / "no-homebrew"))
+    program = "\n".join(
+        (
+            'NODE_MAJOR_REQUIRED="24"',
+            'NODE_MINOR_MINIMUM="15"',
+            *(
+                _dev_script_function(name)
+                for name in (
+                    "node_version_from_binary",
+                    "node_version_meets_floor",
+                    "add_required_node_bin_dir_if_valid",
+                )
+            ),
+            configure,
+            "configure_required_node_runtime",
+            'command -v node >/dev/null && node_version_from_binary "$(command -v node)"',
+        )
+    )
+
+    result = subprocess.run(
+        ["bash", "-c", program],
+        env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+
+    selected = result.stdout.strip().splitlines()[-1] if expected else result.stdout.strip()
+    assert selected == (expected or ""), result.stdout + result.stderr
