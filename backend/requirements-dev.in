@@ -18,10 +18,10 @@ testcontainers[redis]>=4.8.0
 # Filelock 4.3.x fixes the 4.2.1 advisory batch (e.g. CVE-2026-144352).
 filelock==4.3.3
 # GHSA-xmj3-9gf7-h52w: reject namespace paths escaping legacy wheel installs.
-setuptools==84.1.0
+setuptools==84.2.1
 ruff==0.16.10
 bandit>=1.7.8
-mypy==2.4.0
+mypy==2.4.1
 pre-commit>=3.7.0
 pip-audit==2.10.1
 
