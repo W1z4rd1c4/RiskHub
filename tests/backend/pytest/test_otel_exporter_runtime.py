@@ -1,0 +1,308 @@
+"""The real OTLP/HTTP trace export path, run against an in-process collector.
+
+test_metrics_runtime.py drives configure_opentelemetry() through an injected fake
+exporter. These tests start the app the way a deployment does, with
+OTEL_EXPORTER_OTLP_ENDPOINT in the environment and the default exporter wiring, and
+read what reaches a local collector on the wire. An OpenTelemetry package rename or
+exporter API change then fails here instead of at the first startup that sets the
+endpoint. Nothing leaves 127.0.0.1.
+"""
+
+from __future__ import annotations
+
+import gzip
+import os
+import threading
+import zlib
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from opentelemetry import trace
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+    ExportTraceServiceRequest,
+    ExportTraceServiceResponse,
+)
+from opentelemetry.proto.common.v1.common_pb2 import KeyValue
+from opentelemetry.proto.trace.v1.trace_pb2 import Span as OtlpSpan
+from opentelemetry.sdk.trace import TracerProvider as SdkTracerProvider
+from opentelemetry.util._once import Once
+
+from app.core.config import Settings
+from app.main import create_app
+
+LOOPBACK = "127.0.0.1"
+OTLP_TRACES_PATH = "/v1/traces"
+SERVICE_NAME = "riskhub-otel-wire-test"
+QUERY_SECRET = "query-secret-7f3a9c0e"
+BEARER_SECRET = "bearer-secret-51d2b8aa"
+FLUSH_TIMEOUT_MILLIS = 5_000
+
+
+@dataclass(frozen=True)
+class CollectorRequest:
+    method: str
+    path: str
+    content_type: str | None
+    body: bytes
+
+
+class OtlpCollectorStub:
+    """A minimal OTLP/HTTP collector: records each POST and acknowledges /v1/traces.
+
+    It answers like a collector does: 200 with an empty protobuf
+    ExportTraceServiceResponse on the traces path, 404 elsewhere, and it accepts the
+    gzip and deflate encodings the exporter may use.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._requests: list[CollectorRequest] = []
+        collector = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                encoding = (self.headers.get("Content-Encoding") or "").lower()
+                if encoding == "gzip":
+                    body = gzip.decompress(body)
+                elif encoding == "deflate":
+                    body = zlib.decompress(body)
+                collector._record(
+                    CollectorRequest(
+                        method=self.command,
+                        path=self.path,
+                        content_type=self.headers.get("Content-Type"),
+                        body=body,
+                    )
+                )
+                if self.path != OTLP_TRACES_PATH:
+                    self.send_error(404)
+                    return
+                payload = ExportTraceServiceResponse().SerializeToString()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-protobuf")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        self._server = ThreadingHTTPServer((LOOPBACK, 0), Handler)
+        self._thread = threading.Thread(
+            target=self._server.serve_forever,
+            kwargs={"poll_interval": 0.05},
+            name="otlp-collector-stub",
+            daemon=True,
+        )
+
+    @property
+    def base_url(self) -> str:
+        return f"http://{LOOPBACK}:{self._server.server_port}"
+
+    @property
+    def requests(self) -> list[CollectorRequest]:
+        with self._lock:
+            return list(self._requests)
+
+    def _record(self, request: CollectorRequest) -> None:
+        with self._lock:
+            self._requests.append(request)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join(timeout=5)
+
+
+def _shut_down_installed_provider() -> None:
+    """Stop the batch worker and exporter of an installed SDK provider (idempotent)."""
+    provider = trace.get_tracer_provider()
+    if isinstance(provider, SdkTracerProvider):
+        provider.shutdown()
+
+
+@pytest.fixture
+def isolated_global_tracing(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Give each test the unset global tracer provider, then restore the previous one.
+
+    The OpenTelemetry API lets a process install one global tracer provider. Reset the
+    globals the way opentelemetry-test-utils' reset_trace_globals() does; monkeypatch
+    restores them after the test. OTEL_* variables from the outer environment would
+    change the exporter, sampler or resource, so none survive into the test.
+    """
+    for name in list(os.environ):
+        if name.startswith("OTEL_"):
+            monkeypatch.delenv(name)
+    monkeypatch.delenv("FASTAPI_OTEL_AUTO_CONFIGURE", raising=False)
+    monkeypatch.setattr(trace, "_TRACER_PROVIDER_SET_ONCE", Once())
+    monkeypatch.setattr(trace, "_TRACER_PROVIDER", None)
+    monkeypatch.setattr(trace, "_PROXY_TRACER_PROVIDER", trace.ProxyTracerProvider())
+    yield
+    _shut_down_installed_provider()
+
+
+@pytest.fixture
+def collector(monkeypatch: pytest.MonkeyPatch, isolated_global_tracing: None) -> Iterator[OtlpCollectorStub]:
+    # The exporter's requests session honours proxy variables; keep loopback direct.
+    monkeypatch.setenv("NO_PROXY", LOOPBACK)
+    monkeypatch.setenv("no_proxy", LOOPBACK)
+    stub = OtlpCollectorStub()
+    stub.start()
+    try:
+        yield stub
+    finally:
+        # Shut the provider down while the stub still answers, so a final export
+        # cannot wait on a closed port.
+        _shut_down_installed_provider()
+        stub.stop()
+
+
+def _settings_from_environment(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "debug": True,
+        "secret_key": "test-secret-key-32-chars-minimum-value",
+        "app_name": "RiskHub",
+        "app_version": "1.0.0-test",
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)
+
+
+def _installed_sdk_provider() -> SdkTracerProvider:
+    provider = trace.get_tracer_provider()
+    assert isinstance(provider, SdkTracerProvider), (
+        f"startup with OTEL_EXPORTER_OTLP_ENDPOINT set must install an SDK TracerProvider, got {provider!r}"
+    )
+    return provider
+
+
+def _attributes(key_values: Iterable[KeyValue]) -> dict[str, object]:
+    decoded: dict[str, object] = {}
+    for key_value in key_values:
+        kind = key_value.value.WhichOneof("value")
+        decoded[key_value.key] = getattr(key_value.value, kind) if kind else None
+    return decoded
+
+
+def _decode(request: CollectorRequest) -> ExportTraceServiceRequest:
+    export = ExportTraceServiceRequest()
+    export.ParseFromString(request.body)
+    return export
+
+
+def _spans(exports: list[ExportTraceServiceRequest]) -> list[OtlpSpan]:
+    return [
+        span
+        for export in exports
+        for resource_spans in export.resource_spans
+        for scope_spans in resource_spans.scope_spans
+        for span in scope_spans.spans
+    ]
+
+
+def _trace_exports(stub: OtlpCollectorStub) -> list[ExportTraceServiceRequest]:
+    requests = stub.requests
+    assert requests, "the collector received no export request"
+    assert all(request.path == OTLP_TRACES_PATH for request in requests), [r.path for r in requests]
+    return [_decode(request) for request in requests]
+
+
+@pytest.mark.parametrize(
+    "endpoint_suffix",
+    ["", "/", OTLP_TRACES_PATH],
+    ids=["collector-base-url", "collector-base-url-trailing-slash", "traces-endpoint"],
+)
+def test_startup_with_endpoint_exports_spans_as_otlp_protobuf(
+    collector: OtlpCollectorStub, monkeypatch: pytest.MonkeyPatch, endpoint_suffix: str
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.base_url + endpoint_suffix)
+
+    create_app(_settings_from_environment(otel_service_name=SERVICE_NAME))
+
+    provider = _installed_sdk_provider()
+    resource = dict(provider.resource.attributes)
+    assert resource["service.name"] == SERVICE_NAME
+    assert resource["telemetry.sdk.name"] == "opentelemetry"
+    assert resource["telemetry.sdk.language"] == "python"
+
+    tracer = trace.get_tracer("riskhub.tests.otel_wire")
+    with tracer.start_as_current_span("otel-wire-probe", attributes={"riskhub.probe": "wire"}):
+        pass
+    assert provider.force_flush(timeout_millis=FLUSH_TIMEOUT_MILLIS)
+
+    [request] = collector.requests
+    assert request.method == "POST"
+    assert request.path == OTLP_TRACES_PATH
+    assert request.content_type == "application/x-protobuf"
+    export = _decode(request)
+    [resource_spans] = export.resource_spans
+    exported_resource = _attributes(resource_spans.resource.attributes)
+    assert exported_resource["service.name"] == SERVICE_NAME
+    assert exported_resource["telemetry.sdk.language"] == "python"
+    [span] = _spans([export])
+    assert span.name == "otel-wire-probe"
+    assert _attributes(span.attributes) == {"riskhub.probe": "wire"}
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [None, "", "   "],
+    ids=["unset", "empty-as-in-env-templates", "blank"],
+)
+def test_startup_without_endpoint_installs_no_tracer_provider(
+    isolated_global_tracing: None, monkeypatch: pytest.MonkeyPatch, endpoint: str | None
+) -> None:
+    if endpoint is not None:
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
+
+    create_app(_settings_from_environment())
+
+    provider = trace.get_tracer_provider()
+    assert isinstance(provider, trace.ProxyTracerProvider), provider
+    span = trace.get_tracer("riskhub.tests.otel_wire").start_span("no-exporter-probe")
+    try:
+        assert not span.is_recording()
+    finally:
+        span.end()
+
+
+def test_request_query_strings_and_tokens_never_reach_the_collector(
+    collector: OtlpCollectorStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FastAPI's native request tracing records raw query strings; it stays off (#224)."""
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.base_url)
+    client = TestClient(create_app(_settings_from_environment(otel_service_name=SERVICE_NAME)))
+    provider = _installed_sdk_provider()
+
+    headers = {"Authorization": f"Bearer {BEARER_SECRET}"}
+    responses = [
+        client.get(f"/?token={QUERY_SECRET}", headers=headers),
+        client.get(f"/api/v1/auth/config?access_token={QUERY_SECRET}&code={QUERY_SECRET}", headers=headers),
+        client.get(f"/api/v1/otel-wire-missing-route?token={QUERY_SECRET}", headers=headers),
+    ]
+    assert [response.status_code for response in responses] == [200, 200, 404]
+
+    # A span emitted after the requests proves the pipeline delivers, so a clean
+    # result cannot come from an exporter that never sends.
+    with trace.get_tracer("riskhub.tests.otel_wire").start_as_current_span("after-requests-probe"):
+        pass
+    assert provider.force_flush(timeout_millis=FLUSH_TIMEOUT_MILLIS)
+
+    exports = _trace_exports(collector)
+    spans = _spans(exports)
+    exported = [(span.name, _attributes(span.attributes)) for span in spans]
+    for request in collector.requests:
+        assert QUERY_SECRET.encode() not in request.body, exported
+        assert BEARER_SECRET.encode() not in request.body, exported
+    assert [name for name, _ in exported] == ["after-requests-probe"], (
+        "request tracing is opt-in (docs/deployment/README.md); no request span may be exported",
+        exported,
+    )
