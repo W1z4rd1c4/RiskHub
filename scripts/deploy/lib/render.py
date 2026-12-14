@@ -684,8 +684,9 @@ class DeployConfig:
             public_url=self.public_url,
             cors_origins=(self.public_url,),
             allowed_hosts=(self.hostname,),
-            # Rendered as REDIS_URL_FILE from the protected redis_password.
-            redis_url="redis-url-file",
+            # Rendered as REDIS_URL_FILE by redis_url() from the protected
+            # redis_password; this stand-in has the rendered shape, never the secret.
+            redis_url="redis://redis:6379/0",
             local_mfa_policy=self.local_mfa_policy,
             local_auth_keyring_file=secret("LOCAL_AUTH_KEYRING_FILE", "local_auth_keyring"),
             local_recovery_approvers_file=secret(

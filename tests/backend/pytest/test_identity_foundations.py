@@ -265,6 +265,120 @@ def test_native_runtime_treats_empty_entra_text_settings_as_unset(tmp_path, monk
     production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
 
 
+# R1-P2: blank or malformed required values are unset (ADR-019 section 3); the
+# shared security-state backend must be a Redis URL.
+@pytest.mark.parametrize(
+    ("variant", "fragment"),
+    [
+        ({"redis_url": "   "}, "REDIS_URL"),
+        ({"redis_url": "memory://"}, "REDIS_URL"),
+        ({"redis_url": "redis.example.com:6379/0"}, "REDIS_URL"),
+        ({"redis_url": "x"}, "REDIS_URL"),
+        ({"redis_url": "redis://"}, "REDIS_URL"),
+        ({"redis_url": f"https://:{_FOREIGN_SENTINEL}@redis.example.com:6379/0"}, "REDIS_URL"),
+        ({"redis_url": " redis://redis.example.com:6379/0"}, "REDIS_URL"),
+        ({"local_smtp_host": ""}, "LOCAL_SMTP_HOST"),
+        ({"local_smtp_host": "   "}, "LOCAL_SMTP_HOST"),
+        ({"local_smtp_host": "smtp example.com"}, "LOCAL_SMTP_HOST"),
+        ({"local_smtp_username": ""}, "LOCAL_SMTP_USERNAME"),
+        ({"local_smtp_username": "   "}, "LOCAL_SMTP_USERNAME"),
+        ({"local_smtp_sender": "   "}, "LOCAL_SMTP_SENDER"),
+        ({"public_url": "   "}, "PUBLIC_URL"),
+        ({"local_auth_keyring_file": "   "}, "LOCAL_AUTH_KEYRING_FILE"),
+        ({"local_recovery_approvers_file": "   "}, "LOCAL_RECOVERY_APPROVERS_FILE"),
+        ({"local_smtp_password_file": "   "}, "LOCAL_SMTP_PASSWORD_FILE"),
+    ],
+)
+def test_blank_or_malformed_native_values_are_refused(tmp_path, variant, fragment):
+    settings = secure_native_settings(tmp_path, **variant)
+    profile = production_contract.resolve_identity_profile(settings)
+    with pytest.raises(RuntimeError, match=fragment) as refused:
+        production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
+    assert _FOREIGN_SENTINEL not in str(refused.value)
+    assert "redis-test" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "redis_url", ["redis://:redis-test@redis.example.com:6379/0", "rediss://:redis-test@redis.example.com:6380/0"]
+)
+def test_native_profile_accepts_redis_and_tls_redis_urls(tmp_path, redis_url):
+    settings = secure_native_settings(tmp_path, redis_url=redis_url)
+    assert production_contract.native_secure_profile_violations(settings, api_workers=4) == ()
+
+
+# R1-O1: LOCAL_MFA_POLICY is a Literal in Settings; the admission check stays as
+# defense in depth for unvalidated objects and the dependency-free deploy adapter.
+def test_unvalidated_mfa_policy_is_refused_by_admission(tmp_path):
+    settings = secure_native_settings(tmp_path).model_copy(update={"local_mfa_policy": "disabled"})
+    assert "LOCAL_MFA_POLICY must be required or optional" in production_contract.native_secure_profile_violations(
+        settings, api_workers=4
+    )
+    adapter = production_contract.NativeSecureProfileInputs(
+        **{
+            name: getattr(settings, name)
+            for name in production_contract.NativeSecureProfileInputs.__dataclass_fields__
+            if name not in {"cors_origins", "allowed_hosts"}
+        },
+        cors_origins=tuple(settings.cors_origins),
+        allowed_hosts=tuple(settings.allowed_hosts),
+    )
+    assert "LOCAL_MFA_POLICY must be required or optional" in production_contract.native_secure_profile_violations(
+        adapter, api_workers=4
+    )
+
+
+# R1-O2: the sender is one bare addr-spec, judged like the app's EmailStr delivery check.
+_VALID_SENDERS = ("riskhub@example.com", "security.ops+mfa@mail.example.co.uk")
+_INVALID_SENDERS = (
+    "a@b@c",
+    "a@",
+    "@example.com",
+    "a b@example.com",
+    "r..x@example.com",
+    ".r@example.com",
+    "r@example.com.",
+    "r@-example.com",
+    "r@exa_mple.com",
+    '"q"@example.com',
+    "r@[192.0.2.1]",
+    "r@example",
+)
+
+
+@pytest.mark.parametrize("sender", _VALID_SENDERS)
+def test_native_sender_accepts_a_single_addr_spec(tmp_path, sender):
+    from pydantic import EmailStr, TypeAdapter
+
+    TypeAdapter(EmailStr).validate_python(sender)
+    settings = secure_native_settings(tmp_path, local_smtp_sender=sender)
+    assert production_contract.native_secure_profile_violations(settings, api_workers=4) == ()
+
+
+@pytest.mark.parametrize("sender", [*_INVALID_SENDERS, "RiskHub <riskhub@example.com>"])
+def test_native_sender_refuses_anything_but_a_single_addr_spec(tmp_path, sender):
+    from pydantic import EmailStr, TypeAdapter, ValidationError
+
+    if sender in _INVALID_SENDERS:
+        with pytest.raises(ValidationError):
+            TypeAdapter(EmailStr).validate_python(sender)
+    settings = secure_native_settings(tmp_path, local_smtp_sender=sender)
+    assert "LOCAL_SMTP_SENDER must be a valid sender address" in (
+        production_contract.native_secure_profile_violations(settings, api_workers=4)
+    )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    ["changeme\n", "CHANGEME\n", "  ChangeMe  \n", "secret\n", "change_me_local_smtp_password\n", "CHANGE_ME\n"],
+)
+def test_placeholder_smtp_passwords_are_refused(tmp_path, payload):
+    settings = secure_native_settings(tmp_path)
+    _break_native_file(str(tmp_path / "native-secrets" / "local_smtp_password"), payload)
+    violations = production_contract.native_secure_profile_violations(settings, api_workers=4)
+    assert "LOCAL_SMTP_PASSWORD_FILE must be a populated owner-only file" in violations
+    assert not any(payload.strip().lower() in message.lower() for message in violations)
+
+
 @pytest.mark.parametrize(
     "native_setting",
     [
