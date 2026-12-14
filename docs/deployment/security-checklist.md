@@ -9,7 +9,7 @@ RiskHub production deploys must satisfy these invariants:
 
 - `DEBUG=false`
 - `MOCK_AUTH_ENABLED=false`
-- an installation-bound profile: `AUTH_MODE=microsoft_sso` / `DIRECTORY_PROVIDER=graph`, or staged native `AUTH_MODE=password` / `DIRECTORY_PROVIDER=none`
+- an installation-bound profile: `AUTH_MODE=microsoft_sso` / `DIRECTORY_PROVIDER=graph`, or native `AUTH_MODE=password` / `DIRECTORY_PROVIDER=none` (admitted only with the complete [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md) secure profile)
 - `SECRET_KEY` secret file length at least `32`
 - `SECRET_KEY` must not use a blocked weak default (for example `dev-secret-key-not-for-production-use`, `changeme`, `dev-secret`, `test-secret`, `secret`)
 - explicit external PostgreSQL `database_url` secret file
@@ -63,7 +63,7 @@ RiskHub production deploys must satisfy these invariants:
 
 - Choose the identity deployment method explicitly and follow its guide: [Microsoft Entra](identity-entra.md) or [native](identity-native.md). Switching methods is a governed maintenance migration, never a config toggle.
 - Native admission requires the complete secure profile: protected keyring, at least two recovery approver public keys, authenticated TLS SMTP with a populated password file, shared Redis, HTTPS origin, sufficient KDF memory and distinct invitation recipients; follow the [native guide](identity-native.md).
-- Release evidence skipped real Entra tenant and Linux runtime journeys by owner decision (2026-09-26, `SKIPPED_BY_OWNER`); rehearse those in non-production before relying on them.
+- Release evidence skips real Entra tenant and Linux runtime journeys by owner decision ([ADR-019 §5](../adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)); rehearse those in non-production before relying on them.
 - Entra-specific checks below apply only to the Entra profile. Native services must make no Microsoft directory calls.
 - Require Microsoft Entra Enterprise App assignment before go-live.
 - Validate the Microsoft Entra app registration and redirect URIs before go-live.

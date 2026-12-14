@@ -1139,7 +1139,7 @@
     }
   },
   "info": {
-    "description": "Native contracts: #198\u2013#201 and #205 handlers implemented for component verification. Production admission remains closed.",
+    "description": "Native contracts: #198\u2013#201 and #205 handlers implemented for component verification. Production admission requires the complete ADR-019 secure native profile.",
     "title": "RiskHub reserved native identity contract",
     "version": "1.0.0"
   },

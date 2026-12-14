@@ -55,5 +55,7 @@ result, but must not turn this file back into a parallel live tracker.
 The #192 identity track stages shared foundations, native credential workflows,
 recovery/bootstrap/installer work, and UI/restore/release verification. Native deployments
 must support required or optional MFA, admin-created invitations and user-managed
-passwords. Production admission remains #208's acceptance gate. Consult GitHub for
-current group status; this is roadmap intent, not a completion declaration.
+passwords. #208 (ADR-019) admits native production only with the complete secure
+native profile and keeps Entra and native as separate, explicitly selected deployment
+methods. Consult GitHub for current group status; this is roadmap intent, not a
+completion declaration.

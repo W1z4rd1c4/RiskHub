@@ -198,4 +198,4 @@ Minimum handoff packet:
 - [User and Access Governance](./user-management.md)
 - [Reports and Evidence Exports](./reports.md)
 
-- [Initial native Admin/CRO bootstrap (operator contract; production admission remains staged)](https://github.com/W1z4rd1c4/RiskHub/blob/main/docs/security/identity-bootstrap.md)
+- [Initial native Admin/CRO bootstrap (operator contract; native production requires the ADR-019 secure profile)](https://github.com/W1z4rd1c4/RiskHub/blob/main/docs/security/identity-bootstrap.md)

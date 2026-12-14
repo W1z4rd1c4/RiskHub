@@ -520,8 +520,8 @@ async def recover_existing_admin(root, env, settings, cli, client_factory, *, ad
     assert grant not in result[1] + result[2]
 
     # Public recovery contracts run against the actual restored DB. The debug
-    # origin is only the existing in-process test harness; release admission stays
-    # closed until #208's separate non-debug Docker acceptance candidate.
+    # origin is only the existing in-process test harness; non-debug release admission
+    # is the separate ADR-019 secure-profile check (#208).
     http_settings = settings.model_copy(
         update={
             "debug": True,

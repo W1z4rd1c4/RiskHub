@@ -18,8 +18,8 @@ method. The config key contract is in [reference.md](./reference.md#native-insta
 ## Release evidence and its limits
 
 Native production admission is available only for the complete secure profile
-described below. The repository owner skipped real Linux deployment/runtime
-journeys for this delivery (2026-09-26, `SKIPPED_BY_OWNER`); Linux packaging and
+described below. Release evidence skips real Linux deployment/runtime journeys by
+owner decision ([ADR-019 §5](../adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)); Linux packaging and
 static/render checks still apply. Treat native Linux runtime behavior as unverified
 by release evidence and rehearse it in your own non-production environment first.
 These documents do not authorize any production deployment; follow your normal

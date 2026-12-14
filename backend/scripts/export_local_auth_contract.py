@@ -54,7 +54,7 @@ def documents() -> dict[Path, str]:
             "version": "1.0.0",
             "description": (
                 "Native contracts: #198–#201 and #205 handlers implemented for component verification. "
-                "Production admission remains closed."
+                "Production admission requires the complete ADR-019 secure native profile."
             ),
         },
         "paths": paths,
