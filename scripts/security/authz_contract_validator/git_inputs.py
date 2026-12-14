@@ -1,11 +1,23 @@
 """Git input collection for authorization contract validation.
 
-Paths must come back exactly as tracked. Git C-quotes paths with non-ASCII,
-quote, backslash or control characters in line-oriented output, so a quoted
-path would never match a sensitive prefix and would skip the doc-touch gate.
-File lists are therefore read NUL-terminated (``-z``), and patch headers are
-decoded and matched against those exact names; an unattributable patch
-section fails closed.
+Paths and patches must come back exactly as git tracks them, whatever the
+file content, path spelling, attributes or user configuration:
+
+- git runs with bytes output; every record is decoded explicitly as UTF-8 with
+  ``surrogateescape`` (lossless, so a path keeps its identity on disk), and
+  patches are split on ``\\n`` only. Universal-newline decoding would turn a
+  lone ``\\r`` in file content into a line break and let content forge a
+  ``diff --git`` header;
+- rename detection is off, so a file moved out of a sensitive directory is
+  reported under its old path (deleted) as well as its new one (added);
+- ``--text --no-textconv --no-ext-diff`` stop ``.gitattributes`` (``-diff``,
+  ``binary``, ``diff=<driver>``) and diff drivers from hiding patch content;
+- file lists are NUL-terminated (``-z``) and patch headers are decoded from
+  git's C quoting, then must name the same path on both sides. Several
+  sections for one path (a type change) are merged, never replaced, and a
+  section that names no changed path, or a changed path without a section,
+  fails closed;
+- untracked files get a synthesized all-added patch from their content.
 """
 
 from __future__ import annotations
@@ -25,43 +37,86 @@ _C_ESCAPES = {
     '"': 0x22,
     "\\": 0x5C,
 }
+# Explicit prefixes and no colour, renames, external driver or textconv: user
+# config (diff.noprefix, diff.mnemonicPrefix, diff.renames, color.ui,
+# diff.external) and repository attributes must not change the format or hide
+# content.
+_DIFF_OPTIONS = (
+    "--no-color",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--text",
+)
 
 
-def run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _decode(raw: bytes) -> str:
+    return raw.decode("utf-8", errors="surrogateescape")
+
+
+def run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """Run git and return raw bytes; callers decode each record explicitly."""
     return subprocess.run(
         ["git", *args],
         cwd=repo_root,
         check=False,
         capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
     )
 
 
-def _nul_separated(output: str) -> list[str]:
-    return [entry for entry in output.split("\0") if entry]
+def _checked_stdout(repo_root: Path, description: str, *args: str) -> bytes:
+    result = run_git(repo_root, *args)
+    if result.returncode != 0:
+        stderr = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"{description} failed:\n{stderr}")
+    return result.stdout
+
+
+def _nul_separated(output: bytes) -> list[str]:
+    return [_decode(entry) for entry in output.split(b"\0") if entry]
 
 
 def _changed_tracked_names(repo_root: Path, base_ref: str) -> list[str]:
-    result = run_git(
-        repo_root, "diff", "--no-color", "--name-only", "-z", base_ref, "--"
+    """Every path whose content differs from ``base_ref``, both sides of a move.
+
+    ``--name-status`` with renames off lists a move as a deletion of the old
+    path and an addition of the new one. Status letters that carry two paths
+    (rename/copy) are still parsed, so neither side can drop out.
+    """
+    output = _checked_stdout(
+        repo_root,
+        f"git diff for base {base_ref!r}",
+        "diff",
+        *_DIFF_OPTIONS,
+        "--name-status",
+        "-z",
+        base_ref,
+        "--",
     )
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"git diff failed for base {base_ref!r}:\n{result.stderr.strip()}"
-        )
-    return _nul_separated(result.stdout)
+    fields = _nul_separated(output)
+    names: list[str] = []
+    index = 0
+    while index < len(fields):
+        status = fields[index]
+        width = 2 if status[:1] in {"R", "C"} else 1
+        paths = fields[index + 1 : index + 1 + width]
+        if not status or len(paths) != width:
+            raise RuntimeError(f"cannot parse git name-status output near {status!r}")
+        names.extend(paths)
+        index += 1 + width
+    return names
+
+
+def _untracked_names(repo_root: Path) -> list[str]:
+    output = _checked_stdout(
+        repo_root, "git ls-files", "ls-files", "-z", "--others", "--exclude-standard"
+    )
+    return _nul_separated(output)
 
 
 def changed_files(repo_root: Path, base_ref: str) -> list[Path]:
-    files = [Path(name) for name in _changed_tracked_names(repo_root, base_ref)]
-
-    untracked = run_git(repo_root, "ls-files", "-z", "--others", "--exclude-standard")
-    if untracked.returncode != 0:
-        raise RuntimeError(f"git ls-files failed:\n{untracked.stderr.strip()}")
-    files.extend(Path(name) for name in _nul_separated(untracked.stdout))
-    return sorted(set(files))
+    names = _changed_tracked_names(repo_root, base_ref) + _untracked_names(repo_root)
+    return sorted({Path(name) for name in names})
 
 
 def _unquote_c_style(quoted: str) -> str | None:
@@ -76,7 +131,7 @@ def _unquote_c_style(quoted: str) -> str | None:
         if char == '"':
             return None
         if char != "\\":
-            decoded.extend(char.encode("utf-8"))
+            decoded.extend(char.encode("utf-8", errors="surrogateescape"))
             index += 1
             continue
         escape = body[index + 1 : index + 2]
@@ -90,69 +145,91 @@ def _unquote_c_style(quoted: str) -> str | None:
             index += 4
             continue
         return None
-    return decoded.decode("utf-8", errors="replace")
+    return _decode(bytes(decoded))
 
 
 def _header_side(token: str, prefix: str) -> str | None:
-    if token.startswith('"'):
-        path = _unquote_c_style(token)
-    else:
-        path = token
+    path = _unquote_c_style(token) if token.startswith('"') else token
     if path is None or not path.startswith(prefix):
         return None
     return path[len(prefix) :]
 
 
 def _diff_header_path(header: str, known_paths: set[str]) -> str | None:
-    """Return the post-image path named by a ``diff --git`` header line.
+    """Return the path named by a ``diff --git`` header line, or None.
 
-    Unquoted names may contain spaces, so every ``a/... b/...`` split is tried
-    and only one whose post-image name git also reported is accepted.
+    With renames off, git names the same path on both sides and spells (and
+    quotes) it identically, so the two tokens have equal length and the header
+    splits exactly in the middle. Requiring ``a/X`` and ``b/X`` to agree means a
+    name containing `` b/`` can never be read as some other changed path.
     """
     sides = header[len(DIFF_HEADER_PREFIX) :]
-    for index, char in enumerate(sides):
-        if char != " ":
-            continue
-        source = _header_side(sides[:index], "a/")
-        target = _header_side(sides[index + 1 :], "b/")
-        if source is not None and target is not None and target in known_paths:
-            return target
-    return None
+    if len(sides) % 2 == 0:
+        return None
+    middle = len(sides) // 2
+    if sides[middle] != " ":
+        return None
+    source = _header_side(sides[:middle], "a/")
+    target = _header_side(sides[middle + 1 :], "b/")
+    if source is None or source != target or target not in known_paths:
+        return None
+    return target
 
 
-def changed_file_diffs(repo_root: Path, base_ref: str) -> dict[Path, str]:
-    known_paths = set(_changed_tracked_names(repo_root, base_ref))
-    # Explicit prefixes and no colour/external driver: user config such as
-    # diff.noprefix, diff.mnemonicPrefix or color.ui must not change the format.
-    result = run_git(
+def _tracked_diffs(
+    repo_root: Path, base_ref: str, known_paths: set[str]
+) -> dict[str, list[str]]:
+    output = _checked_stdout(
         repo_root,
+        f"git diff for base {base_ref!r}",
         "diff",
-        "--no-color",
-        "--no-ext-diff",
+        *_DIFF_OPTIONS,
         "--src-prefix=a/",
         "--dst-prefix=b/",
         "--unified=0",
         base_ref,
         "--",
     )
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"git diff failed for base {base_ref!r}:\n{result.stderr.strip()}"
-        )
-
-    diffs: dict[Path, list[str]] = {}
-    current_path: Path | None = None
-    # Split on "\n" only: str.splitlines() would also break on form feeds and
-    # other separators inside file content and could forge a header line.
-    for line in result.stdout.split("\n"):
+    diffs: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    # Only b"\n" ends a line: CR, form feeds and other separators are content.
+    for raw_line in output.split(b"\n"):
+        line = _decode(raw_line)
         if line.startswith(DIFF_HEADER_PREFIX):
             target = _diff_header_path(line, known_paths)
             if target is None:
                 raise RuntimeError(f"cannot attribute git diff section: {line!r}")
-            current_path = Path(target)
-            diffs[current_path] = [line]
+            # A repeated header (a type change) adds a section; it never resets one.
+            current = diffs.setdefault(target, [])
+            current.append(line)
             continue
-        if current_path is not None:
-            diffs[current_path].append(line)
+        if line.startswith("Binary files ") or line == "GIT binary patch":
+            raise RuntimeError(f"git diff hid patch content despite --text: {line!r}")
+        if current is not None:
+            current.append(line)
 
-    return {path: "\n".join(lines) for path, lines in diffs.items()}
+    unattributed = sorted(known_paths.difference(diffs))
+    if unattributed:
+        raise RuntimeError(f"git diff produced no patch section for: {unattributed!r}")
+    return diffs
+
+
+def _untracked_diff(repo_root: Path, name: str) -> list[str]:
+    path = repo_root / name
+    lines = [
+        f"{DIFF_HEADER_PREFIX}a/{name} b/{name}",
+        "new file (untracked)",
+        "@@ untracked @@",
+    ]
+    if path.is_file() and not path.is_symlink():
+        content = _decode(path.read_bytes())
+        lines.extend(f"+{line}" for line in content.split("\n"))
+    return lines
+
+
+def changed_file_diffs(repo_root: Path, base_ref: str) -> dict[Path, str]:
+    known_paths = set(_changed_tracked_names(repo_root, base_ref))
+    diffs = _tracked_diffs(repo_root, base_ref, known_paths)
+    for name in _untracked_names(repo_root):
+        diffs.setdefault(name, _untracked_diff(repo_root, name))
+    return {Path(name): "\n".join(lines) for name, lines in diffs.items()}
