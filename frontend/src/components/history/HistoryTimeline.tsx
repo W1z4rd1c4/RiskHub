@@ -109,7 +109,7 @@ export function HistoryTimeline({
                                             <p className="text-xs text-muted-foreground mt-0.5">{item.subtitle}</p>
                                         )}
                                     </div>
-                                    <time className="text-eyebrow shrink-0">
+                                    <time className="shrink-0 text-xs font-medium text-muted-foreground">
                                         {format.relative(item.timestamp)}
                                     </time>
                                 </div>
