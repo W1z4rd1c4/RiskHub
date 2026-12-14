@@ -1,7 +1,18 @@
 from __future__ import annotations
 
+import os
+import ssl
+import stat
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
+from urllib.parse import urlsplit
+
+from app.core.native_identity_files import (
+    load_approver_material,
+    load_keyring_material,
+    read_native_secret,
+)
 
 if TYPE_CHECKING:
     from app.core.config import Settings
@@ -19,8 +30,6 @@ PRODUCTION_REQUIRED_CONFIG_KEYS: tuple[str, ...] = (
     "ALLOWED_HOSTS",
     "AUTH_MODE",
     "DIRECTORY_PROVIDER",
-    "ENTRA_JIT_PROVISIONING_ENABLED",
-    "AUTH_SSO_ALLOW_EMAIL_LINK",
     "BOOTSTRAP_ADMIN_EMAIL",
     "BOOTSTRAP_CRO_EMAIL",
 )
@@ -192,6 +201,11 @@ def resolve_identity_profile(settings: Settings | IdentityProfileInputs) -> Iden
             raise ValueError(settings.entra_certificate_credential_error)
         if not settings.entra_confidential_credential:
             raise ValueError("An Entra Graph confidential credential is required")
+        native = _configured_native_settings(settings)
+        if native:
+            raise ValueError(
+                "Native identity configuration must be unset for the Entra identity method: " + ", ".join(native)
+            )
         return IdentityProfile("microsoft_sso", "graph", settings.entra_tenant_id)
     if settings.auth_mode == "password":
         if settings.directory_provider != "none":
@@ -214,17 +228,153 @@ def resolve_identity_profile(settings: Settings | IdentityProfileInputs) -> Iden
     raise ValueError("AUTH_MODE must be microsoft_sso or password for a production identity profile")
 
 
-def enforce_identity_release_admission(profile: IdentityProfile) -> None:
-    """Keep incomplete native identity unavailable; removed only by issue #208."""
-    if profile.auth_mode != "microsoft_sso":
+@dataclass(frozen=True)
+class NativeSecureProfileInputs:
+    """Dependency-free view of the native secure profile for deployment tools.
+
+    Attribute names match ``Settings`` so runtime and render share one check.
+    """
+
+    public_url: str | None
+    cors_origins: tuple[str, ...]
+    allowed_hosts: tuple[str, ...]
+    redis_url: str | None
+    local_mfa_policy: str
+    local_auth_keyring_file: str | None
+    local_recovery_approvers_file: str | None
+    local_smtp_host: str | None
+    local_smtp_port: int
+    local_smtp_security: str
+    local_smtp_sender: str | None
+    local_smtp_username: str | None
+    local_smtp_password_file: str | None
+    local_kdf_memory_budget_mib: int
+    local_smtp_ca_file: str | None = None
+    local_password_blocklist_file: str | None = None
+
+
+def _https_origin(value: str | None) -> str | None:
+    origin = (value or "").strip().rstrip("/")
+    parsed = urlsplit(origin)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in {"", "/"}
+    ):
+        return None
+    return origin
+
+
+def _readable_regular_file(path: str) -> bool:
+    try:
+        return stat.S_ISREG(os.stat(path).st_mode) and os.access(path, os.R_OK)
+    except OSError:
+        return False
+
+
+def native_secure_profile_violations(
+    settings: Settings | NativeSecureProfileInputs,
+    *,
+    api_workers: int | None = None,
+    check_files: bool = True,
+) -> tuple[str, ...]:
+    """Name every missing native secure-profile requirement (ADR-019 section 4).
+
+    Messages name configuration keys only; secret values never appear.
+    ``check_files=False`` is for config-only callers whose secret files are
+    validated separately before any service replacement.
+    """
+    violations: list[str] = []
+    origin = _https_origin(settings.public_url)
+    if origin is None:
+        violations.append("PUBLIC_URL must be an explicit HTTPS origin without path, credentials or query")
+    else:
+        if origin not in settings.cors_origins:
+            violations.append("CORS_ORIGINS must contain PUBLIC_URL")
+        if urlsplit(origin).hostname not in settings.allowed_hosts:
+            violations.append("ALLOWED_HOSTS must contain the PUBLIC_URL host")
+    if not settings.redis_url:
+        violations.append("REDIS_URL must configure the shared security-state backend")
+    if settings.local_mfa_policy not in {"required", "optional"}:
+        violations.append("LOCAL_MFA_POLICY must be required or optional")
+    if not settings.local_smtp_host:
+        violations.append("LOCAL_SMTP_HOST must name the SMTP relay")
+    sender = settings.local_smtp_sender or ""
+    local_part, _, domain = sender.partition("@")
+    if not local_part or not domain or any(character.isspace() for character in sender):
+        violations.append("LOCAL_SMTP_SENDER must be a valid sender address")
+    if not settings.local_smtp_username:
+        violations.append("LOCAL_SMTP_USERNAME must be set for authenticated SMTP delivery")
+    if settings.local_smtp_security not in {"starttls", "tls"}:
+        violations.append("LOCAL_SMTP_SECURITY must be starttls or tls")
+    workers = max(api_workers or 1, 1)
+    if settings.local_kdf_memory_budget_mib < workers * LOCAL_KDF_SLOTS_PER_PROCESS * LOCAL_KDF_MEMORY_MIB:
+        violations.append(
+            f"LOCAL_KDF_MEMORY_BUDGET_MIB must cover {LOCAL_KDF_SLOTS_PER_PROCESS * LOCAL_KDF_MEMORY_MIB} MiB "
+            "per API worker"
+        )
+    if not check_files:
+        return tuple(violations)
+    try:
+        load_keyring_material(settings.local_auth_keyring_file)
+    except ValueError:
+        violations.append(
+            "LOCAL_AUTH_KEYRING_FILE must be an owner-only keyring with independent delivery, totp and action keys"
+        )
+    try:
+        load_approver_material(settings.local_recovery_approvers_file)
+    except ValueError:
+        violations.append(
+            "LOCAL_RECOVERY_APPROVERS_FILE must register at least two independent recovery approvers"
+        )
+    try:
+        password = read_native_secret(settings.local_smtp_password_file)
+        if not password.strip() or password.startswith(b"CHANGE_ME_"):
+            raise ValueError("placeholder")
+    except ValueError:
+        violations.append("LOCAL_SMTP_PASSWORD_FILE must be a populated owner-only file")
+    if settings.local_smtp_ca_file:
+        try:
+            ssl.create_default_context(cafile=settings.local_smtp_ca_file)
+        except (OSError, ValueError, ssl.SSLError):
+            violations.append("LOCAL_SMTP_CA_FILE must load as a PEM certificate bundle")
+    if settings.local_password_blocklist_file and not _readable_regular_file(settings.local_password_blocklist_file):
+        violations.append("LOCAL_PASSWORD_BLOCKLIST_FILE must be a readable regular file")
+    return tuple(violations)
+
+
+def enforce_identity_release_admission(
+    profile: IdentityProfile,
+    settings: Settings | NativeSecureProfileInputs,
+    *,
+    api_workers: int | None = None,
+    check_files: bool = True,
+) -> None:
+    """Admit Entra unchanged; admit native only with the complete secure profile (#208, ADR-019).
+
+    There is no environment, debug or mock override.
+    """
+    if profile.auth_mode == "microsoft_sso":
+        return
+    violations = native_secure_profile_violations(settings, api_workers=api_workers, check_files=check_files)
+    if violations:
         raise RuntimeError(
-            "AUTH_MODE=password production identity is unavailable until #208 acceptance; "
-            "do not enable DEBUG or mock authentication to bypass this release guard."
+            "AUTH_MODE=password production identity requires the complete secure native profile: "
+            + "; ".join(violations)
         )
 
 
 PRODUCTION_PROFILE_CONFIG_KEYS: dict[str, tuple[str, ...]] = {
-    "entra": ("ENTRA_TENANT_ID", "ENTRA_CLIENT_ID"),
+    "entra": (
+        "ENTRA_TENANT_ID",
+        "ENTRA_CLIENT_ID",
+        "ENTRA_JIT_PROVISIONING_ENABLED",
+        "AUTH_SSO_ALLOW_EMAIL_LINK",
+    ),
     "custom": (
         "LOCAL_MFA_POLICY",
         "LOCAL_AUTH_KEYRING_FILE",
@@ -238,3 +388,96 @@ PRODUCTION_PROFILE_CONFIG_KEYS: dict[str, tuple[str, ...]] = {
         "LOCAL_SMTP_PASSWORD_FILE",
     ),
 }
+
+# ADR-019: each deployment method owns these operator keys and protected secret
+# files. Populated keys or present files of the other method fail closed.
+IDENTITY_METHOD_CONFIG_KEYS: dict[str, tuple[str, ...]] = {
+    "entra": (
+        "ENTRA_TENANT_ID",
+        "ENTRA_CLIENT_ID",
+        "ENTRA_CLIENT_SECRET",
+        "ENTRA_CLIENT_SECRET_FILE",
+        "ENTRA_CLIENT_CERTIFICATE_THUMBPRINT",
+        "ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY",
+        "ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY_FILE",
+        "ENTRA_BUSINESS_ROLE_ATTRIBUTE_NAME",
+        "ENTRA_CREDENTIAL_FINGERPRINT",
+        "ENTRA_OIDC_DISCOVERY_URL",
+        "ENTRA_ALLOWED_EMAIL_DOMAINS",
+        "ENTRA_ALLOWED_DOMAINS",
+        "ENTRA_CLOCK_SKEW_SECONDS",
+        "ENTRA_JIT_PROVISIONING_ENABLED",
+        "AUTH_SSO_ALLOW_EMAIL_LINK",
+        "AUTH_SSO_REQUIRE_CHALLENGE",
+        "AUTH_SSO_CHALLENGE_TTL_SECONDS",
+        "AD_DEPROVISION_CHECK_INTERVAL_MINUTES",
+        "GRAPH_TIMEOUT_SECONDS",
+        "BOOTSTRAP_ADMIN_EXTERNAL_ID",
+        "BOOTSTRAP_CRO_EXTERNAL_ID",
+    ),
+    "custom": (
+        "LOCAL_MFA_POLICY",
+        "LOCAL_AUTH_KEYRING_FILE",
+        "LOCAL_RECOVERY_APPROVERS_FILE",
+        "LOCAL_PASSWORD_BLOCKLIST_FILE",
+        "LOCAL_KDF_MEMORY_BUDGET_MIB",
+        "LOCAL_SMTP_HOST",
+        "LOCAL_SMTP_PORT",
+        "LOCAL_SMTP_SECURITY",
+        "LOCAL_SMTP_SENDER",
+        "LOCAL_SMTP_USERNAME",
+        "LOCAL_SMTP_PASSWORD",
+        "LOCAL_SMTP_PASSWORD_FILE",
+        "LOCAL_SMTP_CA_FILE",
+        "LOCAL_SMTP_TIMEOUT_SECONDS",
+    ),
+}
+IDENTITY_METHOD_SECRET_FILES: dict[str, tuple[str, ...]] = {
+    "entra": ("entra_client_secret", "entra_client_certificate_private_key"),
+    "custom": (
+        "local_auth_keyring",
+        "local_recovery_approvers",
+        "local_smtp_password",
+        "local_password_blocklist",
+        "local_smtp_ca",
+    ),
+}
+# Native Settings fields; an Entra runtime refuses any that is configured.
+_NATIVE_SETTING_FIELDS: tuple[str, ...] = tuple(
+    key.lower() for key in IDENTITY_METHOD_CONFIG_KEYS["custom"] if key != "LOCAL_SMTP_PASSWORD"
+)
+
+
+def identity_method_for(auth_mode: str, directory_provider: str) -> str | None:
+    """Map the canonical tuple to its deployment method name, if it is one."""
+    return next(
+        (name for name, pair in IDENTITY_PROFILE_CHOICES.items() if pair == (auth_mode, directory_provider)),
+        None,
+    )
+
+
+def foreign_identity_method_inputs(
+    method: str, config: Mapping[str, str], secret_files: Iterable[str] = ()
+) -> tuple[str, ...]:
+    """Names (never values) of the other method's populated keys and present secret files."""
+    other = next(name for name in IDENTITY_PROFILE_CHOICES if name != method)
+    present = set(secret_files)
+    return (
+        *(key for key in IDENTITY_METHOD_CONFIG_KEYS[other] if (config.get(key) or "").strip()),
+        *(name for name in IDENTITY_METHOD_SECRET_FILES[other] if name in present),
+    )
+
+
+def _configured_native_settings(settings: Settings | IdentityProfileInputs) -> tuple[str, ...]:
+    """Native fields set explicitly, or populated where the default is unset."""
+    explicitly_set: set[str] = getattr(settings, "model_fields_set", set())
+    declared = getattr(type(settings), "model_fields", {})
+    configured = []
+    for field_name in _NATIVE_SETTING_FIELDS:
+        value = getattr(settings, field_name, None)
+        info = declared.get(field_name)
+        if value is None or info is None:
+            continue
+        if field_name in explicitly_set or info.default is None:
+            configured.append(field_name.upper())
+    return tuple(configured)

@@ -90,5 +90,8 @@ def require_completed_onboarding(identity: dict) -> None:
         raise RuntimeError(
             "Native account delivery is degraded; restore SMTP TLS/authentication and retry verification."
         )
-    if identity.get("release_admission") == "awaiting_208":
-        raise RuntimeError("Native production release acceptance #208 is not complete.")
+    if identity.get("release_admission") == "refused":
+        raise RuntimeError(
+            "Native production identity does not meet the complete secure profile; "
+            "run doctor and read the startup diagnostic for the missing requirements."
+        )

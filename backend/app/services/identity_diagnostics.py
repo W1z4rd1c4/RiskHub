@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.production_contract import enforce_identity_release_admission, resolve_identity_profile
+from app.core.scheduler_jobs import resolve_process_worker_count
 from app.db.session import session_context
 from app.services._local_auth.bootstrap import bootstrap_status
 from app.services._local_auth.common import build_context
@@ -43,9 +44,10 @@ async def inspect_runtime(db: AsyncSession, settings: Settings, redis, *, check_
         "mutated": False,
     }
     try:
-        enforce_identity_release_admission(profile)
+        enforce_identity_release_admission(profile, settings, api_workers=resolve_process_worker_count())
     except RuntimeError:
-        result["release_admission"] = "awaiting_208"
+        # Names of missing requirements stay in startup/preflight diagnostics.
+        result["release_admission"] = "refused"
     try:
         binding = await validate_installation_binding(db, settings=settings)
         result["contract_version"] = binding.contract_version
