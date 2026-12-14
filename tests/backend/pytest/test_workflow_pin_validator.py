@@ -569,6 +569,67 @@ def test_sbom_scanner_drift_check_rejects_seeded_mutations(mutation) -> None:
     assert _sbom_scanner_drift(text, {REVIEWED_SYFT_IMAGE: 2, REVIEWED_GRYPE_IMAGE: 2}) != []
 
 
+# Each Grype lane prints every match, at every severity, as a table in the job log and
+# has Grype write the JSON report that the gate reads and the artifact keeps (#305).
+# A stdout redirect would put the table into that JSON file.
+GRYPE_LANE_REPORTS = {
+    "container-security": ("Run Grype on Backend SBOM", "/repo/grype-backend.json"),
+    "dbtasks-container-security": (
+        "Generate and Scan Backend DB Tasks SBOM",
+        "/repo/grype-dbtasks.json",
+    ),
+}
+
+
+def _grype_lane_report_problems(workflow_text: str) -> list[str]:
+    jobs = yaml.safe_load(workflow_text)["jobs"]
+    problems: list[str] = []
+    for job_id, (step_name, report) in GRYPE_LANE_REPORTS.items():
+        runs = [
+            str(step.get("run", ""))
+            for step in jobs[job_id]["steps"]
+            if step.get("name") == step_name
+        ]
+        if len(runs) != 1 or runs[0].count("anchore/grype:") != 1:
+            problems.append(f"{job_id}: expected one {step_name!r} step running Grype once")
+            continue
+        grype_tokens = runs[0].split("anchore/grype:", 1)[1].replace("\\\n", " ").split()
+        outputs = sorted(
+            grype_tokens[index + 1]
+            for index, token in enumerate(grype_tokens[:-1])
+            if token in {"-o", "--output"}
+        )
+        if outputs != sorted(["table", f"json={report}"]):
+            problems.append(f"{job_id}: Grype outputs are {outputs}")
+        if any(token.startswith((">", "1>", "--file")) for token in grype_tokens):
+            problems.append(f"{job_id}: Grype stdout or --file is redirected")
+    return problems
+
+
+def test_grype_lanes_log_every_match_and_write_the_json_report() -> None:
+    assert _grype_lane_report_problems(SECURITY_WORKFLOW.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("-o table -o json=/repo/grype-backend.json", "-o json > grype-backend.json"),
+        (
+            "-o table -o json=/repo/grype-dbtasks.json",
+            "-o table -o json=/repo/grype-dbtasks.json > grype-dbtasks.json",
+        ),
+        ("-o table -o json=/repo/grype-dbtasks.json", "-o json=/repo/grype-dbtasks.json"),
+        ("-o table -o json=/repo/grype-backend.json", "-o table -o json=/tmp/grype-backend.json"),
+        ("-o table -o json=/repo/grype-backend.json", "-o table --file grype-backend.json"),
+    ],
+    ids=["stdout-json", "table-redirected", "no-table", "report-elsewhere", "file-flag"],
+)
+def test_grype_lane_report_check_rejects_seeded_mutations(old: str, new: str) -> None:
+    text = SECURITY_WORKFLOW.read_text(encoding="utf-8")
+    assert old in text
+    assert _grype_lane_report_problems(text.replace(old, new, 1)) != []
+
+
 def test_scanner_docker_run_refs_are_digest_pinned_in_security_adapters() -> None:
     validator = _load_validator_module()
     errors: list[str] = []
