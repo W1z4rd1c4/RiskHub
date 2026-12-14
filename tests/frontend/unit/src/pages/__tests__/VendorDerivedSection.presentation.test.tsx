@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { VendorDerivedSection } from '@/pages/vendors/VendorDerivedSection';
@@ -128,7 +128,10 @@ describe('Vendor derived section (engine block, #49)', () => {
                 })}
             />,
         );
-        expect(screen.getByText('derived.transitive.empty')).toBeInTheDocument();
+        // #191: a genuine empty sub-section is the shared, announced EmptyState inside its own block.
+        const empty = within(screen.getByTestId('vendor-derived-transitive')).getByRole('status');
+        expect(empty).toHaveTextContent('derived.transitive.empty');
+        expect(empty).toHaveAttribute('data-kind', 'no-data');
         expect(screen.getByTestId('vendor-derived-tier')).toHaveTextContent('Standard provider');
         // MAXIFS-empty -> 0 -> the workbook's blank class renders as a dash.
         expect(screen.getAllByText('—').length).toBeGreaterThan(0);

@@ -10,6 +10,7 @@ import { CriticalityClassPill } from '@/components/ict-register/CriticalityClass
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/state';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useAuthz } from '@/authz/useAuthz';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
@@ -415,7 +416,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                         >
                             <CardTitle as="h3">{t('derived.transitive.title')}</CardTitle>
                             {process.derived.transitive_vendor_links.length === 0 ? (
-                                <p className="text-sm text-muted-foreground">{t('derived.transitive.empty')}</p>
+                                <EmptyState layout="inline" title={t('derived.transitive.empty')} />
                             ) : (
                                 <Table density="compact">
                                     <THead>

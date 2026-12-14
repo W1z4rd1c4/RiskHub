@@ -1,6 +1,7 @@
 import { Cpu } from 'lucide-react';
 
 import { CriticalityClassPill, VendorTierPill } from '@/components/ict-register/CriticalityClassPill';
+import { EmptyState } from '@/components/ui/state';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useTranslation } from '@/i18n/hooks';
 import { humanizeCode } from '@/lib/humanizeCode';
@@ -91,7 +92,7 @@ export function VendorDerivedSection({ derived }: { derived: VendorDerived }) {
             <div className="space-y-3 border-t border-border pt-4" data-testid="vendor-derived-transitive">
                 <CardTitle as="h3">{t('derived.transitive.title')}</CardTitle>
                 {derived.transitive_process_links.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t('derived.transitive.empty')}</p>
+                    <EmptyState layout="inline" title={t('derived.transitive.empty')} />
                 ) : (
                     <Table density="compact" regionLabel={t('derived.transitive.title')}>
                         <THead>

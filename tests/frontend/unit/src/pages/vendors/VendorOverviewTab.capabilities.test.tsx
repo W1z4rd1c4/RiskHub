@@ -114,9 +114,11 @@ describe('VendorOverviewTab linked-register capabilities', () => {
         for (const name of ['detail.classification', 'detail.ownership', 'detail.connections']) {
             const section = screen.getByRole('heading', { level: 2, name }).closest('section');
             const item = section?.parentElement;
-            // Both the item and its grid used to fade, compounding text opacity.
-            expect(item).toHaveStyle({ opacity: '1' });
-            expect(item?.parentElement).toHaveStyle({ opacity: '1' });
+            // Both the item and its grid used to fade, compounding text opacity. #191: neither
+            // carries any entrance style now (no inline opacity or transform at mount).
+            expect(item).toBeInstanceOf(HTMLElement);
+            expect(item?.getAttribute('style')).toBeNull();
+            expect(item?.parentElement?.getAttribute('style')).toBeNull();
             expect(section?.querySelector('dt')).toHaveClass('text-eyebrow');
         }
     });

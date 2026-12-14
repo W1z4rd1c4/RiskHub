@@ -2,7 +2,6 @@ import { useMutationOwner } from '@/hooks/useMutationOwner';
 import { governedReasonRequirementFromFlags } from '@/lib/governedReasonRequirement';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { Link as LinkIcon, Plus, type LucideIcon } from 'lucide-react';
 
 import { GovernedMutationReasonDialog } from '@/components/approvals/GovernedMutationReasonDialog';
@@ -229,109 +228,104 @@ function VendorLinkedEntitiesTabContent<T extends { id: number }>({
     }
 
     return (
-        <motion.div
-            initial={{ opacity: 1, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-        >
-            <Card as="section" data-testid={testId('section')}>
-                <CardHeader
-                    icon={icon}
-                    title={t(i18nKeys.tabTitle)}
-                    description={t(i18nKeys.subtitle)}
-                    actions={canEdit && !isDenied ? (
-                        <>
+        <Card as="section" data-testid={testId('section')}>
+            <CardHeader
+                icon={icon}
+                title={t(i18nKeys.tabTitle)}
+                description={t(i18nKeys.subtitle)}
+                actions={canEdit && !isDenied ? (
+                    <>
+                        <Button
+                            variant="outline"
+                            size="compact"
+                            onClick={() => { setDialogMode('search-only'); setIsDialogOpen(true); }}
+                            data-testid={testId('link-existing')}
+                        >
+                            <LinkIcon aria-hidden="true" />
+                            {t('links.actions.link_existing')}
+                        </Button>
+                        {canCreate ? (
                             <Button
-                                variant="outline"
+                                variant="accent"
                                 size="compact"
-                                onClick={() => { setDialogMode('search-only'); setIsDialogOpen(true); }}
-                                data-testid={testId('link-existing')}
+                                onClick={onAdd}
+                                data-testid={addButtonTestId ?? testId('add')}
                             >
-                                <LinkIcon aria-hidden="true" />
-                                {t('links.actions.link_existing')}
+                                <Plus aria-hidden="true" />
+                                {t(i18nKeys.addAction)}
                             </Button>
-                            {canCreate ? (
-                                <Button
-                                    variant="accent"
-                                    size="compact"
-                                    onClick={onAdd}
-                                    data-testid={addButtonTestId ?? testId('add')}
-                                >
-                                    <Plus aria-hidden="true" />
-                                    {t(i18nKeys.addAction)}
-                                </Button>
-                            ) : null}
-                        </>
-                    ) : null}
+                        ) : null}
+                    </>
+                ) : null}
+            />
+
+            {/* After-close visibility only: while the reason dialog is open the
+                error is announced inside it (#100 P2 — the shell traps focus). */}
+            {mutationError && pendingGovernedAction === null ? (
+                <InlineMessage tone="danger" className="mb-4" data-testid={testId('mutation-error')}>
+                    {mutationError}
+                </InlineMessage>
+            ) : null}
+
+            {protectedChangeRequiresApproval === undefined ? <InlineMessage tone="warning">{t('common:governed_mutation.capability_unavailable')}</InlineMessage> : null}
+            {collectionContent}
+
+            {canEdit && !isDenied ? (
+                <Button
+                    variant="outline"
+                    className="mt-6 w-full border-dashed"
+                    onClick={() => { setDialogMode('links-only'); setIsDialogOpen(true); }}
+                    disabled={protectedChangeRequiresApproval === undefined}
+                    data-testid={testId('manage-existing')}
+                >
+                    {t('links.actions.manage_existing')}
+                </Button>
+            ) : null}
+            {canEdit && !isDenied ? (
+                <LinkManagementDialog
+                    mode={linkDialogMode}
+                    title={t(i18nKeys.dialogTitle)}
+                    existingLinks={entities.existingLinks}
+                    onLink={async (targetId) => {
+                        if (protectedChangeRequiresApproval === undefined) throw new Error(t('common:governed_mutation.capability_unavailable'));
+                        if (protectedChangeRequiresApproval) {
+                            setMutationError(null);
+                            setPendingGovernedAction({ kind: 'link_add', targetId });
+                            return;
+                        }
+                        return mutateRelation('link_add', targetId);
+                    }}
+                    onUnlink={async (targetId) => {
+                        if (protectedChangeRequiresApproval === undefined) throw new Error(t('common:governed_mutation.capability_unavailable'));
+                        if (protectedChangeRequiresApproval) {
+                            setMutationError(null);
+                            setPendingGovernedAction({ kind: 'link_remove', targetId });
+                            return;
+                        }
+                        return mutateRelation('link_remove', targetId);
+                    }}
+                    isOpen={isDialogOpen}
+                    onClose={() => setIsDialogOpen(false)}
+                    showSearch={dialogMode !== 'links-only'}
+                    showLinks={dialogMode !== 'search-only'}
+                    showLinkMetadataBadge={false}
                 />
-
-                {/* After-close visibility only: while the reason dialog is open the
-                    error is announced inside it (#100 P2 — the shell traps focus). */}
-                {mutationError && pendingGovernedAction === null ? (
-                    <InlineMessage tone="danger" className="mb-4" data-testid={testId('mutation-error')}>
-                        {mutationError}
-                    </InlineMessage>
-                ) : null}
-
-                {protectedChangeRequiresApproval === undefined ? <InlineMessage tone="warning">{t('common:governed_mutation.capability_unavailable')}</InlineMessage> : null}
-                {collectionContent}
-
-                {canEdit && !isDenied ? (
-                    <Button
-                        variant="outline"
-                        className="mt-6 w-full border-dashed"
-                        onClick={() => { setDialogMode('links-only'); setIsDialogOpen(true); }}
-                        disabled={protectedChangeRequiresApproval === undefined}
-                        data-testid={testId('manage-existing')}
-                    >
-                        {t('links.actions.manage_existing')}
-                    </Button>
-                ) : null}
-                {canEdit && !isDenied ? (
-                    <LinkManagementDialog
-                        mode={linkDialogMode}
-                        title={t(i18nKeys.dialogTitle)}
-                        existingLinks={entities.existingLinks}
-                        onLink={async (targetId) => {
-                            if (protectedChangeRequiresApproval === undefined) throw new Error(t('common:governed_mutation.capability_unavailable'));
-                            if (protectedChangeRequiresApproval) {
-                                setMutationError(null);
-                                setPendingGovernedAction({ kind: 'link_add', targetId });
-                                return;
-                            }
-                            return mutateRelation('link_add', targetId);
-                        }}
-                        onUnlink={async (targetId) => {
-                            if (protectedChangeRequiresApproval === undefined) throw new Error(t('common:governed_mutation.capability_unavailable'));
-                            if (protectedChangeRequiresApproval) {
-                                setMutationError(null);
-                                setPendingGovernedAction({ kind: 'link_remove', targetId });
-                                return;
-                            }
-                            return mutateRelation('link_remove', targetId);
-                        }}
-                        isOpen={isDialogOpen}
-                        onClose={() => setIsDialogOpen(false)}
-                        showSearch={dialogMode !== 'links-only'}
-                        showLinks={dialogMode !== 'search-only'}
-                        showLinkMetadataBadge={false}
-                    />
-                ) : null}
-                {protectedChangeRequiresApproval && !isDenied ? (
-                    <GovernedMutationReasonDialog
-                        isOpen={pendingGovernedAction !== null}
-                        reasonRequirement={governedReasonRequirementFromFlags(protectedChangeRequiresApproval)}
-                        namespace="vendors"
-                        kind={pendingGovernedAction?.kind ?? 'link_add'}
-                        isLoading={isGovernedSubmitting}
-                        errorText={mutationError}
-                        onClose={() => setPendingGovernedAction(null)}
-                        onConfirm={(reason) => {
-                            void confirmGovernedAction(reason);
-                        }}
-                    />
-                ) : null}
-            </Card>
-        </motion.div>
+            ) : null}
+            {protectedChangeRequiresApproval && !isDenied ? (
+                <GovernedMutationReasonDialog
+                    isOpen={pendingGovernedAction !== null}
+                    reasonRequirement={governedReasonRequirementFromFlags(protectedChangeRequiresApproval)}
+                    namespace="vendors"
+                    kind={pendingGovernedAction?.kind ?? 'link_add'}
+                    isLoading={isGovernedSubmitting}
+                    errorText={mutationError}
+                    onClose={() => setPendingGovernedAction(null)}
+                    onConfirm={(reason) => {
+                        void confirmGovernedAction(reason);
+                    }}
+                />
+            ) : null}
+        </Card>
     );
 }
 

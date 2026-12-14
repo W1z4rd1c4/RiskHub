@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/state';
 import { useFormat, type SafeTFunction } from '@/i18n/hooks';
 import { DetailSectionStack } from '@/pages/detail/DetailSection';
 import type { Issue } from '@/types/issue';
@@ -55,7 +56,7 @@ export function IssueOverviewTab({ issue, sourceLabel, t }: IssueOverviewTabProp
                         {t('detail.sections.linked_entities')}
                     </CardTitle>
                     {issue.links.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t('detail.messages.no_linked_entities')}</p>
+                        <EmptyState layout="inline" title={t('detail.messages.no_linked_entities')} />
                     ) : (
                         <ul className="space-y-2">
                             {issue.links.map((link) => (
@@ -94,7 +95,7 @@ export function IssueOverviewTab({ issue, sourceLabel, t }: IssueOverviewTabProp
                         {t('detail.sections.exceptions')}
                     </CardTitle>
                     {issue.exceptions.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t('detail.messages.no_exceptions')}</p>
+                        <EmptyState layout="inline" title={t('detail.messages.no_exceptions')} />
                     ) : (
                         <ul className="space-y-2">
                             {issue.exceptions

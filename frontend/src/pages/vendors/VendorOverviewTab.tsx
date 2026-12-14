@@ -1,5 +1,4 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { motion } from 'framer-motion';
 import {
     Clock,
     Link as LinkIcon,
@@ -57,17 +56,6 @@ interface VendorOverviewTabProps {
     onNavigateToRisk: (riskId: number) => void;
     vendor: Vendor;
 }
-
-// #191: the summary cards enter together; no per-card stagger.
-const container = {
-    hidden: { opacity: 1 },
-    show: { opacity: 1 },
-};
-
-const item = {
-    hidden: { opacity: 1, y: 20 },
-    show: { opacity: 1, y: 0 },
-};
 
 /** One headline figure of the overview summary (a nested panel inside the section card). */
 function SummaryTile({ label, value, hint, valueClassName = 'text-3xl' }: {
@@ -168,61 +156,54 @@ export function VendorOverviewTab({
 
     return (
         <DetailSectionStack testId="vendor-overview-sections">
-            <motion.div initial={{ opacity: 1, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-                <DetailSection title={t('detail.overview')} icon={ShieldCheck} testId="vendor-overview">
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {/* #191: sections render in place once the record is ready; no entrance motion. */}
+            <DetailSection title={t('detail.overview')} icon={ShieldCheck} testId="vendor-overview">
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <SummaryTile
+                        label={t('overview.summary.risk_score')}
+                        value={`${vendor.risk_score_1_5}/5`}
+                        hint={t('overview.summary.risk_score_hint')}
+                    />
+                    <SummaryTile
+                        label={t('columns.status')}
+                        value={t(`status.${displayStatus}`, displayStatus)}
+                        valueClassName="text-xl"
+                        hint={t('overview.summary.type_hint', { type: t(`type.${vendor.vendor_type}`, vendor.vendor_type) })}
+                    />
+                    {canViewAnyLinkedExposure && linkedExposureCount !== null ? (
                         <SummaryTile
-                            label={t('overview.summary.risk_score')}
-                            value={`${vendor.risk_score_1_5}/5`}
-                            hint={t('overview.summary.risk_score_hint')}
+                            label={t('overview.summary.linked_exposure')}
+                            value={linkedExposureCount}
+                            hint={t('overview.summary.linked_exposure_hint', {
+                                controls: canViewLinkedControls && currentSummary.linkedControls.status === 'success'
+                                    ? currentSummary.linkedControls.activeCount
+                                    : 0,
+                                kris: canViewLinkedKris && currentSummary.linkedKRIs.status === 'success'
+                                    ? currentSummary.linkedKRIs.activeCount
+                                    : 0,
+                                risks: canViewLinkedRisks && currentSummary.linkedRisks.status === 'success'
+                                    ? currentSummary.linkedRisks.activeCount
+                                    : 0,
+                            })}
                         />
-                        <SummaryTile
-                            label={t('columns.status')}
-                            value={t(`status.${displayStatus}`, displayStatus)}
-                            valueClassName="text-xl"
-                            hint={t('overview.summary.type_hint', { type: t(`type.${vendor.vendor_type}`, vendor.vendor_type) })}
-                        />
-                        {canViewAnyLinkedExposure && linkedExposureCount !== null ? (
-                            <SummaryTile
-                                label={t('overview.summary.linked_exposure')}
-                                value={linkedExposureCount}
-                                hint={t('overview.summary.linked_exposure_hint', {
-                                    controls: canViewLinkedControls && currentSummary.linkedControls.status === 'success'
-                                        ? currentSummary.linkedControls.activeCount
-                                        : 0,
-                                    kris: canViewLinkedKris && currentSummary.linkedKRIs.status === 'success'
-                                        ? currentSummary.linkedKRIs.activeCount
-                                        : 0,
-                                    risks: canViewLinkedRisks && currentSummary.linkedRisks.status === 'success'
-                                        ? currentSummary.linkedRisks.activeCount
-                                        : 0,
-                                })}
-                            />
-                        ) : null}
-                        <Card tone="nested" padding="compact" className="p-5">
-                            <p className="text-eyebrow">{t('overview.summary.flags')}</p>
-                            {vendorFlags.length > 0 ? (
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                    {vendorFlags.map((flag) => (
-                                        <Badge key={flag} tone="success">{flag}</Badge>
-                                    ))}
-                                </div>
-                            ) : (
-                                <p className="mt-3 text-sm text-muted-foreground">{t('overview.summary.no_flags')}</p>
-                            )}
-                        </Card>
-                    </div>
-                </DetailSection>
-            </motion.div>
+                    ) : null}
+                    <Card tone="nested" padding="compact" className="p-5">
+                        <p className="text-eyebrow">{t('overview.summary.flags')}</p>
+                        {vendorFlags.length > 0 ? (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                                {vendorFlags.map((flag) => (
+                                    <Badge key={flag} tone="success">{flag}</Badge>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="mt-3 text-sm text-muted-foreground">{t('overview.summary.no_flags')}</p>
+                        )}
+                    </Card>
+                </div>
+            </DetailSection>
 
-            <motion.div
-                variants={container}
-                // Field labels must retain full contrast while the overview mounts.
-                initial={false}
-                animate="show"
-                className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
-            >
-                <motion.div variants={item} className="min-w-0">
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                <div className="min-w-0">
                     <DetailSection title={t('detail.classification')} icon={Tag} className="h-full">
                         <DetailFieldList className="md:grid-cols-1">
                             <DetailField label={t('columns.type')} value={t(`type.${vendor.vendor_type}`, vendor.vendor_type)} />
@@ -231,9 +212,9 @@ export function VendorOverviewTab({
                             <DetailField label={t('form.registration_id')} value={vendor.registration_id} />
                         </DetailFieldList>
                     </DetailSection>
-                </motion.div>
+                </div>
 
-                <motion.div variants={item} className="min-w-0">
+                <div className="min-w-0">
                     <DetailSection title={t('detail.ownership')} icon={User} className="h-full">
                         <DetailFieldList className="md:grid-cols-1">
                             <DetailField
@@ -258,9 +239,9 @@ export function VendorOverviewTab({
                             <DetailField label={t('form.website')} value={vendor.website} />
                         </DetailFieldList>
                     </DetailSection>
-                </motion.div>
+                </div>
 
-                <motion.div variants={item} className="min-w-0">
+                <div className="min-w-0">
                     <DetailSection title={t('detail.connections')} icon={LinkIcon} className="h-full">
                         <DetailFieldList className="md:grid-cols-1">
                             {canViewLinkedRisks ? (
@@ -293,8 +274,8 @@ export function VendorOverviewTab({
                             />
                         </DetailFieldList>
                     </DetailSection>
-                </motion.div>
-            </motion.div>
+                </div>
+            </div>
 
             {vendor.derived ? (
                 <div id="vendor-derived">
