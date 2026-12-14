@@ -479,15 +479,22 @@ file. It touches every one of these places in the same change:
   `tests/backend/pytest/test_workflow_pin_validator.py`, whose drift checks fail on any
   other Syft/Grype ref or a changed occurrence count in either file;
 - the `Generate Backend SBOM (Syft)` and `Run Grype on Backend SBOM` entries of
-  `EXPECTED_BACKEND_RUN_STEP_SHA256` in `scripts/security/validate_frontend_container_gate.py`
-  (the SHA-256 of each step's exact `run:` text); confirm that swapping the old refs
-  back into the new text reproduces the previous hashes, so only the image changed.
+  `EXPECTED_BACKEND_RUN_STEP_SHA256`, and the `Generate and Scan Backend DB Tasks SBOM`
+  entry of `EXPECTED_DBTASKS_RUN_STEP_SHA256`, in
+  `scripts/security/validate_frontend_container_gate.py` (the SHA-256 of each step's
+  exact `run:` text); confirm that swapping the old refs back into the new text
+  reproduces the previous hashes, so only the image changed.
 
 Both Grype lanes print every match, at every severity, as a table in the job log and
 have Grype write the JSON report itself (`-o table -o json=/repo/grype-<lane>.json`), so
 the MEDIUM matches that pass the HIGH/CRITICAL gate can be read from the log as well as
-from the retained artifact. `test_grype_lanes_log_every_match_and_write_the_json_report`
-fails when either lane's Grype `docker run` command, or anything after it in the same
+from the retained artifact. The primary guard is the exact-text pin of both lanes' Grype
+steps above: any rewrite of the command (a redirect, `exec`, a command substitution, a
+wrapper function, `-a stderr`, a filter such as `--only-fixed`) fails the frontend
+container gate validator, and the DB-tasks job and step must also stay blocking (no
+`continue-on-error`, `if:` on the job or run `defaults`).
+`test_grype_lanes_log_every_match_and_write_the_json_report` is a second line of defence:
+it fails when either lane's Grype `docker run` command, or anything after it in the same
 step, contains `>`, `|`, `&` or `;`, when the outputs are anything other than `table`
 and `json=/repo/grype-<lane>.json`, or when it uses `--file`.
 

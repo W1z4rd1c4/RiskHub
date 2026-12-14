@@ -1346,3 +1346,104 @@ def test_contract_validator_requires_the_approved_manual_dispatch(tmp_path: Path
     end = workflow.index("\npermissions:", start)
     errors = _validate_workflow_text(tmp_path, workflow[:start] + workflow[end:])
     assert any("must define workflow_dispatch trigger" in error for error in errors)
+
+
+# Both Grype lanes are pinned by the exact run text of their step, so no rewrite of
+# the Grype command can hide the match table or soften the gate (#305). Each seed
+# below kept the shell-token check in test_workflow_pin_validator.py green.
+_GRYPE_DOCKER_RUN = (
+    "          docker run --rm \\\n"
+    '            -v "${PWD}:/repo" \\\n'
+    "            -w /repo \\\n"
+    "            anchore/grype:"
+)
+_GRYPE_LANES = {
+    # lane: (occurrence of the Grype docker run in security.yml, JSON report, step)
+    "backend": (0, "-o table -o json=/repo/grype-backend.json", "Run Grype on Backend SBOM"),
+    "dbtasks": (
+        1,
+        "-o table -o json=/repo/grype-dbtasks.json",
+        "Generate and Scan Backend DB Tasks SBOM",
+    ),
+}
+
+
+def _replace_occurrence(text: str, old: str, new: str, occurrence: int) -> str:
+    parts = text.split(old)
+    assert len(parts) > occurrence + 1, (old, occurrence)
+    return old.join(parts[: occurrence + 1]) + new + old.join(parts[occurrence + 1 :])
+
+
+def _seed_grype_lane(workflow: str, lane: str, seed: str) -> str:
+    occurrence, outputs, _ = _GRYPE_LANES[lane]
+    assert workflow.count(outputs) == 1
+    run = _GRYPE_DOCKER_RUN
+    if seed == "exec-redirect-before-command":
+        return _replace_occurrence(workflow, run, "          exec 1>/dev/null\n" + run, occurrence)
+    if seed == "command-substitution":
+        workflow = _replace_occurrence(workflow, run, run.replace("docker run", "x=$(docker run", 1), occurrence)
+        return workflow.replace(outputs, outputs + ")", 1)
+    if seed == "docker-function-wrapper":
+        wrapper = '          docker() { command docker "$@" >/dev/null; }\n'
+        return _replace_occurrence(workflow, run, wrapper + run, occurrence)
+    if seed == "attach-stderr-only":
+        return _replace_occurrence(
+            workflow, run, run.replace("docker run --rm", "docker run --rm -a stderr", 1), occurrence
+        )
+    if seed == "only-fixed":
+        return workflow.replace(outputs, "--only-fixed " + outputs, 1)
+    raise AssertionError(seed)
+
+
+@pytest.mark.parametrize("lane", sorted(_GRYPE_LANES))
+@pytest.mark.parametrize(
+    "seed",
+    [
+        "exec-redirect-before-command",
+        "command-substitution",
+        "docker-function-wrapper",
+        "attach-stderr-only",
+        "only-fixed",
+    ],
+)
+def test_contract_validator_pins_each_grype_lane_step(tmp_path: Path, lane: str, seed: str) -> None:
+    workflow = SECURITY_WORKFLOW.read_text(encoding="utf-8")
+    assert _validate_workflow_text(tmp_path, workflow) == []
+    mutated = _seed_grype_lane(workflow, lane, seed)
+    assert mutated != workflow
+    step = _GRYPE_LANES[lane][2]
+    errors = _validate_workflow_text(tmp_path, mutated)
+    assert any(step in error and "script must match exactly" in error for error in errors), errors
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        (
+            "    name: DB Tasks Container Scan (Trivy + SBOM Correlation)\n",
+            "    name: DB Tasks Container Scan (Trivy + SBOM Correlation)\n"
+            "    continue-on-error: true\n",
+            "continue-on-error",
+        ),
+        (
+            "    name: DB Tasks Container Scan (Trivy + SBOM Correlation)\n",
+            "    name: DB Tasks Container Scan (Trivy + SBOM Correlation)\n"
+            "    defaults:\n      run:\n        shell: bash {0} || true\n",
+            "defaults",
+        ),
+        (
+            "      - name: Generate and Scan Backend DB Tasks SBOM\n        if: always()\n",
+            "      - name: Generate and Scan Backend DB Tasks SBOM\n        if: always()\n"
+            "        continue-on-error: true\n",
+            "keys must be exactly",
+        ),
+    ],
+    ids=["job-continue-on-error", "job-shell-default", "step-continue-on-error"],
+)
+def test_contract_validator_keeps_the_dbtasks_scan_blocking(
+    tmp_path: Path, old: str, new: str, message: str
+) -> None:
+    workflow = SECURITY_WORKFLOW.read_text(encoding="utf-8")
+    assert workflow.count(old) == 1
+    errors = _validate_workflow_text(tmp_path, workflow.replace(old, new))
+    assert any("DB-tasks" in error and message in error for error in errors), errors
