@@ -1,0 +1,18 @@
+# ARC-05 (#254): endpoints that hold a declared object outside their declared role.
+# Exact and shrink-only, with a pinned ceiling; no calendar expiry. Policy:
+# docs/development/private-api-boundary-pilot.md, "Registries and pinned lists".
+schema_version = 1
+kind = "architecture"
+decision = "ARC-05"
+
+[[holdings]]
+caller = "app.api.v1.endpoints.controls.crud.detail"
+holds = "app.services._control_execution.control_capabilities"
+reason = "Reaches a service-only name through a public service module (app.services.authorization_capabilities); decision on a facade declaration vs re-routing pending with the PM."
+issue = "#254"
+
+[[holdings]]
+caller = "app.api.v1.endpoints.dashboard.quarterly"
+holds = "app.services._quarterly_comparison.build_quarterly_comparison"
+reason = "Reaches a service-only name through a public service module (app.services.quarterly_comparison_service); decision on a facade declaration vs re-routing pending with the PM."
+issue = "#254"
