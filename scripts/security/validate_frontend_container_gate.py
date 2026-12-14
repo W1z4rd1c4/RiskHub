@@ -86,6 +86,10 @@ EXPECTED_ENFORCEMENT_COMMAND = (
     "python3 scripts/security/frontend_trivy_status.py enforce "
     "--status-file trivy-frontend-status.json"
 )
+CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+SETUP_PYTHON_ACTION = (
+    "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
+)
 UPLOAD_ARTIFACT_ACTION = (
     "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 )
@@ -283,12 +287,12 @@ def _validate_pre_scan_steps(
 ) -> None:
     expected = [
         {
-            "uses": "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+            "uses": CHECKOUT_ACTION,
             "with": {"ref": "${{ github.event.pull_request.head.sha || github.sha }}"},
         },
         {
             "name": "Set up policy validator Python",
-            "uses": "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+            "uses": SETUP_PYTHON_ACTION,
             "with": {"python-version": "3.13"},
         },
         {
@@ -431,14 +435,14 @@ def _validate_injected_finding_workflow() -> list[str]:
         errors.append("injected-finding step sequence must match exactly")
 
     expected_checkout = {
-        "uses": "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "uses": CHECKOUT_ACTION,
         "with": {"ref": "${{ github.event.pull_request.head.sha || github.sha }}"},
     }
     if not steps or steps[0] != expected_checkout:
         errors.append("injected-finding checkout step must match exactly")
     expected_setup = {
         "name": "Set up Python",
-        "uses": "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+        "uses": SETUP_PYTHON_ACTION,
         "with": {"python-version": "3.13"},
     }
     if len(steps) < 2 or steps[1] != expected_setup:
