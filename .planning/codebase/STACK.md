@@ -6,7 +6,7 @@
 
 **Primary:**
 - Python 3.13+ - backend API and services (`backend/app/`, `backend/Dockerfile`)
-- TypeScript 5.9 - frontend application (`frontend/src/`, `frontend/package.json`)
+- TypeScript 6.0 - frontend application (`frontend/src/`, `frontend/package.json`)
 
 **Secondary:**
 - JavaScript - tooling/config (`frontend/*.js`)
@@ -72,6 +72,7 @@
 - Current repository-size metrics live in `.planning/codebase/STRUCTURE.md`.
 - Use git-tracked file counts for those metrics and validate them with `python3 scripts/tools/structure_metrics_guard.py`.
 - Do not duplicate numeric scale snapshots here; this file documents runtime and dependency choices.
+- The TypeScript, React and React Router versions above are checked against `frontend/package.json` and `frontend/package-lock.json` by `tests/backend/pytest/test_planning_stack_versions.py`.
 
 ---
 
