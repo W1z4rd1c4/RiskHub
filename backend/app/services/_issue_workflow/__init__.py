@@ -26,6 +26,30 @@ if TYPE_CHECKING:
     from app.services._issue_workflow.transitions import is_remediation_complete as is_remediation_complete
     from app.services._issue_workflow.transitions import status_value as status_value
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "create_issue_detail": ("service", "endpoint"),
+    "create_contextual_issue_detail": ("service", "endpoint"),
+    "update_issue_detail": ("service", "endpoint"),
+    "assign_issue_detail": ("service", "endpoint"),
+    "start_remediation_detail": ("service", "endpoint"),
+    "update_remediation_progress_detail": ("service", "endpoint"),
+    "close_issue_detail": ("service", "endpoint"),
+    "request_exception_detail": ("service", "endpoint"),
+    "approve_exception_detail": ("service", "endpoint"),
+    "revoke_exception_detail": ("service", "endpoint"),
+    "get_readable_issue_or_404": ("service", "endpoint"),
+    "get_writable_issue_or_404": ("service", "link_adapter"),
+    "ensure_issue_not_closed": ("service", "link_adapter"),
+    "is_remediation_complete": ("service",),
+    "status_value": ("service",),
+}
+CALLER_ROLES = {
+    "app.api.v1.endpoints.issues.links": "link_adapter",
+}
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "create_issue_detail": ("app.services._issue_workflow.execution", "create_issue_detail"),
     "create_contextual_issue_detail": ("app.services._issue_workflow.execution", "create_contextual_issue_detail"),
@@ -46,7 +70,6 @@ _BINDINGS = {
     "is_remediation_complete": ("app.services._issue_workflow.transitions", "is_remediation_complete"),
     "status_value": ("app.services._issue_workflow.transitions", "status_value"),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:

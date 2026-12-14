@@ -48,6 +48,50 @@ if TYPE_CHECKING:
     from app.services._riskhub_config.roles import role_to_read as role_to_read
     from app.services._riskhub_config.roles import validate_permission_ids as validate_permission_ids
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "APPROVER_ROLES": ("service",),
+    "get_approval_scenario_roles": ("service",),
+    "apply_approval_scenario_changes": ("service", "config_adapter"),
+    "approval_scenario_to_read": ("service", "config_adapter"),
+    "load_approval_scenario_for_update": ("service", "config_adapter"),
+    "validate_fixed_approval_scenario_update": ("service", "config_adapter"),
+    "DepartmentDependencyCounts": ("service",),
+    "department_create_audit_plan": ("service", "config_adapter"),
+    "department_delete_audit_plan": ("service", "config_adapter"),
+    "department_restore_audit_plan": ("service", "config_adapter"),
+    "department_to_read": ("service", "config_adapter"),
+    "department_update_audit_plan": ("service", "config_adapter"),
+    "get_department_dependency_counts": ("service", "config_adapter"),
+    "load_department_for_update": ("service", "config_adapter"),
+    "validate_department_manager": ("service", "config_adapter"),
+    "ensure_total_assets_value_config": ("service", "config_adapter"),
+    "list_all_global_configs": ("service", "endpoint"),
+    "list_global_config_category": ("service", "endpoint"),
+    "update_global_config": ("service", "endpoint"),
+    "ConfigAuditPlan": ("service",),
+    "ConfigEntityDefinition": ("service",),
+    "ConfigLifecycleOutcome": ("service",),
+    "build_config_audit_plan": ("service", "config_adapter"),
+    "run_config_create": ("service", "config_adapter"),
+    "run_config_delete": ("service", "config_adapter"),
+    "run_config_noop_update": ("service", "config_adapter"),
+    "run_config_restore": ("service", "config_adapter"),
+    "run_config_update": ("service", "config_adapter"),
+    "load_role_for_update": ("service", "config_adapter"),
+    "role_to_read": ("service", "config_adapter"),
+    "validate_permission_ids": ("service", "config_adapter"),
+}
+CALLER_ROLES = {
+    "app.api.v1.endpoints.riskhub._shared": "config_adapter",
+    "app.api.v1.endpoints.riskhub.approval_scenarios": "config_adapter",
+    "app.api.v1.endpoints.riskhub.departments": "config_adapter",
+    "app.api.v1.endpoints.riskhub.risk_types": "config_adapter",
+    "app.api.v1.endpoints.riskhub.roles": "config_adapter",
+}
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "APPROVER_ROLES": ("app.services._riskhub_config.approval_scenario_roles", "APPROVER_ROLES"),
     "get_approval_scenario_roles": (
@@ -99,7 +143,6 @@ _BINDINGS = {
     "role_to_read": ("app.services._riskhub_config.roles", "role_to_read"),
     "validate_permission_ids": ("app.services._riskhub_config.roles", "validate_permission_ids"),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:

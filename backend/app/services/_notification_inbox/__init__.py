@@ -19,6 +19,21 @@ if TYPE_CHECKING:
         update_notification_preferences as update_notification_preferences,
     )
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "NotificationInboxOptions": ("service", "endpoint"),
+    "count_notification_inbox_unread": ("service", "endpoint"),
+    "list_notification_inbox": ("service", "endpoint"),
+    "mark_all_notifications_read": ("service", "endpoint"),
+    "mark_notification_read": ("service", "endpoint"),
+    "mark_notification_unread": ("service", "endpoint"),
+    "read_notification_preferences": ("service", "endpoint"),
+    "update_notification_preferences": ("service", "endpoint"),
+}
+CALLER_ROLES = {}  # type: dict[str, str]
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "NotificationInboxOptions": ("app.services._notification_inbox.lifecycle", "NotificationInboxOptions"),
     "count_notification_inbox_unread": (
@@ -35,7 +50,6 @@ _BINDINGS = {
         "update_notification_preferences",
     ),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:

@@ -204,9 +204,37 @@ Not started: `_directory_identity`, `_identity_access_lifecycle`, `_auth_session
 
 ### Family C tranche
 
-Not started: `_riskhub_config`, `_issue_workflow`, `_issue_register`,
-`_vendor_governance`, `_vendor_links`, `_deadline_execution`,
-`_notification_inbox`, `_activity_log_query`, `_admin_telemetry` are pending.
+Declared: `_riskhub_config` (31 names), `_issue_workflow` (15), `_issue_register`
+(30), `_vendor_governance` (46), `_vendor_links` (15), `_deadline_execution` (8),
+`_notification_inbox` (8), `_activity_log_query` (6), `_admin_telemetry` (6).
+Their pending entries are deleted. Each root holds a literal lazy `_BINDINGS` map
+and imports nothing at load time, so `_vendor_governance` and `_governed_mutations`,
+or `_issue_workflow` and `_issue_register`, cannot form a first-import cycle.
+Implementation submodules (`lifecycle`, `links`, `reports`, `projection`,
+`source_mutation`) are no longer root exports. Every production caller imports
+the package root; the codemod commit changed import lines only.
+
+Declared names are the names production callers used, plus the pre-existing root
+exports that are still package-owned. Names that only lifecycle routes need are
+`endpoint` names. Low-level names keep a role, so a new endpoint cannot use them:
+
+- `config_adapter`: the Risk Hub entity routes (`riskhub._shared`,
+  `approval_scenarios`, `departments`, `risk_types`, `roles`) assemble
+  `run_config_*` with entity helpers. Global config operations stay `endpoint`.
+- `link_adapter`: `issues.links` uses the writable-issue loader, the closed-issue
+  guard, vendor department resolution and the link serializer.
+
+Four underscore names crossed a package boundary. They are now public at their
+definition (`ensure_issue_not_closed`, `is_remediation_complete`, `status_value`,
+`serialize_exception_with_user_names`). `_reporting` imports the public
+`issue_source_link` and `link_display` under its existing local names, because
+that tranche changes only its import lines.
+
+`test_operations_private_boundaries.py` proves a tolerated move. It renames the
+inbox's only leaf module and changes only the root binding strings. The
+declaration and the endpoint bytes stay the same, and the checker reports no
+caller violations. Seeded undeclared, service-only, role-restricted and leaf
+imports fail. The table-driven seeded-bypass proof covers all nine packages.
 
 ### Tooling and frontend tranche
 

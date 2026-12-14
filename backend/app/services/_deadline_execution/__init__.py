@@ -19,6 +19,21 @@ if TYPE_CHECKING:
     )
     from app.services._deadline_execution.results import increment_deadline_results as increment_deadline_results
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "DeadlineNotificationExecutionPlan": ("service",),
+    "DeadlineNotificationPlan": ("service",),
+    "VisibilityCheck": ("service",),
+    "create_deadline_notification": ("service",),
+    "execute_deadline_notification_plan": ("service",),
+    "has_recent_deadline_notification": ("service",),
+    "increment_deadline_results": ("service",),
+    "run_deadline_items": ("service",),
+}
+CALLER_ROLES = {}  # type: dict[str, str]
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "DeadlineNotificationExecutionPlan": (
         "app.services._deadline_execution.contracts",
@@ -35,7 +50,6 @@ _BINDINGS = {
     "increment_deadline_results": ("app.services._deadline_execution.results", "increment_deadline_results"),
     "run_deadline_items": ("app.services._deadline_execution.executor", "run_deadline_items"),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:
