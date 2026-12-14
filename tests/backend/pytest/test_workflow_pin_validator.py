@@ -572,7 +572,8 @@ def test_sbom_scanner_drift_check_rejects_seeded_mutations(mutation) -> None:
 # Each Grype lane prints every match, at every severity, as a table in the job log and
 # has Grype write the JSON report that the gate reads and the artifact keeps (#305).
 # A redirect, pipe, `&` or `;` in or after the Grype command could hide the table or
-# send it into that JSON file, so the check rejects all four.
+# send it into that JSON file, so the check rejects all four. `--show-suppressed` keeps
+# matches suppressed by backend/security/grype-ignore.yaml in the table.
 GRYPE_LANE_REPORTS = {
     "container-security": ("Run Grype on Backend SBOM", "/repo/grype-backend.json"),
     "dbtasks-container-security": (
@@ -613,6 +614,9 @@ def _grype_lane_report_problems(workflow_text: str) -> list[str]:
             problems.append(f"{job_id}: Grype output passes through {shell_operators}")
         if any(token.startswith("--file") for token in tokens):
             problems.append(f"{job_id}: Grype writes its default report with --file")
+        # Without it the table omits matches that grype-ignore.yaml suppresses.
+        if tokens.count("--show-suppressed") != 1:
+            problems.append(f"{job_id}: the Grype table does not show suppressed matches")
     return problems
 
 
@@ -647,6 +651,8 @@ def test_grype_lanes_log_every_match_and_write_the_json_report() -> None:
             "-w /repo \\\n            anchore/grype:v0.122.1",
             "-w /repo >/dev/null \\\n            anchore/grype:v0.122.1",
         ),
+        ("--show-suppressed -o table -o json=/repo/grype-backend.json", "-o table -o json=/repo/grype-backend.json"),
+        ("--fail-on high --show-suppressed -o table", "--fail-on high -o table"),
     ],
     ids=[
         "stdout-json",
@@ -658,6 +664,8 @@ def test_grype_lanes_log_every_match_and_write_the_json_report() -> None:
         "table-piped-away",
         "command-separator",
         "redirect-before-image",
+        "backend-hides-suppressed",
+        "dbtasks-hides-suppressed",
     ],
 )
 def test_grype_lane_report_check_rejects_seeded_mutations(old: str, new: str) -> None:
