@@ -149,12 +149,16 @@ async def create_contextual_issue_detail(
         entity_type=payload.entity_type,
         entity_id=payload.entity_id,
     )
+    department_id = resolved_source.department_id
+    if department_id is None:
+        # Issues are always department-scoped; fail before the NOT NULL insert.
+        raise ConflictError("Contextual source has no department; assign it to a department first")
 
     await validate_user_exists(db, payload.owner_user_id)
     await ensure_owner_assignable(
         db,
         owner_user_id=payload.owner_user_id,
-        department_id=resolved_source.department_id,
+        department_id=department_id,
     )
 
     due_at = coerce_utc(payload.due_at)
@@ -166,7 +170,7 @@ async def create_contextual_issue_detail(
         status=IssueStatus.open.value,
         source_type=resolved_source.source_type.value,
         source_id=resolved_source.source_id,
-        department_id=resolved_source.department_id,
+        department_id=department_id,
         owner_user_id=payload.owner_user_id,
         created_by_id=current_user.id,
         opened_at=now,

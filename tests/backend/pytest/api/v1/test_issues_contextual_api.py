@@ -287,6 +287,71 @@ async def test_contextual_vendor_create_fails_when_department_unresolved(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("entity_type", ["risk", "control", "execution", "kri"])
+async def test_contextual_create_fails_when_source_department_unresolved(
+    db_session: AsyncSession,
+    auth_client: AsyncClient,
+    test_user: User,
+    entity_type: str,
+):
+    risk = Risk(
+        risk_id_code=f"ISS-CTX-NODEPT-{entity_type}",
+        name="Department-less context risk",
+        process="Operations",
+        description="Risk without a department",
+        category="Operational",
+        department_id=None,
+        owner_id=test_user.id,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+        status="active",
+    )
+    control = Control(
+        name="Department-less context control",
+        description="Control without a department",
+        department_id=None,
+        control_owner_id=test_user.id,
+        status="active",
+    )
+    db_session.add_all([risk, control])
+    await db_session.flush()
+    execution = ControlExecution(
+        control_id=control.id,
+        executed_by_id=test_user.id,
+        result="failed",
+        findings="Execution of a department-less control",
+    )
+    kri = KeyRiskIndicator(
+        risk_id=risk.id,
+        metric_name="Department-less context KRI",
+        description="KRI whose risk has no department",
+        current_value=95.0,
+        lower_limit=10.0,
+        upper_limit=80.0,
+        unit="%",
+    )
+    db_session.add_all([execution, kri])
+    await db_session.commit()
+    entity_ids = {"risk": risk.id, "control": control.id, "execution": execution.id, "kri": kri.id}
+
+    response = await auth_client.post(
+        "/api/v1/issues/contextual",
+        json={
+            "entity_type": entity_type,
+            "entity_id": entity_ids[entity_type],
+            "title": "Should fail without a source department",
+            "severity": "medium",
+        },
+    )
+
+    assert response.status_code == 409
+    assert "department" in response.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
 async def test_contextual_create_returns_404_for_out_of_scope_source(
     db_session: AsyncSession,
     client_employee: AsyncClient,
