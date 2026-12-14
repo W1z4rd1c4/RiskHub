@@ -5,10 +5,13 @@ Ensures log entries are valid JSON, contain required SIEM fields, don't leak sec
 and validates separation invariants (audit loggers write only to the audit log, and
 the audit log holds only audit loggers).
 
+Lines are read as UTF-8; a leading byte-order mark on a line is ignored.
+
 Exit codes:
-  0 - All checks pass
-  1 - Errors found (invalid JSON, a line that is not a JSON object, missing required
-      fields, a non-string logger) and no separation violation
+  0 - All checks pass (malformed app-log lines are warnings)
+  1 - Errors found in the audit log (invalid UTF-8 or JSON, JSON nested too deeply,
+      a line that is not a JSON object, missing required fields, a non-string logger)
+      and no separation violation
   2 - Separation violation (an audit logger's entry in the app log, or another
       logger's entry in the audit log); takes precedence over 1
 """
@@ -19,6 +22,7 @@ import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 # Required fields for SIEM ingestion
 REQUIRED_FIELDS = ["timestamp", "level", "event", "logger"]
@@ -53,6 +57,39 @@ class VerificationResult:
         return self.errors == 0
 
 
+def _lines(log_path: Path) -> Iterator[tuple[int, str | None]]:
+    """Yield (line number, text) for each non-blank line, without a leading UTF-8 BOM.
+
+    The text is None for a line that is not valid UTF-8.
+    """
+    with open(log_path, "rb") as f:
+        for line_num, raw in enumerate(f, 1):
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                yield line_num, None
+                continue
+            text = text.lstrip("\ufeff").strip()
+            if text:
+                yield line_num, text
+
+
+NOT_UTF8 = "Not valid UTF-8"
+
+
+def _parse(text: str) -> tuple[dict[str, Any] | None, str | None]:
+    """Return (object, None) for a line holding one JSON object, else (None, the problem)."""
+    try:
+        data = json.loads(text)
+    except RecursionError:
+        return None, "Invalid JSON - nested too deeply"
+    except ValueError as e:  # json.JSONDecodeError, or an integer literal past Python's digit limit
+        return None, f"Invalid JSON - {e}"
+    if not isinstance(data, dict):
+        return None, "Not a JSON object"
+    return data, None
+
+
 def verify_audit_log(
     log_path: Path,
     *,
@@ -77,79 +114,75 @@ def verify_audit_log(
         result.error_messages.append(f"Log file not found: {log_path}")
         return result
 
-    with open(log_path, "r", encoding="utf-8") as f:
-        for line_num, line in enumerate(f, 1):
-            line = line.strip()
-            if not line:
-                continue
+    for line_num, line in _lines(log_path):
+        result.lines_verified += 1
 
-            result.lines_verified += 1
+        # Check that the line is valid UTF-8 holding one JSON object
+        if line is None:
+            result.errors += 1
+            result.error_messages.append(f"Line {line_num}: {NOT_UTF8}")
+            continue
+        data, problem = _parse(line)
+        if data is None:
+            result.errors += 1
+            result.error_messages.append(f"Line {line_num}: {problem}")
+            continue
 
-            # Check valid JSON
-            try:
-                data = json.loads(line)
-            except json.JSONDecodeError as e:
+        # Check required fields
+        missing_required = [f for f in REQUIRED_FIELDS if f not in data]
+        if missing_required:
+            result.errors += 1
+            result.error_messages.append(f"Line {line_num}: Missing required fields: {missing_required}")
+
+        # Check context fields (warning only)
+        missing_context = [f for f in CONTEXT_FIELDS if f not in data]
+        if missing_context:
+            result.warnings += 1
+            result.warning_messages.append(f"Line {line_num}: Missing context fields: {missing_context}")
+
+        # Enforce audit logger name
+        if enforce_logger:
+            logger_name = data.get("logger", "")
+            if not isinstance(logger_name, str) or not _is_audit_logger(logger_name):
                 result.errors += 1
-                result.error_messages.append(f"Line {line_num}: Invalid JSON - {e}")
-                continue
-            if not isinstance(data, dict):
-                result.errors += 1
-                result.error_messages.append(f"Line {line_num}: Not a JSON object")
-                continue
+                result.error_messages.append(
+                    f"Line {line_num}: Invalid logger for audit log: '{logger_name}' "
+                    "(expected 'audit' or 'audit.*')"
+                )
 
-            # Check required fields
-            missing_required = [f for f in REQUIRED_FIELDS if f not in data]
-            if missing_required:
-                result.errors += 1
-                result.error_messages.append(f"Line {line_num}: Missing required fields: {missing_required}")
-
-            # Check context fields (warning only)
-            missing_context = [f for f in CONTEXT_FIELDS if f not in data]
-            if missing_context:
-                result.warnings += 1
-                result.warning_messages.append(f"Line {line_num}: Missing context fields: {missing_context}")
-
-            # Enforce audit logger name
-            if enforce_logger:
-                logger_name = data.get("logger", "")
-                if not isinstance(logger_name, str) or not _is_audit_logger(logger_name):
-                    result.errors += 1
-                    result.error_messages.append(
-                        f"Line {line_num}: Invalid logger for audit log: '{logger_name}' "
-                        "(expected 'audit' or 'audit.*')"
-                    )
-
-            # Check for secrets
-            if check_secrets:
-                for pattern, secret_type in SECRET_PATTERNS:
-                    if pattern.search(line):
-                        result.warnings += 1
-                        result.warning_messages.append(f"Line {line_num}: Potential secret detected ({secret_type})")
+        # Check for secrets
+        if check_secrets:
+            for pattern, secret_type in SECRET_PATTERNS:
+                if pattern.search(line):
+                    result.warnings += 1
+                    result.warning_messages.append(f"Line {line_num}: Potential secret detected ({secret_type})")
 
     return result
 
 
-def _logger_names(log_path: Path) -> Iterator[tuple[int, str | None]]:
-    """Yield (line number, logger name) for each non-blank line.
+def _logger_names(log_path: Path) -> Iterator[tuple[int, str | None, str | None]]:
+    """Yield (line number, logger name, problem) for each non-blank line.
 
-    The name is None when the line is not a JSON object with a string ``logger``
-    (invalid JSON, a non-object value, or a missing or non-string ``logger``).
-    Those lines are verify_audit_log's errors (exit 1), not separation violations.
+    The name is None, and the problem says why, when the line is not valid UTF-8
+    holding a JSON object with a string ``logger`` (invalid UTF-8 or JSON, JSON nested
+    too deeply, a non-object value, or a missing or non-string ``logger``). A leading
+    UTF-8 BOM is removed first, so it cannot hide an entry.
     """
     if not log_path.exists():
         return
-    with open(log_path, "r", encoding="utf-8") as f:
-        for line_num, line in enumerate(f, 1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                data = json.loads(line)
-            except json.JSONDecodeError:
-                yield line_num, None
-                continue
-            logger_name = data.get("logger") if isinstance(data, dict) else None
-            yield line_num, logger_name if isinstance(logger_name, str) else None
+    for line_num, line in _lines(log_path):
+        if line is None:
+            yield line_num, None, NOT_UTF8
+            continue
+        data, problem = _parse(line)
+        if data is None:
+            yield line_num, None, problem
+            continue
+        logger_name = data.get("logger")
+        if isinstance(logger_name, str):
+            yield line_num, logger_name, None
+        else:
+            yield line_num, None, "No string 'logger' field"
 
 
 def verify_log_separation(
@@ -160,6 +193,11 @@ def verify_log_separation(
     Verify that audit logger entries appear only in the audit log, and that the
     audit log holds only audit logger entries.
 
+    Malformed lines (see _logger_names) are never separation violations. In the
+    audit log they are skipped here, because verify_audit_log reports them as errors
+    (exit 1). The app log has no schema contract, so each malformed app-log line is a
+    warning, with its line number, and does not fail the check.
+
     Args:
         app_log_path: Path to the app log file
         audit_log_path: Path to the audit log file
@@ -169,13 +207,16 @@ def verify_log_separation(
     """
     result = VerificationResult()
 
-    for line_num, logger_name in _logger_names(app_log_path):
+    for line_num, logger_name, problem in _logger_names(app_log_path):
         result.lines_verified += 1
-        if logger_name is not None and _is_audit_logger(logger_name):
+        if logger_name is None:
+            result.warnings += 1
+            result.warning_messages.append(f"App log line {line_num}: {problem} (not checked for separation)")
+        elif _is_audit_logger(logger_name):
             result.errors += 1
             result.error_messages.append(f"App log line {line_num}: Contains audit logger entry (separation violation)")
 
-    for line_num, logger_name in _logger_names(audit_log_path):
+    for line_num, logger_name, _problem in _logger_names(audit_log_path):
         result.lines_verified += 1
         if logger_name is not None and not _is_audit_logger(logger_name):
             result.errors += 1
