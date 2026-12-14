@@ -27,13 +27,17 @@ export function useProtectedDetailState<T extends RestorableRecord>({ mode, enti
     const detail = useDetailQuery({ enabled: mode !== 'new', entity, rawId: id, load });
     const owner = useSessionMutationOwner(JSON.stringify([location.pathname, location.search, location.hash, detail.resourceId]));
     // Synchronous double-submit lock per owner epoch; a ref because the handler
-    // mutates it. An older in-flight restore releases only the lock it captured.
-    const pendingRef = useRef({ epoch: owner.epoch, value: false });
+    // mutates it. Keyed by epoch, so a handler from an older render only ever
+    // touches its own epoch's lock and a new epoch starts unlocked.
+    const pendingByEpochRef = useRef(new WeakMap<typeof owner.epoch, { value: boolean }>());
     const restoreWithFeedback = useRestoreWithFeedback();
     const { resource, refetch } = detail;
     const restoreRecord = useCallback(async () => {
-        if (pendingRef.current.epoch !== owner.epoch) pendingRef.current = { epoch: owner.epoch, value: false };
-        const pending = pendingRef.current;
+        let pending = pendingByEpochRef.current.get(owner.epoch);
+        if (!pending) {
+            pending = { value: false };
+            pendingByEpochRef.current.set(owner.epoch, pending);
+        }
         if (!resource || pending.value) return;
         const isCurrent = owner.capture();
         pending.value = true;

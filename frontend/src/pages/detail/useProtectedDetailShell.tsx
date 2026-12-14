@@ -100,15 +100,16 @@ export function useProtectedDetailShell({
     const location = useLocation();
     const returnTo = resolveRegisterReturnTo(new URLSearchParams(location.search).get('return_to'), `/${namespace}`);
     const owner = useSessionMutationOwner(JSON.stringify([location.pathname, location.search, location.hash, resourceId]));
-    // Synchronous double-submit locks, one set per owner epoch. They live in a
-    // ref because handlers mutate them; a new epoch starts unlocked while an
-    // older in-flight request releases only the set it captured.
-    const busyRef = useRef({ epoch: owner.epoch, archive: false, cancellation: false });
-    const busyForCurrentEpoch = () => {
-        if (busyRef.current.epoch !== owner.epoch) {
-            busyRef.current = { epoch: owner.epoch, archive: false, cancellation: false };
-        }
-        return busyRef.current;
+    // Synchronous double-submit locks, one set per owner epoch. Handlers mutate
+    // them, so they live in a ref; keying by epoch lets a new epoch start
+    // unlocked while a handler from an older render only ever touches its own set.
+    const busyByEpochRef = useRef(new WeakMap<typeof owner.epoch, { archive: boolean; cancellation: boolean }>());
+    const busyForEpoch = (epoch: typeof owner.epoch) => {
+        const existing = busyByEpochRef.current.get(epoch);
+        if (existing) return existing;
+        const created = { archive: false, cancellation: false };
+        busyByEpochRef.current.set(epoch, created);
+        return created;
     };
     const [ownedDialogs, setOwnedDialogs] = useState({ epoch: owner.epoch, value: emptyDialogs });
     const dialogs = ownedDialogs.epoch === owner.epoch ? ownedDialogs.value : emptyDialogs;
@@ -121,7 +122,7 @@ export function useProtectedDetailShell({
     const announceApprovalQueued = useApprovalQueued();
 
     const archiveRecord = async (reason?: string) => {
-        const busy = busyForCurrentEpoch();
+        const busy = busyForEpoch(owner.epoch);
         if (!dialogs.archive || busy.archive) return;
         const target = dialogs.archive;
         const isCurrent = owner.capture();
@@ -151,7 +152,7 @@ export function useProtectedDetailShell({
     };
 
     const cancelPendingChange = async () => {
-        const busy = busyForCurrentEpoch();
+        const busy = busyForEpoch(owner.epoch);
         if (!dialogs.cancellation || busy.cancellation) return;
         const target = dialogs.cancellation;
         const isCurrent = owner.capture();
