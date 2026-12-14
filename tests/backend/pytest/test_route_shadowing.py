@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from fastapi.routing import APIRoute
+from fastapi.routing import RouteContext
 from starlette.convertors import StringConvertor
 
 from app.main import app
+from tests.backend.pytest._route_inventory import iter_api_routes
 
 
 def _segments(path: str) -> list[str]:
@@ -24,7 +25,7 @@ def _dynamic_param_name(segment: str) -> str:
 @dataclass(frozen=True)
 class _RouteInfo:
     idx: int
-    route: APIRoute
+    route: RouteContext
     segments: list[str]
     methods: set[str]
 
@@ -36,9 +37,7 @@ def test_no_dynamic_string_route_shadows_static_sibling() -> None:
     cause FastAPI to return 422 before the intended static route is evaluated.
     """
     routes: list[_RouteInfo] = []
-    for idx, r in enumerate(app.router.routes):
-        if not isinstance(r, APIRoute):
-            continue
+    for idx, r in enumerate(iter_api_routes(app.router.routes)):
         routes.append(
             _RouteInfo(
                 idx=idx,

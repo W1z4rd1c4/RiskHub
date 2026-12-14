@@ -8,6 +8,7 @@ import types
 import pytest
 
 from app.main import app
+from tests.backend.pytest._route_inventory import find_api_route
 
 DASHBOARD_EDGES = [
     (
@@ -82,11 +83,8 @@ async def dashboard_edge(client_factory, actor, monkeypatch, edge, bypass=False)
     monkeypatch.setattr(module, symbol, tracked)
     if bypass:
         detached = clone_with_binding(endpoint, symbol, canonical)
-        matches = [
-            route for route in app.routes if getattr(route, "path", None) == path
-        ]
-        assert len(matches) == 1
-        monkeypatch.setattr(matches[0].dependant, "call", detached)
+        route = find_api_route(app.routes, path=path, method="GET")
+        monkeypatch.setattr(route.dependant, "call", detached)
     async with client_factory(current_user=actor) as client:
         response = await client.get(path)
     assert response.status_code == 200, response.text

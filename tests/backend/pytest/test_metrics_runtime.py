@@ -120,3 +120,44 @@ def test_otel_missing_dependency_error_is_actionable(monkeypatch) -> None:
         assert "OTEL_EXPORTER_OTLP_ENDPOINT" in str(exc)
     else:
         raise AssertionError("missing OpenTelemetry dependencies should fail with an actionable error")
+
+
+def test_configured_tracer_provider_receives_no_automatic_request_spans(monkeypatch) -> None:
+    """Request tracing stays opt-in: an exporter alone must not start HTTP spans."""
+    from fastapi.testclient import TestClient
+    from opentelemetry import trace
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(trace, "get_tracer_provider", lambda: provider)
+    monkeypatch.setenv("FASTAPI_OTEL_AUTO_CONFIGURE", "true")
+
+    app = create_app(_settings())
+    response = TestClient(app).get("/?token=secret-value")
+
+    assert response.status_code == 200
+    assert exporter.get_finished_spans() == ()
+
+
+def test_http_metrics_record_api_requests_but_skip_root_and_scrape_handlers() -> None:
+    from fastapi.testclient import TestClient
+
+    client = TestClient(create_app(_settings(metrics_enabled=True)))
+    assert client.get("/api/v1/auth/config").status_code == 200
+    assert client.get("/").status_code == 200
+    client.get("/metrics")
+
+    samples = [
+        line
+        for line in client.get("/metrics").text.splitlines()
+        if line.startswith("http_requests_total{")
+    ]
+    assert any(
+        'handler="/api/v1/auth/config"' in line and 'status="2xx"' in line
+        for line in samples
+    ), samples
+    assert not any('handler="/"' in line or 'handler="/metrics"' in line for line in samples)

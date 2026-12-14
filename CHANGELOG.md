@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Creating an Issue from a Risk, Control, Control execution or KRI that has no department now returns a 409 conflict instead of a server error.
+- With `METRICS_ENABLED=true`, `/metrics` now records HTTP request counts, latencies and sizes per route template; previously a too-broad exclusion pattern left these series empty.
 - Upgraded the frontend build and test toolchain to Vite 8 (Rolldown), Vitest 5, jsdom 31, jest-dom 8 and TypeScript 6.0; TypeScript 7 waits for typescript-eslint support. Frontend development now needs Node 24.15 or a later 24.x, which jsdom 31 requires.
 - Past 9 unread notifications the bell is announced as "Notifications, more than 9 unread", matching its "9+" badge, with the exact unread count as its description.
 - Fixed `alembic upgrade head` failing with `invalid interpolation syntax` when the database URL password contains percent-encoded characters such as `%40`.

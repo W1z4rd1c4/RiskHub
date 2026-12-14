@@ -115,15 +115,10 @@ def test_vendor_report_dependency_checks_reports_read_before_role() -> None:
     ],
 )
 def test_policy_routes_mount_shared_dependency(method: str, path: str, dependency_name: str) -> None:
-    from fastapi.routing import APIRoute
-
     from app.api.v1.endpoints import _auth_dependencies
     from app.api.v1.router import api_router
+    from tests.backend.pytest._route_inventory import find_api_route
 
     dependency = getattr(_auth_dependencies, dependency_name)
-    route = next(
-        route
-        for route in api_router.routes
-        if isinstance(route, APIRoute) and route.path == path and method in (route.methods or set())
-    )
+    route = find_api_route(api_router.routes, path=path, method=method)
     assert dependency in {item.call for item in route.dependant.dependencies}
