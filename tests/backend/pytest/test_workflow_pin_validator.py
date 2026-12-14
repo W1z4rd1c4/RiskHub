@@ -803,9 +803,68 @@ def test_dispatch_gate_check_accepts_event_independent_step_conditions(condition
     assert _dispatch_gate_violations("lint.yml", workflow) == []
 
 
-def test_hosted_workflows_pass_inputs_and_event_fields_only_through_env() -> None:
-    for path in HOSTED_DISPATCH_WORKFLOWS:
-        assert _untrusted_interpolations(path.read_text(encoding="utf-8")) == [], path.name
+def _env_only_violations(github_root: Path, monkeypatch) -> dict[str, list[str]]:
+    """Untrusted `${{ }}` sinks in every workflow and local action under `github_root`.
+
+    The file set is the pin validator's own default discovery (`*.yml`/`*.yaml`
+    workflows and `**/action.yml`/`action.yaml` local actions), so the env-only
+    rule cannot cover fewer files than the pin rule.
+    """
+    monkeypatch.chdir(github_root)
+    validator = _load_validator_module()
+    violations = {}
+    for path in validator._default_paths():
+        if path.suffix not in validator._YAML_SUFFIXES:
+            continue  # Python, shell and Makefile scanner-ref sources hold no workflow YAML.
+        found = _untrusted_interpolations(path.read_text(encoding="utf-8"))
+        if found:
+            violations[path.as_posix()] = found
+    return violations
+
+
+def test_every_workflow_and_local_action_passes_untrusted_data_only_through_env(
+    monkeypatch,
+) -> None:
+    assert _env_only_violations(REPO_ROOT, monkeypatch) == {}
+
+
+def test_env_only_scope_covers_every_workflow_file_in_the_repository(monkeypatch) -> None:
+    # A workflow outside the discovered set would escape the env-only rule.
+    monkeypatch.chdir(REPO_ROOT)
+    discovered = {path.as_posix() for path in _load_validator_module()._default_paths()}
+    workflow_files = {
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in (REPO_ROOT / ".github" / "workflows").iterdir()
+        if path.is_file()
+    }
+    assert workflow_files <= discovered
+    assert len(workflow_files) > len(HOSTED_DISPATCH_WORKFLOWS)
+
+
+def test_env_only_scope_reports_seeded_offenders_in_any_workflow_or_action(
+    tmp_path: Path, monkeypatch
+) -> None:
+    offender = '      - run: echo "${{ github.event.before }}"\n'
+    seeded = {
+        ".github/workflows/e2e.yml": _one_job(offender),
+        ".github/workflows/other.yaml": _one_job(offender),
+        ".github/actions/smoke/action.yml": (
+            "runs:\n  using: composite\n  steps:\n"
+            '    - run: echo "${{ inputs.mode }}"\n      shell: bash\n'
+        ),
+        ".github/actions/nested/deep/action.yaml": (
+            "runs:\n  using: composite\n  steps:\n"
+            '    - run: echo "${{ github.base_ref }}"\n      shell: bash\n'
+        ),
+        ".github/workflows/clean.yml": _one_job('      - run: echo "$GITHUB_SHA"\n'),
+    }
+    for name, text in seeded.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+
+    assert sorted(_env_only_violations(tmp_path, monkeypatch)) == sorted(
+        name for name in seeded if not name.endswith("clean.yml")
+    )
 
 
 def test_untrusted_run_interpolation_check_rejects_seeded_violations() -> None:
@@ -1311,6 +1370,89 @@ def test_e2e_workflow_classifies_scope_before_expensive_playwright_steps() -> No
         assert path_pattern in text
     assert "needs.e2e-scope.outputs.run-e2e == 'true'" in text
     assert "needs.e2e-scope.outputs.run-e2e != 'true'" in text
+
+
+def _run_e2e_scope_step(tmp_path: Path, changed: str, env: dict[str, str]) -> tuple[int, str]:
+    """Run the E2E scope classifier's shell in a real two-commit checkout.
+
+    HEAD changes only `changed`; `refs/remotes/origin/main` points at HEAD~1, and
+    `{parent}` in an env value becomes HEAD~1's id. Returns the exit code and the
+    step's `$GITHUB_OUTPUT`.
+    """
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "base")
+    (tmp_path / changed).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / changed).write_text("changed\n", encoding="utf-8")
+    _git(tmp_path, "add", changed)
+    _git(tmp_path, "commit", "-q", "-m", "head")
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD~1")
+    parent = _git(tmp_path, "rev-parse", "HEAD~1")
+    assert parent
+    step = next(
+        step
+        for step in _load_workflow_yaml(E2E_WORKFLOW)["jobs"]["e2e-scope"]["steps"]
+        if step.get("id") == "e2e-scope"
+    )
+    # Event fields arrive only through the declared env (review: no `${{ }}` in run).
+    declared = set(step["env"])
+    assert declared == {"PR_BASE_REF", "PUSH_BEFORE_SHA"}
+    output = tmp_path / "github-output.txt"
+    completed = subprocess.run(
+        ["bash", "-c", step["run"]],
+        cwd=tmp_path,
+        env={
+            "PATH": os.environ["PATH"],
+            "GITHUB_OUTPUT": str(output),
+            **{name: "" for name in declared},
+            **{name: value.replace("{parent}", parent) for name, value in env.items()},
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return completed.returncode, output.read_text(encoding="utf-8") if output.exists() else ""
+
+
+@pytest.mark.parametrize(
+    ("changed", "env", "expected"),
+    [
+        ("docs/notes.md", {"GITHUB_EVENT_NAME": "push", "PUSH_BEFORE_SHA": "{parent}"}, "false"),
+        ("frontend/a.ts", {"GITHUB_EVENT_NAME": "push", "PUSH_BEFORE_SHA": "{parent}"}, "true"),
+        ("docs/notes.md", {"GITHUB_EVENT_NAME": "pull_request", "PR_BASE_REF": "main"}, "false"),
+        ("backend/x.py", {"GITHUB_EVENT_NAME": "pull_request", "PR_BASE_REF": "main"}, "true"),
+        ("docs/notes.md", {"GITHUB_EVENT_NAME": "push", "PUSH_BEFORE_SHA": "0" * 40}, "true"),
+        ("docs/notes.md", {"GITHUB_EVENT_NAME": "workflow_dispatch"}, "true"),
+        # An unresolvable base fails closed to the full suite.
+        ("docs/notes.md", {"GITHUB_EVENT_NAME": "pull_request", "PR_BASE_REF": "absent"}, "true"),
+    ],
+    ids=["push-docs", "push-frontend", "pr-docs", "pr-backend", "new-branch", "dispatch", "pr-no-base"],
+)
+def test_e2e_scope_step_reads_event_fields_from_env(
+    tmp_path: Path, changed: str, env: dict[str, str], expected: str
+) -> None:
+    returncode, output = _run_e2e_scope_step(tmp_path, changed, env)
+    assert returncode == 0
+    assert output == f"run-e2e={expected}\n"
+
+
+@pytest.mark.parametrize(
+    "before", ["--output={target}", "-x", "--cached"], ids=["output", "short", "cached"]
+)
+def test_e2e_scope_step_treats_option_shaped_push_base_as_data(
+    tmp_path: Path, before: str
+) -> None:
+    # Bypass attempt: an option-shaped `before` must neither reach git as an
+    # option (writing a file) nor narrow the scope; it fails closed to a full run.
+    target = tmp_path / "written-by-git"
+    returncode, output = _run_e2e_scope_step(
+        tmp_path / "checkout",
+        "docs/notes.md",
+        {"GITHUB_EVENT_NAME": "push", "PUSH_BEFORE_SHA": before.format(target=target)},
+    )
+    assert returncode == 0
+    assert output == "run-e2e=true\n"
+    assert not target.exists()
 
 
 def test_e2e_workflow_shards_serial_playwright_runs_behind_one_required_check() -> None:

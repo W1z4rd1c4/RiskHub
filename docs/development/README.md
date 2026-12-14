@@ -245,13 +245,18 @@ diff-scoped checks vacuously), and runs the authorization-capability contract ag
 parses a caller-supplied value as code. `Backend Tests` and `Security Scanning` accept the
 same input so all three share one dispatch interface; none of their jobs diffs.
 
-In these three workflows no `run:` or `with: script:` value contains a `${{ }}` expression
+In every workflow (`.github/workflows/*.yml|*.yaml`) and local action
+(`.github/actions/**/action.yml|yaml`) no `run:` or `with: script:` value contains a `${{ }}` expression
 that references `inputs`, `github.event`, `github.base_ref`, `github.head_ref` or the whole
 `github` context, in any letter case, in dot or bracket form, inside a function call, or
 through `env.NAME` where any `env:` level sets `NAME` from such a value (relays included).
 That data reaches a shell only as an environment variable read as `"$NAME"`.
-`test_hosted_workflows_pass_inputs_and_event_fields_only_through_env` enforces it, reading
-the workflows with the same PyYAML node composer the pin validator uses.
+`test_every_workflow_and_local_action_passes_untrusted_data_only_through_env` enforces it
+over the pin validator's own default file discovery, reading each file with the same PyYAML
+node composer the pin validator uses; `E2E Tests` scopes its run from `github.event.before`
+and `github.base_ref` that way, resolving the base with
+`git rev-parse --verify --end-of-options "$base_ref^{commit}"` and running the full suite
+when it does not resolve.
 
 Under dispatch every job of the three workflows runs except two: `PR Merge Result Build`
 stays pull-request only because it builds GitHub's synthetic merge commit, and
