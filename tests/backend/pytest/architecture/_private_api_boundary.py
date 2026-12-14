@@ -16,6 +16,11 @@ REQUIRED_PACKAGES = Path(__file__).with_name("_private_api_required_packages.tom
 PENDING_DECLARATIONS = Path(__file__).with_name("_private_api_pending_declarations.toml")
 
 
+# Modules outside `app.api` that define HTTP routes (`@app.get` in the application
+# factory); they are endpoint callers, not services.
+HTTP_ADAPTERS_OUTSIDE_API = frozenset({"app.main"})
+
+
 @dataclass(frozen=True)
 class Surface:
     package: str
@@ -27,7 +32,7 @@ class Surface:
         return caller == self.package or caller.startswith(self.package + ".") or caller in self.facades
 
     def role(self, caller: str) -> str:
-        if caller.startswith("app.api."):
+        if caller.startswith("app.api.") or caller in HTTP_ADAPTERS_OUTSIDE_API:
             return self.roles.get(caller, "endpoint")
         return "service"
 
@@ -94,13 +99,17 @@ def _declaration_bindings(tree: ast.Module) -> list[ast.AST]:
 def declared_packages(root: Path) -> tuple[str, ...]:
     """Every top-level private service package whose initializer declares its caller names.
 
-    Discovery replaces a hand-maintained package list. It fails closed: a declaration
-    must be one plain top-level literal assignment in a top-level package initializer.
+    Discovery replaces a hand-maintained package list. Every module under
+    `backend/app` is read, and discovery fails closed: a declaration anywhere else
+    than a top-level `app/services/_*` package initializer, or one that is not a
+    plain top-level literal assignment, is an error.
     """
     services = root / "backend" / "app" / "services"
     assert services.is_dir(), f"private API services root missing: {services}"
     found = []
-    for path in sorted({*services.glob("_*.py"), *services.glob("_*/**/*.py")}):
+    for path in sorted(services.parent.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
         source = path.read_text(encoding="utf-8")
         if not any(name in source for name in _DECLARATIONS):
             continue
@@ -109,7 +118,7 @@ def declared_packages(root: Path) -> tuple[str, ...]:
         if not bindings:
             continue
         relative = path.relative_to(root)
-        assert path.name == "__init__.py" and path.parent.parent == services, (
+        assert path.name == "__init__.py" and path.parent.parent == services and path.parent.name.startswith("_"), (
             f"private API {relative}: declaration outside a top-level private package initializer"
         )
         literal_targets = {
@@ -163,6 +172,43 @@ def load_pending_declarations(path: Path = PENDING_DECLARATIONS) -> tuple[str, .
     return _package_names(packages, "pending")
 
 
+UNDECLARED_PACKAGES = Path(__file__).with_name("_private_api_undeclared_packages.toml")
+
+
+def load_undeclared_packages(path: Path = UNDECLARED_PACKAGES) -> tuple[str, ...]:
+    """The exact, shrink-only list of private packages outside the #253 classification (no expiry)."""
+    registry = load_architecture_registry(path, decision="ARC-05")
+    assert set(registry) == {"schema_version", "kind", "decision", "undeclared"}, sorted(registry)
+    entries = registry["undeclared"]
+    assert isinstance(entries, list), "private API undeclared entries must be a list"
+    packages = []
+    for entry in entries:
+        assert isinstance(entry, dict) and set(entry) == {"package", "reason", "issue"}, (
+            f"private API undeclared fields: {entry!r}"
+        )
+        assert isinstance(entry["reason"], str) and entry["reason"].strip(), f"private API undeclared reason: {entry!r}"
+        assert entry["issue"] == "#254", f"private API undeclared issue reference: {entry!r}"
+        packages.append(entry["package"])
+    return _package_names(packages, "undeclared")
+
+
+def private_package_drift(
+    root: Path, required: tuple[str, ...], undeclared: tuple[str, ...], *, ceiling: int
+) -> dict[str, list[str]]:
+    """Every `app/services/_*` package is required (and so declares) or listed as undeclared, exactly."""
+    services = root / "backend" / "app" / "services"
+    packages = {path.parent.name for path in services.glob("_*/__init__.py")}
+    declared = {package.removeprefix("app.services.") for package in declared_packages(root)}
+    drift = {
+        "unlisted": sorted(packages - set(required) - set(undeclared)),
+        "listed_but_missing": sorted(set(undeclared) - packages),
+        "listed_but_declared": sorted(set(undeclared) & declared),
+        "listed_twice": sorted(set(undeclared) & set(required)),
+        "over_ceiling": [f"{len(undeclared)} > {ceiling}"] if len(undeclared) > ceiling else [],
+    }
+    return {kind: entries for kind, entries in drift.items() if entries}
+
+
 def declaration_registry_drift(
     declared: tuple[str, ...],
     required: tuple[str, ...],
@@ -197,18 +243,14 @@ def load_surfaces(root: Path) -> tuple[Surface, ...]:
             if not isinstance(node, ast.Assign):
                 continue
             for target in node.targets:
-                if not isinstance(target, ast.Name) or target.id not in {
-                    "CALLER_EXPORTS",
-                    "CALLER_ROLES",
-                    "CALLER_FACADES",
-                }:
+                if not isinstance(target, ast.Name) or target.id not in _DECLARATIONS:
                     continue
                 assert target.id not in declarations, f"private API duplicate {target.id}"
                 if isinstance(node.value, ast.Dict):
                     keys = [ast.literal_eval(key) for key in node.value.keys]
                     assert len(keys) == len(set(keys)), "private API duplicate declaration key"
                 declarations[target.id] = ast.literal_eval(node.value)
-        assert set(declarations) == {"CALLER_EXPORTS", "CALLER_ROLES", "CALLER_FACADES"}, package
+        assert set(declarations) == _DECLARATIONS, package
         exports = declarations["CALLER_EXPORTS"]
         roles = declarations["CALLER_ROLES"]
         facades = declarations["CALLER_FACADES"]

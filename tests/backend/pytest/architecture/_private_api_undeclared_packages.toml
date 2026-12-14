@@ -1,0 +1,62 @@
+# ARC-05 (#254): private service packages outside the #253 classification, which
+# do not declare their caller names yet. Exact and shrink-only, with a pinned
+# ceiling; no calendar expiry. Policy: docs/development/private-api-boundary-pilot.md,
+# "Registries and pinned lists".
+schema_version = 1
+kind = "architecture"
+decision = "ARC-05"
+
+[[undeclared]]
+package = "_access_workflow"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_auth_session_workflow"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_authorization_capabilities"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_config"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_graph_directory"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_ict_register_lifecycle"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_ict_register_reference"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_identity_restore"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_local_auth"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_org_chart"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
+
+[[undeclared]]
+package = "_vendor_workflow"
+reason = "Outside the #253 classification; follow-up."
+issue = "#254"
