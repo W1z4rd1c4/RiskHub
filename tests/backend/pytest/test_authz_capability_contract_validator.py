@@ -83,9 +83,15 @@ def test_authz_validator_deep_modules_are_importable_and_script_compatible() -> 
 
     assert validator.Finding is models.Finding
     # Retired #268 shim aliases: the deep models module stays their only home.
+    deep_owner_exports = (
+        importlib.import_module("authz_contract_validator.contract_manifest").__all__,
+        importlib.import_module("authz_contract_validator.discovery").__all__,
+    )
     for retired_alias in ("ContractPathReference", "DiscoveredAuthzPath"):
         assert not hasattr(validator, retired_alias), retired_alias
         assert hasattr(models, retired_alias), retired_alias
+        for exports in deep_owner_exports:
+            assert retired_alias not in exports, retired_alias
     assert validator._validate_capability_catalog is catalog.validate_capability_catalog
     assert (
         validator._validate_business_route_nav_context
