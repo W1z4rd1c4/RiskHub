@@ -31,6 +31,7 @@ from app.core.production_contract import (
     foreign_identity_method_inputs,
 )
 
+from release_parity_audit.negative_network_boundary import boundary_failures
 from release_parity_audit.runtime_commands import deploy_cli_prod_docker_dry_run_command
 from release_parity_audit.types import CommandResult
 
@@ -97,7 +98,6 @@ DEFAULT_NEGATIVE_NETWORK_RESULTS = Path("tests") / "results" / "identity-negativ
 NEGATIVE_NETWORK_INTERNAL_DEPENDENCIES: tuple[str, ...] = ("postgres", "redis", "smtp")
 # Docker-target results name both images they ran (tags) and their content ids.
 NEGATIVE_NETWORK_IMAGE_ROLES: tuple[str, ...] = ("runtime", "dbtasks")
-NEGATIVE_NETWORK_BOUNDARY_PROBES: tuple[str, ...] = ("external_tcp", "microsoft_dns")
 _IMAGE_ID_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
 
 # One valid-looking foreign input per method, used to prove mixed configs are refused.
@@ -865,19 +865,10 @@ def _negative_network_vacuity(payload: Mapping[str, Any], lane: IdentityLane) ->
         image_id = image_ids.get(role) if isinstance(image_ids, dict) else None
         if not isinstance(image_id, str) or not _IMAGE_ID_PATTERN.fullmatch(image_id):
             return f"negative-network result image_ids.{role} is not a sha256 image id"
-    boundary = payload.get("boundary")
-    if not isinstance(boundary, dict):
-        return "negative-network result records no docker network boundary"
-    if not isinstance(boundary.get("network"), str) or not boundary["network"]:
-        return "negative-network boundary names no network"
-    for flag in ("dns_sinkhole", "forward_blocked"):
-        if boundary.get(flag) is not True:
-            return f"negative-network boundary {flag} is not true"
-    probes = boundary.get("probe_results")
-    for probe in NEGATIVE_NETWORK_BOUNDARY_PROBES:
-        outcome = probes.get(probe) if isinstance(probes, dict) else None
-        if outcome != "blocked":
-            return f"negative-network boundary probe {probe} is {outcome!r}, expected 'blocked'"
+    # The producer refuses PASS on the same rule set (negative_network_boundary.py).
+    unproven = boundary_failures(payload.get("boundary"))
+    if unproven:
+        return "negative-network docker boundary is not proven closed: " + "; ".join(unproven)
     return None
 
 

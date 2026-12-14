@@ -27,6 +27,9 @@ Package-backed release parity audit harness.
     `custom-docker-required`, `custom-docker-optional`, `custom-linux-required`,
     `custom-linux-optional`), its per-lane status semantics and the negative-network
     result evaluator.
+- `negative_network_boundary.py`
+  - Standard-library rule set for a closed negative-network Docker boundary, shared by
+    the lane producer and the `identity_lanes.py` evaluator.
 
 ## Notes
 
@@ -78,8 +81,14 @@ only the matrix and writes no `decision.json`.
   `observed_events` > 0, and `internal_dependencies` (`postgres`, `redis`, `smtp` as
   `host:port`) whose ports all appear in `internal_destinations`. A Docker-target result
   also needs `images` (`runtime`/`dbtasks` tags), `image_ids` (`sha256:<64 hex>` each)
-  and a `boundary` with a non-empty `network`, `dns_sinkhole` and `forward_blocked` both
-  `true`, and `probe_results` `external_tcp`/`microsoft_dns` both `blocked`.
+  and a closed `boundary`. The boundary rules live only in
+  `negative_network_boundary.py`, which the producer
+  (`tests/backend/pytest/_native_network_boundary.py`) also imports, so it can never
+  write a `PASS` this evaluator rejects: a non-empty string `network`;
+  `dns_sinkhole`, `forward_blocked`, `input_blocked` and `rules_present_after_run`
+  each literally `true`; `probe_results` `external_tcp`, `microsoft_dns`,
+  `external_dns_udp` and `host_input` each exactly `blocked`; `control.internal_tcp`
+  exactly `reachable`; and `reject_rule_hits` an integer (not a boolean) above 0.
 - CI producers: the Release Parity Gate (`release.yml`), the audit-only readiness
   workflow and `release-parity-fast.yml` run `make -f scripts/Makefile
   identity-negative-network` against disposable PostgreSQL/Redis before evaluating the

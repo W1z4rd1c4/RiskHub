@@ -34,16 +34,35 @@ import subprocess
 import sys
 import threading
 from collections.abc import Sequence
+from pathlib import Path
 from uuid import uuid4
+
+# The boundary rule set has one home, shared with the release parity evaluator.
+if str(Path(__file__).resolve().parents[3] / "scripts" / "security") not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "security"))
+
+from release_parity_audit.negative_network_boundary import (
+    BLOCKED,
+    REQUIRED_BLOCKED_PROBES,
+    boundary_failures,
+)
+
+# Re-exported: the lane test and the boundary self-test check against the shared rules.
+__all__ = [
+    "BLOCKED",
+    "REQUIRED_BLOCKED_PROBES",
+    "BoundaryUnavailable",
+    "DockerNetworkBoundary",
+    "TcpRelay",
+    "boundary_failures",
+    "preflight",
+]
 
 PROBE_EXTERNAL_TCP = ("1.1.1.1", 443)
 PROBE_PUBLIC_RESOLVER = ("8.8.8.8", 53)
 PROBE_MICROSOFT_NAMES = ("login.microsoftonline.com", "graph.microsoft.com")
 SINKHOLE_RESOLVER = "127.0.0.1"
 HOST_ALIAS = "host.docker.internal"
-# Every probe the boundary must make fail; the evaluator reads these exact keys.
-REQUIRED_BLOCKED_PROBES = ("external_tcp", "microsoft_dns", "external_dns_udp", "host_input")
-BLOCKED = "blocked"
 
 # Runs inside a lane image with plain ``python`` (no recorder); argv[1] is the JSON
 # probe plan built by ``DockerNetworkBoundary.probe``. Prints one JSON object.
@@ -315,32 +334,6 @@ class DockerNetworkBoundary:
         if "error" in outcome:
             self.record["probe_error"] = outcome["error"]
         return self.record
-
-
-def boundary_failures(boundary: object) -> list[str]:
-    """Why a recorded boundary does not prove environment-level blocking (empty = proven)."""
-    if not isinstance(boundary, dict):
-        return ["no network boundary was recorded"]
-    failures: list[str] = []
-    if not boundary.get("network"):
-        failures.append("boundary names no Docker network")
-    for flag in ("dns_sinkhole", "forward_blocked", "input_blocked"):
-        if boundary.get(flag) is not True:
-            failures.append(f"boundary {flag} is not true")
-    probes = boundary.get("probe_results")
-    probes = probes if isinstance(probes, dict) else {}
-    for name in REQUIRED_BLOCKED_PROBES:
-        if probes.get(name) != BLOCKED:
-            failures.append(f"boundary probe {name} was not blocked: {probes.get(name)!r}")
-    control = boundary.get("control")
-    if not isinstance(control, dict) or control.get("internal_tcp") != "reachable":
-        failures.append("boundary control probe could not reach the internal relay (probe proves nothing)")
-    hits = boundary.get("reject_rule_hits")
-    if isinstance(hits, bool) or not isinstance(hits, int) or hits <= 0:
-        failures.append(f"the boundary reject rule matched no probe packet ({hits!r})")
-    if boundary.get("rules_present_after_run") is not True:
-        failures.append("boundary rules were not all present after the run")
-    return failures
 
 
 def main(argv: list[str]) -> int:
