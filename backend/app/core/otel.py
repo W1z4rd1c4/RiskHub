@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import string
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -12,6 +13,7 @@ if TYPE_CHECKING:
 OTLP_ENDPOINT_ENV = "OTEL_EXPORTER_OTLP_ENDPOINT"
 OTLP_HTTP_TRACES_PATH = "/v1/traces"
 _VALUE_NOT_SHOWN = "The value is not shown because it may contain credentials."
+_HOSTNAME_CHARACTERS = frozenset(string.ascii_letters + string.digits + "-._")
 
 # FastAPI's native telemetry would trace every request (raw query strings included)
 # once an exporter installs a global provider. Request tracing stays opt-in, so the
@@ -47,7 +49,7 @@ def _is_valid_host_and_port(host_port: str) -> bool:
         port = after_host[1:]
     else:
         host, _, port = host_port.partition(":")
-        if not host:
+        if not host or not set(host) <= _HOSTNAME_CHARACTERS:
             return False
     # An empty port ("host:") means the scheme's default, as RFC 3986 and urllib3 read it.
     return not port or (port.isascii() and port.isdigit() and len(port) <= 5 and 1 <= int(port) <= 65535)
@@ -76,7 +78,9 @@ def normalize_otlp_traces_endpoint(endpoint: str) -> str:
     """Return the OTLP/HTTP traces URL for a collector base URL or traces endpoint.
 
     The value must be an absolute http:// or https:// URL with a host and, if given, a
-    port from 1 to 65535; an IPv6 host goes in brackets. Credentials in it (http://user:password@host) are
+    port from 1 to 65535. The host is a name of ASCII letters, digits, '-', '.' and '_'
+    (container service names use '_'; give internationalized names in their xn-- form)
+    or an IPv6 literal in brackets. Credentials in it (http://user:password@host) are
     allowed and passed on as written. Anything else could never be exported to, and the
     exporter would log it on every batch, so startup refuses it.
 
