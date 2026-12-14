@@ -5,7 +5,9 @@ the form "... baseline pins Ruff 0.17.7, Mypy 2.4.1 and Filelock 4.3.3;" or
 "... family (#224) pins FastAPI 0.168.0 and ...". Every named version must
 equal the exact pin that ``backend/requirements-dev.txt`` installs (it pulls
 the runtime inputs and the generated constraints in with ``-r``), so the
-README cannot drift from the lock after a refresh.
+README cannot drift from the lock after a refresh. The ruff-pre-commit hook
+``rev`` in ``.pre-commit-config.yaml`` must equal the same Ruff pin, so the
+local hook lints with the version CI installs.
 """
 
 from __future__ import annotations
@@ -18,11 +20,15 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[3]
 README = REPO_ROOT / "docs" / "development" / "README.md"
 DEV_ENTRYPOINT = REPO_ROOT / "backend" / "requirements-dev.txt"
+PRE_COMMIT_CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
 
 # A pins list runs from "<baseline|family (#n)> pins" to the first ";" or
 # sentence-ending "." (a dot inside a version is never followed by whitespace).
 _PINS_LIST_RE = re.compile(r"\b(?:baseline|family(?: \(#\d+\))?) pins\s+(?P<items>.*?)(?:;|\.(?=\s|$))", re.DOTALL)
 _ITEM_RE = re.compile(r"^(?:the )?(?P<name>[A-Za-z][A-Za-z0-9 ._\[\]-]*?) (?P<version>\d+(?:\.\d+)+(?:\.post\d+)?)$")
+_RUFF_HOOK_REV_RE = re.compile(
+    r"^\s*- repo: https://github\.com/astral-sh/ruff-pre-commit\s*\n\s*rev: v?(?P<version>\S+)\s*$", re.MULTILINE
+)
 _PIN_RE = re.compile(r"^(?P<name>[A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^\]]*\])?==(?P<version>[^\s;#]+)")
 # Prose names that are not the distribution name.
 _ALIASES = {
@@ -180,3 +186,36 @@ def test_installed_pins_follow_includes_and_reject_conflicts(tmp_path: Path) -> 
     (tmp_path / "lock.txt").write_text("fastapi==0.135.4\n")
     with pytest.raises(AssertionError, match="conflicting exact pins"):
         installed_pins(entry)
+
+
+def pre_commit_ruff_rev(text: str) -> str:
+    """The ruff-pre-commit hook version, without its leading ``v``."""
+    revs = [match.group("version") for match in _RUFF_HOOK_REV_RE.finditer(text)]
+    assert len(revs) == 1, f"expected one ruff-pre-commit repo with a rev, found {revs}"
+    return revs[0]
+
+
+def pre_commit_ruff_drift(text: str, pins: dict[str, str]) -> list[str]:
+    rev = pre_commit_ruff_rev(text)
+    if rev == pins.get("ruff"):
+        return []
+    return [f"ruff: .pre-commit-config.yaml pins v{rev}, the dev lock pins {pins.get('ruff')}"]
+
+
+def test_pre_commit_ruff_hook_matches_the_dev_lock_ruff_pin() -> None:
+    text = PRE_COMMIT_CONFIG.read_text(encoding="utf-8")
+    assert pre_commit_ruff_drift(text, installed_pins(DEV_ENTRYPOINT)) == []
+
+
+PRE_COMMIT_SAMPLE = (
+    "repos:\n  - repo: https://github.com/astral-sh/ruff-pre-commit\n    rev: v0.17.7\n    hooks:\n      - id: ruff\n"
+)
+
+
+def test_seeded_pre_commit_ruff_drift_is_reported() -> None:
+    assert pre_commit_ruff_drift(PRE_COMMIT_SAMPLE, SAMPLE_PINS) == []
+    assert pre_commit_ruff_drift(PRE_COMMIT_SAMPLE.replace("v0.17.7", "v0.17.6"), SAMPLE_PINS) == [
+        "ruff: .pre-commit-config.yaml pins v0.17.6, the dev lock pins 0.17.7"
+    ]
+    with pytest.raises(AssertionError, match="expected one ruff-pre-commit repo"):
+        pre_commit_ruff_rev(PRE_COMMIT_SAMPLE.replace("    rev: v0.17.7\n", ""))

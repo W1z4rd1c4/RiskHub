@@ -410,7 +410,8 @@ argon2-cffi-bindings 26.2.0, structlog 26.1.0, redis 8.2.0, protobuf 7.37.0 and 
 redis is pinned at 8.2.0 rather than 8.2.1, and #224 records why.
 `tests/backend/pytest/test_dependency_baseline_docs.py` requires every version named in
 these pins lists to equal the exact pin `backend/requirements-dev.txt`
-installs, and requires each reviewed package above to stay named.
+installs, requires each reviewed package above to stay named, and requires the
+ruff-pre-commit hook `rev` in `.pre-commit-config.yaml` to equal the Ruff pin.
 Dependency-audit exceptions remain governed by the security contracts.
 
 Action updates must retain verified immutable upstream SHAs and their version
