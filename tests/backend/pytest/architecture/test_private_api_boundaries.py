@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.backend.pytest.architecture._private_api_boundary import (
+    HTTP_ADAPTERS_OUTSIDE_API,
     PENDING_DECLARATIONS,
     REQUIRED_PACKAGES,
     assert_sources,
@@ -41,6 +42,9 @@ REQUIRED_PACKAGE_FLOOR = 25
 # Pinned ceiling on `_private_api_pinned_holdings.toml` (policy: pilot doc, "Registries
 # and pinned lists"). Two endpoint holdings await a facade-vs-re-routing decision.
 PINNED_HOLDING_CEILING = 2
+# Pinned ceiling on `_private_api_undeclared_packages.toml` (same policy): the 11 private
+# packages outside the #253 classification on 2026-12-14. It only goes down.
+UNDECLARED_PACKAGE_CEILING = 11
 
 
 @pytest.mark.parametrize(
@@ -817,7 +821,8 @@ def endpoint_modules() -> list[str]:
 
     import app.api.v1.endpoints as endpoints
 
-    return [info.name for info in pkgutil.walk_packages(endpoints.__path__, endpoints.__name__ + ".")]
+    walked = [info.name for info in pkgutil.walk_packages(endpoints.__path__, endpoints.__name__ + ".")]
+    return [*walked, *sorted(HTTP_ADAPTERS_OUTSIDE_API)]
 
 
 def _real_endpoint_holdings() -> list[str]:
@@ -1078,3 +1083,88 @@ def test_literal_keyword_dynamic_import_is_resolved_not_rejected() -> None:
     assert violations("import importlib\nimportlib.import_module(name='json')", caller, surfaces) == []
     (error,) = violations("import importlib\nimportlib.import_module(target)", caller, surfaces)
     assert "pass a string literal" in error
+
+
+def test_every_private_package_is_required_or_listed_undeclared() -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import load_undeclared_packages, private_package_drift
+
+    drift = private_package_drift(
+        ROOT, load_required_packages(), load_undeclared_packages(), ceiling=UNDECLARED_PACKAGE_CEILING
+    )
+    assert drift == {}
+
+
+@pytest.mark.parametrize(
+    ("seed", "expected"),
+    [
+        ("new-package", {"unlisted": ["_seeded_new"]}),
+        ("listed-package-declares", {"listed_but_declared": ["_seeded_listed"]}),
+        ("listed-package-removed", {"listed_but_missing": ["_seeded_gone"]}),
+        ("over-ceiling", {"over_ceiling": ["2 > 1"]}),
+    ],
+)
+def test_seeded_private_package_drift_fails(tmp_path: Path, seed: str, expected: dict[str, list[str]]) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import private_package_drift
+
+    _seed_package(tmp_path, "_seeded_required", '"""Required and declared."""\n' + _SEEDED_DECLARATION)
+    _seed_package(tmp_path, "_seeded_listed", '"""Listed, undeclared."""\n')
+    required, undeclared, ceiling = ("_seeded_required",), ("_seeded_listed",), 1
+    assert private_package_drift(tmp_path, required, undeclared, ceiling=ceiling) == {}
+    if seed == "new-package":
+        _seed_package(tmp_path, "_seeded_new", '"""A new private package that does not declare."""\n')
+    elif seed == "listed-package-declares":
+        _seed_package(tmp_path, "_seeded_listed", '"""Now declared."""\n' + _SEEDED_DECLARATION)
+    elif seed == "listed-package-removed":
+        undeclared += ("_seeded_gone",)
+        ceiling = 2
+    else:
+        _seed_package(tmp_path, "_seeded_second", '"""Listed, undeclared."""\n')
+        undeclared += ("_seeded_second",)
+    assert private_package_drift(tmp_path, required, undeclared, ceiling=ceiling) == expected
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "diagnostic"),
+    [
+        ('issue = "#254"', 'issue = "#254"\nexpires = 2027-01-31', "undeclared fields"),
+        ('issue = "#254"', 'issue = "#1"', "undeclared issue"),
+        ('reason = "Outside the #253 classification; follow-up."', 'reason = " "', "undeclared reason"),
+        ('package = "_config"', 'package = "_access_workflow"', "duplicate undeclared"),
+        ('package = "_config"', 'package = "config"', "invalid undeclared package"),
+    ],
+)
+def test_undeclared_registry_fails_closed(tmp_path: Path, old: str, new: str, diagnostic: str) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import UNDECLARED_PACKAGES, load_undeclared_packages
+
+    original = UNDECLARED_PACKAGES.read_text()
+    assert old in original
+    path = tmp_path / UNDECLARED_PACKAGES.name
+    path.write_text(original.replace(old, new, 1))
+    with pytest.raises(AssertionError, match=diagnostic):
+        load_undeclared_packages(path)
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "backend/app/core/seeded_module.py",
+        "backend/app/services/public_service.py",
+        "backend/app/services/sub/__init__.py",
+    ],
+)
+def test_declaration_outside_a_private_package_fails_closed(tmp_path: Path, relative: str) -> None:
+    (tmp_path / "backend/app/services").mkdir(parents=True)
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_SEEDED_DECLARATION)
+    with pytest.raises(AssertionError, match="declaration outside a top-level private package"):
+        declared_packages(tmp_path)
+
+
+def test_application_routes_are_endpoint_callers() -> None:
+    """`app.main` defines routes (`@app.get`), so a service-only name is refused there as at any endpoint."""
+    surfaces = load_surfaces(ROOT)
+    source = "from app.services._quarterly_comparison import build_quarterly_comparison\n"
+    assert violations(source, "app.main", surfaces)
+    assert violations(source, "app.services.seeded_service", surfaces) == []
+    assert violations((ROOT / "backend/app/main.py").read_text(), "app.main", surfaces) == []
