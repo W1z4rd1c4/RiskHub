@@ -1,7 +1,8 @@
 """The ``state_patch`` fixture must restore Starlette ``State`` exactly.
 
 pytest 9.2's ``monkeypatch.setattr`` reads the undo value from the target's
-instance ``__dict__`` (pytest-dev/pytest#15099). Starlette keeps ``State``
+instance ``__dict__`` (pytest-dev/pytest#10644, fixed by pytest-dev/pytest#14969).
+Starlette keeps ``State``
 attributes in a private mapping instead, so pytest deletes them on teardown
 and the module-global ``app.state`` loses ``redis``, ``settings`` and friends
 for every later test. These tests pin the restore semantics the suite needs.
