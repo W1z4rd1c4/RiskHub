@@ -37,6 +37,8 @@ Auth/session workflow commit adapters use `commit_auth_transaction`, and `commit
 
 Finding `#76` migrated auth-flow endpoint commits to service-owned transactions. Existing `_require_*` body-call helpers and inline `has_permission` 403 branches remain during migration, but new occurrences fail the architecture ratchet.
 
+2026-12-14: the remaining helpers are an exact, path-and-name registry (`_auth_idiom_baseline.toml`) without a calendar expiry; it can only shrink. The Governance and Vendor-report helpers moved unchanged into shared dependencies in `backend/app/api/v1/endpoints/_auth_dependencies.py`. The access-management guards and the directory-admin dependency stay because separate contracts name them.
+
 SSO deployment configuration is unchanged. This ADR documents and locks the current exchange boundary: Entra identity verification resolves into a RiskHub session outcome, then RiskHub issues and rotates its own tokens.
 
 Managed production renders and enforces ordinary users at 30 minutes and platform administrators at 15 minutes. Access tokens issued before rollout retain their signed `exp` claim, for up to the previous 60-minute lifetime, and age out naturally. The rollout requires no mass `token_version` bump or refresh-session revocation.

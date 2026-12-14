@@ -1,3 +1,21 @@
-# Reviewed 2026-09-06 by RiskHub Maintainer; rationale: architecture/README.md.
-expires_at = "2026-12-05"
-body_level_allowlist = ["vendor_reports.py", "directory.py", "access.py", "orphaned_items.py"]
+# ADR-011 frozen body/local `_require_*` route auth helpers (exact path + helper).
+# Durable, non-increasing declaration: no calendar expiry. The consumer rejects
+# any helper outside this exact list and any stale entry, so the list can only
+# shrink. New route auth uses `require_permission`/`require_business_permission`
+# or a shared dependency in `backend/app/api/v1/endpoints/_auth_dependencies.py`.
+# 2026-12-14: orphaned_items.py and vendor_reports.py moved to shared dependencies.
+schema_version = 1
+kind = "architecture"
+decision = "ADR-011"
+
+[[policy_helpers]]
+path = "backend/app/api/v1/endpoints/access.py"
+helpers = ["_require_access_user_write", "_require_privileged"]
+contract = "tests/backend/pytest/architecture/_access_management_endpoints.toml"
+rationale = "BL 1.4 binds PATCH /access/users to these two ordered body guards: global scope plus users:read, then Admin-or-CRO write authority."
+
+[[policy_helpers]]
+path = "backend/app/api/v1/endpoints/directory.py"
+helpers = ["_require_directory_admin"]
+contract = "docs/security/authorization-capability-contract.json"
+rationale = "AUTHZ-DIRECTORY-ADMIN-LIFECYCLE names this Admin-only route dependency as its backend authority."

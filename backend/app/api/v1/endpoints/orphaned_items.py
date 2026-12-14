@@ -6,9 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import deps
+from app.api.v1.endpoints._auth_dependencies import require_governance_operator
 from app.core.permission_cache import build_permission_sensitive_cache_key
-from app.core.permissions import can_manage_users, ensure_business_view_access
 from app.core.scheduler_runtime import execute_tracked_job_with_session
 from app.core.ttl_cache import TTLCache
 from app.db.session import get_db
@@ -55,17 +54,10 @@ async def _run_manual_orphan_scan(db: AsyncSession) -> dict[str, int]:
     return {"flagged": await scan_uncategorised_items(db)}
 
 
-def _require_governance_operator(current_user: User) -> None:
-    """Check that user may operate Governance business workflows."""
-    ensure_business_view_access(current_user, detail="Platform admins cannot access Governance business data")
-    if not can_manage_users(current_user):
-        raise HTTPException(status_code=403, detail="Insufficient permissions")
-
-
 @router.get("/", response_model=list[OrphanedItemDetail])
 async def list_orphaned_items(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(require_governance_operator),
     item_type: str | None = Query(None, description="Filter by item type: risk, control"),
     status: str = Query("pending", description="Filter by status: pending, resolved"),
 ):
@@ -75,8 +67,6 @@ async def list_orphaned_items(
     Returns orphaned risks/controls with details about the item and previous owner.
     CRO or delegated governance owner required.
     """
-    _require_governance_operator(current_user)
-
     orphans = await get_pending_orphans_with_details(
         db=db,
         item_type=item_type,
@@ -89,14 +79,13 @@ async def list_orphaned_items(
 @router.post("/scan", response_model=OrphanScanResponse)
 async def scan_orphaned_items(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(require_governance_operator),
 ):
     """
     Refresh orphan list by scanning the Uncategorised department.
 
     CRO or delegated governance owner required.
     """
-    _require_governance_operator(current_user)
     result = await execute_tracked_job_with_session(
         db,
         "orphan_scan",
@@ -111,12 +100,11 @@ async def scan_orphaned_items(
 @router.get("/overview", response_model=OrphanedItemsOverview)
 async def get_orphaned_items_overview(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(require_governance_operator),
     item_type: str | None = Query(None, description="Filter by item type: risk, control, kri"),
     status: str = Query("pending", description="Filter by status: pending, resolved"),
 ):
     """Get governance overview payload without triggering a scan."""
-    _require_governance_operator(current_user)
     # Approval may resolve an orphan in another worker after this actor cached
     # the pending overview. Read committed resolution state before cache lookup;
     # count also catches equal timestamps and out-of-order transaction commits.
@@ -156,14 +144,13 @@ async def get_orphaned_items_overview(
 @router.get("/stats", response_model=OrphanedItemStats)
 async def get_orphan_stats(
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(require_governance_operator),
 ):
     """
     Get statistics about orphaned items.
 
     Returns counts by type and status for dashboard widgets.
     """
-    _require_governance_operator(current_user)
     stats = await load_orphan_stats(db, current_user=current_user)
     return OrphanedItemStats(**stats)
 
@@ -172,15 +159,13 @@ async def get_orphan_stats(
 async def get_orphan_detail(
     orphan_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(require_governance_operator),
 ):
     """
     Get detailed information about a specific orphaned item.
 
     CRO or delegated governance owner required.
     """
-    _require_governance_operator(current_user)
-
     orphan = await load_orphan_detail(db, orphan_id, current_user=current_user)
     if not orphan:
         raise HTTPException(status_code=404, detail="Orphaned item not found")
@@ -193,7 +178,7 @@ async def resolve_orphan(
     orphan_id: int,
     body: OrphanedItemResolve,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(require_governance_operator),
 ):
     """
     Resolve an orphaned item by assigning a new owner.
@@ -201,8 +186,6 @@ async def resolve_orphan(
     Updates the underlying risk/control's owner and marks the orphan as resolved.
     CRO or delegated governance owner required.
     """
-    _require_governance_operator(current_user)
-
     try:
         result = await submit_orphan_reassignment(
             db=db,

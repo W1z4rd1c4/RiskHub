@@ -36,10 +36,15 @@ is fresh in nested lexical scopes; no general branch-state simulation is claimed
 This is a static import/member contract, not a sandbox
 for arbitrary Python metaprogramming or a replacement for runtime authorization.
 
-Two existing capability-projection leaf imports are retained in a manually reviewed
-caller/symbol-specific exception file, with reasons and a 2026-12-05 expiry.
-Endpoint exceptions are forbidden. The existing capability allowlist and its expiry
-checks are separate and unchanged. No exception list is generated from current
+Two capability-projection leaf imports were initially retained in a manually
+reviewed caller/symbol-specific exception file, with reasons and a 2026-12-05
+expiry. On 2026-12-14 both were retired: the Risk and Control capability builders
+import `can_send_questionnaire` and `control_is_executable` through the declared
+package roots (the Control import stays deferred because `_control_execution`
+re-exports `control_capabilities`). The exception file is now empty and a lock
+keeps it empty; its per-entry expiry schema remains for future reviewed
+exceptions. Endpoint exceptions are forbidden. The capability export allowlist is
+a separate ADR-001 declaration. No exception list is generated from current
 imports.
 
 ## Replaced assertions and preserved invariants
@@ -131,8 +136,9 @@ binding targets and retaining declaration values, implementation bytes and publi
 HTTP assertions. A test clock follows the declared quarterly function's module
 instead of a private filename; it still patches the same clock with the same
 frozen dates. Cold interpreter tests evaluate Pydantic schemas and mounted OpenAPI
-under each reviewed first-import order through the existing single expiring
-call-local subprocess allowance.
+under each reviewed first-import order through the single call-local subprocess
+allowance, which is durable since 2026-12-14 (a fresh interpreter is the only
+place a first-import cycle can be observed).
 
 The checker rejects supported import/member/alias forms and recognized
 `importlib.import_module`/`builtins.__import__` calls with literal or supported

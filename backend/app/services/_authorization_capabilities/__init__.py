@@ -29,11 +29,7 @@ from app.services._authorization_capabilities.vendor_contracts import vendor_con
 from app.services._authorization_capabilities.vendor_sub_outsourcing import (
     vendor_sub_outsourcing_capabilities,
 )
-from app.services._authorization_capabilities.vendors import (
-    can_view_loaded_vendor,
-    can_view_vendor_link,
-    vendor_capabilities,
-)
+from app.services._authorization_capabilities.vendors import vendor_capabilities
 
 __all__ = [
     "Capabilities",
@@ -42,8 +38,6 @@ __all__ = [
     "asset_capabilities",
     "asset_vendor_link_capabilities",
     "build_me_capabilities",
-    "can_view_loaded_vendor",
-    "can_view_vendor_link",
     "control_capabilities",
     "department_capabilities",
     "has_capability",

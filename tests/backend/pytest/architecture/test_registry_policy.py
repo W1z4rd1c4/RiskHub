@@ -113,3 +113,24 @@ def test_eight_reviewed_registries_have_no_blanket_expiry(monkeypatch, day):
     ):
         data = load_exception_registry(ARCH_DIR / filename, decision=decision, entries_key=key)
         assert data[key] == []
+
+
+@pytest.mark.parametrize("day", [date(2026, 12, 5), date(2026, 12, 6), date(2030, 1, 1)])
+@pytest.mark.parametrize(
+    ("filename", "decision"),
+    [("_capabilities_all_allowlist.toml", "ADR-001"), ("_auth_idiom_baseline.toml", "ADR-011")],
+)
+def test_capability_and_auth_declarations_have_no_calendar_expiry(monkeypatch, day, filename, decision):
+    """Both are exact, consumer-checked declarations; they shrink by code change, not by date."""
+
+    class FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return day
+
+    from . import _registry_policy
+
+    monkeypatch.setattr(_registry_policy, "date", FrozenDate)
+    load_architecture_registry(ARCH_DIR / filename, decision=decision)
+    with pytest.raises(AssertionError, match="expected kind=temporary_exceptions"):
+        load_exception_registry(ARCH_DIR / filename, decision=decision, entries_key="public_names")

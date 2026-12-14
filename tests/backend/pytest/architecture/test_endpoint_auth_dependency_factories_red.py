@@ -81,3 +81,49 @@ def test_shared_role_dependencies_keep_fastapi_current_user_dependency(dependenc
 
     assert isinstance(current_user.default, DependsParam)
     assert current_user.default.dependency is get_current_user
+
+
+def test_governance_operator_dependency_resolves_current_user_first() -> None:
+    from app.api.v1.endpoints._auth_dependencies import require_governance_operator
+
+    current_user = inspect.signature(require_governance_operator).parameters["current_user"]
+    assert isinstance(current_user.default, DependsParam)
+    assert current_user.default.dependency is get_current_user
+
+
+def test_vendor_report_dependency_checks_reports_read_before_role() -> None:
+    """The role gate is chained after reports:read, preserving the 403 detail order."""
+    from app.api.v1.endpoints._auth_dependencies import require_vendor_report_access
+
+    current_user = inspect.signature(require_vendor_report_access).parameters["current_user"]
+    assert isinstance(current_user.default, DependsParam)
+    assert getattr(current_user.default.dependency, "required_capability", None) == ("reports", "read")
+    assert getattr(require_vendor_report_access, "required_capability", None) == ("reports", "read")
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "dependency_name"),
+    [
+        ("GET", "/orphaned-items/", "require_governance_operator"),
+        ("POST", "/orphaned-items/scan", "require_governance_operator"),
+        ("GET", "/orphaned-items/overview", "require_governance_operator"),
+        ("GET", "/orphaned-items/stats", "require_governance_operator"),
+        ("GET", "/orphaned-items/{orphan_id}", "require_governance_operator"),
+        ("POST", "/orphaned-items/{orphan_id}/resolve", "require_governance_operator"),
+        ("GET", "/vendor-reports/annual", "require_vendor_report_access"),
+        ("GET", "/vendor-reports/dora-register", "require_vendor_report_access"),
+    ],
+)
+def test_policy_routes_mount_shared_dependency(method: str, path: str, dependency_name: str) -> None:
+    from fastapi.routing import APIRoute
+
+    from app.api.v1.endpoints import _auth_dependencies
+    from app.api.v1.router import api_router
+
+    dependency = getattr(_auth_dependencies, dependency_name)
+    route = next(
+        route
+        for route in api_router.routes
+        if isinstance(route, APIRoute) and route.path == path and method in (route.methods or set())
+    )
+    assert dependency in {item.call for item in route.dependant.dependencies}

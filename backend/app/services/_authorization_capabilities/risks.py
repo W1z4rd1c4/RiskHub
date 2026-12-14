@@ -12,7 +12,7 @@ from app.core.permissions import (
 )
 from app.models import ApprovalActionType, ApprovalRequest, ApprovalResourceType, Risk, User
 from app.schemas.risk import RiskCapabilities
-from app.services._risk_questionnaires.policy import can_send_questionnaire
+from app.services._risk_questionnaires import can_send_questionnaire
 from app.services.approval_scenario_policy import approval_privilege_tier
 
 from .common import has_pending_action, pending_approvals
