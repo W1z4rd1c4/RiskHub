@@ -104,7 +104,7 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
                 closeLabel={t('common:actions.close')}
             />
 
-            <DialogBody className="space-y-6 p-8">
+            <DialogBody className="space-y-6">
                 {/* Success State */}
                 {submitResult === 'success' && (
                     <InlineMessage tone="success">
