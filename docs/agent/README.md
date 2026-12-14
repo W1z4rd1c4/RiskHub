@@ -36,8 +36,8 @@ Documentation and work-tracking authority is defined in
   re-export, and FK-cycle invariants.
 - [`FRONTEND_DISPLAY_GUARDRAILS.md`](./FRONTEND_DISPLAY_GUARDRAILS.md) — safe
   frontend display rules.
-- [`SKILLS_RESOLUTION.md`](./SKILLS_RESOLUTION.md) — repository and user skill
-  resolution paths.
+- [`SKILLS_RESOLUTION.md`](./SKILLS_RESOLUTION.md) — skill resolution paths
+  (user and untracked checkout-local; the repository ships no skills).
 
 ## Tool-Specific Deltas
 
