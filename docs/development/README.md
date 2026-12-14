@@ -221,6 +221,10 @@ implicitly. These `allow.update-types` filters do not restrict security updates
 ([GitHub option reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#update-types-allow)).
 SemVer classification is a first filter, not compatibility evidence: review
 pre-1.0 minor updates, peer dependencies and framework behavior individually.
+`lucide-react` has that review recorded once: it is still on 0.x, and the risk in
+its minor updates is a renamed or removed icon export, which `npm run typecheck`
+(tsc) reports at every import. A lucide 0.x minor update (for example 0.562 to
+0.577) is therefore accepted when tsc passes.
 
 Deferred migrations from the September dependency backlog are tracked separately:
 
