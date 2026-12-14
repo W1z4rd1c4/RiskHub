@@ -624,16 +624,21 @@ test.describe('UX-24 audited theme matrix', () => {
     await expect(page.locator('html')).toHaveClass(/theme-dark/);
     await page.getByTestId('settings-tab-profile').click();
 
-    const surface = page.locator('main .glass-card').first();
+    // #187: the Settings panel surface is the shared `Card` inside the tab panel.
+    const surface = page.getByRole('tabpanel').locator(':scope > .glass').first();
     const glassColor = await resolveThemeColor(page, 'backgroundColor', 'hsl(var(--glass))');
     expect(await surface.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(glassColor);
 
+    // #187: a selected content tab is the accent underline with the accent text role.
     const activeSettingsTab = page.getByTestId('settings-tab-profile');
-    const accentForeground = await resolveThemeColor(page, 'color', 'hsl(var(--accent-foreground))');
+    const accentText = await resolveThemeColor(page, 'color', 'hsl(var(--accent-text))');
+    const accentBorder = await resolveThemeColor(page, 'color', 'hsl(var(--accent))');
     await expect.poll(
       () => activeSettingsTab.evaluate((element) => getComputedStyle(element).color),
-      { message: 'active Settings tab uses the settled accent foreground' },
-    ).toBe(accentForeground);
+      { message: 'active Settings tab uses the settled accent text' },
+    ).toBe(accentText);
+    expect(await activeSettingsTab.evaluate((element) => getComputedStyle(element).borderBottomColor))
+      .toBe(accentBorder);
 
     const routes = await resolveAuditRoutes(page);
     const vendorRoute = routes.find((route) => route.startsWith('/vendors/'));
@@ -723,7 +728,6 @@ test.describe('UX-24 audited theme matrix', () => {
     const lightSecondaryHover = await page.evaluate(normalizeComputedColor,
       await resolveThemeColor(page, 'backgroundColor', 'hsl(var(--tint) / 0.1)'));
     const lightAccent = await resolveThemeColor(page, 'backgroundColor', 'hsl(var(--accent))');
-    const lightAccentForeground = await resolveThemeColor(page, 'color', 'hsl(var(--accent-foreground))');
     const lightWarningText = await resolveThemeColor(page, 'color', 'hsl(var(--warning-text))');
     expect(await departmentHeading.evaluate((element) => getComputedStyle(element).color))
       .toBe(lightForeground);
@@ -778,7 +782,7 @@ test.describe('UX-24 audited theme matrix', () => {
       .toBe(lightWarningText);
     await expectReadableTypography(dueSoonCard.getByText(/^quarterly$/i), 'KRI frequency label');
     await expectReadableTypography(dueSoonCard.getByRole('link', { name: /View All/i }), 'KRI view-all action');
-    // D8: the status views are the shared Tabs primitive (pill variant, role="tab").
+    // D8 / #187: the status views are the shared content Tabs primitive (compact density, role="tab").
     const upcomingTab = kriStatusWidget.getByRole('tab', { name: 'Upcoming', exact: true });
     const overdueTab = kriStatusWidget.getByRole('tab', { name: 'Overdue', exact: true });
     expect(await overdueTab.evaluate((element) => getComputedStyle(element).color))
@@ -789,14 +793,15 @@ test.describe('UX-24 audited theme matrix', () => {
       { message: 'inactive KRI status tab reaches the readable hover foreground' },
     ).toBe(lightForeground);
     await overdueTab.click();
+    await page.mouse.move(0, 0);
     await expect.poll(
-      () => overdueTab.evaluate((element) => getComputedStyle(element).backgroundColor),
-      { message: 'selected overdue tab reaches the selected pill fill' },
+      () => overdueTab.evaluate((element) => getComputedStyle(element).borderBottomColor),
+      { message: 'selected overdue tab reaches the accent underline' },
     ).toBe(lightAccent);
     await expect.poll(
       () => overdueTab.evaluate((element) => getComputedStyle(element).color),
-      { message: 'selected overdue tab reaches its paired foreground' },
-    ).toBe(lightAccentForeground);
+      { message: 'selected overdue tab reaches the accent text role' },
+    ).toBe(lightAccentText);
     await upcomingTab.click();
     // The KPI card navigates, so it is one link (W9); its value is the last text line.
     const dashboardStatCard = page.getByRole('link', { name: /Total Controls/i });
@@ -1331,11 +1336,20 @@ test.describe('UX-24 audited theme matrix', () => {
     const staticCard = page.locator('main :is(.glass-card, .glass)').first();
     const staticBefore = await staticCard.evaluate((element) => {
       const style = getComputedStyle(element);
-      return { backgroundColor: style.backgroundColor, transitionProperty: style.transitionProperty };
+      return {
+        backgroundColor: style.backgroundColor,
+        transitionProperty: style.transitionProperty,
+        transitionDuration: style.transitionDuration,
+      };
     });
     await staticCard.hover();
     const staticAfter = await staticCard.evaluate((element) => getComputedStyle(element).backgroundColor);
-    expect(staticBefore.transitionProperty).toBe('none');
+    // A static surface never animates: either no transitioned property (`.glass-card`) or, for the
+    // shared `Card` that now frames the Settings panel (#187), no duration (as the vendor Card above).
+    expect(
+      staticBefore.transitionProperty === 'none' || staticBefore.transitionDuration.split(',').every((value) => value.trim() === '0s'),
+      `static card does not transition (${staticBefore.transitionProperty} ${staticBefore.transitionDuration})`,
+    ).toBe(true);
     expect(staticAfter).toBe(staticBefore.backgroundColor);
 
     await visit(page, '/departments');

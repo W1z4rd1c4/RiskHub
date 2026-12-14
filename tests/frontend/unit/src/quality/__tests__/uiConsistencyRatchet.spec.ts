@@ -221,21 +221,51 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('segmented-adhoc', "<Button {...{ \"aria-pressed\": sel }} className={cn(sel && 'bg-accent')}>")).toBe(1);
   });
 
-  it('leaves the deferred and unrelated variant shapes uncounted (R2-P4)', () => {
-    // Deferred until the Push 7 migration: a ternary between two literal variants outside the
-    // selected-look set (ResolveOrphanOwnerSelection's department filter).
-    expect(count('segmented-adhoc', "<Button aria-pressed={active} variant={active ? 'success' : 'outline'} onClick={toggle}>")).toBe(0);
+  it('counts pressed Buttons that swap any tone or opaque class in by state (#187 FilterBar / ResolveOrphan shapes)', () => {
+    // A tone variant ternary (not only the selected-look set) on a pressed toggle: the shape the
+    // Push 6 pattern deferred until ResolveOrphanOwnerSelection moved to SegmentedControl.
+    expect(count('segmented-adhoc', "<Button type=\"button\" size=\"compact\" variant={isDepartmentFilterActive ? 'success' : 'outline'} aria-pressed={isDepartmentFilterActive}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={active} variant={active ? 'success' : 'outline'} onClick={toggle}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} variant={on ? tone : 'ghost'} onClick={toggle}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} variant={on?'success':'outline'} onClick={toggle}>")).toBe(1);
+    // A pressed chip painting its own selected fill through an opaque className branch.
+    expect(count('segmented-adhoc', "<Button variant=\"ghost\" aria-pressed={isPressed} className={cn('border', isPressed ? level.color : 'bg-tint/5')}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('border', on ? 'bg-tint/5' : idleClass)}>")).toBe(1);
+    expect(
+      count(
+        'segmented-adhoc',
+        [
+          '<Button',
+          '    key={level.value}',
+          '    variant="ghost"',
+          '    size="compact"',
+          '    aria-pressed={isPressed}',
+          '    onClick={() => setRiskLevel(level.value)}',
+          "    className={cn('border font-bold', isPressed ? level.color : 'border-transparent bg-tint/5 text-muted-foreground')}",
+          '>',
+        ].join('\n'),
+      ),
+    ).toBe(1);
+  });
+
+  it('leaves unrelated variant and className shapes uncounted (R2-P4, #187)', () => {
     // A fixed variant, a variant chosen without aria-pressed, a pressed Button tinted by attribute.
     expect(count('segmented-adhoc', '<Button aria-pressed={on} variant="outline" className="aria-pressed:bg-primary/15">')).toBe(0);
     expect(count('segmented-adhoc', '<Button variant={variantFor(on)} onClick={pick}>')).toBe(0);
+    expect(count('segmented-adhoc', "<Button variant={isPrimary ? 'accent' : 'outline'} onClick={go}>")).toBe(0);
     expect(count('segmented-adhoc', "<Button {...{ 'data-x': on }} variant={on ? 'accent' : 'ghost'}>")).toBe(0);
+    // Optional chaining / nullish coalescing is not a ternary; a ternary outside className is not a look.
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} variant={opts?.variant ?? 'ghost'} onClick={pick}>")).toBe(0);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('aria-pressed:bg-accent/15', user?.name && 'pl-2', size ?? 'h-8')}>")).toBe(0);
+    expect(count('segmented-adhoc', '<Button aria-pressed={on} onClick={() => setOn(on ? next : prev)} className="aria-pressed:bg-accent/15">')).toBe(0);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('px-3', on ? 'ring-1' : undefined)}>")).toBe(0);
   });
 
   it('does not count a selected tint or a conditional fill outside the pressed Button tag (#187)', () => {
     expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('px-3', on ? 'bg-accent/10 text-accent-text' : '')}>")).toBe(0);
     expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn(on && 'bg-accent-foreground/5')}>")).toBe(0);
     expect(count('segmented-adhoc', "<Button aria-pressed={n > 0} onClick={pick}>Go</Button> <div className={on ? 'bg-accent' : ''} />")).toBe(0);
-    expect(count('segmented-adhoc', "<Button variant=\"ghost\" aria-pressed={isPressed} className={cn('border', isPressed ? level.color : 'bg-tint/5')}>")).toBe(0);
+    expect(count('segmented-adhoc', "<Button aria-pressed={n > 0} onClick={pick}>Go</Button> <div className={on ? level.color : ''} />")).toBe(0);
   });
 
   it('counts a timestamp drawn as an eyebrow at hard zero (R2-S2)', () => {
@@ -249,6 +279,25 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('time-eyebrow', '<time dateTime={at}>{t}</time> <p className="text-eyebrow">Due</p>')).toBe(0);
     expect(count('time-eyebrow', '<time dateTime={n > 0 ? a : b}>{t}</time><dt className="text-eyebrow" />')).toBe(0);
     expect(count('time-eyebrow', '<timeline className="text-eyebrow" />')).toBe(0);
+  });
+
+  it('counts any className on DialogShell as a width override (#189) but not purpose sizes', () => {
+    expect(pattern('dialog-width-override').hardZero).toBe(true);
+    expect(count('dialog-width-override', '<DialogShell isOpen={open} onClose={close} titleId={id} size="md" className="max-w-lg">')).toBe(1);
+    expect(
+      count(
+        'dialog-width-override',
+        ['<DialogShell', '    isOpen={isOpen}', '    onClose={() => setOpen(false)}', '    size="xl"', "    className={cn('max-w-3xl')}", '>'].join('\n'),
+      ),
+    ).toBe(1);
+    expect(count('dialog-width-override', '<DialogShell isOpen onClose={onClose} titleId={titleId} size="wide" className="min-h-[20rem]">')).toBe(1);
+    // A `>` inside an attribute does not end the opening tag.
+    expect(count('dialog-width-override', '<DialogShell isOpen={rows.length > 0} onClose={close} className="max-w-5xl">')).toBe(1);
+    // Not counted: a purpose size alone, className on the dialog's own sections, and the primitive.
+    expect(count('dialog-width-override', '<DialogShell isOpen={open} onClose={() => close()} titleId={id} size="standard">')).toBe(0);
+    expect(count('dialog-width-override', '<DialogShell isOpen size="wide"><DialogBody className="space-y-4" /></DialogShell>')).toBe(0);
+    expect(count('dialog-width-override', '<DialogShell isOpen={n > 0} size="wide"><DialogBody className="space-y-4" /></DialogShell>')).toBe(0);
+    expect(count('dialog-width-override', '<DialogShell className="max-w-lg">', 'src/components/ui/dialog.tsx')).toBe(0);
   });
 
   it('does not count non-text inputs as raw text inputs', () => {

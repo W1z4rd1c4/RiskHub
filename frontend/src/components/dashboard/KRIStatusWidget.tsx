@@ -146,9 +146,8 @@ export function KRIStatusWidget() {
                         activeTab={activeTab}
                         onChange={setActiveTab}
                         idPrefix={STATUS_TABS_ID_PREFIX}
-                        variant="pill"
+                        size="compact"
                         ariaLabel={t('kri.status_views_label')}
-                        className="flex w-full [&>button]:flex-1 [&>button]:justify-center"
                     />
                 </div>
 
