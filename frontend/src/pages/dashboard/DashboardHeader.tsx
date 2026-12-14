@@ -63,9 +63,11 @@ export function DashboardHeader({
                         </Button>
                     ) : null}
                     {showFreshness && (generatedAt || isUpdating) ? (
+                        // #181: an operational timestamp, not an eyebrow label — 12px, sentence case (ADR-015 D6).
                         <div
                             aria-live="polite"
-                            className="text-eyebrow flex items-center gap-2 rounded-full border border-border bg-tint/5 px-3 py-1.5"
+                            className="flex items-center gap-2 rounded-full border border-border bg-tint/5 px-3 py-1.5 text-xs font-medium text-muted-foreground"
+                            data-testid="dashboard-freshness"
                             role="status"
                         >
                             <span aria-hidden="true" className={`size-1.5 rounded-full ${dotClass}`} />
