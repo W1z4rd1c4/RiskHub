@@ -102,6 +102,19 @@ identifier where the family has none), header slots contained without overlap or
 every header action visible, uncovered and focusable with the same set at every width. Each test
 attaches a `ui-entity-headers.json` summary. Run it with `--project=ci --workers=1 --grep @ui-entity-headers`.
 
+`ui-state-presentation.spec.ts` (#191, tag `@ui-states`) drives scoped states with route
+interception (held, 403/404/500 and empty-array responses): page loading and the unavailable page
+state on the Issue, Process, KRI and Vendor details, the Issue stale-with-error banner, the KRI
+linked-Risk section and the Dashboard KRI widgets, and genuine-empty detail blocks. It asserts the
+role (status/alert), visible safe siblings, containment in the section, no focus move on render and
+a Retry reached with Tab; the failures repeat in all themes × EN/CS at 1024 and 1440. The stale test
+waits out the 30 s detail stale time.
+
+`ui-reduced-motion.spec.ts` (#191, tag `@ui-motion`) compares `reducedMotion: 'reduce'` with
+`'no-preference'` from per-frame computed styles: CSS transitions/animations, a spinner and its
+status label, Dashboard and KRI overview sections, the Dashboard filter disclosure, a dialog open
+(and its focus) and the Risk overview's Framer entrance.
+
 `notification-dropdown-layout.spec.ts` runs the real application shell and inbox against
 intercepted API responses. It checks six/ten loaded notifications and pending-to-loaded keyboard
 journeys at 1280x720 and 1280x480, keeping header/footer actions inside the viewport. Run without

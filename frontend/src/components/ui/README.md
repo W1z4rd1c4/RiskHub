@@ -525,7 +525,9 @@ interaction purpose recorded beside it.
 under `prefers-reduced-motion: reduce`; `MotionPreferences` (`App.tsx`) sets
 `<MotionConfig reducedMotion="user">`, which drops Framer transforms, and
 `useMotionTransition` makes the named Framer transitions instant (opacity and
-height included). A spinner then stands still beside its unchanged
+height included). An instant transition still paints the `initial` pose for
+one frame, so the dialog and the filter disclosure pass `initial={false}` when
+`usePrefersReducedMotion()` is true and mount at their final pose. A spinner then stands still beside its unchanged
 `role="status"` label, so no state or action depends on motion
 (`tests/frontend/e2e/ui-reduced-motion.spec.ts`).
 
