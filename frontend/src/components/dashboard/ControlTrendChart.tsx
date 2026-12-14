@@ -71,6 +71,7 @@ export function ControlTrendChart({ data, emptyMessage }: ControlTrendChartProps
                             dy={10}
                         />
                         <YAxis
+                            width="auto"
                             allowDecimals={false}
                             axisLine={false}
                             tickLine={false}

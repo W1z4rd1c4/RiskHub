@@ -294,8 +294,61 @@ UI-consistency ratchet holds `<time>` elements styled with `.text-eyebrow` at ze
 Use sentence case for ordinary headings; keep domain-required labels and
 canonical values as written. KPI values are `<p>`, never headings. A compact
 workbench title is allowed only as a documented named variant with a task
-reason; chart-specific annotation migration belongs to #190 and dialog titles
+reason; chart annotations follow **Charts and tables** below, and dialog titles
 (`DialogHeader`, `font-heading text-lg font-semibold`) to #189.
+
+## Charts and tables
+
+One frame per chart and two table presentations (#190, audit §4.13/§4.15,
+ADR-015 D6/D8). Domain modules keep their data, series meaning, order,
+aggregation and drill-downs; these rules own only the presentation.
+
+**Chart frame.** Every chart renders through `ChartFrame`: the card title comes
+from the caller's `CardHeader`/`CardTitle`, the frame adds the translated
+`summary`, the visually hidden data `table`, the visible text `legend` and one
+`EmptyState` when there is nothing to plot. Axis ticks and reference-line
+labels take `chartAnnotationText(fill)` from `useChartTheme` (the chart
+annotation role, `CHART_ANNOTATION_FONT_SIZE` = 12px / 500, the same recipe as
+the legend); tooltips take `getChartTooltipProps(chartTheme)`
+(`components/dashboard/chartTooltip.ts`). A chart never declares its own font
+size, and the UI ratchet holds numeric inline sizes below 11px at zero
+(`micro-font-inline`). A value axis sizes itself to its tick labels
+(`YAxis width="auto"`, no negative plot margin), so large formatted values are
+never pushed out of the plot. Plot heights differ by task; charts that sit in one row
+share the card header and legend position, not an identical height.
+
+**Table presentations.** `Table density` (and `SortableTable density`) has
+exactly two values:
+
+| Presentation | `density` | Cell padding | Use when |
+| --- | --- | --- | --- |
+| Default register | `default` (the default) | `px-6 py-4` | the list is the page's task: registers, a full-page record list with filters and pagination, an editable record list with row actions |
+| Compact contextual / operational | `compact` | `px-4 py-3` | the table supports another task on the page: a dashboard or committee summary, derived or related records inside a detail, an admin workbench table, a history list |
+
+Both presentations share the `TH` header recipe (`TABLE_HEADER_CLASS`), the
+row separators and hover, `align` for numeric and status cells, sort buttons
+with `aria-sort`, `TableRowButton` for row activation, the named
+keyboard-scrollable region with its continuation cue, and pagination outside
+the table. Loading, empty and error content comes from the caller's request
+outcome (`SortableTable` or `state.tsx`); the frame never shows a placeholder
+value. A compact table stays a native `table`.
+
+**Caller matrix.** The bounded set of chart and table callers and the
+presentation each one uses:
+
+| Area | Charts (all in `ChartFrame`) | Tables |
+| --- | --- | --- |
+| Dashboard summaries | Issues row: `IssueAgingChart` (bar), `OpenIssuesBySeverityChart` (pie + value legend); Control analytics: `CategoryBreakdownCharts` (donuts, legend items toggle the segment filter) | `DepartmentTable`: compact |
+| Dashboard trends | `ControlTrendChart`, `RiskTrendChart`, `KRIBreachHistoryChart` (line/area + legend) | — |
+| Dashboard matrices | `RiskDistributionMatrix`: a 5×5 grid of named cells with a band legend (not Recharts; D1 colours, cells keep their text label) | — |
+| ICT committee dashboard | `IctCommitteeExecutiveSummarySection` bar charts | committee metric, top-risk and top-vendor tables: compact |
+| KRI and Risk history | `HistoryTrendChart` in `KRIDetailHistoryTab` (area, min/max reference labels in the annotation role) | `QuestionnaireHistoryTable` (Risk detail): compact |
+| Shared register tables | — | `RegisterListShell` → `SortableTable`, `AuditTrailPage`, Vendor contracts and sub-outsourcing record lists: default |
+| Process related tables | — | `ProcessDetailPage` derived transitive vendor links (and the same derived table in `VendorDerivedSection`): compact |
+| Admin operational tables | — | `UsersTable`, `RolesTable`, the Departments, Risk types, Approval scenarios and Risk questionnaires panels, `AuditLogsTable`, `LogsPanel`, `SessionsTable`, `OrphanedItemsTable`: compact |
+
+A new chart or table joins the row of its area and takes that row's
+presentation; a different presentation needs a task reason recorded here.
 
 ## Notes
 

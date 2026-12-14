@@ -43,6 +43,7 @@ export function IssueAgingChart({ buckets }: IssueAgingChartProps) {
                             tick={chartAnnotationText(chartTheme.axisTickFill)}
                         />
                         <YAxis
+                            width="auto"
                             allowDecimals={false}
                             axisLine={false}
                             tickLine={false}

@@ -105,6 +105,7 @@ export function HistoryTrendChart({
                         />
 
                         <YAxis
+                            width="auto"
                             axisLine={false}
                             tickLine={false}
                             tick={chartAnnotationText(chartTheme.axisTickFill)}

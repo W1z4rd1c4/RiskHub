@@ -382,7 +382,7 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                         }}
                     >
                         <ResponsiveContainer width="100%" height={240} initialDimension={{ width: 1, height: 240 }}>
-                            <BarChart data={presentation.assetChart} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                            <BarChart data={presentation.assetChart} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                                 <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                                 <XAxis
                                     dataKey="label"
@@ -391,6 +391,7 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                                     tickLine={false}
                                 />
                                 <YAxis
+                                    width="auto"
                                     allowDecimals={false}
                                     tick={chartAnnotationText(chartTheme.axisTickFill)}
                                     axisLine={false}
@@ -449,7 +450,7 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                         }}
                     >
                         <ResponsiveContainer width="100%" height={240} initialDimension={{ width: 1, height: 240 }}>
-                            <BarChart data={presentation.riskBandChart} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                            <BarChart data={presentation.riskBandChart} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                                 <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} />
                                 <XAxis
                                     dataKey="label"
@@ -458,6 +459,7 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                                     tickLine={false}
                                 />
                                 <YAxis
+                                    width="auto"
                                     allowDecimals={false}
                                     tick={chartAnnotationText(chartTheme.axisTickFill)}
                                     axisLine={false}
