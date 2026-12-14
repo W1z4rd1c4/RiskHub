@@ -6,18 +6,6 @@ Directory identity normalization and lifecycle decisions shared by SSO, director
 
 ## Public Surface
 
-- `DirectoryIdentityConflictError`
-- `DirectoryProfileUpdateOutcome`
-- `DirectoryReenableOutcome`
-- `apply_directory_profile`
-- `has_auto_deprovision_reason`
-- `normalize_business_role`
-- `requires_break_glass_for_reenable`
-- `resolve_directory_email`
-- `resolve_or_create_department`
-- `apply_directory_profile_outcome`
-- `directory_reenable_outcome`
-
-## Notes
-
-Import `apply_directory_profile_outcome` and `directory_reenable_outcome` from `_directory_identity.lifecycle`; the other names are exported by the package root.
+`__init__.py` declares the caller-facing names once in `CALLER_EXPORTS`
+(with `CALLER_ROLES` for the one HTTP adapter). Callers import only those
+names, from the package root; `lifecycle.py` is package-private and may move.

@@ -39,25 +39,3 @@ issue = "#254"
 package = "_governed_mutations"
 reason = "#254 family A tranche: caller names not declared yet."
 issue = "#254"
-
-# --- family B (identity/auth) ---
-
-[[pending]]
-package = "_directory_identity"
-reason = "#254 family B tranche: caller names not declared yet."
-issue = "#254"
-
-[[pending]]
-package = "_identity_access_lifecycle"
-reason = "#254 family B tranche: caller names not declared yet."
-issue = "#254"
-
-[[pending]]
-package = "_auth_session"
-reason = "#254 family B tranche: caller names not declared yet."
-issue = "#254"
-
-[[pending]]
-package = "_orphaned_items"
-reason = "#254 family B tranche: caller names not declared yet."
-issue = "#254"

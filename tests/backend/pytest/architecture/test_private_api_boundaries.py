@@ -11,12 +11,12 @@ pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
 
-# Pinned ceiling on `_private_api_pending_declarations.toml` (2026-12-14: 9 of the 25
-# required packages after family C; no calendar expiry). The pending list may only
-# shrink: a tranche that declares a package deletes its entry and lowers this pin to
-# the new count; once lowered, a re-added entry fails. The tranche that empties the
+# Pinned ceiling on `_private_api_pending_declarations.toml` (2026-12-14: 5 of the 25
+# required packages after families B and C; no calendar expiry). The pending list may
+# only shrink: a tranche that declares a package deletes its entry and lowers this pin
+# to the new count; once lowered, a re-added entry fails. The tranche that empties the
 # list deletes the file and this pin.
-PENDING_DECLARATION_CEILING = 9
+PENDING_DECLARATION_CEILING = 5
 
 
 def _existing_locks():
