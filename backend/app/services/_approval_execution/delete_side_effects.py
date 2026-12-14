@@ -12,8 +12,8 @@ from app.models import (
     Risk,
     User,
 )
-from app.services._approval_queue.delete_context import compare_delete_approval_context
-from app.services._entity_mutation_lifecycle.archive_plans import (
+from app.services._approval_queue import compare_delete_approval_context
+from app.services._entity_mutation_lifecycle import (
     archive_control_no_commit,
     archive_kri_no_commit,
     archive_risk_no_commit,

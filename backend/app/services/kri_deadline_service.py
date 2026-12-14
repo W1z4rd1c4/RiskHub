@@ -22,8 +22,8 @@ from app.services._deadline_execution import (
     increment_deadline_results,
     run_deadline_items,
 )
-from app.services._kri_history.constants import REPORTING_GRACE_DAYS as DEFAULT_REPORTING_GRACE_DAYS
-from app.services._kri_history.service import KRIHistoryService
+from app.services._kri_history import REPORTING_GRACE_DAYS as DEFAULT_REPORTING_GRACE_DAYS
+from app.services._kri_history import KRIHistoryService
 from app.services.kri_deadline_decisions import (
     KriDeadlineNotificationPlan,
     build_kri_limit_notification_plan,

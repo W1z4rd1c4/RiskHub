@@ -11,7 +11,7 @@ from app.core.permissions import (
 )
 from app.models import ApprovalActionType, ApprovalRequest, ApprovalResourceType, KeyRiskIndicator, User
 from app.schemas.kri import KRICapabilities
-from app.services._kri_history.workflow import can_request_history_correction
+from app.services._kri_history import can_request_history_correction
 from app.services.approval_scenario_policy import approval_privilege_tier
 
 from .common import has_pending_action, pending_approvals

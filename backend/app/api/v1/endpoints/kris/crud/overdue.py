@@ -19,6 +19,6 @@ async def list_overdue_kris(
 
     Returns KRIs with due_date, days_overdue, and reporting_owner info.
     """
-    from app.services._kri_history.service import KRIHistoryService
+    from app.services._kri_history import KRIHistoryService
 
     return await KRIHistoryService.get_overdue_kris(db, current_user=current_user, department_id=department_id)

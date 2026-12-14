@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.datetime_utils import utc_now
 from app.db.session import session_context
 from app.models import ApprovalActionType, ApprovalRequest, ApprovalResourceType, ApprovalStatus, KeyRiskIndicator
-from app.services._kri_history.periods import (
+from app.services._kri_history import (
     due_date,
     is_period_end_boundary,
     latest_closed_period_for_date,

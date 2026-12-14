@@ -168,7 +168,7 @@ async def _load_vendor_collection_projection_context(
 async def _vendor_reason_requirements(
     db: AsyncSession, vendors: list[Vendor], blocks: dict[int, VendorDerived] | None = None
 ) -> dict[int, bool]:
-    from app.services._governed_mutations.fixed_vendor_policy import load_fixed_vendor_scenario
+    from app.services._governed_mutations import load_fixed_vendor_scenario
 
     if not vendors:
         return {}
@@ -291,7 +291,7 @@ async def _active_governed_pending_vendor_ids(
         .unique()
         .all()
     )
-    from app.services._governed_mutations.notification_identity import (
+    from app.services._governed_mutations import (
         InvalidGovernedProcessNotificationIdentity,
         strict_governed_process_notification_identity,
     )
@@ -461,12 +461,10 @@ async def load_pending_vendor_change(
     ).scalars().first()
     if proposal is None:
         return None
-    from app.services._governed_mutations.fixed_vendor_policy import (
+    from app.services._governed_mutations import (
+        InvalidGovernedProcessNotificationIdentity,
         is_live_eligible_vendor_resolver,
         load_vendor_visibility_scenarios,
-    )
-    from app.services._governed_mutations.notification_identity import (
-        InvalidGovernedProcessNotificationIdentity,
         strict_governed_process_notification_identity,
     )
 

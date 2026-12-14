@@ -29,7 +29,7 @@ from app.models import (
     User,
 )
 from app.models.approval_scenario import ApprovalScenario
-from app.services._governed_mutations.process_identity import (
+from app.services._governed_mutations import (
     GovernedProcessIdentity,
     InvalidGovernedProcessIdentity,
     any_governed_mutation_proposal_exists_clause,
@@ -47,7 +47,7 @@ from app.services._ict_register_lifecycle.policy import (
 from app.services._riskhub_config import get_approval_scenario_roles
 
 if TYPE_CHECKING:
-    from app.services._governed_mutations.process_mutations import ExtendedProcessMutationIdentity
+    from app.services._governed_mutations import ExtendedProcessMutationIdentity
 
 RISK_OWNER_APPROVER_ROLE = "risk_owner"
 PRIVILEGED_APPROVER_ROLE_ORDER = ("risk_manager", "cro")
@@ -208,7 +208,7 @@ def can_resolve_process_approval(
     role_name: str | None = None,
 ) -> bool:
     """Canonical Process scenario resolver rule over already loaded state."""
-    from app.services._governed_mutations.composite_policy import role_visible_in_snapshot
+    from app.services._governed_mutations import role_visible_in_snapshot
 
     active = user.is_active if user_is_active is None else user_is_active
     current_role = role_name if role_name is not None else getattr(getattr(user, "role", None), "name", None)
@@ -300,7 +300,7 @@ async def _evaluate_governed_process_policy(
     )
     is_extended = False
     if identity is None:
-        from app.services._governed_mutations.process_mutations import (
+        from app.services._governed_mutations import (
             is_extended_process_kind,
             strict_extended_process_identity,
         )
@@ -349,7 +349,7 @@ async def governed_process_response_policy(
     proposal = approval.governed_mutation_proposal
     if proposal is None:
         return None
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         is_asset_governed_kind,
         valid_asset_governed_envelope,
     )
@@ -357,7 +357,7 @@ async def governed_process_response_policy(
     if is_asset_governed_kind(proposal.mutation_kind):
         if not valid_asset_governed_envelope(proposal):
             raise ValueError("Malformed governed Asset approval envelope")
-        from app.services._governed_mutations.fixed_asset_policy import (
+        from app.services._governed_mutations import (
             can_live_resolve_asset_proposal,
         )
 
@@ -373,7 +373,7 @@ async def governed_process_response_policy(
             can_view_snapshot=proposal.requested_by_id == user.id or resolver,
             can_resolve=resolver,
         )
-    from app.services._governed_mutations.vendor_identity import (
+    from app.services._governed_mutations import (
         is_vendor_governed_kind,
         strict_vendor_mutation_kind,
     )
@@ -381,7 +381,7 @@ async def governed_process_response_policy(
     if is_vendor_governed_kind(proposal.mutation_kind):
         if strict_vendor_mutation_kind(proposal) is None:
             raise ValueError("Malformed governed Vendor approval envelope")
-        from app.services._governed_mutations.fixed_vendor_policy import (
+        from app.services._governed_mutations import (
             is_live_eligible_vendor_resolver,
             load_vendor_visibility_scenarios,
         )
@@ -399,11 +399,9 @@ async def governed_process_response_policy(
             can_resolve=resolver,
         )
     if proposal.mutation_kind == "threat.edit":
-        from app.services._governed_mutations.fixed_accountability_policy import (
+        from app.services._governed_mutations import (
             is_live_eligible_accountability_resolver,
             load_fixed_accountability_scenario,
-        )
-        from app.services._governed_mutations.threat_identity import (
             strict_threat_mutation_kind,
         )
 
@@ -483,7 +481,7 @@ def is_governed_process_approval(approval: ApprovalRequest) -> bool:
         return True
     if proposal is None:
         return False
-    from app.services._governed_mutations.process_mutations import (
+    from app.services._governed_mutations import (
         is_extended_process_kind,
         strict_extended_process_identity,
     )
@@ -654,11 +652,9 @@ async def can_resolve_scenario_approval(
     asset_proposal = approval.governed_mutation_proposal
     if asset_proposal is not None:
         if asset_proposal.mutation_kind == "threat.edit":
-            from app.services._governed_mutations.fixed_accountability_policy import (
+            from app.services._governed_mutations import (
                 is_live_eligible_accountability_resolver,
                 load_fixed_accountability_scenario,
-            )
-            from app.services._governed_mutations.threat_identity import (
                 strict_threat_mutation_kind,
             )
 
@@ -669,7 +665,7 @@ async def can_resolve_scenario_approval(
                 asset_proposal,
                 await load_fixed_accountability_scenario(db),
             )
-        from app.services._governed_mutations.vendor_identity import (
+        from app.services._governed_mutations import (
             is_vendor_governed_kind,
             strict_vendor_mutation_kind,
         )
@@ -677,7 +673,7 @@ async def can_resolve_scenario_approval(
         if is_vendor_governed_kind(asset_proposal.mutation_kind):
             if strict_vendor_mutation_kind(asset_proposal) is None:
                 return False
-            from app.services._governed_mutations.fixed_vendor_policy import (
+            from app.services._governed_mutations import (
                 is_live_eligible_vendor_resolver,
                 load_vendor_visibility_scenarios,
             )
@@ -687,11 +683,11 @@ async def can_resolve_scenario_approval(
                 asset_proposal,
                 await load_vendor_visibility_scenarios(db),
             )
-        from app.services._governed_mutations.asset_mutations import valid_asset_governed_envelope
+        from app.services._governed_mutations import valid_asset_governed_envelope
 
         if not valid_asset_governed_envelope(asset_proposal):
             return False
-        from app.services._governed_mutations.fixed_asset_policy import (
+        from app.services._governed_mutations import (
             can_live_resolve_asset_proposal,
         )
 

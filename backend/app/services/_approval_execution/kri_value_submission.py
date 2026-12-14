@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.datetime_utils import coerce_utc
 from app.core.exceptions import ServiceFailure, ValidationError
 from app.models import ApprovalRequest, KeyRiskIndicator, User
-from app.services._kri_history.approval_execution import apply_approved_kri_value_submission
+from app.services._kri_history import apply_approved_kri_value_submission
 
 from .results import SideEffectResult, auto_reject_kri_approval
 

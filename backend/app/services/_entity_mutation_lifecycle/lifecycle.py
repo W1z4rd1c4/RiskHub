@@ -53,7 +53,7 @@ from app.services._entity_mutation_lifecycle.projection import (
     serialize_kri_mutation_response,
     serialize_risk_mutation_response,
 )
-from app.services._kri_history.direct_application import visible_linked_vendors
+from app.services._kri_history import visible_linked_vendors
 from app.services._monitoring_response import (
     load_monitoring_response_context,
     serialize_control_read,

@@ -6,7 +6,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm.attributes import NO_VALUE
 
 from app.models.key_risk_indicator import KeyRiskIndicator
-from app.services._kri_history.periods import (
+from app.services._kri_history import (
     due_date,
     latest_closed_period_for_date,
 )

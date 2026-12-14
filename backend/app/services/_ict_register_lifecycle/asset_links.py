@@ -27,17 +27,13 @@ from app.schemas.asset import (
     ProcessAssetLinkRead,
     ProcessAssetLinkUpdate,
 )
-from app.services._governed_mutations.process_mutations import (
-    submit_process_relationship_mutation,
-)
-from app.services._governed_mutations.process_relationships import (
+from app.services._governed_mutations import (
+    active_governed_process_mutation_ids,
     apply_process_relationship_state,
+    assert_no_pending_process_mutation,
     lock_process_relationship_targets,
     process_impact_resource,
-)
-from app.services._governed_mutations.process_updates import (
-    active_governed_process_mutation_ids,
-    assert_no_pending_process_mutation,
+    submit_process_relationship_mutation,
 )
 from app.services.transaction_boundary import commit_service_boundary
 
@@ -660,7 +656,7 @@ async def add_asset_asset_link(
     if existing.scalar_one_or_none():
         raise ValidationError("Link already exists")
 
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         submit_asset_link_mutation_if_required,
     )
 
@@ -738,7 +734,7 @@ async def remove_asset_asset_link(
         raise ConflictError("Asset link changed concurrently; retry")
     target_label = other.name if other is not None and can_read_asset_record(current_user, other) else "Unknown asset"
     if other is not None:
-        from app.services._governed_mutations.asset_mutations import (
+        from app.services._governed_mutations import (
             submit_asset_link_mutation_if_required,
         )
 

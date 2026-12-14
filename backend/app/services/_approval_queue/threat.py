@@ -9,12 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import ApprovalRequest, ApprovalStatus, GovernedMutationProposal, User
-from app.services._governed_mutations.fixed_accountability_policy import (
+from app.services._governed_mutations import (
+    THREAT_EDIT_KIND,
     is_live_eligible_accountability_resolver,
     load_fixed_accountability_scenario,
-)
-from app.services._governed_mutations.threat_identity import (
-    THREAT_EDIT_KIND,
     strict_threat_mutation_kind,
 )
 

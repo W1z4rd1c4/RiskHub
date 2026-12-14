@@ -93,7 +93,7 @@ from app.schemas.risk import RiskAssetLinkCreate, RiskCreate, RiskProcessLinkCre
 from app.schemas.threat import RiskThreatLinkCreate, ThreatCreate, ThreatUpdate
 from app.schemas.vendor import VendorCreate, VendorUpdate
 from app.schemas.vendor_contract import VendorContractCreate, VendorContractUpdate
-from app.services._entity_mutation_lifecycle.lifecycle import create_risk_detail, update_risk_detail
+from app.services._entity_mutation_lifecycle import create_risk_detail, update_risk_detail
 from app.services._ict_register_lifecycle.asset_lifecycle import create_asset_detail, update_asset_detail
 from app.services._ict_register_lifecycle.asset_links import add_asset_process_link, update_asset_process_link
 from app.services._ict_register_lifecycle.derivation import derive_ict_register

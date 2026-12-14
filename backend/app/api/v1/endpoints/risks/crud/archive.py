@@ -7,7 +7,7 @@ from app.api import deps
 from app.db.session import get_db
 from app.models import User
 from app.schemas.approval_request import ApprovalQueuedResponse
-from app.services._entity_mutation_lifecycle.lifecycle import archive_risk_detail
+from app.services._entity_mutation_lifecycle import archive_risk_detail
 
 router = APIRouter()
 ARCHIVE_RESPONSES: dict[int | str, dict[str, Any]] = {

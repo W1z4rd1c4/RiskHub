@@ -128,11 +128,9 @@ async def load_pending_threat_changes(
         .unique()
         .all()
     )
-    from app.services._governed_mutations.fixed_accountability_policy import (
+    from app.services._governed_mutations import (
         is_live_eligible_accountability_resolver,
         load_fixed_accountability_scenario,
-    )
-    from app.services._governed_mutations.threat_identity import (
         strict_threat_mutation_kind,
     )
 

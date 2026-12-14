@@ -11,7 +11,7 @@ from app.core.approval_helpers import (
 )
 from app.models import ApprovalActionType, ApprovalRequest, ApprovalResourceType, ApprovalStatus, User
 from app.schemas.approval_request import ApprovalRequestCreate, ApprovalResourceTypeEnum
-from app.services._entity_mutation_lifecycle.archive_plans import (
+from app.services._entity_mutation_lifecycle import (
     assert_can_request_delete_control,
     assert_can_request_delete_kri,
     assert_can_request_delete_risk,

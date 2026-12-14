@@ -8,7 +8,7 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas.approval_request import ApprovalQueuedResponse
 from app.schemas.control import ControlRead, ControlUpdate
-from app.services._entity_mutation_lifecycle.lifecycle import update_control_detail
+from app.services._entity_mutation_lifecycle import update_control_detail
 
 router = APIRouter()
 APPROVAL_QUEUED_RESPONSE: dict[int | str, dict[str, Any]] = {202: {"model": ApprovalQueuedResponse}}

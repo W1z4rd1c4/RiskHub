@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.approval_display import approval_resource_label
 from app.models import ApprovalRequest, NotificationType, User
-from app.services._governed_mutations.notification_identity import (
+from app.services._governed_mutations import (
     InvalidGovernedProcessNotificationIdentity,
     strict_governed_process_notification_identity,
 )

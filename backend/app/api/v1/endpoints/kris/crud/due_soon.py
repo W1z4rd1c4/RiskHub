@@ -20,6 +20,6 @@ async def list_due_soon_kris(
     Returns KRIs with due_date, days_until_due, and reporting_owner info.
     Useful for CRO dashboard to see upcoming deadlines.
     """
-    from app.services._kri_history.service import KRIHistoryService
+    from app.services._kri_history import KRIHistoryService
 
     return await KRIHistoryService.get_due_soon_kris(db, current_user=current_user, department_id=department_id)

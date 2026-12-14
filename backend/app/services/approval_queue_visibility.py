@@ -18,22 +18,16 @@ from app.models import (
     Risk,
     User,
 )
-from app.services._approval_queue.threat import (
+from app.services._approval_queue import (
     live_threat_resolver_approval_ids,
-    valid_threat_approvals,
-)
-from app.services._approval_queue.vendor import (
     live_vendor_resolver_approval_ids,
+    valid_threat_approvals,
     valid_vendor_approvals,
 )
-from app.services._governed_mutations.asset_identity import (
+from app.services._governed_mutations import (
+    any_governed_mutation_proposal_exists_clause,
     live_asset_resolver_approval_ids,
     valid_asset_approval_ids,
-)
-from app.services._governed_mutations.process_identity import (
-    any_governed_mutation_proposal_exists_clause,
-)
-from app.services._governed_mutations.process_mutations import (
     valid_extended_process_approval_ids,
 )
 from app.services.approval_scenario_policy import (

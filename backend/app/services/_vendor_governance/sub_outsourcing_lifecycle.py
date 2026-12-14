@@ -55,7 +55,7 @@ async def create_vendor_sub_outsourcing_detail(
             contract_id=payload.contract_id,
             predecessor_id=payload.predecessor_id,
         )
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_child_mutation_if_required,
     )
 
@@ -138,7 +138,7 @@ async def update_vendor_sub_outsourcing_detail(
             predecessor_id=new_predecessor_id,
             entry_id=entry.id,
         )
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_child_mutation_if_required,
     )
 
@@ -186,7 +186,7 @@ async def archive_vendor_sub_outsourcing_detail(
     vendor = await assert_sub_outsourcing_vendor_readable(
         db, vendor_id=vendor_id, current_user=current_user
     )
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_child_mutation_if_required,
     )
 

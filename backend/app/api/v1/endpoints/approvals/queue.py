@@ -13,7 +13,7 @@ from app.schemas.approval_request import (
     ApprovalResourceTypeEnum,
     ApprovalStatusEnum,
 )
-from app.services._approval_execution.privilege_context import PrivilegeContext, get_privilege_context
+from app.services._approval_execution import PrivilegeContext, get_privilege_context
 from app.services._approval_queue import (
     create_delete_approval_request,
     list_approval_queue_page,

@@ -15,27 +15,23 @@ from app.models import ApprovalRequest, ApprovalStatus, User
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.services.outbox import OutboxService
 
-from ._approval_execution.authorization import (
+from ._approval_execution import (
+    EDITABLE_FIELDS,
+    apply_auto_rejection,
+    apply_side_effects,
     apply_status_transition,
-    assert_can_approve,
-    assert_can_cancel,
-    assert_can_reject,
-)
-from ._approval_execution.constants import EDITABLE_FIELDS
-from ._approval_execution.loading import (
-    assert_valid_legacy_pending_changes,
-    get_approval_department_id,
-    load_approval,
-)
-from ._approval_execution.logging import log_approval_approve
-from ._approval_execution.resolution import (
     approval_cancelled_event_plan,
     approval_escalated_event_plan,
     approval_resolved_event_plan,
+    assert_can_approve,
+    assert_can_cancel,
+    assert_can_reject,
+    assert_valid_legacy_pending_changes,
     finalize_approval_resolution_plan,
+    get_approval_department_id,
+    load_approval,
+    log_approval_approve,
 )
-from ._approval_execution.results import apply_auto_rejection
-from ._approval_execution.side_effects import apply_side_effects
 
 __all__ = ["EDITABLE_FIELDS", "approve_request_workflow", "cancel_request_workflow", "reject_request_workflow"]
 
@@ -64,7 +60,7 @@ async def approve_request_workflow(
         except ValidationError as exc:
             if exc.code != "governed_mutation_identity_invalid":
                 raise
-            from app.services._governed_mutations.resolution_extensions import (
+            from app.services._governed_mutations import (
                 approve_extended_process_mutation,
             )
 
@@ -75,7 +71,7 @@ async def approve_request_workflow(
                 resolution_notes=resolution_notes,
             )
     if dispatch_kind == "fixed_process_extended":
-        from app.services._governed_mutations.resolution_extensions import (
+        from app.services._governed_mutations import (
             approve_extended_process_mutation,
         )
 
@@ -97,7 +93,7 @@ async def approve_request_workflow(
             resolution_notes=resolution_notes,
         )
     if dispatch_kind == "fixed_vendor":
-        from app.services._governed_mutations.vendor_resolution import (
+        from app.services._governed_mutations import (
             approve_vendor_mutation,
         )
 
@@ -108,7 +104,7 @@ async def approve_request_workflow(
             resolution_notes=resolution_notes,
         )
     if dispatch_kind == "fixed_threat":
-        from app.services._governed_mutations.threat_resolution import (
+        from app.services._governed_mutations import (
             approve_threat_mutation,
         )
 
@@ -166,7 +162,7 @@ async def reject_request_workflow(
             resolution_notes=resolution_notes,
         )
     if dispatch_kind == "fixed_process_extended":
-        from app.services._governed_mutations.resolution_extensions import (
+        from app.services._governed_mutations import (
             reject_extended_process_mutation,
         )
 
@@ -188,7 +184,7 @@ async def reject_request_workflow(
             resolution_notes=resolution_notes,
         )
     if dispatch_kind == "fixed_vendor":
-        from app.services._governed_mutations.vendor_resolution import (
+        from app.services._governed_mutations import (
             reject_vendor_mutation,
         )
 
@@ -199,7 +195,7 @@ async def reject_request_workflow(
             resolution_notes=resolution_notes,
         )
     if dispatch_kind == "fixed_threat":
-        from app.services._governed_mutations.threat_resolution import (
+        from app.services._governed_mutations import (
             reject_threat_mutation,
         )
 
@@ -264,7 +260,7 @@ async def cancel_request_workflow(
             current_user=current_user,
         )
     if dispatch_kind == "fixed_process_extended":
-        from app.services._governed_mutations.resolution_extensions import (
+        from app.services._governed_mutations import (
             cancel_extended_process_mutation,
         )
 
@@ -284,7 +280,7 @@ async def cancel_request_workflow(
             current_user=current_user,
         )
     if dispatch_kind == "fixed_vendor":
-        from app.services._governed_mutations.vendor_resolution import (
+        from app.services._governed_mutations import (
             cancel_vendor_mutation,
         )
 
@@ -294,7 +290,7 @@ async def cancel_request_workflow(
             current_user=current_user,
         )
     if dispatch_kind == "fixed_threat":
-        from app.services._governed_mutations.threat_resolution import (
+        from app.services._governed_mutations import (
             cancel_threat_mutation,
         )
 

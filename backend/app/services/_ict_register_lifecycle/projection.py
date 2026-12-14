@@ -34,19 +34,17 @@ from app.schemas.process import (
 )
 from app.services._authorization_capabilities import process_capabilities
 from app.services._authorization_capabilities.governed_reasons import protected_change_requires_reason
-from app.services._governed_mutations.process_identity import (
-    GovernedProcessIdentity,
-    InvalidGovernedProcessIdentity,
-    canonical_process_display_name,
-    strict_governed_process_identity,
-)
-from app.services._governed_mutations.process_mutations import (
+from app.services._governed_mutations import (
     PROCESS_CREATE_KIND,
     ExtendedProcessMutationIdentity,
+    GovernedProcessIdentity,
+    InvalidGovernedProcessIdentity,
+    actor_safe_process_snapshots,
+    canonical_process_display_name,
     is_extended_process_kind,
     strict_extended_process_identity,
+    strict_governed_process_identity,
 )
-from app.services._governed_mutations.projection import actor_safe_process_snapshots
 from app.services._ict_register_reference.parameters import (
     IctWorkbookParameterSet,
     load_ict_workbook_parameter_set,
@@ -441,7 +439,7 @@ async def load_pending_process_changes(
             if can_read_process_record(current_user, process)
         }
 
-    from app.services._approval_queue.projection import governed_process_actor_safe_labels
+    from app.services._approval_queue import governed_process_actor_safe_labels
 
     for proposal, _, _ in parsed:
         set_committed_value(
