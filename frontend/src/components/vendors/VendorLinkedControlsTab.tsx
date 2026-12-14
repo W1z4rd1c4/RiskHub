@@ -45,7 +45,6 @@ export function VendorLinkedControlsTab({ vendorId, canCreateControl, canEdit, p
             i18nKeys={{ addAction: 'links.actions.add_control', archived: 'links.archived_controls', dialogTitle: 'links.dialogs.link_controls_title', empty: 'links.controls.empty', subtitle: 'links.controls.subtitle', tabTitle: 'tabs.linked_controls' }}
             icon={CheckCircle2}
             linkDialogMode="risk-to-control"
-            motionDelay={0.05}
             onAdd={onAddControl}
             onCollectionStateChange={onCollectionStateChange}
             onNavigate={onNavigateToControl}
