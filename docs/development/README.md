@@ -281,8 +281,10 @@ The supported toolchain is Node 24.15 or a later 24.x, and Python 3.13.
 guards in `scripts/dev.sh` and `frontend/scripts/runtime/{dev,test}.sh` reject an
 older 24.x. `npm run quality:test-tooling` checks that this range fits the
 `engines.node` of every package in `package-lock.json` and that the Node running
-it satisfies the range; in CI that is the latest 24.x that `setup-node` resolves
-for `node-version: '24'`. Monthly Dependabot
+it satisfies the range. In CI that Node is the 24.x already cached on the
+GitHub-hosted runner image: `setup-node` uses the cached version for
+`node-version: '24'` because no workflow sets `check-latest`, so it can trail
+the newest 24.x release. Monthly Dependabot
 version updates allow minor/patch releases; the backend Docker lane allows only
 patch releases so a Python minor-version migration does not change the runtime
 implicitly. These `allow.update-types` filters do not restrict security updates
