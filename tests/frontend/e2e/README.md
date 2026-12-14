@@ -91,6 +91,17 @@ exactly one visible `h1`, main content right of the sidebar, unclipped page-head
 button, tab or select/combobox value without an ellipsis plus title/accessible name. Each test attaches a compact
 `ui-consistency-matrix.json` summary. Run it alone with `--project=ci --workers=1 --grep @ui-matrix`.
 
+`ui-entity-headers.spec.ts` (#185, tag `@ui-entity-headers`) is the cross-page header and title
+comparison: one test per theme × locale loads the eight business detail families (Risk, Control,
+KRI, Issue, Process, Asset, Vendor, Threat) with intercepted long titles, identifiers, metadata
+and descriptions, plus the Admin console tabs, at 1024x768, 1280x800, 1440x900 and 1920x1080. From
+the rendered DOM it asserts one visible `h1` first in the outline with no skipped heading level,
+one computed type recipe per title role across every page (page title, section title, card /
+subsection title, identifier), the identifier as its own element with a named separator (and no
+identifier where the family has none), header slots contained without overlap or clipped text, and
+every header action visible, uncovered and focusable with the same set at every width. Each test
+attaches a `ui-entity-headers.json` summary. Run it with `--project=ci --workers=1 --grep @ui-entity-headers`.
+
 `notification-dropdown-layout.spec.ts` runs the real application shell and inbox against
 intercepted API responses. It checks six/ten loaded notifications and pending-to-loaded keyboard
 journeys at 1280x720 and 1280x480, keeping header/footer actions inside the viewport. Run without

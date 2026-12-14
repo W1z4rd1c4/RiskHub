@@ -33,13 +33,16 @@ Ratcheted by `npm run quality:ui-ratchet` (G-RATCHET, `frontend/scripts/quality/
    arbitrary delay properties and `transitionDelay`/`animationDelay` keys (`style-delay`, #191),
    `transition-delay`/`animation-delay` in stylesheets (`css-delay`, #191), hand-styled pressed
    `<Button>` view options instead of the shared `SegmentedControl` (`segmented-adhoc`, #187),
-   `<time>` elements styled as `.text-eyebrow` (`time-eyebrow`, #181), a `className` on
+   `<time>` elements styled as `.text-eyebrow` (`time-eyebrow`, #181), headings or `CardTitle`s
+   styled as `.text-eyebrow` (`heading-eyebrow`, #185), a `className` on
    `DialogShell` instead of its purpose `size` (`dialog-width-override`, #189), and `!important` in
    `src/**/*.css`.
 2. Since Phase 4 (audit §5.6 item 4.5) every pattern is a hard zero — any match fails, with no
    baseline tolerance — except the allowlisted ones: `hex-literal` (stored risk-type colour data
-   in `src/hooks/useRiskHubConfig.ts`) and `important-css` (the reduced-motion override in
-   `src/index.css`, at most 4). The raw-element patterns also catch the bypasses
+   in `src/hooks/useRiskHubConfig.ts`), `important-css` (the reduced-motion override in
+   `src/index.css`, at most 4) and, since #185, `heading-eyebrow` (dialog, dashboard, history and
+   approval-queue files outside the migrated detail overview and form sections, each named with
+   its reason in the script). The raw-element patterns also catch the bypasses
    (`motion.button` / `motion.input` / `motion.table`, `motion.create('button')`,
    `role="button"`, an `<a>` with `onClick` and no `href`).
 3. Allowlisted per-file counts live in `frontend/scripts/quality/ui-consistency-baseline.json`

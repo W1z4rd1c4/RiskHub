@@ -990,7 +990,9 @@ test.describe('UX-24 audited theme matrix', () => {
     const controlGaugeCard = page.getByRole('button', { name: /UX-24 Control Gauge/i });
     await expect(controlGaugeCard).toBeVisible();
     expect(await controlGaugeCard.evaluate((element) => element.tagName)).toBe('BUTTON');
-    const controlGaugeTitle = controlGaugeCard.getByRole('heading', { name: 'UX-24 Control Gauge' });
+    // A whole-card button cannot contain a heading (#185): the name is a span with the card-title role.
+    const controlGaugeTitle = controlGaugeCard.getByText('UX-24 Control Gauge', { exact: true });
+    await expect(controlGaugeCard.getByRole('heading')).toHaveCount(0);
     expect(await controlGaugeTitle.evaluate((element) => getComputedStyle(element).color))
       .toBe(lightForeground);
     const controlGaugeMetadata = [
