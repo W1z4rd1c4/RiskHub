@@ -92,6 +92,7 @@
     "create_failed": "Vytvoření nálezu selhalo",
     "title_required": "Název je povinný.",
     "department_required": "Oddělení je povinné.",
+    "source_department_missing": "Tento záznam nemá oddělení. Než z něj vytvoříte nález, přiřaďte ho k oddělení.",
     "load_departments_failed": "Nepodařilo se načíst možnosti oddělení.",
     "load_owners_failed": "Nepodařilo se načíst možnosti vlastníků."
   },
