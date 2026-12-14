@@ -298,6 +298,19 @@ Deferred migrations from the September dependency backlog are tracked separately
   The i18n group has landed: `i18next` 27 with `react-i18next` 17.1.13+ (the first 17.x release
   that types the `react` init options on i18next 27); `react-i18next` 18 (React 18+,
   `Trans` entity decoding and re-render changes) is a separate follow-up.
+  The build/test toolchain group has landed: Vite 8 (Rolldown bundling, Oxc
+  transforms and minification, Lightning CSS minification; the build input is
+  `build.rolldownOptions`) with `@vitejs/plugin-react` 6, Vitest 5 with
+  `@vitest/coverage-v8` 5, jsdom 31 (requires Node 24.15 or later),
+  `@testing-library/jest-dom` 8 (Vitest 5 only) and TypeScript 6.0. TypeScript 7
+  stays deferred: `typescript-eslint` 8 declares `typescript <6.1.0` as its peer
+  range and refuses to load under 7.0, and the TypeScript 7 package has no
+  JavaScript compiler API, which `npm run quality:test-tooling` and the
+  source-inspection unit tests import. TypeScript 6 rejects `baseUrl` without
+  `ignoreDeprecations`, so the `paths` entries are relative to their tsconfig.
+  Still open on the issue: `framer-motion`, `lucide-react` 1.x, and the ESLint 10
+  group (`eslint`, `@eslint/js`, `globals`, `eslint-plugin-react-hooks` 7.1 and
+  `eslint-plugin-react-refresh` 0.5, the two `ignore` entries above).
 - [Backend framework, crypto, test and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/224).
 
 The GitHub Actions majors from that backlog
