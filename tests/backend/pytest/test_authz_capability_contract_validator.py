@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tests.backend.pytest._authz_cli_test_support import (
     MANIFEST,
@@ -238,13 +239,52 @@ def test_doc_touch_gate_fails_closed_without_diff_context() -> None:
     assert [finding.reason for finding in findings] == ["authz_contract_not_updated"]
 
 
+def authz_hook_errors(precommit_text: str) -> list[str]:
+    """The authz pre-commit hook must run the validator over the whole diff, not per file."""
+    hooks = [
+        hook
+        for repo in yaml.safe_load(precommit_text)["repos"]
+        for hook in repo.get("hooks", [])
+        if hook.get("id") == "authz-capability-contract"
+    ]
+    if len(hooks) != 1:
+        return [f"expected one authz-capability-contract hook, found {len(hooks)}"]
+    errors = []
+    if "scripts/security/validate_authz_capability_contract.py" not in hooks[0].get("entry", ""):
+        errors.append("authz-capability-contract hook does not run the contract validator")
+    if hooks[0].get("pass_filenames") is not False:
+        errors.append("authz-capability-contract hook does not set pass_filenames: false")
+    return errors
+
+
+def test_seeded_authz_hook_without_pass_filenames_is_reported() -> None:
+    precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    authz_hook = (
+        "        entry: python3 scripts/security/validate_authz_capability_contract.py\n"
+        "        language: system\n"
+        "        pass_filenames: false\n"
+    )
+    assert precommit.count(authz_hook) == 1
+    seeded = precommit.replace(authz_hook, authz_hook.replace("        pass_filenames: false\n", ""))
+
+    # Other hooks still carry the line, so a text search would not notice.
+    assert "pass_filenames: false" in seeded
+    assert authz_hook_errors(seeded) == ["authz-capability-contract hook does not set pass_filenames: false"]
+    assert authz_hook_errors(seeded.replace("validate_authz_capability_contract.py", "noop.py")) == [
+        "authz-capability-contract hook does not run the contract validator",
+        "authz-capability-contract hook does not set pass_filenames: false",
+    ]
+    assert authz_hook_errors(seeded.replace("id: authz-capability-contract", "id: renamed")) == [
+        "expected one authz-capability-contract hook, found 0"
+    ]
+
+
 def test_hook_and_ci_wiring_preserve_contract_gate_inputs() -> None:
     precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
     makefile = (REPO_ROOT / "scripts/Makefile").read_text(encoding="utf-8")
     workflow = (REPO_ROOT / ".github/workflows/lint.yml").read_text(encoding="utf-8")
 
-    assert "id: authz-capability-contract" in precommit
-    assert "pass_filenames: false" in precommit
+    assert authz_hook_errors(precommit) == []
     assert "AUTHZ_CONTRACT_BASE_REF ?= HEAD" in makefile
     assert '--base-ref="$$AUTHZ_CONTRACT_BASE_REF"' in makefile
     assert "export AUTHZ_CONTRACT_BASE_REF" in makefile
