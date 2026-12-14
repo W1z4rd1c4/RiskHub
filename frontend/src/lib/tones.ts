@@ -143,6 +143,8 @@ export function isTone(value: unknown): value is Tone {
 export type StatusTone = Extract<Tone, 'success' | 'warning' | 'danger' | 'info' | 'neutral'>;
 
 export interface BadgeTone {
+    /** The status tone itself, for `<Badge tone>` (#188: badges take a tone, not a class string). */
+    tone: StatusTone;
     badgeClassName: string;
     textClassName: string;
     gaugeToneClassName: string;
@@ -157,6 +159,7 @@ export interface BadgeTone {
  */
 export const BADGE_TONES: Readonly<Record<StatusTone, BadgeTone>> = {
     success: {
+        tone: 'success',
         badgeClassName: 'bg-success/10 text-success-text border border-success/20',
         textClassName: 'text-success-text',
         gaugeToneClassName: 'text-success-text',
@@ -164,6 +167,7 @@ export const BADGE_TONES: Readonly<Record<StatusTone, BadgeTone>> = {
         icon: CheckCircle2,
     },
     warning: {
+        tone: 'warning',
         badgeClassName: 'bg-warning/10 text-warning-text border border-warning/20',
         textClassName: 'text-warning-text',
         gaugeToneClassName: 'text-warning-text',
@@ -171,6 +175,7 @@ export const BADGE_TONES: Readonly<Record<StatusTone, BadgeTone>> = {
         icon: Clock3,
     },
     danger: {
+        tone: 'danger',
         badgeClassName: 'bg-destructive/10 text-destructive border border-destructive/20',
         textClassName: 'text-destructive',
         gaugeToneClassName: 'text-destructive',
@@ -178,6 +183,7 @@ export const BADGE_TONES: Readonly<Record<StatusTone, BadgeTone>> = {
         icon: AlertTriangle,
     },
     info: {
+        tone: 'info',
         badgeClassName: 'bg-info/10 text-accent-text border border-info/20',
         textClassName: 'text-accent-text',
         gaugeToneClassName: 'text-accent-text',
@@ -185,6 +191,7 @@ export const BADGE_TONES: Readonly<Record<StatusTone, BadgeTone>> = {
         icon: Sparkles,
     },
     neutral: {
+        tone: 'neutral',
         badgeClassName: 'bg-muted text-muted-foreground border border-border',
         textClassName: 'text-muted-foreground',
         gaugeToneClassName: 'text-muted-foreground',

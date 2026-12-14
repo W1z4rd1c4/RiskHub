@@ -1,11 +1,10 @@
 import type { KeyRiskIndicator, KRIMonitoringFields } from '@/types/kri';
 import { Badge } from '@/components/ui/badge';
-import { CARD_TITLE_ROLE_CLASS, Card } from '@/components/ui/card';
 import { MetricGaugeSvg } from '@/components/ui/MetricGaugeSvg';
+import { RelatedRecordSummary } from '@/components/ui/related-record-summary';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { formatKriUnit } from '@/lib/kriUnits';
 import { getKriMonitoringMeta } from '@/lib/monitoringStatus';
-import { cn } from '@/lib/utils';
 
 export type KRIGaugeCardKri = Pick<
     KeyRiskIndicator,
@@ -18,9 +17,17 @@ interface KRIGaugeCardProps {
     onClick?: () => void;
     isOverdue?: boolean;
     daysOverdue?: number;
+    /** Card of an archived group: states the archived status (GAP-D-14). */
+    archived?: boolean;
+    titleAs?: 'h3' | 'h4';
 }
 
-export function KRIGaugeCard({ kri, onClick, isOverdue, daysOverdue }: KRIGaugeCardProps) {
+/**
+ * A linked KRI as a compact `RelatedRecordSummary` (#188): monitoring and
+ * timeliness as status badges, the current value and limit gauge as the body;
+ * the metric name is the card's one action.
+ */
+export function KRIGaugeCard({ kri, onClick, isOverdue, daysOverdue, archived = false, titleAs }: KRIGaugeCardProps) {
     const { t } = useTranslation(['kris', 'common']);
     const format = useFormat();
     const {
@@ -59,47 +66,31 @@ export function KRIGaugeCard({ kri, onClick, isOverdue, daysOverdue }: KRIGaugeC
     const pointerToneClass = `${monitoring.gaugeToneClassName} fill-current`;
 
     return (
-        // The whole card is one action (Card as="button", §4.10); the hover lift is CSS so it
-        // honours prefers-reduced-motion.
-        <Card
-            as="button"
-            padding="compact"
-            interactive
-            onClick={onClick}
-            className="group p-5 motion-safe:hover:-translate-y-1"
+        <RelatedRecordSummary
+            kind={t('overview.metric_detail', { ns: 'kris' })}
+            title={metric_name}
+            titleAs={titleAs}
+            archivedLabel={archived ? t('kris:filters.archived') : undefined}
+            statuses={(
+                <>
+                    <Badge tone={monitoring.tone} icon={MonitoringIcon}>{t(monitoring.labelKey)}</Badge>
+                    {showDaysOverdue && (
+                        <Badge tone="warning" icon={MonitoringIcon}>
+                            {resolvedDaysOverdue > 0
+                                ? t('overdue.days_overdue', { ns: 'kris', count: resolvedDaysOverdue })
+                                : t('monitoring.not_submitted', { ns: 'kris' })}
+                        </Badge>
+                    )}
+                </>
+            )}
+            action={onClick ? { onActivate: onClick } : undefined}
         >
-            <div className="flex justify-between items-start mb-4">
-                <div className="flex-1">
-                    <span className={cn(CARD_TITLE_ROLE_CLASS, 'mb-1 block leading-tight transition-colors group-hover:text-accent-text')}>
-                        {metric_name}
-                    </span>
-                    <span className="text-eyebrow">
-                        {t('overview.metric_detail', { ns: 'kris' })}
-                    </span>
-                </div>
-                <Badge icon={MonitoringIcon} className={cn('shrink-0 uppercase tracking-wide', monitoring.badgeClassName)}>
-                    {t(monitoring.labelKey)}
-                </Badge>
-                {showDaysOverdue && (
-                    <Badge tone="warning" icon={MonitoringIcon} className="uppercase">
-                        {resolvedDaysOverdue > 0
-                            ? t('overdue.days_overdue', { ns: 'kris', count: resolvedDaysOverdue })
-                            : t('monitoring.not_submitted', { ns: 'kris' })}
-                    </Badge>
-                )}
-            </div>
-
-            <div className="space-y-4">
-                <div className="flex items-end justify-between">
-                    <div>
-                        <div className="text-2xl font-bold tabular-nums text-foreground flex items-baseline gap-2">
-                            {formatNumber(current_value)}
-                            <span className="text-xs text-muted-foreground font-bold">{formatKriUnit(unit, t, current_value)}</span>
-                        </div>
-                    </div>
+            <div className="space-y-3">
+                <div className="flex items-baseline gap-2 text-2xl font-bold tabular-nums text-foreground">
+                    {formatNumber(current_value)}
+                    <span className="text-xs text-muted-foreground font-bold">{formatKriUnit(unit, t, current_value)}</span>
                 </div>
 
-                {/* Gauge Visualization */}
                 <MetricGaugeSvg
                     valuePct={valuePct}
                     pointerClassName={pointerToneClass}
@@ -116,11 +107,11 @@ export function KRIGaugeCard({ kri, onClick, isOverdue, daysOverdue }: KRIGaugeC
                     ]}
                 />
 
-                <div className="flex justify-between text-xs font-bold uppercase tracking-tighter text-muted-foreground">
+                <div className="flex justify-between gap-3 text-xs font-medium text-muted-foreground">
                     <span>{t('overview.min_value', { ns: 'kris', value: formatNumber(lower_limit), unit: formatKriUnit(unit, t, lower_limit) })}</span>
                     <span>{t('overview.max_value', { ns: 'kris', value: formatNumber(upper_limit), unit: formatKriUnit(unit, t, upper_limit) })}</span>
                 </div>
             </div>
-        </Card>
+        </RelatedRecordSummary>
     );
 }

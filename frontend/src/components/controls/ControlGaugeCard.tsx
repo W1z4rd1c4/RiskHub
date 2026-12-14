@@ -1,111 +1,117 @@
-import type * as React from 'react';
-import type { RiskControlLink } from '@/types/risk';
 import { Badge } from '@/components/ui/badge';
-import { CARD_TITLE_ROLE_CLASS, Card } from '@/components/ui/card';
 import { MetricGaugeSvg } from '@/components/ui/MetricGaugeSvg';
+import { RelatedRecordSummary, type RelatedRecordMetadataItem } from '@/components/ui/related-record-summary';
 import { useTranslation } from '@/i18n/hooks';
-import { getControlMonitoringMeta } from '@/lib/monitoringStatus';
-import { cn } from '@/lib/utils';
+import { getControlEffectivenessMeta, getControlMonitoringMeta } from '@/lib/monitoringStatus';
 import { formatControlFrequency } from '@/pages/controls/controlsPagePresentation';
+import type { ControlMonitoringStatus } from '@/types/control';
+import type { ControlEffectiveness } from '@/types/risk';
 
-interface ControlGaugeCardProps {
-    link: RiskControlLink;
-    onClick?: () => void;
-    /** Lifecycle marker (draft / archived) shown on the card instead of dimming it (GAP-D-14). */
-    statusBadge?: React.ReactNode;
+const MAX_RISK_LEVEL = 5;
+
+/** The control fields a linked-control summary shows (Risk → Controls, Vendor → Controls). */
+export interface ControlGaugeCardControl {
+    name?: string | null;
+    frequency?: string | null;
+    risk_level?: number | null;
+    monitoring_status?: ControlMonitoringStatus | null;
 }
 
-export function ControlGaugeCard({ link, onClick, statusBadge }: ControlGaugeCardProps) {
-    const { t } = useTranslation(['controls', 'common']);
-    const {
-        control,
-        notes
-    } = link;
+interface ControlGaugeCardProps {
+    control: ControlGaugeCardControl | undefined;
+    /** Effectiveness of the link (Risk → Controls). */
+    effectiveness?: ControlEffectiveness;
+    /** Link notes (Risk → Controls). */
+    notes?: string | null;
+    /**
+     * Owning department (Vendor → Controls). `undefined` omits the row; `null`
+     * shows the not-available fallback.
+     */
+    department?: string | null;
+    /** Lifecycle group of the card: `draft` and `archived` state their status on the card (GAP-D-14). */
+    lifecycle?: 'draft' | 'archived';
+    titleAs?: 'h3' | 'h4';
+    onClick?: () => void;
+}
 
-    const controlName = control?.name || t('common:fallbacks.unknown_control');
+/**
+ * A linked control as a compact `RelatedRecordSummary` (#188): the canonical
+ * backend-derived `monitoring_status` and lifecycle as status badges, frequency /
+ * effectiveness / department as metadata, and the risk-level gauge as the body.
+ * The title is the card's one action (it opens the control).
+ */
+export function ControlGaugeCard({
+    control,
+    effectiveness,
+    notes,
+    department,
+    lifecycle,
+    titleAs,
+    onClick,
+}: ControlGaugeCardProps) {
+    const { t } = useTranslation(['controls', 'common']);
+    const monitoring = getControlMonitoringMeta(control?.monitoring_status);
     // PG-03: translated frequency (no raw enum).
     const frequency = control?.frequency
         ? formatControlFrequency(control.frequency, (key, fallback) => t(key, { defaultValue: fallback }))
         : '—';
     const riskLevel = control?.risk_level || 0;
-    const maxRiskLevel = 5;
-    const monitoring = getControlMonitoringMeta(control?.monitoring_status);
-    const MonitoringIcon = monitoring.icon;
+    const valuePct = Math.max(0, Math.min(100, (riskLevel / MAX_RISK_LEVEL) * 100));
 
-    // Calculate percentage for gauge (1-5 scale)
-    const calculatePercent = (val: number) => {
-        return Math.max(0, Math.min(100, (val / maxRiskLevel) * 100));
-    };
+    const metadata: RelatedRecordMetadataItem[] = [
+        { id: 'frequency', label: t('common:labels.frequency'), value: frequency },
+    ];
+    if (effectiveness) {
+        const meta = getControlEffectivenessMeta(effectiveness);
+        metadata.push({
+            id: 'effectiveness',
+            label: t('form.labels.effectiveness', { ns: 'controls' }),
+            value: <Badge tone={meta.tone}>{meta.labelKey ? t(meta.labelKey) : effectiveness}</Badge>,
+        });
+    }
+    if (department !== undefined) {
+        metadata.push({
+            id: 'department',
+            label: t('common:labels.department'),
+            value: department || t('common:fallbacks.not_available'),
+        });
+    }
 
-    const valuePct = calculatePercent(riskLevel);
     return (
-        // The whole card is one action (Card as="button", §4.10); the hover lift is CSS so it
-        // honours prefers-reduced-motion.
-        <Card
-            as="button"
-            padding="compact"
-            interactive
-            onClick={onClick}
-            className="group flex h-full flex-col p-5 motion-safe:hover:-translate-y-1"
+        <RelatedRecordSummary
+            kind={t('detail.control_badge', { ns: 'controls' })}
+            title={control?.name || t('common:fallbacks.unknown_control')}
+            titleAs={titleAs}
+            archivedLabel={lifecycle === 'archived' ? t('controls:status.archived') : undefined}
+            statuses={(
+                <>
+                    {lifecycle === 'draft' ? <Badge tone="warning">{t('controls:status.draft')}</Badge> : null}
+                    <Badge tone={monitoring.tone} icon={monitoring.icon}>{t(monitoring.labelKey)}</Badge>
+                </>
+            )}
+            metadata={metadata}
+            action={onClick ? { onActivate: onClick } : undefined}
         >
-            <div className="flex justify-between items-start mb-4 gap-4">
-                <div className="flex-1 min-w-0">
-                    {/* A whole-card button cannot hold a heading; the name takes the card-title role recipe. */}
-                    <span className={cn(CARD_TITLE_ROLE_CLASS, 'mb-1 block truncate leading-tight transition-colors group-hover:text-accent-text')} title={controlName}>
-                        {controlName}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2">
-                        {/* D6: metadata is body text (12px); `text-eyebrow` (11px) is for eyebrow labels only. */}
-                        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            {t('detail.control_badge', { ns: 'controls' })}
-                        </span>
-                        {statusBadge}
-                    </span>
+            <div className="space-y-3">
+                <div className="flex items-baseline gap-2 text-2xl font-bold tabular-nums text-foreground">
+                    {riskLevel}
+                    <span className="text-xs font-bold text-muted-foreground">/ {MAX_RISK_LEVEL}</span>
                 </div>
-                <Badge icon={MonitoringIcon} className={cn('shrink-0 uppercase tracking-wide', monitoring.badgeClassName)}>
-                    {t(monitoring.labelKey)}
-                </Badge>
-            </div>
-
-            <div className="space-y-4 mt-auto">
-                <div className="flex items-end justify-between">
-                    <div>
-                        <div className="text-2xl font-bold tabular-nums text-foreground flex items-baseline gap-2">
-                            {riskLevel}
-                            <span className="text-xs text-muted-foreground font-bold">/ {maxRiskLevel}</span>
-                        </div>
-                        <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            {t('common:labels.label_value', { label: t('common:labels.frequency'), value: frequency })}
-                        </p>
-                        <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            {t('common:labels.label_value', {
-                                label: t('form.labels.effectiveness', { ns: 'controls' }),
-                                value: t(`form.effectiveness.${link.effectiveness}`, { ns: 'controls' }),
-                            })}
-                        </p>
-                    </div>
-                </div>
-
-                {/* Gauge Visualization */}
                 <MetricGaugeSvg
                     valuePct={valuePct}
                     pointerClassName={`${monitoring.gaugeToneClassName} fill-current`}
                     zones={[{ startPct: 0, endPct: valuePct, className: monitoring.gaugeZoneClassName }]}
                 />
-
-                <div className="flex justify-between text-xs font-bold uppercase tracking-tighter text-muted-foreground">
+                <div className="flex justify-between text-xs font-medium text-muted-foreground">
                     <span>{t('detail.level_min', { ns: 'controls' })}</span>
                     <span>{t('detail.level_max', { ns: 'controls' })}</span>
                 </div>
-
-                {notes && (
-                    <div className="pt-2 border-t border-border">
-                        <p className="text-xs text-muted-foreground font-medium italic line-clamp-2">
-                            "{notes}"
-                        </p>
-                    </div>
-                )}
+                {notes ? (
+                    <p className="border-t border-border pt-2 text-xs font-medium italic text-muted-foreground [overflow-wrap:anywhere]">
+                        {t('common:labels.quoted', { text: notes })}
+                    </p>
+                ) : null}
             </div>
-        </Card>
+        </RelatedRecordSummary>
     );
 }

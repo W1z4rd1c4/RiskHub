@@ -6,7 +6,6 @@ UI components for `vendors` area.
 
 ## Contents
 
-- `VendorLinkedControlCard.tsx`
 - `VendorLinkedKRIsTab.tsx`
 - `VendorLinkedRiskCard.tsx`
 - `VendorLinkedControlsTab.tsx`
@@ -30,12 +29,13 @@ deliberately aligned with the individual risk page:
 - full-width dashed `Manage existing links` button
 
 `VendorLinkedRiskCard.tsx` is the vendor-side risk summary card used by the
-linked-risks grid (gross/net scores as D1 `SeverityBadge`s).
-`VendorLinkedControlCard.tsx` mirrors the control gauge card visual treatment
-used on the risk detail page so vendor-linked controls do not degrade into a
-separate list-only UI. Both are `Card as="article" interactive` whose title
-button stretches over the card, so each card is one named, keyboard-reachable
-control.
+linked-risks grid (gross/net scores as D1 `SeverityBadge`s). Linked controls
+reuse `components/controls/ControlGaugeCard.tsx` and linked KRIs
+`components/kri/KRIGaugeCard.tsx`, the same cards as the risk detail page. All
+three are compact `RelatedRecordSummary` adapters (#188): an `article` whose
+title button stretches over the card, so each card is one named,
+keyboard-reachable control, and whose archived-group cards state the archived
+status.
 
 `VendorLinkedKRIsTab.tsx` provides the vendor-side KRI grid and routed create
 entrypoint. It consumes the

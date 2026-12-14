@@ -987,24 +987,34 @@ test.describe('UX-24 audited theme matrix', () => {
       expect(await connectionValue.evaluate((element) => getComputedStyle(element).color))
         .toBe(lightForeground);
     }
-    const controlGaugeCard = page.getByRole('button', { name: /UX-24 Control Gauge/i });
-    await expect(controlGaugeCard).toBeVisible();
-    expect(await controlGaugeCard.evaluate((element) => element.tagName)).toBe('BUTTON');
-    // A whole-card button cannot contain a heading (#185): the name is a span with the card-title role.
-    const controlGaugeTitle = controlGaugeCard.getByText('UX-24 Control Gauge', { exact: true });
-    await expect(controlGaugeCard.getByRole('heading')).toHaveCount(0);
+    // #188: a linked control is a compact RelatedRecordSummary, an `article` whose title button
+    // stretches over the card (one action, no heading nested in a button; D1: the
+    // identifier is its own element and the action's description, never part of its name).
+    const controlGaugeAction = page.getByRole('button', { name: 'UX-24 Control Gauge' });
+    const controlGaugeCard = page.getByRole('article').filter({ has: controlGaugeAction });
+    await expect(controlGaugeAction).toBeVisible();
+    expect(await controlGaugeAction.evaluate((element) => element.tagName)).toBe('BUTTON');
+    const controlGaugeTitle = controlGaugeCard.getByRole('heading', { name: 'UX-24 Control Gauge' });
     expect(await controlGaugeTitle.evaluate((element) => getComputedStyle(element).color))
       .toBe(lightForeground);
     const controlGaugeMetadata = [
       controlGaugeCard.getByText('Control', { exact: true }),
-      controlGaugeCard.getByText(/Frequency: quarterly/i),
-      controlGaugeCard.getByText(/Effectiveness: high/i),
+      controlGaugeCard.getByRole('term').filter({ hasText: /^Frequency$/ }),
+      controlGaugeCard.getByRole('term').filter({ hasText: /^Effectiveness$/ }),
     ];
     for (const metadata of controlGaugeMetadata) {
       await expectReadableTypography(metadata, 'Control gauge metadata');
       expect(await metadata.evaluate((element) => getComputedStyle(element).color))
         .toBe(lightMutedForeground);
     }
+    const controlGaugeFrequency = controlGaugeCard.getByRole('definition').filter({ hasText: /^quarterly$/i });
+    await expectReadableTypography(controlGaugeFrequency, 'Control gauge frequency value');
+    expect(await controlGaugeFrequency.evaluate((element) => getComputedStyle(element).color))
+      .toBe(lightForeground);
+    await expectReadableTypography(
+      controlGaugeCard.getByRole('definition').getByText(/^high$/i),
+      'Control gauge effectiveness badge',
+    );
     const controlGaugeValue = controlGaugeCard.locator('div').filter({ hasText: /^4\s*\/\s*5$/ }).last();
     await expectReadableTypography(controlGaugeValue, 'Control gauge value');
     expect(await controlGaugeValue.evaluate((element) => getComputedStyle(element).color))
@@ -1012,7 +1022,7 @@ test.describe('UX-24 audited theme matrix', () => {
     const successGaugeZone = await page.evaluate(normalizeComputedColor,
       await resolveThemeColor(page, 'color', 'hsl(var(--success) / 0.2)'));
     expect(await readComputedColor(controlGaugeCard.locator('svg rect').nth(1), 'color')).toBe(successGaugeZone);
-    await expectSemanticFocusRing(page, controlGaugeCard, 'Control gauge card');
+    await expectSemanticFocusRing(page, controlGaugeAction, 'Control gauge card');
     // W8: "Add KRI" is an outline Button (foreground text), not an accent-text link look.
     const addKriButton = page.getByRole('button', { name: /Add KRI/i });
     expect(await addKriButton.evaluate((element) => getComputedStyle(element).color))
@@ -1090,7 +1100,7 @@ test.describe('UX-24 audited theme matrix', () => {
     await existingLinksDialog.getByRole('button', { name: /^close$/i }).first().click();
     await expect(existingLinksDialog).toBeHidden();
     await expect(manageExistingLinksButton).toBeFocused();
-    await expectSemanticFocusRing(page, controlGaugeCard, 'Control gauge card after dialog close');
+    await expectSemanticFocusRing(page, controlGaugeAction, 'Control gauge card after dialog close');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/controls\/9903$/);
 
@@ -1601,7 +1611,8 @@ test.describe('UX-24 audited theme matrix', () => {
       () => linkedRiskTitle.evaluate((element) => getComputedStyle(element).color),
       { message: 'linked Risk title reaches the readable hover foreground' },
     ).toBe(accentText);
-    const linkedKriCard = page.getByRole('button', { name: /UX-24 Linked KRI/i });
+    const linkedKriTitle = page.getByRole('button', { name: 'UX-24 Linked KRI' });
+    const linkedKriCard = page.getByRole('article').filter({ has: linkedKriTitle });
     expect(await readComputedColor(linkedKriCard.locator('svg rect').nth(1), 'color')).toBe(successGaugeZone);
     await expectReadableTypography(linkedKriCard.getByText('Metric Detail'), 'KRI gauge descriptor');
     await expectReadableTypography(linkedKriCard.getByText(/min$/), 'KRI gauge minimum');

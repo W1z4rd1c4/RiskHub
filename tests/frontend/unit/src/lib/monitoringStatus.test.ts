@@ -33,4 +33,17 @@ describe('monitoring status presentation', () => {
         expect(getKriMonitoringMeta('breach').gaugeZoneClassName)
             .toBe(getControlMonitoringMeta('failed').gaugeZoneClassName);
     });
+
+    it('names the badge tone of every monitoring status so badges take a tone, not a class string (#188)', () => {
+        expect(getControlMonitoringMeta('passed').tone).toBe('success');
+        expect(getControlMonitoringMeta('needs_review').tone).toBe('warning');
+        expect(getControlMonitoringMeta('failed').tone).toBe('danger');
+        expect(getControlMonitoringMeta('new').tone).toBe('info');
+        expect(getControlMonitoringMeta(null).tone).toBe('neutral');
+        expect(getKriMonitoringMeta('optimal').tone).toBe('success');
+        expect(getKriMonitoringMeta('warning').tone).toBe('warning');
+        expect(getKriMonitoringMeta('breach').tone).toBe('danger');
+        expect(getKriMonitoringMeta('not_submitted').tone).toBe('warning');
+        expect(getKriMonitoringMeta(undefined).tone).toBe('neutral');
+    });
 });

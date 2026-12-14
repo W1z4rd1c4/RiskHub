@@ -87,9 +87,9 @@ test.describe('Risk Management (Deterministic)', () => {
             riskManagerPage.getByRole('heading', { name: E2E_RISKS.PENDING_DELETE_APPROVAL.name })
         ).toBeVisible({ timeout: 15000 });
 
-        // KRIGaugeCard is a single native action with the metric in its name.
+        // KRIGaugeCard (#188 RelatedRecordSummary) is a single native action named by the metric.
         const kriCard = riskManagerPage.getByRole('button', {
-            name: /^E2E-KRI-003 Property Accumulation Percentage /,
+            name: /^E2E-KRI-003 Property Accumulation Percentage$/,
         });
         await expect(kriCard).toBeVisible({ timeout: 15000 });
         await kriCard.click();

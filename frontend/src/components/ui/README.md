@@ -115,6 +115,9 @@ per file under **Contents**) plus the rules for using and extending it.
   (`h2` section title by default, eyebrow, description, actions; the actions
   wrap below a title that no longer fits beside them), `CardTitle`,
   `CardBody`, `CardFooter`.
+- `related-record-summary.tsx` — `RelatedRecordSummary` (#188): the one
+  presentation of a record linked to the record on screen. See **Related
+  records** below.
 - `inline-message.tsx` — `InlineMessage` banner (§4.10, AX-05): tone
   info/success/warning/danger/neutral; `danger` → `role="alert"`, other tones →
   `role="status"` (`live` overrides); optional named dismiss button.
@@ -202,6 +205,53 @@ per file under **Contents**) plus the rules for using and extending it.
   render-prop onto it.
 - `SearchableEntitySelect.tsx` — link picker with a server-driven search box
   for large entity directories (link sections, ownership pickers).
+
+## Related records
+
+One summary for every linked record (#188, UIC-11/12; audit §4.10): a Control's
+risks, a Risk's controls / KRIs / vendors, a KRI's risk and a Vendor's risks /
+controls / KRIs all render `RelatedRecordSummary`, through a domain adapter that
+keeps the labels, tones and status meaning (`ControlGaugeCard`, `KRIGaugeCard`,
+`VendorLinkedRiskCard`, the Control overview `LinkedRiskCard`, the Risk linked
+vendors section and the KRI linked risk).
+
+| Variant | Use | Frame |
+| --- | --- | --- |
+| `compact` (default) | a collection of linked records in a grid | `Card tone="nested" padding="compact"`, one column: identity, status row, description (3 lines), metadata rows, body, action slot |
+| `expanded` | the primary single relationship (a KRI's risk) | `Card tone="nested" padding="default"`, at `lg` identity / description / body beside the metadata and action column |
+
+Both variants share the slot rules, in reading order:
+
+- **Identity (D1):** `kind` eyebrow caption, then the business `identifier` as
+  its own element in the entity-identifier role (`ENTITY_IDENTIFIER_CLASS`, never
+  a database id), then the title heading (`h3`; `h4` under a group `h3` such as
+  an archived group) in the card-title role. The identifier is the card action's
+  accessible description (`aria-describedby`) and is never part of the title, the
+  heading or the action's accessible name. The heading may hold the action (a
+  link or `button` inside it); a `button` never wraps the heading. Titles and
+  identifiers wrap (`overflow-wrap:anywhere`); they are never truncated.
+- **Status row:** the archived status first, then the domain `statuses` badges
+  (`Badge` / `SeverityBadge` / `RiskTypeBadge` at the default `md` size, one
+  wrapping row). Badges take a `tone`, never a colour class.
+- **Metadata:** a `dl` (`dt` eyebrow, `dd` `text-sm font-semibold`, optional
+  muted `detail` line): label and value on one row in `compact`, stacked in a
+  two-up grid in `expanded`.
+- **Body:** domain content such as a gauge, pushed to the bottom of a compact
+  card so a row of cards aligns.
+- **Action slot:** at most one primary action, a native `button`
+  (`onActivate`, e.g. a quick view) or a router link (`href`), stretched over
+  the card (`after:inset-0`) so the card is one keyboard stop without nested
+  interactive content. Without a `label` the action is the title; with a
+  `label` it is the visible action copy at the end of the card, named by the
+  title and that copy. Section-level actions (link, manage links, create) stay
+  in the section's `CardHeader` / footer and keep their capability gates.
+
+Only a summary with an `action` is interactive (`Card interactive`: hover
+surface and a title hover colour); a summary without one is static. Archived:
+`archivedLabel` (the domain's translated lifecycle label) renders a neutral
+`Badge` with the archive icon. An archived summary is never dimmed (no container
+opacity) and its action stays enabled; archived is not disabled unless a
+capability says so.
 
 ## Control geometry
 
@@ -341,9 +391,9 @@ owners instead of local size/weight combinations; nothing renders below 11px.
 | Role | Element | Recipe | Owner |
 | --- | --- | --- | --- |
 | Page title | the route's one `h1` | `font-heading text-3xl font-bold tracking-tight text-foreground` (`PAGE_TITLE_CLASS`); the pre-auth `AuthFrame` card keeps its named `text-2xl` variant | `PageHeader`, `EntityDetailHeader` |
-| Entity identifier | `span` before the title, then a named `·` separator; on a record card its own element before the card title, which names the card action and is its accessible description | `text-sm font-bold text-muted-foreground`, `break-all` (`ENTITY_IDENTIFIER_CLASS`); never concatenated into the title, never a numeric database id | `EntityDetailHeader` `identifier`, `VendorLinkedRiskCard` |
+| Entity identifier | `span` before the title, then a named `·` separator; on a related-record card its own element before the card title, and the accessible description of the card action the title names | `text-sm font-bold text-muted-foreground`, `break-all` (`ENTITY_IDENTIFIER_CLASS`); never concatenated into the title, never a numeric database id | `EntityDetailHeader` `identifier`, `RelatedRecordSummary` `identifier` |
 | Section title | `h2` | `font-heading text-xl font-semibold text-foreground` (`SECTION_TITLE_CLASS`) | `CardHeader` / `DetailSection`, `CardTitle as="h2"` (form steps, divider labels) |
-| Card / subsection title | `h3`, or the name inside a whole-card `button` (no heading allowed there) | `font-heading text-base font-semibold text-foreground` (`CARD_TITLE_ROLE_CLASS`) | `CardHeader titleAs="h3"`, `CardTitle as="h3"`; subgroup titles inside a section (draft / archived groups, register-link lanes, derived blocks) and linked-record card titles |
+| Card / subsection title | `h3` (`h4` under a group `h3`), or the name inside a whole-card `button` (no heading allowed there) | `font-heading text-base font-semibold text-foreground` (`CARD_TITLE_ROLE_CLASS`) | `CardHeader titleAs="h3"`, `CardTitle as="h3"`; subgroup titles inside a section (draft / archived groups, register-link lanes, derived blocks) and linked-record card titles |
 | Field label (form control, incl. required) | `label` | `text-sm font-medium leading-none text-foreground`; `required` adds the aria-hidden `*` at the same size, never an 11px or uppercase label | `Field` / `Label` |
 | Eyebrow label / overline (section kicker, card caption, KPI or chart caption) | `p`, `span`, never a heading | `.text-eyebrow` (11px / 600 / uppercase / `tracking-wide` / muted) | `CardHeader` `eyebrow` |
 | Field label (read-only value) | `dt` | `.text-eyebrow`, as an eyebrow label over its value | `DetailField` |
@@ -375,9 +425,11 @@ dashboard and history files may only lower their baselined counts.
 The element follows the outline and the recipe follows the role, so the recipes
 are exported for non-heading titles: `PAGE_TITLE_CLASS` and
 `ENTITY_IDENTIFIER_CLASS` (`components/layout/PageHeader`),
-`SECTION_TITLE_CLASS` and `CARD_TITLE_ROLE_CLASS` (`card.tsx`). A whole-card
-`button` (`ControlGaugeCard`, `KRIGaugeCard`) cannot contain a heading, so its
-name is a `span` with the card-title recipe.
+`SECTION_TITLE_CLASS` and `CARD_TITLE_ROLE_CLASS` (`card.tsx`). A heading never
+sits inside a `button`: a whole-card `button` (`Card as="button"`, such as a
+drill-down group card) names itself with a `span` in the card-title recipe, while
+a linked-record card (`RelatedRecordSummary`, incl. `ControlGaugeCard` and
+`KRIGaugeCard`) keeps its title heading and places the stretched action inside it.
 
 **Card header spacing.** `CardHeader` owns the gap to the card body: 16px by
 default, or `divider` for a header row separated by a rule (`border-b`, 16px
