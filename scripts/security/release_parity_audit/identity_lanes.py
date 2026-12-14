@@ -24,19 +24,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from release_parity_audit.runtime_commands import deploy_cli_prod_docker_dry_run_command
-from release_parity_audit.types import CommandResult
-
-_BACKEND_DIR = Path(__file__).resolve().parents[3] / "backend"
-if str(_BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(_BACKEND_DIR))
-
-from app.core.production_contract import (  # noqa: E402
+# backend/ is on sys.path via the package bootstrap (release_parity_audit/__init__.py).
+from app.core.production_contract import (
     IDENTITY_METHOD_CONFIG_KEYS,
     IDENTITY_METHOD_SECRET_FILES,
     IDENTITY_PROFILE_CHOICES,
     foreign_identity_method_inputs,
 )
+
+from release_parity_audit.runtime_commands import deploy_cli_prod_docker_dry_run_command
+from release_parity_audit.types import CommandResult
 
 PASS = "PASS"
 FAIL = "FAIL"
