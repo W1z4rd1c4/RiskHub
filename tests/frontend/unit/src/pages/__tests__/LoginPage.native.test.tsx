@@ -196,6 +196,43 @@ describe('Native login authority', () => {
         expect(getSessionSnapshot().token).toBeNull();
     });
 
+    it.each([
+        { route: 'reset-password', link: false, field: /^email/i, value: 'user@example.test', submit: /send reset email/i,
+            endpoint: '*/api/v1/auth/local/password/reset/request', reply: () => HttpResponse.json({ status: 'accepted' }, { status: 202 }),
+            done: () => screen.findByText(/If this address is eligible/) },
+        { route: 'enroll', link: true, field: /new password/i, value: 'An invitation passphrase 123', submit: /^continue$/i,
+            endpoint: '*/api/v1/auth/local/enrollment/start', reply: () => HttpResponse.json({ status: 'completed' }, { status: 202 }),
+            done: () => screen.findByText(/Your password is set/) },
+        { route: 'recover', link: true, field: /^password/i, value: 'current password 123', submit: /^continue$/i,
+            endpoint: '*/api/v1/auth/local/recovery/start',
+            reply: () => HttpResponse.json({ challenge: 'recovery', provisioning_uri: 'otpauth://totp/RiskHub?secret=JBSWY3DPEHPK3PXP', expires_in: 300 }),
+            done: () => screen.findByLabelText(/authenticator setup key/i) },
+    ])('offers no $route form until the runtime config permits it, then submits once', async ({ route, link, field, value, submit, endpoint, reply, done }) => {
+        const path = `/auth/local/${route}`;
+        if (link) window.history.replaceState(null, '', `${path}#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`);
+        let releaseConfig!: () => void;
+        const configGate = new Promise<void>((resolve) => { releaseConfig = resolve; });
+        let configRequested = false;
+        let submissions = 0;
+        server.use(
+            http.get('*/api/v1/auth/config', async () => { configRequested = true; await configGate; return HttpResponse.json(nativeConfig); }),
+            http.post(endpoint, () => { submissions += 1; return reply(); }),
+        );
+        renderFlow(path);
+        await waitFor(() => expect(configRequested).toBe(true));
+        expect(screen.queryByLabelText(field)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: submit })).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Please wait…');
+        expect(screen.getByRole('link', { name: /return to sign in/i }).closest('[aria-busy="true"]')).not.toBeNull();
+        await act(() => Promise.resolve(releaseConfig()));
+        const user = userEvent.setup();
+        await user.type(await screen.findByLabelText(field), value);
+        expect(screen.getByRole('link', { name: /return to sign in/i }).closest('[aria-busy="true"]')).toBeNull();
+        await user.click(screen.getByRole('button', { name: submit }));
+        await done();
+        expect(submissions).toBe(1);
+    });
+
     it('does not replay a reset after a lost single-use response', async () => {
         signedIn();
         let calls = 0;
