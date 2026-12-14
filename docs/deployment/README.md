@@ -25,7 +25,7 @@ Common rules across both targets:
 - The scheduler runs as a separate singleton runtime.
 - Scheduler ownership is enforced in-app with a Postgres advisory lock and recorded in `scheduler_job_runs`.
 - Post-commit side effects are dispatched from the transactional outbox table `app_outbox_events`.
-- Production runs with `DEBUG=false`, `MOCK_AUTH_ENABLED=false` and a validated installation profile; source admission currently permits Entra only until #208.
+- Production runs with `DEBUG=false`, `MOCK_AUTH_ENABLED=false` and exactly one identity deployment method, Microsoft Entra or native RiskHub users, chosen explicitly at install time ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)). Mixed methods fail closed; native admission requires the complete secure profile.
 - Public `GET /api/v1/readyz` is the machine-facing readiness probe.
 - Public `GET /api/v1/health` is the diagnostic probe with dependency state for dashboards and smoke checks.
 
@@ -35,14 +35,18 @@ Fresh installs bind the empty database before Entra user bootstrap. Existing unb
 installations require explicit maintenance adoption before the first upgrade of the
 identity schema. Follow [identity foundations](../security/identity-foundations.md)
 for the report, dry-run, adoption and verification procedure. Startup only validates.
-Native password authentication has a configurable required/optional MFA contract,
-and managed profile selection; production admission remains gated by #208 and UI delivery is tracked separately.
+Choose the identity deployment method before the first install and follow its
+guide: [Microsoft Entra](./identity-entra.md) or [native RiskHub users](./identity-native.md)
+(required or optional MFA). The methods have separate templates, secret files and
+validation; switching later is a governed maintenance migration, not a flag.
 
 ## Read This First
 
 | Doc | Purpose |
 |---|---|
 | [production.md](./production.md) | Operator quickstart for install, upgrade, smoke, logs, and rollback |
+| [identity-entra.md](./identity-entra.md) | Microsoft Entra identity deployment method: selection, config, secrets, operations |
+| [identity-native.md](./identity-native.md) | Native identity deployment method: selection, secure profile, bootstrap, operations |
 | [two-host-installation.md](./two-host-installation.md) | Private-network setup for separate application and PostgreSQL hosts, with optional GitHub Actions |
 | [reference.md](./reference.md) | Config keys, derived values, command reference, runtime defaults |
 | [advanced.md](./advanced.md) | Maintainer details, release artifacts, and internal implementation mapping |
@@ -99,11 +103,11 @@ Release inputs:
 
 ## Native installation and bootstrap
 
-See [native installation preparation](production.md#native-installation-preparation-and-release-boundary)
-for `--user-management custom`, `LOCAL_MFA_POLICY=required` (default) or
-`LOCAL_MFA_POLICY=optional`, secret ownership, handoff/resume, upgrades and diagnostics.
-The same renderer supports Docker/Linux; source admission remains closed until #208.
-Admin/CRO recipients choose passwords and completed accounts cannot be reset by bootstrap.
+See the [native identity guide](./identity-native.md) for `--user-management custom`,
+`LOCAL_MFA_POLICY=required` (default) or `LOCAL_MFA_POLICY=optional`, the secure-profile
+admission check, secret ownership, handoff/resume, upgrades and diagnostics. The same
+renderer supports Docker/Linux. Admin/CRO recipients choose passwords and completed
+accounts cannot be reset by bootstrap.
 
 ## Identity backup and restore
 

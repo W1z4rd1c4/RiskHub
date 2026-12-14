@@ -1,6 +1,6 @@
 # Production Quickstart
 
-> **Last Updated**: 2026-09-12
+> **Last Updated**: 2026-12-14
 > **Audience**: Production administrators
 
 ## Choose A Target
@@ -51,9 +51,15 @@ for a concrete nginx example and certificate-acquisition pointers.
 
 ## 2. Create The Operator Config
 
+Choose the identity deployment method first: [Microsoft Entra](./identity-entra.md)
+(`--user-management entra`) or [native RiskHub users](./identity-native.md)
+(`--user-management custom`). A fresh unattended install must pass the flag; the
+examples below show Entra. The methods never mix in one installation.
+
 ```bash
 ./scripts/install.sh production \
   --target docker \
+  --user-management entra \
   --backend-image ghcr.io/<owner>/riskhub-backend:v1.2.3@sha256:<64-hex-digest> \
   --backend-db-image ghcr.io/<owner>/riskhub-backend-db:v1.2.3@sha256:<64-hex-digest> \
   --frontend-image ghcr.io/<owner>/riskhub-frontend:v1.2.3@sha256:<64-hex-digest> \
@@ -67,6 +73,7 @@ bundle_sha256="$(gh api repos/W1z4rd1c4/RiskHub/releases/tags/v1.2.3 \
   --jq '.assets[] | select(.name == "riskhub-linux-v1.2.3.tar.gz") | .digest')"
 ./scripts/install.sh production \
   --target linux \
+  --user-management entra \
   --bundle ./riskhub-linux-v1.2.3.tar.gz \
   --bundle-sha256 "${bundle_sha256}"
 ```
@@ -110,6 +117,9 @@ If you enable read-only Entra business-role metadata in RiskHub, set `ENTRA_BUSI
 
 For Entra credential rotation, follow the rolling restart runbook in `docs/deployment/runbooks/entra-credential-rotation.md`. `ENTRA_CREDENTIAL_FINGERPRINT` is a cache-key hint, not a substitute for restarting workers.
 
+The list below shows the Entra method; a native render carries `DIRECTORY_PROVIDER=none`
+and its `LOCAL_*` keys instead of the Entra-only keys.
+
 Rendered production runtime config is intentionally opinionated:
 
 - `DIRECTORY_PROVIDER=graph`
@@ -149,8 +159,8 @@ Before upgrading an existing unbound installation, back up the database, configu
 and secrets, drain all API/scheduler writers, and complete the
 [identity adoption procedure](../security/identity-foundations.md) with the new
 release's DB-task tooling. Fresh installs initialize the empty database automatically
-before profile-specific bootstrap. Production admission still permits Entra only; local MFA is a staged
-native feature awaiting the remaining identity release gates.
+before method-specific bootstrap. Native production admission requires the complete
+secure profile described in the [native guide](./identity-native.md).
 
 Managed upgrades stop API/scheduler writers before migrations. If migration, identity
 verification or bootstrap fails, keep maintenance active and fix forward before
@@ -303,106 +313,21 @@ Rollback does not downgrade the database. Use forward-fix migrations and backups
 
 ## Native installation preparation and release boundary
 
-The shared installer accepts `--user-management entra|custom` on both targets.
-Fresh interactive setup offers Entra by default; unattended setup without a choice
-retains Entra semantics. The only persisted identity selector is the canonical
-`AUTH_MODE`/`DIRECTORY_PROVIDER` tuple. Existing installations retain that tuple and
-native MFA policy on reruns/upgrades. Conflicting options, tenant/profile changes,
-and missing recorded configuration are refused before replacing services.
+The native identity deployment method has its own operator guide:
+[identity-native.md](./identity-native.md). It covers `--user-management custom`,
+`--mfa-policy required|optional`, the native template and protected files, the
+secure-profile admission check, Admin/CRO handoff and resume, status/doctor/verify,
+upgrade, rollback and the method-switching boundary. The Entra method is covered by
+[identity-entra.md](./identity-entra.md).
 
-The custom profile is implemented for component verification, but **production
-admission remains closed until #208**. Deploy/upgrade reports that boundary;
-there is no runtime bypass. Do not enable debug/mock authentication to work around it.
-The following prepares its files without deploying an application:
+Both methods share this guide's targets, release inputs, preflight, deploy, smoke and
+rollback commands. A recorded method and MFA policy are preserved on reruns and
+upgrades; conflicting options, tenant/method changes and missing recorded
+configuration are refused before services are replaced. Configuration or secret files
+of the other method are refused by name at render, preflight and startup
+([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)).
 
-```bash
-./scripts/deploy.sh init --target docker --user-management custom --mfa-policy optional \
-  --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets
-# The same interface accepts --target linux. Omit --mfa-policy for required MFA.
-```
-
-For an accepted release, add `--user-management custom --mfa-policy optional` to the
-public `install.sh production` command with its normal pinned images or Linux bundle.
-`required` is the default. Optional policy permits password-only users and admins
-after verified invitation/password setup; accounts with a confirmed factor still
-require it. On upgrade omit those options to preserve the recorded policy. Changing
-a recorded MFA policy is an explicit config edit applied consistently to all workers;
-read [session implications](../security/identity-local-credentials.md#session-lifetime-and-revocation).
-
-Use `scripts/deploy/templates/riskhub-native.env.example` for the non-secret inputs.
-Managed preflight uses the runtime's proxy policy: configure exact proxy hops or
-narrow dedicated proxy subnets. Broad trust such as `0.0.0.0/0`, `::/0` or whole
-private-address ranges is refused, including broad Docker-derived defaults, before
-runtime files or services are replaced. Managed installation does not enable the
-runtime's broad-trust exception.
-
-Configure the real HTTPS origin, distinct admin/CRO emails, SMTP hostname/port,
-verified `starttls` or `tls`, sender and username. Allow 128 MiB of KDF budget per API
-worker, within the deployment's available memory. The packaged password blocklist,
-15–128-character policy and eight-hour full-authentication limit remain mandatory.
-An optional additional blocklist or SMTP CA uses the documented protected file path.
-
-Native secret preparation creates separate random keyring keys once and leaves
-existing files untouched, including unused Entra files. It creates no Entra
-credential placeholders or mounts for native services. Populate `local_smtp_password`
-and register at least two independent approver public keys in
-`local_recovery_approvers`; the initial empty trust file is intentionally unusable.
-Follow the [keyring format](../security/identity-local-credentials.md) and
-[approver registration](../security/identity-recovery.md#privileged-or-last-admin-recovery).
-Keep those three native files owner-only (normally `0400`) and owned by service UID
-10001 or the configured Linux service user. Common DB/JWT/Redis files retain their
-protected deployment ownership. No private approver keys belong on this server.
-If scaffold creation is interrupted, validate existing files; restore a known keyring
-instead of rerunning initialization to replace it.
-
-Before service replacement, the candidate DB package performs a read-only check of
-profile/binding, schema revision, supported password hashes and actual decryption
-with retained key material. A populated unbound database requires explicit Entra
-adoption in maintenance; demo/native conversion is never automatic. Fresh empty
-installations migrate, bind/verify, then bootstrap. Upgrades drain all API/scheduler
-writers before migrations and bootstrap. The database image runs its bootstrap as
-UID 10001; Linux uses the application service UID. A protected sibling `handoff/`
-directory next to the runtime directory holds separate admin/CRO invitation files.
-
-Deliver each handoff privately to its recipient. They choose their own password
-and complete the selected MFA policy. A resumed installer preserves pending handoffs,
-including explicitly reissued paths, and never resets completed users. If failure
-occurs after grants commit, inspect [bootstrap status and resumable handoff](../security/identity-bootstrap.md)
-before retrying. Only the explicit maintenance reissue/abort commands change those
-artifacts. Keep writers stopped after a failed migration/bootstrap until reconciled.
-Retry the same `install.sh production` command with the same configuration, secret
-directory and immutable release inputs after resolving the reported failure. A
-recorded partial install resumes through candidate compatibility and bootstrap
-checks even if application containers or the Linux `current` link were never
-created. Linux removes the unused candidate from a failed attempt so the same
-bundle can be extracted again; an activated or previous release is preserved.
-If activation succeeded but a later smoke check failed, inspect status first and
-use the documented compatible-release upgrade/rollback procedure. Never delete
-runtime identity files or handoffs to make an installation appear fresh.
-
-`install.sh status --mode production --target docker|linux --json` includes the
-selected identity, MFA policy, external directory applicability, security availability
-and initial enrollment state. `doctor --deep` additionally checks SMTP TLS/login
-without sending a message. SMTP unreachability is `delivery=degraded`; invalid
-security state is `security=unavailable`. Neither probe changes accounts or sessions.
-Infrastructure readiness is not completed onboarding: `verify` requires completed
-native admin/CRO enrollment and working delivery. `doctor --repair` may restart
-valid runtimes and reconstruct metadata, but refuses missing/invalid identity state;
-it never changes profiles, regenerates secrets, resets passwords/factors, unsuspends
-accounts or bypasses recovery approvals. Restore recorded config/security files through
-the documented operator procedure before retrying. Logs retain sanitized failure
-categories; never paste handoffs, passwords or secret file contents into support logs.
-
-Back up PostgreSQL and the full retained keyring plus JWT/Redis/SMTP files before
-upgrades, with independent recovery public-key registration and protected handoffs.
-Native Docker rollback uses `upgrade` with all four pinned artifacts of the intended
-compatible release; the per-container previous-image shortcut is refused. Linux
-checks the previous release before changing its symlink. Rollback never downgrades
-the database: a candidate must support the current schema,
-contract, hashes and retained keys. If it cannot, keep maintenance active and roll
-forward. Follow [identity-safe backup and restore](../security/identity-restore.md)
-for executable checkpoint, quarantine, cutover and reconciliation commands. A restore
-always replaces JWT signing authority; never reinstate a historical JWT secret.
-Final production admission remains the separate #208 gate. The owner explicitly
-skipped real Entra tenant and Linux runtime acceptance on September 26; those
-environment journeys are unverified.
+Release evidence for this delivery omits real Entra tenant journeys and Linux
+runtime journeys by owner decision (2026-09-26, `SKIPPED_BY_OWNER`); those
+environment journeys are unverified. No document here authorizes a production
+deployment; follow your normal change approval.

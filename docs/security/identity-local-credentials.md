@@ -1,8 +1,10 @@
 # Native credentials — group 2 developer and operator contract
 
 Scope: native backend credentials for #197–#200, including optional MFA,
-administrator-created invitations and user-managed passwords. **Native production
-is not enabled yet**: ADR-018 retains the release admission guard until #208.
+administrator-created invitations and user-managed passwords. Native production is
+a separate identity deployment method: it is admitted only with the complete secure
+profile of [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md) and is
+operated through the [native operator guide](../deployment/identity-native.md).
 Read [identity foundations](identity-foundations.md) before schema changes; #210
 builds on #209. Candidate-specific review and CI evidence lives in the PRs.
 
@@ -10,7 +12,8 @@ builds on #209. Candidate-specific review and CI evidence lives in the PRs.
 
 Select `AUTH_MODE=password` and `DIRECTORY_PROVIDER=none` together for native
 component verification. Existing Entra and hybrid development flows retain their
-separate behavior. No environment variable bypasses the production-release guard.
+separate behavior. No environment variable bypasses the secure-profile admission
+check, and a native runtime refuses any Entra configuration (and vice versa).
 Use a correctly bound installation; native mode refuses directory-linked users.
 Native debug startup connects to configured Redis and fails before starting runtime
 services if Redis is missing or unavailable. Hybrid demo mode retains its existing
@@ -81,7 +84,7 @@ through legacy user edits. Password reset preserves enrolled factors and revokes
 sessions; it is not lost-factor recovery. Email changes use the separate verified-address
 workflow. Account-security and Admin invitation/lifecycle screens consume these backend
 contracts. See the [operator runbook](../admin/user-management.md); production
-admission remains gated by #208.
+admission requires the secure native profile (ADR-019).
 
 Changing `LOCAL_MFA_POLICY` from optional to required rejects existing password-only
 access/refresh credentials; the next login enters factor enrollment. Switching to
@@ -243,7 +246,8 @@ replay bootstrap, reset factors through SQL, add hybrid fallback, or recreate an
 session/crypto/mail framework. Rollback must retain Argon2/factor decryptability,
 suspension and all revocations, or disable native authentication and roll forward
 under maintenance. Migration downgrade intentionally refuses destructive credential
-loss. The Entra-only production guard remains authoritative.
+loss. Production admission follows ADR-019: Entra is unchanged and native requires the
+complete secure profile; there is no override.
 
 ## Native browser experience (#205)
 
@@ -270,8 +274,7 @@ pending work. A lost single-use response does not trigger an automatic retry.
 Password/email/factor completion clears the prior session before normal login;
 backup codes can be acknowledged after that clearing. No web privileged-recovery
 override or public registration is provided. EN/CS forms use shared accessible
-controls and preserve the cold-login dependency gate. The native production guard
-remains closed until #208.
+controls and preserve the cold-login dependency gate.
 
 ## Authentication audit classifications
 
@@ -300,8 +303,8 @@ ordinary login again and clears the current refresh cookie.
 scanner and pending-artifact assertions. Exact audit projections, PostgreSQL email
 collisions, real Redis reset thresholds and TLS notice retries remain in the
 corresponding identity suites. These are executable acceptance cases, not claims of
-passing Linux infrastructure gates. Open prerequisite issues and #208 admission
-remain governed by their live tracker state.
+passing Linux infrastructure gates. Open prerequisite issues remain governed by
+their live tracker state.
 
 Completed native password-only and factor logins use the shared `login` audit
 action. Denied passwords, factors, recent-authentication proofs and exhausted
