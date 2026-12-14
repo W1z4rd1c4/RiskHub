@@ -55,7 +55,7 @@ export function RiskTrendChart({ data, emptyMessage }: RiskTrendChartProps) {
             }}
         >
             <ResponsiveContainer width="100%" height={260} initialDimension={{ width: 1, height: 260 }}>
-                <AreaChart data={data} margin={{ top: 20, right: 10, left: -25, bottom: 0 }}>
+                <AreaChart data={data} margin={{ top: 20, right: 10, left: 0, bottom: 0 }}>
                     <defs>
                         <linearGradient id="totalGradientNew" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor={chartTheme.series.primary} stopOpacity={0.15} />
@@ -75,11 +75,11 @@ export function RiskTrendChart({ data, emptyMessage }: RiskTrendChartProps) {
                         dy={10}
                     />
                     <YAxis
+                        width="auto"
                         tick={chartAnnotationText(chartTheme.axisTickFill)}
                         axisLine={false}
                         tickLine={false}
                         allowDecimals={false}
-                        dx={-5}
                     />
                     <Tooltip
                         {...tooltipProps}
