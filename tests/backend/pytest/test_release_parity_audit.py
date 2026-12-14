@@ -5847,3 +5847,6 @@ def test_below_floor_host_node_is_reported_as_unavailable_runtime(monkeypatch, t
     finding_ids = {str(item["id"]) for item in audit.findings}
     assert "ENV-dev-sh-node-runtime-unavailable" in finding_ids
     assert "P2-node-major-mismatch" not in finding_ids
+    unavailable = next(item for item in audit.findings if item["id"] == "ENV-dev-sh-node-runtime-unavailable")
+    assert unavailable["required_floor"] == "24.15.0"
+    assert unavailable["summary"].endswith("on this host (engines.node floor 24.15.0).")
