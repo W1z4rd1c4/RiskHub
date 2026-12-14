@@ -36,6 +36,7 @@ from opentelemetry.sdk.trace import TracerProvider as SdkTracerProvider
 from opentelemetry.util._once import Once
 
 from app.core.config import Settings
+from app.core.otel import configure_opentelemetry
 from app.main import create_app
 
 LOOPBACK = "127.0.0.1"
@@ -354,6 +355,10 @@ def test_startup_refuses_a_case_variant_of_the_traces_path(
         pytest.param(f"http://{URL_USERINFO}@{LOOPBACK}:port", id="non-numeric-port"),
         pytest.param(f"http://{URL_USERINFO}@{LOOPBACK}:0", id="port-zero"),
         pytest.param(f"https://{URL_USERINFO}@[::1", id="unclosed-ipv6-host"),
+        pytest.param(f"https://{URL_USERINFO}@[not-an-address]:4318", id="bracketed-non-ipv6-host"),
+        pytest.param(f"http://{URL_USERINFO}@::1:4318", id="unbracketed-ipv6-host"),
+        pytest.param(f"http://{URL_USERINFO}@{LOOPBACK}:65536", id="port-above-65535"),
+        pytest.param(f"http://{URL_USERINFO}@{LOOPBACK}:-1", id="negative-port"),
     ],
 )
 def test_startup_refuses_a_malformed_endpoint_without_echoing_it(
@@ -378,15 +383,31 @@ def test_startup_refuses_a_malformed_endpoint_without_echoing_it(
     assert "http:// or https://" in message
 
 
+@pytest.mark.parametrize(
+    ("password_in_url", "expected_password"),
+    [
+        pytest.param(URL_SECRET, URL_SECRET, id="plain"),
+        pytest.param(f"{URL_SECRET}[x", f"{URL_SECRET}[x", id="raw-open-bracket"),
+        pytest.param(f"x]{URL_SECRET}", f"x]{URL_SECRET}", id="raw-close-bracket"),
+        pytest.param(f"{URL_SECRET}[x]y", f"{URL_SECRET}[x]y", id="raw-bracket-pair"),
+        pytest.param(f"{URL_SECRET}%5Bx", f"{URL_SECRET}[x", id="percent-encoded-bracket"),
+    ],
+)
 def test_endpoint_with_userinfo_sends_basic_auth_and_is_never_logged(
     collector: OtlpCollectorStub,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
+    password_in_url: str,
+    expected_password: str,
 ) -> None:
-    """Credentials in a well-formed URL stay usable: they reach the collector as Basic auth only."""
+    """Credentials in a well-formed URL stay usable: they reach the collector as Basic auth only.
+
+    Only the host and port after the last @ are validated, so a password with raw [ or ]
+    (which urlsplit would refuse as a broken IPv6 literal) is passed on as written.
+    """
     caplog.set_level(logging.DEBUG)
-    authenticated_url = collector.base_url.replace("http://", f"http://{URL_USERINFO}@", 1)
+    authenticated_url = collector.base_url.replace("http://", f"http://otel-user:{password_in_url}@", 1)
     monkeypatch.setenv(ENDPOINT_ENV, authenticated_url)
 
     create_app(_settings_from_environment(otel_service_name=SERVICE_NAME))
@@ -397,12 +418,43 @@ def test_endpoint_with_userinfo_sends_basic_auth_and_is_never_logged(
 
     [request] = collector.requests
     assert request.path == OTLP_TRACES_PATH
-    assert request.authorization == "Basic " + base64.b64encode(URL_USERINFO.encode()).decode()
+    assert request.authorization == "Basic " + base64.b64encode(f"otel-user:{expected_password}".encode()).decode()
     assert [span.name for span in _spans([_decode(request)])] == ["userinfo-probe"]
     captured = capsys.readouterr()
     logged = "\n".join(record.getMessage() for record in caplog.records)
     for output in (captured.out, captured.err, logged):
         assert URL_SECRET not in output
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "expected"),
+    [
+        pytest.param("http://[::1]:4318", "http://[::1]:4318/v1/traces", id="ipv6-literal"),
+        pytest.param("https://[2001:db8::1]/v1/traces/", "https://[2001:db8::1]/v1/traces", id="ipv6-no-port"),
+        pytest.param(
+            "http://[fe80::1%25eth0]:4318?tenant=a", "http://[fe80::1%25eth0]:4318/v1/traces?tenant=a", id="ipv6-zone"
+        ),
+        pytest.param("http://otel_collector:4318", "http://otel_collector:4318/v1/traces", id="underscore-host"),
+        pytest.param("HTTPS://Collector.Example:65535", "HTTPS://Collector.Example:65535/v1/traces", id="upper-scheme"),
+        pytest.param(
+            f"http://u:{URL_SECRET}[x]%5B@collector:1/",
+            f"http://u:{URL_SECRET}[x]%5B@collector:1/v1/traces",
+            id="userinfo-kept-verbatim",
+        ),
+        pytest.param("http://u:p@ss@collector:4318", "http://u:p@ss@collector:4318/v1/traces", id="at-in-password"),
+    ],
+)
+def test_accepted_endpoint_forms_reach_the_exporter_with_only_the_path_normalized(
+    isolated_global_tracing: None, monkeypatch: pytest.MonkeyPatch, endpoint: str, expected: str
+) -> None:
+    configured: list[str] = []
+    monkeypatch.setenv(ENDPOINT_ENV, endpoint)
+
+    assert configure_opentelemetry(
+        _settings_from_environment(), configure_exporter=lambda url, _service: configured.append(url)
+    )
+
+    assert configured == [expected]
 
 
 def test_request_query_strings_and_tokens_never_reach_the_collector(
