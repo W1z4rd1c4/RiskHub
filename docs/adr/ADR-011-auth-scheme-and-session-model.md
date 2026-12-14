@@ -37,7 +37,7 @@ Auth/session workflow commit adapters use `commit_auth_transaction`, and `commit
 
 Finding `#76` migrated auth-flow endpoint commits to service-owned transactions. Existing `_require_*` body-call helpers and inline `has_permission` 403 branches were frozen; new occurrences fail the architecture ratchet.
 
-2026-12-14: the remaining helpers are an exact, path-and-name registry (`_auth_idiom_baseline.toml`) without a calendar expiry. A pinned ceiling in `test_w12_auth_idiom_ratchet_red.py` rejects any new path or helper name, so the registry can only shrink; adding one requires superseding this decision. The Governance and Vendor-report helpers moved unchanged into shared dependencies in `backend/app/api/v1/endpoints/_auth_dependencies.py`. The access-management guards and the directory-admin dependency stay because separate contracts name them.
+2026-12-14: the remaining helpers are an exact, path-and-name registry (`_auth_idiom_baseline.toml`) without a calendar expiry. An exact pin in `test_w12_auth_idiom_ratchet_red.py` must equal the registry; a retirement trims both, so the registry can only shrink and a retired helper cannot return. Adding one requires superseding this decision. The Governance and Vendor-report helpers moved unchanged into shared dependencies in `backend/app/api/v1/endpoints/_auth_dependencies.py` (evaluation order changed; see the authorization capability contract note of 2026-12-14). The access-management guards and the directory-admin dependency stay because separate contracts name them.
 
 SSO deployment configuration is unchanged. This ADR documents and locks the current exchange boundary: Entra identity verification resolves into a RiskHub session outcome, then RiskHub issues and rotates its own tokens.
 

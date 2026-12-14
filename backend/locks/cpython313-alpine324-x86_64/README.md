@@ -28,11 +28,9 @@ The generator ran twice in the digest-pinned
 `python:3.13.18-alpine3.24@sha256:9ef1a599…b960e` image with byte-identical
 outputs, and `verify` passed two clean, wheel-only, hash-enforced installs,
 `pip check` and exact inventories for both lanes. The rendered candidate
-Dockerfile equals `backend/Dockerfile`. That local run used the base image
-rather than the `builder-base` stage, whose OS packages could not be fetched;
-the same procedure on the previous inputs reproduced the committed CI-generated
-locks byte-for-byte. Hosted CI must still repeat the native comparison, image
-builds and container scans against the PR commit before merge.
+Dockerfile equals `backend/Dockerfile`. Hosted "Python Runtime Lock" run
+49258979593 (commit `32242a3`) regenerated the inputs natively, matched the
+committed locks byte-for-byte and built both hash-enforced production candidates.
 
 ## Previous security refresh: 2026-11-13
 
