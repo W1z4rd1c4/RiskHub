@@ -10,7 +10,11 @@ from install_lib.common import (
     timestamp_utc,
 )
 from install_lib.production_lifecycle import run_production_action
-from install_lib.production_identity import select_identity, validate_installed_identity
+from install_lib.production_identity import (
+    recorded_identity,
+    select_identity,
+    validate_installed_identity,
+)
 from install_lib.production_release import (
     backup_non_secret_production_state,
     ensure_production_release_input,
@@ -302,5 +306,5 @@ def run_verify(
                 deep=True,
             )
         )
-    choice, policy = select_identity(config_path, user_management=None, mfa_policy=None, options=options)
+    choice, policy = recorded_identity(config_path) or ("unrecorded", "not_applicable")
     summary_production_lifecycle("verify", resolved_target, config_path, secret_dir, user_management=choice, mfa_policy=policy)
