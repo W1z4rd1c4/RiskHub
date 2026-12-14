@@ -199,11 +199,13 @@ async function expectDashboardKriWidgetPlacement(page: Page, viewportWidth: numb
         expect(Math.abs(status.top - breach.top), `${label}: the two widgets share one deliberate row`).toBeLessThanOrEqual(1);
         expect(status.left, `${label}: status widget beside the breach widget`).toBeGreaterThanOrEqual(breach.right - 1);
     }
-    for (const matrix of await page.getByTestId('dashboard-risk-matrix-card').all()) {
+    for (const kind of ['gross', 'net'] as const) {
+        const matrix = page.getByTestId(`dashboard-${kind}-risk-matrix-card`);
+        await expect(matrix, `${label}: ${kind} matrix card`).toHaveCount(1);
         const [card] = await settledBoxes(matrix);
         const contents = await settledBoxes(matrix.locator('[title]'));
-        expect(contents.length, `${label}: matrix cells`).toBe(25);
-        for (const cell of contents) expectContainedBox(cell, card, `${label}: risk matrix cell`);
+        expect(contents.length, `${label}: ${kind} matrix cells`).toBe(25);
+        for (const cell of contents) expectContainedBox(cell, card, `${label}: ${kind} risk matrix cell`);
     }
 }
 
