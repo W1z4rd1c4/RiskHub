@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from sqlalchemy import String, and_, cast, false, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from sqlalchemy.sql import Select
 
 from app.core.permissions import control_visibility_clause, kri_visibility_clause, risk_visibility_clause
@@ -94,26 +93,6 @@ async def _approval_resource_visibility_clause(db: AsyncSession, current_user: U
             ApprovalRequest.resource_id.in_(process_query),
         ),
     )
-
-
-async def visible_pending_approvals_for_user(
-    db: AsyncSession,
-    *,
-    current_user: User,
-    resource_type: ApprovalResourceType | None = None,
-    include_requester: bool = True,
-) -> list[ApprovalRequest]:
-    """Load non-privileged pending approvals visible to requester, primary, or scenario approver."""
-    query = await build_visible_pending_approvals_query(
-        db,
-        current_user=current_user,
-        resource_type=resource_type,
-        include_requester=include_requester,
-    )
-    result = await db.execute(
-        query.options(selectinload(ApprovalRequest.requested_by), selectinload(ApprovalRequest.resolved_by))
-    )
-    return list(result.scalars().all())
 
 
 async def build_visible_pending_approvals_query(

@@ -27,20 +27,6 @@ def _serialize_delete_context(context: DeleteApprovalContext | None) -> dict | N
     return serialize_delete_approval_context(context)
 
 
-async def assert_delete_request_allowed(
-    db: AsyncSession,
-    *,
-    resource_type: str,
-    resource_id: int,
-    current_user: User,
-):
-    if resource_type == "risk":
-        return await assert_can_request_delete_risk(db, risk_id=resource_id, current_user=current_user)
-    if resource_type == "control":
-        return await assert_can_request_delete_control(db, control_id=resource_id, current_user=current_user)
-    return await assert_can_request_delete_kri(db, kri_id=resource_id, current_user=current_user)
-
-
 async def build_delete_intake_plan(
     *,
     db: AsyncSession,
