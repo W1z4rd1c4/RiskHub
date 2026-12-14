@@ -360,11 +360,11 @@ Deferred migrations from the September dependency backlog are tracked separately
 
 - [Runtime baselines: Node 26 / Python 3.14](https://github.com/W1z4rd1c4/RiskHub/issues/222).
 - [Frontend framework, styling and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/223).
-  The migration decisions are recorded on the issue. A hold from it is an
-  `ignore` entry in `.github/dependabot.yml` so grouped npm updates stop
-  re-proposing it: `eslint-plugin-react-refresh` stays on 0.4.x. Remove the
-  entry when its migration lands. `eslint-plugin-react-hooks` 7.1 is in use
-  and its React Compiler diagnostics are fixed in the source, not disabled.
+  The migration decisions are recorded on the issue. `eslint-plugin-react-hooks`
+  7.1 is in use and its React Compiler diagnostics are fixed in the source, not
+  disabled. `eslint-plugin-react-refresh` 0.5 is configured through its
+  `reactRefresh.configs.vite()` preset; its stricter export check keeps
+  non-component constants out of component modules.
   Localization uses `i18next` 27 with `react-i18next` 17.1.13+ (the first 17.x
   release that types the `react` init options on i18next 27).
   The frontend builds with Vite 8 (Rolldown bundling, Oxc transforms and
@@ -375,8 +375,7 @@ Deferred migrations from the September dependency backlog are tracked separately
   The frontend compiles with TypeScript 6.0, which stays on 6.0 until
   `typescript-eslint` supports TypeScript 7. TypeScript 6 rejects `baseUrl`
   without `ignoreDeprecations`, so the `paths` entries are relative to their tsconfig.
-  Remaining #223 groups are tracked on the issue; the ESLint 10 migration owns
-  the `ignore` entry above.
+  Remaining #223 groups are tracked on the issue.
 - [Backend framework, crypto, test and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/224).
 
 The GitHub Actions majors from that backlog

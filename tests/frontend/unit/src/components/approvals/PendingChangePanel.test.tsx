@@ -26,10 +26,10 @@ vi.mock('@/i18n/hooks', async () => {
 });
 
 import {
-    PENDING_CHANGE_PANEL_KEYS,
     PendingChangePanel,
     type PendingChangePanelData,
 } from '@/components/approvals/PendingChangePanel';
+import { PENDING_CHANGE_PANEL_KEYS } from '@/components/approvals/pendingChangePanelKeys';
 import i18n from '@/i18n';
 import type { AssetPendingChangeRead } from '@/types/asset';
 import type { ProcessPendingChangeRead } from '@/types/process';

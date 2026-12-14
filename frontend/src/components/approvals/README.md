@@ -23,6 +23,8 @@ Shared presentation primitives for permission-scoped approval data.
   tokens, `namespace` selects the module's `pending_change.*` strings and
   `testIdPrefix` its test ids; reason, requester and diff render only with
   `can_view_diff`, and Cancel only with `can_cancel` plus a handler.
+  `pendingChangePanelKeys.ts` lists those `pending_change.*` keys for the
+  locale-completeness test.
 - `GovernedMutationReasonDialog.tsx` and `PendingChangeCancellationDialog.tsx`
   are thin `ConfirmDialog` adapters (governed link reason; pending-request
   cancellation).

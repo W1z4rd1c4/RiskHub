@@ -13,6 +13,8 @@ import type {
     GovernedRelationshipChange,
 } from '@/types/approval';
 
+import type { PendingChangePanelKey } from './pendingChangePanelKeys';
+
 /**
  * The slice of a governed pending change the panel renders. The Asset,
  * Process, Threat and Vendor `*PendingChangeRead` types all satisfy it, so a
@@ -34,20 +36,6 @@ export interface PendingChangePanelData {
 /** Modules whose `pending_change.*` keys the panel reads. */
 export type PendingChangePanelNamespace = 'assets' | 'processes' | 'threats' | 'vendors';
 
-/**
- * The `pending_change.*` strings every module namespace provides (en + cs); a locale test
- * keeps the four namespaces complete, since the module-bound `t` below is not key-checked
- * by the static usage validator.
- */
-export const PENDING_CHANGE_PANEL_KEYS = [
-    'title',
-    'badge',
-    'cancel',
-    'requested_by_at',
-    'unknown_requester',
-    'diff_restricted',
-] as const;
-type PendingChangePanelKey = typeof PENDING_CHANGE_PANEL_KEYS[number];
 
 interface PendingChangePanelProps {
     pendingChange: PendingChangePanelData;
