@@ -781,6 +781,58 @@ def test_contract_validator_keeps_backend_trivy_blocking_and_frontend_evidence(
     assert any("pre-scan" in error or "backend findings" in error for error in errors)
 
 
+REVIEWED_TRIVY_VERSION_INPUT = "          version: 'v0.77.0'\n"
+
+
+@pytest.mark.parametrize(
+    ("scan_step", "expected_error"),
+    [
+        ("Run Trivy on Backend", "pre-scan step"),
+        ("Run Trivy on Frontend", "frontend Trivy option 'version'"),
+    ],
+)
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "",
+        "          version: 'latest'\n",
+        # v0.69.4 is the compromised March 2026 Trivy release.
+        "          version: 'v0.69.4'\n",
+    ],
+    ids=["action-default", "latest", "unreviewed"],
+)
+def test_contract_validator_pins_reviewed_trivy_scanner_version(
+    tmp_path: Path,
+    scan_step: str,
+    expected_error: str,
+    replacement: str,
+) -> None:
+    workflow = SECURITY_WORKFLOW.read_text(encoding="utf-8")
+    start = workflow.index(f"      - name: {scan_step}\n")
+    assert REVIEWED_TRIVY_VERSION_INPUT in workflow[start : start + 600]
+    mutated = workflow[:start] + workflow[start:].replace(
+        REVIEWED_TRIVY_VERSION_INPUT, replacement, 1
+    )
+    errors = _validate_workflow_text(tmp_path, mutated)
+    assert any(expected_error in error for error in errors)
+
+
+def test_contract_validator_locks_frontend_trivy_action_identity(
+    tmp_path: Path,
+) -> None:
+    workflow = SECURITY_WORKFLOW.read_text(encoding="utf-8")
+    start = workflow.index("      - name: Run Trivy on Frontend\n")
+    pinned = "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"
+    assert pinned in workflow[start : start + 400]
+    mutated = workflow[:start] + workflow[start:].replace(
+        pinned,
+        "aquasecurity/trivy-action@0123456789012345678901234567890123456789",
+        1,
+    )
+    errors = _validate_workflow_text(tmp_path, mutated)
+    assert any("frontend Trivy action" in error for error in errors)
+
+
 @pytest.mark.parametrize(
     ("needle", "replacement"),
     [

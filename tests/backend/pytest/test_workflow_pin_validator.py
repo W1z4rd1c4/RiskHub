@@ -760,6 +760,27 @@ def test_security_workflow_scans_the_actual_dbtasks_target() -> None:
     ] == "error"
 
 
+def test_security_workflow_trivy_scans_share_one_explicit_scanner_version() -> None:
+    import yaml
+
+    workflow = yaml.safe_load(SECURITY_WORKFLOW.read_text(encoding="utf-8"))
+    trivy_steps = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if str(step.get("uses", "")).startswith("aquasecurity/trivy-action@")
+    ]
+
+    assert len(trivy_steps) == 3
+    assert len({step["uses"] for step in trivy_steps}) == 1
+    versions = {step.get("with", {}).get("version") for step in trivy_steps}
+    assert len(versions) == 1
+    (version,) = versions
+    # The action default lags upstream fixes; scan with an explicit release.
+    assert isinstance(version, str)
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", version)
+
+
 def test_gitleaks_allowlist_excludes_local_generated_public_audit_noise() -> None:
     config = tomllib.loads(GITLEAKS_CONFIG.read_text(encoding="utf-8"))
     allowed_paths = "\n".join(config["allowlist"]["paths"])
