@@ -481,7 +481,9 @@ Both Grype lanes print every match, at every severity, as a table in the job log
 have Grype write the JSON report itself (`-o table -o json=/repo/grype-<lane>.json`), so
 the MEDIUM matches that pass the HIGH/CRITICAL gate can be read from the log as well as
 from the retained artifact. `test_grype_lanes_log_every_match_and_write_the_json_report`
-fails on a stdout redirect, a missing table or a report written elsewhere.
+fails when either lane's Grype `docker run` command, or anything after it in the same
+step, contains `>`, `|`, `&` or `;`, when the outputs are anything other than `table`
+and `json=/repo/grype-<lane>.json`, or when it uses `--file`.
 
 When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
 identity in `docs/development/ci-gate-contract.json` (the output of
