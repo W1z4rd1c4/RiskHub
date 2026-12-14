@@ -96,8 +96,7 @@ export function ExportDialog({
             titleId={titleId}
             isBusy={isSubmitting}
             dataTestId={dataTestId}
-            size="md"
-            className="max-w-lg"
+            size="standard"
         >
             <DialogHeader title={title ?? t('export.title')} icon={FileDown} closeLabel={t('actions.close')} />
 

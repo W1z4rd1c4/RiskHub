@@ -82,7 +82,7 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
             descriptionIds={[descriptionId]}
             isBusy={isSubmitting}
             dirtyGuard={{ requestLocalLeave, confirmationDialog }}
-            size="md"
+            size="standard"
         >
             <DialogHeader
                 title={t('history_edit.request_correction', { ns: 'kris' })}

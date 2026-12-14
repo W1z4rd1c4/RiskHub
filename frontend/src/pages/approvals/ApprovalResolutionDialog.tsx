@@ -69,7 +69,7 @@ export function ApprovalResolutionDialog({
             titleId={titleId}
             descriptionIds={[descriptionId]}
             isBusy={isSubmitting}
-            size="lg"
+            size="wide"
         >
             <DialogHeader
                 title={dialogMode === 'approve'

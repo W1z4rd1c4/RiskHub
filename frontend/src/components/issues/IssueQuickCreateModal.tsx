@@ -122,7 +122,7 @@ export function IssueQuickCreateModal({
             isBusy={isSubmitting}
             dirtyGuard={{ requestLocalLeave, confirmationDialog }}
             titleId={titleId}
-            size="lg"
+            size="wide"
         >
             <DialogHeader
                 title={t('quick_create.title')}

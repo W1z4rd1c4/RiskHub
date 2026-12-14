@@ -43,8 +43,7 @@ export function KRIModal(props: KRIModalProps) {
             isBusy={isBusy}
             dirtyGuard={{ requestLocalLeave, confirmationDialog }}
             titleId={titleId}
-            size="lg"
-            className="max-w-xl"
+            size="wide"
         >
             <DialogHeader
                 title={t('edit_kri', { ns: 'kris' })}

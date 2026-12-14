@@ -14,8 +14,8 @@ import { renderWithoutProviders, screen, userEvent, waitFor, within } from '@tes
 /**
  * Audit 2026-09-30 §4.11 / roadmap 1.7 (D5, DS-07, DS-08, PG-22): DialogShell v2.
  * Focus semantics shared with v1 stay proven by `DialogShell.test.tsx`; this
- * suite covers the v2 surface, sizes, sub-components, close guards and the
- * deprecated class-prop passthrough that keeps unmigrated dialogs unchanged (O4).
+ * suite covers the v2 surface, the closed purpose sizes (#189), the
+ * sub-components and the close guards.
  */
 
 type ShellOverrides = Partial<Omit<DialogShellProps, 'children'>>;
@@ -41,6 +41,7 @@ function V2Dialog({
                 }}
                 titleId="v2-title"
                 descriptionIds={['v2-desc']}
+                size="confirm"
                 {...shell}
             >
                 <DialogHeader title="Edit owner" description="Changes are audited." descriptionId="v2-desc" />
@@ -84,24 +85,26 @@ describe('DialogShell v2 — themed surface and sizes', () => {
     });
 
     it.each([
-        ['sm', 'max-w-sm'],
-        ['md', 'max-w-md'],
-        ['lg', 'max-w-2xl'],
-        ['xl', 'max-w-4xl'],
-        ['2xl', 'max-w-6xl'],
-    ] as const)('size="%s" maps to %s', async (size, widthClass) => {
+        ['confirm', 'max-w-md'],
+        ['standard', 'max-w-lg'],
+        ['wide', 'max-w-2xl'],
+        ['workspace', 'max-w-3xl'],
+    ] as const)('the purpose size="%s" maps to %s (#189)', async (size, widthClass) => {
         const { dialog } = await openDialog(<V2Dialog shell={{ size }} />);
         expect(dialog).toHaveClass(widthClass);
+        expect(dialog.className.match(/\bmax-w-\S+/g)).toEqual([widthClass]);
     });
 
-    it('merges layout-only className with cn so a later width wins', async () => {
-        const { dialog } = await openDialog(<V2Dialog shell={{ size: 'md', className: 'max-w-lg min-h-[20rem]' }} />);
-        expect(dialog).toHaveClass('max-w-lg', 'min-h-[20rem]', 'bg-popover');
-        expect(dialog).not.toHaveClass('max-w-md');
+    it('marks the body as the one scroll region between header and footer (#189)', async () => {
+        const { dialog } = await openDialog(<V2Dialog />);
+        const bodies = dialog.querySelectorAll('[data-dialog-body="true"]');
+        expect(bodies).toHaveLength(1);
+        expect(bodies[0]).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto');
+        expect(dialog).toHaveClass('flex', 'flex-col', 'overflow-hidden');
     });
 
     it('owns every layer: the container, the bg-overlay backdrop and the themed surface (roadmap 4.3)', async () => {
-        const { dialog } = await openDialog(<V2Dialog shell={{ size: 'lg' }} />);
+        const { dialog } = await openDialog(<V2Dialog shell={{ size: 'wide' }} />);
         expect(dialog).toHaveClass('relative', 'bg-popover', 'max-w-2xl');
         expect(backdrop()).toHaveClass('bg-overlay');
         expect(backdrop().parentElement).toHaveClass('fixed', 'inset-0', 'z-modal');

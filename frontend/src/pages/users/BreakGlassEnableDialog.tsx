@@ -48,7 +48,7 @@ export function BreakGlassEnableDialog({
             titleId={titleId}
             descriptionIds={[descriptionId]}
             isBusy={isBreakGlassSubmitting}
-            size="md"
+            size="confirm"
         >
             <DialogHeader
                 title={t('users.break_glass_enable', { ns: 'admin' })}
