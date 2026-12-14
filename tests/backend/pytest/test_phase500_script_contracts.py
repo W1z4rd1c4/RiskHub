@@ -632,6 +632,57 @@ def test_prod_readiness_audit_uses_deploy_cli_for_operator_lifecycle() -> None:
         assert token not in package_text
 
 
+def _run_prod_readiness_init(init_command: str, tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", "-c", init_command],
+        cwd=REPO_ROOT,
+        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "LANG": "C.UTF-8"},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def test_prod_readiness_operator_init_names_the_identity_method_and_succeeds(
+    tmp_path: Path,
+) -> None:
+    # R1-CI-5: ADR-019 makes a fresh `deploy.sh init` refuse to default to Entra, so the
+    # nested prod-readiness audit (full release parity only) must name the method it
+    # configures; audit_inputs then writes an Entra config. Executed, not string-matched.
+    from prod_readiness_audit.phases import build_prod_readiness_phases
+    from prod_readiness_audit.run_state import build_run_state
+
+    state = build_run_state(root_dir=tmp_path, run_id="init-contract")
+    state.ensure_directories()
+    init_command = {
+        command.command_id: command.command
+        for phase in build_prod_readiness_phases(state)
+        for command in phase.commands
+    }["p2_deploy_cli_init"]
+
+    result = _run_prod_readiness_init(init_command, tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    recorded = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts/deploy/lib/render.py"),
+         "identity-choice", "--config", str(state.config_path)],
+        capture_output=True, text=True, timeout=60, check=True,
+    )
+    assert recorded.stdout.strip() == "entra"
+
+    # Seeded violation: the same operator command without the method is refused.
+    fresh = build_run_state(root_dir=tmp_path / "unnamed", run_id="init-contract")
+    fresh.ensure_directories()
+    unnamed = init_command.replace(" --user-management entra", "").replace(
+        str(state.tmp_dir), str(fresh.tmp_dir)
+    )
+    assert "--user-management" not in unnamed
+    refused = _run_prod_readiness_init(unnamed, tmp_path)
+    assert refused.returncode != 0
+    assert "init needs --user-management entra|custom" in refused.stdout + refused.stderr
+
+
 def test_prod_readiness_phase_plan_prepares_config_and_images_before_preflight_and_deploy() -> (
     None
 ):

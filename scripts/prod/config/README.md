@@ -8,7 +8,7 @@ This directory is maintained only for the internal Docker executor behind `./scr
 Public production setup no longer asks operators to edit these files directly. Use:
 
 ```bash
-./scripts/deploy.sh init --target docker
+./scripts/deploy.sh init --target docker --user-management entra   # or custom (ADR-019)
 ./scripts/deploy.sh secrets-edit --target docker
 ```
 

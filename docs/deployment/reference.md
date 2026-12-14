@@ -233,8 +233,8 @@ Wrapper notes:
 Lower-level admin interface:
 
 ```bash
-./scripts/deploy.sh init --target docker|linux [--config PATH] [--secret-dir PATH] [--force]
-./scripts/deploy.sh secrets-init --target docker|linux [--secret-dir PATH] [--force]
+./scripts/deploy.sh init --target docker|linux --user-management entra|custom [--mfa-policy required|optional] [--config PATH] [--secret-dir PATH] [--force]
+./scripts/deploy.sh secrets-init --target docker|linux [--user-management entra|custom] [--secret-dir PATH] [--force]
 ./scripts/deploy.sh secrets-edit --target docker|linux [--secret-dir PATH]
 ./scripts/deploy.sh secrets-check --target docker|linux [--secret-dir PATH]
 ./scripts/deploy.sh preflight --target docker|linux --config PATH
@@ -258,6 +258,7 @@ Common flags:
 Operational notes:
 
 - `./scripts/deploy.sh init ...` scaffolds the non-secret config, the secret-file placeholders, and the persistent runtime directory.
+- `init`, and `secrets-init` without a recorded config, require `--user-management entra|custom`; they never default to Entra (ADR-019).
 - `./scripts/deploy.sh secrets-edit ...` keeps its temporary edit workspace under the parent of `--secret-dir` so secret edits stay on the same host-managed mount, not under `/tmp`.
 - `./scripts/install.sh production ...` is the recommended first-run operator workflow; keep `./scripts/deploy.sh` for advanced/manual administration, debugging, and partial lifecycle commands.
 - Docker deploy and upgrade require immutable `@sha256:<64-hex-digest>` image refs for all four images: runtime backend, backend DB, frontend, and redis. Tag-only refs and `--version` defaults are refused unless a digest manifest resolves them.
