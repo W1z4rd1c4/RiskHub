@@ -89,6 +89,32 @@ def test_makefile_repo_contract_gate_uses_resolved_python_runner() -> None:
     assert "cd backend && ./venv/bin/pytest" not in text
 
 
+def make_recipe_commands(makefile_text: str, target: str) -> list[str]:
+    """The `&&`-separated commands of a Makefile target's tab-indented recipe."""
+    match = re.search(rf"^{re.escape(target)}:[^\n]*\n((?:\t[^\n]*\n)+)", makefile_text, re.MULTILINE)
+    assert match is not None, f"no recipe for {target}"
+    return [command.strip() for line in match.group(1).splitlines() for command in line.split("&&")]
+
+
+def lint_frontend_typecheck_errors(makefile_text: str) -> list[str]:
+    """frontend/tsconfig.json is solution-style ("files": []), so a bare `tsc --noEmit` checks nothing."""
+    commands = make_recipe_commands(makefile_text, "lint-frontend")
+    errors = [f"lint-frontend runs {command!r}" for command in commands if "tsc" in command and " -b" not in command]
+    if "npm run typecheck" not in commands:
+        errors.append("lint-frontend does not run npm run typecheck")
+    return errors
+
+
+def test_makefile_lint_frontend_typechecks_the_project_references() -> None:
+    text = MAKEFILE.read_text(encoding="utf-8")
+    assert lint_frontend_typecheck_errors(text) == []
+    seeded = text.replace(" && npm run typecheck && ", " && npx tsc --noEmit && ", 1)
+    assert lint_frontend_typecheck_errors(seeded) == [
+        "lint-frontend runs 'npx tsc --noEmit'",
+        "lint-frontend does not run npm run typecheck",
+    ]
+
+
 def node_floor_drift(engines_node: str, files: dict[str, str]) -> list[str]:
     """Return every Node version declaration that disagrees with engines.node."""
     floor = ENGINES_FLOOR.fullmatch(engines_node)
