@@ -22,14 +22,10 @@ import { ENTITY_ICONS } from '@/constants/entityIcons';
 import { translateCode } from '@/lib/humanizeCode';
 import { cn } from '@/lib/utils';
 
+// #191: the stat cards enter together; no per-card stagger.
 const container = {
     hidden: { opacity: 1 },
-    show: {
-        opacity: 1,
-        transition: {
-            staggerChildren: 0.1
-        }
-    }
+    show: { opacity: 1 },
 };
 
 const item = {
