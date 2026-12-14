@@ -122,6 +122,8 @@ export function DepartmentStatsGrid({ department, onSelectTab }: DepartmentStats
                                 {t(`department_detail.tabs.${key}`)}
                             </span>
                         </span>
+                        {/* WCAG 2.5.3: keep label and count separate words of the visible text the aria-label repeats. */}
+                        {' '}
                         <span className="block text-3xl font-bold text-foreground">
                             {count ?? t('fallbacks.not_available')}
                         </span>

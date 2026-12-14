@@ -61,6 +61,8 @@ export function RiskDistributionMatrix({ distribution, onCellClick }: RiskDistri
                                 const cellContent = count > 0 ? (
                                     <>
                                         <span className="font-heading text-2xl font-bold leading-none text-foreground">{count}</span>
+                                        {/* WCAG 2.5.3: "5 Risks" must read as the words the cell's aria-label contains. */}
+                                        {' '}
                                         <span className="text-eyebrow text-foreground">{t('risk_distribution_matrix.risks', { count })}</span>
                                     </>
                                 ) : null;

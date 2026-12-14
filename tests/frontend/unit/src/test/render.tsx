@@ -5,7 +5,8 @@
 // i18n.changeLanguage should reset it to "en" in their own afterAll hook.
 import '@/i18n';
 
-import React, { type ReactElement, useState } from 'react';
+import type React from 'react';
+import { type ReactElement, useState } from 'react';
 import { render, type RenderOptions } from '@testing-library/react';
 import { BrowserRouter, MemoryRouter, type MemoryRouterProps } from 'react-router-dom';
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';

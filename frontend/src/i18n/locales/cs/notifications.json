@@ -31,6 +31,7 @@
     "bell_unread": "Oznámení, {{count}} nepřečtených",
     "bell_unread_one": "Oznámení, {{count}} nepřečtené",
     "bell_unread_few": "Oznámení, {{count}} nepřečtená",
-    "bell_unread_other": "Oznámení, {{count}} nepřečtených"
+    "bell_unread_other": "Oznámení, {{count}} nepřečtených",
+    "bell_unread_capped": "Oznámení, více než {{max}} nepřečtených"
   }
 }

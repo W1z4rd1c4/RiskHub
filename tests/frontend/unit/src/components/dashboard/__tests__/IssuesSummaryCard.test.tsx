@@ -3,6 +3,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { buildDashboardDrillthrough } from '@/pages/dashboard/dashboardStats';
 import { IssuesSummaryCard } from '@/components/dashboard/IssuesSummaryCard';
+import { expectLabelInName } from '@test/labelInName';
 
 const translations: Record<string, string> = {
     'issues.summary.title': 'Issues Summary',
@@ -78,6 +79,12 @@ describe('IssuesSummaryCard', () => {
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
         expect(screen.getByTestId('issues-summary-median_age_days')).toHaveTextContent('Median Age (days)');
         expect(screen.getAllByText('Aggregate metric (no direct filter)')).toHaveLength(1);
+    });
+
+    it('keeps each drill-down link\'s visible label and count inside its accessible name (WCAG 2.5.3)', () => {
+        renderCard();
+
+        for (const link of screen.getAllByRole('link')) expectLabelInName(link);
     });
 
     it('navigates to the filtered issue register on activation', () => {
