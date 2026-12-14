@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
-import { CardTitle } from '@/components/ui/card';
+import { Card, CardTitle } from '@/components/ui/card';
 import type { IctCommitteePresentation } from '@/pages/ictRegisterCommittee/buildIctCommitteePresentation';
 
 type RoiPresentation = IctCommitteePresentation['roiReadiness'];
@@ -148,20 +148,20 @@ export function IctCommitteeRoiReadinessSection({ presentation }: { presentation
                 <p className="text-muted-foreground text-sm font-medium mt-1">{presentation.subtitle}</p>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="glass-card" data-testid="committee-roi-overall">
+                <Card data-testid="committee-roi-overall">
                     <p className="text-muted-foreground text-xs font-bold min-h-8">{presentation.overallLabel}</p>
                     <p className="text-3xl font-bold text-foreground mt-1 tabular-nums">{presentation.overallValue}</p>
-                </div>
-                <div className="glass-card" data-testid="committee-roi-total-gaps">
+                </Card>
+                <Card data-testid="committee-roi-total-gaps">
                     <p className="text-muted-foreground text-xs font-bold min-h-8">{presentation.totalGapsLabel}</p>
                     <p className="text-3xl font-bold text-foreground mt-1 tabular-nums">{presentation.totalGapsValue}</p>
-                </div>
+                </Card>
             </div>
-            <div className="glass-card divide-y divide-border">
+            <Card className="divide-y divide-border">
                 {presentation.templates.map((template) => (
                     <RoiTemplateRow key={template.code} template={template} />
                 ))}
-            </div>
+            </Card>
         </section>
     );
 }

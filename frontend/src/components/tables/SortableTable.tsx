@@ -38,6 +38,7 @@ import {
     type TableDensity,
     type TableSortDirection,
 } from '@/components/ui/table';
+import { cardClassName } from '@/components/ui/card';
 
 export type SortDirection = TableSortDirection;
 
@@ -197,7 +198,7 @@ export function SortableTable<T extends object>({
     const hasTrailingCell = Boolean(rowHref || getRowActions);
     // Link-only rows keep the 40px chevron column; row actions shrink-wrap their buttons.
     const trailingCellWidth = getRowActions ? 'w-px whitespace-nowrap' : 'w-[40px]';
-    const surfaceClassName = surface === 'card' ? 'glass-card !p-0 overflow-hidden' : undefined;
+    const surfaceClassName = surface === 'card' ? cn(cardClassName({ padding: 'none' }), 'overflow-hidden') : undefined;
     const rowActivationHandler = onRowActivate ?? onRowClick;
 
     const renderHeader = () => (
@@ -262,7 +263,7 @@ export function SortableTable<T extends object>({
 
     if (!hasData) {
         return (
-            <div className={cn(surface === 'card' ? 'glass-card' : undefined, 'text-center py-12')}>
+            <div className={cn(surface === 'card' ? cardClassName() : undefined, 'text-center py-12')}>
                 <p className="text-muted-foreground">{resolvedEmptyMessage}</p>
             </div>
         );

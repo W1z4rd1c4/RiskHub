@@ -10,6 +10,7 @@ import { useFormat, useTranslation } from '@/i18n/hooks';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState, LoadingState } from '@/components/ui/state';
+import { Card } from '@/components/ui/card';
 
 interface HistoryTimelineProps {
     items: HistoryTimelineItem[];
@@ -93,8 +94,8 @@ export function HistoryTimeline({
                             </div>
 
                             {/* Content */}
-                            <div className={cn(
-                                "flex-1 glass-card p-4 transition-colors group-hover:bg-tint/[0.03]",
+                            <Card padding="compact" className={cn(
+                                'flex-1 transition-colors group-hover:bg-tint/[0.03]',
                                 statusBorderColors[status]
                             )}>
                                 <div className="flex items-start justify-between gap-4">
@@ -140,7 +141,7 @@ export function HistoryTimeline({
                                         {resolvedActionLabel}
                                     </Button>
                                 )}
-                            </div>
+                            </Card>
                         </div>
                     );
                 })}

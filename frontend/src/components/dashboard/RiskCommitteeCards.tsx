@@ -10,7 +10,7 @@ import { classifyRiskScore, ordinalSeverityBand, severityClass, type SeverityBan
 import type { StatusTone } from '@/lib/tones';
 import { cn } from '@/lib/utils';
 import { Badge, SeverityBadge } from '@/components/ui/badge';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, cardClassName, CardHeader } from '@/components/ui/card';
 import { EmptyState, ErrorState, LoadingState, Skeleton } from '@/components/ui/state';
 import { translateCode } from '@/lib/humanizeCode';
 import { QuarterlyComparisonWidget } from './QuarterlyComparisonWidget';
@@ -46,14 +46,14 @@ export function RiskCommitteeLoadingState() {
                 skeleton={(
                     <div className="grid gap-6 lg:grid-cols-3">
                         {Array(3).fill(0).map((_, i) => (
-                            <div key={i} className="glass-card">
+                            <Card key={i}>
                                 <Skeleton className="mb-4 h-8 w-1/3" />
                                 <div className="space-y-3">
                                     {Array(3).fill(0).map((_, j) => (
                                         <Skeleton key={j} className="h-16" />
                                     ))}
                                 </div>
-                            </div>
+                            </Card>
                         ))}
                     </div>
                 )}
@@ -67,9 +67,9 @@ export function RiskCommitteeErrorState({ message, t }: { message: string | null
         <div className="space-y-6">
             <QuarterlyComparisonWidget />
             {message ? (
-                <ErrorState layout="section" message={message} className="glass-card" />
+                <ErrorState layout="section" message={message} className={cardClassName()} />
             ) : (
-                <EmptyState layout="section" title={t('risk_committee.no_summary_data')} className="glass-card" />
+                <EmptyState layout="section" title={t('risk_committee.no_summary_data')} className={cardClassName()} />
             )}
         </div>
     );

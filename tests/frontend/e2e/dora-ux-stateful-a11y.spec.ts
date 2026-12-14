@@ -615,7 +615,7 @@ async function assertContentTabs(
     await assertState(labels.length - 1);
     await page.keyboard.press('Home');
     await assertState(0);
-    const animatedCards = page.locator('[role="tabpanel"]:visible .glass-card');
+    const animatedCards = page.locator('[role="tabpanel"]:visible .glass');
     if (await animatedCards.count() > 0) {
         await expect.poll(async () => animatedCards.evaluateAll((cards) => cards.every(
             (card) => getComputedStyle(card).opacity === '1',

@@ -19,6 +19,7 @@ import { UserAvatar } from '@/components/access/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { DestinationLauncher } from '@/components/layout/DestinationLauncher';
 import { SIDEBAR_POLL_MS } from '@/config/constants';
+import { Card } from '@/components/ui/card';
 
 export function Sidebar() {
     const location = useLocation();
@@ -159,7 +160,7 @@ export function Sidebar() {
 
     return (
         <aside className="fixed inset-y-0 left-0 z-50 hidden lg:flex w-72 min-h-0 flex-col p-6">
-            <div className="glass-card h-full min-h-0 flex flex-col p-4">
+            <Card padding="compact" className="h-full min-h-0 flex flex-col">
                 <div className="mb-6 flex shrink-0 items-center justify-between px-2">
                     <div className="flex items-center gap-3">
                         <div className="bg-accent p-2 rounded-xl">
@@ -263,7 +264,7 @@ export function Sidebar() {
                         <p className="px-3 text-xs text-destructive">{tErrors(logoutErrorKey)}</p>
                     )}
                 </div>
-            </div>
+            </Card>
         </aside>
     );
 }

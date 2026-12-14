@@ -2,6 +2,7 @@ import { Crown, Server, UserCheck, Users } from 'lucide-react';
 
 import { useTranslation } from '@/i18n/hooks';
 import type { AccessUserRead } from '@/types/access';
+import { Card } from '@/components/ui/card';
 
 interface UsersAccessStatsProps {
     activeCount: number;
@@ -23,7 +24,7 @@ export function UsersAccessStats({
 
     return (
         <div className={`grid grid-cols-1 ${accessStatsGridClass} gap-4`}>
-            <div className="glass-card p-4 flex items-center gap-4">
+            <Card padding="compact" className="flex items-center gap-4">
                 <div className="bg-chart-2/20 p-3 rounded-xl">
                     <Users className="h-6 w-6 text-chart-2" />
                 </div>
@@ -31,8 +32,8 @@ export function UsersAccessStats({
                     <p className="text-sm text-muted-foreground">{t('access.stats.total_users')}</p>
                     <p className="text-2xl font-bold text-foreground">{totalCount}</p>
                 </div>
-            </div>
-            <div className="glass-card p-4 flex items-center gap-4">
+            </Card>
+            <Card padding="compact" className="flex items-center gap-4">
                 <div className="bg-success/20 p-3 rounded-xl">
                     <UserCheck className="h-6 w-6 text-success-text" />
                 </div>
@@ -40,8 +41,8 @@ export function UsersAccessStats({
                     <p className="text-sm text-muted-foreground">{t('access.stats.active')}</p>
                     <p className="text-2xl font-bold text-foreground">{activeCount}</p>
                 </div>
-            </div>
-            <div className="glass-card p-4 flex items-center gap-4">
+            </Card>
+            <Card padding="compact" className="flex items-center gap-4">
                 <div className="bg-warning/20 p-3 rounded-xl">
                     <Crown className="h-6 w-6 text-warning-text" />
                 </div>
@@ -49,9 +50,9 @@ export function UsersAccessStats({
                     <p className="text-sm text-muted-foreground">{t('access.stats.privileged')}</p>
                     <p className="text-2xl font-bold text-foreground">{privilegedCount}</p>
                 </div>
-            </div>
+            </Card>
             {isPlatformAdmin && (
-                <div className="glass-card p-4 flex items-center gap-4">
+                <Card padding="compact" className="flex items-center gap-4">
                     <div className="bg-muted-foreground/20 p-3 rounded-xl">
                         <Server className="h-6 w-6 text-muted-foreground" />
                     </div>
@@ -59,7 +60,7 @@ export function UsersAccessStats({
                         <p className="text-sm text-muted-foreground">{t('access.stats.sys_admins')}</p>
                         <p className="text-2xl font-bold text-foreground">{users.filter((user) => user.role.name === 'admin').length}</p>
                     </div>
-                </div>
+                </Card>
             )}
         </div>
     );

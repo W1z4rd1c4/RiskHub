@@ -62,7 +62,7 @@ for (const theme of ['light', 'riskhub', 'dark']) {
               await document.fonts.ready;
             });
             await expect(root).toHaveCSS('opacity', '1');
-            await expect.poll(() => root.locator('.glass-card').evaluateAll(cards => (
+            await expect.poll(() => root.locator('.glass').evaluateAll(cards => (
               cards.every(card => getComputedStyle(card).opacity === '1')
             )), { message: 'history card entrance animations settle' }).toBe(true);
             const text = root.locator('h3, h4, p, button, input:not([type="checkbox"]), textarea, dt, dd, time, span').filter({ visible: true });

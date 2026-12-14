@@ -316,11 +316,11 @@ describe('SortableTable — row actions and surface', () => {
 
     it('wraps the table in the glass card by default and renders bare inside a card', () => {
         const { container, unmount } = renderTable();
-        expect(container.querySelector('.glass-card')).not.toBeNull();
+        expect(container.querySelector('.glass')).not.toBeNull();
         unmount();
 
         const bare = renderTable({ surface: 'none', density: 'compact' });
-        expect(bare.container.querySelector('.glass-card')).toBeNull();
+        expect(bare.container.querySelector('.glass')).toBeNull();
         expect(screen.getByRole('cell', { name: 'Alpha' })).toHaveClass('px-4', 'py-3');
     });
 

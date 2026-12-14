@@ -62,7 +62,7 @@ describe('ControlDetailOverviewTab linked-risk controls', () => {
 
         const methodologyCard = screen.getByRole('heading', {
             name: 'controls:detail.methodology_source',
-        }).closest('.glass-card');
+        }).closest('.glass');
         expect(methodologyCard).not.toBeNull();
         const grid = methodologyCard!.parentElement!;
         expect(grid).toHaveStyle({ opacity: '1' });

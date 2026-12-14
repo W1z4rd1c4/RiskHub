@@ -404,7 +404,7 @@ describe('ExecutionHistory', () => {
         expect(screen.getByText('controls:results.passed')).toHaveClass('text-success-text');
         expect(screen.getByText('controls:results.not_applicable')).toHaveClass('text-muted-foreground');
 
-        const failedCard = screen.getByText('controls:results.failed').closest('.glass-card');
+        const failedCard = screen.getByText('controls:results.failed').closest('.glass');
         expect(failedCard).not.toBeNull();
         expect(within(failedCard as HTMLElement).queryByText('controls:results.passed')).toBeNull();
     });

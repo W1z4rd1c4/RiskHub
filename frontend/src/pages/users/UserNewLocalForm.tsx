@@ -10,6 +10,7 @@ import { useTranslation } from '@/i18n/hooks';
 import type { DepartmentSummary } from '@/services/departmentApi';
 import type { RoleWithPermissions } from '@/types/access';
 import type { UserCreate } from '@/types/user';
+import { Card } from '@/components/ui/card';
 
 interface UserNewLocalFormProps {
     departments: DepartmentSummary[];
@@ -35,7 +36,7 @@ export function UserNewLocalForm({
     return (
         <form onSubmit={onSubmit} className="space-y-6" aria-busy={isLoading}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="glass-card p-6 space-y-4">
+                <Card className="space-y-4">
                     <h2 className="text-lg font-semibold text-foreground flex items-center gap-2 mb-4">
                         <UserIcon aria-hidden="true" className="h-5 w-5 text-accent-text" />
                         {t('user_new.personal_information', { ns: 'admin' })}
@@ -83,9 +84,9 @@ export function UserNewLocalForm({
                             />
                         )}
                     </Field>
-                </div>
+                </Card>
 
-                <div className="glass-card p-6 space-y-4">
+                <Card className="space-y-4">
                     <h2 className="text-lg font-semibold text-foreground flex items-center gap-2 mb-4">
                         <Shield aria-hidden="true" className="h-5 w-5 text-accent-text" />
                         {t('user_new.role_access', { ns: 'admin' })}
@@ -127,7 +128,7 @@ export function UserNewLocalForm({
                             />
                         )}
                     </Field>
-                </div>
+                </Card>
             </div>
 
             <div className="flex justify-end gap-4">

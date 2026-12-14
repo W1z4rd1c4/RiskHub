@@ -16,6 +16,7 @@ import { createKriFormSnapshot, useKriFormState } from './useKriFormState';
 import { useKriDetailValidation } from './useKriDetailValidation';
 import { useKriLookups } from './useKriLookups';
 import { useKriSubmit } from './useKriSubmit';
+import { Card } from '@/components/ui/card';
 
 export function KRIFormContainer({
     initialData,
@@ -158,7 +159,7 @@ export function KRIFormContainer({
         <>
             <form ref={formRef} onSubmit={handleSubmit} className="mx-auto max-w-4xl space-y-8">
                 <KriFormStepIndicator currentStep={state.currentStep} isSubmitting={state.isSubmitting} onStepClick={(index) => setStatePatch({ currentStep: index, error: null })} />
-                <div className="glass-card flex min-h-[560px] flex-col">
+                <Card className="flex min-h-[560px] flex-col">
                     {visibleError ? <KriFormErrorBanner error={visibleError} /> : null}
                     {vendorContext ? <KriVendorContextBanner vendorName={vendorContext.vendorName} /> : null}
 
@@ -210,7 +211,7 @@ export function KRIFormContainer({
                         onBack={() => setStatePatch({ currentStep: 0, error: null })}
                         onNext={() => { if (validateStep1()) setStatePatch({ currentStep: 1, error: null }); }}
                     />
-                </div>
+                </Card>
             </form>
 
             <KriCreateDialogs

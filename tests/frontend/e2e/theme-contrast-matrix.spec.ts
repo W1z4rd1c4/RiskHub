@@ -374,7 +374,7 @@ async function expectCitedMutedForegrounds(
     throw new Error(`No KRI detail route was available for the ${theme} muted-foreground check`);
   }
   await visit(page, kriRoute);
-  const metadataCard = page.locator('main .glass-card').filter({
+  const metadataCard = page.locator('main .glass').filter({
     has: page.getByRole('heading', { name: 'Metadata' }),
   });
   for (const label of ['Unit of Measure', 'Last Updated', 'Status']) {
@@ -729,7 +729,7 @@ test.describe('UX-24 audited theme matrix', () => {
       throw new Error('No KRI detail route was available for the typography state check');
     }
     await visit(page, kriRoute);
-    const currentValueCard = page.locator('main .glass-card').filter({ hasText: 'Current Value' }).first();
+    const currentValueCard = page.locator('main .glass').filter({ hasText: 'Current Value' }).first();
     const currentValueHeading = currentValueCard.getByRole('heading', { name: 'Current Value' });
     await expectReadableTypography(currentValueHeading, 'KRI current-value heading');
     expect(await currentValueHeading.evaluate((element) => getComputedStyle(element).color))
@@ -946,13 +946,13 @@ test.describe('UX-24 audited theme matrix', () => {
       () => readComputedColor(riskBackButton, 'backgroundColor'),
       { message: 'Risk detail Back action reaches the secondary hover surface' },
     ).toBe(lightSecondaryHover);
-    const classificationCard = page.locator('main .glass-card').filter({
+    const classificationCard = page.locator('main .glass').filter({
       has: page.getByRole('heading', { name: 'Classification' }),
     });
-    const ownershipCard = page.locator('main .glass-card').filter({
+    const ownershipCard = page.locator('main .glass').filter({
       has: page.getByRole('heading', { name: 'Ownership' }),
     });
-    const connectionsCard = page.locator('main .glass-card').filter({
+    const connectionsCard = page.locator('main .glass').filter({
       has: page.getByRole('heading', { name: 'Connections' }),
     });
     for (const heading of [
@@ -1105,7 +1105,7 @@ test.describe('UX-24 audited theme matrix', () => {
     await expect(page).toHaveURL(/\/controls\/9903$/);
 
     await visit(page, '/approvals?tab=pending');
-    const legacyEditCard = page.locator('main .glass-card').filter({
+    const legacyEditCard = page.locator('main .glass').filter({
       hasText: 'E2E test: Sensitive field change on non-priority risk',
     });
     await expect(legacyEditCard).toBeVisible();
@@ -1258,19 +1258,19 @@ test.describe('UX-24 audited theme matrix', () => {
       });
     });
     await visit(page, '/?view=risk-committee');
-    // Shared `Card` sections render the `glass` surface class; legacy sections keep `glass-card`.
+    // Shared `Card` sections render the `glass` surface class (#188: there is no `glass-card`).
     await expect(page.getByText('UX-24 Critical Risk')).toBeVisible();
-    const criticalRiskCard = page.locator('main :is(.glass-card, .glass)').filter({ hasText: 'UX-24 Critical Risk' });
+    const criticalRiskCard = page.locator('main .glass').filter({ hasText: 'UX-24 Critical Risk' });
     await expectReadableTypography(
       criticalRiskCard.getByText('UX-24 Critical Risk'),
       'committee critical-risk title',
     );
     const committeeMetadata = [
       page.getByText('Operations · Claims Processing / FNOL', { exact: true }),
-      page.locator('main :is(.glass-card, .glass)').filter({ hasText: 'UX-24 Operations' })
+      page.locator('main .glass').filter({ hasText: 'UX-24 Operations' })
         .getByText('2 Risks', { exact: true }),
       // I18N-03: the activity time is a locale-aware relative `<time>` (useFormat), not a fixed "Today".
-      page.locator('main :is(.glass-card, .glass)').filter({ hasText: 'UX-24 Activity' })
+      page.locator('main .glass').filter({ hasText: 'UX-24 Activity' })
         .locator('time').first(),
     ];
     for (const metadata of committeeMetadata) {
@@ -1294,7 +1294,7 @@ test.describe('UX-24 audited theme matrix', () => {
     expect(await criticalRiskCard.getByText('Deterministic typography-state fixture.', { exact: true })
       .evaluate((element) => getComputedStyle(element).color)).toBe(lightMutedForeground);
     await expectReadableTypography(
-      page.locator('main :is(.glass-card, .glass)').filter({ hasText: 'UX-24 Activity' }).getByText('Approve', { exact: true }),
+      page.locator('main .glass').filter({ hasText: 'UX-24 Activity' }).getByText('Approve', { exact: true }),
       'committee activity action',
     );
 
@@ -1350,7 +1350,7 @@ test.describe('UX-24 audited theme matrix', () => {
     await logout(page);
     await loginAsDemoUser(page, DEMO_ACCOUNTS.CRO);
     await visit(page, '/settings');
-    const staticCard = page.locator('main :is(.glass-card, .glass)').first();
+    const staticCard = page.locator('main .glass').first();
     const staticBefore = await staticCard.evaluate((element) => {
       const style = getComputedStyle(element);
       return {
@@ -1361,8 +1361,8 @@ test.describe('UX-24 audited theme matrix', () => {
     });
     await staticCard.hover();
     const staticAfter = await staticCard.evaluate((element) => getComputedStyle(element).backgroundColor);
-    // A static surface never animates: either no transitioned property (`.glass-card`) or, for the
-    // shared `Card` that now frames the Settings panel (#187), no duration (as the vendor Card above).
+    // A static surface never animates: the shared `Card` (#187, #188) transitions no property or
+    // has no duration (as the vendor Card above).
     expect(
       staticBefore.transitionProperty === 'none' || staticBefore.transitionDuration.split(',').every((value) => value.trim() === '0s'),
       `static card does not transition (${staticBefore.transitionProperty} ${staticBefore.transitionDuration})`,

@@ -43,7 +43,7 @@ export class ApprovalsPage {
 
     get approvalCards(): Locator {
         // Cards are wrapped by motion divs; do not assume direct child relationship.
-        return this.page.locator('.space-y-4 .glass-card');
+        return this.page.locator('.space-y-4 .glass');
     }
 
     get resolutionDialog(): Locator {

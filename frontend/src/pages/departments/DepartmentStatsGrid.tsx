@@ -6,6 +6,7 @@ import { useTranslation } from '@/i18n/hooks';
 import type { DepartmentDetail } from '@/services/departmentApi';
 import type { TabView } from '@/hooks/useDepartmentDetail';
 import type { RegisterFilters } from '@/pages/shared/registerListQuery';
+import { Card } from '@/components/ui/card';
 
 interface DepartmentStatsGridProps {
     department: DepartmentDetail;
@@ -104,10 +105,10 @@ export function DepartmentStatsGrid({ department, onSelectTab }: DepartmentStats
     return (
         <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="department-stats-grid">
             {cards.map(({ key, count, health, icon: Icon }) => (
-                <article
+                <Card as="article"
                     key={key}
                     data-testid={`department-overview-card-${key}`}
-                    className="glass-card group flex min-w-0 flex-col text-left"
+                    className="group flex min-w-0 flex-col text-left"
                 >
                     <Button
                         variant="ghost"
@@ -143,7 +144,7 @@ export function DepartmentStatsGrid({ department, onSelectTab }: DepartmentStats
                             </Button>
                         ))}
                     </div>
-                </article>
+                </Card>
             ))}
         </div>
     );

@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 
-import { CardTitle } from '@/components/ui/card';
+import { Card, cardClassName, CardTitle } from '@/components/ui/card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 
 import type { IctCommitteePresentation } from '@/pages/ictRegisterCommittee/buildIctCommitteePresentation';
+import { cn } from '@/lib/utils';
 
 type DashboardPresentation = IctCommitteePresentation['dashboard'];
 
@@ -35,7 +36,7 @@ export function IctCommitteeDashboardSection({ presentation }: { presentation: D
             </h3>
             <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
                 {presentation.stateTiles.map((tile) => (
-                    <Link key={tile.key} to={tile.href} className="glass-card block hover:bg-tint/5 transition-colors focus-ring">
+                    <Link key={tile.key} to={tile.href} className={cn(cardClassName(), 'block hover:bg-tint/5 transition-colors focus-ring')}>
                         <div data-testid={`committee-state-${tile.key}`}>
                             <p className="text-muted-foreground text-xs font-medium min-h-8">{tile.label}</p>
                             <p className={`text-2xl font-bold mt-1 tabular-nums ${tile.countClass}`}>
@@ -49,7 +50,7 @@ export function IctCommitteeDashboardSection({ presentation }: { presentation: D
             <h3 className="text-eyebrow">
                 {presentation.metricsHeading}
             </h3>
-            <div className="glass-card">
+            <Card>
                 <Table density="compact" className="text-sm" regionLabel={presentation.metricsHeading}>
                     <THead>
                         <TR>
@@ -87,7 +88,7 @@ export function IctCommitteeDashboardSection({ presentation }: { presentation: D
                         ))}
                     </TBody>
                 </Table>
-            </div>
+            </Card>
         </section>
     );
 }

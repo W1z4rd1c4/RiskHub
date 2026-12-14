@@ -18,6 +18,7 @@ import {
 } from './riskFormWorkflow';
 import { useRiskLookups } from './useRiskLookups';
 import { useRiskOwnerSearch } from './useRiskOwnerSearch';
+import { Card } from '@/components/ui/card';
 
 interface RiskFormProps {
     initialData?: Risk;
@@ -106,7 +107,7 @@ export function RiskForm({
                 onStepClick={(idx) => setCurrentStep(idx)}
             />
 
-            <div className="glass-card min-h-[480px] flex flex-col">
+            <Card className="min-h-[480px] flex flex-col">
 
                 {error && (
                     <InlineMessage tone="danger" className="mb-6">
@@ -182,7 +183,7 @@ export function RiskForm({
                     nextTestId="risk-form-next-button"
                     submitTestId="risk-form-submit-button"
                 />
-            </div>
+            </Card>
         </form>
         {confirmationDialog}
         </>

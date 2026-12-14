@@ -30,6 +30,7 @@ import { DIRECTORY_PAGE_SIZE, useUsersPageData } from './users/useUsersPageData'
 import { UsersAccessStats } from './users/UsersAccessStats';
 import { UsersPageHeader } from './users/UsersPageHeader';
 import type { UsersPageLocationState, UsersPageMode } from './users/usersPageTypes';
+import { Card } from '@/components/ui/card';
 
 type UsersPageOutcome = {
     kind: 'status' | 'alert';
@@ -311,7 +312,7 @@ export function UsersPage() {
                 />
             )}
 
-            <div className="glass-card p-6">
+            <Card>
                 <UsersFilterBar
                     isAccessMode={isAccessMode}
                     roleOptions={roleOptions}
@@ -368,7 +369,7 @@ export function UsersPage() {
                         onPageChange={setDirectoryPage}
                     />
                 )}
-            </div>
+            </Card>
 
             <AccessEditModal
                 isOpen={editModalOpen}

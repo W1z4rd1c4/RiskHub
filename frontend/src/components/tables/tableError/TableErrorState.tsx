@@ -10,6 +10,7 @@ import { useTranslation } from '@/i18n/hooks';
 import { cn } from '@/lib/utils';
 
 import type { TableErrorStateProps } from './types';
+import { cardClassName } from '@/components/ui/card';
 
 /**
  * Table-contract adapter over the shared `ErrorState` (audit 2026-09-30
@@ -35,7 +36,7 @@ export function TableErrorState({
             onRetry={onRetry}
             retryLabel={retryLabel ?? t('tables.error.retry')}
             isRetrying={isRetrying}
-            className={cn(variant === 'block' && 'glass-card', className)}
+            className={cn(variant === 'block' && cardClassName(), className)}
             testId={testId}
         />
     );

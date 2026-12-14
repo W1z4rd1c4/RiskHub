@@ -35,14 +35,14 @@ afterEach(() => {
 
 describe('ApprovalsPage list readiness', () => {
     it.each([
-        ['cards', '<div class="space-y-4"><div class="glass-card">Approval request</div></div>'],
+        ['cards', '<div class="space-y-4"><div class="glass">Approval request</div></div>'],
         ['empty state', '<div class="border-dashed">All caught up</div>'],
     ])('accepts %s through one completed locator wait', async (_state, markup) => {
         const { page, waits } = pageForMarkup(markup);
 
         await new ApprovalsPage(page as unknown as Page).waitForApprovalsReady();
 
-        expect(page.locator).toHaveBeenCalledWith('.space-y-4 .glass-card');
+        expect(page.locator).toHaveBeenCalledWith('.space-y-4 .glass');
         expect(page.locator).toHaveBeenCalledWith('.border-dashed');
         expect(waits).toHaveBeenCalledExactlyOnceWith({ state: 'visible', timeout: 15000 });
     });

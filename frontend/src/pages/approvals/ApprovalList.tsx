@@ -27,6 +27,7 @@ import { canViewApprovalPendingChanges } from './approvalPendingChanges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState, LoadingState } from '@/components/ui/state';
+import { Card } from '@/components/ui/card';
 
 interface ApprovalListProps {
     approvals: ApprovalRequest[];
@@ -85,9 +86,9 @@ export function ApprovalList({
                             : Edit;
 
                 return (
-                    <div
+                    <Card padding="none"
                         key={approval.id}
-                        className="glass-card p-0 overflow-hidden"
+                        className="overflow-hidden"
                     >
                     <div className="p-6 flex flex-col lg:flex-row lg:items-center gap-6">
                         <div className="flex flex-col gap-2 min-w-[120px]">
@@ -266,7 +267,7 @@ export function ApprovalList({
                                 </motion.div>
                             )}
                     </AnimatePresence>
-                    </div>
+                    </Card>
                 );
             })}
         </div>

@@ -3,7 +3,7 @@ import { Building2, Link as LinkIcon, Star, Tag, User } from 'lucide-react';
 
 import { UserAvatar } from '@/components/access/UserAvatar';
 import { RiskTypeBadge } from '@/components/ui/RiskTypeBadge';
-import { CardHeader } from '@/components/ui/card';
+import { CardHeader, MotionCard } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { Risk } from '@/types/risk';
 
@@ -45,7 +45,7 @@ export function RiskSummaryCards({
             animate="show"
             className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
         >
-            <motion.div variants={item} className="glass-card flex flex-col">
+            <MotionCard variants={item} className="flex flex-col">
                 <CardHeader icon={Tag} title={t('overview.classification', { ns: 'risks' })} divider />
 
                 <div className="space-y-4">
@@ -74,9 +74,9 @@ export function RiskSummaryCards({
                         </span>
                     </div>
                 </div>
-            </motion.div>
+            </MotionCard>
 
-            <motion.div variants={item} className="glass-card flex flex-col">
+            <MotionCard variants={item} className="flex flex-col">
                 <CardHeader icon={User} title={t('overview.ownership', { ns: 'risks' })} divider />
 
                 <div className="space-y-5">
@@ -100,9 +100,9 @@ export function RiskSummaryCards({
                         </div>
                     </div>
                 </div>
-            </motion.div>
+            </MotionCard>
 
-            <motion.div variants={item} className="glass-card flex flex-col">
+            <MotionCard variants={item} className="flex flex-col">
                 <CardHeader icon={LinkIcon} title={t('overview.connections', { ns: 'risks' })} divider />
 
                 <div className="space-y-4">
@@ -125,7 +125,7 @@ export function RiskSummaryCards({
                         <span className="text-lg text-foreground font-bold tabular-nums">{linkedVendorCount ?? '—'}</span>
                     </div>
                 </div>
-            </motion.div>
+            </MotionCard>
         </motion.div>
     );
 }

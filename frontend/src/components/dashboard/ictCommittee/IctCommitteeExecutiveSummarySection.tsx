@@ -2,7 +2,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { getChartTooltipProps } from '@/components/dashboard/chartTooltip';
-import { CardTitle } from '@/components/ui/card';
+import { Card, cardClassName, CardTitle } from '@/components/ui/card';
 import { ChartFrame } from '@/components/ui/ChartFrame';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { chartAnnotationText, useChartTheme } from '@/hooks/useChartTheme';
@@ -244,19 +244,19 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                         </div>
                     );
                     return kpi.href ? (
-                        <Link key={kpi.key} to={kpi.href} className="glass-card block hover:bg-tint/5 transition-colors">
+                        <Link key={kpi.key} to={kpi.href} className={cn(cardClassName(), 'block hover:bg-tint/5 transition-colors')}>
                             {content}
                         </Link>
                     ) : (
-                        <div key={kpi.key} className="glass-card block">
+                        <Card key={kpi.key} className="block">
                             {content}
-                        </div>
+                        </Card>
                     );
                 })}
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div className="glass-card" data-testid="committee-heatmap">
+                <Card data-testid="committee-heatmap">
                     <CardTitle as="h3">{presentation.heatmap.title}</CardTitle>
                     <p className="text-muted-foreground text-xs font-medium mt-1">{presentation.heatmap.axis}</p>
                     <div className="mt-3 space-y-1.5 overflow-x-auto">
@@ -296,9 +296,9 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                         stops={presentation.heatmap.legendStops}
                         testId="committee-heatmap-legend"
                     />
-                </div>
+                </Card>
 
-                <div className="glass-card" data-testid="committee-migration">
+                <Card data-testid="committee-migration">
                     <CardTitle as="h3">{presentation.migration.title}</CardTitle>
                     <p className="text-muted-foreground text-xs font-medium mt-1">{presentation.migration.axis}</p>
                     <div className="mt-3 space-y-1.5 overflow-x-auto">
@@ -340,21 +340,21 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                         stops={presentation.migration.legendStops}
                         testId="committee-migration-legend"
                     />
-                </div>
+                </Card>
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div className="glass-card">
+                <Card>
                     <CardTitle as="h3" className="mb-3">{presentation.topRisksTitle}</CardTitle>
                     <TopRisksTable presentation={presentation} />
-                </div>
-                <div className="glass-card">
+                </Card>
+                <Card>
                     <CardTitle as="h3" className="mb-3">{presentation.topVendorsTitle}</CardTitle>
                     <TopVendorsTable presentation={presentation} />
-                </div>
+                </Card>
             </div>
 
-            <div className="glass-card space-y-2" data-testid="committee-narratives">
+            <Card className="space-y-2" data-testid="committee-narratives">
                 <CardTitle as="h3">{presentation.narrativesTitle}</CardTitle>
                 {presentation.narratives.map((narrative) => (
                     <p
@@ -365,10 +365,10 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                         {narrative.text}
                     </p>
                 ))}
-            </div>
+            </Card>
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div className="glass-card" data-testid="committee-chart-assets">
+                <Card data-testid="committee-chart-assets">
                     <CardTitle as="h3" className="mb-3">{presentation.assetChartTitle}</CardTitle>
                     <ChartFrame
                         summary={presentation.assetChartSummary}
@@ -426,9 +426,9 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                             </Link>
                         ))}
                     </div>
-                </div>
+                </Card>
 
-                <div className="glass-card" data-testid="committee-chart-risk-bands">
+                <Card data-testid="committee-chart-risk-bands">
                     <CardTitle as="h3" className="mb-3">{presentation.riskBandChartTitle}</CardTitle>
                     <ChartFrame
                         summary={presentation.riskBandChartSummary}
@@ -511,7 +511,7 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                                 )),
                         )}
                     </div>
-                </div>
+                </Card>
             </div>
         </section>
     );

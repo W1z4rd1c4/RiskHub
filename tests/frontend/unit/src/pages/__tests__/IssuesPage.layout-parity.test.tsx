@@ -66,7 +66,7 @@ describe('IssuesPage layout parity', () => {
         expect(screen.getByLabelText('Include closed')).toBeInTheDocument();
         expect(screen.getByTitle('Refresh')).toBeInTheDocument();
 
-        const filterBar = searchInput.closest('.glass-card');
+        const filterBar = searchInput.closest('.glass');
         expect(filterBar).not.toBeNull();
         expect(filterBar).toHaveClass('space-y-4');
         expect(screen.getByTestId('issues-register-shell')).toBeInTheDocument();

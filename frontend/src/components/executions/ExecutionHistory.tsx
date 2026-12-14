@@ -24,6 +24,7 @@ import {
     resolveCollectionOutcome,
     useCollectionDataState,
 } from '@/pages/shared/collectionPageState';
+import { cardClassName } from '@/components/ui/card';
 
 interface ExecutionHistoryProps {
     controlId: number;
@@ -254,7 +255,7 @@ export function ExecutionHistory({
                     return (
                         <div
                             key={exe.id}
-                            className={`glass-card !p-0 overflow-hidden border ${isExpanded ? 'border-border' : 'border-transparent'}`}
+                            className={`${cardClassName({ padding: 'none' })} overflow-hidden border ${isExpanded ? 'border-border' : 'border-transparent'}`}
                         >
                             <div className="p-4 flex items-center gap-4">
                                 <Button
