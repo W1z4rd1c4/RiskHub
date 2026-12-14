@@ -153,6 +153,61 @@ def test_binary_change_fails(repo: tuple[Path, str]) -> None:
     _assert_violation(_run(root, base), "docs/security/reports/shot.png")
 
 
+def _fork_feature_branch(root: Path) -> None:
+    _git(root, "checkout", "-q", "-b", "feature")
+
+
+def test_main_moving_ahead_in_a_protected_file_does_not_fail_the_branch(repo: tuple[Path, str]) -> None:
+    root, _ = repo
+    _fork_feature_branch(root)
+    _write(root, "docs/guide.md", "# Guide\n\nbranch text\n")
+    _commit(root, "Branch work outside the evidence tree")
+    _git(root, "checkout", "-q", "main")
+    _write(root, AUDIT, "# Audit\n\n- finding one\n- finding two\n\n2026-12-14: main-only dated note\n")
+    main_tip = _commit(root, "Main adds a dated note")
+    _git(root, "checkout", "-q", "feature")
+    # Only the branch's own changes count: main's later line is not the branch's deletion.
+    result = _run(root, main_tip)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_branch_editing_a_protected_line_fails_after_main_moved_ahead(repo: tuple[Path, str]) -> None:
+    root, _ = repo
+    _fork_feature_branch(root)
+    _write(root, AUDIT, "# Audit\n\n- finding one (rewritten)\n- finding two\n")
+    _commit(root, "Branch rewrites a finding")
+    _git(root, "checkout", "-q", "main")
+    _write(root, REPORT, "# Scan\n\nNo findings.\n\n2026-12-14: main-only re-scan\n")
+    main_tip = _commit(root, "Main adds a dated note elsewhere")
+    _git(root, "checkout", "-q", "feature")
+    result = _run(root, main_tip)
+    _assert_violation(result, AUDIT)
+    assert REPORT not in result.stdout
+
+
+def test_branch_deleting_a_file_main_later_extended_fails(repo: tuple[Path, str]) -> None:
+    root, _ = repo
+    _fork_feature_branch(root)
+    (root / AUDIT).unlink()
+    _commit(root, "Branch deletes an audit")
+    _git(root, "checkout", "-q", "main")
+    _write(root, AUDIT, "# Audit\n\n- finding one\n- finding two\n\n2026-12-14: main-only note\n")
+    main_tip = _commit(root, "Main extends the audit")
+    _git(root, "checkout", "-q", "feature")
+    _assert_violation(_run(root, main_tip), AUDIT)
+
+
+def test_base_without_a_merge_base_fails_closed(repo: tuple[Path, str]) -> None:
+    root, _ = repo
+    _git(root, "checkout", "-q", "--orphan", "unrelated")
+    _write(root, AUDIT, "# Unrelated audit\n")
+    unrelated = _commit(root, "Unrelated history")
+    _git(root, "checkout", "-q", "main")
+    result = _run(root, unrelated)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "merge-base" in result.stderr
+
+
 def test_paths_outside_the_evidence_tree_are_ignored(repo: tuple[Path, str]) -> None:
     root, base = repo
     _write(root, "docs/guide.md", "# Guide\n\nnew text\n")

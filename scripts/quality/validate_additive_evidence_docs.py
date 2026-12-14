@@ -4,8 +4,11 @@
 Point-in-time evidence under ``docs/audits/``, ``docs/dora-ict-register/`` and
 ``docs/security/reports/`` is additive (docs/DOCUMENTATION_OWNERSHIP.md): a
 change may add files and insert or append lines, but every line of every file
-that exists at ``--base-ref`` must still be present, in its original order, in
-the working tree. A modified, deleted, moved or renamed protected file fails.
+that exists at the merge base of ``--base-ref`` and ``HEAD`` must still be
+present, in its original order, in the working tree. Comparing with the merge
+base, not the base tip, means only the branch's own changes count: lines the
+base branch gained after the fork are not the branch's deletions. A modified,
+deleted, moved or renamed protected file fails.
 
 The comparison is byte-exact and line-based (lines end at ``\\n`` only):
 
@@ -27,7 +30,8 @@ other protected file is still checked. A malformed declaration fails the check
 rather than being ignored.
 
 Exit status: 0 when every protected file is additive or waived, 1 on a
-violation or malformed declaration, 2 when git cannot resolve the base.
+violation or malformed declaration, 2 when git cannot resolve the base or its
+merge base with ``HEAD``.
 """
 
 from __future__ import annotations
@@ -80,6 +84,10 @@ def _decode(raw: bytes) -> str:
 
 def resolve_base(repo_root: Path, base_ref: str) -> str:
     return _decode(_git(repo_root, "rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}")).strip()
+
+
+def resolve_merge_base(repo_root: Path, base_sha: str) -> str:
+    return _decode(_git(repo_root, "merge-base", base_sha, "HEAD")).strip()
 
 
 def protected_base_entries(repo_root: Path, base_sha: str) -> list[BaseEntry]:
@@ -177,7 +185,7 @@ def validate(repo_root: Path, base_ref: str) -> tuple[list[str], list[str], int]
     waived, errors = correction_declarations(repo_root, base_sha)
     violations: list[str] = []
     notes: list[str] = []
-    entries = protected_base_entries(repo_root, base_sha)
+    entries = protected_base_entries(repo_root, resolve_merge_base(repo_root, base_sha))
     for entry in entries:
         current = _current_bytes(repo_root, entry)
         if current is None:
@@ -200,7 +208,11 @@ def validate(repo_root: Path, base_ref: str) -> tuple[list[str], list[str], int]
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--base-ref", default="HEAD", help="commit the evidence is compared with (default HEAD)")
+    parser.add_argument(
+        "--base-ref",
+        default="HEAD",
+        help="base branch; evidence is compared at its merge base with HEAD (default HEAD)",
+    )
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
     args = parser.parse_args(argv)
     try:
