@@ -8,6 +8,7 @@ Playwright E2E suite for `helpers`.
 
 - `api-auth.ts`
 - `dialogContractHarness.ts` — API contract, parent render-site ids and openers for `frontend/dialog-contract.html`
+- `incompleteContrastBaseline.ts` — `compareIncompleteCounts()` for the axe-incomplete contrast baseline (raises and unrecorded decreases fail)
 - `login.ts`
 - `renderedContrast.ts` — in-page compositing kernel and `renderedContrast()` probe
 - `renderedContrastAudit.ts` — G-RENDER auditor (counts text below AA / 3:1 / 1.5:1)

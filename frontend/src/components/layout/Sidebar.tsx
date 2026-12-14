@@ -232,7 +232,7 @@ export function Sidebar() {
                     {hasMoreDestinationsBelow ? (
                         <p
                             aria-live="polite"
-                            className="pointer-events-none shrink-0 bg-gradient-to-t from-background/95 to-transparent px-2 pt-2 text-center text-xs font-bold uppercase tracking-wider text-muted-foreground"
+                            className="pointer-events-none shrink-0 px-2 pt-2 text-center text-xs font-bold uppercase tracking-wider text-muted-foreground"
                         >
                             {t('more_destinations_below')}
                         </p>
