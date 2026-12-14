@@ -151,3 +151,65 @@ outside this tranche. The #269 documentation-authority change was declined by th
 owner on 2026-12-14
 ([decision](https://github.com/W1z4rd1c4/RiskHub/issues/269#issuecomment-7698232385));
 the authorization contract Markdown stays canonical.
+
+
+## Declaration discovery and package registries (#254)
+
+The checker no longer reads a hand list of packages. `declared_packages(root)` in
+`tests/backend/pytest/architecture/_private_api_boundary.py` discovers every
+top-level `backend/app/services/_*/__init__.py` that assigns `CALLER_EXPORTS`,
+`CALLER_ROLES` or `CALLER_FACADES`, and the table-driven lock enforces each one.
+Declaring a package is therefore enough to put its callers under the rule; no
+checker edit is needed. Discovery fails closed: a declaration must be one plain
+top-level literal assignment in the package initializer. Conditional, nested,
+annotated, augmented, chained or imported declarations, and declarations in a
+leaf module or a nested package, are rejected rather than ignored.
+
+Two hand-written registries in `tests/backend/pytest/architecture/` are compared
+with discovery; neither is generated from the code it guards:
+
+- `_private_api_required_packages.toml` is a durable ARC-05 declaration of the 25
+  packages targeted by the #253 classification. It carries no expiry. A package
+  outside this list that declares is still enforced.
+- `_private_api_pending_declarations.toml` lists the required packages that have
+  not declared yet (18 on 2026-12-14). It is shrink-only and carries no calendar
+  expiry. It must equal the required packages minus the declared packages
+  exactly, so a stale entry or a dropped declaration fails. Its length may not
+  exceed `PENDING_DECLARATION_CEILING` in `test_private_api_boundaries.py`, and
+  each entry needs a reason and `issue = "#254"`.
+
+`test_every_declared_package_rejects_seeded_bypasses` runs once per discovered
+package. It takes a declared name whose runtime object is defined in an
+implementation module of the package, then checks three cases. Importing that
+name from the leaf module fails for endpoint and service callers. Importing an
+undeclared name from the package root fails for an endpoint. Importing the
+declared name from the root passes for a service caller and for each endpoint
+the declaration allows. A package whose declared names are all defined in its
+initializer fails this proof.
+
+A tranche that declares a package deletes its pending entry and lowers the
+ceiling in the same change. The tranche that empties the list deletes the
+pending file and the ceiling. The caller exception list
+`_private_api_exceptions.toml` stays empty and keeps its own expiry schema.
+
+### Family A tranche
+
+Not started: `_approval_queue`, `_approval_execution`, `_entity_mutation_lifecycle`,
+`_kri_history`, `_governed_mutations` are pending.
+
+### Family B tranche
+
+Not started: `_directory_identity`, `_identity_access_lifecycle`, `_auth_session`,
+`_orphaned_items` are pending.
+
+### Family C tranche
+
+Not started: `_riskhub_config`, `_issue_workflow`, `_issue_register`,
+`_vendor_governance`, `_vendor_links`, `_deadline_execution`,
+`_notification_inbox`, `_activity_log_query`, `_admin_telemetry` are pending.
+
+### Tooling and frontend tranche
+
+Not started. The deepening locks are split per family into
+`tests/backend/pytest/test_architecture_deepening_{approvals,identity,operations,tooling,read_models}.py`
+with shared helpers in `_architecture_deepening_support.py`.
