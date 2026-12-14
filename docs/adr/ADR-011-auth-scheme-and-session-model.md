@@ -29,15 +29,15 @@ Auth/session workflow commit adapters use `commit_auth_transaction`, and `commit
 ## Alternatives Rejected
 
 - Cookie-session authority: rejected because it does not remove refresh rotation and complicates the existing API/frontend split.
-- Three-idiom endpoint authorization as a permanent policy: rejected because mixed adapters make drift detection fragile.
+- Three-idiom endpoint authorization as a permanent policy: rejected because mixed adapters make drift detection fragile. The finite frozen helper registry below is not such a policy: it admits no new helpers and only shrinks.
 - Removing local mock auth: rejected because supported demo and test flows depend on it; the debug-plus-mock guard is the production safety boundary.
 - Letting Entra own RiskHub session lifetime: rejected because RiskHub permission revocation, token-version invalidation, refresh-row revocation, and audit behavior remain local responsibilities.
 
 ## Migration Impact
 
-Finding `#76` migrated auth-flow endpoint commits to service-owned transactions. Existing `_require_*` body-call helpers and inline `has_permission` 403 branches remain during migration, but new occurrences fail the architecture ratchet.
+Finding `#76` migrated auth-flow endpoint commits to service-owned transactions. Existing `_require_*` body-call helpers and inline `has_permission` 403 branches were frozen; new occurrences fail the architecture ratchet.
 
-2026-12-14: the remaining helpers are an exact, path-and-name registry (`_auth_idiom_baseline.toml`) without a calendar expiry; it can only shrink. The Governance and Vendor-report helpers moved unchanged into shared dependencies in `backend/app/api/v1/endpoints/_auth_dependencies.py`. The access-management guards and the directory-admin dependency stay because separate contracts name them.
+2026-12-14: the remaining helpers are an exact, path-and-name registry (`_auth_idiom_baseline.toml`) without a calendar expiry. A pinned ceiling in `test_w12_auth_idiom_ratchet_red.py` rejects any new path or helper name, so the registry can only shrink; adding one requires superseding this decision. The Governance and Vendor-report helpers moved unchanged into shared dependencies in `backend/app/api/v1/endpoints/_auth_dependencies.py`. The access-management guards and the directory-admin dependency stay because separate contracts name them.
 
 SSO deployment configuration is unchanged. This ADR documents and locks the current exchange boundary: Entra identity verification resolves into a RiskHub session outcome, then RiskHub issues and rotates its own tokens.
 

@@ -82,7 +82,8 @@ decisions to the durable registry policy above; no date was renewed.
   the 25 remaining names must match `__all__` exactly, and each needs a
   production caller unless ADR-001 names it as the Interface (`Capabilities`).
 - `_auth_idiom_baseline.toml` is an exact ADR-011 registry keyed by repository
-  path and helper name; unlisted helpers and stale entries fail. The Governance
+  path and helper name; unlisted helpers, stale entries and growth beyond the
+  pinned `POLICY_HELPER_CEILING` fail. The Governance
   and Vendor-report gates moved unchanged into `_auth_dependencies.py`. The
   access-management helpers (bound by `_access_management_endpoints.toml`) and
   the directory-admin dependency (named by the authorization contract) remain.
