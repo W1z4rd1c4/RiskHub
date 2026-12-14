@@ -27,9 +27,9 @@ Direct reads / Bash in the main thread are reserved for: looking up a single lin
 - **Always pass `model: "opus"`** when dispatching review / audit / architecture / security work. Smaller models miss things and fabricate findings.
 - **Parallelize independent work** — if you need backend, frontend, and docs reviewed, dispatch all three `Agent` tool calls in a single message. Do NOT sequence them.
 - **Self-contained prompts** — subagents see no conversation context. Bake into the prompt: working directory, file paths, what to look for, output format, length cap, what *not* to do.
-- **Quote-don't-paraphrase** — instruct subagents to copy exact `file:line` snippets (≤15 words) for every finding. Hallucinated paraphrases are the dominant failure mode (see `memory/feedback_audits_validate_current_code.md`).
+- **Quote-don't-paraphrase** — instruct subagents to copy exact `file:line` snippets (≤15 words) for every finding. Hallucinated paraphrases are the dominant failure mode.
 - **Empirical over opinion** — spawn an agent that actually runs the gate (`ruff`, `mypy`, `pytest`, the authz contract validator). Don't ask another agent for an opinion on whether code is clean.
-- **NEW vs PRE-EXISTING triage** — when lint or type-check fails, dispatch an agent that builds a baseline worktree (`git worktree add --detach <path> origin/main`, symlink `frontend/node_modules` and `backend/.venv` into it), runs the same command in both trees and diffs the outputs. Never use `git stash`: in multi-agent work it captures and can destroy other agents' uncommitted changes. The question that matters is "what did THIS PR introduce?".
+- **NEW vs PRE-EXISTING triage** — when lint or type-check fails, dispatch an agent that builds a baseline worktree (`git worktree add --detach <path> origin/main`, then symlink the main checkout's `frontend/node_modules` into it), runs the same command in both trees and diffs the outputs. Backend tools in the baseline use the main checkout's interpreter: pass `BACKEND_PYTHON=<main checkout>/backend/venv/bin/python` to `scripts/Makefile` targets, or call `<main checkout>/backend/venv/bin/<tool>` directly. Never use `git stash`: in multi-agent work it captures and can destroy other agents' uncommitted changes. The question that matters is "what did THIS PR introduce?".
 
 ### Adversarial rounds for high-stakes work
 
