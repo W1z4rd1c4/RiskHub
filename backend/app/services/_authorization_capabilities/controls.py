@@ -64,7 +64,8 @@ async def control_capabilities(
         and has_permission(current_user, "risks", "read")
     )
     can_execute = bool(has_permission(current_user, "controls", "execute") and can_read)
-    from app.services._control_execution.workflow import control_is_executable
+    # Deferred: _control_execution re-exports control_capabilities from this package.
+    from app.services._control_execution import control_is_executable
 
     is_executable = control_is_executable(control)
     return ControlCapabilities(

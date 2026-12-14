@@ -73,6 +73,10 @@ def test_declared_root_exports_resolve_and_unknown_attribute_refuses(package):
         "app.services._dashboard_metrics",
         "app.services._monitoring_status",
         "app.services._quarterly_comparison",
+        # Capability projections import declared package roots (#254), not leaf modules.
+        "app.services._authorization_capabilities",
+        "app.services._risk_questionnaires",
+        "app.services._control_execution",
     ],
 )
 def test_cold_import_order_and_mounted_endpoints(first):

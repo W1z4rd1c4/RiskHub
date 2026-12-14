@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 import ast
-import tomllib
-from datetime import date
 from pathlib import Path
 
 import pytest
+
+from ._registry_policy import load_architecture_registry
 
 pytestmark = pytest.mark.contract
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 ENDPOINTS = REPO_ROOT / "backend/app/api/v1/endpoints"
 BASELINE = Path(__file__).parent / "_auth_idiom_baseline.toml"
+SHARED_AUTH_DEPENDENCIES = ENDPOINTS / "_auth_dependencies.py"
 ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete"}
 PERMISSION_DEPENDENCIES = {"require_permission", "require_business_permission"}
 CONTEXT_DEPENDENCIES = {
@@ -73,54 +74,185 @@ def _forbidden_inline_role_checks(node: ast.FunctionDef | ast.AsyncFunctionDef) 
     return lines
 
 
-def _load_body_helper_allowlist() -> set[str]:
-    baseline = tomllib.loads(BASELINE.read_text(encoding="utf-8"))
-    expires_at = baseline["expires_at"]
-    assert date.fromisoformat(expires_at) >= date.today(), f"{BASELINE}: expires_at={expires_at} elapsed"
-    return set(baseline["body_level_allowlist"])
+def _load_policy_helpers(path: Path = BASELINE) -> dict[str, frozenset[str]]:
+    registry = load_architecture_registry(path, decision="ADR-011")
+    assert set(registry) == {"schema_version", "kind", "decision", "policy_helpers"}, sorted(registry)
+    helpers: dict[str, frozenset[str]] = {}
+    for entry in registry["policy_helpers"]:
+        assert set(entry) == {"path", "helpers", "contract", "rationale"}, entry
+        rel_path, names = entry["path"], entry["helpers"]
+        assert rel_path.startswith("backend/app/api/v1/endpoints/") and (REPO_ROOT / rel_path).is_file(), entry
+        assert rel_path not in helpers, f"duplicate {rel_path}"
+        assert names and all(isinstance(name, str) and name.startswith("_require_") for name in names), entry
+        assert len(names) == len(set(names)), entry
+        for key in ("contract", "rationale"):
+            assert isinstance(entry[key], str) and entry[key].strip(), entry
+        assert (REPO_ROOT / entry["contract"]).is_file(), entry
+        helpers[rel_path] = frozenset(names)
+    return helpers
+
+
+def _shared_auth_dependencies() -> frozenset[str]:
+    """Top-level FastAPI dependencies owned by the shared endpoint auth module."""
+    tree = ast.parse(SHARED_AUTH_DEPENDENCIES.read_text(encoding="utf-8"))
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            # Plain helpers such as require_role(user, ...) are not route dependencies.
+            if any(_dependency_name(default) for default in node.args.defaults):
+                names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            names.update(target.id for target in node.targets if isinstance(target, ast.Name))
+    return frozenset(name for name in names if name.startswith(("require_", "get_")))
+
+
+def _route_auth_findings(
+    source: str,
+    rel_path: str,
+    policy_helpers: dict[str, frozenset[str]],
+    shared_dependencies: frozenset[str],
+) -> tuple[list[str], set[str]]:
+    """Return offenders plus the declared helpers this module still uses."""
+    tree = ast.parse(source, filename=rel_path)
+    allowed_helpers = policy_helpers.get(rel_path, frozenset())
+    in_admin = "admin" in Path(rel_path).parts
+    offenders: list[str] = []
+    used_helpers: set[str] = set()
+    for node in tree.body:
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or not _is_route_handler(node):
+            continue
+
+        dependencies = _dependency_names(node)
+        helper_names = _body_helper_calls(node) | {name for name in dependencies if name.startswith("_require_")}
+        accepted = bool(dependencies & (PERMISSION_DEPENDENCIES | CONTEXT_DEPENDENCIES))
+
+        if "require_platform_admin" in dependencies:
+            accepted = accepted or in_admin
+            if not in_admin:
+                offenders.append(f"{rel_path}:{node.lineno} require_platform_admin outside admin endpoints")
+        accepted = accepted or bool(dependencies & (shared_dependencies - {"require_platform_admin"}))
+
+        undeclared = helper_names - allowed_helpers
+        if undeclared:
+            offenders.append(
+                f"{rel_path}:{node.lineno} uses helper auth {sorted(undeclared)} outside {BASELINE.name}"
+            )
+        used_helpers |= helper_names & allowed_helpers
+        accepted = accepted or bool(helper_names & allowed_helpers)
+
+        if not accepted and (helper_names or dependencies & (PERMISSION_DEPENDENCIES | CONTEXT_DEPENDENCIES)):
+            offenders.append(f"{rel_path}:{node.lineno} {node.name} has no canonical route auth idiom")
+
+        for lineno in _forbidden_inline_role_checks(node):
+            offenders.append(f"{rel_path}:{lineno} inline current_user role/admin check in {node.name}")
+    return offenders, used_helpers
 
 
 def test_route_auth_idioms_use_canonical_dependencies_or_allowlisted_helpers() -> None:
-    body_level_allowlist = _load_body_helper_allowlist()
-    auth_offenders: list[str] = []
-    inline_offenders: list[str] = []
+    policy_helpers = _load_policy_helpers()
+    shared_dependencies = _shared_auth_dependencies()
+    offenders: list[str] = []
+    used: dict[str, set[str]] = {}
 
-    for path in ENDPOINTS.rglob("*.py"):
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        except SyntaxError:
+    for path in sorted(ENDPOINTS.rglob("*.py")):
+        if "__pycache__" in path.parts:
             continue
         rel_path = path.relative_to(REPO_ROOT).as_posix()
-        for node in tree.body:
-            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or not _is_route_handler(node):
-                continue
+        try:
+            source = path.read_text(encoding="utf-8")
+            ast.parse(source)
+        except SyntaxError:
+            offenders.append(f"{rel_path}: unparseable endpoint module")
+            continue
+        found, used_helpers = _route_auth_findings(source, rel_path, policy_helpers, shared_dependencies)
+        offenders.extend(found)
+        used[rel_path] = used_helpers
 
-            dependencies = _dependency_names(node)
-            helper_calls = _body_helper_calls(node)
-            accepted = bool(dependencies & PERMISSION_DEPENDENCIES)
-
-            if "require_platform_admin" in dependencies:
-                accepted = accepted or "admin" in path.parts
-                if "admin" not in path.parts:
-                    auth_offenders.append(f"{rel_path}:{node.lineno} require_platform_admin outside admin endpoints")
-
-            if dependencies & CONTEXT_DEPENDENCIES:
-                accepted = True
-
-            helper_dependency_names = {name for name in dependencies if name.startswith("_require_")}
-            all_helper_names = helper_calls | helper_dependency_names
-            if all_helper_names:
-                if path.name not in body_level_allowlist:
-                    auth_offenders.append(
-                        f"{rel_path}:{node.lineno} uses helper auth {sorted(all_helper_names)} outside {BASELINE.name}"
-                    )
-                accepted = accepted or path.name in body_level_allowlist
-
-            if not accepted and (all_helper_names or dependencies & (PERMISSION_DEPENDENCIES | CONTEXT_DEPENDENCIES)):
-                auth_offenders.append(f"{rel_path}:{node.lineno} {node.name} has no canonical route auth idiom")
-
-            for lineno in _forbidden_inline_role_checks(node):
-                inline_offenders.append(f"{rel_path}:{lineno} inline current_user role/admin check in {node.name}")
-
-    offenders = [*auth_offenders, *inline_offenders]
+    stale = {
+        rel_path: sorted(names - used.get(rel_path, set()))
+        for rel_path, names in policy_helpers.items()
+        if names - used.get(rel_path, set())
+    }
     assert offenders == [], "\n".join(offenders)
+    assert stale == {}, f"{BASELINE.name} lists retired helpers; delete them: {stale}"
+
+
+_ROUTE = """from fastapi import APIRouter, Depends
+router = APIRouter()
+{helper}
+@router.get("/items")
+async def list_items(current_user=Depends({dependency})):
+{body}    return []
+"""
+_HELPER = "def _require_custom(user):\n    pass\n"
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "dependency", "body", "allowed"),
+    [
+        # Unlisted module may not add a body-level helper, even beside a context dependency.
+        ("backend/app/api/v1/endpoints/new.py", "get_current_user", "    _require_custom(current_user)\n", None),
+        # A listed module may not add a different helper.
+        (
+            "backend/app/api/v1/endpoints/access.py",
+            "get_current_user",
+            "    _require_custom(current_user)\n",
+            {"backend/app/api/v1/endpoints/access.py": frozenset({"_require_privileged"})},
+        ),
+        # Basename collisions do not inherit another module's entry.
+        (
+            "backend/app/api/v1/endpoints/kris/access.py",
+            "get_current_user",
+            "    _require_privileged(current_user)\n",
+            {"backend/app/api/v1/endpoints/access.py": frozenset({"_require_privileged"})},
+        ),
+        # A local `_require_*` dependency counts as helper auth too.
+        ("backend/app/api/v1/endpoints/new.py", "_require_custom", "", None),
+        # Platform-admin gate outside admin endpoints.
+        ("backend/app/api/v1/endpoints/new.py", "require_platform_admin", "", None),
+    ],
+)
+def test_seeded_helper_auth_violations_are_rejected(rel_path, dependency, body, allowed) -> None:
+    source = _ROUTE.format(helper=_HELPER, dependency=dependency, body=body)
+    offenders, _ = _route_auth_findings(source, rel_path, allowed or {}, _shared_auth_dependencies())
+    assert offenders
+
+
+def test_seeded_inline_role_check_is_rejected() -> None:
+    body = "    if current_user.is_admin:\n        raise RuntimeError\n"
+    source = _ROUTE.format(helper="", dependency="get_current_user", body=body)
+    offenders, _ = _route_auth_findings(source, "backend/app/api/v1/endpoints/new.py", {}, frozenset())
+    assert offenders
+
+
+@pytest.mark.parametrize("dependency", ["require_governance_operator", "require_vendor_report_access"])
+def test_shared_policy_dependencies_are_canonical(dependency: str) -> None:
+    source = _ROUTE.format(helper="", dependency=dependency, body="")
+    shared = _shared_auth_dependencies()
+    assert dependency in shared
+    assert _route_auth_findings(source, "backend/app/api/v1/endpoints/new.py", {}, shared) == ([], set())
+
+
+def test_declared_helper_is_tracked_as_used() -> None:
+    rel_path = "backend/app/api/v1/endpoints/access.py"
+    source = _ROUTE.format(helper=_HELPER, dependency="get_current_user", body="    _require_custom(current_user)\n")
+    offenders, used = _route_auth_findings(source, rel_path, {rel_path: frozenset({"_require_custom"})}, frozenset())
+    assert offenders == [] and used == {"_require_custom"}
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "diagnostic"),
+    [
+        ('kind = "architecture"', 'kind = "temporary_exceptions"', "expected kind=architecture"),
+        ('decision = "ADR-011"', 'decision = "ADR-011"\nexpires_at = "2099-01-01"', "expiry belongs"),
+        ('path = "backend/app/api/v1/endpoints/directory.py"', 'path = "directory.py"', "policy_helpers|path"),
+        ('helpers = ["_require_directory_admin"]', 'helpers = ["require_directory_admin"]', "helpers"),
+    ],
+)
+def test_policy_helper_registry_fails_closed(tmp_path: Path, old: str, new: str, diagnostic: str) -> None:
+    path = tmp_path / BASELINE.name
+    original = BASELINE.read_text(encoding="utf-8")
+    assert old in original
+    path.write_text(original.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(AssertionError, match=diagnostic):
+        _load_policy_helpers(path)

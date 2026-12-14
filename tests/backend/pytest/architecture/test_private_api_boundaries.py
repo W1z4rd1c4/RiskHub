@@ -231,19 +231,67 @@ def test_all_service_and_endpoint_callers_use_declared_pilot_boundaries() -> Non
     assert errors == [], "\n".join(errors)
 
 
+_SEEDED_EXCEPTION = """[[exceptions]]
+caller = "app.services._authorization_capabilities.risks"
+target = "app.services._risk_questionnaires.policy.can_send_questionnaire"
+expires = 2026-12-05
+reason = "Seeded reviewed leaf dependency."
+"""
+
+
 def test_exception_expiry_and_endpoint_scope_are_enforced(tmp_path: Path) -> None:
     from datetime import date
 
     from tests.backend.pytest.architecture._private_api_boundary import load_exceptions
 
-    original = Path(__file__).with_name("_private_api_exceptions.toml").read_text()
     path = tmp_path / "exceptions.toml"
-    path.write_text(original)
+    path.write_text(_SEEDED_EXCEPTION)
+    assert load_exceptions(path, today=date(2026, 12, 5)) == frozenset(
+        {
+            (
+                "app.services._authorization_capabilities.risks",
+                "app.services._risk_questionnaires.policy.can_send_questionnaire",
+            )
+        }
+    )
     with pytest.raises(AssertionError, match="expired"):
         load_exceptions(path, today=date(2026, 12, 6))
-    path.write_text(original.replace("app.services._authorization_capabilities.risks", "app.api.endpoints.new"))
+    seeded_caller = "app.services._authorization_capabilities.risks"
+    path.write_text(_SEEDED_EXCEPTION.replace(seeded_caller, "app.api.endpoints.new"))
     with pytest.raises(AssertionError, match="caller exception"):
         load_exceptions(path, today=date(2026, 10, 11))
+
+
+def test_reviewed_exception_list_is_empty() -> None:
+    """Retired leaf imports may not silently return through a renewed exception."""
+    from tests.backend.pytest.architecture._private_api_boundary import load_exceptions
+
+    assert load_exceptions(Path(__file__).with_name("_private_api_exceptions.toml")) == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("caller", "leaf", "declared"),
+    [
+        (
+            "app.services._authorization_capabilities.risks",
+            "from app.services._risk_questionnaires.policy import can_send_questionnaire",
+            "from app.services._risk_questionnaires import can_send_questionnaire",
+        ),
+        (
+            "app.services._authorization_capabilities.controls",
+            "def build(control):\n from app.services._control_execution.workflow import control_is_executable\n"
+            " return control_is_executable(control)",
+            "def build(control):\n from app.services._control_execution import control_is_executable\n"
+            " return control_is_executable(control)",
+        ),
+    ],
+)
+def test_capability_projections_use_declared_names_not_leaf_modules(caller: str, leaf: str, declared: str) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import load_surfaces, violations
+
+    surfaces = load_surfaces(ROOT)
+    assert violations(leaf, caller, surfaces)
+    assert violations(declared, caller, surfaces) == []
 
 
 @pytest.mark.parametrize("caller", ["app.core.example", "app.jobs.worker", "scripts.local_cli"])

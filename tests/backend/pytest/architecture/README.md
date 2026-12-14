@@ -64,3 +64,28 @@ repository `path` under the persistence naming contract in
 checks that missing metadata or policy substitution cannot disable debt expiry.
 Other registries retain their existing policies; this change does not renew
 capability/auth exceptions or silently forgive remaining raw service commits.
+
+### Exception review — 2026-12-14
+
+The 2026-12-05 expiries were resolved by retiring debt or by moving accepted
+decisions to the durable registry policy above; no date was renewed.
+
+- `_private_api_exceptions.toml` is empty. The Risk and Control capability
+  builders import `can_send_questionnaire` and `control_is_executable` through
+  the owning packages' declared `CALLER_EXPORTS`, not their leaf modules (#254).
+  A leaf import already ran the package initializer, so import behaviour is
+  unchanged; the cold first-import test now also starts from both packages and
+  `_authorization_capabilities`. The exception mechanism and its per-entry
+  expiry remain for future reviewed exceptions.
+- `_capabilities_all_allowlist.toml` is an ADR-001 architecture declaration.
+  The unused `can_view_loaded_vendor` and `can_view_vendor_link` were deleted;
+  the 25 remaining names must match `__all__` exactly, and each needs a
+  production caller unless ADR-001 names it as the Interface (`Capabilities`).
+- `_auth_idiom_baseline.toml` is an exact ADR-011 registry keyed by repository
+  path and helper name; unlisted helpers and stale entries fail. The Governance
+  and Vendor-report gates moved unchanged into `_auth_dependencies.py`. The
+  access-management helpers (bound by `_access_management_endpoints.toml`) and
+  the directory-admin dependency (named by the authorization contract) remain.
+- The single call-local cold-composition subprocess in
+  `test_reporting_listing_boundaries.py` is a durable allowance: only a fresh
+  interpreter can observe first-import cycles.

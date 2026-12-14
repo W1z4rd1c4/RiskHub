@@ -8,30 +8,25 @@ Exports:
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
+from app.api.v1.endpoints._auth_dependencies import require_vendor_report_access
 from app.api.v1.endpoints.reports._export_context import build_report_export_context
 from app.api.v1.endpoints.reports._streaming import (
     ExportFormatQuery,
     _stream_binary,
     resolve_export_format,
 )
-from app.core.security import require_permission
 from app.db.session import get_db
 from app.models import User
 from app.services._reporting import generate_tabular_csv
 from app.services._vendor_governance.reports import annual_report_rows, dora_register_rows
-from app.services.vendor_report_policy import can_access_vendor_reports, vendor_report_capabilities
+from app.services.vendor_report_policy import vendor_report_capabilities
 from app.services.vendor_reporting_service import VendorReportingService
 
 router = APIRouter()
-
-
-def _require_vendor_report_role(current_user: User) -> None:
-    if not can_access_vendor_reports(current_user):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to vendor reports")
 
 
 @router.get("/vendor-reports/capabilities")
@@ -47,10 +42,9 @@ async def download_vendor_annual_report(
     format: ExportFormatQuery = Query("csv", description="Export format: csv"),
     department_id: int | None = Query(None, description="Filter by department"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_permission("reports", "read")),
+    current_user: User = Depends(require_vendor_report_access),
 ):
     export_format = resolve_export_format(format, replacement="/api/v1/vendor-reports/annual?format=csv")
-    _require_vendor_report_role(current_user)
     context = build_report_export_context(current_user=current_user, department_id=department_id)
     report = await VendorReportingService.build_annual_report(
         db,
@@ -72,10 +66,9 @@ async def download_vendor_dora_register(
     format: ExportFormatQuery = Query("csv", description="Export format: csv"),
     department_id: int | None = Query(None, description="Filter by department"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_permission("reports", "read")),
+    current_user: User = Depends(require_vendor_report_access),
 ):
     export_format = resolve_export_format(format, replacement="/api/v1/vendor-reports/dora-register?format=csv")
-    _require_vendor_report_role(current_user)
     context = build_report_export_context(current_user=current_user, department_id=department_id)
     rows = await VendorReportingService.build_dora_register(
         db,

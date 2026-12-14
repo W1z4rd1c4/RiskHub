@@ -1,108 +1,38 @@
-# Reviewed 2026-09-06 by RiskHub Maintainer; rationale: architecture/README.md.
-[[public_names]]
-name = "Capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "approval_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "approval_scenario_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "asset_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "asset_vendor_link_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "build_me_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "can_view_loaded_vendor"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "can_view_vendor_link"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "control_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "department_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "has_capability"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "issue_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "kri_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "preload_issue_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "process_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "process_vendor_link_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "risk_asset_link_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "risk_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "risk_process_link_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "risk_type_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "threat_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "threat_risk_link_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "require_capability"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "role_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "vendor_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "vendor_contract_capabilities"
-expires_at = "2026-12-05"
-
-[[public_names]]
-name = "vendor_sub_outsourcing_capabilities"
-expires_at = "2026-12-05"
+# Accepted ADR-001 caller-facing surface of the private capability package.
+# Durable declaration: no calendar expiry. Its consumer locks the exact ordered
+# `__all__` and requires every name to have a real caller outside the package,
+# so an unused export fails immediately instead of waiting for a review date.
+# `adr_interface_names` are named by ADR-001 itself as the service-layer
+# Interface; they stay exported even before a production caller adopts them.
+# 2026-12-14: unused can_view_loaded_vendor/can_view_vendor_link were deleted.
+schema_version = 1
+kind = "architecture"
+decision = "ADR-001"
+adr_interface_names = ["Capabilities"]
+public_names = [
+    "Capabilities",
+    "approval_capabilities",
+    "approval_scenario_capabilities",
+    "asset_capabilities",
+    "asset_vendor_link_capabilities",
+    "build_me_capabilities",
+    "control_capabilities",
+    "department_capabilities",
+    "has_capability",
+    "issue_capabilities",
+    "kri_capabilities",
+    "preload_issue_capabilities",
+    "process_capabilities",
+    "process_vendor_link_capabilities",
+    "risk_asset_link_capabilities",
+    "risk_capabilities",
+    "risk_process_link_capabilities",
+    "risk_type_capabilities",
+    "threat_capabilities",
+    "threat_risk_link_capabilities",
+    "require_capability",
+    "role_capabilities",
+    "vendor_capabilities",
+    "vendor_contract_capabilities",
+    "vendor_sub_outsourcing_capabilities",
+]

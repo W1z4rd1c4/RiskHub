@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import ast
 import re
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -20,7 +19,10 @@ ALLOWED_SUBPROCESS_IMPORTABILITY_CHECKS = {
     "tests/backend/pytest/test_install_script_contracts.py",
 }
 
-# Exactly one reviewed cold composition call, never a file-wide permission.
+# Exactly one reviewed cold composition call, never a file-wide permission. Durable
+# (no calendar expiry, 2026-12-14): a fresh interpreter is the only place a
+# first-import order can expose an eager package cycle, and the #254 declared
+# package-root imports rely on this proof. Call-locality is still enforced below.
 COLD_COMPOSITION_CHECK = (
     "tests/backend/pytest/architecture/test_reporting_listing_boundaries.py",
     "test_cold_import_order_and_mounted_endpoints",
@@ -29,7 +31,6 @@ COLD_COMPOSITION_REASON = (
     "Reviewed first-import orders must compose the mounted application in a fresh interpreter; "
     "the already-imported pytest process cannot expose eager package cycles."
 )
-COLD_COMPOSITION_EXPIRES = date(2026, 12, 5)
 
 EXPLICIT_PYTHON_C_ARGS = re.compile(
     r'''\[\s*sys\.executable\s*,\s*["']-c["']'''
@@ -63,7 +64,7 @@ def test_architecture_tests_are_marked_contract() -> None:
     assert unmarked == []
 
 
-def _subprocess_importability_offenders(source: str, path: str, *, today: date | None = None) -> list[str]:
+def _subprocess_importability_offenders(source: str, path: str) -> list[str]:
     """Inspect literal list/tuple argv and simple-assignment aliases, not dynamic argv."""
     try:
         tree = ast.parse(source)
@@ -124,7 +125,6 @@ def _subprocess_importability_offenders(source: str, path: str, *, today: date |
             and len([item for item in invocations if item[0] == function]) == 1
             and argument_count == 3
             and isinstance(payload, ast.Name) and payload.id == "script"
-            and (today or date.today()) <= COLD_COMPOSITION_EXPIRES
             and bool(COLD_COMPOSITION_REASON.strip())
         )
         if not permitted:
@@ -139,18 +139,21 @@ def test_no_unapproved_subprocess_importability_checks_remain() -> None:
     assert offenders == []
 
 
-def test_cold_composition_exception_is_call_local_and_expires() -> None:
+def test_cold_composition_exception_is_call_local() -> None:
     path, function = COLD_COMPOSITION_CHECK
     source = (f"def {function}():\n    script = 'mounted application contract'\n"
               "    subprocess.run([sys.executable, '-c', script])\n")
-    assert _subprocess_importability_offenders(source, path, today=date(2026, 10, 11)) == []
+    assert _subprocess_importability_offenders(source, path) == []
     unrelated = "\ndef unrelated():\n    subprocess.run([sys.executable, '-c', 'import os'])\n"
     assert _subprocess_importability_offenders(source + unrelated, path)
     extra = "    subprocess.run([sys.executable, '-c', 'import os'])\n"
     assert _subprocess_importability_offenders(source + extra, path)
     extra_argument = source.replace("'-c', script]", "'-c', script, 'unexpected']")
     assert _subprocess_importability_offenders(extra_argument, path)
-    assert _subprocess_importability_offenders(source, path, today=date(2026, 12, 6))
+    renamed = source.replace(f"def {function}():", "def other_cold_check():")
+    assert _subprocess_importability_offenders(renamed, path)
+    literal_payload = source.replace("'-c', script]", "'-c', 'import app.main']")
+    assert _subprocess_importability_offenders(literal_payload, path)
     assert _subprocess_importability_offenders(source, "tests/backend/pytest/unapproved.py")
 
 
