@@ -22,15 +22,27 @@ interface RiskQuickViewModalProps {
     onClose: () => void;
 }
 
+/**
+ * The shell stays mounted while closed (and while the risk is still loading), so
+ * it records the control that opened it and returns focus there on close. A shell
+ * first mounted already open captured its opener only on mount, and StrictMode's
+ * effect replay lost it: focus fell to `<body>` on close.
+ */
 export function RiskQuickViewModal({ risk, isOpen, onClose }: RiskQuickViewModalProps) {
+    const titleId = useId();
+    return (
+        <DialogShell isOpen={isOpen && risk !== null} onClose={onClose} titleId={titleId} size="wide">
+            {risk ? <RiskQuickViewContent risk={risk} /> : null}
+        </DialogShell>
+    );
+}
+
+function RiskQuickViewContent({ risk }: { risk: Risk }) {
     const navigate = useNavigate();
     const { t } = useTranslation(['risks', 'common']);
     const format = useFormat();
-    const titleId = useId();
     const { thresholds } = useRiskThresholds();
     const { getDisplayName: getRiskTypeName } = useRiskTypes();
-
-    if (!risk) return null;
 
     const renderScore = (score: number) => {
         const band = classifyRiskScore(score, thresholds);
@@ -43,7 +55,7 @@ export function RiskQuickViewModal({ risk, isOpen, onClose }: RiskQuickViewModal
     };
 
     return (
-        <DialogShell isOpen={isOpen} onClose={onClose} titleId={titleId} size="wide">
+        <>
             <DialogHeader
                 title={risk.name || risk.process}
                 description={risk.process || undefined}
@@ -134,6 +146,6 @@ export function RiskQuickViewModal({ risk, isOpen, onClose }: RiskQuickViewModal
                 )}
                 onSubmit={() => navigate(`/risks/${risk.id}`)}
             />
-        </DialogShell>
+        </>
     );
 }
