@@ -284,6 +284,10 @@ declaration or one naming a path outside the three roots fails the check. A line
 only resembles `Evidence-Correction:` (another letter case, indentation, a plural, `_` for
 `-`, a space before the colon) is malformed too, not ignored. Add the dated
 correction note to the file as well (DOCUMENTATION_OWNERSHIP.md, Conflict Resolution 4).
+The check sees lines, not rendering: an insert-only change can still hide a protected line
+from readers, for example by wrapping it in an HTML comment (`<!--` and `-->` on added
+lines), a code fence or a collapsed `<details>` block. Reviewers own that judgement for
+every added line in a protected file.
 `tests/backend/pytest/test_additive_evidence_docs_validator.py` holds the seeded-violation
 cases and runs in the same target.
 

@@ -20,6 +20,10 @@ The comparison is byte-exact and line-based (lines end at ``\\n`` only):
 - a binary base file (one that contains a NUL byte or is not valid UTF-8) and
   a symlink must stay byte-identical: no lines may be inserted or appended.
 
+The check compares lines, not how a file renders. An insert-only change can
+still hide a protected line from readers, for example by adding ``<!--`` and
+``-->`` lines around it; reviewers own that judgement for added lines.
+
 Escape hatch: a reviewed correction to dated evidence is declared in a commit
 message line that starts exactly with ``Evidence-Correction: <path> <reason>``,
 where ``<path>`` is the repository-relative path of one protected file (no
