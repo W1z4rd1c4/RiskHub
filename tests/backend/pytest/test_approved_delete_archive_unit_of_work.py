@@ -26,8 +26,37 @@ from app.models import (
 from tests.backend.pytest.factories import create_test_control, create_test_kri, create_test_risk
 
 _MODELS = {"risk": Risk, "control": Control, "kri": KeyRiskIndicator}
-_AUDIT_HOOKS = {"risk": "risk_archived", "control": "control_archived", "kri": "kri_archived"}
+# (audit module, archive audit function) per record kind.
+_AUDIT_HOOKS = {
+    "risk": ("app.core.audit.risk", "risk_archived"),
+    "control": ("app.core.audit.control", "control_archived"),
+    "kri": ("app.core.audit.kri", "kri_archived"),
+}
 _ROUTES = {"risk": "risks", "control": "controls", "kri": "kris"}
+
+
+def _fail_archive_audit(monkeypatch: pytest.MonkeyPatch, kind: str, replacement) -> None:
+    """Replace the archive audit wherever the entity lifecycle package binds it.
+
+    The archive plan imports the audit function by name, so it must be patched where it
+    is looked up; finding the binding by identity keeps this independent of which
+    module inside the package holds the archive plan.
+    """
+    import importlib
+    import pkgutil
+
+    from app.services import _entity_mutation_lifecycle as package
+
+    module_name, function_name = _AUDIT_HOOKS[kind]
+    original = getattr(importlib.import_module(module_name), function_name)
+    patched = []
+    for info in pkgutil.walk_packages(package.__path__, package.__name__ + "."):
+        module = importlib.import_module(info.name)
+        for local, value in list(vars(module).items()):
+            if value is original:
+                monkeypatch.setattr(module, local, replacement)
+                patched.append(f"{info.name}.{local}")
+    assert patched, f"no {package.__name__} module binds {module_name}.{function_name}"
 
 
 async def _create_record(db: AsyncSession, kind: str, *, department: Department, owner: User) -> int:
@@ -127,7 +156,7 @@ async def test_approved_delete_audit_failure_commits_nothing(
     async def failing_audit(*args, **kwargs) -> None:
         raise RuntimeError("archive audit unavailable")
 
-    monkeypatch.setattr(f"app.services._entity_mutation_lifecycle.archive_plans.{_AUDIT_HOOKS[kind]}", failing_audit)
+    _fail_archive_audit(monkeypatch, kind, failing_audit)
     async with client_factory(
         headers={"X-Mock-User-Id": str(approver_id)}, raise_app_exceptions=False
     ) as client:

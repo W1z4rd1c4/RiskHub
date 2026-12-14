@@ -18,10 +18,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.backend.pytest._architecture_deepening_support import REPO_ROOT
 from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets, import_targets
 
 pytestmark = pytest.mark.contract
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 _CAN_RESOLVE_ALLOWED = frozenset(
     {
