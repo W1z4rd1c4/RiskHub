@@ -13,6 +13,19 @@ if TYPE_CHECKING:
     from app.services._activity_log_query.query import list_activity_log_entity_types as list_activity_log_entity_types
     from app.services._activity_log_query.query import list_activity_log_entries as list_activity_log_entries
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "ActivityLogQueryCriteria": ("service",),
+    "build_activity_log_query_criteria": ("service", "endpoint"),
+    "list_activity_log_actions": ("service", "endpoint"),
+    "list_activity_log_actors": ("service", "endpoint"),
+    "list_activity_log_entity_types": ("service", "endpoint"),
+    "list_activity_log_entries": ("service", "endpoint"),
+}
+CALLER_ROLES = {}  # type: dict[str, str]
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "ActivityLogQueryCriteria": ("app.services._activity_log_query.criteria", "ActivityLogQueryCriteria"),
     "build_activity_log_query_criteria": (
@@ -24,7 +37,6 @@ _BINDINGS = {
     "list_activity_log_entity_types": ("app.services._activity_log_query.query", "list_activity_log_entity_types"),
     "list_activity_log_entries": ("app.services._activity_log_query.query", "list_activity_log_entries"),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:

@@ -13,6 +13,19 @@ if TYPE_CHECKING:
     from app.services._admin_telemetry.lifecycle import revoke_admin_user_sessions as revoke_admin_user_sessions
     from app.services._admin_telemetry.projections import serialize_scheduler_run as serialize_scheduler_run
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "build_outbox_status_snapshot": ("service", "endpoint"),
+    "build_scheduler_status_snapshot": ("service", "endpoint"),
+    "build_system_health_snapshot": ("service", "endpoint"),
+    "build_system_stats_snapshot": ("service", "endpoint"),
+    "revoke_admin_user_sessions": ("service", "endpoint"),
+    "serialize_scheduler_run": ("service",),
+}
+CALLER_ROLES = {}  # type: dict[str, str]
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "build_outbox_status_snapshot": ("app.services._admin_telemetry.lifecycle", "build_outbox_status_snapshot"),
     "build_scheduler_status_snapshot": ("app.services._admin_telemetry.lifecycle", "build_scheduler_status_snapshot"),
@@ -21,7 +34,6 @@ _BINDINGS = {
     "revoke_admin_user_sessions": ("app.services._admin_telemetry.lifecycle", "revoke_admin_user_sessions"),
     "serialize_scheduler_run": ("app.services._admin_telemetry.projections", "serialize_scheduler_run"),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:

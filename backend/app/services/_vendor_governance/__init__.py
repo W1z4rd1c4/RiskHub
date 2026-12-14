@@ -81,6 +81,59 @@ if TYPE_CHECKING:
         assert_chain_predecessor as assert_chain_predecessor,
     )
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "VendorOrphanCompletion": ("service",),
+    "apply_vendor_archive": ("service",),
+    "apply_vendor_child_archive": ("service",),
+    "apply_vendor_child_create": ("service",),
+    "apply_vendor_child_edit": ("service",),
+    "apply_vendor_create": ("service",),
+    "apply_vendor_edit": ("service",),
+    "archive_vendor_contract_detail": ("service", "endpoint"),
+    "create_vendor_contract_detail": ("service", "endpoint"),
+    "list_vendor_contract_collection": ("service", "endpoint"),
+    "restore_vendor_contract_detail": ("service", "endpoint"),
+    "update_vendor_contract_detail": ("service", "endpoint"),
+    "archive_vendor_detail": ("service", "endpoint"),
+    "create_vendor_detail": ("service", "endpoint"),
+    "read_vendor_detail": ("service", "endpoint"),
+    "restore_vendor_detail": ("service", "endpoint"),
+    "update_vendor_detail": ("service", "endpoint"),
+    "VendorLinkField": ("service",),
+    "VendorLinkModel": ("service",),
+    "create_vendor_link": ("service",),
+    "delete_vendor_link": ("service",),
+    "get_existing_link": ("service",),
+    "require_vendor_access": ("service",),
+    "assert_vendor_archive_allowed": ("service",),
+    "assert_vendor_assignment_lookup_allowed": ("service", "endpoint"),
+    "assert_vendor_create_allowed": ("service",),
+    "assert_vendor_export_allowed": ("service", "endpoint"),
+    "assert_vendor_governance_update_allowed": ("service",),
+    "assert_vendor_list_allowed": ("service", "endpoint"),
+    "assert_vendor_not_pending_governance": ("service",),
+    "assert_vendor_update_allowed": ("service",),
+    "lock_vendor_ordinary_mutation": ("service",),
+    "get_visible_vendor_risk_ids": ("service", "endpoint"),
+    "load_vendor_derived_blocks": ("service",),
+    "serialize_vendor_list_items": ("service",),
+    "serialize_vendor_reads": ("service",),
+    "annual_report_rows": ("service", "endpoint"),
+    "dora_register_rows": ("service", "endpoint"),
+    "archive_vendor_sub_outsourcing_detail": ("service", "endpoint"),
+    "create_vendor_sub_outsourcing_detail": ("service", "endpoint"),
+    "list_vendor_sub_outsourcing_collection": ("service", "endpoint"),
+    "restore_vendor_sub_outsourcing_detail": ("service", "endpoint"),
+    "update_vendor_sub_outsourcing_detail": ("service", "endpoint"),
+    "acquire_sub_outsourcing_chain_lock": ("service",),
+    "assert_chain_contract": ("service",),
+    "assert_chain_predecessor": ("service",),
+}
+CALLER_ROLES = {}  # type: dict[str, str]
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "VendorOrphanCompletion": ("app.services._vendor_governance.apply", "VendorOrphanCompletion"),
     "apply_vendor_archive": ("app.services._vendor_governance.apply", "apply_vendor_archive"),
@@ -171,7 +224,6 @@ _BINDINGS = {
     "assert_chain_contract": ("app.services._vendor_governance.sub_outsourcing_policy", "assert_chain_contract"),
     "assert_chain_predecessor": ("app.services._vendor_governance.sub_outsourcing_policy", "assert_chain_predecessor"),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:

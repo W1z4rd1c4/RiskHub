@@ -47,6 +47,45 @@ if TYPE_CHECKING:
         resolve_vendor_department_and_access as resolve_vendor_department_and_access,
     )
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "ISSUE_GROUP_NO_PROCESS": ("service",),
+    "ISSUE_GROUP_UNCATEGORIZED": ("service",),
+    "ISSUE_GROUP_UNKNOWN_DEPARTMENT": ("service",),
+    "ISSUE_GROUP_UNKNOWN_RISK_TYPE": ("service",),
+    "ISSUE_GROUP_UNLINKED_VENDOR": ("service",),
+    "ISSUE_SQL_GROUPS": ("service",),
+    "issue_group_entries": ("service",),
+    "issue_group_fallback_value": ("service",),
+    "issue_group_filter": ("service",),
+    "issue_risk_context_subquery": ("service",),
+    "issue_vendor_context_subquery": ("service",),
+    "load_issue_sql_groups": ("service",),
+    "source_type_value": ("service",),
+    "IssueLinkedVisibility": ("service",),
+    "build_issue_linked_visibility": ("service",),
+    "issue_source_link": ("service", "link_adapter"),
+    "link_display": ("service",),
+    "link_matches_issue_source": ("service", "link_adapter"),
+    "serialize_issue_read_for_actor": ("service", "endpoint"),
+    "serialize_issue_summaries_for_actor": ("service",),
+    "active_exception": ("service",),
+    "serialize_exception_with_user_names": ("service",),
+    "serialize_issue_link": ("service", "link_adapter"),
+    "ResolvedIssueSource": ("service",),
+    "clear_issue_source_links": ("service",),
+    "ensure_issue_source_link": ("service",),
+    "issue_link_department_ids": ("service",),
+    "resolve_contextual_issue_source": ("service",),
+    "resolve_issue_source_metadata": ("service",),
+    "resolve_vendor_department_and_access": ("service", "link_adapter"),
+}
+CALLER_ROLES = {
+    "app.api.v1.endpoints.issues.links": "link_adapter",
+}
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "ISSUE_GROUP_NO_PROCESS": ("app.services._issue_register.grouping", "ISSUE_GROUP_NO_PROCESS"),
     "ISSUE_GROUP_UNCATEGORIZED": ("app.services._issue_register.grouping", "ISSUE_GROUP_UNCATEGORIZED"),
@@ -91,7 +130,6 @@ _BINDINGS = {
         "resolve_vendor_department_and_access",
     ),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:
