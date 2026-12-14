@@ -9,6 +9,50 @@ records the imported artifact and verification requirements. CI compares every
 generated input byte-for-byte with fresh native output. This README is the sole
 documentation exception to that directory comparison.
 
+## Framework migration refresh: 2026-12-14 (Refs #224, #330)
+
+This refresh lands the framework migrations deferred from the compatible
+refresh below, regenerating every lock once for the three reviewed #224
+families. Direct production pins move: FastAPI 0.135.4 -> 0.168.0, Starlette
+1.6.0 -> 1.10.0, the Prometheus instrumentator 6.1.0 -> 8.1.1, HTTPX 0.28.1 ->
+0.29.0, Pydantic 2.13.5 -> 2.14.4 (pydantic-core 2.46.5 -> 2.50.5),
+pydantic-settings 2.15.0 -> 2.16.4, SQLAlchemy 2.0.52 -> 2.1.10, asyncpg 0.31.0
+-> 0.32.0, pwdlib 0.3.1 -> 0.4.2, bcrypt 4.1.3 -> 5.1.0, PyOTP 2.10.0 -> 2.12.5,
+argon2-cffi-bindings 25.1.0 -> 26.2.0, structlog 25.5.0 -> 26.1.0, redis 7.2.0
+-> 8.2.0 and protobuf 6.33.6 -> 7.37.0 (input bound `>=7.37.0,<8`).
+`requirements-pip.lock` and the resolver bootstrap move pip 26.2.2 -> 26.3.1.
+The development/audit graph additionally moves Ruff 0.16.10 -> 0.17.7 and drops
+SQLAlchemy-Utils 0.41.2: nothing in the repository imports it. No other
+production or development pin changes. The runtime graph still contains 63
+packages; DB tasks add only `psycopg2-binary` (64 packages).
+
+redis 8.2.1 was published on PyPI on the review day. The repository has no
+dependency cooldown policy (`.github/dependabot.yml` sets no `cooldown`), so the
+owner decision holds redis at 8.2.0 (published 2026-11-23): 8.2.1 changes only
+cluster, pub/sub, failover and blocking-command paths, none of which
+`backend/app` uses, and fixes no advisory. A later refresh may take it.
+
+The development lock was regenerated with
+`refresh_python_dependency_lock.py --upgrade-package` for exactly sqlalchemy,
+asyncpg, sqlalchemy-utils, fastapi, starlette,
+prometheus-fastapi-instrumentator, pydantic, pydantic-core, pydantic-settings,
+httpx, pip, pwdlib, pyotp, bcrypt, argon2-cffi-bindings, redis, structlog,
+protobuf and ruff, retaining every other pin; `pip check` passed. A full
+`--check` resolution differs only by three development-only releases published
+on the review day (platformdirs 4.15.0, python-discovery 1.9.13 and virtualenv
+21.18.0, all below pre-commit); they are left to the scheduled Python Dev Lock
+Refresh.
+
+The native generator ran twice in the digest-pinned
+`python:3.13.18-alpine3.24@sha256:9ef1a599…b960e` image with byte-identical
+outputs; `verify` passed two clean, wheel-only, hash-enforced installs, `pip
+check` and exact inventories for both lanes, and the rendered candidate
+Dockerfile equals `backend/Dockerfile`. All 33 changed wheel hashes in the
+manifest match PyPI. As before, the local run used the base image rather than
+the `builder-base` stage; hosted "Python Runtime Lock" must repeat the native
+comparison, and the image builds and container scans must pass on the PR
+commit before merge.
+
 ## Compatible dependency refresh: 2026-12-14 (Refs #330)
 
 The compatible, non-framework part of the grouped Dependabot update moves these
@@ -30,6 +74,10 @@ container entrypoints do not override it. The runtime graph still contains 63
 packages; DB tasks add only `psycopg2-binary` (64 packages).
 `requirements-pip.lock` is unchanged. Generation, verification and Dockerfile
 equality were repeated exactly as for the development lock refresh below.
+
+2026-12-14 note (#224): every package deferred above, and pip, has since moved
+in the framework migration refresh; SQLAlchemy-Utils was removed instead of
+upgraded. See that section for the versions.
 
 ## Development lock refresh: 2026-12-14 (supersedes #332)
 

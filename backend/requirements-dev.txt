@@ -1,7 +1,7 @@
 # Canonical backend development/test install entrypoint.
 # Human-edited intent lives in requirements-dev.in; exact resolution is installed
 # from requirements-dev-constraints.txt for both local setup and CI.
-# input-sha256: 99b4fbe10125b89bef7e876407c18a8b366dca6fd1b41e1fd76c0fb3094dac91
-# lock-sha256: c2fee5b806a6aad0db515675c5ddb7cabdd44416751bb39e88ad04e78f476e99
+# input-sha256: ae2343044a7ed9ea112a1a0bc16cdb62e849f495ec89439fa655830f791cf3a6
+# lock-sha256: bbd18575e6ae70e1f15e6b4bf93c5954ecee4972762e7108ed0e0b6cfab0e2f0
 -r requirements-dev.in
 -r requirements-dev-constraints.txt

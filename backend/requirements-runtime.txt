@@ -26,7 +26,7 @@ APScheduler==3.11.3
 structlog==26.1.0
 psutil==7.2.2
 python-dateutil==2.9.0.post0
-redis==8.2.1
+redis==8.2.0
 
 # Native identity cryptography; algorithm implementations remain upstream-owned.
 argon2-cffi==25.1.0
