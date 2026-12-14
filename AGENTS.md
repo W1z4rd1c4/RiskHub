@@ -222,6 +222,11 @@ Canonical Source: `docs/adr/README.md`, `docs/README.md`
   - `tests/backend/pytest/architecture/_bounded_context_workflow_pairs.toml`
   - `tests/backend/pytest/architecture/_bounded_context_adapters.toml`
   - `tests/backend/pytest/architecture/_bounded_context_cross_cutting.toml`
+  - `tests/backend/pytest/architecture/_private_api_required_packages.toml`
+  - `tests/backend/pytest/architecture/_private_api_pending_declarations.toml`
+  - `tests/backend/pytest/architecture/_private_api_undeclared_packages.toml`
+  - `tests/backend/pytest/architecture/_private_api_pinned_holdings.toml`
+  - `tests/backend/pytest/architecture/_private_api_exceptions.toml`
   - `tests/backend/pytest/_get_db_override_whitelist.toml`
   - `backend/app/core/audit/_audit_matrix.toml`
   - `backend/app/api/v1/_router_registry.toml`
