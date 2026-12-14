@@ -1,17 +1,7 @@
 # ARC-05 (#254): required private packages that do not declare their caller
-# names yet. Hand-maintained and shrink-only; never generated from imports or
-# from `_private_api_required_packages.toml`.
-# The consumer requires this list to equal the required packages minus the
-# packages discovered from their declarations, exactly: a stale entry (the
-# package now declares) and a missing entry both fail. Its length may not exceed
-# PENDING_DECLARATION_CEILING in test_private_api_boundaries.py, so an entry
-# cannot be re-added once the ceiling is lowered. No calendar expiry applies.
-# The list is empty and the ceiling is 0; both stay, so a re-added entry fails.
-# A package that becomes required later declares in the same change that adds it
-# to the required list. If it cannot, it gets an entry here with a reason, and the
-# same reviewed change raises the ceiling by one; the change that declares it
-# deletes the entry and lowers the ceiling again.
-# Each entry needs `package`, a non-empty `reason` and an `issue` reference to #254.
+# names yet. Exact (required minus declared) and shrink-only, with a pinned
+# ceiling; no calendar expiry. Policy: docs/development/private-api-boundary-pilot.md,
+# "Registries and pinned lists".
 schema_version = 1
 kind = "architecture"
 decision = "ARC-05"

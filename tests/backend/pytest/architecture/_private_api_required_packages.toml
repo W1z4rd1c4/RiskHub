@@ -1,11 +1,8 @@
-# ARC-05 (#243/#254): the private service packages covered by the #253
-# classification of the architecture deepening locks. Each must declare once,
-# in its package initializer, which names callers may use (`CALLER_EXPORTS`,
-# `CALLER_ROLES`, `CALLER_FACADES`).
-# Hand-written durable declaration: no calendar expiry, never computed from
-# imports or from the declarations it guards. The consumer compares it with the
-# packages discovered from their declarations; a package not yet declared must
-# be listed in `_private_api_pending_declarations.toml`.
+# ARC-05 (#243/#254): the private service packages of the #253 classification.
+# Each declares once, in its package initializer, which names callers may use
+# (`CALLER_EXPORTS`, `CALLER_ROLES`, `CALLER_FACADES`). Durable, hand-written,
+# pinned from below; no calendar expiry. Policy:
+# docs/development/private-api-boundary-pilot.md, "Registries and pinned lists".
 schema_version = 1
 kind = "architecture"
 decision = "ARC-05"
