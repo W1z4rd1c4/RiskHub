@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 import { ESLint } from 'eslint';
+import semver from 'semver';
 import ts from 'typescript';
 
 const frontendRoot = path.resolve(import.meta.dirname, '../..');
@@ -187,4 +188,44 @@ test('coverage retains all existing floors and failure evidence', () => {
     assert.ok(Number(property(thresholds, name).getText(source)) >= floor, `${name} floor was lowered`);
   }
   assert.equal(property(coverage, 'reportOnFailure').kind, ts.SyntaxKind.TrueKeyword);
+});
+
+// npm compares engines against process.version, a release, so prereleases are out of scope.
+// Every comparator boundary (prerelease stripped) and its next patch release represent the
+// segments the ranges split release versions into, so checking those candidates is exhaustive.
+function releaseRangeIsSubset(subRange, superRange) {
+  const boundaries = [subRange, superRange]
+    .flatMap(range => new semver.Range(range).set.flat())
+    .filter(comparator => comparator.semver.version)
+    .map(({ semver: { major, minor, patch } }) => `${major}.${minor}.${patch}`);
+  return ['0.0.0', ...boundaries.flatMap(version => [version, semver.inc(version, 'patch')])]
+    .filter(version => semver.satisfies(version, subRange))
+    .every(version => semver.satisfies(version, superRange));
+}
+const packageJson = JSON.parse(fs.readFileSync(path.join(frontendRoot, 'package.json'), 'utf8'));
+const packageLock = JSON.parse(fs.readFileSync(path.join(frontendRoot, 'package-lock.json'), 'utf8'));
+
+test('release-range subset check finds floors, gaps and disjoint ranges', () => {
+  const jsdom31 = '^22.22.2 || ^24.15.0 || >=26.0.0';
+  assert.equal(releaseRangeIsSubset('^24.15.0', jsdom31), true);
+  assert.equal(releaseRangeIsSubset('^24.15.0', '*'), true);
+  assert.equal(releaseRangeIsSubset('^24.15.0', '>=18'), true);
+  assert.equal(releaseRangeIsSubset('^24.15.0', '>=24.15.0 <25.0.0-0'), true);
+  assert.equal(releaseRangeIsSubset('24.x', jsdom31), false);
+  assert.equal(releaseRangeIsSubset('^24.14.0', jsdom31), false);
+  assert.equal(releaseRangeIsSubset('^24.15.0', '>=24.15.0 <24.20.0 || >=24.21.0'), false);
+  assert.equal(releaseRangeIsSubset('^24.15.0', '^20.19.0 || ^22.12.0'), false);
+  assert.equal(releaseRangeIsSubset('^24.15.0', '<24.15.1'), false);
+});
+
+test('engines.node fits the engines.node of every locked package and the running Node', () => {
+  const supported = packageJson.engines.node;
+  assert.equal(packageLock.packages[''].engines.node, supported, 'package-lock.json engines are stale');
+  const unsupported = Object.entries(packageLock.packages)
+    .filter(([name, entry]) => name && entry.engines?.node !== undefined)
+    .filter(([, entry]) => !releaseRangeIsSubset(supported, entry.engines.node))
+    .map(([name, entry]) => `${name}: ${entry.engines.node}`);
+  assert.deepEqual(unsupported, [], `engines.node ${supported} admits Node versions these packages reject`);
+  assert.ok(semver.satisfies(process.versions.node, supported),
+    `Node ${process.versions.node} does not satisfy engines.node ${supported}`);
 });

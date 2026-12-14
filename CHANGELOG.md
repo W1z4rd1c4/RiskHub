@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Upgraded the frontend build and test toolchain to Vite 8 (Rolldown), Vitest 5, jsdom 31, jest-dom 8 and TypeScript 6.0; TypeScript 7 waits for typescript-eslint support.
+- Upgraded the frontend build and test toolchain to Vite 8 (Rolldown), Vitest 5, jsdom 31, jest-dom 8 and TypeScript 6.0; TypeScript 7 waits for typescript-eslint support. Frontend development now needs Node 24.15 or a later 24.x, which jsdom 31 requires.
 - Past 9 unread notifications the bell is announced as "Notifications, more than 9 unread", matching its "9+" badge, with the exact unread count as its description.
 - Fixed `alembic upgrade head` failing with `invalid interpolation syntax` when the database URL password contains percent-encoded characters such as `%40`.
 - Corrected Dashboard summary export parity, quarterly comparison evidence, Dashboard freshness/cue semantics, department aggregation labels, Risk detail headings, and Issue evaluation-date export wording.
