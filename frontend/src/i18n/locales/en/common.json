@@ -354,6 +354,7 @@
     "platform_docs": "Loading platform documentation...",
     "risk_data": "Loading Risk Data",
     "control_data": "Loading Control Data",
+    "kri_data": "Loading KRI Data",
     "history": "Loading history...",
     "activity_log": "Loading activity log...",
     "named": "Loading {{name}}…"

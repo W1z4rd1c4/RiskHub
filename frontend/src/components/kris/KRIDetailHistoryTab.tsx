@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { motion } from 'framer-motion';
 import { History, TrendingUp } from 'lucide-react';
 import { HistoryTimeline, HistoryTrendChart, HistoryComparisonPanel } from '@/components/history';
 import { Pagination } from '@/components/tables/Pagination';
 import { TableErrorState } from '@/components/tables/tableError/TableErrorState';
-import { CardHeader } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/state';
 import type { KRIHistoryEntry } from '@/types/kri';
 import type { HistoryTimelineItem, HistoryTrendPoint } from '@/types/history';
 import { useFormat, useTranslation } from '@/i18n/hooks';
@@ -158,11 +158,7 @@ export function KRIDetailHistoryTab({
             ) : null}
             {hasLoadedPage && <>
                 {/* Trend Chart */}
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="glass-card"
-                >
+                <Card>
                     <CardHeader icon={TrendingUp} title={t('history_tab.value_trend', { ns: 'kris' })} />
                     <p className="mb-4 text-sm text-muted-foreground">
                         {dateWindow ? t('history_tab.trend_window', dateWindow) : t('history_tab.no_window')}
@@ -175,14 +171,10 @@ export function KRIDetailHistoryTab({
                         formatValue={(val) => formatNumber(val, format.locale)}
                         emptyMessage={t('history_tab.empty_message', { ns: 'kris' })}
                     />
-                </motion.div>
+                </Card>
 
                 {/* Timeline */}
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="glass-card"
-                >
+                <Card>
                     <CardHeader
                         icon={History}
                         title={t('history_tab.record_timeline', { ns: 'kris' })}
@@ -200,14 +192,10 @@ export function KRIDetailHistoryTab({
                         }) : undefined}
                         actionLabel={canRequestCorrection ? t('history_edit.request_correction', { ns: 'kris' }) : undefined}
                     />
-                </motion.div>
+                </Card>
 
                 {/* Compare Periods */}
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="glass-card"
-                >
+                <Card>
                     <CardHeader icon={TrendingUp} title={t('history_tab.compare_periods', { ns: 'kris' })} />
                     <p className="mb-4 text-sm text-muted-foreground">{t('history_tab.comparison_window')}</p>
                     {history.length >= 2 ? (
@@ -217,11 +205,9 @@ export function KRIDetailHistoryTab({
                             formatValue={(val) => formatNumber(val, format.locale)}
                         />
                     ) : (
-                        <div className="text-center py-8 text-muted-foreground text-sm">
-                            {t('history_tab.need_two_entries_compare', { ns: 'kris' })}
-                        </div>
+                        <EmptyState layout="inline" icon={null} title={t('history_tab.need_two_entries_compare', { ns: 'kris' })} className="justify-center py-8" />
                     )}
-                </motion.div>
+                </Card>
             </>}
         </div>
     );

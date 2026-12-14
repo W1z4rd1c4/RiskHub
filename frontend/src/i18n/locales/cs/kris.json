@@ -254,6 +254,8 @@
     "due_date": "Termín",
     "central_systems": "Centrální systémy",
     "view_complete_risk_analysis": "Zobrazit kompletní analýzu rizika",
+    "linked_risk_unavailable_title": "Navázané riziko není k dispozici",
+    "linked_risk_unavailable": "Navázané riziko vám nelze zobrazit. Může být omezené nebo již neexistuje.",
     "metadata": "Metadata",
     "kri_id": "ID KRI",
     "last_updated": "Naposledy aktualizováno",

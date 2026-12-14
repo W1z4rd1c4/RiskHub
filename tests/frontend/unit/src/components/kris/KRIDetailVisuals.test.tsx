@@ -89,11 +89,12 @@ describe('KRI detail visuals', () => {
             />
         );
 
-        const historyCards = document.querySelectorAll('.glass-card');
+        // #191: the history sections render in place at full opacity, with no entrance offset.
+        const historyCards = document.querySelectorAll<HTMLElement>('.glass');
         expect(historyCards).toHaveLength(3);
         for (const card of historyCards) {
-            expect(card).toHaveStyle({ opacity: '1' });
-            expect((card as HTMLElement).style.transform).toContain('translateY(20px)');
+            expect(card.style.opacity).toBe('');
+            expect(card.style.transform).toBe('');
         }
         expect(screen.getByText('trend chart')).toBeInTheDocument();
         expect(trendChartMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -168,11 +169,12 @@ describe('KRI detail visuals', () => {
             />
         );
 
-        const overviewCards = document.querySelectorAll('.glass-card');
+        // #191: the overview sections render in place at full opacity, with no entrance offset.
+        const overviewCards = document.querySelectorAll<HTMLElement>('.glass');
         expect(overviewCards).toHaveLength(4);
         for (const card of overviewCards) {
-            expect(card).toHaveStyle({ opacity: '1' });
-            expect((card as HTMLElement).style.transform).toContain('translateY(20px)');
+            expect(card.style.opacity).toBe('');
+            expect(card.style.transform).toBe('');
         }
         expect(screen.getByText('gauge')).toBeInTheDocument();
         expect(gaugeMock).toHaveBeenCalledWith(expect.objectContaining({
