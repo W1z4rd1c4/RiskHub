@@ -112,7 +112,7 @@ export function DashboardRiskSections({
                     initial={{ opacity: 1, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="min-w-0"
-                    data-testid="dashboard-risk-matrix-card"
+                    data-testid="dashboard-gross-risk-matrix-card"
                 >
                     <Card as="section" className="flex h-full flex-col">
                         <CardHeader title={grossMatrixTitle} icon={ShieldAlert} className="mb-8" />
@@ -128,7 +128,7 @@ export function DashboardRiskSections({
                     initial={{ opacity: 1, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="min-w-0"
-                    data-testid="dashboard-risk-matrix-card"
+                    data-testid="dashboard-net-risk-matrix-card"
                 >
                     <Card as="section" className="flex h-full flex-col">
                         <CardHeader title={netMatrixTitle} icon={ShieldAlert} className="mb-8" />
