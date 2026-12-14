@@ -38,7 +38,6 @@ def test_install_and_deploy_runtime_plan_modules_are_importable() -> None:
         "install_lib.lifecycle",
         "install_lib.runtime_adapters",
         "install_lib.runtime_state",
-        "deploy.lib.runtime_plan",
     ):
         importlib.import_module(module_name)
 

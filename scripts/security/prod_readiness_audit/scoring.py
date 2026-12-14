@@ -2,18 +2,11 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from prod_readiness_audit.artifacts import build_run_status, write_json, write_text
 from prod_readiness_audit.run_state import ProdReadinessRunState
-
-
-@dataclass(frozen=True)
-class ProdReadinessScore:
-    blocking_failures: int = 0
-    warnings: int = 0
 
 
 def _read_json(path: Path) -> object | None:

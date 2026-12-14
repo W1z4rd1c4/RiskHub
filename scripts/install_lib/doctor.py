@@ -45,10 +45,6 @@ def _legacy_secret_placeholder(name: str) -> str | None:
     return placeholders.get(name)
 
 
-def _write_secret_placeholder(secret_path: Path) -> None:
-    secret_path.write_text(f"{secret_placeholder(secret_path.name)}\n", encoding="utf-8")
-
-
 def _trimmed_secret_value(secret_path: Path) -> str:
     try:
         return secret_path.read_text(encoding="utf-8").strip()
