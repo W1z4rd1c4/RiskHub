@@ -96,7 +96,16 @@ def _negative_network_payload(lane, /, **overrides):
             "network": "riskhub-negnet-internal",
             "dns_sinkhole": True,
             "forward_blocked": True,
-            "probe_results": {"external_tcp": "blocked", "microsoft_dns": "blocked"},
+            "input_blocked": True,
+            "rules_present_after_run": True,
+            "probe_results": {
+                "external_tcp": "blocked",
+                "microsoft_dns": "blocked",
+                "external_dns_udp": "blocked",
+                "host_input": "blocked",
+            },
+            "control": {"internal_tcp": "reachable"},
+            "reject_rule_hits": 4,
         },
     }
     for key, value in overrides.items():
@@ -284,9 +293,27 @@ _BOUNDARY = _negative_network_payload(_lane("custom-docker-required"))["boundary
         ({"boundary": {**_BOUNDARY, "network": ""}}, "network"),
         ({"boundary": {**_BOUNDARY, "dns_sinkhole": "true"}}, "dns_sinkhole"),
         ({"boundary": {**_BOUNDARY, "forward_blocked": False}}, "forward_blocked"),
+        ({"boundary": {**_BOUNDARY, "network": 7}}, "network"),
+        ({"boundary": {**_BOUNDARY, "input_blocked": False}}, "input_blocked"),
+        ({"boundary": {**_BOUNDARY, "input_blocked": 1}}, "input_blocked"),
+        ({"boundary": {**_BOUNDARY, "rules_present_after_run": False}}, "rules_present_after_run"),
+        ({"boundary": {k: v for k, v in _BOUNDARY.items() if k != "rules_present_after_run"}},
+         "rules_present_after_run"),
         ({"boundary": {**_BOUNDARY, "probe_results": {"external_tcp": "blocked"}}}, "microsoft_dns"),
-        ({"boundary": {**_BOUNDARY, "probe_results": {"external_tcp": "open", "microsoft_dns": "blocked"}}},
-         "external_tcp"),
+        *(
+            ({"boundary": {**_BOUNDARY, "probe_results": {**_BOUNDARY["probe_results"], probe: outcome}}}, probe)
+            for probe in ("external_tcp", "microsoft_dns", "external_dns_udp", "host_input")
+            for outcome in ("reachable", "Blocked", None)
+        ),
+        ({"boundary": {**_BOUNDARY, "probe_results": None}}, "external_dns_udp"),
+        ({"boundary": {k: v for k, v in _BOUNDARY.items() if k != "control"}}, "control probe"),
+        ({"boundary": {**_BOUNDARY, "control": {"internal_tcp": "blocked"}}}, "control probe"),
+        ({"boundary": {**_BOUNDARY, "control": "reachable"}}, "control probe"),
+        ({"boundary": {**_BOUNDARY, "reject_rule_hits": 0}}, "reject rule"),
+        ({"boundary": {**_BOUNDARY, "reject_rule_hits": -1}}, "reject rule"),
+        ({"boundary": {**_BOUNDARY, "reject_rule_hits": True}}, "reject rule"),
+        ({"boundary": {**_BOUNDARY, "reject_rule_hits": "4"}}, "reject rule"),
+        ({"boundary": {k: v for k, v in _BOUNDARY.items() if k != "reject_rule_hits"}}, "reject rule"),
         # The count field must agree with the recorded attempts, which must be empty.
         ({"attempts": _DROP}, "attempts list"),
         ({"attempts": [_MICROSOFT_ATTEMPT]}, "attempts list records 1"),
@@ -472,7 +499,9 @@ def test_lane_summary_shows_every_lane_check_and_the_native_result_without_secre
     assert f"      image_ids: runtime={image_ids['runtime']}, dbtasks={image_ids['dbtasks']}" in lines
     assert (
         "      boundary: network=riskhub-negnet-internal, dns_sinkhole=True, forward_blocked=True, "
-        "probe_results=external_tcp=blocked, microsoft_dns=blocked"
+        "input_blocked=True, rules_present_after_run=True, probe_results=external_tcp=blocked, "
+        "microsoft_dns=blocked, external_dns_udp=blocked, host_input=blocked, "
+        "control=internal_tcp=reachable, reject_rule_hits=4"
     ) in lines
     assert "Release decision" not in text
     for lane_dir in context.work_root.iterdir():

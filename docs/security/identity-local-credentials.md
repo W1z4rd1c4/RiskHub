@@ -338,8 +338,11 @@ Release parity accepts a backend `PASS` only when it is non-vacuous: the `attemp
 list must recount to the attempt field and hold no violation, `observed_events` must
 be positive, the `internal_dependencies` (`postgres`, `redis`, `smtp`) must appear in
 `internal_destinations`, and a Docker result must carry `images`, `sha256` `image_ids`
-and a closed `boundary` (sinkholed DNS, blocked forwarding, both probes `blocked`).
-The exact rules are in `scripts/security/release_parity_audit/README.md`.
+and a closed `boundary`. The producer and the evaluator check the boundary with one
+rule set, `scripts/security/release_parity_audit/negative_network_boundary.py`: all
+four probes `blocked`, every boundary flag literally `true`, the control probe
+`reachable` and a positive integer `reject_rule_hits`. The exact rules are in
+`scripts/security/release_parity_audit/README.md`.
 
 ## Native browser experience (#205)
 

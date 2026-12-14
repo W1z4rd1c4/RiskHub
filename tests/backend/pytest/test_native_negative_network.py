@@ -351,8 +351,21 @@ SEEDED_LANE_FAILURES = {
     "control probe failed": ({"boundary": _proven_boundary(control={"internal_tcp": "blocked"})},
                              "control probe"),
     "reject rule never matched": ({"boundary": _proven_boundary(reject_rule_hits=0)}, "matched no probe packet"),
-    "rules removed mid-run": ({"boundary": _proven_boundary(rules_present_after_run=False)}, "not all present"),
+    "rules removed mid-run": ({"boundary": _proven_boundary(rules_present_after_run=False)},
+                              "rules_present_after_run is not true"),
     "dns not sinkholed": ({"boundary": _proven_boundary(dns_sinkhole=False)}, "dns_sinkhole is not true"),
+    "host input not blocked": ({"boundary": _proven_boundary(input_blocked=False)}, "input_blocked is not true"),
+    "public resolver answered": (
+        {"boundary": _proven_boundary(probe_results={**dict.fromkeys(REQUIRED_BLOCKED_PROBES, BLOCKED),
+                                                     "external_dns_udp": "reachable:48-byte answer"})},
+        "external_dns_udp was not blocked"),
+    "probe outcome not exactly blocked": (
+        {"boundary": _proven_boundary(probe_results={**dict.fromkeys(REQUIRED_BLOCKED_PROBES, BLOCKED),
+                                                     "external_tcp": "Blocked"})},
+        "external_tcp was not blocked"),
+    "control probe missing": ({"boundary": {key: value for key, value in _proven_boundary().items()
+                                            if key != "control"}}, "control probe"),
+    "reject hits is a bool": ({"boundary": _proven_boundary(reject_rule_hits=True)}, "matched no probe packet"),
 }
 
 
@@ -414,7 +427,7 @@ def test_boundary_proves_itself_and_detects_a_removed_rule():
             assert boundary.teardown() == []
     assert leaked["probe_results"]["host_input"] != BLOCKED, leaked
     assert any("host_input" in failure for failure in boundary_failures(leaked))
-    assert any("not all present" in failure for failure in boundary_failures(leaked))
+    assert any("rules_present_after_run is not true" in failure for failure in boundary_failures(leaked))
 
 
 def _run_probe(tmp_path: Path, script: str) -> tuple[subprocess.CompletedProcess, list[dict]]:
