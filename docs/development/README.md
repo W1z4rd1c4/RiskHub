@@ -382,8 +382,8 @@ Commit both generated constraint files and the development entrypoint together.
 Do not hand-edit generated locks, and do not merge a lock-only bot update over
 changed input requirements. Keep intentional major-version bounds in the inputs;
 protobuf is held below 8 after its reviewed move to 7 (#224). The reviewed test/tooling baseline pins
-Ruff 0.17.7, Mypy 2.4.1, Syrupy 6.1.1, pytest-postgresql 9.1.1 and Filelock 4.3.3;
-Setuptools 84.2.1 retains the 84.1.0 fix for the legacy wheel namespace path escape;
+Ruff 0.17.7, Mypy 2.4.1, Syrupy 6.1.1, pytest-postgresql 9.1.1, Filelock 4.3.3 and
+Setuptools 84.2.1; Setuptools retains the 84.1.0 fix for the legacy wheel namespace path escape;
 these changes retain every unselected development/audit pin. The reviewed
 web-framework family (#224) pins FastAPI 0.168.0, Starlette 1.10.0, HTTPX 0.29.0,
 Pydantic 2.14.4, pydantic-settings 2.16.4 and the Prometheus instrumentator
@@ -394,6 +394,15 @@ lock; move the pin only after a fresh upstream review. FastAPI keeps included
 routers as a route tree, so tests inspect mounted routes through
 `tests/backend/pytest/_route_inventory.py`, not `router.routes`.
 FastAPI's native OpenTelemetry instrumentation stays disabled in `create_app`.
+The reviewed data-layer family (#224) pins SQLAlchemy 2.1.10 and asyncpg 0.32.0;
+`sqlalchemy-utils` is no longer a dependency because nothing imports it. The reviewed
+auth/infra family (#224) pins pwdlib 0.4.2, bcrypt 5.1.0, PyOTP 2.12.5,
+argon2-cffi-bindings 26.2.0, structlog 26.1.0, redis 8.2.0, protobuf 7.37.0 and pip 26.3.1;
+redis stays on 8.2.0 because 8.2.1 was published on the review day and only fixes cluster,
+pub/sub and failover paths RiskHub does not use.
+`tests/backend/pytest/test_dependency_baseline_docs.py` requires every version named in
+these pins lists to equal the exact pin `backend/requirements-dev.txt`
+installs, and requires each reviewed package above to stay named.
 Dependency-audit exceptions remain governed by the security contracts.
 
 Action updates must retain verified immutable upstream SHAs and their version
