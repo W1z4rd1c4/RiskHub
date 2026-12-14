@@ -34,7 +34,6 @@ export function RiskDetailKriHistoryTab({
             <CardHeader
                 icon={History}
                 title={t('history_tab.aggregated_kri_history', { ns: 'risks' })}
-                className="mb-6"
                 actions={items.length > 0 ? (
                     <span className="text-sm text-muted-foreground">{t('history_tab.entries_count', { ns: 'kris', count: items.length })}</span>
                 ) : undefined}

@@ -7,6 +7,8 @@ import { EmptyState } from '@/components/ui/state';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useTranslation } from '@/i18n/hooks';
 import type { RiskSummary } from '@/types/risk';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface ResolveOrphanRiskSelectionProps {
     filteredRisks: RiskSummary[];
@@ -35,7 +37,7 @@ export function ResolveOrphanRiskSelection({
 
     return (
         <div className="space-y-4">
-            <h3 id={headingId} className="text-eyebrow flex items-center gap-2">
+            <h3 id={headingId} className={cn(CARD_TITLE_ROLE_CLASS, 'flex items-center gap-2')}>
                 <Target className="h-4 w-4 text-accent-text" aria-hidden="true" />
                 {tAdmin('governance.resolve_modal.select_risk_to_link')}
             </h3>

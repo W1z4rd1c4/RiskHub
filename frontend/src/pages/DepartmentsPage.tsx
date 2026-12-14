@@ -13,7 +13,6 @@ import { departmentApi, type DepartmentSummary } from '@/services/departmentApi'
 import { isForbiddenApiError } from '@/services/apiClient';
 import { logError } from '@/services/logger';
 import { ReadAccessDeniedState } from './shared/ReadAccessDeniedState';
-import { cn } from '@/lib/utils';
 
 /** Long localised counts wrap inside the card instead of overflowing it (RS-04, `cs` at 1024px). */
 const DEPARTMENT_BADGE_CLASS = 'h-auto max-w-full whitespace-normal py-0.5 uppercase [overflow-wrap:anywhere]';
@@ -96,11 +95,9 @@ export function DepartmentsPage() {
                     onRetry={() => void fetchDepartments()}
                 />
             ) : departments.length === 0 ? (
-                <EmptyState
-                    icon={ENTITY_ICONS.department}
-                    title={t('dashboard:department_exposure.empty')}
-                    className={cn(cardClassName(), 'p-12')}
-                />
+                <Card padding="none">
+                    <EmptyState icon={ENTITY_ICONS.department} title={t('dashboard:department_exposure.empty')} />
+                </Card>
             ) : (
                 <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
                     {departments.map((dept) => (

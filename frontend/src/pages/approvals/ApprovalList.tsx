@@ -27,7 +27,7 @@ import { canViewApprovalPendingChanges } from './approvalPendingChanges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState, LoadingState } from '@/components/ui/state';
-import { Card } from '@/components/ui/card';
+import { Card, CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
 
 interface ApprovalListProps {
     approvals: ApprovalRequest[];
@@ -243,7 +243,7 @@ export function ApprovalList({
                                     exit={{ height: 0, opacity: 0 }}
                                     className="bg-tint/[0.03] border-t border-border px-6 py-4"
                                 >
-                                    <h4 className="text-eyebrow mb-3">
+                                    <h4 className={cn(CARD_TITLE_ROLE_CLASS, 'mb-3')}>
                                         {t('labels.proposed_changes')}
                                     </h4>
                                     {approval.governed_mutation ? (

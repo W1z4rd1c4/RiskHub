@@ -7,6 +7,8 @@ import { LinkSearchFilters } from './LinkSearchFilters';
 import { LinkSearchResults } from './LinkSearchResults';
 import { getSearchPanelHeading } from './linkSearchPresentation';
 import type { DepartmentLookup, LinkMode, SearchResultItem } from './linkTypes';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 export type { DepartmentLookup, SearchResultItem } from './linkTypes';
 
@@ -64,8 +66,8 @@ export function LinkSearchPanel({
 
     return (
         <section className="space-y-4">
-            <h3 className="text-eyebrow flex items-center gap-2">
-                <Plus aria-hidden="true" className="size-3" />
+            <h3 className={cn(CARD_TITLE_ROLE_CLASS, 'flex items-center gap-2')}>
+                <Plus aria-hidden="true" className="size-4 text-accent-text" />
                 {getSearchPanelHeading(mode, t)}
             </h3>
 

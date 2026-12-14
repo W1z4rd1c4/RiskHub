@@ -113,7 +113,7 @@ export function DashboardSummarySections({
 
             {summary && summary.controls_by_status && Object.keys(summary.controls_by_status).length > 0 ? (
                 <Card as="section">
-                    <CardHeader title={categoryAnalyticsTitle} icon={ClipboardList} className="mb-6" />
+                    <CardHeader title={categoryAnalyticsTitle} icon={ClipboardList} />
                     <CategoryBreakdownCharts
                         controlsByStatus={summary.controls_by_status}
                         controlsByForm={summary.controls_by_form}

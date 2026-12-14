@@ -89,46 +89,46 @@ const TIME_EYEBROW_RE = new RegExp(
   `<${MEMBER}time\\b(?=${TAG_PART}*?(?:${INSIDE_BRACES}|["'\`][^"'\`]*?)?(?<![\\w-])text-eyebrow(?![\\w-]))`,
   'g',
 );
-// #185 heading-eyebrow: an opening heading tag (`<h1>`–`<h6>`, `motion.h3`, or `CardTitle`) whose own
-// attributes carry `.text-eyebrow`. A heading names the content below it and takes the section
-// (`h2`) or card / subsection (`h3`) title role; the 11px uppercase eyebrow is a caption, never a
-// heading. The tag is scanned like TIME_EYEBROW_RE, so an eyebrow on a sibling is not counted.
+// One class-like token inside an opening tag's own attributes: a top-level string, or a string inside a
+// balanced `{…}` group (scanned like TIME_EYEBROW_RE), so the same token on a sibling or child is not read.
+const tagHasToken = (token) =>
+  `(?=${TAG_PART}*?(?:${INSIDE_BRACES}|["'\`][^"'\`]*?)?(?<![\\w-])${token}(?![\\w-]))`;
+// #185 heading-eyebrow (hard zero): a heading drawn as an eyebrow or an eyebrow look-alike. Counted:
+// an opening `<h1>`–`<h6>` (incl. `motion.h3`), `CardTitle`, or any element with `role="heading"`,
+// whose own attributes carry `.text-eyebrow` or the `uppercase` utility (the hand-rolled
+// `text-xs font-semibold uppercase tracking-wider` caption). A heading names the content below it and
+// takes the section (`h2`) or card / subsection (`h3`+) title role in sentence case; the 11px
+// uppercase eyebrow is a caption (`p`, `span`, read-only `dt`), never a heading.
+// Known limits (not counted): a class string kept in a constant or computed before the tag, and a
+// heading level chosen at runtime through a component variable (`<Heading className=…>`).
+const HEADING_LOOK = '(?:text-eyebrow|(?:[a-z-]+:)*uppercase)';
 const HEADING_EYEBROW_RE = new RegExp(
-  `<${MEMBER}(?:h[1-6]|CardTitle)\\b(?=${TAG_PART}*?(?:${INSIDE_BRACES}|["'\`][^"'\`]*?)?(?<![\\w-])text-eyebrow(?![\\w-]))`,
+  `<${MEMBER}(?:h[1-6]|CardTitle)\\b${tagHasToken(HEADING_LOOK)}` +
+    `|<${MEMBER}[A-Za-z][\\w]*\\b(?=${TAG_PART}*?\\brole=\\{?["'\`]heading["'\`])${tagHasToken(HEADING_LOOK)}`,
   'g',
 );
+// #188 card-padding-override (C1-S5): a card's padding is one named `padding` step (`none` p-0 ·
+// `compact` p-4 · `default` p-6); a region that only shows a state renders the shared state primitive
+// (`EmptyState` / `LoadingState` / `ErrorState`, whose `layout` owns the footprint) inside
+// `<Card padding="none">`. Counted: a padding utility (`p-*`, `px-*`, `py-*`, `pt-*` …, with variants or
+// an arbitrary value) on the opening `<Card>` / `<MotionCard>` tag, and a padding utility in a string
+// that follows a `cardClassName(…)` call inside the same call or expression (`cn(cardClassName(),
+// 'py-16')`, `cn(on ? cardClassName() : undefined, 'py-12')`). Known limits (not counted): a padding
+// class kept in a constant or passed through a wrapper component's prop.
+const PADDING_UTILITY = String.raw`(?:[a-z-]+:)*p[xytrblse]?-(?:[\d.]+|px|\[[^\]\s]+\])`;
+const CARD_PADDING_OVERRIDE_RE = new RegExp(
+  `<${MEMBER}(?:Motion)?Card\\b${tagHasToken(PADDING_UTILITY)}` +
+    `|\\bcardClassName\\((?:[^()]|\\([^()]*\\))*\\)` +
+    `(?=(?:[^;(){}<>"'\`]|\\([^()]*\\)|"[^"]*"|'[^']*')*?["'\`][^"'\`]*?(?<![\\w-])${PADDING_UTILITY}(?![\\w-]))`,
+  'g',
+);
+// #185 / #188 card-header-spacing: `CardHeader` owns the gap to the card body (16px, or `divider`);
+// callers add no margin, padding or `border-b` to it (ui README "Card header spacing"). Counted: a
+// margin (`m-*`, `mb-*`, `-mt-*` …) or padding utility, or `border-b`, on the opening `<CardHeader>` tag.
+const SPACING_UTILITY = String.raw`(?:[a-z-]+:)*(?:-?m[xytrblse]?-(?:[\d.]+|px|auto|\[[^\]\s]+\])|p[xytrblse]?-(?:[\d.]+|px|\[[^\]\s]+\])|border-b(?:-[\d]+)?)`;
+const CARD_HEADER_SPACING_RE = new RegExp(`<${MEMBER}CardHeader\\b${tagHasToken(SPACING_UTILITY)}`, 'g');
 const PALETTE =
   'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
-
-const DIALOG_CONTENT_REASON =
-  'Dialog content headings: their level and role follow the dialog heading contract (#189), outside the #185 detail overview and form sections.';
-/** Files that kept eyebrow-styled headings when #185 migrated the detail overview and form sections. */
-const HEADING_EYEBROW_ALLOWLIST = {
-  'src/components/RiskQuickViewModal.tsx': DIALOG_CONTENT_REASON,
-  'src/components/governance/OrphanQuickViewModal.tsx': DIALOG_CONTENT_REASON,
-  'src/components/governance/ResolveOrphanDepartmentSelection.tsx': DIALOG_CONTENT_REASON,
-  'src/components/governance/ResolveOrphanOwnerSelection.tsx': DIALOG_CONTENT_REASON,
-  'src/components/governance/ResolveOrphanRiskSelection.tsx': DIALOG_CONTENT_REASON,
-  'src/components/linking/ExistingLinksPanel.tsx': DIALOG_CONTENT_REASON,
-  'src/components/linking/LinkSearchPanel.tsx': DIALOG_CONTENT_REASON,
-  'src/pages/approvals/ApprovalResolutionDialog.tsx': DIALOG_CONTENT_REASON,
-  'src/components/approvals/GovernedMutationDiff.tsx':
-    'Nested h5 headings of the governed-change diff shown inside approval dialogs and queue rows; their level follows the host (#189).',
-  'src/pages/dashboard/DashboardRiskSections.tsx':
-    'The Dashboard historical-section divider label; Dashboard section composition belongs to #183, not the #185 detail sections.',
-  'src/components/control-form/ControlFormRiskLinkStep.tsx':
-    'A Control form step hosted both on the New/Edit page and inside ControlCreateDialog, so its heading level follows the dialog heading contract (#189).',
-  'src/components/dashboard/CategoryBreakdownCharts.tsx':
-    'Chart captions inside a dashboard chart card: the chart annotation and frame roles belong to #190.',
-  'src/components/dashboard/ictCommittee/IctCommitteeDashboardSection.tsx':
-    'ICT committee dashboard group captions: dashboard section composition belongs to #183/#190, not the #185 detail sections.',
-  'src/components/history/HistoryChangeCard.tsx':
-    'History tab change cards (record history, not an overview or form section); they move with the history tab presentation.',
-  'src/components/executions/ExecutionHistory.tsx':
-    'Control execution history rows (the history tab, not the overview); they move with the history tab presentation.',
-  'src/pages/approvals/ApprovalList.tsx':
-    'Approval queue rows (a workbench list, not an entity detail section); they move with the approval queue presentation.',
-};
 
 /**
  * Ratcheted patterns (audit 2026-09-30 §4.1 G-RATCHET table plus the D15 extras).
@@ -294,13 +294,12 @@ export const PATTERNS = [
   },
   {
     id: 'heading-eyebrow',
-    // #185 / ui README typography roles: a heading drawn as an eyebrow. See HEADING_EYEBROW_RE.
-    // The Risk, Control, KRI, Issue, Process and Vendor overview and form sections are at zero;
-    // the files below keep their baselined headings until their owning issue migrates them.
+    // #185 / ui README typography roles: a heading drawn as an eyebrow or an uppercase look-alike,
+    // hard zero everywhere (dialogs, dashboard, history and approval queues included). See
+    // HEADING_EYEBROW_RE.
     regex: HEADING_EYEBROW_RE,
     kind: 'source',
     covers: '#185 criteria 3 and 6, ADR-015 D6',
-    allowlist: HEADING_EYEBROW_ALLOWLIST,
   },
   {
     id: 'dialog-width-override',
@@ -327,6 +326,22 @@ export const PATTERNS = [
     lineFilter: /^(?!\s*(?:\/\/|\/\*|\*|\{\/\*))/,
     exclude: UI_PRIMITIVES_RE,
     covers: 'UIC-11 (#188)',
+  },
+  // #188 / #185 card composition (C1-S5): hard zero, see CARD_PADDING_OVERRIDE_RE and
+  // CARD_HEADER_SPACING_RE.
+  {
+    id: 'card-padding-override',
+    kind: 'source',
+    regex: CARD_PADDING_OVERRIDE_RE,
+    exclude: UI_PRIMITIVES_RE,
+    covers: 'UIC-11 (#188)',
+  },
+  {
+    id: 'card-header-spacing',
+    kind: 'source',
+    regex: CARD_HEADER_SPACING_RE,
+    exclude: UI_PRIMITIVES_RE,
+    covers: '#185 card header spacing, UIC-11 (#188)',
   },
   {
     id: 'important-css',

@@ -43,8 +43,9 @@ function renderModal(ui: ReactElement, thresholds: { critical: number; high: num
 }
 
 function scoreCard(fieldLabel: string): HTMLElement {
-    const heading = screen.getByRole('heading', { name: fieldLabel });
-    const card = heading.parentElement;
+    // #185: the score captions are read-only `dt` eyebrow labels, not headings.
+    const caption = screen.getByText(fieldLabel, { selector: 'dt' });
+    const card = caption.parentElement;
     if (!card) throw new Error(`no score card for ${fieldLabel}`);
     return card;
 }

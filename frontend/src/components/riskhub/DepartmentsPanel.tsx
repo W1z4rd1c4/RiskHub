@@ -208,7 +208,6 @@ export function DepartmentsPanel() {
                 <InlineMessage tone="danger">{translateUiMessage(t, panel.actionErrorKey)}</InlineMessage>
             )}
             <CardHeader
-                className="mb-0"
                 icon={Building}
                 title={t('admin:departments_panel.title')}
                 actions={(

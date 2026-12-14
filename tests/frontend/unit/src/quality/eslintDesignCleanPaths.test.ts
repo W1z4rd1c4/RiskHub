@@ -61,6 +61,10 @@ describe('eslint.config.js — G-ESLINT design clean paths', () => {
 
     it('keeps the class bans, but not the element bans, on the class-ban-only paths', () => {
         const classOnly = classOnlyBlock();
+        // The heading-eyebrow mirror is a class ban (the ratchet counts it in components/ui too); the
+        // card composition mirrors exempt the primitives that implement them.
+        expect(lint(jsx('<h3 className="text-eyebrow">x</h3>'), classOnly).some((text) => /heading is never an eyebrow/.test(text))).toBe(true);
+        expect(lint(jsx('<Card className="p-5">x</Card>'), classOnly)).toEqual([]);
         expect(lint(jsx('<span className="text-white font-black">x</span>'), classOnly).length).toBeGreaterThanOrEqual(2);
         expect(lint(jsx('<button type="button">x</button>'), classOnly)).toEqual([]);
         const messages = lint('export const label = `RISK-${1}`;', classOnly);
@@ -97,6 +101,22 @@ describe('eslint.config.js — G-ESLINT design clean paths', () => {
         ['<a onClick={props.go}>x</a>', /anchor without href/],
         ['<div role="button" tabIndex={0} onClick={props.go}>x</div>', /role="button"/],
         ["<span role={'button'}>x</span>", /role="button"/],
+        // #185 heading-eyebrow mirror (G-RATCHET hard zero): eyebrow headings and look-alikes.
+        ['<h3 className="text-eyebrow">x</h3>', /heading is never an eyebrow/],
+        ["<h4 className={cn('mb-3', 'text-eyebrow')}>x</h4>", /heading is never an eyebrow/],
+        ['<h4 className="text-xs font-semibold uppercase tracking-wider">x</h4>', /heading is never an eyebrow/],
+        ['<motion.h2 className={`md:uppercase ${props.tone}`}>x</motion.h2>', /heading is never an eyebrow/],
+        ['<CardTitle as="h3" className="text-eyebrow">x</CardTitle>', /heading is never an eyebrow/],
+        ['<div role="heading" aria-level={3} className="text-eyebrow">x</div>', /heading is never an eyebrow/],
+        // #188 / #185 card composition mirrors.
+        ['<Card className="text-center py-12">x</Card>', /Card padding is a named step/],
+        ['<MotionCard className={`flex ${props.tone} p-5`}>x</MotionCard>', /Card padding is a named step/],
+        ["<EmptyState title=\"x\" className={cn(cardClassName(), 'py-16')} />", /Card padding is a named step/],
+        ["<div className={cn(props.on ? cardClassName() : undefined, 'text-center py-12')} />", /Card padding is a named step/],
+        ['<div className={`${cardClassName()} px-2`} />', /Card padding is a named step/],
+        ['<CardHeader title="x" className="mb-8" />', /CardHeader owns its spacing/],
+        ['<CardHeader title="x" className="mb-0 border-b border-border p-6" />', /CardHeader owns its spacing/],
+        ["<CardHeader title=\"x\" className={cn('lg:-mt-2')} />", /CardHeader owns its spacing/],
     ])('bans %s', (body, message) => {
         const messages = lint(jsx(body));
         expect(messages.some((text) => message.test(text))).toBe(true);
@@ -114,6 +134,15 @@ describe('eslint.config.js — G-ESLINT design clean paths', () => {
         '<motion.a href="/x" onClick={props.track}>x</motion.a>',
         '<Card as="button" interactive onClick={props.go}>x</Card>',
         '<span className="transition-colors duration-base transition-[transform,opacity]">x</span>',
+        '<p className="text-eyebrow">Kicker</p>',
+        '<dt className="text-eyebrow">Owner</dt>',
+        '<h3 className="font-heading text-base font-semibold">x</h3>',
+        '<h3 className="normal-case">x</h3>',
+        '<Card padding="none" className="overflow-hidden space-y-4"><EmptyState title="x" /></Card>',
+        '<Card padding="compact"><div className="p-4">x</div></Card>',
+        "<Link to=\"/x\" className={cn(cardClassName({ interactive: true }), 'block')} />",
+        '<CardHeader title="x" divider />',
+        '<CardHeader title="x" inset className="items-center" />',
     ])('allows %s', (body) => {
         expect(lint(jsx(body))).toEqual([]);
     });

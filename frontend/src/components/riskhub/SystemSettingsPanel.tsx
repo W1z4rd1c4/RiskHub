@@ -206,7 +206,7 @@ export function SystemSettingsPanel() {
 
     return (
         <div className="space-y-6">
-            <CardHeader className="mb-0" icon={Settings2} title={t('admin:system_settings.title')} />
+            <CardHeader icon={Settings2} title={t('admin:system_settings.title')} />
 
             {error ? (
                 <ErrorState variant="banner" onRetry={() => void refetch()} isRetrying={isFetching} />
@@ -223,7 +223,6 @@ export function SystemSettingsPanel() {
                 return (
                     <Card as="section" key={category} tone="nested" padding="compact">
                         <CardHeader
-                            className="mb-2"
                             titleAs="h3"
                             title={categoryInfo ? t(categoryInfo.labelKey) : category}
                             description={categoryInfo ? t(categoryInfo.descriptionKey) : undefined}

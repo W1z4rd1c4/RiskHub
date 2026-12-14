@@ -24,7 +24,7 @@ import {
     resolveCollectionOutcome,
     useCollectionDataState,
 } from '@/pages/shared/collectionPageState';
-import { cardClassName } from '@/components/ui/card';
+import { CARD_TITLE_ROLE_CLASS, cardClassName } from '@/components/ui/card';
 
 interface ExecutionHistoryProps {
     controlId: number;
@@ -326,7 +326,7 @@ export function ExecutionHistory({
                                     <div className="grid md:grid-cols-2 gap-8 mt-2">
                                         {exe.findings && (
                                             <div className="space-y-2">
-                                                <h4 className="text-eyebrow">{t('executions.findings_evidence')}</h4>
+                                                <h4 className={CARD_TITLE_ROLE_CLASS}>{t('executions.findings_evidence')}</h4>
                                                 <p className="text-sm text-foreground leading-relaxed font-medium">
                                                     {exe.findings}
                                                 </p>
@@ -342,7 +342,7 @@ export function ExecutionHistory({
                                         )}
                                         {exe.notes && (
                                             <div className="space-y-2">
-                                                <h4 className="text-eyebrow">{t('executions.additional_notes')}</h4>
+                                                <h4 className={CARD_TITLE_ROLE_CLASS}>{t('executions.additional_notes')}</h4>
                                                 <p className="text-sm text-muted-foreground leading-relaxed italic">
                                                     {exe.notes}
                                                 </p>

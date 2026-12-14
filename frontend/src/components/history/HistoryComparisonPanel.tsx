@@ -13,6 +13,7 @@ import type { HistoryComparisonField, HistoryStatus } from '@/types/history';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useFormat, useTranslation, type SafeTFunction } from '@/i18n/hooks';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
 
 /** GAP-D-04: translated breach status (never the raw upper-cased enum). Literal keys for the usage validator. */
 const BREACH_STATUS_LABEL_KEYS: Readonly<Record<string, string>> = {
@@ -187,7 +188,7 @@ export function HistoryComparisonPanel({
                         <ArrowRight aria-hidden="true" className="h-4 w-4 text-accent-text rotate-45" />
                     </div>
                     <div>
-                        <h3 className="text-sm font-bold text-foreground uppercase tracking-wider">{t('comparison.compare_records', { ns: 'kris' })}</h3>
+                        <h3 className={CARD_TITLE_ROLE_CLASS}>{t('comparison.compare_records', { ns: 'kris' })}</h3>
                         <p className="text-xs text-muted-foreground font-medium">{t('comparison.analyze_changes', { ns: 'kris' })}</p>
                     </div>
                 </div>

@@ -93,7 +93,6 @@ function CriticalRisksCard({
                 <CardHeader
                     title={t('risk_committee.critical_risks')}
                     icon={AlertTriangle}
-                    className="mb-6"
                     actions={summary.critical_risks_total > 0 ? (
                         <Link to={COMMITTEE_LINKS.criticalRisks} className={VIEW_ALL_LINK_CLASS}>
                             {t('risk_committee.view_all_critical_risks', { ns: 'dashboard' })}
@@ -169,7 +168,6 @@ function CriticalVendorsCard({
                 <CardHeader
                     title={t('risk_committee.high_risk_vendors', { ns: 'dashboard' })}
                     icon={Handshake}
-                    className="mb-6"
                     actions={summary.can_view_vendors && (summary.critical_vendors_total ?? 0) > 0 ? (
                         <Link to={COMMITTEE_LINKS.highRiskVendors} className={VIEW_ALL_LINK_CLASS}>
                             {t('risk_committee.view_all_high_risk_vendors', { ns: 'dashboard' })}
@@ -221,7 +219,7 @@ function DepartmentExposureCard({ summary, t }: { summary: DashboardCommitteeSum
             animate={{ opacity: 1, y: 0 }}
         >
             <Card as="section" className="h-full">
-                <CardHeader title={t('sections.risk_exposure_by_dept')} icon={Building2} className="mb-6" />
+                <CardHeader title={t('sections.risk_exposure_by_dept')} icon={Building2} />
 
                 {summary.department_exposure.length === 0 ? (
                     <EmptyState layout="section" title={t('risk_committee.no_department_exposure_data')} className="py-6" />
@@ -283,7 +281,7 @@ function RecentActivityCard({ summary, t }: { summary: DashboardCommitteeSummary
             animate={{ opacity: 1, y: 0 }}
         >
             <Card as="section" className="h-full">
-                <CardHeader title={t('sections.recent_activity')} icon={Activity} className="mb-6" />
+                <CardHeader title={t('sections.recent_activity')} icon={Activity} />
 
                 {summary.recent_activity.length === 0 ? (
                     <EmptyState layout="section" title={t('risk_committee.no_recent_significant_activity')} className="py-6" />

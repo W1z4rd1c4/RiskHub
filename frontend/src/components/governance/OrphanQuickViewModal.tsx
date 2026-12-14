@@ -13,6 +13,8 @@ import type { OrphanedItem } from '@/types/orphanedItem';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { logError } from '@/services/logger';
 import { LoadingState } from '@/components/ui/state';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface OrphanQuickViewModalProps {
     isOpen: boolean;
@@ -195,8 +197,8 @@ export function OrphanQuickViewModal({ isOpen, onClose, orphan }: OrphanQuickVie
 
                         {/* Detailed Description Panel */}
                         <div className="space-y-3">
-                            <h5 className="text-eyebrow flex items-center gap-2">
-                                <FileText aria-hidden="true" className="h-3.5 w-3.5" />
+                            <h5 className={cn(CARD_TITLE_ROLE_CLASS, 'flex items-center gap-2')}>
+                                <FileText aria-hidden="true" className="size-4 text-accent-text" />
                                 {t('governance.quick_view.business_analysis')}
                             </h5>
                             <div className="p-5 rounded-2xl bg-tint/5 border border-border">

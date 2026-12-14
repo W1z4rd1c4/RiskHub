@@ -36,7 +36,6 @@ export function RolesPanel() {
             )}
 
             <CardHeader
-                className="mb-0"
                 icon={Shield}
                 title={t('admin:roles_panel.title')}
                 actions={(

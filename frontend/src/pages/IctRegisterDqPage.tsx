@@ -30,7 +30,7 @@ import {
     violatingRowPath,
 } from './ictRegisterDq/dqPresentation';
 import { ReadAccessDeniedState } from './shared/ReadAccessDeniedState';
-import { LoadingState } from '@/components/ui/state';
+import { EmptyState, LoadingState } from '@/components/ui/state';
 import { Card } from '@/components/ui/card';
 
 function StatusPill({ check }: { check: IctDqCheck }) {
@@ -545,7 +545,7 @@ export function IctRegisterDqPage() {
                     );
                 })}
                 {!isLoading && visibleChecks.length === 0 && (
-                    <Card className="text-muted-foreground text-center py-8">{t('empty')}</Card>
+                    <Card padding="none"><EmptyState title={t('empty')} /></Card>
                 )}
             </div>
         </PageContainer>

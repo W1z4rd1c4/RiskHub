@@ -9,6 +9,8 @@ import { EmptyState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
 
 import type { OrphanUserOption } from './resolveOrphanHelpers';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface ResolveOrphanOwnerSelectionProps {
     handleSelectUser: (user: OrphanUserOption) => void;
@@ -38,7 +40,7 @@ export function ResolveOrphanOwnerSelection({
 
     return (
         <div className="space-y-4">
-            <h3 id={headingId} className="text-eyebrow flex items-center gap-2">
+            <h3 id={headingId} className={cn(CARD_TITLE_ROLE_CLASS, 'flex items-center gap-2')}>
                 <User className="h-4 w-4 text-success-text" aria-hidden="true" />
                 {tAdmin('governance.resolve_modal.assign_new_owner')}
             </h3>

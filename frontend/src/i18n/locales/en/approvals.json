@@ -115,7 +115,7 @@
         "linked_retry": "Retry linked request"
     },
     "labels": {
-        "proposed_changes": "Proposed Changes",
+        "proposed_changes": "Proposed changes",
         "approved_on": "Approved on {{date}} at {{time}}",
         "rejected_on": "Rejected on {{date}} at {{time}}",
         "by": "by",

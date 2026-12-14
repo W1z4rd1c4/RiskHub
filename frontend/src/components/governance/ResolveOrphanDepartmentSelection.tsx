@@ -6,6 +6,8 @@ import { RadioGroup } from '@/components/ui/radio-group';
 import { EmptyState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
 import type { OrphanDepartmentOption } from './resolveOrphanHelpers';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface ResolveOrphanDepartmentSelectionProps {
     departments: OrphanDepartmentOption[];
@@ -29,7 +31,7 @@ export function ResolveOrphanDepartmentSelection({
 
     return (
         <div className="space-y-4">
-            <h3 id={headingId} className="text-eyebrow flex items-center gap-2">
+            <h3 id={headingId} className={cn(CARD_TITLE_ROLE_CLASS, 'flex items-center gap-2')}>
                 <Building2 className="h-4 w-4 text-accent-text" aria-hidden="true" />
                 {tAdmin('governance.resolve_modal.select_department')}
             </h3>

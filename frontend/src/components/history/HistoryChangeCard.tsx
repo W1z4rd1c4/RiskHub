@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n/hooks';
 import { ArrowUp, ArrowDown, Minus } from 'lucide-react';
 import type { HistoryComparisonField, HistoryStatus } from '@/types/history';
-import { Card } from '@/components/ui/card';
+import { Card, CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
 
 interface HistoryChangeCardProps {
     title: string;
@@ -41,7 +41,7 @@ export function HistoryChangeCard({ title, fields, className }: HistoryChangeCar
             <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 blur-3xl rounded-full -mr-16 -mt-16 pointer-events-none" />
 
             <div className="flex items-center justify-between mb-8 border-b border-border pb-4">
-                <h4 className="text-eyebrow">
+                <h4 className={CARD_TITLE_ROLE_CLASS}>
                     {title}
                 </h4>
                 <div className="text-eyebrow flex gap-12">

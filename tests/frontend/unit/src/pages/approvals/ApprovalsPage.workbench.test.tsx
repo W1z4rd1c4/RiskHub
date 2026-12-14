@@ -414,7 +414,7 @@ describe('ApprovalsPage workbench continuity', () => {
             language: 'en',
             openLabel: 'Approve',
             actionLabel: 'Update',
-            proposedChangesLabel: 'Proposed Changes',
+            proposedChangesLabel: 'Proposed changes',
             closeLabel: 'Close',
         },
         {

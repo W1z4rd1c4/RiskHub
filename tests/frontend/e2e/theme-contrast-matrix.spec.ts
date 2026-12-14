@@ -361,7 +361,7 @@ async function expectCitedMutedForegrounds(
 
   await visit(page, '/departments');
   // Department cards are the shared `Card as="button"` (glass surface, §4.10).
-  const departmentCard = page.locator('main button.glass').first();
+  const departmentCard = page.locator('main button[data-slot="card"]').first();
   for (const label of ['Risk Register', 'Control Catalog', 'KRIs']) {
     const metadata = departmentCard.getByText(label, { exact: true });
     await expect(metadata, `${theme} Department ${label} metadata`).toBeVisible();
@@ -374,7 +374,7 @@ async function expectCitedMutedForegrounds(
     throw new Error(`No KRI detail route was available for the ${theme} muted-foreground check`);
   }
   await visit(page, kriRoute);
-  const metadataCard = page.locator('main .glass').filter({
+  const metadataCard = page.locator('main [data-slot="card"]').filter({
     has: page.getByRole('heading', { name: 'Metadata' }),
   });
   for (const label of ['Unit of Measure', 'Last Updated', 'Status']) {
@@ -522,7 +522,7 @@ test.describe('UX-24 audited theme matrix', () => {
       );
 
       await visit(page, '/departments');
-      await expectCanonicalInteractiveCardHover(page, page.locator('main button.glass').first(), `${theme} Department card`);
+      await expectCanonicalInteractiveCardHover(page, page.locator('main button[data-slot="card"]').first(), `${theme} Department card`);
 
       await logout(page);
       await loginAsDemoUser(page, DEMO_ACCOUNTS.ADMIN);
@@ -612,7 +612,7 @@ test.describe('UX-24 audited theme matrix', () => {
     // Resolve it inside the Profile panel only: the Appearance panel's Card unmounts on the tab switch.
     const profilePanel = page.locator(`[role="tabpanel"][aria-labelledby="${await profileTab.getAttribute('id')}"]`);
     await expect(profilePanel).toBeVisible();
-    const surface = profilePanel.locator(':scope > .glass');
+    const surface = profilePanel.locator(':scope > [data-slot="card"]');
     await expect(surface).toHaveCount(1);
     await expect(surface).toBeVisible();
     const glassColor = await resolveThemeColor(page, 'backgroundColor', 'hsl(var(--glass))');
@@ -729,7 +729,7 @@ test.describe('UX-24 audited theme matrix', () => {
       throw new Error('No KRI detail route was available for the typography state check');
     }
     await visit(page, kriRoute);
-    const currentValueCard = page.locator('main .glass').filter({ hasText: 'Current Value' }).first();
+    const currentValueCard = page.locator('main [data-slot="card"]').filter({ hasText: 'Current Value' }).first();
     const currentValueHeading = currentValueCard.getByRole('heading', { name: 'Current Value' });
     await expectReadableTypography(currentValueHeading, 'KRI current-value heading');
     expect(await currentValueHeading.evaluate((element) => getComputedStyle(element).color))
@@ -946,13 +946,13 @@ test.describe('UX-24 audited theme matrix', () => {
       () => readComputedColor(riskBackButton, 'backgroundColor'),
       { message: 'Risk detail Back action reaches the secondary hover surface' },
     ).toBe(lightSecondaryHover);
-    const classificationCard = page.locator('main .glass').filter({
+    const classificationCard = page.locator('main [data-slot="card"]').filter({
       has: page.getByRole('heading', { name: 'Classification' }),
     });
-    const ownershipCard = page.locator('main .glass').filter({
+    const ownershipCard = page.locator('main [data-slot="card"]').filter({
       has: page.getByRole('heading', { name: 'Ownership' }),
     });
-    const connectionsCard = page.locator('main .glass').filter({
+    const connectionsCard = page.locator('main [data-slot="card"]').filter({
       has: page.getByRole('heading', { name: 'Connections' }),
     });
     for (const heading of [
@@ -1031,7 +1031,7 @@ test.describe('UX-24 audited theme matrix', () => {
     const linkDialog = page.getByTestId('link-management-dialog');
     await expect(linkDialog).toBeVisible();
     await expectReadableTypography(
-      linkDialog.getByRole('heading', { name: 'Create Link Control' }),
+      linkDialog.getByRole('heading', { name: 'Find a control to link' }),
       'Link Search panel heading',
     );
     await expectReadableTypography(linkDialog.getByText('Filter', { exact: true }), 'Link Search filter heading');
@@ -1105,7 +1105,7 @@ test.describe('UX-24 audited theme matrix', () => {
     await expect(page).toHaveURL(/\/controls\/9903$/);
 
     await visit(page, '/approvals?tab=pending');
-    const legacyEditCard = page.locator('main .glass').filter({
+    const legacyEditCard = page.locator('main [data-slot="card"]').filter({
       hasText: 'E2E test: Sensitive field change on non-priority risk',
     });
     await expect(legacyEditCard).toBeVisible();
@@ -1194,9 +1194,9 @@ test.describe('UX-24 audited theme matrix', () => {
       .toBe(lightForeground);
     await executionDisclosure.click();
     for (const readableDetail of [
-      page.getByRole('heading', { name: 'Findings & Evidence' }),
+      page.getByRole('heading', { name: 'Findings & evidence' }),
       page.getByText('UX-24-EVIDENCE', { exact: true }),
-      page.getByRole('heading', { name: 'Additional Notes' }),
+      page.getByRole('heading', { name: 'Additional notes' }),
     ]) {
       await expectReadableTypography(readableDetail, 'Execution expanded detail');
       expect(await readableDetail.evaluate((element) => getComputedStyle(element).color))
@@ -1260,17 +1260,17 @@ test.describe('UX-24 audited theme matrix', () => {
     await visit(page, '/?view=risk-committee');
     // Shared `Card` sections render the `glass` surface class (#188: there is no `glass-card`).
     await expect(page.getByText('UX-24 Critical Risk')).toBeVisible();
-    const criticalRiskCard = page.locator('main .glass').filter({ hasText: 'UX-24 Critical Risk' });
+    const criticalRiskCard = page.locator('main [data-slot="card"]').filter({ hasText: 'UX-24 Critical Risk' });
     await expectReadableTypography(
       criticalRiskCard.getByText('UX-24 Critical Risk'),
       'committee critical-risk title',
     );
     const committeeMetadata = [
       page.getByText('Operations · Claims Processing / FNOL', { exact: true }),
-      page.locator('main .glass').filter({ hasText: 'UX-24 Operations' })
+      page.locator('main [data-slot="card"]').filter({ hasText: 'UX-24 Operations' })
         .getByText('2 Risks', { exact: true }),
       // I18N-03: the activity time is a locale-aware relative `<time>` (useFormat), not a fixed "Today".
-      page.locator('main .glass').filter({ hasText: 'UX-24 Activity' })
+      page.locator('main [data-slot="card"]').filter({ hasText: 'UX-24 Activity' })
         .locator('time').first(),
     ];
     for (const metadata of committeeMetadata) {
@@ -1294,7 +1294,7 @@ test.describe('UX-24 audited theme matrix', () => {
     expect(await criticalRiskCard.getByText('Deterministic typography-state fixture.', { exact: true })
       .evaluate((element) => getComputedStyle(element).color)).toBe(lightMutedForeground);
     await expectReadableTypography(
-      page.locator('main .glass').filter({ hasText: 'UX-24 Activity' }).getByText('Approve', { exact: true }),
+      page.locator('main [data-slot="card"]').filter({ hasText: 'UX-24 Activity' }).getByText('Approve', { exact: true }),
       'committee activity action',
     );
 
@@ -1350,7 +1350,7 @@ test.describe('UX-24 audited theme matrix', () => {
     await logout(page);
     await loginAsDemoUser(page, DEMO_ACCOUNTS.CRO);
     await visit(page, '/settings');
-    const staticCard = page.locator('main .glass').first();
+    const staticCard = page.locator('main [data-slot="card"]').first();
     const staticBefore = await staticCard.evaluate((element) => {
       const style = getComputedStyle(element);
       return {
@@ -1370,7 +1370,7 @@ test.describe('UX-24 audited theme matrix', () => {
     expect(staticAfter).toBe(staticBefore.backgroundColor);
 
     await visit(page, '/departments');
-    await expectCanonicalInteractiveCardHover(page, page.locator('main button.glass').first(), 'light Department card');
+    await expectCanonicalInteractiveCardHover(page, page.locator('main button[data-slot="card"]').first(), 'light Department card');
 
     const vendorRoute = routes.find((route) => route.startsWith('/vendors/'));
     if (!vendorRoute) {

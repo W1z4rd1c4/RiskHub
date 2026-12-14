@@ -157,13 +157,15 @@ describe('ui-consistency-ratchet patterns', () => {
       'arbitrary-color', 'hex-literal', 'text-accent-as-text', 'dark-variant', 'inline-style', 'raw-button',
       'raw-text-input', 'raw-table', 'btn-classes', 'z-arbitrary', 'transition-all', 'motion-delay',
       'style-delay', 'css-delay', 'radius-offscale', 'pill-inline', 'spinner-adhoc', 'segmented-adhoc',
-      'time-eyebrow', 'heading-eyebrow', 'dialog-width-override', 'raw-glass-card', 'important-css',
+      'time-eyebrow', 'heading-eyebrow', 'dialog-width-override', 'raw-glass-card',
+      'card-padding-override', 'card-header-spacing',
+      'important-css',
     ]);
   });
 
   it('marks every pattern hard zero except the allowlisted ones, each with a reason', () => {
     const allowlisted = PATTERNS.filter((entry: Pattern) => !entry.hardZero).map((entry: Pattern) => entry.id).sort();
-    expect(allowlisted).toEqual(['heading-eyebrow', 'hex-literal', 'important-css']);
+    expect(allowlisted).toEqual(['hex-literal', 'important-css']);
     for (const entry of PATTERNS.filter((candidate: Pattern) => !candidate.hardZero)) {
       for (const reason of Object.values(entry.allowlist ?? {})) {
         expect(String(reason).length).toBeGreaterThan(20);
@@ -292,7 +294,8 @@ describe('ui-consistency-ratchet patterns', () => {
   });
 
   it('counts a heading drawn as an eyebrow (#185), including motion, CardTitle and multi-line tags', () => {
-    expect(pattern('heading-eyebrow').hardZero).toBe(false);
+    expect(pattern('heading-eyebrow').hardZero).toBe(true);
+    expect(pattern('heading-eyebrow').allowlist).toBeUndefined();
     expect(count('heading-eyebrow', '<h3 className="text-eyebrow">Archived risks</h3>')).toBe(1);
     expect(count('heading-eyebrow', '<h2 className="text-eyebrow mb-4 flex items-center gap-2">Link risk</h2>')).toBe(1);
     // Bypasses: a computed class, a template literal, a motion heading, the CardTitle primitive and a
@@ -309,6 +312,56 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('heading-eyebrow', '<h3 className="font-heading text-base font-semibold">Drafts</h3><span className="text-eyebrow">3</span>')).toBe(0);
     expect(count('heading-eyebrow', '<CardTitle as="h3">Inputs</CardTitle>')).toBe(0);
     expect(count('heading-eyebrow', '<header className="text-eyebrow" /><h3x className="text-eyebrow" />')).toBe(0);
+  });
+
+  it('counts uppercase heading look-alikes and role="heading" eyebrows at hard zero (#185 C3-g2)', () => {
+    // Seeded bypasses: the hand-rolled caption recipe on a heading, a variant, and role="heading".
+    expect(count('heading-eyebrow', '<h4 className="text-xs font-semibold uppercase tracking-wider">Last dispatch</h4>')).toBe(1);
+    expect(count('heading-eyebrow', '<h3 className="text-sm font-bold uppercase">Compare records</h3>')).toBe(1);
+    expect(count('heading-eyebrow', "<h2 className={cn('md:uppercase', isOpen && 'mb-2')}>Filters</h2>")).toBe(1);
+    expect(count('heading-eyebrow', '<div role="heading" aria-level={3} className="text-eyebrow">Notes</div>')).toBe(1);
+    expect(count('heading-eyebrow', "<span role={'heading'} aria-level={4} className=\"uppercase\">Notes</span>")).toBe(1);
+    // One tag counts once, even when it is a heading with role="heading", eyebrow and uppercase.
+    expect(count('heading-eyebrow', '<h3 role="heading" className="text-eyebrow uppercase">x</h3>')).toBe(1);
+    // Not counted: uppercase captions that are not headings, look-alike tokens and other roles.
+    expect(count('heading-eyebrow', '<p className="text-xs uppercase tracking-wider">Kicker</p>')).toBe(0);
+    expect(count('heading-eyebrow', '<h3 className="normal-case not-uppercase">x</h3>')).toBe(0);
+    expect(count('heading-eyebrow', '<div role="status" className="text-eyebrow">Saved</div>')).toBe(0);
+    expect(count('heading-eyebrow', '<h3 className="font-heading">x</h3><p className="uppercase">y</p>')).toBe(0);
+  });
+
+  it('counts padding overrides on a Card or after cardClassName() at hard zero (#188 C1-S5)', () => {
+    expect(pattern('card-padding-override').hardZero).toBe(true);
+    // Seeded bypasses: a utility on Card / MotionCard (incl. variants, arbitrary values, multi-line
+    // tags) and a padding string after cardClassName() in the same expression.
+    expect(count('card-padding-override', '<Card className="text-center py-12">x</Card>')).toBe(1);
+    expect(count('card-padding-override', '<Card tone="nested" padding="compact" className="p-5">x</Card>')).toBe(1);
+    expect(count('card-padding-override', "<MotionCard initial={false} className={cn('flex', 'lg:px-[18px]')}>x</MotionCard>")).toBe(1);
+    expect(count('card-padding-override', '<Card\n  as="section"\n  className={`gap-4 ${tone} pt-2`}\n>')).toBe(1);
+    expect(count('card-padding-override', "<EmptyState className={cn(cardClassName(), 'py-16')} />")).toBe(1);
+    expect(count('card-padding-override', "<div className={cn(on ? cardClassName({ tone: 'nested' }) : undefined, 'text-center py-12')} />")).toBe(1);
+    // Not counted: the named padding steps, non-padding utilities, a padding class on a child, and
+    // a later, unrelated class string.
+    expect(count('card-padding-override', '<Card padding="none" className="overflow-hidden space-y-4">x</Card>')).toBe(0);
+    expect(count('card-padding-override', '<Card padding="compact"><div className="p-4">x</div></Card>')).toBe(0);
+    expect(count('card-padding-override', "<Link className={cn(cardClassName({ interactive: true }), 'block focus-ring')} />")).toBe(0);
+    expect(count('card-padding-override', '<div className={cardClassName()}><p className="py-2">x</p></div>')).toBe(0);
+    expect(count('card-padding-override', '<CardHeader className="p-6" />')).toBe(0);
+    expect(count('card-padding-override', '<Card className="p-5" />', 'src/components/ui/state.tsx')).toBe(0);
+  });
+
+  it('counts margin, padding or a rule on CardHeader at hard zero (#185 card header spacing)', () => {
+    expect(pattern('card-header-spacing').hardZero).toBe(true);
+    // Seeded bypasses: margins (incl. negative and variants), a padding + rule recipe, multi-line tags.
+    expect(count('card-header-spacing', '<CardHeader title={t(\'x\')} icon={Shield} className="mb-8" />')).toBe(1);
+    expect(count('card-header-spacing', '<CardHeader\n  title={title}\n  className="mb-0 border-b border-border p-6"\n/>')).toBe(1);
+    expect(count('card-header-spacing', "<CardHeader className={cn('lg:-mt-2', compact && 'gap-2')} title=\"x\" />")).toBe(1);
+    expect(count('card-header-spacing', '<CardHeader className="border-b" title="x" />')).toBe(1);
+    // Not counted: the API (divider / inset), non-spacing classes, a following element's margin.
+    expect(count('card-header-spacing', '<CardHeader title="x" divider />')).toBe(0);
+    expect(count('card-header-spacing', '<CardHeader title="x" inset className="items-center" />')).toBe(0);
+    expect(count('card-header-spacing', '<CardHeader title="x" /><div className="mb-6" />')).toBe(0);
+    expect(count('card-header-spacing', '<CardHeaderRow className="mb-6" /><Card className="border-border" />')).toBe(0);
   });
 
   it('counts any className on DialogShell as a width override (#189) but not purpose sizes', () => {

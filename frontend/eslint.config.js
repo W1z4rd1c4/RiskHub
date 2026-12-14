@@ -77,6 +77,18 @@ const ADR008_THRESHOLD_RESTRICTIONS = [
 // template-literal chunks, so class strings built with `cn()` or templates are
 // covered. Flat-config rule arrays replace each other, so the block re-includes
 // the raw-ID and ADR-008 selectors of the base block.
+// #185 heading-eyebrow (G-RATCHET hard zero, mirrored where a class literal is visible): a heading
+// (`h1`–`h6`, `motion.hN`, `CardTitle`) or a `role="heading"` element whose className literal carries
+// `.text-eyebrow` or the `uppercase` utility. A class kept in a constant is the ratchet's limit too.
+const HEADING_LOOK = "(?<![\\w-])(?:text-eyebrow|(?:[a-z-]+:)*uppercase)(?![\\w-])";
+const HEADING_ELEMENT =
+  "JSXOpeningElement:matches([name.name=/^(?:h[1-6]|CardTitle)$/], [name.property.name=/^h[1-6]$/], :has(> JSXAttribute[name.name='role']:matches([value.value='heading'], [value.expression.value='heading'])))";
+const HEADING_EYEBROW_MESSAGE =
+  "A heading is never an eyebrow (#185). Use the section / card title role (CardTitle, CARD_TITLE_ROLE_CLASS) in sentence case, or a p / span / dt caption.";
+const HEADING_EYEBROW_RESTRICTIONS = [
+  { selector: `${HEADING_ELEMENT} > JSXAttribute[name.name='className'] Literal[value=/${HEADING_LOOK}/]`, message: HEADING_EYEBROW_MESSAGE },
+  { selector: `${HEADING_ELEMENT} > JSXAttribute[name.name='className'] TemplateElement[value.raw=/${HEADING_LOOK}/]`, message: HEADING_EYEBROW_MESSAGE },
+];
 const classBan = (pattern, message) => [
   { selector: `Literal[value=/${pattern}/]`, message },
   { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
@@ -96,6 +108,7 @@ const DESIGN_CLASS_RESTRICTIONS = [
   ...classBan("(?<![\\w-])dark:(?=[!a-z\\[-])", "No dark: variants. Theme through tokens (§4.2)."),
   ...classBan("-\\[[^\\] \"]*(?:#[0-9a-fA-F]{3}|rgba?\\(|hsla?\\()", "Arbitrary colour literal. Add a token (§4.2)."),
   ...classBan("(?<![\\w-])(?:[a-z-]+:)*transition-all(?![\\w-])", "No transition-all (DS-31). Use transition-colors duration-base, or name the properties (§4.6)."),
+  ...HEADING_EYEBROW_RESTRICTIONS,
 ];
 // Raw elements outside the primitives (components/ui gets the class bans
 // only). `<input>` stays legal only for types without a drop-in
@@ -145,6 +158,42 @@ const DESIGN_ELEMENT_RESTRICTIONS = [
     selector:
       "JSXElement[openingElement.name.name='label']:not(:has(JSXAttribute[name.name='htmlFor'])):not(:has(JSXOpeningElement[name.name=/^(?:input|select|textarea|Input|NativeSelect|ThemedSelect|Textarea|Checkbox|Switch)$/]))",
     message: "Unassociated label (AX-04). Use <Field>.",
+  },
+];
+// #188 / #185 card composition (G-RATCHET `card-padding-override` / `card-header-spacing`, hard
+// zero, mirrored on class literals): padding comes from the Card `padding` step, and CardHeader owns
+// its own spacing (`divider`, `inset`). The primitives in components/ui are exempt, as in the ratchet.
+const PADDING_UTILITY = "(?<![\\w-])(?:[a-z-]+:)*p[xytrblse]?-(?:[\\d.]+|px|\\[[^\\]\\s]+\\])(?![\\w-])";
+const HEADER_SPACING_UTILITY =
+  "(?<![\\w-])(?:[a-z-]+:)*(?:-?m[xytrblse]?-(?:[\\d.]+|px|auto|\\[[^\\]\\s]+\\])|p[xytrblse]?-(?:[\\d.]+|px|\\[[^\\]\\s]+\\])|border-b(?:-\\d+)?)(?![\\w-])";
+const CARD_PADDING_MESSAGE =
+  "Card padding is a named step (padding=\"none\" | \"compact\" | \"default\"); a state region renders EmptyState / LoadingState / ErrorState inside <Card padding=\"none\"> (#188).";
+const CARD_HEADER_SPACING_MESSAGE =
+  "CardHeader owns its spacing: use divider or inset, never margin, padding or border-b classes (#185).";
+const CARD_COMPOSITION_RESTRICTIONS = [
+  {
+    selector: `JSXOpeningElement[name.name=/^(?:Card|MotionCard)$/] > JSXAttribute[name.name='className'] Literal[value=/${PADDING_UTILITY}/]`,
+    message: CARD_PADDING_MESSAGE,
+  },
+  {
+    selector: `JSXOpeningElement[name.name=/^(?:Card|MotionCard)$/] > JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PADDING_UTILITY}/]`,
+    message: CARD_PADDING_MESSAGE,
+  },
+  {
+    selector: `CallExpression:has(CallExpression[callee.name='cardClassName']) > Literal[value=/${PADDING_UTILITY}/]`,
+    message: CARD_PADDING_MESSAGE,
+  },
+  {
+    selector: `TemplateLiteral:has(CallExpression[callee.name='cardClassName']) > TemplateElement[value.raw=/${PADDING_UTILITY}/]`,
+    message: CARD_PADDING_MESSAGE,
+  },
+  {
+    selector: `JSXOpeningElement[name.name='CardHeader'] > JSXAttribute[name.name='className'] Literal[value=/${HEADER_SPACING_UTILITY}/]`,
+    message: CARD_HEADER_SPACING_MESSAGE,
+  },
+  {
+    selector: `JSXOpeningElement[name.name='CardHeader'] > JSXAttribute[name.name='className'] TemplateElement[value.raw=/${HEADER_SPACING_UTILITY}/]`,
+    message: CARD_HEADER_SPACING_MESSAGE,
   },
 ];
 // W9 (audit §5.5 3e-3i): every module reached zero, so the clean paths are all
@@ -276,6 +325,7 @@ export default defineConfig([
         ...ADR008_THRESHOLD_RESTRICTIONS,
         ...DESIGN_CLASS_RESTRICTIONS,
         ...DESIGN_ELEMENT_RESTRICTIONS,
+        ...CARD_COMPOSITION_RESTRICTIONS,
       ],
     },
   },

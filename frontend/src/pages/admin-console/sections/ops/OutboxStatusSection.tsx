@@ -1,4 +1,4 @@
-import { Card, CardTitle } from '@/components/ui/card';
+import { Card, CARD_TITLE_ROLE_CLASS, CardTitle } from '@/components/ui/card';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { translateCode } from '@/lib/humanizeCode';
 import { cn } from '@/lib/utils';
@@ -58,7 +58,7 @@ export function OutboxStatusSection({ outboxStatus }: OutboxStatusSectionProps) 
 
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <div className="rounded-lg bg-tint/5 px-3 py-3">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <h4 className={CARD_TITLE_ROLE_CLASS}>
                         {t('health.outbox.last_dispatch')}
                     </h4>
                     <div className="text-foreground mt-2 space-y-1 text-sm">
@@ -73,7 +73,7 @@ export function OutboxStatusSection({ outboxStatus }: OutboxStatusSectionProps) 
                 </div>
 
                 <div className="rounded-lg bg-tint/5 px-3 py-3">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <h4 className={CARD_TITLE_ROLE_CLASS}>
                         {t('health.outbox.recent_failures')}
                     </h4>
                     {outboxStatus?.recent_failures.length ? (

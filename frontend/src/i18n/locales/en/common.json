@@ -468,6 +468,8 @@
     "change": "Change",
     "owner_information": "Owner Information",
     "create_link": "Create link",
+    "search_heading_risk": "Find a risk to link",
+    "search_heading_control": "Find a control to link",
     "search_results": "Search results",
     "initial_suggestions": "Initial suggestions",
     "result_count": "{{count}} items",

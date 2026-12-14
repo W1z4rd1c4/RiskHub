@@ -11,6 +11,8 @@ import type { ApprovalRequest } from '@/types/approval';
 
 import { canViewApprovalPendingChanges } from './approvalPendingChanges';
 import { getGovernedActionLabel } from './approvalsPresentation';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface ApprovalResolutionDialogProps {
     selectedApproval: ApprovalRequest | null;
@@ -113,7 +115,7 @@ export function ApprovalResolutionDialog({
 
                 {showChanges && (
                     <section className="rounded-xl border border-border bg-nested p-4">
-                        <h4 className="text-eyebrow mb-3">
+                        <h4 className={cn(CARD_TITLE_ROLE_CLASS, 'mb-3')}>
                             {t('approvals:labels.proposed_changes')}
                         </h4>
                         {selectedApproval.governed_mutation ? (

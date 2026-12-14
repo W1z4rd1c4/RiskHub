@@ -13,6 +13,7 @@ import { useDashboardFilterMutators, useDashboardFilterSelector } from '../../co
 import { useChartTheme } from '@/hooks/useChartTheme';
 import { getChartTooltipProps } from './chartTooltip';
 import { isControlForm, isControlStatus } from '@/types/control';
+import { CardTitle } from '@/components/ui/card';
 
 interface CategoryBreakdownChartsProps {
     controlsByStatus: Record<string, number>;
@@ -50,7 +51,7 @@ function MiniPieChart({ title, data, colors, onSegmentSelect, selectedKey = null
 
     return (
         <div className="flex flex-col items-center">
-            <h3 className="text-eyebrow mb-4">{title}</h3>
+            <CardTitle as="h3" className="mb-4">{title}</CardTitle>
             <ChartFrame
                 summary={t('charts.a11y.breakdown', { title, total: format.number(total) })}
                 isEmpty={total === 0}

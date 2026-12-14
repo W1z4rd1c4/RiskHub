@@ -91,7 +91,7 @@
     "control_execution_trends": "Control Execution Trends",
     "gross_risk_matrix": "Gross Risk Matrix",
     "net_risk_matrix": "Net Risk Matrix",
-    "time_series_analysis": "Time Series Analysis",
+    "time_series_analysis": "Time series analysis",
     "risk_creation_trends": "Risk Creation Trends",
     "kri_breach_history": "KRI Breach History",
     "departmental_visibility": "Departmental Visibility",
@@ -180,9 +180,9 @@
     "limit_label": "Limit:"
   },
   "charts": {
-    "by_status": "By Status",
-    "by_form": "By Form",
-    "by_frequency": "By Frequency",
+    "by_status": "By status",
+    "by_form": "By form",
+    "by_frequency": "By frequency",
     "draft": "Draft",
     "active": "Active",
     "inactive": "Inactive",

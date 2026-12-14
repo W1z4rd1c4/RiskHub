@@ -10,7 +10,7 @@ import { KRIStatusWidget } from '@/components/dashboard/KRIStatusWidget';
 import { RiskDistributionMatrix } from '@/components/dashboard/RiskDistributionMatrix';
 import { RiskDrilldownModal } from '@/components/dashboard/RiskDrilldownModal';
 import { RiskTrendChart } from '@/components/dashboard/RiskTrendChart';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import type {
     ControlTrend,
     DashboardOverview,
@@ -79,7 +79,7 @@ export function DashboardRiskSections({
             <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
                 <div className="min-w-0" data-testid="dashboard-control-trend-card">
                     <Card as="section" className="flex h-full flex-col">
-                        <CardHeader title={controlExecutionTitle} icon={TrendingUp} className="mb-8" />
+                        <CardHeader title={controlExecutionTitle} icon={TrendingUp} />
                         <div className="flex min-h-[300px] flex-1 flex-col justify-center">
                             <ControlTrendChart data={trends} emptyMessage={noExecutionHistoryLabel} />
                         </div>
@@ -100,7 +100,7 @@ export function DashboardRiskSections({
             <div className="grid gap-8 [grid-template-columns:repeat(auto-fit,minmax(min(100%,29rem),1fr))]">
                 <div className="min-w-0" data-testid="dashboard-gross-risk-matrix-card">
                     <Card as="section" className="flex h-full flex-col">
-                        <CardHeader title={grossMatrixTitle} icon={ShieldAlert} className="mb-8" />
+                        <CardHeader title={grossMatrixTitle} icon={ShieldAlert} />
                         <div className="flex flex-1 items-center justify-center pb-4">
                             <RiskDistributionMatrix
                                 distribution={grossDistribution?.distribution ?? []}
@@ -111,7 +111,7 @@ export function DashboardRiskSections({
                 </div>
                 <div className="min-w-0" data-testid="dashboard-net-risk-matrix-card">
                     <Card as="section" className="flex h-full flex-col">
-                        <CardHeader title={netMatrixTitle} icon={ShieldAlert} className="mb-8" />
+                        <CardHeader title={netMatrixTitle} icon={ShieldAlert} />
                         <div className="flex flex-1 items-center justify-center pb-4">
                             <RiskDistributionMatrix
                                 distribution={netDistribution?.distribution ?? []}
@@ -125,20 +125,20 @@ export function DashboardRiskSections({
             <section className="space-y-6" aria-labelledby={historicalTitleId}>
                 <div className="flex items-center gap-3 px-2">
                     <div aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-transparent via-border to-transparent" />
-                    <h2 id={historicalTitleId} className="text-eyebrow whitespace-nowrap">
+                    <CardTitle as="h2" id={historicalTitleId} className="whitespace-nowrap">
                         {historicalTitle}
-                    </h2>
+                    </CardTitle>
                     <div aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-transparent via-border to-transparent" />
                 </div>
 
                 <div className="grid gap-8 lg:grid-cols-2">
                     <Card className="h-full overflow-hidden">
-                        <CardHeader title={riskCreationTitle} titleAs="h3" icon={TrendingUp} className="mb-8" />
+                        <CardHeader title={riskCreationTitle} titleAs="h3" icon={TrendingUp} />
                         <RiskTrendChart data={riskTrends} />
                     </Card>
 
                     <Card className="h-full overflow-hidden">
-                        <CardHeader title={breachHistoryTitle} titleAs="h3" icon={AlertTriangle} className="mb-8" />
+                        <CardHeader title={breachHistoryTitle} titleAs="h3" icon={AlertTriangle} />
                         <KRIBreachHistoryChart data={breachTrends} />
                     </Card>
                 </div>
@@ -148,7 +148,7 @@ export function DashboardRiskSections({
                 <CardHeader
                     title={departmentVisibilityTitle}
                     icon={Building2}
-                    className="mb-0 border-b border-border p-6"
+                    inset
                 />
                 <DepartmentTable
                     canReadDepartments={canReadDepartments}

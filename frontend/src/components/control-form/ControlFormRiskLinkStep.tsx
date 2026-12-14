@@ -10,6 +10,7 @@ import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import type { ControlEffectiveness } from '@/types/risk';
 import { useControlRiskLinkStep } from './controlRiskLinkStepContext';
 import { LoadingState } from '@/components/ui/state';
+import { CardTitle } from '@/components/ui/card';
 
 type TranslateFn = (
   key: string,
@@ -49,10 +50,10 @@ export function ControlFormRiskLinkStep({
 
   return (
     <div>
-      <h2 className="text-eyebrow mb-4 flex items-center gap-2">
-        <Target className="h-4 w-4 text-accent-text" aria-hidden="true" />
+      <CardTitle as="h2" className="mb-4 flex items-center gap-2">
+        <Target className="size-5 text-accent-text" aria-hidden="true" />
         {t('controls:form.labels.link_to_risk_optional')}
-      </h2>
+      </CardTitle>
 
       {selectedRisk ? (
         <div className="space-y-6">

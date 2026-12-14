@@ -94,7 +94,6 @@ export function RiskQuestionnairesPanel() {
     return (
         <div className="space-y-6">
             <CardHeader
-                className="mb-0"
                 icon={FileText}
                 title={t('riskhub.tabs.questionnaires')}
                 description={t('riskhub.questionnaires.subtitle')}

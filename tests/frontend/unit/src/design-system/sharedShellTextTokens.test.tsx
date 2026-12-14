@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -80,7 +80,7 @@ describe('shared shell text tokens', () => {
         expect(screen.getByRole('textbox')).toHaveClass('text-foreground', 'placeholder:text-muted-foreground');
     });
 
-    it('SortableTable empty message uses the muted text token', () => {
+    it('SortableTable empty message renders the shared EmptyState on theme text tokens (#188 C1-S5)', () => {
         const columns: Column<{ id: number }>[] = [{ key: 'id', label: 'ID', render: (row) => row.id }];
         render(
             <MemoryRouter>
@@ -88,6 +88,10 @@ describe('shared shell text tokens', () => {
             </MemoryRouter>,
         );
 
-        expect(screen.getByText('Nothing here')).toHaveClass('text-muted-foreground');
+        // The table's empty state is the shared `EmptyState` (its `section` layout owns the footprint):
+        // a polite status whose title sits on the foreground token and whose icon is muted.
+        const status = screen.getByRole('status');
+        expect(within(status).getByText('Nothing here')).toHaveClass('text-foreground');
+        expect(status.querySelector('svg')).toHaveClass('text-muted-foreground');
     });
 });

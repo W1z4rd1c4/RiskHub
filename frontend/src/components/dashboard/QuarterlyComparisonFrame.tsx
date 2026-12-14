@@ -12,7 +12,7 @@ interface QuarterlyComparisonFrameProps {
 export function QuarterlyComparisonFrame({ children, title }: QuarterlyComparisonFrameProps) {
     return (
         <Card as="section">
-            <CardHeader title={title} icon={Calendar} className="mb-6" />
+            <CardHeader title={title} icon={Calendar} />
             {children}
         </Card>
     );

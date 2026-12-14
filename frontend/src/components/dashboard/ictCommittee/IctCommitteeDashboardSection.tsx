@@ -31,9 +31,9 @@ export function IctCommitteeDashboardSection({ presentation }: { presentation: D
                 </div>
             </div>
 
-            <h3 className="text-eyebrow">
+            <CardTitle as="h3">
                 {presentation.stateHeading}
-            </h3>
+            </CardTitle>
             <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
                 {presentation.stateTiles.map((tile) => (
                     <Link key={tile.key} to={tile.href} className={cn(cardClassName({ interactive: true }), 'block focus-ring')}>
@@ -47,9 +47,9 @@ export function IctCommitteeDashboardSection({ presentation }: { presentation: D
                 ))}
             </div>
 
-            <h3 className="text-eyebrow">
+            <CardTitle as="h3">
                 {presentation.metricsHeading}
-            </h3>
+            </CardTitle>
             <Card>
                 <Table density="compact" className="text-sm" regionLabel={presentation.metricsHeading}>
                     <THead>

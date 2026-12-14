@@ -7,6 +7,7 @@ import { useRiskThresholds, useRiskTypes } from '@/hooks/useRiskHubConfig';
 import { classifyRiskScore, severityClass, type SeverityBand } from '@/lib/severity';
 import { cn } from '@/lib/utils';
 import { Badge, SeverityBadge } from './ui/badge';
+import { CARD_TITLE_ROLE_CLASS } from './ui/card';
 import { DialogBody, DialogFooter, DialogHeader, DialogShell } from './ui/dialog';
 
 const RISK_BAND_LABEL_KEYS: Record<SeverityBand, string> = {
@@ -43,6 +44,7 @@ function RiskQuickViewContent({ risk }: { risk: Risk }) {
     const format = useFormat();
     const { thresholds } = useRiskThresholds();
     const { getDisplayName: getRiskTypeName } = useRiskTypes();
+    const descriptionId = useId();
 
     const renderScore = (score: number) => {
         const band = classifyRiskScore(score, thresholds);
@@ -70,70 +72,72 @@ function RiskQuickViewContent({ risk }: { risk: Risk }) {
 
             {/* Body */}
             <DialogBody className="custom-scrollbar space-y-8">
-                {/* Description */}
-                <div>
-                    <h3 className="text-eyebrow mb-3">{t('common:labels.description')}</h3>
+                {/* Description: a subsection title (#185 typography roles), never an eyebrow heading. */}
+                <section aria-labelledby={descriptionId}>
+                    <h3 id={descriptionId} className={cn(CARD_TITLE_ROLE_CLASS, 'mb-3')}>{t('common:labels.description')}</h3>
                     <p className="text-sm text-foreground leading-relaxed font-medium">
                         {risk.description}
                     </p>
-                </div>
+                </section>
 
-                {/* Matrix */}
-                <div className="grid grid-cols-2 gap-4">
+                {/* Scores: KPI captions over read-only values (`dt` eyebrow labels). */}
+                <dl className="grid grid-cols-2 gap-4">
                     <div className="bg-tint/5 rounded-xl p-4 border border-border">
-                        <h3 className="text-eyebrow mb-3 flex items-center gap-2">
+                        <dt className="text-eyebrow mb-3 flex items-center gap-2">
                             <BarChart aria-hidden="true" className="h-3 w-3" /> {t('risks:fields.gross_score')}
-                        </h3>
-                        <div className="flex items-baseline gap-2">
+                        </dt>
+                        <dd className="flex items-baseline gap-2">
                             {renderScore(risk.gross_score)}
                             <span className="text-xs text-muted-foreground font-bold">
                                 {t('risks:scoring.factors_short', { probability: risk.gross_probability, impact: risk.gross_impact })}
                             </span>
-                        </div>
+                        </dd>
                     </div>
                     <div className="bg-tint/5 rounded-xl p-4 border border-border">
-                        <h3 className="text-eyebrow mb-3 flex items-center gap-2">
+                        <dt className="text-eyebrow mb-3 flex items-center gap-2">
                             <BarChart aria-hidden="true" className="h-3 w-3" /> {t('risks:fields.net_score')}
-                        </h3>
-                        <div className="flex items-baseline gap-2">
+                        </dt>
+                        <dd className="flex items-baseline gap-2">
                             {renderScore(risk.net_score)}
                             <span className="text-xs text-muted-foreground font-bold">
                                 {t('risks:scoring.factors_short', { probability: risk.net_probability, impact: risk.net_impact })}
                             </span>
-                        </div>
+                        </dd>
                     </div>
-                </div>
+                </dl>
 
-                {/* Details Grid */}
-                <div className="grid grid-cols-2 gap-y-6 gap-x-12">
+                {/* Details grid: read-only field labels over their values. */}
+                <dl className="grid grid-cols-2 gap-y-6 gap-x-12">
                     <div>
-                        <h3 className="text-eyebrow mb-2 flex items-center gap-2">
+                        <dt className="text-eyebrow mb-2 flex items-center gap-2">
                             <User aria-hidden="true" className="h-3 w-3" /> {t('risks:fields.owner')}
-                        </h3>
-                        <p className="text-sm font-bold text-foreground">{risk.owner?.name || t('common:labels.unknown')}</p>
-                        <p className="text-xs text-muted-foreground">{risk.owner?.email}</p>
+                        </dt>
+                        <dd>
+                            <p className="text-sm font-bold text-foreground">{risk.owner?.name || t('common:labels.unknown')}</p>
+                            <p className="text-xs text-muted-foreground">{risk.owner?.email}</p>
+                        </dd>
                     </div>
                     <div>
-                        <h3 className="text-eyebrow mb-2 flex items-center gap-2">
+                        <dt className="text-eyebrow mb-2 flex items-center gap-2">
                             <Target aria-hidden="true" className="h-3 w-3" /> {t('risks:fields.department')}
-                        </h3>
-                        <p className="text-sm font-bold text-foreground">{risk.department?.name || t('common:labels.unknown')}</p>
+                        </dt>
+                        <dd className="text-sm font-bold text-foreground">{risk.department?.name || t('common:labels.unknown')}</dd>
                     </div>
                     <div>
-                        <h3 className="text-eyebrow mb-2 flex items-center gap-2">
+                        <dt className="text-eyebrow mb-2 flex items-center gap-2">
                             <Shield aria-hidden="true" className="h-3 w-3" /> {t('risks:fields.type')}
-                        </h3>
-                        <p className="text-sm font-bold text-foreground">{getRiskTypeName(risk.risk_type)}</p>
+                        </dt>
+                        <dd className="text-sm font-bold text-foreground">{getRiskTypeName(risk.risk_type)}</dd>
                     </div>
                     <div>
-                        <h3 className="text-eyebrow mb-2 flex items-center gap-2">
+                        <dt className="text-eyebrow mb-2 flex items-center gap-2">
                             <Calendar aria-hidden="true" className="h-3 w-3" /> {t('common:labels.updated_at')}
-                        </h3>
-                        <p className="text-sm font-bold text-foreground">
+                        </dt>
+                        <dd className="text-sm font-bold text-foreground">
                             {format.date(risk.updated_at)}
-                        </p>
+                        </dd>
                     </div>
-                </div>
+                </dl>
             </DialogBody>
 
             <DialogFooter

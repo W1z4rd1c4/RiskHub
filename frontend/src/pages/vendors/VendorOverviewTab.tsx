@@ -65,7 +65,7 @@ function SummaryTile({ label, value, hint, valueClassName = 'text-3xl' }: {
     valueClassName?: string;
 }) {
     return (
-        <Card tone="nested" padding="compact" className="p-5">
+        <Card tone="nested" padding="compact">
             <p className="text-eyebrow">{label}</p>
             <div className={`mt-3 font-bold tabular-nums text-foreground ${valueClassName}`}>{value}</div>
             {hint ? <p className="mt-2 text-xs text-muted-foreground">{hint}</p> : null}
@@ -187,7 +187,7 @@ export function VendorOverviewTab({
                             })}
                         />
                     ) : null}
-                    <Card tone="nested" padding="compact" className="p-5">
+                    <Card tone="nested" padding="compact">
                         <p className="text-eyebrow">{t('overview.summary.flags')}</p>
                         {vendorFlags.length > 0 ? (
                             <div className="mt-3 flex flex-wrap gap-2">

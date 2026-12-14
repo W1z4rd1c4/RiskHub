@@ -121,7 +121,13 @@ per file under **Contents**) plus the rules for using and extending it.
   surface). There is no `.glass-card` class (#188): the UI ratchet holds
   `raw-glass-card` at zero outside this folder. Only a card that is an action
   (`as="button"`, a link host, a `RelatedRecordSummary` with an action) is
-  `interactive`; a static card has no hover or focus affordance.
+  `interactive`; a static card has no hover or focus affordance. A card's
+  padding is one named `padding` step, never a `p-*` / `py-*` class on the card
+  or beside `cardClassName()`; a card that only shows a state renders
+  `EmptyState` / `LoadingState` / `ErrorState` inside `<Card padding="none">`,
+  so the state `layout` owns the footprint (`card-padding-override`, hard zero).
+  Every `Card` renders `data-slot="card"`, the stable test hook for a card
+  surface (the `glass` utility also styles non-card surfaces).
 - `related-record-summary.tsx` — `RelatedRecordSummary` (#188): the one
   presentation of a record linked to the record on screen. See **Related
   records** below.
@@ -424,15 +430,21 @@ UI-consistency ratchet holds `<time>` elements styled with `.text-eyebrow` at ze
 
 A heading names the content below it, so it takes the section or card /
 subsection title role; an eyebrow is a caption and is never a heading element.
-The UI-consistency ratchet's `heading-eyebrow` pattern counts an `h1`–`h6` or
-`CardTitle` carrying `.text-eyebrow`: the Risk, Control, KRI, Issue, Process and
-Vendor overview and form sections are at zero, and the allowlisted dialog,
-dashboard and history files may only lower their baselined counts.
+The UI-consistency ratchet's `heading-eyebrow` pattern counts an `h1`–`h6`,
+`CardTitle` or `role="heading"` element carrying `.text-eyebrow` or the
+`uppercase` utility (the hand-rolled `text-xs … uppercase` caption look-alike)
+and is a hard zero everywhere, dialogs, dashboard, history and approval queues
+included; ESLint mirrors it on class literals. Dialog and panel subsection
+headings take the card / subsection title role; a caption over a read-only value
+is a `dt` eyebrow.
 
 The element follows the outline and the recipe follows the role, so the recipes
-are exported for non-heading titles: `PAGE_TITLE_CLASS` and
-`ENTITY_IDENTIFIER_CLASS` (`components/layout/PageHeader`),
-`SECTION_TITLE_CLASS` and `CARD_TITLE_ROLE_CLASS` (`card.tsx`). A heading never
+are exported for titles whose element is not a `CardTitle`: `PAGE_TITLE_CLASS`
+and `ENTITY_IDENTIFIER_CLASS` (`components/layout/PageHeader`) and
+`CARD_TITLE_ROLE_CLASS` (`card.tsx`; an `h4`/`h5` subsection heading, or the
+name inside a whole-card `button`). `SECTION_TITLE_CLASS` is the recipe
+`CardTitle as="h2"` applies; section titles use `CardTitle` or `CardHeader`
+rather than the constant. A heading never
 sits inside a `button`: a whole-card `button` (`Card as="button"`, such as a
 drill-down group card) names itself with a `span` in the card-title recipe, while
 a linked-record card (`RelatedRecordSummary`, incl. `ControlGaugeCard` and
@@ -440,11 +452,15 @@ a linked-record card (`RelatedRecordSummary`, incl. `ControlGaugeCard` and
 
 **Card header spacing.** `CardHeader` owns the gap to the card body: 16px by
 default, or `divider` for a header row separated by a rule (`border-b`, 16px
-under the title, 24px to the body). The Risk, Control and KRI overview summary
-cards use `divider`; `DetailSection` field groups (Vendor, Process, Asset,
-Threat) use the default. Callers do not add `mb-*`, `pb-*` or `border-b` to a
-`CardHeader`; a card that stacks its body with `gap-*` or `space-y-*` lets the
-header's own margin set the first gap.
+under the title, 24px to the body), or `inset` for the header row of a
+`padding="none"` card whose body runs edge to edge (a table): the header carries
+the card's 24px padding and the rule itself. A header that is the last child of
+its container keeps no trailing margin. The Risk, Control and KRI overview
+summary cards use `divider`; `DetailSection` field groups (Vendor, Process,
+Asset, Threat) and the Dashboard chart and committee cards use the default.
+Callers do not add margin, padding or `border-b` to a `CardHeader` (the UI
+ratchet's `card-header-spacing` holds this at zero); a card that stacks its body
+with `gap-*` or `space-y-*` lets the header's own margin set the first gap.
 
 **Entity detail header.** `EntityDetailHeader` is the one header of the eight
 business detail families (Risk, Control, KRI, Issue, Process, Asset, Vendor,

@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { BackButton } from '@/components/ui/BackButton';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
 import { cn } from '@/lib/utils';
 import type { CollectionGroup } from '@/types/collection';
@@ -82,8 +83,8 @@ export function CollectionGroupDrillDown<T>({
                 {items.length > 0 ? (
                     renderTable(items)
                 ) : (
-                    <Card className="text-center py-12">
-                        <p className="text-muted-foreground">{emptyMessage ?? t('empty.no_data_available')}</p>
+                    <Card padding="none">
+                        <EmptyState title={emptyMessage ?? t('empty.no_data_available')} />
                     </Card>
                 )}
 
@@ -100,8 +101,8 @@ export function CollectionGroupDrillDown<T>({
 
     if (groups.length === 0) {
         return (
-            <Card className="text-center py-12">
-                <p className="text-muted-foreground">{emptyMessage ?? t('empty.no_data_available')}</p>
+            <Card padding="none">
+                <EmptyState title={emptyMessage ?? t('empty.no_data_available')} />
             </Card>
         );
     }

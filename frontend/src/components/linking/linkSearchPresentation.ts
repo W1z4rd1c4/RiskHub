@@ -5,9 +5,9 @@ type TranslateFn = (key: string, options?: Record<string, unknown>) => string;
 export function getSearchPanelHeading(mode: LinkMode, t: TranslateFn): string {
     switch (mode) {
         case 'control-to-risk':
-            return `${t('common:actions.create')} ${t('controls:actions.link_risk')}`;
+            return t('common:linking.search_heading_risk');
         case 'risk-to-control':
-            return `${t('common:actions.create')} ${t('risks:actions.link_control')}`;
+            return t('common:linking.search_heading_control');
         case 'vendor-to-kri':
             return t('vendors:links.actions.link_existing');
     }

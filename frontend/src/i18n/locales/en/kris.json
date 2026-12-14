@@ -220,10 +220,10 @@
     "recorded_by": "Recorded By",
     "system": "System",
     "need_two_entries": "Need at least 2 history entries to compare.",
-    "compare_records": "Compare Records",
+    "compare_records": "Compare records",
     "analyze_changes": "Analyze changes between two reporting periods",
     "distinct_periods_required": "Difference calculation requires two distinct periods.",
-    "delta_analysis": "Delta Analysis",
+    "delta_analysis": "Delta analysis",
     "baseline": "Baseline record",
     "target": "Compared record"
   },

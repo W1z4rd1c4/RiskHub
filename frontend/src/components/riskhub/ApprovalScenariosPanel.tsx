@@ -297,7 +297,6 @@ export function ApprovalScenariosPanel() {
                 <ErrorState variant="banner" onRetry={scenariosResource.retry} isRetrying={scenariosResource.isFetching} />
             ) : null}
             <CardHeader
-                className="mb-0"
                 icon={ShieldCheck}
                 title={t('admin:approval_scenarios.title')}
                 description={t('admin:approval_scenarios.subtitle')}

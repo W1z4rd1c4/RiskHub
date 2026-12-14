@@ -38,7 +38,8 @@ import {
     type TableDensity,
     type TableSortDirection,
 } from '@/components/ui/table';
-import { cardClassName } from '@/components/ui/card';
+import { Card, cardClassName } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/state';
 
 export type SortDirection = TableSortDirection;
 
@@ -263,9 +264,10 @@ export function SortableTable<T extends object>({
 
     if (!hasData) {
         return (
-            <div className={cn(surface === 'card' ? cardClassName() : undefined, 'text-center py-12')}>
-                <p className="text-muted-foreground">{resolvedEmptyMessage}</p>
-            </div>
+            // C1-S5: the shared empty state owns the footprint; a card surface wraps it at `padding="none"`.
+            surface === 'card'
+                ? <Card padding="none"><EmptyState title={resolvedEmptyMessage} /></Card>
+                : <EmptyState title={resolvedEmptyMessage} />
         );
     }
 

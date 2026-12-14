@@ -22,6 +22,8 @@ import type {
 } from '@/types/approval';
 
 import { ApprovalValueChange } from './ApprovalValueChange';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface GovernedMutationDiffProps {
     before: Record<string, unknown>;
@@ -530,7 +532,7 @@ export function GovernedMutationDiff({
                 <section aria-labelledby={`${testId ?? 'governed-mutation'}-relationship-context`}>
                     <h5
                         id={`${testId ?? 'governed-mutation'}-relationship-context`}
-                        className="mb-3 text-eyebrow"
+                        className={cn(CARD_TITLE_ROLE_CLASS, 'mb-3')}
                     >
                         {t('approvals:governed.relationship.title')}
                     </h5>
@@ -569,7 +571,7 @@ export function GovernedMutationDiff({
             <section aria-labelledby={`${testId ?? 'governed-mutation'}-business-fields`}>
                 <h5
                     id={`${testId ?? 'governed-mutation'}-business-fields`}
-                    className="mb-3 text-eyebrow"
+                    className={cn(CARD_TITLE_ROLE_CLASS, 'mb-3')}
                 >
                     {t('approvals:governed.business_changes')}
                 </h5>
@@ -618,7 +620,7 @@ export function GovernedMutationDiff({
             <section aria-labelledby={`${testId ?? 'governed-mutation'}-derived-impact`}>
                 <h5
                     id={`${testId ?? 'governed-mutation'}-derived-impact`}
-                    className="mb-3 text-eyebrow"
+                    className={cn(CARD_TITLE_ROLE_CLASS, 'mb-3')}
                 >
                     {t('approvals:governed.derived_impact')}
                 </h5>
@@ -725,7 +727,7 @@ export function GovernedMutationDiff({
                 <section aria-labelledby={`${testId ?? 'governed-mutation'}-impacted-resources`}>
                     <h5
                         id={`${testId ?? 'governed-mutation'}-impacted-resources`}
-                        className="mb-2 text-eyebrow"
+                        className={cn(CARD_TITLE_ROLE_CLASS, 'mb-2')}
                     >
                         {t('approvals:governed.impacted_resources')}
                     </h5>

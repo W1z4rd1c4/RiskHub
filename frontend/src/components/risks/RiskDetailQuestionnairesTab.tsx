@@ -87,7 +87,6 @@ export function RiskDetailQuestionnairesTab({ risk }: RiskDetailQuestionnairesTa
 
             <div className="p-6 border-b border-border">
                 <CardHeader
-                    className="mb-0"
                     icon={FileText}
                     title={t('risks:questionnaires.title')}
                     description={t('risks:questionnaires.subtitle')}
@@ -113,7 +112,7 @@ export function RiskDetailQuestionnairesTab({ risk }: RiskDetailQuestionnairesTa
                 />
 
                 {openItem && (
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                         <QuestionnaireStatusBadge questionnaire={openItem} />
                         <span className="text-xs text-muted-foreground">
                             {t('risks:questionnaires.current_due')}: {formatQuestionnaireDate(openItem.due_at, format.locale)}

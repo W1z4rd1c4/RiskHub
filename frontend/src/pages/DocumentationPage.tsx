@@ -12,8 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { cardClassName } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { Card, cardClassName } from '@/components/ui/card';
 
 /**
  * Admin documentation route. The library and reader are the shared
@@ -59,12 +58,13 @@ export function DocumentationPage() {
         return (
             <PageContainer>
                 {libraryHeader}
-                <EmptyState
-                    icon={BookOpen}
-                    title={t('empty.no_documentation')}
-                    description={t('documentation.no_manuals_seeded')}
-                    className={cn(cardClassName(), 'py-24')}
-                />
+                <Card padding="none">
+                    <EmptyState
+                        icon={BookOpen}
+                        title={t('empty.no_documentation')}
+                        description={t('documentation.no_manuals_seeded')}
+                    />
+                </Card>
             </PageContainer>
         );
     }

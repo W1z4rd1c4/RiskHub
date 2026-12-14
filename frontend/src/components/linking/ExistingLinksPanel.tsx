@@ -10,6 +10,8 @@ import { useTranslation } from '@/i18n/hooks';
 import { LinkedItemList, LinkedItemRow, LinkRemoveButton } from './LinkedItemList';
 import { buildExistingLinkPresentation } from './linkManagementPresentation';
 import type { ExistingLinkItem, LinkMode } from './linkTypes';
+import { CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 export type { ExistingLinkItem } from './linkTypes';
 
@@ -32,7 +34,7 @@ export function ExistingLinksPanel({
 
     return (
         <section className="space-y-4">
-            <h3 className="text-eyebrow flex items-center justify-between">
+            <h3 className={cn(CARD_TITLE_ROLE_CLASS, 'flex items-center justify-between')}>
                 <span>{t('common:labels.details')}</span>
                 <span className="text-accent-text">{existingLinks.length}</span>
             </h3>

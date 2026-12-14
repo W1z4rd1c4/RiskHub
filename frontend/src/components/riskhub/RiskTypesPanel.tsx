@@ -209,7 +209,6 @@ export function RiskTypesPanel() {
                 <ErrorState variant="banner" onRetry={panel.retry} isRetrying={panel.isFetching} />
             ) : null}
             <CardHeader
-                className="mb-0"
                 icon={Palette}
                 title={t('admin:risk_types_panel.title')}
                 actions={(

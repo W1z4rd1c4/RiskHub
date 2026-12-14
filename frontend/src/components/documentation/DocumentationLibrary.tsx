@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, cardClassName } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { EmptyState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
@@ -162,13 +162,14 @@ export function DocumentationLibrary({
             )}
 
             {filteredDocs.length === 0 ? (
-                <EmptyState
-                    icon={BookOpen}
-                    kind={docs.length === 0 ? 'no-data' : 'no-results'}
-                    title={docs.length === 0 ? emptyTitle : t('documentation.no_matches_title')}
-                    description={docs.length === 0 ? emptyDescription : t('documentation.no_matches_subtitle')}
-                    className={cn(cardClassName(), 'py-16')}
-                />
+                <Card padding="none">
+                    <EmptyState
+                        icon={BookOpen}
+                        kind={docs.length === 0 ? 'no-data' : 'no-results'}
+                        title={docs.length === 0 ? emptyTitle : t('documentation.no_matches_title')}
+                        description={docs.length === 0 ? emptyDescription : t('documentation.no_matches_subtitle')}
+                    />
+                </Card>
             ) : (
                 <section className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                     {filteredDocs.map((doc) => (

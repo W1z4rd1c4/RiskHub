@@ -8,7 +8,7 @@ import type { OrphanedItem } from '@/types/orphanedItem';
 import { RowActionButton } from '@/components/tables/RowActionButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, cardClassName } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/state';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { isUncategorisedDepartment } from './resolveOrphanHelpers';
@@ -51,12 +51,13 @@ export function OrphanedItemsTable({ items, onResolve, onView }: OrphanedItemsTa
 
     if (items.length === 0) {
         return (
-            <EmptyState
-                icon={CheckCircle2}
-                title={t('governance.all_clear')}
-                description={t('governance.no_orphans')}
-                className={cn(cardClassName(), 'py-16')}
-            />
+            <Card padding="none">
+                <EmptyState
+                    icon={CheckCircle2}
+                    title={t('governance.all_clear')}
+                    description={t('governance.no_orphans')}
+                />
+            </Card>
         );
     }
 

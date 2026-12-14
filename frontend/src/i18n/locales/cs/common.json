@@ -468,6 +468,8 @@
     "change": "Změnit",
     "owner_information": "Informace o vlastníkovi",
     "create_link": "Vytvořit propojení",
+    "search_heading_risk": "Najít riziko k propojení",
+    "search_heading_control": "Najít kontrolu k propojení",
     "search_results": "Výsledky hledání",
     "initial_suggestions": "Počáteční návrhy",
     "result_count": "{{count}} položek",

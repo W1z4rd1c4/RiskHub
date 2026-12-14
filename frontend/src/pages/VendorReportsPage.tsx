@@ -152,7 +152,7 @@ export function VendorReportsPage() {
         reportContent = (
             <div className="grid gap-6 lg:grid-cols-2">
                 <Card as="section" className="space-y-4">
-                    <CardHeader icon={Download} title={t('reports.annual.title')} className="mb-0" />
+                    <CardHeader icon={Download} title={t('reports.annual.title')} />
 
                     <Field
                         id="vendor-report-year"
@@ -205,7 +205,6 @@ export function VendorReportsPage() {
                         icon={FileSpreadsheet}
                         title={t('reports.dora.title')}
                         description={t('reports.dora.subtitle')}
-                        className="mb-0"
                     />
                     {renderDepartmentSelector('vendor-report-dora-department')}
                     {canDownloadDora ? (
