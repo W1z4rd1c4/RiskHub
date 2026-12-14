@@ -115,6 +115,15 @@ waits out the 30 s detail stale time.
 status label, Dashboard and KRI overview sections, the Dashboard filter disclosure, a dialog open
 (and its focus) and the Risk overview's Framer entrance.
 
+`ui-related-records.spec.ts` (#188, tag `@ui-related-records`) serves one linked Risk with a long
+unbroken identifier and a long title to the Control's mitigated risks (compact `RelatedRecordSummary`)
+and to the KRI's linked risk (expanded), active and archived, in RiskHub/light/dark × English/Czech at
+1024x768 and 1440x900. It asserts the same identity and lifecycle in both contexts, untruncated content,
+no text/badge outside the card and no overlapping badges or identity blocks, no document overflow,
+4.5:1 rendered text contrast, the localized neutral archived status with an undimmed card and an
+enabled action, and Tab + Enter to the quick view (focus returns on Escape) or to the risk. Run it with
+`--project=ci --workers=1 --grep @ui-related-records`.
+
 `notification-dropdown-layout.spec.ts` runs the real application shell and inbox against
 intercepted API responses. It checks six/ten loaded notifications and pending-to-loaded keyboard
 journeys at 1280x720 and 1280x480, keeping header/footer actions inside the viewport. Run without
