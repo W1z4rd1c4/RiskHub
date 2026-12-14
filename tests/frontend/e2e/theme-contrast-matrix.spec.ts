@@ -1591,8 +1591,10 @@ test.describe('UX-24 audited theme matrix', () => {
       { message: 'linked Control title reaches the readable hover foreground' },
     ).toBe(accentText);
     expect(await readComputedColor(linkedControlCard.locator('svg rect').nth(1), 'color')).toBe(successGaugeZone);
-    const linkedRiskTitle = page.getByRole('button', { name: /UX-24-R: UX-24 Linked Risk/ });
+    // #185: the risk code is its own element and the card action's description, not part of its name.
+    const linkedRiskTitle = page.getByRole('button', { name: 'UX-24 Linked Risk', exact: true });
     const linkedRiskCard = page.locator('article').filter({ has: linkedRiskTitle });
+    await expect(linkedRiskTitle).toHaveAccessibleDescription('UX-24-R');
     await expectSemanticFocusRing(page, linkedRiskTitle, 'Vendor linked Risk card');
     await linkedRiskCard.hover();
     await expect.poll(
