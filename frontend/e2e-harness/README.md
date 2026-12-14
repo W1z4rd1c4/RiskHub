@@ -2,7 +2,8 @@
 
 Browser-only harnesses used by Playwright to mount real production components
 with deterministic fixture props. The harness is served by Vite in tests but is
-not part of the production Rollup inputs.
+not part of the production Rolldown inputs (`build.rolldownOptions.input`
+in `vite.config.ts`).
 
 The `workflow-contrast.html` harness mounts the KRI history, approval resolution,
 risk ownership, and questionnaire action families for #175. Its Playwright suite
@@ -35,7 +36,7 @@ sets the root theme class directly (no API or providers), `?dialog=shell` or
 colour scheme, D14) and `?view=auth-frame-app-theme` with the stored theme kept
 (it inherits the `<html>` theme, as for a signed-in user).
 G-RENDER measures each surface in all three themes. Like the other harnesses it
-is served by the Vite dev server only and is not a production Rollup input.
+is served by the Vite dev server only and is not a production Rolldown input.
 
 The pre-fix light/English/1024px browser run measured white-on-white KRI and
 approval headings and owner names at 1.00:1; white notes and questionnaire
