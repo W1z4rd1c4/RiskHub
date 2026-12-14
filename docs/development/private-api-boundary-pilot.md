@@ -99,8 +99,8 @@ Issue-planner and KRI-projection moves retain declaration data and unchanged pub
 CSV/denial journeys. Explicit current versus evaluation-date Issue overdue modes,
 100-row linked-visibility batches, and historical KRI replay remain distinct.
 
-This is a partial #254 migration. Remaining classified packages and non-import
-invariants are not considered satisfied merely by adding caller declarations.
+Caller declarations settle only which names a caller may import. Non-import
+invariants keep their own behaviour tests and import rules.
 
 ## Read-model tranche (partial #254/#255)
 
@@ -161,18 +161,25 @@ top-level `backend/app/services/_*/__init__.py` that assigns `CALLER_EXPORTS`,
 `CALLER_ROLES` or `CALLER_FACADES`, and the table-driven lock enforces each one.
 Declaring a package is therefore enough to put its callers under the rule; no
 checker edit is needed. Discovery fails closed: a declaration must be one plain
-top-level literal assignment in the package initializer. Conditional, nested,
-annotated, augmented, chained or imported declarations, and declarations in a
-leaf module or a nested package, are rejected rather than ignored.
+top-level literal assignment in the package initializer, used afterwards only as
+`list(NAME)` for `__all__`. Conditional, nested, annotated, augmented, chained or
+imported declarations, declarations in a leaf module or a nested package, and any
+later mutation or reflection (a method call or item assignment on the
+declaration, `except`/`match` captures of its name, `setattr`/`globals()` with
+its name as a string, a module attribute store, a wildcard import, a rebound
+`list`) are rejected rather than ignored.
 
 Two hand-written registries in `tests/backend/pytest/architecture/` are compared
 with discovery; neither is generated from the code it guards:
 
-- `_private_api_required_packages.toml` is a durable ARC-05 declaration of the 25
-  packages targeted by the #253 classification. It carries no expiry. A package
-  outside this list that declares is still enforced.
+- `_private_api_required_packages.toml` is a durable ARC-05 declaration of the
+  packages targeted by the #253 classification. It carries no expiry. Its length
+  may not drop below `REQUIRED_PACKAGE_FLOOR` in `test_private_api_boundaries.py`,
+  so a package cannot leave it, with or without its declaration, unless that pin
+  changes in the same reviewed change. A package outside this list that declares
+  is still enforced.
 - `_private_api_pending_declarations.toml` lists the required packages that have
-  not declared yet (18 on 2026-12-14). It is shrink-only and carries no calendar
+  not declared yet. It is shrink-only and carries no calendar
   expiry. It must equal the required packages minus the declared packages
   exactly, so a stale entry or a dropped declaration fails. Its length may not
   exceed `PENDING_DECLARATION_CEILING` in `test_private_api_boundaries.py`, and
@@ -187,10 +194,38 @@ declared name from the root passes for a service caller and for each endpoint
 the declaration allows. A package whose declared names are all defined in its
 initializer fails this proof.
 
-A tranche that declares a package deletes its pending entry and lowers the
-ceiling in the same change. The tranche that empties the list deletes the
-pending file and the ceiling. The caller exception list
+The pending list is empty and `PENDING_DECLARATION_CEILING` is 0. Both stay, so a
+re-added entry fails. A package that becomes required later is added to the
+required list (raising the floor) in the same change that declares it. If it
+cannot declare in that change, it gets a pending entry with a reason, and the
+same reviewed change raises the ceiling by one; the change that declares it
+deletes the entry and lowers the ceiling again. The caller exception list
 `_private_api_exceptions.toml` stays empty and keeps its own expiry schema.
+
+`caller_violations(root)` in `_private_api_boundary.py` is the one repository-wide
+caller scan (`backend/app`, `backend/scripts`, `scripts`). The sandboxed move
+proofs copy all three folders and reuse it; a sandbox missing one fails instead
+of scanning less.
+
+### Import rules and bound objects
+
+Dependency-direction rules ask whether a module reaches another module at all,
+which the declaration checker does not answer. They share one resolver,
+`import_targets` in `_private_api_boundary.py`. It resolves absolute and relative
+imports (deferred ones too), `importlib.import_module`, `__import__` and
+`sys.modules[...]` with string literals, `getattr` with a literal name, attribute
+chains on imported names and their simple aliases, and names re-exported through
+a package root (eagerly or by a literal `_BINDINGS` map) or another module, read
+from the binding module's source. A dynamic import without a literal target fails
+closed. `calls_only` returns what a module calls, ignoring locally shadowed names,
+for rules that require a bound name to be used.
+
+The static checker sees import statements, so a public module that re-exports a
+declared name hands it to any caller of that module. `bound_object_violations`
+compares a loaded caller's globals with the declared objects by identity. No
+endpoint module may hold a function or class defined inside a declared package
+that no package exports. The identity routes may hold no declared object outside
+their role.
 
 ### Family A tranche
 
@@ -221,12 +256,12 @@ registries. `test_approvals_private_boundaries.py` proves a tolerated move of
 | #7 fixed vendor policy authority | Kept (D, AST names) + seeded sources |
 | #21 entity routes use lifecycle | P deleted; import half → `_entity_mutation_lifecycle` endpoint surface (seeded in `test_approvals_private_boundaries.py`); behaviour → `test_approvals.py::test_delete_request_allowed_when_edit_request_pending`, `test_kris_rbac.py::test_non_privileged_edit_requires_approval`, `test_kris_rbac.py::test_privileged_user_can_edit_directly` |
 | #22 lifecycle split modules | P/S deleted (declaration); endpoint ban → `test_architecture_deepening_tooling.py::test_backend_service_modules_do_not_import_endpoint_adapters`; policy → `test_pending_delete_policy.py::test_pending_delete_assertions_preserve_active_completed_and_pending_contracts` |
-| #23 split modules own implementation | Kept the D half as a resolved import rule (`approval_plans` may not import `lifecycle` in any form) + seeded imports; name/forwarder S deleted |
+| #23 split modules own implementation | Kept the D half as an `import_targets` rule (`approval_plans` may not reach `lifecycle` in any form, including root names bound to it by `_BINDINGS`) + seeded imports; name/forwarder S deleted |
 | #41 KRI history routes use governance | P deleted; import half → `kri_read_adapter`/default roles (seeded); behaviour → `test_kris_value_submission_api.py::test_non_privileged_value_submission_returns_202`, `test_kris_history_corrections_api.py::test_kri_correction_requires_privileged_approval`, `::test_reporting_owner_without_write_can_read_but_not_correct_history` |
-| #42 KRI intake/projection modules | Deleted (P/S); endpoint ban → #33 (above) |
+| #42 KRI intake/projection modules | Deleted (P/S); endpoint ban → `test_architecture_deepening_tooling.py::test_backend_service_modules_do_not_import_endpoint_adapters` |
 | #43 no private direct-apply wrapper | Removed → `test_kris_value_submission_api.py::test_direct_record_value_creates_kri_value_activity` |
 | #44 approval KRI audit owner | Replaced → `test_approved_kri_history_audit_once.py` (HTTP; one KRI_VALUE + one KRI UPDATE per approval) |
-| #45 KRI vendor assignment via bridge | Kept as identity rule (no import line pinned) + seeded second implementation; S → `test_kris_rbac.py::test_non_privileged_vendor_link_edit_is_approval_gated_and_applies_on_approval`, `test_kri_protected_vendor_link_guard.py::test_approval_execution_rejects_removing_protected_vendor` |
+| #45 KRI vendor assignment via bridge | Kept as a rule on `kri_generic_edit`: its binding is the bridge object, it calls the bridge, and it reaches no `ensure_vendors_exist`/`assign_vendors_to_kri` (no import line pinned) + seeded second implementation and rerouting mutants; S → `test_kris_rbac.py::test_non_privileged_vendor_link_edit_is_approval_gated_and_applies_on_approval`, `test_kri_protected_vendor_link_guard.py::test_approval_execution_rejects_removing_protected_vendor` |
 | #46 approved delete archives via plan | Replaced → `test_approved_delete_archive_unit_of_work.py` (HTTP, risk/control/KRI; audit failure → 500, approval pending, record live) |
 | #47 restore activity redaction | Removed → `test_activity_log.py::test_risk_restore_activity_log_keeps_safe_restore_description` |
 | #48 queue routes use the package | Deleted (P/S); import rule → `_approval_queue` declaration and roles (seeded) |
@@ -264,17 +299,19 @@ and the adapter roles.
 | Lock (`test_architecture_deepening_identity.py`) | Outcome |
 |---|---|
 | `directory_identity_package_uses_lifecycle_module` | P deleted (declaration). S "package defines no helpers" removed: layout only. The helpers' decisions are tested in `test_directory_import.py::test_directory_import_reactivates_user_for_auto_deprovision_reasons` and in the reenable test below |
-| `identity_access_routes_use_lifecycle_module` | P deleted. Routes reaching `requires_break_glass_for_reenable`, `flag_orphaned_items` or the import role rule is now an import rule: `test_identity_private_boundaries.py::test_identity_routes_cannot_reach_lifecycle_rules`. Directory reenable replaced by `test_directory_reenable_break_glass.py`: 403 on both user PATCH adapters, 200 under active break-glass, 403 after expiry. Deactivation flags orphans → `test_user_deactivation_orphans.py::test_user_deactivation_flags_orphaned_risks_and_controls`. Admin-only import → `test_directory_import.py::test_directory_import_requires_admin`. Role override flags stewarded threats → `test_directory_import.py::test_directory_role_override_flags_ciso_stewarded_threats` |
+| `identity_access_routes_use_lifecycle_module` | P deleted. Routes reaching `requires_break_glass_for_reenable`, `flag_orphaned_items` or the import role rule is now an import rule: `test_identity_private_boundaries.py::test_identity_routes_cannot_reach_lifecycle_rules`, and by any path (public re-export, dynamic import) a bound-object rule: `::test_identity_routes_hold_no_lifecycle_rule_object`. Directory reenable replaced by `test_directory_reenable_break_glass.py`: 403 on both user PATCH adapters with the refusing rule's exact detail, 200 under active break-glass, the same refusals after expiry. Deactivation flags orphans → `test_user_deactivation_orphans.py::test_user_deactivation_flags_orphaned_risks_and_controls`. Admin-only import → `test_directory_import.py::test_directory_import_requires_admin`. Role override flags stewarded threats → `test_directory_import.py::test_directory_role_override_flags_ciso_stewarded_threats` |
 | `identity_access_lifecycle_split_modules_own_decisions` | P deleted. S removed, with pointers. Commit and rollback with revocation and audit → `test_identity_revocation_acceptance.py::test_failed_transition_commit_rolls_back_authority_refresh_and_audit`. Last admin → `test_user_access_boundary.py::test_last_effective_admin_cannot_be_deactivated_through_either_patch`. Directory-owned fields → `test_user_access_boundary.py::test_sso_directory_identity_remains_read_only` and `::test_native_email_remains_on_verified_workflow`. CISO stewardship → `test_ict_register_ciso_stewardship.py::test_ciso_deactivation_and_role_loss_flag_stewarded_threats`. Reenable → the reenable test above |
-| `orphan_services_use_governance_definitions` | P and data check deleted. Replaced by `test_orphan_capability_requirements.py`. HTTP list capability flags must equal the resolution-plan requirements per type. Dry-run admin repair accepts exactly the advertised fields and refuses a missing owner or risk |
+| `orphan_services_use_governance_definitions` | P and data check deleted. Replaced by `test_orphan_capability_requirements.py`. HTTP list capability flags must equal the requirements of the plan `build_resolution_plan` builds per type. Dry-run admin repair accepts exactly the advertised fields and refuses a missing owner or risk |
 | `orphan_resolution_requirements_come_from_governance` | P deleted. S removed → `test_orphan_resolution_plan.py::test_orphan_resolution_plan_requirements_match_supported_item_types`. A second rule copy is caught by the parity test above |
 | `auth_routes_use_session_outcome_module` | P deleted. S removed. Routes cannot import JIT or replay containment (import rule above). Behaviour pointers: `test_auth_refresh.py::test_refresh_endpoint_revokes_rotated_child_on_stale_replay`, `test_sso_exchange.py::test_sso_exchange_jit_creates_unknown_user`, `::test_sso_exchange_blocks_unknown_user_when_jit_disabled` |
 | `auth_session_outcomes_delegate_to_split_modules` | P and the positive "outcomes imports six modules" rule removed: layout only. The endpoint ban is `test_architecture_deepening_tooling.py::test_backend_service_modules_do_not_import_endpoint_adapters` |
-| `auth_session_split_modules_are_not_facade_back_wrappers` | D kept as an AST import rule. `refresh`, `sso_challenges` and `jit` import nothing from `_auth_session.outcomes`, with seeded relative/aliased/absolute back-imports rejected and sibling imports allowed. The varargs-forwarder and "outcomes contains no implementation" text checks were removed: facade thinness only. Pointers: `test_auth_refresh.py::test_refresh_endpoint_revokes_rotated_child_on_stale_replay`, `test_sso_exchange.py::test_sso_exchange_strict_mode_rejects_stale_tab_challenge` and `::test_sso_exchange_updates_entra_business_role_from_token_when_present` |
-| `corrective_architecture_gate_rejects_shallow_split_modules_identity` | D kept as an AST import rule. No `_auth_session` module except the cookie applier imports `fastapi.responses`, `starlette.responses` or `JSONResponse`, with seeded imports rejected. The `error_response` text check was removed: `contracts.py` cannot hold a response type without that import. The failure projection is tested by `test_sso_exchange.py::test_sso_exchange_strict_mode_rejects_stale_tab_challenge` |
+| `auth_session_split_modules_are_not_facade_back_wrappers` | D kept as an AST import rule. `refresh`, `sso_challenges` and `jit` import nothing from `_auth_session.outcomes`, with seeded relative, aliased, absolute, dynamic and root re-export back-imports rejected (`import_targets`) and sibling imports allowed. The varargs-forwarder and "outcomes contains no implementation" text checks were removed: facade thinness only. Pointers: `test_auth_refresh.py::test_refresh_endpoint_revokes_rotated_child_on_stale_replay`, `test_sso_exchange.py::test_sso_exchange_strict_mode_rejects_stale_tab_challenge` and `::test_sso_exchange_updates_entra_business_role_from_token_when_present` |
+| `corrective_architecture_gate_rejects_shallow_split_modules_identity` | D kept as an AST import rule. No `_auth_session` module except the cookie applier reaches `fastapi.responses`, `starlette.responses` or `JSONResponse` by any `import_targets` form (including `fastapi.responses.JSONResponse` by attribute, which the retired text pin caught), with seeded imports rejected. The `error_response` text check was removed: `contracts.py` cannot hold a response type without that import. The failure projection is tested by `test_sso_exchange.py::test_sso_exchange_strict_mode_rejects_stale_tab_challenge` |
 
 Mutation evidence. Disabling `ensure_directory_reenable_allowed` turns the users PATCH
-refusal into the generic upstream refusal, and the detail assertion fails. Disabling it
+refusal into the generic upstream refusal, and the detail assertion fails. Making
+either expiry rule ignore expiry (`requires_break_glass_for_reenable` or the upstream
+eligibility check) fails the expired case on the adapter where that rule refuses. Disabling it
 together with the upstream eligibility guard returns 200 on both adapters (12 failures).
 A break-glass check that is never active fails the 200 case. If the orphan capability
 projection keeps its own owner rule, or the resolution plan hard-codes risk/control
@@ -339,7 +376,7 @@ source-text pins are retired as follows. Paths are under `tests/backend/pytest/`
 | #52 Vendor routes are adapters | Read, write and delete authority; audit-atomic mutations; scoped list | `test_vendors.py::test_vendors_requires_read_permission`, `::test_vendor_create_requires_vendors_write`, `::test_vendor_restore_requires_vendors_delete`, `::test_vendor_update_rolls_back_when_audit_logging_fails`, `::test_vendor_archive_rolls_back_when_audit_logging_fails`, `::test_vendors_scoped_users_do_not_see_unassigned_vendors` |
 | #53 Deadline services use deadline execution | One deadline engine: dedupe and visibility gate | Import rule kept for Issue and KRI deadline services. The bans on the deleted `deadline_notifications` and `deadline_runner` modules were vacuous and are dropped. `test_kri_deadline_service.py::test_duplicate_notification_prevented`, `::test_breached_kri_does_not_notify_out_of_scope_risk_manager`; `test_deadline_notifications.py::test_create_deadline_notification_respects_visibility_gate` |
 | #54 Deadline execution owns plans | Per-item failure isolation, plan dedupe (structure only) | `test_issue_deadline_service.py::test_issue_deadline_service_rolls_back_failed_issue_and_continues`; `test_deadline_notifications.py::test_execute_deadline_notification_plan_dedupes_visibility_and_results` |
-| #55 Issue workflow routes use lifecycle module (no route-owned outbox enqueue) | A transition and its outbox event commit together | New: `api/v1/test_issue_workflow_atomicity.py::test_issue_workflow_transition_is_rolled_back_when_its_outbox_event_fails[assign, request-exception]` (+ seeded early commit); happy path `api/v1/test_issue_workflow.py::test_issue_workflow_happy_path` |
+| #55 Issue workflow routes use lifecycle module (no route-owned outbox enqueue) | A transition and its outbox event commit together | New: `api/v1/test_issue_workflow_atomicity.py::test_issue_workflow_transition_is_rolled_back_when_its_outbox_event_fails[assign, request-exception, approve-exception]` (+ seeded early commit); happy path `api/v1/test_issue_workflow.py::test_issue_workflow_happy_path` |
 | #56 Lifecycle uses service-owned helpers | Writable and readable Issue checks (structure only) | `api/v1/test_issues_rbac_api.py::test_kri_reporting_owner_direct_issue_scope_is_read_only`, `::test_out_of_scope_issue_hidden_with_404`; endpoint ban is #33 |
 | #57 Owner validation lives in its module | Owner must exist, be in scope, not be a platform admin | `api/v1/test_issues_owner_validation_api.py::test_assign_issue_rejects_out_of_scope_owner`, `::test_assign_issue_rejects_platform_admin_owner` |
 | #58 Lifecycle no longer owns update source mutation | Switching to a concrete source needs `source_id` and links it | `api/v1/test_issues_crud_api.py::test_issue_update_requires_source_id_when_switching_concrete_source_types`, `::test_issue_update_source_metadata_validates_and_creates_matching_link`; serialization-to-lifecycle import rule kept |
@@ -351,15 +388,16 @@ source-text pins are retired as follows. Paths are under `tests/backend/pytest/`
 The routes-delegate-to-lifecycle halves of #18, #55, #65 and #67 are now carried
 by the declarations: an endpoint can import only the names its role allows. Each
 new atomicity test was mutation-checked against production code. An early
-`db.commit()` in `assign_issue`, in `request_exception`, or after the update is
-applied in `update_issue_detail` turns the matching test red. Its in-tree seeded
+`db.commit()` in `assign_issue`, in `request_exception`, before the
+approve-exception outbox enqueue, or after the update is applied in
+`update_issue_detail` turns the matching test red. Its in-tree seeded
 sibling proves the oracle rejects an early commit. No family C lock needed to be
 kept for lack of a behaviour seam.
 
 ### Tooling and frontend tranche
 
-#255 for the tooling, core-runtime and frontend locks, and the #254 name pins on
-the already-declared read-model packages. Name-location pins on declared packages
+This tranche applies #255 to the tooling, core-runtime and frontend locks, and
+#254 to the name pins on the already-declared read-model packages. Name-location pins on declared packages
 are deleted: the declaration and the checker own them. Source-text checks become
 behaviour tests at the highest existing seam, or are removed with a pointer to a
 test that already fails when the decision breaks. Each pointer and each new test
@@ -372,7 +410,7 @@ Tooling (`test_architecture_deepening_tooling.py`):
 
 | Lock | Outcome |
 |---|---|
-| #17 (tooling part), #62, #63: release-parity layout, placeholders, facade literals | Replaced: `test_release_parity_audit.py::test_release_parity_facade_delegates_each_phase_to_its_owner` (14 operations) and `::test_release_parity_cleanup_owner_issues_local_and_compose_cleanup`. Kept as import rule: `test_release_parity_audit_facade_does_not_spawn_processes`, 5 seeds |
+| #17 (tooling part), #62, #63: release-parity layout, placeholders, facade literals | Replaced: `test_release_parity_audit.py::test_release_parity_facade_delegates_each_phase_to_its_owner` (14 operations) and `::test_release_parity_cleanup_owner_issues_local_and_compose_cleanup`. Kept as an `import_targets` rule: `test_release_parity_audit_facade_does_not_spawn_processes`; seeds include sibling-module `subprocess`, `asyncio` subprocess functions, `pty` and `multiprocessing` |
 | #17: prod-readiness shell literals | Replaced: `test_release_parity_audit.py::test_prod_readiness_shell_is_a_launcher_for_the_python_cli` |
 | #17, #60: logging facade literals | Removed, structure only: `test_log_rotation_config.py` configures and reconfigures handlers through the facade |
 | #17, #61: `core/scheduler.py` absent, runtime names, no `ModuleType` | Removed: `architecture/test_tombstones.py` scheduler entry (path, banned imports, canonical names) and `test_scheduler_runtime.py` start, stop, failure and tracked-job tests |
@@ -391,12 +429,12 @@ Read models (`test_architecture_deepening_read_models.py`):
 | #1, #2: questionnaire and Control-execution route text | Removed: endpoint roles in the declarations reject the low-level names. Seeds: `architecture/test_private_api_boundaries.py::test_real_endpoint_sources_reject_aliased_low_level_access`. HTTP: `api/v1/test_risk_questionnaires.py`; new `test_executions.py::test_execution_list_and_detail_hide_linked_risks_without_risk_read` and `test_cross_department_access.py::test_risk_control_links_hide_controls_outside_reader_scope`; `test_controls.py::test_control_linked_risks_show_direct_owner_risk_and_redact_hidden_risk` |
 | #3, #8: split-module names | Deleted P pins. The `_monitoring_response` import is already locked by `architecture/test_control_execution_monitoring_inlined_red.py`; the endpoint ban is #33 |
 | #17 (read-model part): Issue planner, grouped helpers | Planner: identity lock below and `test_char_register_listings_non_kri.py::test_issue_department_group_highlight_is_high_critical`. Helpers: `test_endpoint_collection_helpers_reuse_service_contracts` |
-| #20, #24-#26, #28, #29, #32, #34, #35, #72: declared canonical names | One lock, `test_declared_read_models_bind_one_canonical_implementation`: root, facade and adapter bindings are the single non-forwarding implementation. HTTP: `test_reporting_boundary_http.py::test_actual_http_listing_reaches_declared_canonical_planner` and the `test_read_model_boundary_http.py` call-through and bypass mutants |
+| #20, #24-#26, #28, #29, #32, #34, #35, #72: declared canonical names | One lock, `test_declared_read_models_bind_one_canonical_implementation`: root, facade and adapter bindings are the single non-forwarding implementation, and HTTP adapters call it. HTTP: `test_reporting_boundary_http.py::test_actual_http_listing_reaches_declared_canonical_planner` and the `test_read_model_boundary_http.py` call-through and bypass mutants |
 | #24-#29: list route substrings | Removed: identity lock and HTTP planner call-through above |
 | #27: collection contracts | Replaced by runtime identity: `test_endpoint_collection_helpers_reuse_service_contracts` |
 | #30, #31: export definitions | Removed: `test_reporting_boundary_http.py` CSV and denial journeys; `test_reports_rbac.py::TestUnifiedExportEndpoints::test_scoped_as_of_risk_export_excludes_replayed_foreign_department` |
 | #32: monitoring derivation names | Kept as an AST rule; report builders own no monitoring derivation |
-| #34, #35: dashboard route substrings | Kept as import rule `test_dashboard_metric_adapters_do_not_import_metric_policy`; HTTP issue-population mutants unchanged |
+| #34, #35: dashboard route substrings | Kept as an `import_targets` rule `test_dashboard_metric_adapters_do_not_import_metric_policy` (also module attributes, `from app import models`, dynamic imports and service re-exports); HTTP issue-population mutants unchanged |
 | #71: report criteria literals and stage order | Removed: `test_risk_report_population_parity.py` replay-order and shared-predicate mutants; the search population is now also asserted absolutely |
 | #72: configured range and visibility owners | Kept as runtime identity of the loaders' policy dependencies |
 
@@ -406,5 +444,5 @@ adapter copies, private policy copies, builder derivations, contract copies and
 policy imports.
 
 The deepening locks are split per family into
-`tests/backend/pytest/test_architecture_deepening_{approvals,identity,operations,tooling,read_models}.py`
-with shared helpers in `_architecture_deepening_support.py`.
+`tests/backend/pytest/test_architecture_deepening_{approvals,identity,operations,tooling,read_models}.py`.
+Shared resolution helpers live in `architecture/_private_api_boundary.py`.
