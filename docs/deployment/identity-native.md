@@ -1,0 +1,153 @@
+# Native identity deployment method (RiskHub-managed users)
+
+> **Last Updated**: 2026-12-14
+> **Audience**: Production administrators
+
+Back to: [Deployment README](./README.md) · Decision record: [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)
+
+RiskHub supports two identity deployment methods. Each installation uses exactly
+one, chosen explicitly at install time. This guide covers the **native** method:
+invite-only accounts whose passwords, MFA and recovery RiskHub manages, with no
+external directory. The Microsoft Entra method has its
+[own guide](./identity-entra.md). The two are never mixed in one installation.
+
+The general install/upgrade/rollback flow for both targets is in
+[production.md](./production.md); this guide adds what is specific to the native
+method. The config key contract is in [reference.md](./reference.md#native-installation-and-bootstrap).
+
+## Release evidence and its limits
+
+Native production admission is available only for the complete secure profile
+described below. The repository owner skipped real Linux deployment/runtime
+journeys for this delivery (2026-09-26, `SKIPPED_BY_OWNER`); Linux packaging and
+static/render checks still apply. Treat native Linux runtime behavior as unverified
+by release evidence and rehearse it in your own non-production environment first.
+These documents do not authorize any production deployment; follow your normal
+change approval.
+
+## 1. Select the method
+
+Fresh installation (Docker shown; Linux takes `--bundle`/`--bundle-sha256` instead of images):
+
+```bash
+./scripts/install.sh production --target docker \
+  --user-management custom --mfa-policy required \
+  --backend-image ghcr.io/<owner>/riskhub-backend:v1.2.3@sha256:<64-hex-digest> \
+  --backend-db-image ghcr.io/<owner>/riskhub-backend-db:v1.2.3@sha256:<64-hex-digest> \
+  --frontend-image ghcr.io/<owner>/riskhub-frontend:v1.2.3@sha256:<64-hex-digest> \
+  --redis-image ghcr.io/<owner>/riskhub-redis:v1.2.3@sha256:<64-hex-digest>
+```
+
+- `--user-management custom` selects the native method; it records
+  `AUTH_MODE=password` and `DIRECTORY_PROVIDER=none`. An unattended fresh install
+  without `--user-management` fails before writing files.
+- `--mfa-policy required` (default) requires every account to enroll a factor;
+  `optional` permits password-only accounts, including admins. Accounts with a
+  confirmed factor must always present it.
+- Reruns and upgrades read the recorded method and policy; omit both flags. A
+  conflicting flag is refused.
+
+The advanced interface is `./scripts/deploy.sh init --target docker|linux --user-management custom [--mfa-policy optional]`.
+
+## 2. Configure only native inputs
+
+Start from `scripts/deploy/templates/riskhub-native.env.example`. Set the HTTPS
+`PUBLIC_URL`, distinct `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_CRO_EMAIL`, SMTP host,
+port, `LOCAL_SMTP_SECURITY=starttls|tls`, sender and username, and a
+`LOCAL_KDF_MEMORY_BUDGET_MIB` of at least 128 MiB per `API_WORKERS`.
+
+Managed preflight uses the runtime proxy policy: configure exact proxy hops or narrow
+dedicated proxy subnets. Broad trust such as `0.0.0.0/0`, `::/0`, whole private ranges
+or a broad Docker-derived default is refused before runtime files are replaced.
+
+Do **not** add any `ENTRA_*`, `AUTH_SSO_*`, `AD_DEPROVISION_*`, `GRAPH_*` or
+`BOOTSTRAP_*_EXTERNAL_ID` key, even with a harmless value. Render, preflight and
+startup refuse the configuration and name each offending key.
+
+## 3. Prepare the protected secret directory
+
+Shared files: `database_url`, `secret_key`, `redis_password`.
+
+Native files (created once by `init`/`secrets-init`, never replaced on resume):
+
+| File | Contents |
+|---|---|
+| `local_auth_keyring` | Independent random `delivery`, `totp`, `action` keys ([format](../security/identity-local-credentials.md)) |
+| `local_recovery_approvers` | At least two independent approver **public** keys ([registration](../security/identity-recovery.md#privileged-or-last-admin-recovery)); the initial empty file is intentionally unusable |
+| `local_smtp_password` | SMTP authentication secret; replace the `CHANGE_ME_` placeholder |
+| `local_password_blocklist`, `local_smtp_ca` | Optional; referenced by `LOCAL_PASSWORD_BLOCKLIST_FILE` / `LOCAL_SMTP_CA_FILE` |
+
+Keep native files owner-only (normally `0400`), owned by service UID 10001 (Docker)
+or the configured Linux service user. Private approver keys never belong on this
+server. The directory must not contain `entra_client_secret` or
+`entra_client_certificate_private_key`; move any such file out of the protected
+directory before rendering.
+
+## 4. Secure-profile admission
+
+The renderer (`admit-release`, `secrets-check`, `write-runtime`), preflight
+(`validate-profile`, candidate `scripts.identity_preflight`) and API/scheduler
+startup apply the same check. Startup refuses to run unless all of these hold; the
+error names every missing item without printing secret values:
+
+- `DEBUG=false`, `MOCK_AUTH_ENABLED=false`, strict refresh claims, 30/15-minute access
+  lifetimes, explicit hosts/origins and proxies, strong `SECRET_KEY`;
+- `PUBLIC_URL` is an HTTPS origin present in `CORS_ORIGINS` and `ALLOWED_HOSTS`;
+- the shared Redis security-state backend is configured;
+- a valid owner-only keyring, two independent recovery approvers, authenticated TLS
+  SMTP with a populated password file, and loadable optional CA/blocklist files;
+- the KDF budget covers two 64-MiB Argon2id slots per API worker.
+
+The full list and its sources are in ADR-019 section 4. There is no override flag.
+
+## 5. Bootstrap the initial Admin and CRO
+
+Fresh installs migrate, bind the installation, then create pending Admin/CRO
+invitations in a protected `handoff/` directory beside the runtime directory.
+Deliver each handoff privately; recipients choose their own passwords and complete
+the selected MFA policy. Bootstrap never resets a completed account. Interrupted
+installs resume with the same command and inputs. See the
+[bootstrap contract](../security/identity-bootstrap.md).
+
+Before services are replaced, the candidate DB package checks the binding, schema
+revision, supported password hashes and decryption with the retained keys. The DB
+image bootstraps as UID 10001; Linux uses the application service user. If failure
+occurs after grants commit, inspect bootstrap status before retrying; only the explicit
+maintenance reissue/abort commands change handoffs. Never delete runtime identity
+files or handoffs to make an installation look fresh.
+
+`install.sh verify` requires completed Admin/CRO enrollment and working delivery.
+
+## 6. Operate
+
+- `install.sh status|doctor --mode production --target docker|linux [--json]` report
+  the method, MFA policy, `external_directory=not_applicable`, security availability,
+  delivery state, onboarding and `release_admission` (`available` or `refused`).
+  `doctor --deep` probes SMTP TLS/login without sending mail.
+- Changing `LOCAL_MFA_POLICY` is an explicit config edit followed by a consistent
+  restart of every worker. Moving to `required` rejects existing password-only
+  sessions; see [session implications](../security/identity-local-credentials.md#session-lifetime-and-revocation).
+- `doctor --repair` may restart valid runtimes and reconstruct metadata, but never
+  regenerates secrets, changes the method or policy, resets passwords/factors,
+  unsuspends accounts or bypasses recovery approvals.
+- Back up PostgreSQL and the full retained keyring plus JWT/Redis/SMTP files before
+  upgrades; keep approver public-key registration and handoffs protected. Never paste
+  handoffs, passwords or secret file contents into support logs.
+- Key rotation, approver changes and lost-factor recovery follow the
+  [recovery runbook](../security/identity-recovery.md).
+- Backup/restore follows [identity-safe restore](../security/identity-restore.md);
+  restore always replaces JWT signing authority.
+
+## 7. Upgrade, rollback and switching
+
+Upgrades keep the recorded method and policy; the candidate DB package checks the
+binding, schema, password hashes and key decryptability before writers stop.
+Native Docker rollback uses `upgrade` with all four pinned artifacts of a compatible
+release. Rollback never downgrades the database; if a compatible build is
+unavailable, stay in maintenance and roll forward.
+
+Switching to the Entra method is not an in-place operation. Upgrades refuse a
+changed `AUTH_MODE`/`DIRECTORY_PROVIDER`, and startup refuses a database bound to
+the other method. A move between methods is a separately governed maintenance
+migration (ADR-019 section 6); never switch methods, disable MFA or restore old
+sessions to recover availability.

@@ -35,8 +35,11 @@ RiskHub production deploys must satisfy these invariants:
 - Preserve local suspension independently of directory status and retain an effective
   platform administrator. Role/scope/security changes invalidate old sessions.
 - Native optional MFA allows password-only accounts, including admins, only after
-  verified enrollment; enrolled factors remain enforced. Native production is still
-  denied pending #208, regardless of the policy setting.
+  verified enrollment; enrolled factors remain enforced. Either policy is admitted
+  only with the complete secure native profile (ADR-019 section 4).
+- Each installation uses exactly one identity deployment method. Confirm the operator
+  config and secret directory contain no keys or files of the other method; render,
+  preflight and startup refuse the mix and name each offending input.
 
 ## Network
 
@@ -58,8 +61,9 @@ RiskHub production deploys must satisfy these invariants:
 
 ## Authentication
 
-- Source admission permits Entra only until #208; native installer component support is not production release acceptance.
-- Native preparation requires protected keyring/recovery-public-key/SMTP files, verified mail TLS, sufficient KDF memory and distinct invitation recipients; follow [native installation](production.md#native-installation-preparation-and-release-boundary).
+- Choose the identity deployment method explicitly and follow its guide: [Microsoft Entra](identity-entra.md) or [native](identity-native.md). Switching methods is a governed maintenance migration, never a config toggle.
+- Native admission requires the complete secure profile: protected keyring, at least two recovery approver public keys, authenticated TLS SMTP with a populated password file, shared Redis, HTTPS origin, sufficient KDF memory and distinct invitation recipients; follow the [native guide](identity-native.md).
+- Release evidence skipped real Entra tenant and Linux runtime journeys by owner decision (2026-09-26, `SKIPPED_BY_OWNER`); rehearse those in non-production before relying on them.
 - Entra-specific checks below apply only to the Entra profile. Native services must make no Microsoft directory calls.
 - Require Microsoft Entra Enterprise App assignment before go-live.
 - Validate the Microsoft Entra app registration and redirect URIs before go-live.
@@ -205,8 +209,8 @@ existing TLS infrastructure typically use one of:
 
 ### Native recovery preparation
 
-Native production admission remains closed until release acceptance. For native
-component/installer verification, follow the [recovery and key runbook](../security/identity-recovery.md):
+Native production admission requires the complete secure profile (ADR-019). Before
+go-live, follow the [recovery and key runbook](../security/identity-recovery.md):
 configure independently held approver keys, protect the native keyring and backup
 inventory, and rehearse recovery without clearing a suspension or enabled factor.
 

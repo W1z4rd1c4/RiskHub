@@ -83,9 +83,9 @@ Fresh bootstrap initializes/verifies an empty installation before Entra users ar
 created. Populated unbound installations require explicit maintenance adoption;
 managed upgrades stop API/scheduler writers before migrations. Follow
 [identity foundations](../security/identity-foundations.md) for adoption, failure recovery and replica draining.
-Native identity selection uses the shared renderer; preserve production admission checks.
+Native identity selection uses the shared renderer; preserve the per-method admission checks (ADR-019).
 
-## Staged native bootstrap command
+## Native bootstrap command
 
 The DB-task image and Linux DB-task package include `scripts.bootstrap_local_users`
 for distinct initial Admin/CRO invitations. Follow the [native bootstrap operator
@@ -93,8 +93,7 @@ contract](../security/identity-bootstrap.md) for key registration, protected fil
 ownership, dry-run, handoff/resume, explicit reissue and abort. Recipients choose
 passwords; MFA is required by default and explicit optional policy supports
 password-only enrollment. Completed accounts can never be reset or have access
-restored by bootstrap. The managed installer selects this bootstrap for native configuration. Production
-admission remains closed until #208.
+restored by bootstrap. The managed installer selects this bootstrap for native configuration.
 
 ## Shared identity rendering
 
@@ -104,4 +103,8 @@ operator choice mapped to `AUTH_MODE`/`DIRECTORY_PROVIDER`; no separate persiste
 provider setting exists. The candidate preflight checks bound profile/schema/hash/
 key compatibility before replacing services. Native DB bootstrap runs under the
 service UID and resumes persisted handoff paths; runtime diagnostics never mutate
-identity state. The source production guard remains authoritative until #208.
+identity state. `production_contract.IDENTITY_METHOD_CONFIG_KEYS` and
+`IDENTITY_METHOD_SECRET_FILES` own each method's keys and secret files: the renderer
+refuses another method's populated keys or present secret files before output, emits
+only the selected method's keys, and `admit-release`/`validate-profile` apply the same
+secure native profile as startup ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)).
