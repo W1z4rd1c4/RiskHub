@@ -13,7 +13,7 @@ from app.schemas.vendor_contract import (
     VendorContractRead,
     VendorContractUpdate,
 )
-from app.services._vendor_governance.contract_lifecycle import (
+from app.services._vendor_governance import (
     archive_vendor_contract_detail,
     create_vendor_contract_detail,
     list_vendor_contract_collection,

@@ -5,9 +5,9 @@ from app.api.mappers.risk import active_kris_for_risk
 from app.core.datetime_utils import coerce_utc
 from app.models import Control, Issue, KeyRiskIndicator, Risk, User, Vendor
 from app.models.issue import IssueStatus
+from app.services._issue_register import IssueLinkedVisibility
 from app.services._issue_register import issue_source_link as _issue_source_link
 from app.services._issue_register import link_display as _link_display
-from app.services._issue_register.linked_context import IssueLinkedVisibility
 from app.services._monitoring_status import build_control_monitoring_facts, classify_kri_breach
 from app.services.issue_visibility_service import issue_has_active_approved_exception
 

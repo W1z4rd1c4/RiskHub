@@ -30,7 +30,7 @@ from app.models import (
 )
 from app.models.user import AccessScope
 from app.schemas.vendor import VendorCreate, VendorUpdate
-from app.services._vendor_governance.projection import load_vendor_derived_blocks
+from app.services._vendor_governance import load_vendor_derived_blocks
 from app.services.outbox import OutboxService
 from app.services.transaction_boundary import commit_service_boundary
 

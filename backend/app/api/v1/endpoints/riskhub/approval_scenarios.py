@@ -9,13 +9,15 @@ from app.db.session import get_db
 from app.models import ApprovalScenario, User
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.schemas.riskhub import ApprovalScenarioRead, ApprovalScenarioUpdate
-from app.services._riskhub_config.approval_scenarios import (
+from app.services._riskhub_config import (
     apply_approval_scenario_changes,
     approval_scenario_to_read,
+    build_config_audit_plan,
     load_approval_scenario_for_update,
+    run_config_noop_update,
+    run_config_update,
     validate_fixed_approval_scenario_update,
 )
-from app.services._riskhub_config.lifecycle import build_config_audit_plan, run_config_noop_update, run_config_update
 
 from ._shared import get_cro_user
 

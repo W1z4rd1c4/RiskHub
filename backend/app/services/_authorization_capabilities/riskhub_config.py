@@ -15,7 +15,7 @@ from app.schemas.riskhub import (
 
 if TYPE_CHECKING:
     from app.models import User
-    from app.services._riskhub_config.departments import DepartmentDependencyCounts
+    from app.services._riskhub_config import DepartmentDependencyCounts
 
 
 def role_capabilities(role: Role, *, active_user_count: int | None = None) -> RoleHubCapabilities:

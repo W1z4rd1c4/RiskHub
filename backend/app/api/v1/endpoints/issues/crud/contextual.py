@@ -5,7 +5,7 @@ from app.core.security import require_permission
 from app.db.session import get_db
 from app.models import User
 from app.schemas.issue import IssueContextualCreate, IssueRead
-from app.services._issue_workflow.execution import create_contextual_issue_detail
+from app.services._issue_workflow import create_contextual_issue_detail
 
 router = APIRouter()
 

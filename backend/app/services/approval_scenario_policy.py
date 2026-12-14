@@ -44,7 +44,7 @@ from app.services._ict_register_lifecycle.policy import (
     can_read_process_record,
     process_visibility_clause,
 )
-from app.services._riskhub_config.approval_scenario_roles import get_approval_scenario_roles
+from app.services._riskhub_config import get_approval_scenario_roles
 
 if TYPE_CHECKING:
     from app.services._governed_mutations.process_mutations import ExtendedProcessMutationIdentity

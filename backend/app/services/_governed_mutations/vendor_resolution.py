@@ -48,23 +48,19 @@ from app.services._ict_register_reference.parameters import (
 )
 from app.services._vendor_governance import (
     VendorOrphanCompletion,
+    acquire_sub_outsourcing_chain_lock,
     apply_vendor_archive,
     apply_vendor_child_archive,
     apply_vendor_child_create,
     apply_vendor_child_edit,
     apply_vendor_create,
     apply_vendor_edit,
-)
-from app.services._vendor_governance.policy import (
+    assert_chain_contract,
+    assert_chain_predecessor,
     assert_vendor_archive_allowed,
     assert_vendor_create_allowed,
     assert_vendor_governance_update_allowed,
     assert_vendor_update_allowed,
-)
-from app.services._vendor_governance.sub_outsourcing_policy import (
-    acquire_sub_outsourcing_chain_lock,
-    assert_chain_contract,
-    assert_chain_predecessor,
 )
 from app.services.transaction_boundary import commit_service_boundary
 
@@ -998,10 +994,10 @@ async def approve_vendor_mutation(
                 department_id=vendor.department_id,
             )
         link_action: Literal["add", "remove"] = "add" if raw_action == "add" else "remove"
-        from app.services._vendor_governance.links import get_existing_link
-        from app.services._vendor_links import apply_vendor_target_relationship_no_commit
-        from app.services._vendor_links.workflow import (
+        from app.services._vendor_governance import get_existing_link
+        from app.services._vendor_links import (
             VendorLinkKind,
+            apply_vendor_target_relationship_no_commit,
             vendor_link_target,
             visible_vendor_link_target_label,
         )

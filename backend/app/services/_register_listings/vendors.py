@@ -61,7 +61,7 @@ from app.services._ict_register_reference.vendor_values import (
     vendor_country_category_code,
     vendor_value_label,
 )
-from app.services._vendor_governance.projection import (
+from app.services._vendor_governance import (
     get_visible_vendor_risk_ids,
     serialize_vendor_list_items,
     serialize_vendor_reads,

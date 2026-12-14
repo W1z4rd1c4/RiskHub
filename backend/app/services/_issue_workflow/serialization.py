@@ -5,13 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import NotFoundError
 from app.models import IssueException, User
 from app.schemas.issue import IssueExceptionRead, IssueRead
-from app.services._issue_register import serialize_issue_read_for_actor
-from app.services._issue_register.serialization import (
+from app.services._issue_register import (
     active_exception as active_exception,
 )
-from app.services._issue_register.serialization import (
+from app.services._issue_register import (
     serialize_exception_with_user_names as _register_serialize_exception_with_user_names,
 )
+from app.services._issue_register import serialize_issue_read_for_actor
 from app.services._issue_workflow.contracts import IssueWorkflowOutcome
 from app.services._issue_workflow.loading import get_issue_with_relations
 

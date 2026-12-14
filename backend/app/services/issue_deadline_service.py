@@ -25,7 +25,7 @@ from app.services._deadline_execution import (
     increment_deadline_results,
     run_deadline_items,
 )
-from app.services._issue_workflow.transitions import is_remediation_complete, status_value
+from app.services._issue_workflow import is_remediation_complete, status_value
 
 logger = logging.getLogger(__name__)
 

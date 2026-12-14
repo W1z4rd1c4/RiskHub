@@ -11,7 +11,7 @@ from app.schemas.notification import (
     NotificationPreferences,
     NotificationPreferencesUpdate,
 )
-from app.services._notification_inbox.lifecycle import (
+from app.services._notification_inbox import (
     NotificationInboxOptions,
     count_notification_inbox_unread,
     list_notification_inbox,
