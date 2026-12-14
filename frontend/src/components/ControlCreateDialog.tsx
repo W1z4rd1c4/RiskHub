@@ -30,7 +30,7 @@ export function ControlCreateDialog({ isOpen, onClose, onSuccess }: ControlCreat
     }, [onClose]);
 
     return (
-        <DialogShell isOpen={isOpen} onClose={requestClose} titleId={titleId} size="xl">
+        <DialogShell isOpen={isOpen} onClose={requestClose} titleId={titleId} size="workspace">
             <DialogHeader title={t('controls:create_control')} icon={ShieldPlus} />
             {/* The multi-step form owns its own Back/Next/Submit row. */}
             <DialogBody className="custom-scrollbar md:p-8">

@@ -43,7 +43,7 @@ export function KriMismatchDialog({
             role="alertdialog"
             initialFocusRef={cancelRef}
             isBusy={isSubmitting}
-            size="lg"
+            size="wide"
         >
             <DialogHeader
                 title={t('kris:vendor_assignment.mismatch_dialog.title')}

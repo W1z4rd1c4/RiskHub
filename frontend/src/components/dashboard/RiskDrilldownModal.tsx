@@ -84,8 +84,7 @@ export function RiskDrilldownModal({ isOpen, onClose, probability, impact, riskT
             onClose={onClose}
             titleId={titleId}
             descriptionIds={[descriptionId]}
-            size="md"
-            className="max-w-lg"
+            size="standard"
         >
             <DialogHeader
                 title={t('risk_drilldown.title', {

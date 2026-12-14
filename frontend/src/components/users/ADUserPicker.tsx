@@ -16,7 +16,7 @@ export function ADUserPicker({ isOpen, onClose, onImported }: ADUserPickerProps)
     const titleId = useId();
 
     return (
-        <DialogShell isOpen={isOpen} onClose={onClose} titleId={titleId} size="lg">
+        <DialogShell isOpen={isOpen} onClose={onClose} titleId={titleId} size="wide">
             <DialogHeader title={t('users.add_from_ad')} />
             <DialogBody>
                 <DirectoryUserImportPanel onImported={onImported} />

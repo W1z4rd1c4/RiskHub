@@ -63,8 +63,7 @@ export function RiskQuestionnaireDetail({
             onClose={workflow.close}
             titleId={titleId}
             isBusy={workflow.saving || workflow.submitting}
-            size="xl"
-            className="max-w-3xl"
+            size="workspace"
         >
             <RiskQuestionnaireDetailHeader
                 compareMode={workflow.compareState.compareMode}

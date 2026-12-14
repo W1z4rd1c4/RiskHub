@@ -38,7 +38,7 @@ export function AuditDetailsModal({ extra, onClose }: AuditDetailsModalProps) {
     };
 
     return (
-        <DialogShell isOpen={Boolean(extra)} onClose={onClose} titleId={titleId} size="lg">
+        <DialogShell isOpen={Boolean(extra)} onClose={onClose} titleId={titleId} size="wide">
             <DialogHeader title={t('audit.details_modal.title')} hideClose />
             <DialogBody>
                 {/* GAP-D-27: the "Copied" confirmation is announced politely. */}
