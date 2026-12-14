@@ -11,8 +11,15 @@ permissions:
   contents: read
 
 jobs:
+  # The full audit evaluates every ADR-019 identity lane before its decision, so it
+  # needs the same lane prerequisites as the release gates: a pytest-capable
+  # regression interpreter and this commit's native negative-network results.
+  # Runs even if native-negative-network failed: a missing result is
+  # INFRA_BLOCKED (NO-GO), never PASS.
   parity-fast:
     name: Fast Parity Audit (Non-Blocking)
+    needs: native-negative-network
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -27,6 +34,7 @@ jobs:
             backend/requirements.txt
             backend/requirements-runtime.txt
             backend/requirements-db.txt
+            backend/requirements-dev.txt
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -42,16 +50,41 @@ jobs:
           backend/venv/bin/pip install --upgrade pip
           backend/venv/bin/pip install -r backend/requirements.txt
 
+      - name: Install identity lane regression interpreter
+        # Separate from backend/venv, whose package set is the dependency-parity
+        # evidence. The audit's Entra/native lanes run their offline contract
+        # regressions with backend/.venv (ADR-019 section 5).
+        run: |
+          set -euo pipefail
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -r backend/requirements-dev.txt
+
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
+
+      - name: Download custom-docker-required negative-network result
+        # A missing artifact leaves the result absent, so the lane is INFRA_BLOCKED.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: identity-negative-network-custom-docker-required-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tests/results/identity-negative-network
+
+      - name: Download custom-docker-optional negative-network result
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: identity-negative-network-custom-docker-optional-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tests/results/identity-negative-network
 
       - name: Run fast parity audit
         env:
           RUN_ID: fast-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          python3 scripts/security/run_release_parity_audit.py --run-id "${RUN_ID}" --skip-prod-readiness
+          python3 scripts/security/run_release_parity_audit.py --run-id "${RUN_ID}" --skip-prod-readiness \
+            --lane-summary --lane-summary-file "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload parity artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

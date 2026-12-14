@@ -421,7 +421,8 @@ Without PostgreSQL/Redis the lane writes `INFRA_BLOCKED` and skips. The recorder
 self-test injects Microsoft and external connections and requires them to be refused.
 In hosted CI the Docker lanes run in `release.yml` (Release Parity Gate), the audit-only
 readiness workflow and the dispatchable `release-parity-fast.yml`, whose
-`native-negative-network` job feeds each `custom-docker-*` identity lane its own result.
+`native-negative-network` job feeds each `custom-docker-*` identity lane its own result
+and both results to the fast full audit.
 
 ### Native login and account-security browser coverage
 

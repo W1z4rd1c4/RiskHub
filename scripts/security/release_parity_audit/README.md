@@ -79,8 +79,13 @@ only the matrix and writes no `decision.json`.
   identity-negative-network` against disposable PostgreSQL/Redis before evaluating the
   lanes. In the fast workflow, `native-negative-network` uploads one artifact per
   `custom-docker-*` lane and each of those `identity-lanes` jobs downloads only its own;
-  Entra and Linux lanes never read native evidence. A failed producer still lets the
-  lanes run, so the affected lane is `INFRA_BLOCKED` (no file) or `FAIL`, never `PASS`.
+  Entra and Linux lanes never read native evidence. The fast workflow's full audit
+  (`parity-fast`) also needs that job, downloads both results and installs the same
+  `backend/.venv` regression interpreter as the release gates (from
+  `backend/requirements-dev.txt`; `backend/venv` stays the dependency-parity evidence),
+  so its lane phase sees the same evidence as the lane jobs. A failed producer still
+  lets every consumer run (`!cancelled()`), so the affected lane is `INFRA_BLOCKED` (no
+  file) or `FAIL`, never `PASS`, and the full audit is `NO-GO`.
 - `--lane-summary` prints a secret-free per-lane summary to stdout (lane status, every
   check status, one-line reasons for non-passing checks, and for `custom-docker-*` the
   negative-network `schema`, `status`, `candidate_git_sha`, `mfa_policy`, Microsoft
