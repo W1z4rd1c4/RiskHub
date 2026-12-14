@@ -17,13 +17,6 @@ else:
     from app.schemas.kri import KRIResponse
 
 
-class RiskTypeEnum(str, Enum):
-    """Type of risk from OS 18."""
-
-    strategic = "strategic"
-    operational = "operational"
-
-
 class RiskStatusEnum(str, Enum):
     """Status of the risk."""
 

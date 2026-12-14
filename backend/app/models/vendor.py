@@ -27,15 +27,6 @@ class VendorType(str, PyEnum):
     other = "other"
 
 
-class VendorReplaceability(str, PyEnum):
-    """Locale-independent Vendor substitutability codes."""
-
-    not_substitutable = "not_substitutable"
-    highly_complex = "highly_complex"
-    medium_complexity = "medium_complexity"
-    easily_substitutable = "easily_substitutable"
-
-
 class Vendor(ArchivableMixin, Base):
     __tablename__ = "vendors"
 

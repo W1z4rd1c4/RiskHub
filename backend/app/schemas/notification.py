@@ -41,14 +41,6 @@ class NotificationBase(BaseModel):
     resource_id: int | None = None
 
 
-class NotificationCreate(NotificationBase):
-    """Schema for creating a notification (internal use)."""
-
-    user_id: int
-    type: NotificationTypeEnum
-    expires_at: UtcAwareDatetime | None = None
-
-
 class NotificationRead(NotificationBase):
     """Schema for reading notification details."""
 

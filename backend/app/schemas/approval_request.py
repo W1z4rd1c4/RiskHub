@@ -73,15 +73,6 @@ class ApprovalRequestCreate(BaseModel):
     reason: str = Field(..., min_length=1, max_length=1000, description="Reason for deletion (mandatory)")
 
 
-class ApprovalEditRequestCreate(BaseModel):
-    """Schema for creating an edit approval request."""
-
-    resource_type: ApprovalResourceTypeEnum
-    resource_id: int
-    reason: str = Field(..., min_length=1, max_length=1000, description="Reason for edit (mandatory)")
-    pending_changes: dict[str, dict[str, Any]] = Field(..., description="Changes: {field: {old: v1, new: v2}}")
-
-
 class ApprovalRequestResolve(BaseModel):
     """Schema for resolving (approve/reject) a request."""
 

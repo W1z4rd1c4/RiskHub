@@ -225,21 +225,3 @@ class UserShellSummary(BaseModel):
     orphan_total_count: int = 0
     can_view_governance: bool = False
     generated_at: UtcAwareDatetime
-
-
-class DepartmentBase(BaseModel):
-    """Base schema for Department."""
-
-    name: str
-    code: str
-    description: Optional[str] = None
-
-
-class DepartmentRead(DepartmentBase):
-    """Schema for reading Department."""
-
-    id: int
-    created_at: UtcAwareDatetime
-    updated_at: UtcAwareDatetime
-
-    model_config = {"from_attributes": True}
