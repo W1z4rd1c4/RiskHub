@@ -17,7 +17,7 @@ import { PrincipalQueryBoundary } from '@/contexts/PrincipalQueryBoundary';
 import { resolvePublicRoute, publicRoutes } from '@/routing/public';
 import type { AppRouteDef } from '@/routing/types';
 import { LoadingState } from '@/components/ui/state';
-import { MotionPreferences } from '@/lib/motion';
+import { MotionPreferences } from '@/components/ui/MotionPreferences';
 
 const ProtectedApplication = lazy(() => import('@/ProtectedApplication'));
 

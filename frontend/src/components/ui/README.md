@@ -171,6 +171,8 @@ per file under **Contents**) plus the rules for using and extending it.
   query-backed region renders exactly one of them or its data; an error never
   falls through to an empty state. `TableErrorState` and
   `pages/shared/ReadAccessDeniedState` are thin adapters/aliases over them.
+- `MotionPreferences.tsx` — the app-wide `<MotionConfig reducedMotion="user">`
+  (mounted once in `App.tsx`); see "Motion vocabulary".
 - `toast.tsx` — toast primitives on `@radix-ui/react-toast` (§4.16, D9):
   `ToastProvider`, bottom-right `ToastViewport` (`z-toast`, F8 jumps to it), `Toast` on the
   `bg-popover` / `shadow-popover` surface with a tone icon
@@ -505,7 +507,7 @@ passed in; a failed or restricted read is never rendered as empty or zero.
 
 Motion clarifies an interaction; content is never held behind it (#191,
 UIC-17). The durations are the Tailwind `transitionDuration` tokens, and
-Framer uses the same values through `lib/motion.tsx`
+Framer uses the same values through `lib/motion.ts`
 (`MOTION_DURATION_MS`, `motion.test.tsx` keeps them equal).
 
 | Name | CSS | Framer (`useMotionTransition`) | Purpose |
@@ -522,7 +524,7 @@ properties that carry the feedback. A longer or different transition needs an
 interaction purpose recorded beside it.
 
 **Reduced motion.** `index.css` removes every CSS animation and transition
-under `prefers-reduced-motion: reduce`; `MotionPreferences` (`App.tsx`) sets
+under `prefers-reduced-motion: reduce`; `MotionPreferences` (`components/ui/MotionPreferences.tsx`, mounted in `App.tsx`) sets
 `<MotionConfig reducedMotion="user">`, which drops Framer transforms, and
 `useMotionTransition` makes the named Framer transitions instant (opacity and
 height included). An instant transition still paints the `initial` pose for
