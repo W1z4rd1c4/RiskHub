@@ -12,6 +12,7 @@ import type { Vendor } from '@/types/vendor';
 import { ApiClientError } from '@/services/apiClient';
 import i18n from '@/i18n';
 import type { Namespace } from '@/i18n/types';
+import { containingText } from '@test/matchers';
 const anythingMatcher: unknown = expect.anything();
 
 
@@ -797,7 +798,7 @@ describe('VendorForm', () => {
         const localized = i18n.t('vendors:errors.request_reason_required');
         expect(localized).toBeTruthy();
         expect(localized).not.toContain('request_reason_required');
-        expect(reason).toHaveAccessibleDescription(expect.stringContaining(localized));
+        expect(reason).toHaveAccessibleDescription(containingText(localized));
         await waitFor(() => expect(reason).toHaveFocus());
         expect(name).toHaveValue('Protected Vendor draft retained');
         expect(reason).toHaveValue('');

@@ -4,9 +4,10 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import type { Plugin } from 'vite';
 
-const testRoot = path.resolve(__dirname, '../tests/frontend/unit');
-const frontendTestRoot = path.resolve(__dirname, '../tests/frontend');
-const frontendProbeImporter = path.resolve(__dirname, 'src/main.tsx');
+const frontendRoot = import.meta.dirname;
+const testRoot = path.resolve(frontendRoot, '../tests/frontend/unit');
+const frontendTestRoot = path.resolve(frontendRoot, '../tests/frontend');
+const frontendProbeImporter = path.resolve(frontendRoot, 'src/main.tsx');
 const forwardedExternalTestImports = new Set([
   'react',
   'react/jsx-dev-runtime',
@@ -46,7 +47,7 @@ function externalTestPackageResolver(): Plugin {
 }
 
 export default defineConfig({
-  root: __dirname,
+  root: frontendRoot,
   plugins: [externalTestPackageResolver(), react()],
   test: {
     dir: testRoot,
@@ -55,7 +56,7 @@ export default defineConfig({
     },
     globals: true,
     environment: 'jsdom',
-    setupFiles: [path.resolve(__dirname, 'vitest.setup.ts')],
+    setupFiles: [path.resolve(frontendRoot, 'vitest.setup.ts')],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     coverage: {
       // Count unimported executable source too. Declarations and test support
@@ -64,7 +65,7 @@ export default defineConfig({
       reporter: ['text', 'json', 'json-summary', 'html'],
       exclude: ['src/**/*.d.ts', 'src/test/**', 'src/**/__tests__/**', 'src/**/*.{test,spec}.{ts,tsx}'],
       reportOnFailure: true,
-      reportsDirectory: path.resolve(__dirname, '../tests/results/frontend/unit/coverage'),
+      reportsDirectory: path.resolve(frontendRoot, '../tests/results/frontend/unit/coverage'),
       thresholds: {
         statements: 57,
         branches: 47,
@@ -75,13 +76,13 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
-      '@test': path.resolve(__dirname, '../tests/frontend/unit/src/test'),
+      '@': path.resolve(frontendRoot, 'src'),
+      '@test': path.resolve(frontendRoot, '../tests/frontend/unit/src/test'),
     },
   },
   server: {
     fs: {
-      allow: [__dirname, testRoot],
+      allow: [frontendRoot, testRoot],
     },
   },
 });
