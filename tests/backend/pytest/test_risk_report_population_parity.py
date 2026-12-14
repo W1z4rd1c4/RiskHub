@@ -95,6 +95,9 @@ async def assert_search_parity(db, client, department_id, owner_id):
             current.text,
         )
         expected = {row["risk_id_code"] for row in listed.json()["items"]}
+        if search == "needle":
+            # The shared search covers code, name, description and process, not category.
+            assert expected == {"Needle-ID", "SEARCH265-1", "SEARCH265-2", "SEARCH265-3"}, expected
         assert set(exported_codes(report)) == expected, search
         assert {
             row[0]
