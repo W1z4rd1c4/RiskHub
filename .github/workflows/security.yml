@@ -275,6 +275,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'riskhub-backend:scan'
+          version: 'v0.77.0'
           format: 'sarif'
           output: 'trivy-backend.sarif'
           scanners: 'vuln'
@@ -289,6 +290,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'riskhub-frontend:scan'
+          version: 'v0.77.0'
           format: 'sarif'
           output: 'trivy-frontend.sarif'
           scanners: 'vuln'
@@ -420,6 +422,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'riskhub-dbtasks:scan'
+          version: 'v0.77.0'
           format: 'sarif'
           output: 'trivy-dbtasks.sarif'
           scanners: 'vuln'

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import hashlib
-import re
 import sys
 from pathlib import Path
 
@@ -90,6 +89,9 @@ CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 SETUP_PYTHON_ACTION = (
     "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
 )
+TRIVY_ACTION = "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"
+# Reviewed scanner release; the pinned action's default (v0.70.0) lags fixes.
+TRIVY_VERSION = "v0.77.0"
 UPLOAD_ARTIFACT_ACTION = (
     "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 )
@@ -314,9 +316,10 @@ def _validate_pre_scan_steps(
         },
         {
             "name": "Run Trivy on Backend",
-            "uses": "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25",
+            "uses": TRIVY_ACTION,
             "with": {
                 "image-ref": "riskhub-backend:scan",
+                "version": TRIVY_VERSION,
                 "format": "sarif",
                 "output": "trivy-backend.sarif",
                 "scanners": "vuln",
@@ -671,9 +674,11 @@ def validate() -> list[str]:
             "frontend Trivy scan must continue temporarily so reports can upload"
         )
 
-    action = str(scan.get("uses", ""))
-    if not re.fullmatch(r"aquasecurity/trivy-action@[0-9a-f]{40}", action):
-        errors.append("frontend Trivy action must remain pinned to a full commit SHA")
+    if scan.get("uses") != TRIVY_ACTION:
+        errors.append(
+            "frontend Trivy action must remain the reviewed full-SHA pin "
+            f"{TRIVY_ACTION}"
+        )
 
     _reject_trivy_environment_overrides(errors, "frontend Trivy scan", scan)
 
@@ -683,6 +688,7 @@ def validate() -> list[str]:
         options = {}
     expected_options = {
         "image-ref": "riskhub-frontend:scan",
+        "version": TRIVY_VERSION,
         "format": "sarif",
         "output": "trivy-frontend.sarif",
         "scanners": "vuln",
