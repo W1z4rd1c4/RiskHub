@@ -266,3 +266,18 @@ async def test_vendor_reports_explicit_department_is_strict_for_scoped_user(
     assert dora.status_code == 200
     assert "In Dept Report Vendor" in dora.text
     assert "Owned Other Dept Report Vendor" not in dora.text
+
+
+@pytest.mark.asyncio
+async def test_vendor_report_role_gate_denies_before_export_format_resolution(
+    client_employee: AsyncClient,
+    client_cro: AsyncClient,
+):
+    """reports:read without a vendor-report role gets 403 even for the removed xlsx format."""
+    denied = await client_employee.get("/api/v1/vendor-reports/annual?year=2025&format=xlsx")
+    assert denied.status_code == 403
+    assert denied.json()["detail"] == "Access denied to vendor reports"
+
+    allowed = await client_cro.get("/api/v1/vendor-reports/annual?year=2025&format=xlsx")
+    assert allowed.status_code == 410
+    assert "excel_export_removed" in allowed.text

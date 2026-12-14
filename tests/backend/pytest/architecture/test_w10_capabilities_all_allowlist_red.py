@@ -114,7 +114,7 @@ def test_every_declared_capability_export_has_a_production_caller() -> None:
 
 def test_unconsumed_capability_export_is_reported() -> None:
     sources = {
-        "facade_reexport_only.py": "from app.services._authorization_capabilities import unused_export\n",
+        "other_caller.py": "from app.services._authorization_capabilities import unused_export\n",
         "caller.py": (
             "from app.services.authorization_capabilities import risk_capabilities\n"
             "import app.services._authorization_capabilities as capabilities\n"
@@ -123,6 +123,17 @@ def test_unconsumed_capability_export_is_reported() -> None:
     }
     declared = ["risk_capabilities", "control_capabilities", "dead_export"]
     assert _unconsumed(declared, sources) == ["dead_export"]
+
+
+def test_facade_and_private_package_are_not_counted_as_callers() -> None:
+    """A facade re-export alone must not keep an unused name alive."""
+    callers = _production_callers()
+    facade = str(CAPABILITIES_FACADE.relative_to(REPO_ROOT))
+    package = str(CAPABILITIES_PACKAGE.relative_to(REPO_ROOT)) + "/"
+    assert facade not in callers
+    assert not [path for path in callers if path.startswith(package)]
+    assert "backend/app/api/v1/endpoints/auth/me.py" in callers
+    assert "risk_capabilities" in _consumed_capability_names(CAPABILITIES_FACADE.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize(

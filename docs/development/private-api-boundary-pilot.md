@@ -143,7 +143,8 @@ place a first-import cycle can be observed).
 The checker rejects supported import/member/alias forms and recognized
 `importlib.import_module`/`builtins.__import__` calls with literal or supported
 stable literal-map targets. Recognized unresolved targets fail closed. It does
-not claim general detection of arbitrary computed Python imports. Existing
-manual exceptions and expirations are unchanged. Remaining #254/#255 families,
+not claim general detection of arbitrary computed Python imports. This tranche
+added no manual exceptions; the two original exceptions were later retired
+(2026-12-14, see above). Remaining #254/#255 families,
 ADR016 lock-order obligations and later replay/refusal/frontend assertions remain
 outside this tranche; #269 documentation-authority changes are also separate.

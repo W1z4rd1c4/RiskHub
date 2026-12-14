@@ -22,6 +22,8 @@ Create one public Capabilities Module Interface. Backend callers use `Capabiliti
 
 The stable public import path is `app.services.authorization_capabilities`. The private `_authorization_capabilities` package remains the implementation home. In-repo endpoint and service callers must use the public facade when the requested symbol is exported there; private imports are reserved for forced bypasses whose symbols are intentionally not on the facade, such as riskhub config helpers, admin-only builders, and shared internal query helpers. Frontend schema validation must be generated or checked from the authorization capability contract.
 
+2026-12-14: the private package's caller-facing `__all__` is a durable declaration in `tests/backend/pytest/architecture/_capabilities_all_allowlist.toml` (`kind = "architecture"`, no calendar expiry). Its lock requires the exact ordered names and a production caller for each name, other than the `Capabilities` Interface named above; unused exports are deleted instead of renewed. The unused `can_view_loaded_vendor` and `can_view_vendor_link` were removed on this basis.
+
 ## Rollback Strategy
 
 Keep the rename in one local checkpoint. If validation fails, revert the capability rename checkpoint and restore the previous facade imports. If external consumers are found later, add a deprecation alias before retrying.
