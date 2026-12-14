@@ -8,14 +8,18 @@ import { waitForDataLoad } from './helpers/wait';
  * #186 (UIC-08 / UIC-09) rendered geometry, measured in the real app shell:
  * - the four Activity Log filters (search, action, from date, to date) share one top and one
  *   bottom edge, and the search icon is centred on its input, in English and Czech at the
- *   supported 1280 and 1440 desktop widths;
+ *   1024x600 desktop floor (ADR-014) and at 1280x720 and 1440x900;
  * - the ordinary Edit action has the same rendered treatment on every entity detail header
- *   that offers one (Risk, Control, KRI, Asset, Process, Threat, Vendor).
+ *   that offers one (Risk, Control, KRI, Asset, Process, Threat, Vendor);
+ * - the segmented register view control (#187) marks its selected option with a rendered
+ *   non-colour indicator that unselected options do not draw, and the indicator follows the
+ *   selection.
  */
 
 type Locale = 'cs' | 'en';
 
 const VIEWPORTS = [
+    { width: 1024, height: 600 },
     { width: 1280, height: 720 },
     { width: 1440, height: 900 },
 ] as const;
@@ -178,5 +182,80 @@ test.describe('detail header Edit action (#186)', () => {
         expect(parsed.radius).toBe('12px');
         // Outline, not a filled accent CTA.
         expect(parsed.background).toBe('rgba(0, 0, 0, 0)');
+    });
+});
+
+interface SelectionIndicator {
+    pressed: string | null;
+    content: string;
+    position: string;
+    width: number;
+    height: number;
+    indicatorColor: string;
+    labelColor: string;
+}
+
+/** The option's rendered `::after` box: the selection indicator when it is drawn. */
+async function selectionIndicator(option: Locator): Promise<SelectionIndicator> {
+    return option.evaluate((element) => {
+        const after = getComputedStyle(element, '::after');
+        return {
+            pressed: element.getAttribute('aria-pressed'),
+            content: after.content,
+            position: after.position,
+            width: parseFloat(after.width) || 0,
+            height: parseFloat(after.height) || 0,
+            indicatorColor: after.backgroundColor,
+            labelColor: getComputedStyle(element).color,
+        };
+    });
+}
+
+function isDrawn(indicator: SelectionIndicator): boolean {
+    return indicator.content !== 'none' && indicator.content !== 'normal' && indicator.width > 0 && indicator.height > 0;
+}
+
+test.describe('segmented view control selection cue (#187)', () => {
+    test('draws a non-colour indicator on the selected option only and moves it with the selection', async ({ riskManagerPage: page }) => {
+        test.setTimeout(120_000);
+        await setLocale(page, 'en');
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto('/risks');
+        await waitForDataLoad(page, 30_000);
+
+        const viewAll = page.getByTestId('risks-view-all');
+        await expect(viewAll, 'register view option').toBeVisible();
+        const group = viewAll.locator('xpath=..');
+        await expect(group, 'register view group').toHaveAttribute('role', 'group');
+        const options = group.getByRole('button');
+        const count = await options.count();
+        expect(count, 'register view options').toBeGreaterThanOrEqual(2);
+
+        const expectCueOn = async (selectedIndex: number, label: string) => {
+            for (let index = 0; index < count; index += 1) {
+                const indicator = await selectionIndicator(options.nth(index));
+                if (index === selectedIndex) {
+                    expect(indicator.pressed, `${label}: option ${index} pressed`).toBe('true');
+                    expect(isDrawn(indicator), `${label}: selected option draws the indicator ${JSON.stringify(indicator)}`).toBe(true);
+                    expect(indicator.position, `${label}: indicator is inset in the option`).toBe('absolute');
+                    expect(indicator.height, `${label}: 2px bar`).toBe(2);
+                    // Drawn in the label colour, which the theme matrix holds at AA on the fill.
+                    expect(indicator.indicatorColor, `${label}: indicator uses the label colour`).toBe(indicator.labelColor);
+                } else {
+                    expect(indicator.pressed, `${label}: option ${index} not pressed`).toBe('false');
+                    expect(isDrawn(indicator), `${label}: unselected option ${index} draws no indicator ${JSON.stringify(indicator)}`).toBe(false);
+                }
+            }
+        };
+
+        const initial = await options.evaluateAll((buttons) => buttons.findIndex((button) => button.getAttribute('aria-pressed') === 'true'));
+        expect(initial, 'one option selected').toBeGreaterThanOrEqual(0);
+        await expectCueOn(initial, 'initial');
+
+        const next = (initial + 1) % count;
+        await options.nth(next).click();
+        await expect(options.nth(next)).toHaveAttribute('aria-pressed', 'true');
+        await page.mouse.move(0, 0);
+        await expectCueOn(next, 'after selecting another view');
     });
 });

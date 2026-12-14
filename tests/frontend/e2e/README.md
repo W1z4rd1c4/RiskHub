@@ -37,7 +37,7 @@ containment, non-overlapping KPI cards for independent 3/4/5/6-card capability f
 always-visible KRI linked-Risk action, the 12px freshness timestamp and the absence of horizontal
 scrolling. Run it with `--project=ci --workers=1` (about 4 minutes).
 
-`ui-control-alignment.spec.ts` (#186) checks, in the real shell at 1280 and 1440px in English and Czech, that the four Activity Log filters share one top/bottom edge with a centred search icon, and that the detail Edit action renders identically on the Risk, Control, KRI, Asset, Process, Threat and Vendor headers. Run it with `--project=ci --workers=1`.
+`ui-control-alignment.spec.ts` (#186, #187) runs in the real shell against the seeded backend. It checks that the four Activity Log filters share one top/bottom edge, are 40px high, keep the search icon centred and cause no document-level horizontal overflow, in English and Czech at 1024x600, 1280x720 and 1440x900; that the detail Edit action renders identically (one outline treatment with the Pencil icon) on the Risk, Control, KRI, Asset, Process, Threat and Vendor headers at 1440x900 in English; and that the Risk register's segmented view control draws its 2px selection indicator on the selected option only, moving it when another view is chosen (1440x900, English). Run it with `--project=ci --workers=1`.
 
 `notification-dropdown-layout.spec.ts` runs the real application shell and inbox against
 intercepted API responses. It checks six/ten loaded notifications and pending-to-loaded keyboard
