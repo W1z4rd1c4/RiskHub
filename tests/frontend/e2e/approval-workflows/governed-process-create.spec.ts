@@ -13,7 +13,7 @@ import {
 } from '../helpers/ict-register';
 import { waitForDataLoad } from '../helpers/wait';
 
-const APPROVAL_CARD = '.space-y-4 .glass-card';
+const APPROVAL_CARD = '.space-y-4 .glass';
 
 async function submitProtectedCreation(page: Page, processName: string, reason: string): Promise<void> {
     await page.goto('/processes/new');

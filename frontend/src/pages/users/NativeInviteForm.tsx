@@ -17,6 +17,8 @@ import type { InvitationResponse } from '@/types/localAuth.generated';
 import type { RoleWithPermissions } from '@/types/access';
 import { useNativeAction } from '@/pages/native/useNativeAction';
 import { selectSafeDefaultRole } from './userNewRoleDefaults';
+import { Card, cardClassName } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 type Manager = { id: number; name: string; email: string };
 export function NativeInviteForm() {
@@ -87,15 +89,15 @@ export function NativeInviteForm() {
         if (result.delivery_status === 'failed') feedback.warning(options);
         else feedback.success(options);
     };
-    if (result) return <section className="glass-card space-y-4 p-6">
+    if (result) return <Card as="section" className="space-y-4">
         <InlineMessage ref={notice} tabIndex={-1} tone="success">{t('native_users.created', { name, email })}</InlineMessage>
         <InlineMessage tone={result.delivery_status === 'failed' ? 'warning' : 'info'} live={result.delivery_status === 'failed' ? 'assertive' : 'polite'}>
             {t(`native_users.delivery.${result.delivery_status}`)}
         </InlineMessage>
         <p>{t('native_users.recipient_chooses_password')}</p>
         <Link className="font-medium text-accent-text underline" to="/users" onClick={announceInvitation}>{t('native_users.view_users')}</Link>
-    </section>;
-    return <><form onSubmit={submit} className="glass-card space-y-5 p-6" aria-busy={action.pending || loading}>
+    </Card>;
+    return <><form onSubmit={submit} className={cn(cardClassName(), 'space-y-5')} aria-busy={action.pending || loading}>
         <p className="text-sm text-muted-foreground">{t('native_users.recipient_chooses_password')}</p>
         {action.error && <InlineMessage ref={notice} tabIndex={-1} tone="danger">{t(`native_users.errors.${action.error}`)}</InlineMessage>}
         {loadError && <InlineMessage tone="danger">{t('native_users.options_failed')}</InlineMessage>}

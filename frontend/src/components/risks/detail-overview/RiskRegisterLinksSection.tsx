@@ -13,7 +13,7 @@ import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFeedback } from '@/hooks/useFeedback';
 import { Button } from '@/components/ui/button';
-import { CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { useTranslation } from '@/i18n/hooks';
 import { LoadingState } from '@/components/ui/state';
@@ -483,7 +483,7 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
 
 
     return (
-        <div className="glass-card space-y-6" data-testid="risk-register-links-section">
+        <Card className="space-y-6" data-testid="risk-register-links-section">
             <CardHeader title={t('register_links.title')} divider />
 
             {linkError && pendingProcessAction === null && pendingAssetAction === null ? (
@@ -676,7 +676,7 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
                 entityName={pendingThreatRemoval?.name}
                 isLoading={removeThreatLink.isPending && removeThreatLink.variables?.ownerId === risk.id}
             />
-        </div>
+        </Card>
     );
 }
 

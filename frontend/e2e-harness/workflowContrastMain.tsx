@@ -12,6 +12,7 @@ import type { Risk } from '@/types/risk';
 import type { ApprovalRequest } from '@/types/approval';
 import { toSafeT } from '@/i18n/hooks';
 import '@/index.css';
+import { Card } from '@/components/ui/card';
 
 const params = new URLSearchParams(location.search);
 const family = params.get('family') ?? 'history';
@@ -78,7 +79,7 @@ function Workflow() {
         />
       )}
       {family === 'owner' && (
-        <div className="glass-card">
+        <Card>
           <RiskFormOwnershipStep
             t={t}
             formData={formData}
@@ -100,10 +101,10 @@ function Workflow() {
             setRoleFilter={setRole}
             handleInputChange={(field, value) => setFormData(current => ({ ...current, [field]: value }))}
           />
-        </div>
+        </Card>
       )}
       {family === 'questionnaire' && (
-        <div className="glass-card">
+        <Card>
           <RiskQuestionnaireActions
             canSaveDraft
             canSubmitQuestionnaire
@@ -115,7 +116,7 @@ function Workflow() {
             submitting={state === 'submitting'}
             t={t}
           />
-        </div>
+        </Card>
       )}
     </>
   );

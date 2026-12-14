@@ -170,7 +170,7 @@ test.describe('Reduced motion (#191)', { tag: '@ui-motion' }, () => {
 
             // Risk overview summary cards still enter with a Framer y-offset; reduced motion removes it.
             await openAs(page, `/risks/${risk!.id}`, motion);
-            await expect(page.locator('#main-content .glass-card, #main-content .glass').first()).toBeVisible();
+            await expect(page.locator('#main-content .glass').first()).toBeVisible();
             await expect.poll(() => framesWithMotion(page).then((count) => count > 0 || reduced)).toBe(true);
             const riskFrames = await framesWithMotion(page);
             if (reduced) expect(riskFrames, 'Risk overview frames with an entrance in flight').toBeLessThanOrEqual(1);

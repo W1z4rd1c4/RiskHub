@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { CheckCircle2, Clock } from 'lucide-react';
 
 import { QuestionnaireStatusBadge } from '@/components/risks/QuestionnaireStatusBadge';
@@ -8,6 +7,7 @@ import type { SafeTFunction } from '@/i18n/hooks';
 import { formatDateValue } from '@/i18n/formatters';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 import type { RiskQuestionnaireListItem } from '@/types/riskQuestionnaire';
+import { MotionCard } from '@/components/ui/card';
 
 interface QuestionnaireInboxListProps {
     questionnaires: RiskQuestionnaireListItem[];
@@ -78,11 +78,11 @@ export function QuestionnaireInboxList({
                 </>
             )}
             {(outcome.kind === 'content' || hasStaleData) && questionnaires.map((questionnaire) => (
-                <motion.div
+                <MotionCard padding="none"
                     key={questionnaire.id}
                     initial={{ opacity: 1, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="glass-card p-0 overflow-hidden"
+                    className="overflow-hidden"
                 >
                     <div className="p-6 flex flex-col lg:flex-row lg:items-center gap-6">
                         <div className="flex flex-col gap-2 min-w-[140px]">
@@ -123,7 +123,7 @@ export function QuestionnaireInboxList({
                             </Button>
                         </div>
                     </div>
-                </motion.div>
+                </MotionCard>
             ))}
         </div>
     );

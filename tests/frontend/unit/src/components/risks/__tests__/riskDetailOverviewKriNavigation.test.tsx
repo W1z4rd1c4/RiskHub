@@ -280,7 +280,7 @@ describe('RiskDetailOverviewTab KRI navigation', () => {
             linkedVendors: linkedVendorsFixture,
         });
 
-        const card = screen.getByRole('heading', { name: 'Connections' }).closest('.glass-card');
+        const card = screen.getByRole('heading', { name: 'Connections' }).closest('.glass');
         expect(card).not.toBeNull();
 
         const scoped = within(card as HTMLElement);
@@ -302,7 +302,7 @@ describe('RiskDetailOverviewTab KRI navigation', () => {
             linkedVendors: [],
         });
 
-        const card = screen.getByRole('heading', { name: 'Connections' }).closest('.glass-card');
+        const card = screen.getByRole('heading', { name: 'Connections' }).closest('.glass');
         expect(card).not.toBeNull();
 
         const zeroCounts = within(card as HTMLElement).getAllByText('0');

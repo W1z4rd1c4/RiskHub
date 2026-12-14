@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n/hooks';
 import { ArrowUp, ArrowDown, Minus } from 'lucide-react';
 import type { HistoryComparisonField, HistoryStatus } from '@/types/history';
+import { Card } from '@/components/ui/card';
 
 interface HistoryChangeCardProps {
     title: string;
@@ -35,7 +36,7 @@ export function HistoryChangeCard({ title, fields, className }: HistoryChangeCar
     }
 
     return (
-        <div className={cn('glass-card p-6 overflow-hidden relative', className)}>
+        <Card className={cn('overflow-hidden relative', className)}>
             {/* Background design element */}
             <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 blur-3xl rounded-full -mr-16 -mt-16 pointer-events-none" />
 
@@ -115,7 +116,7 @@ export function HistoryChangeCard({ title, fields, className }: HistoryChangeCar
                     );
                 })}
             </div>
-        </div>
+        </Card>
     );
 }
 

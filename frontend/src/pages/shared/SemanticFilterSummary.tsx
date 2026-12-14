@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/hooks';
+import { Card } from '@/components/ui/card';
 
 interface SemanticFilterSummaryProps {
     filters: Record<string, string | number | boolean>;
@@ -32,7 +33,7 @@ export function SemanticFilterSummary({ filters, onRemove }: SemanticFilterSumma
     if (entries.length === 0) return null;
 
     return (
-        <section className="glass-card flex flex-wrap items-center gap-2" data-testid="semantic-filter-summary">
+        <Card as="section" className="flex flex-wrap items-center gap-2" data-testid="semantic-filter-summary">
             <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
                 {t('semantic_filters.filtered_by')}
             </span>
@@ -63,6 +64,6 @@ export function SemanticFilterSummary({ filters, onRemove }: SemanticFilterSumma
                     </Button>
                 </span>
             ))}
-        </section>
+        </Card>
     );
 }

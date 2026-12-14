@@ -877,7 +877,7 @@ describe('IctRegisterDqPage', () => {
             'border-success/20',
             'bg-success/5'
         );
-        expect(allClear).not.toHaveClass('glass-card');
+        expect(allClear).not.toHaveClass('glass');
         expect(allClear).not.toHaveClass('preserve-color');
         expect(allClear.querySelector('svg')).toHaveClass('text-success-text');
         expect(screen.getByText('All clear — no findings')).toHaveClass('text-success-text');

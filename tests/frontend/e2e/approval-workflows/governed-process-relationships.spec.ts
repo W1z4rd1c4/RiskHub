@@ -18,7 +18,7 @@ import {
 import { loginAsDemoUser } from '../helpers/login';
 import { waitForDataLoad } from '../helpers/wait';
 
-const APPROVAL_CARD = '.space-y-4 .glass-card';
+const APPROVAL_CARD = '.space-y-4 .glass';
 
 async function selectExactOption(page: Page, triggerTestId: string, label: string): Promise<void> {
     await page.getByTestId(triggerTestId).click();

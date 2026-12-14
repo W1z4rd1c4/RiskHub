@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 
 import { useTranslation } from '@/i18n/hooks';
 import { Spinner } from '@/components/ui/state';
+import { Card } from '@/components/ui/card';
 
 interface ControlRiskLoadingOverlayProps {
     isVisible: boolean;
@@ -22,12 +23,12 @@ export function ControlRiskLoadingOverlay({ isVisible }: ControlRiskLoadingOverl
                     aria-busy="true"
                     className="fixed inset-0 z-modal-overlay flex items-center justify-center bg-overlay backdrop-blur-[2px]"
                 >
-                    <div className="glass-card !p-6 shadow-2xl flex flex-col items-center gap-4">
+                    <Card className="shadow-2xl flex flex-col items-center gap-4">
                         <Spinner size="lg" />
                         <p className="text-eyebrow">
                             {t('detail.fetching_risk_details')}
                         </p>
-                    </div>
+                    </Card>
                 </motion.div>
             ) : null}
         </AnimatePresence>

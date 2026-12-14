@@ -106,7 +106,7 @@ describe('readable content entry motion', () => {
                 />
             </MemoryRouter>,
         );
-        const cards = container.querySelectorAll('.glass-card');
+        const cards = container.querySelectorAll('.glass');
         expect(cards).toHaveLength(3);
         expect(cards[0].parentElement).toHaveStyle({ opacity: '1' });
         for (const card of cards) {

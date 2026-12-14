@@ -7,7 +7,7 @@ import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { RiskQuickViewModal } from '@/components/RiskQuickViewModal';
 import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CardHeader, CardTitle } from '@/components/ui/card';
+import { CardHeader, CardTitle, MotionCard } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { RelatedRecordSummary, type RelatedRecordMetadataItem } from '@/components/ui/related-record-summary';
 import { AccessDeniedState, EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
@@ -132,7 +132,7 @@ export function ControlDetailOverviewTab({
                 animate="show"
                 className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
             >
-                <motion.div variants={item} className="glass-card flex flex-col">
+                <MotionCard variants={item} className="flex flex-col">
                     <CardHeader icon={BarChart3} title={t('controls:detail.standard_configuration')} divider />
 
                     <div className="space-y-4">
@@ -156,9 +156,9 @@ export function ControlDetailOverviewTab({
                             <span className="text-foreground font-bold text-sm">{formatControlForm(control.control_form, (key, fallback) => t(key, { defaultValue: fallback }))}</span>
                         </div>
                     </div>
-                </motion.div>
+                </MotionCard>
 
-                <motion.div variants={item} className="glass-card flex flex-col">
+                <MotionCard variants={item} className="flex flex-col">
                     <CardHeader icon={User} title={t('controls:detail.ownership_responsibility')} divider />
 
                     <div className="space-y-5">
@@ -184,9 +184,9 @@ export function ControlDetailOverviewTab({
                             </div>
                         </div>
                     </div>
-                </motion.div>
+                </MotionCard>
 
-                <motion.div variants={item} className="glass-card flex flex-col">
+                <MotionCard variants={item} className="flex flex-col">
                     <CardHeader icon={BookOpen} title={t('controls:detail.methodology_source')} divider />
 
                     <div className="space-y-4">
@@ -203,13 +203,12 @@ export function ControlDetailOverviewTab({
                             </p>
                         </div>
                     </div>
-                </motion.div>
+                </MotionCard>
             </motion.div>
 
-            <motion.div
+            <MotionCard
                 initial={{ opacity: 1, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
-                className="glass-card"
             >
                 <CardHeader
                     icon={ShieldAlert}
@@ -308,7 +307,7 @@ export function ControlDetailOverviewTab({
                     isOpen={isRiskModalOpen && linkedRisksOutcome !== 'denied'}
                     onClose={onCloseRiskModal}
                 />
-            </motion.div>
+            </MotionCard>
         </DetailSectionStack>
     );
 }

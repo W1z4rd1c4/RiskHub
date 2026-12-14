@@ -4,7 +4,7 @@ import { Users, TrendingUp } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge, SeverityBadge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
+import { Card, cardClassName } from '@/components/ui/card';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { EmptyState, ErrorState, LoadingState, Skeleton } from '@/components/ui/state';
 import { ENTITY_ICONS } from '@/constants/entityIcons';
@@ -13,6 +13,7 @@ import { departmentApi, type DepartmentSummary } from '@/services/departmentApi'
 import { isForbiddenApiError } from '@/services/apiClient';
 import { logError } from '@/services/logger';
 import { ReadAccessDeniedState } from './shared/ReadAccessDeniedState';
+import { cn } from '@/lib/utils';
 
 /** Long localised counts wrap inside the card instead of overflowing it (RS-04, `cs` at 1024px). */
 const DEPARTMENT_BADGE_CLASS = 'h-auto max-w-full whitespace-normal py-0.5 uppercase [overflow-wrap:anywhere]';
@@ -75,14 +76,14 @@ export function DepartmentsPage() {
                     skeleton={(
                         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                             {[1, 2, 3].map((i) => (
-                                <div key={i} className="glass-card">
+                                <Card key={i}>
                                     <Skeleton className="mb-6 h-6 w-32" />
                                     <div className="flex items-center gap-6">
                                         <Skeleton className="h-12 w-12" />
                                         <Skeleton className="h-12 w-12" />
                                         <Skeleton className="h-12 w-12" />
                                     </div>
-                                </div>
+                                </Card>
                             ))}
                         </div>
                     )}
@@ -90,7 +91,7 @@ export function DepartmentsPage() {
             ) : errorKey ? (
                 // GAP-C-11: a load failure is an error with retry, never "no departments".
                 <ErrorState
-                    className="glass-card"
+                    className={cardClassName()}
                     message={translateUiMessage(t, errorKey)}
                     onRetry={() => void fetchDepartments()}
                 />
@@ -98,7 +99,7 @@ export function DepartmentsPage() {
                 <EmptyState
                     icon={ENTITY_ICONS.department}
                     title={t('dashboard:department_exposure.empty')}
-                    className="glass-card p-12"
+                    className={cn(cardClassName(), 'p-12')}
                 />
             ) : (
                 <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">

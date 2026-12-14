@@ -1,12 +1,11 @@
 import type { LinkMutationContinuation } from '@/lib/governedMutationOutcome';
-import { motion } from 'framer-motion';
 import { CheckCircle2, Link as LinkIcon, Plus } from 'lucide-react';
 
 import { ControlCreateDialog } from '@/components/ControlCreateDialog';
 import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { ControlGaugeCard } from '@/components/controls/ControlGaugeCard';
 import { Button } from '@/components/ui/button';
-import { CardHeader, CardTitle } from '@/components/ui/card';
+import { CardHeader, CardTitle, MotionCard } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { ControlEffectiveness, RiskControlLink } from '@/types/risk';
 
@@ -57,10 +56,9 @@ export function RiskLinkedControlsSection({
     const hasControls = activeControls.length > 0 || draftControls.length > 0 || archivedControls.length > 0;
 
     return (
-        <motion.div
+        <MotionCard
             initial={{ opacity: 1, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="glass-card"
         >
             <CardHeader
                 icon={CheckCircle2}
@@ -168,7 +166,7 @@ export function RiskLinkedControlsSection({
                     onRefreshData();
                 }}
             />
-        </motion.div>
+        </MotionCard>
     );
 }
 

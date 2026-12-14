@@ -14,7 +14,7 @@ import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotic
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { ErrorState, LoadingState } from '@/components/ui/state';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardTitle } from '@/components/ui/card';
+import { Card, CardTitle, MotionCard } from '@/components/ui/card';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -336,14 +336,14 @@ function GovernancePageInner() {
                             {statCardContents(bar, isActive)}
                         </Card>
                     ) : (
-                        <motion.div
+                        <MotionCard
                             key={bar.id}
                             variants={item}
                             data-testid={`governance-filter-card-${bar.id}`}
-                            className="glass-card group flex flex-col justify-between relative overflow-hidden cursor-default"
+                            className="group flex flex-col justify-between relative overflow-hidden cursor-default"
                         >
                             {statCardContents(bar, false)}
-                        </motion.div>
+                        </MotionCard>
                     );
                 })}
             </motion.div>

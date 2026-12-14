@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Card } from '@/components/ui/card';
 
 interface RegisterFilterOption {
     value: string;
@@ -60,7 +61,7 @@ export function RegisterListToolbar({
     testIdPrefix,
 }: RegisterListToolbarProps) {
     return (
-        <section className="glass-card space-y-4" aria-label={filtersLabel}>
+        <Card as="section" className="space-y-4" aria-label={filtersLabel}>
             <div className="flex flex-col items-start gap-4 xl:flex-row">
                 <label className="relative block w-full min-w-0 flex-1">
                     <span className="sr-only">{searchPlaceholder}</span>
@@ -136,6 +137,6 @@ export function RegisterListToolbar({
                     </Button>
                 </div>
             ) : null}
-        </section>
+        </Card>
     );
 }

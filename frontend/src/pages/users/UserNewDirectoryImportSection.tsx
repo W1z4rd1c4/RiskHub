@@ -5,6 +5,7 @@ import { DirectoryUserImportPanel } from '@/components/users/DirectoryUserImport
 import { useTranslation } from '@/i18n/hooks';
 import type { AuthConfigResponse } from '@/services/authApi';
 import type { DirectoryImportResponse } from '@/types/directory';
+import { Card } from '@/components/ui/card';
 
 interface UserNewDirectoryImportSectionProps {
     authConfig: AuthConfigResponse | null;
@@ -23,7 +24,7 @@ export function UserNewDirectoryImportSection({
     const showDirectorySetupHint = Boolean(authConfig?.sso_error) || isDirectoryProviderUnavailable;
 
     return (
-        <div className="glass-card p-6 space-y-4">
+        <Card className="space-y-4">
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
                 <Building2 aria-hidden="true" className="h-5 w-5 text-accent-text" />
                 {t('users.add_from_ad')}
@@ -43,6 +44,6 @@ export function UserNewDirectoryImportSection({
                 onImported={onImported}
                 onProviderUnavailableChange={onProviderUnavailableChange}
             />
-        </div>
+        </Card>
     );
 }

@@ -11,6 +11,7 @@ import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { executionApi } from '@/services/executionApi';
 import { logError } from '@/services/logger';
+import { Card } from '@/components/ui/card';
 
 type CardState = 'available' | 'pending' | 'unavailable';
 
@@ -28,7 +29,7 @@ function EvidenceCard({ icon: Icon, linkLabel, question, retry, state, title, to
     const { t } = useTranslation('evidence');
 
     return (
-        <article className="glass-card flex min-h-64 flex-col gap-4 p-6">
+        <Card as="article" className="flex min-h-64 flex-col gap-4">
             <div className="flex items-center gap-3">
                 <div className="rounded-xl bg-accent/10 p-2">
                     <Icon className="h-5 w-5 text-accent-text" aria-hidden="true" />
@@ -55,7 +56,7 @@ function EvidenceCard({ icon: Icon, linkLabel, question, retry, state, title, to
                     </Button>
                 </div>
             )}
-        </article>
+        </Card>
     );
 }
 

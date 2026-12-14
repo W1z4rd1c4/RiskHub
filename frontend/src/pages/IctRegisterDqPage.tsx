@@ -31,6 +31,7 @@ import {
 } from './ictRegisterDq/dqPresentation';
 import { ReadAccessDeniedState } from './shared/ReadAccessDeniedState';
 import { LoadingState } from '@/components/ui/state';
+import { Card } from '@/components/ui/card';
 
 function StatusPill({ check }: { check: IctDqCheck }) {
     const { t } = useTranslation('ictRegisterDq');
@@ -375,24 +376,24 @@ export function IctRegisterDqPage() {
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="glass-card">
+                <Card>
                     <p className="text-muted-foreground text-sm font-medium">{t('summary.checks')}</p>
                     <p data-testid="dq-summary-total" className="text-3xl font-bold text-foreground mt-1">
                         {summary.total}
                     </p>
-                </div>
-                <div className="glass-card">
+                </Card>
+                <Card>
                     <p className="text-muted-foreground text-sm font-medium">{t('summary.findings')}</p>
                     <p data-testid="dq-summary-findings" className="text-3xl font-bold text-destructive mt-1">
                         {summary.findings}
                     </p>
-                </div>
-                <div className="glass-card">
+                </Card>
+                <Card>
                     <p className="text-muted-foreground text-sm font-medium">{t('summary.ok')}</p>
                     <p data-testid="dq-summary-ok" className="text-3xl font-bold text-success-text mt-1">
                         {summary.ok}
                     </p>
-                </div>
+                </Card>
             </div>
 
             {/* S10 (FR-P5-5): a positive all-clear when the register has checks but
@@ -417,7 +418,7 @@ export function IctRegisterDqPage() {
                 </div>
             ) : null}
 
-            <div className="glass-card flex flex-col md:flex-row md:items-center gap-4">
+            <Card className="flex flex-col md:flex-row md:items-center gap-4">
                 <p className="text-muted-foreground text-sm font-medium flex-1">{t('filters.label')}</p>
                 <ThemedSelect
                     value={queryState.statusFilter}
@@ -435,7 +436,7 @@ export function IctRegisterDqPage() {
                         { value: 'findings', label: t('filters.findings') },
                     ]}
                 />
-            </div>
+            </Card>
 
             {/* Refetch failed while last-good data is shown → non-blocking banner over
                 the stale summary (error-overlay), never a silent revert to empty. */}
@@ -457,7 +458,7 @@ export function IctRegisterDqPage() {
                     const showScopedRowsNote =
                         visibleCount < check.count && (visibleCount === 0 || isExpanded);
                     return (
-                        <div key={check.check_id} className="glass-card">
+                        <Card key={check.check_id}>
                             <Button
                                 variant="ghost"
                                 data-testid={`dq-check-${check.check_id}`}
@@ -540,11 +541,11 @@ export function IctRegisterDqPage() {
                                     ) : null}
                                 </div>
                             ) : null}
-                        </div>
+                        </Card>
                     );
                 })}
                 {!isLoading && visibleChecks.length === 0 && (
-                    <div className="glass-card text-muted-foreground text-center py-8">{t('empty')}</div>
+                    <Card className="text-muted-foreground text-center py-8">{t('empty')}</Card>
                 )}
             </div>
         </PageContainer>

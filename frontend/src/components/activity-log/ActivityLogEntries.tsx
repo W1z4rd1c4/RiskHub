@@ -1,4 +1,4 @@
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import {
     Activity,
     Archive,
@@ -21,6 +21,7 @@ import { translateCode } from '@/lib/humanizeCode';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 
 import { getDiffPair, titleCaseCode } from './activityLogPresentation';
+import { MotionCard } from '@/components/ui/card';
 
 interface ActivityLogEntriesProps {
     entries: ActivityLogEntry[];
@@ -121,7 +122,7 @@ export function ActivityLogEntries({ entries, outcome, needsRiskSelection = fals
             {errorState}
             <AnimatePresence mode="popLayout">
                 {entries.map((entry) => (
-                    <motion.div
+                    <MotionCard
                         key={entry.id}
                         data-testid="activity-entry"
                         data-entity-type={entry.entity_type}
@@ -130,7 +131,7 @@ export function ActivityLogEntries({ entries, outcome, needsRiskSelection = fals
                         initial={false}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95 }}
-                        className="relative overflow-hidden rounded-2xl border border-border p-5 glass-card"
+                        className="relative overflow-hidden border border-border p-5"
                     >
                         {(() => {
                             const entityTypeLabel = t(`activity_log.entity_types.${entry.entity_type}`, {
@@ -199,7 +200,7 @@ export function ActivityLogEntries({ entries, outcome, needsRiskSelection = fals
                         </div>
                             );
                         })()}
-                    </motion.div>
+                    </MotionCard>
                 ))}
             </AnimatePresence>
         </div>

@@ -6,7 +6,7 @@ import { IssueAgingChart } from '@/components/dashboard/IssueAgingChart';
 import { IssuesSummaryCard } from '@/components/dashboard/IssuesSummaryCard';
 import { OpenIssuesBySeverityChart } from '@/components/dashboard/OpenIssuesBySeverityChart';
 import { SeverityBadge } from '@/components/ui/badge';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, cardClassName, CardHeader } from '@/components/ui/card';
 import { useFormat } from '@/i18n/hooks';
 import { cn } from '@/lib/utils';
 import type {
@@ -54,8 +54,8 @@ function StatCard({ stat }: { stat: DashboardStat }) {
             </div>
         </>
     );
-    const className = 'glass-card interactive-card group flex flex-col justify-between text-left focus-ring';
-    if (stat.unavailableReason) return <div aria-disabled="true" className="glass-card flex flex-col justify-between text-left">{content}<p className="mt-3 text-sm text-muted-foreground">{stat.unavailableReason}</p></div>;
+    const className = cn(cardClassName({ interactive: true }), 'group flex flex-col justify-between text-left focus-ring');
+    if (stat.unavailableReason) return <Card aria-disabled="true" className="flex flex-col justify-between text-left">{content}<p className="mt-3 text-sm text-muted-foreground">{stat.unavailableReason}</p></Card>;
     if (stat.path.startsWith('#')) {
         return <a href={stat.path} className={className} onClick={() => document.getElementById(stat.path.slice(1))?.focus()}>{content}</a>;
     }

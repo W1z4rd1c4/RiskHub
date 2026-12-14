@@ -1,8 +1,7 @@
-import { motion } from 'framer-motion';
 import { Handshake } from 'lucide-react';
 
 import { Badge, SeverityBadge } from '@/components/ui/badge';
-import { CardHeader } from '@/components/ui/card';
+import { CardHeader, MotionCard } from '@/components/ui/card';
 import { RelatedRecordSummary } from '@/components/ui/related-record-summary';
 import { useTranslation } from '@/i18n/hooks';
 import { ordinalSeverityBand } from '@/lib/severity';
@@ -20,10 +19,9 @@ export function RiskLinkedVendorsSection({
     const { t } = useTranslation(['risks', 'common']);
 
     return (
-        <motion.div
+        <MotionCard
             initial={{ opacity: 1, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="glass-card"
         >
             <CardHeader icon={Handshake} title={t('overview.linked_vendors', { ns: 'risks' })} divider />
 
@@ -61,6 +59,6 @@ export function RiskLinkedVendorsSection({
                     ))}
                 </div>
             )}
-        </motion.div>
+        </MotionCard>
     );
 }

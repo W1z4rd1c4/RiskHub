@@ -18,6 +18,8 @@ import { TabList, TabPanel } from '@/components/ui/tabs';
 import { logError } from '@/services/logger';
 import { notificationTabs, useNotificationsPageQuery } from '@/pages/notifications/useNotificationsPageQuery';
 import { resolveCollectionOutcome, useCollectionDataState } from '@/pages/shared/collectionPageState';
+import { cardClassName } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 export function NotificationsPage() {
     const { t } = useTranslation('notifications');
@@ -326,7 +328,7 @@ export function NotificationsPage() {
 
             {/* Notification List */}
             {notificationTabs.map((tab) => (
-                <TabPanel key={tab} tab={tab} activeTab={activeTab} idPrefix={tabsIdPrefix} className="glass-card overflow-hidden">
+                <TabPanel key={tab} tab={tab} activeTab={activeTab} idPrefix={tabsIdPrefix} className={cn(cardClassName(), 'overflow-hidden')}>
                 {activeTab === tab && (
                     <>
                     {outcome.kind === 'initial-loading' && (

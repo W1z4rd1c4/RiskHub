@@ -18,6 +18,7 @@ import { IctCommitteeDashboardSection } from './ictCommittee/IctCommitteeDashboa
 import { IctCommitteeExecutiveSummarySection } from './ictCommittee/IctCommitteeExecutiveSummarySection';
 import { IctCommitteeRoiReadinessSection } from './ictCommittee/IctCommitteeRoiReadinessSection';
 import { EmptyState, LoadingState } from '@/components/ui/state';
+import { cardClassName } from '@/components/ui/card';
 
 function renderCommitteeSection(section: IctCommitteePresentationSection): ReactElement {
     switch (section.key) {
@@ -121,7 +122,7 @@ export function IctCommitteeSection() {
             {presentation?.sections.map(renderCommitteeSection)}
 
             {!isLoading && !data && !errorKey && (
-                <EmptyState layout="section" title={t('empty')} className="glass-card" testId="committee-empty" />
+                <EmptyState layout="section" title={t('empty')} className={cardClassName()} testId="committee-empty" />
             )}
         </div>
     );

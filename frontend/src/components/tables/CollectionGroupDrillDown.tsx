@@ -82,9 +82,9 @@ export function CollectionGroupDrillDown<T>({
                 {items.length > 0 ? (
                     renderTable(items)
                 ) : (
-                    <div className="glass-card text-center py-12">
+                    <Card className="text-center py-12">
                         <p className="text-muted-foreground">{emptyMessage ?? t('empty.no_data_available')}</p>
-                    </div>
+                    </Card>
                 )}
 
                 <Pagination
@@ -100,9 +100,9 @@ export function CollectionGroupDrillDown<T>({
 
     if (groups.length === 0) {
         return (
-            <div className="glass-card text-center py-12">
+            <Card className="text-center py-12">
                 <p className="text-muted-foreground">{emptyMessage ?? t('empty.no_data_available')}</p>
-            </div>
+            </Card>
         );
     }
 

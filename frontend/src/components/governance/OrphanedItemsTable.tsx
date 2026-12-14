@@ -8,7 +8,7 @@ import type { OrphanedItem } from '@/types/orphanedItem';
 import { RowActionButton } from '@/components/tables/RowActionButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, cardClassName } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/state';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { isUncategorisedDepartment } from './resolveOrphanHelpers';
@@ -55,7 +55,7 @@ export function OrphanedItemsTable({ items, onResolve, onView }: OrphanedItemsTa
                 icon={CheckCircle2}
                 title={t('governance.all_clear')}
                 description={t('governance.no_orphans')}
-                className="glass-card py-16"
+                className={cn(cardClassName(), 'py-16')}
             />
         );
     }

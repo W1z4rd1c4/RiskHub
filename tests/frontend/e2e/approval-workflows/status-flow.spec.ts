@@ -6,7 +6,7 @@ test.describe('Approval Status Flow (Deterministic)', () => {
     test('action type comes from the action badge, not request-reason prose', async ({ page }) => {
         await page.setContent(`
             <div class="space-y-4">
-                <article class="glass-card">
+                <article class="glass">
                     <span class="rounded border">Create</span>
                     <p>Re: Please edit this request after review.</p>
                 </article>
@@ -33,7 +33,7 @@ test.describe('Approval Status Flow (Deterministic)', () => {
             ['Vypršelo', 'expired'],
         ];
         await page.setContent(`<div class="space-y-4">${statuses.map(([label]) => `
-            <article class="glass-card">
+            <article class="glass">
                 <span data-tone="info">Update</span>
                 <p>Re: Approved after pending privileged review.</p>
                 <span data-tone="neutral">${label}</span>

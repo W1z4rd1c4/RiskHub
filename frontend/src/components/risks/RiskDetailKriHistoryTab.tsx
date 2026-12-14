@@ -1,9 +1,8 @@
-import { motion } from 'framer-motion';
 import { History } from 'lucide-react';
 import type { HistoryTimelineItem } from '@/types/history';
 import { HistoryTimeline } from '@/components/history';
 import { TableErrorState } from '@/components/tables/tableError/TableErrorState';
-import { CardHeader } from '@/components/ui/card';
+import { CardHeader, MotionCard } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 
@@ -28,10 +27,9 @@ export function RiskDetailKriHistoryTab({
         ? t('common:detail_load.stale_description')
         : t('common:errors.load_failed');
     return (
-        <motion.div
+        <MotionCard
             initial={{ opacity: 1, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="glass-card"
         >
             <CardHeader
                 icon={History}
@@ -72,6 +70,6 @@ export function RiskDetailKriHistoryTab({
                     />
                 </>
             )}
-        </motion.div>
+        </MotionCard>
     );
 }

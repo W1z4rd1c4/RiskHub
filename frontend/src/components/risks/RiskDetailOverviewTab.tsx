@@ -19,6 +19,7 @@ import { RiskRegisterLinksSection } from './detail-overview/RiskRegisterLinksSec
 import { RiskSummaryCards } from './detail-overview/RiskSummaryCards';
 import { RiskTimestamps } from './detail-overview/RiskTimestamps';
 import { groupLinkedControls } from './detail-overview/riskOverviewHelpers';
+import { cardClassName } from '@/components/ui/card';
 
 type DialogMode = 'both' | 'search-only' | 'links-only';
 
@@ -99,7 +100,7 @@ function SidecarSection({
                     isRetrying={isRetrying}
                 />
             ) : outcome.kind === 'initial-loading' ? (
-                <LoadingState className="glass-card" />
+                <LoadingState className={cardClassName()} />
             ) : <>
             {outcome.kind === 'stale-with-error' ? (
                 <TableErrorState
