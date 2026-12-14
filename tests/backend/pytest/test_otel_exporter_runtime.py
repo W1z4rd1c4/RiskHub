@@ -303,9 +303,15 @@ def _assert_refused_without_echo(
     capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
 ) -> str:
-    """The startup error names the variable but never repeats its value, which may hold credentials."""
+    """The startup error names the variable but never repeats its value, which may hold credentials.
+
+    It also chains nothing: a parser error such as urlsplit's ValueError can quote part
+    of the value, so a `raise ... from err` would carry it into the traceback.
+    """
     message = str(excinfo.value)
     assert ENDPOINT_ENV in message
+    assert excinfo.value.__cause__ is None
+    assert excinfo.value.__context__ is None
     reported = "".join(traceback.format_exception(excinfo.value))
     captured = capsys.readouterr()
     logged = "\n".join(record.getMessage() for record in caplog.records)
