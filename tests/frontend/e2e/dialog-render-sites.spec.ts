@@ -359,7 +359,7 @@ Object.assign(drivers, {
   ),
   'export.issues-page': liveDriver(RM, list('/issues'), (page) => page.getByRole('button', { name: /^export$/i }).first()),
   'export.assets-page': liveDriver(RM, list('/assets'), (page) => page.getByTestId('assets-export-button')),
-  'kri-modal.kri-detail': liveDriver(RM, detail('/kris', /\/kris\/\d+$/), (page) => page.getByRole('button', { name: /^edit$/i }).first()),
+  'kri-modal.kri-detail': liveDriver(RM, detail('/kris', /\/kris\/\d+$/), (page) => page.getByRole('button', { name: /^(Edit KRI|Upravit KRI)$/i })),
   'kri-value.kri-detail': liveDriver(RM, detail('/kris', /\/kris\/\d+$/), (page) => page.getByRole('button', { name: /record value|add value/i }).first()),
   'kri-history.kri-detail': liveDriver(RM, arrangeKriWithHistory, (page) => page.getByRole('button', { name: /request correction/i }).first()),
   'confirm.kri-detail': liveDriver(RM, detail('/kris', /\/kris\/\d+$/), (page) => page.getByRole('button', { name: /^archive$/i }).first()),

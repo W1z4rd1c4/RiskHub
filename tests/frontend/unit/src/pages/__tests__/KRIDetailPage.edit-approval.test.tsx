@@ -169,7 +169,7 @@ describe('KRIDetailPage approval-aware edit flow', () => {
                 { signal: abortSignalMatcher },
             );
         });
-        fireEvent.click(screen.getByRole('button', { name: /Edit|Upravit/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^(Edit KRI|Upravit KRI)$/i }));
         fireEvent.click(await screen.findByRole('button', { name: 'trigger-kri-save' }));
 
         await waitFor(() => {
