@@ -367,12 +367,6 @@ VENDOR_DERIVED_WORKBOOK_TO_CODE_BY_FIELD: Mapping[str, Mapping[str, str]] = Mapp
         ),
     }
 )
-VENDOR_DERIVED_CODE_TO_WORKBOOK_BY_FIELD: Mapping[str, Mapping[str, str]] = MappingProxyType(
-    {
-        field: _proxy({code: workbook for workbook, code in values.items()})
-        for field, values in VENDOR_DERIVED_WORKBOOK_TO_CODE_BY_FIELD.items()
-    }
-)
 
 
 def vendor_controlled_value_code(field: str, value: str) -> str:
@@ -398,15 +392,6 @@ def vendor_workbook_value(field: str, code: str) -> str:
         return VENDOR_WORKBOOK_VALUE_BY_FIELD[field][code]
     except KeyError as exc:
         raise ValueError(f"Unsupported workbook Vendor {field} code: {code}") from exc
-
-
-def vendor_derived_workbook_value(field: str, code: str) -> str:
-    """Map a public derived code back to the workbook engine vocabulary."""
-
-    try:
-        return VENDOR_DERIVED_CODE_TO_WORKBOOK_BY_FIELD[field][code]
-    except KeyError as exc:
-        raise ValueError(f"Unsupported derived Vendor {field} code: {code}") from exc
 
 
 def vendor_country_category_code(country: str | None) -> str:

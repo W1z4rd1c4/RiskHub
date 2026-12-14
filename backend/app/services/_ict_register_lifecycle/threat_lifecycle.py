@@ -1,21 +1,18 @@
 from __future__ import annotations
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.audit import threat as audit_threat
 from app.core.exceptions import ConflictError
 from app.models import OrphanedItem, Threat, User
-from app.models._archivable import archived_clause
-from app.schemas.threat import ThreatCreate, ThreatListResponse, ThreatRead, ThreatUpdate
+from app.schemas.threat import ThreatCreate, ThreatRead, ThreatUpdate
 from app.services._threat_stewardship_lock import acquire_threat_steward_identity_locks
 from app.services.transaction_boundary import commit_service_boundary
 
 from .lifecycle_adapters import (
     apply_archive_lifecycle,
     extract_updates,
-    load_register_page,
 )
 from .threat_apply import apply_threat_edit
 from .threat_policy import (
@@ -29,15 +26,7 @@ from .threat_policy import (
 from .threat_projection import (
     load_pending_threat_changes,
     serialize_threat_detail,
-    serialize_threat_list,
 )
-
-_SORT_COLUMNS = {
-    "name": Threat.name,
-    "category": Threat.category,
-    "relevant_subject": Threat.relevant_subject,
-    "created_at": Threat.created_at,
-}
 
 
 async def _pending_stewardship_orphan_ids(
@@ -260,61 +249,3 @@ async def restore_threat_detail(
         refresh=True,
     )
     return serialize_threat_detail(threat, current_user=current_user)
-
-
-async def list_threat_register(
-    *,
-    db: AsyncSession,
-    current_user: User,
-    offset: int,
-    limit: int,
-    search: str | None,
-    include_archived: bool,
-    sort_by: str | None,
-    sort_order: str | None,
-) -> ThreatListResponse:
-    query = select(Threat).options(
-        selectinload(Threat.threat_steward).selectinload(User.role),
-        selectinload(Threat.threat_steward).selectinload(User.department),
-    )
-    if not include_archived:
-        query = query.where(archived_clause(Threat, archived=False))
-    if search:
-        pattern = f"%{search}%"
-        query = query.where(
-            or_(
-                Threat.name.ilike(pattern),
-                Threat.category.ilike(pattern),
-                Threat.relevant_subject.ilike(pattern),
-            )
-        )
-
-    rows, total = await load_register_page(
-        db=db,
-        query=query,
-        model=Threat,
-        offset=offset,
-        limit=limit,
-        sort_by=sort_by,
-        sort_order=sort_order,
-        sort_columns=_SORT_COLUMNS,
-    )
-    threats = list(rows)
-    pending_ids = await _pending_stewardship_orphan_ids(
-        db,
-        threat_ids=[threat.id for threat in threats],
-    )
-    pending_changes = await load_pending_threat_changes(
-        db,
-        threat_ids=[threat.id for threat in threats],
-        current_user=current_user,
-    )
-    return serialize_threat_list(
-        threats,
-        current_user=current_user,
-        total=total,
-        offset=offset,
-        limit=limit,
-        pending_stewardship_orphan_ids=pending_ids,
-        pending_changes=pending_changes,
-    )

@@ -25,7 +25,6 @@ from app.schemas.process import (
     ProcessDepartmentRead,
     ProcessDerived,
     ProcessListCapabilities,
-    ProcessListResponse,
     ProcessOwnerRead,
     ProcessPendingChange,
     ProcessPendingCreationCapabilities,
@@ -294,28 +293,6 @@ async def load_process_derived_blocks(
         current_user=current_user,
         blocks=blocks,
     )
-
-
-async def load_proposed_process_derived_block(
-    db: "AsyncSession",
-    process: Process,
-    *,
-    updates: dict[str, object],
-) -> ProcessDerived:
-    """Derive a proposed Process without mutating the operational ORM row."""
-    parameters = await load_ict_workbook_parameter_set(db)
-    graph = await load_ict_register_graph(db, processes=[process])
-    current = process_derivation_input(process)
-    derivation_fields = set(current.__dataclass_fields__)
-    proposed_values: dict[str, Any] = {
-        key: value for key, value in updates.items() if key in derivation_fields
-    }
-    proposed = replace(current, **proposed_values)
-    proposed_graph = replace(
-        graph,
-        processes=tuple(proposed if row.id == process.id else row for row in graph.processes),
-    )
-    return _canonical_process_derived_block(derive_ict_register(proposed_graph, parameters).processes[process.id])
 
 
 async def load_governed_process_derived_blocks(
@@ -680,42 +657,3 @@ async def serialize_process_detail_with_derived(
 
 def build_process_collection_capabilities(current_user: User) -> ProcessListCapabilities:
     return ProcessListCapabilities(can_create=check_permission(current_user, "processes", "write"))
-
-
-async def serialize_process_list(
-    db: "AsyncSession",
-    processes: list[Process],
-    *,
-    current_user: User,
-    total: int,
-    offset: int,
-    limit: int,
-) -> ProcessListResponse:
-    blocks = await load_process_derived_blocks(db, processes, current_user=current_user)
-    pending_ids = await pending_process_ownership_orphan_ids(
-        db,
-        process_ids=[process.id for process in processes],
-    )
-    pending_changes = await load_pending_process_changes(
-        db,
-        process_ids=[process.id for process in processes],
-        current_user=current_user,
-    )
-    protected_change_requires_approval = await protected_process_changes_require_approval(db)
-    return ProcessListResponse(
-        items=[
-            serialize_process_detail(
-                process,
-                current_user=current_user,
-                derived=blocks.get(process.id),
-                ownership_pending=process.id in pending_ids,
-                pending_change=pending_changes.get(process.id),
-                protected_change_requires_approval=protected_change_requires_approval,
-            )
-            for process in processes
-        ],
-        total=total,
-        offset=offset,
-        limit=limit,
-        capabilities=build_process_collection_capabilities(current_user),
-    )
