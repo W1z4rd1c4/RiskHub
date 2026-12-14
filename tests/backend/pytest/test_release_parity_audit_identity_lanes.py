@@ -386,6 +386,46 @@ def test_regression_checks_are_infra_blocked_without_a_test_interpreter(tmp_path
     assert payload["lanes"][0]["status"] == "INFRA_BLOCKED"
 
 
+def test_regression_interpreter_probe_without_a_backend_directory_is_infra_blocked(tmp_path: Path) -> None:
+    """R1-CI-3: a candidate repo without backend/ must not crash the audit."""
+    found = LANES.resolve_regression_python(tmp_path, {"BACKEND_PYTHON": sys.executable})
+    assert found.python is None
+    assert found.rejected == (f"{tmp_path / 'backend'}: no backend directory to run regressions from",)
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    context = _context(tmp_path, _runner_with_stubbed_regressions(logs), regression_python=None)
+    context.regression_python_rejected = found.rejected
+    payload = LANES.run_identity_lanes(context, lane_ids=["custom-linux-required"])
+    check = next(c for c in payload["lanes"][0]["checks"] if c["id"] == "native_contract_regressions")
+    assert check["status"] == "INFRA_BLOCKED"
+    assert "no backend directory" in check["reason"]
+    assert check["details"]["rejected_interpreters"] == list(found.rejected)
+
+
+def test_regression_interpreter_probe_rejects_unusable_candidates_without_raising(tmp_path: Path) -> None:
+    backend = tmp_path / "backend"
+    backend.mkdir()
+    not_executable = backend / "not-executable-python"
+    not_executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    not_executable.chmod(0o644)
+    environ = {
+        "RISKHUB_IDENTITY_LANE_PYTHON": str(not_executable),
+        "BACKEND_PYTHON": str(tmp_path / "missing-python"),
+    }
+
+    found = LANES.resolve_regression_python(tmp_path, environ)
+
+    assert found.python is None
+    assert found.rejected == (
+        f"{not_executable}: probe could not run (PermissionError)",
+        f"{tmp_path / 'missing-python'}: not a file",
+    )
+    usable = LANES.resolve_regression_python(tmp_path, {**environ, "BACKEND_PYTHON": sys.executable})
+    assert usable.python == sys.executable
+    assert usable.rejected == found.rejected[:1]
+
+
 def test_failing_stubbed_graph_regressions_fail_the_entra_lanes(tmp_path: Path) -> None:
     logs = tmp_path / "logs"
     logs.mkdir()
@@ -637,6 +677,9 @@ def test_prod_env_preparation_is_parameterized_by_method(tmp_path: Path) -> None
 def test_lane_only_audit_writes_lane_evidence_without_a_release_decision(
     monkeypatch, tmp_path: Path
 ) -> None:
+    # Hermetic: an exported interpreter must not change what this audit run probes.
+    for name in ("RISKHUB_IDENTITY_LANE_PYTHON", "BACKEND_PYTHON"):
+        monkeypatch.delenv(name, raising=False)
     audit_module = importlib.import_module("release_parity_audit.audit")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(

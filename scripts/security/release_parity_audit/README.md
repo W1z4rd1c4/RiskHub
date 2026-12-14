@@ -46,7 +46,9 @@ only the matrix and writes no `decision.json`.
 - Entra lanes run the offline stubbed-Graph regressions; native lanes run the native
   deploy-contract regressions (once per run, with `RISKHUB_IDENTITY_LANE_PYTHON`,
   `BACKEND_PYTHON`, `backend/.venv` or `backend/venv`, whichever has pytest).
-  Without such an interpreter those checks are `INFRA_BLOCKED`.
+  Without such an interpreter those checks are `INFRA_BLOCKED`, naming why each
+  candidate was refused (no `backend/` directory, not a file, probe could not run,
+  missing pytest/app dependencies); the probe never aborts the audit.
 - Status is exactly one of `PASS`, `FAIL`, `INFRA_BLOCKED`, `SKIPPED_BY_OWNER`
   (precedence in that order: any `FAIL` wins, then any missing or blocked check).
   Only `entra_real_tenant` and `linux_runtime` may be `SKIPPED_BY_OWNER` (#208 owner
