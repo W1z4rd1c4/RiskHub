@@ -645,6 +645,9 @@ def strict_governed_process_identity(
         raise InvalidGovernedProcessIdentity("Malformed governed Process identity") from exc
 
 
+# The nine public SQL function elements below (Json*, IdentityTrim) are declared in the
+# package root because callers outside the package compile them; the underscored ones
+# stay internal to the governed Process identity checks.
 class JsonType(FunctionElement):
     type = String()
     inherit_cache = True
