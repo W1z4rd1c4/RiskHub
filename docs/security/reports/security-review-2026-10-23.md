@@ -113,3 +113,23 @@ Required checks must pass before updating main. This is repository and build
 verification; it does not certify a deployed production environment or reopen
 the native production admission gate tracked by
 [#208](https://github.com/W1z4rd1c4/RiskHub/issues/208).
+
+## Follow-up note — 2026-12-14 (#305)
+
+Added after the review; the findings and evidence above are unchanged.
+
+- The frontend builder stage now uses the current official `node:24-alpine`
+  index (Node 24.24.0 on Alpine 3.25), replacing the 2026-09-17 Node 24.21.0
+  digest.
+- The backend and DB-task SBOM lanes, and the local prod-readiness audit, now run
+  Syft v1.57.2 and Grype v0.122.1, replacing Syft v1.42.3 and Grype v0.110.0.
+- The backend runtime and DB-task images cannot be rebuilt in the local review
+  environment, where Alpine package downloads are blocked, so the MEDIUM matches
+  recorded above were not re-scanned locally. The evidence of record for them is
+  the hosted `Container Scan (Trivy + SBOM Correlation)` and `DB Tasks Container
+  Scan (Trivy + SBOM Correlation)` jobs of Security Scanning on `main`. Those jobs
+  rebuild both images, rerun Trivy and the Syft/Grype SBOM correlation under the
+  unchanged HIGH/CRITICAL gates and exception policy, and retain their reports as
+  the `container-security-reports` and `dbtasks-container-security-reports`
+  artifacts. The run identifiers and the disposition of each MEDIUM match are
+  recorded on #305, not in this report.
