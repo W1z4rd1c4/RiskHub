@@ -9,7 +9,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import type { SafeTFunction } from '@/i18n/hooks';
-import { getRoleLabel } from '@/lib/roleLabels';
+import { getRoleLabel, roleFilterOptions } from '@/lib/roleLabels';
 import type { UserLookupItem } from '@/services/lookupApi';
 import type { Risk } from '@/types/risk';
 
@@ -107,10 +107,7 @@ export function RiskFormOwnershipStep({
                   aria-label={t('risks:form.owner_search.role_filter')}
                   size="compact"
                   className="mb-3"
-                  options={[
-                    { value: '', label: t('common:labels.all') },
-                    ...uniqueRoles.map((role) => ({ value: role, label: roleLabel(role) })),
-                  ]}
+                  options={roleFilterOptions(uniqueRoles, t as SafeTFunction)}
                   value={roleFilter}
                   onValueChange={setRoleFilter}
                 />

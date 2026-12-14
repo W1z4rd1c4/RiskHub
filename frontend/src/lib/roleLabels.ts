@@ -29,3 +29,19 @@ export function getRoleLabel(role: string | null | undefined, t: SafeTFunction):
     // Custom roles have no key: `it_ops` reads "It ops" instead of the raw code.
     return key ? t(key) : humanizeCode(role);
 }
+
+export interface RoleFilterOption {
+    value: string;
+    label: string;
+}
+
+/**
+ * Options of an owner role filter (#187): "All" (empty value, no filter) first, then each role
+ * code by its translated name. Shared by the Risk and Control form ownership steps.
+ */
+export function roleFilterOptions(roles: readonly string[], t: SafeTFunction): RoleFilterOption[] {
+    return [
+        { value: '', label: t('common:labels.all') },
+        ...roles.map((role) => ({ value: role, label: getRoleLabel(role, t) })),
+    ];
+}
