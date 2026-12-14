@@ -151,6 +151,16 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('raw-button', '<motion.button />', 'src/components/ui/button.tsx')).toBe(0);
   });
 
+  it('pins the ratchet pattern ids so adding, renaming or dropping one is a reviewed change', () => {
+    expect(PATTERNS.map((entry: Pattern) => entry.id)).toEqual([
+      'text-white', 'raw-palette', 'white-alpha', 'micro-font', 'micro-font-inline', 'font-black',
+      'arbitrary-color', 'hex-literal', 'text-accent-as-text', 'dark-variant', 'inline-style', 'raw-button',
+      'raw-text-input', 'raw-table', 'btn-classes', 'z-arbitrary', 'transition-all', 'motion-delay',
+      'style-delay', 'css-delay', 'radius-offscale', 'pill-inline', 'spinner-adhoc', 'segmented-adhoc',
+      'time-eyebrow', 'dialog-width-override', 'important-css',
+    ]);
+  });
+
   it('marks every pattern hard zero except the allowlisted ones, each with a reason', () => {
     const allowlisted = PATTERNS.filter((entry: Pattern) => !entry.hardZero).map((entry: Pattern) => entry.id).sort();
     expect(allowlisted).toEqual(['hex-literal', 'important-css']);
@@ -222,8 +232,8 @@ describe('ui-consistency-ratchet patterns', () => {
   });
 
   it('counts pressed Buttons that swap any tone or opaque class in by state (#187 FilterBar / ResolveOrphan shapes)', () => {
-    // A tone variant ternary (not only the selected-look set) on a pressed toggle: the shape the
-    // Push 6 pattern deferred until ResolveOrphanOwnerSelection moved to SegmentedControl.
+    // A tone variant ternary (not only the selected-look set) on a pressed toggle: the shape #187
+    // left uncounted until ResolveOrphanOwnerSelection moved to SegmentedControl.
     expect(count('segmented-adhoc', "<Button type=\"button\" size=\"compact\" variant={isDepartmentFilterActive ? 'success' : 'outline'} aria-pressed={isDepartmentFilterActive}>")).toBe(1);
     expect(count('segmented-adhoc', "<Button aria-pressed={active} variant={active ? 'success' : 'outline'} onClick={toggle}>")).toBe(1);
     expect(count('segmented-adhoc', "<Button aria-pressed={on} variant={on ? tone : 'ghost'} onClick={toggle}>")).toBe(1);

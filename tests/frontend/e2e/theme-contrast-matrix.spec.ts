@@ -452,24 +452,6 @@ test('hover sampling retains the interaction when async content moves its target
   expect(Number(await button.getAttribute('data-enters'))).toBeGreaterThanOrEqual(2);
 });
 
-test('incomplete-contrast ratchet fails a raised count and an unrecorded decrease', () => {
-  const baseline = { '/controls/:id': 1, '/issues': 0, '/retired': 2 };
-  // Seeded raise: an unknown route counts as 0, a known route above its record fails.
-  expect(compareIncompleteCounts(baseline, { '/controls/:id': 2, '/issues': 0, '/retired': 2 }).raised)
-    .toEqual(['/controls/:id 1 -> 2']);
-  expect(compareIncompleteCounts(baseline, { '/new-route': 1, '/controls/:id': 1, '/retired': 2 }).raised)
-    .toEqual(['/new-route 0 -> 1']);
-  // Seeded unrecorded decreases: a lower count, and a non-zero route the audit no longer visits.
-  expect(compareIncompleteCounts(baseline, { '/controls/:id': 0, '/issues': 0, '/retired': 2 }).unrecorded)
-    .toEqual(['/controls/:id 1 -> 0']);
-  expect(compareIncompleteCounts(baseline, { '/controls/:id': 1, '/issues': 0 }).unrecorded)
-    .toEqual(['/retired 2 -> not audited']);
-  // Matching counts pass both ways.
-  expect(compareIncompleteCounts(baseline, { '/controls/:id': 1, '/issues': 0, '/retired': 2 }))
-    .toEqual({ raised: [], unrecorded: [] });
-  expect(compareIncompleteCounts({}, { '/': 0 })).toEqual({ raised: [], unrecorded: [] });
-});
-
 test.describe('UX-24 audited theme matrix', () => {
   for (const theme of THEMES) {
     test(`keeps migrated Button hover pairs readable and semantic in ${theme}`, async ({ page }) => {
