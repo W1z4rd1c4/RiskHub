@@ -29,7 +29,7 @@ Direct reads / Bash in the main thread are reserved for: looking up a single lin
 - **Self-contained prompts** — subagents see no conversation context. Bake into the prompt: working directory, file paths, what to look for, output format, length cap, what *not* to do.
 - **Quote-don't-paraphrase** — instruct subagents to copy exact `file:line` snippets (≤15 words) for every finding. Hallucinated paraphrases are the dominant failure mode (see `memory/feedback_audits_validate_current_code.md`).
 - **Empirical over opinion** — spawn an agent that actually runs the gate (`ruff`, `mypy`, `pytest`, the authz contract validator). Don't ask another agent for an opinion on whether code is clean.
-- **NEW vs PRE-EXISTING triage** — when lint or type-check fails, dispatch an agent that does `git stash` → re-run → `git stash pop` → diff. Always verify the working tree is restored before returning. The question that matters is "what did THIS PR introduce?".
+- **NEW vs PRE-EXISTING triage** — when lint or type-check fails, dispatch an agent that builds a baseline worktree (`git worktree add --detach <path> origin/main`, symlink `frontend/node_modules` and `backend/.venv` into it), runs the same command in both trees and diffs the outputs. Never use `git stash`: in multi-agent work it captures and can destroy other agents' uncommitted changes. The question that matters is "what did THIS PR introduce?".
 
 ### Adversarial rounds for high-stakes work
 
@@ -37,7 +37,7 @@ For pre-commit audits, security reviews, and refactor verifications, run multi-r
 
 1. **Round 1** (~4 parallel Opus agents): per-domain initial pass — backend services, backend endpoints, frontend, docs/tests.
 2. **Round 2** (~7 parallel Opus agents): adversarial re-review — explicitly tell agents Round 1 produced false flags and to verify each finding by reading the current file. Add: cross-reference integrity, security/authz deep-dive, migration safety, real quality-gate runs.
-3. **Round 3** (~3 parallel agents): triage findings — ruff NEW-vs-pre-existing (stash diff), mypy NEW-vs-pre-existing (stash diff), validate remaining yellows as REAL / FALSE-FLAG / PRE-EXISTING / TRIVIAL.
+3. **Round 3** (~3 parallel agents): triage findings — ruff NEW-vs-pre-existing (baseline-worktree diff), mypy NEW-vs-pre-existing (baseline-worktree diff), validate remaining yellows as REAL / FALSE-FLAG / PRE-EXISTING / TRIVIAL.
 
 Each round uses fresh agents that did NOT see prior findings (or that were briefed adversarially). Synthesize only at the end.
 
