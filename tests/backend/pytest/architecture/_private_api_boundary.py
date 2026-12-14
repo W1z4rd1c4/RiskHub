@@ -692,6 +692,67 @@ def endpoint_dependency_violations(source: str, caller: str, *, is_package: bool
     return sorted(set(errors))
 
 
+# --- Bound objects: what a loaded caller actually holds -----------------------------------
+#
+# The static checker sees import statements. A public module that re-exports a
+# declared name (`from app.services.public import name`) hands the object to any
+# caller of that module. Comparing a loaded caller's globals with the declared
+# objects by identity sees the object whatever import path it took.
+
+_PRIMITIVES = (str, bytes, int, float, complex, bool, type(None))
+
+
+def exported_objects(surfaces: tuple[Surface, ...]) -> dict[int, list[tuple[Surface, str, object]]]:
+    """`id(object)` -> every (surface, declared name, object) that exports it, from the loaded roots."""
+    from importlib import import_module
+
+    result: dict[int, list[tuple[Surface, str, object]]] = {}
+    for surface in surfaces:
+        package = import_module(surface.package)
+        for name in surface.exports:
+            value = getattr(package, name)
+            if not isinstance(value, _PRIMITIVES):
+                result.setdefault(id(value), []).append((surface, name, value))
+    return result
+
+
+def bound_object_violations(
+    module: object,
+    surfaces: tuple[Surface, ...],
+    exported: dict[int, list[tuple[Surface, str, object]]] | None = None,
+    *,
+    caller: str | None = None,
+    roles: bool = True,
+) -> list[str]:
+    """Globals of a loaded caller that its role may not hold, by whatever path they arrived.
+
+    A declared object must be declared for the caller's role in at least one package
+    that exports it (skipped with `roles=False`); a function or class defined inside
+    a declared package that no package exports may not be held at all.
+    """
+    import inspect
+
+    exported = exported_objects(surfaces) if exported is None else exported
+    caller = caller or module.__name__
+    errors = []
+    for local, value in sorted(vars(module).items()):
+        if local.startswith("__") or isinstance(value, _PRIMITIVES):
+            continue
+        owners = [entry for entry in exported.get(id(value), ()) if entry[2] is value]
+        owners = [(surface, name) for surface, name, _ in owners if not surface.internal(caller)]
+        if owners:
+            if roles and not any(surface.role(caller) in surface.exports[name] for surface, name in owners):
+                declared = ", ".join(f"{surface.package}.{name}" for surface, name in owners)
+                errors.append(f"private API {caller}: holds {local} = {declared} outside its declared role")
+            continue
+        if inspect.isfunction(value) or inspect.isclass(value):
+            defined_in = getattr(value, "__module__", None) or ""
+            for surface in surfaces:
+                if defined_in.startswith(surface.package + ".") and not surface.internal(caller):
+                    errors.append(f"private API {caller}: holds undeclared {defined_in}.{value.__name__} as {local}")
+    return errors
+
+
 # --- Dependency-direction import rules -------------------------------------------------
 #
 # `violations` above answers "may this caller use that declared name". Dependency

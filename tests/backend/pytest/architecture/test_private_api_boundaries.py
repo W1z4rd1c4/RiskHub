@@ -8,10 +8,12 @@ from tests.backend.pytest.architecture._private_api_boundary import (
     PENDING_DECLARATIONS,
     REQUIRED_PACKAGES,
     assert_sources,
+    bound_object_violations,
     caller_violations,
     declaration_registry_drift,
     declared_packages,
     endpoint_dependency_violations,
+    exported_objects,
     load_exceptions,
     load_pending_declarations,
     load_required_packages,
@@ -767,3 +769,73 @@ def test_required_registry_is_durable_and_fails_closed(tmp_path: Path, old: str,
     path.write_text(original.replace(old, new, 1))
     with pytest.raises(AssertionError, match=diagnostic):
         load_required_packages(path)
+
+
+def _loaded_caller(caller: str, source: str):
+    """A scratch module named `caller`, executed (not registered), as a caller would load it."""
+    from types import ModuleType
+
+    module = ModuleType(caller)
+    exec(compile(source, caller, "exec"), module.__dict__)
+    return module
+
+
+def endpoint_modules() -> list[str]:
+    import pkgutil
+
+    import app.api.v1.endpoints as endpoints
+
+    return [info.name for info in pkgutil.walk_packages(endpoints.__path__, endpoints.__name__ + ".")]
+
+
+def test_endpoints_hold_no_undeclared_private_object() -> None:
+    """Whatever import path it took, no endpoint holds a private function or class nobody declared."""
+    from importlib import import_module
+
+    surfaces = load_surfaces(ROOT)
+    exported = exported_objects(surfaces)
+    modules = endpoint_modules()
+    assert len(modules) > 100
+    errors = [
+        error
+        for name in modules
+        for error in bound_object_violations(import_module(name), surfaces, exported, roles=False)
+    ]
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    ("caller", "source", "static"),
+    [
+        # A service-only or role-restricted name re-exported by a public service module:
+        # the import statement names a public module, so only the bound object shows it.
+        ("app.api.v1.endpoints.kris.history", "from app.services.kri_deadline_service import KRIHistoryService", False),
+        (
+            "app.api.v1.endpoints.seeded_probe",
+            "from app.services.ad_deprovision_service import flag_orphaned_items",
+            False,
+        ),
+        # An undeclared implementation object reached by a dynamic import.
+        (
+            "app.api.v1.endpoints.seeded_probe",
+            "import importlib\nflags = importlib.import_module('app.services._orphaned_items.governance')"
+            ".orphan_capability_flags",
+            True,
+        ),
+    ],
+)
+def test_seeded_object_laundered_past_its_role_is_caught(caller: str, source: str, static: bool) -> None:
+    surfaces = load_surfaces(ROOT)
+    assert bool(violations(source, caller, surfaces)) is static
+    assert bound_object_violations(_loaded_caller(caller, source), surfaces)
+
+
+@pytest.mark.parametrize(
+    ("caller", "source"),
+    [
+        ("app.api.v1.endpoints.kris.crud.due_soon", "from app.services.kri_deadline_service import KRIHistoryService"),
+        ("app.api.v1.endpoints.seeded_probe", "from app.services._orphaned_items import get_orphan_stats"),
+    ],
+)
+def test_object_held_within_its_role_is_allowed(caller: str, source: str) -> None:
+    assert bound_object_violations(_loaded_caller(caller, source), load_surfaces(ROOT)) == []
