@@ -317,7 +317,7 @@ when all succeeded, `null` when none ran; each is listed in `process_exits`, and
 API's own exit on the SIGTERM the lane sends, marked `stopped_by_lane`, counts as
 success),
 `blocked_hosts`, `journeys` (`startup`, `onboarding`, `login`, `refresh`, `admin`,
-`status`, `recovery`, `doctor`, `upgrade`, `restore`), `command`, plus `attempts` (each refused
+`status`, `recovery`, `doctor`, `upgrade`, `restore`; release parity requires all), `command`, plus `attempts` (each refused
 lookup/connection with phase, process and `violation` `microsoft` or `external`),
 `observed_events`, `internal_destinations` (`host:port` of every recorded connect),
 `internal_dependencies` (`postgres`/`redis`/`smtp` as seen by the processes, each

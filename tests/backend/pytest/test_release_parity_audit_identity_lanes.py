@@ -277,6 +277,31 @@ def test_negative_network_result_must_prove_zero_attempts_for_this_lane(
     assert fragment in result.reason
 
 
+# #208 criteria 17/24 (R2-A17, R2-A24): the native Docker matrix row is "fresh install,
+# bootstrap/enrollment, password+MFA, recovery, administration, upgrade/restore".
+# Written out literally, not derived from the evaluator constant under test.
+NATIVE_DOCKER_JOURNEYS = (
+    "startup", "onboarding", "login", "refresh", "admin", "status", "recovery", "doctor", "upgrade", "restore",
+)
+
+
+def test_negative_network_required_journeys_include_upgrade_and_restore() -> None:
+    assert set(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS) == set(NATIVE_DOCKER_JOURNEYS)
+
+
+@pytest.mark.parametrize("dropped", NATIVE_DOCKER_JOURNEYS)
+def test_negative_network_result_lacking_any_native_docker_journey_is_not_pass(tmp_path: Path, dropped: str) -> None:
+    """Seeded omission: a PASS-labelled result without one journey (e.g. restore) fails its lane."""
+    lane = _lane("custom-docker-optional")
+    journeys = [name for name in NATIVE_DOCKER_JOURNEYS if name != dropped]
+    _write_negative_network(tmp_path, lane, journeys=journeys)
+    result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
+    assert result.status == "FAIL"
+    assert result.reason == f"negative-network result does not cover journeys: {dropped}"
+    _write_negative_network(tmp_path, lane, journeys=list(NATIVE_DOCKER_JOURNEYS))
+    assert LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA).status == "PASS"
+
+
 _MICROSOFT_ATTEMPT = {"event": "connect", "host": "login.microsoftonline.com", "port": 443, "violation": "microsoft"}
 _EXTERNAL_ATTEMPT = {"event": "connect", "host": "203.0.113.9", "port": 443, "violation": "external"}
 _BOUNDARY = _negative_network_payload(_lane("custom-docker-required"))["boundary"]

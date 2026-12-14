@@ -83,7 +83,8 @@ REGRESSION_SUITES: dict[str, tuple[str, ...]] = {
 }
 
 # Interface for the native negative-network evidence (#208 item 9): one JSON file
-# per mandatory lane, ``<results-dir>/<lane-id>.json``.
+# per mandatory lane, ``<results-dir>/<lane-id>.json``. The journeys are #208 item 9's
+# plus the native Docker matrix row's "upgrade/restore" (#208 items 17 and 24).
 NEGATIVE_NETWORK_SCHEMA = "riskhub.identity-negative-network.v1"
 NEGATIVE_NETWORK_REQUIRED_JOURNEYS: tuple[str, ...] = (
     "startup",
@@ -94,6 +95,8 @@ NEGATIVE_NETWORK_REQUIRED_JOURNEYS: tuple[str, ...] = (
     "status",
     "doctor",
     "recovery",
+    "upgrade",
+    "restore",
 )
 DEFAULT_NEGATIVE_NETWORK_RESULTS = Path("tests") / "results" / "identity-negative-network"
 # Internal dependencies the native journeys must visibly reach (non-vacuity), by role.
