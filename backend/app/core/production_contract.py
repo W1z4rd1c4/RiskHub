@@ -36,11 +36,6 @@ PRODUCTION_REQUIRED_CONFIG_KEYS: tuple[str, ...] = (
     "BOOTSTRAP_CRO_EMAIL",
 )
 
-PRODUCTION_REQUIRED_SECRET_MODES: tuple[str, ...] = (
-    "ENTRA_CLIENT_SECRET_FILE",
-    "ENTRA_CLIENT_CERTIFICATE_THUMBPRINT + ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY_FILE",
-)
-
 PRODUCTION_INVARIANTS: tuple[ProductionInvariant, ...] = (
     ProductionInvariant("DEBUG", "false", "Production must run without debug mode."),
     ProductionInvariant("MOCK_AUTH_ENABLED", "false", "Mock auth is forbidden in production."),

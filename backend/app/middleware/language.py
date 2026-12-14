@@ -15,7 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.i18n import DEFAULT_LOCALE, get_locale_from_header
+from app.i18n import get_locale_from_header
 
 
 class LanguageMiddleware(BaseHTTPMiddleware):
@@ -46,16 +46,3 @@ class LanguageMiddleware(BaseHTTPMiddleware):
         response.headers["Content-Language"] = locale
 
         return response
-
-
-def get_request_locale(request: Request) -> str:
-    """
-    Get the locale from the request state.
-
-    Args:
-        request: The Starlette/FastAPI request object
-
-    Returns:
-        The detected locale code (e.g., 'en', 'cs')
-    """
-    return getattr(request.state, "locale", DEFAULT_LOCALE)

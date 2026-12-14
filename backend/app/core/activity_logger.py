@@ -8,8 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.activity_redaction import (
     DB_ACTIVITY_METADATA_POLICY,
     SIEM_ACTIVITY_METADATA_POLICY,
-    SanitizedChanges,
-    build_activity_description,
     sanitize_activity_metadata,
     sanitize_changes,
 )
@@ -208,12 +206,3 @@ async def log_activity(
 
     # Note: commit handled by caller's transaction
     return entry
-
-
-def _generate_description(
-    entity_type: ActivityEntityType,
-    action: ActivityAction,
-    sanitized_changes: SanitizedChanges,
-) -> str:
-    """Generate human-readable description for an activity."""
-    return build_activity_description(entity_type.value, action.value, sanitized_changes)

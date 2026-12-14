@@ -7,12 +7,6 @@ class SchedulerJobError(Exception):
     category = "expected"
 
 
-class RetryableSchedulerJobError(SchedulerJobError):
-    """Transient scheduler job failure."""
-
-    category = "retryable"
-
-
 class FatalSchedulerJobError(SchedulerJobError):
     """Deterministic scheduler job failure."""
 
