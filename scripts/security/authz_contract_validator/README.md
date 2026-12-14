@@ -112,14 +112,13 @@ In `tests/backend/pytest/test_authz_contract_public_dates.py`:
 - retirement inventory: the retired shim and bridge names are absent from the
   adapter's namespace (loaded with `runpy`) and from tracked sources. Absence of a
   name is a fact about module namespaces that no CLI output can show;
-- deep-owner availability: `capability_catalog._extract_frontend_capability_fields`,
-  `capability_catalog._extract_backend_capability_fields`,
-  `discovery.BACKEND_ENDPOINT_AUTHZ_PATTERN` and
-  `contract_manifest.FRONTEND_AUTHZ_TOKEN_PATTERN` stay defined after the adapter
+- deep-owner availability: the backend and frontend capability-field extractors in
+  `capability_catalog.py` and the endpoint and frontend authorization token patterns
+  in `discovery.py` and `contract_manifest.py` stay defined after their adapter
   bridges were retired. The frontend parser test
   (`tests/frontend/unit/src/services/api/schemas/__tests__/crudCapabilitySchema.parser.test.ts`)
-  imports `_extract_frontend_capability_fields` by name, which is itself a
-  lower-level consumer outside the CLI.
+  imports the frontend extractor by name, which is itself a lower-level consumer
+  outside the CLI.
 
 Structure inventory markers retain strict coverage, date and malformed/duplicate
 checks, and any retained numeric claims must match measured Git-index facts. These
