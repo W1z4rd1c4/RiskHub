@@ -365,6 +365,14 @@ Deferred migrations from the September dependency backlog are tracked separately
   disabled. `eslint-plugin-react-refresh` 0.5 is configured through its
   `reactRefresh.configs.vite()` preset; its stricter export check keeps
   non-component constants out of component modules.
+  Lint runs on ESLint 10 with `@eslint/js` 10 and `globals` 17.
+  `eslint-plugin-jsx-a11y` 6.10.2, the latest release, still declares
+  `eslint` `^3`-`^9` as its peer range, so `frontend/package.json` admits ESLint 10
+  for it through an `overrides` entry (`"eslint": "$eslint"`). Its rules use no
+  API that ESLint 10 removed, and
+  `tests/frontend/unit/src/a11y/jsxA11yRuntime.test.ts` checks that seeded
+  violations still fail. Drop the override when the plugin's peer range
+  includes ESLint 10.
   Localization uses `i18next` 27 with `react-i18next` 17.1.13+ (the first 17.x
   release that types the `react` init options on i18next 27).
   The frontend builds with Vite 8 (Rolldown bundling, Oxc transforms and

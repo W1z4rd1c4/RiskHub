@@ -206,12 +206,11 @@ test.describe('Governed protected Process edit (#84)', () => {
         expect(vendor).not.toBeNull();
         const assetScenario = await getApprovalScenario('protected_asset_edit');
         const vendorScenario = await getApprovalScenario('protected_vendor_edit');
-        let process: Awaited<ReturnType<typeof createProcessViaApi>> | null = null;
         let asset: Awaited<ReturnType<typeof createAssetViaApi>> | null = null;
         let primaryFailure: unknown;
 
         try {
-            process = await createProcessViaApi({
+            const process = await createProcessViaApi({
                 l0_area: 'Composite evidence',
                 l1_process: processName,
                 preliminary_criticality: 'low',

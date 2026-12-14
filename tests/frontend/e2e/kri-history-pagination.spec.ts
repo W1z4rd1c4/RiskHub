@@ -19,7 +19,7 @@ async function mockApi(page: Page, locale: Locale, theme: string) {
     const user = { id: 177, email: 'history@example.test', name: 'History Reviewer', role: 'admin', role_display_name: 'Administrator', department_id: null, department_name: null, permissions: ['risks:read'], effective_permissions: ['risks:read'], access_scope: 'global', scope_label: 'Global' };
     await page.route('**/api/v1/**', async route => {
         const url = new URL(route.request().url());
-        let body: unknown = {};
+        let body: unknown;
         let status = 200;
         if (url.pathname.endsWith('/auth/config')) body = { auth_mode: 'hybrid_dev', demo_login_enabled: true, password_login_enabled: true, strict_capabilities: false, demo_personas: [{ section: 'privileged', name: 'History Reviewer', email: user.email, role_key: 'admin', dept_key: null, color: 'purple' }], sso: { enabled: false, provider: 'entra', tenant_id: null, client_id: null, authority: null, scopes: [] }, sso_error: null };
         else if (/\/auth\/(demo-login|refresh)$/.test(url.pathname)) body = { access_token: 'history-token', token_type: 'bearer', post_login_redirect_to: '/kris/177?tab=history', user };

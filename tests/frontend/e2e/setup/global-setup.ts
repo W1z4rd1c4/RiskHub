@@ -24,7 +24,7 @@ async function globalSetup(config: FullConfig): Promise<void> {
     } catch (error) {
         console.error('❌ Backend readiness check failed:', error);
         console.log('   Make sure backend is running: cd backend && python -m uvicorn app.main:app --reload');
-        throw new Error('Backend is not available. Start it before running E2E tests.');
+        throw new Error('Backend is not available. Start it before running E2E tests.', { cause: error });
     }
 
     // Check frontend availability

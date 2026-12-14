@@ -50,10 +50,9 @@ test('real invitation, local session, password change and desktop accessibility'
     await newPassword.fill(password);
     await page.getByRole('button', { name: /^continue$/i }).click();
     let codes: string[] = [];
-    let setupKey = '';
     if (config.local_mfa_policy === 'required') {
         await page.getByRole('button', { name: /show setup key/i }).click();
-        setupKey = await page.getByLabel(/authenticator setup key/i).inputValue();
+        const setupKey = await page.getByLabel(/authenticator setup key/i).inputValue();
         await page.getByLabel(/authentication code/i).fill(totp(setupKey));
         await page.getByRole('button', { name: /^verify$/i }).click();
         const list = page.getByRole('list');
