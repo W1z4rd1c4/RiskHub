@@ -327,7 +327,7 @@ configuration are refused before services are replaced. Configuration or secret 
 of the other method are refused by name at render, preflight and startup
 ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)).
 
-Release evidence for this delivery omits real Entra tenant journeys and Linux
-runtime journeys by owner decision (2026-09-26, `SKIPPED_BY_OWNER`); those
+Release evidence skips real Entra tenant journeys and Linux runtime journeys by
+owner decision ([ADR-019 §5](../adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)); those
 environment journeys are unverified. No document here authorizes a production
 deployment; follow your normal change approval.

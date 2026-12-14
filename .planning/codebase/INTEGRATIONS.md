@@ -97,3 +97,12 @@ verified-TLS SMTP delivered through the existing outbox. Separate protected keys
 factor/delivery data. Debug native startup connects Redis; ordinary hybrid demo defaults
 remain unchanged. [Native credentials](../../docs/security/identity-local-credentials.md)
 is the configuration and session-policy source.
+
+## Identity deployment methods update (2026-12-14)
+
+Entra (`microsoft_sso`/`graph`) and native (`password`/`none`) are separate, explicitly
+selected deployment methods with method-owned configuration keys and secret files;
+mixed inputs fail closed at render, preflight and startup. Native production is
+admitted only with the complete secure native profile of
+[ADR-019](../../docs/adr/ADR-019-separate-identity-deployment-methods.md) (#208), and
+a native installation constructs no Microsoft identity or Graph client.

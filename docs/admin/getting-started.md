@@ -52,9 +52,10 @@ Safety rules for day-one validation:
 Confirm the installed authentication profile with the deployment owner. Entra accounts
 retain organization-managed credentials. Identity-schema upgrades require the explicit
 installation adoption check in the deployment runbook before access work.
-Native account invitations and user password management are staged backend features;
-read [User and Access Governance](./user-management.md#native-local-account-invitations-and-passwords)
-for the required/optional MFA behavior and current UI release boundary.
+Native installations (admitted in production only with the complete ADR-019 secure
+profile) use account invitations and user-managed passwords; read
+[User and Access Governance](./user-management.md#native-local-account-invitations-and-passwords)
+for the required/optional MFA behavior.
 
 ## Readiness States
 

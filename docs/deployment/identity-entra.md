@@ -16,8 +16,8 @@ The general install/upgrade/rollback flow for both targets is in
 
 ## Release evidence and its limits
 
-The repository owner skipped real Entra tenant journeys and real Linux
-deployment/runtime journeys for this delivery (2026-09-26, `SKIPPED_BY_OWNER`).
+Release evidence skips real Entra tenant journeys and real Linux
+deployment/runtime journeys by owner decision ([ADR-019 §5](../adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)).
 Entra contract regressions with stubbed token/Graph verification and Linux
 packaging/static/render checks still apply. Validate sign-in, offboarding and
 outage behavior against a dedicated non-production tenant before relying on them.

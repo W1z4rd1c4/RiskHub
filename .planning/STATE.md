@@ -88,3 +88,13 @@ restartable signing cutover through installed maintenance commands. The source n
 production guard stays closed pending #208. The owner explicitly excluded real Entra
 and Linux environment journeys from the remaining release acceptance; live #208
 records that scope amendment. GitHub remains authoritative for delivery/merge status.
+
+### Identity deployment method snapshot — 2026-12-14
+
+#208 ([ADR-019](../docs/adr/ADR-019-separate-identity-deployment-methods.md)) replaces
+the source native production guard with the complete secure native profile check:
+native production is admitted only when that profile is complete, and Entra and native
+are separate, explicitly selected deployment methods with method-owned configuration
+and secret files. Release parity records per-method lanes; the real-Entra-tenant and
+Linux-runtime lanes remain skipped by owner decision (ADR-019 section 5). GitHub
+remains authoritative for delivery/merge status.

@@ -38,7 +38,7 @@ fallback or converts an uncertain directory result into account deletion.
 | Installation initialization/adoption | `backend/app/services/identity_installation.py` | Validated immutable profile/binding; only explicit Entra adoption constructs a directory provider. |
 | Public health/readiness | `backend/app/api/v1/endpoints/health.py` | `external_directory=not_applicable`; no identity binding or directory network probe. |
 | Admin telemetry | `backend/app/services/_admin_telemetry/lifecycle.py` | `not_applicable` plus persisted binding for authorized admins; no directory network probe. |
-| Installer status/doctor/repair/preflight | `scripts/install_lib/{status,doctor,lifecycle}.py`, `scripts/prod/{status,preflight,bootstrap_db}.sh`, deployment renderer | The shared renderer and target adapters select Entra/native configuration and bootstrap. Operator status/doctor expose profile/MFA policy, disabled-directory applicability, delivery degradation, security unavailability and pending onboarding; repair never alters identity authority. Native production admission remains closed until #208. |
+| Installer status/doctor/repair/preflight | `scripts/install_lib/{status,doctor,lifecycle}.py`, `scripts/prod/{status,preflight,bootstrap_db}.sh`, deployment renderer | The shared renderer and target adapters select Entra/native configuration and bootstrap. Operator status/doctor expose profile/MFA policy, disabled-directory applicability, delivery degradation, security unavailability and pending onboarding; repair never alters identity authority. Native production admission requires the complete ADR-019 secure profile. |
 | Local directory and business pickers | `/users/directory`, `/users/lookup`, `/access/users`, department/manager/owner projections | Continue using local persisted Users and existing permission/scope filters, independent of external-directory admission. |
 
 ## Public configuration and capabilities
@@ -90,4 +90,5 @@ HTTP/direct calls, zero external HTTP attempts, retained local directory access,
 operator-only diagnostics and literal actor/target capability expectations.
 `test_native_negative_network.py` adds the non-debug process/Docker lane: every native
 journey runs under a resolver/socket audit hook that refuses Microsoft hosts. Real
-tenant and Linux runtime journeys are `SKIPPED_BY_OWNER` (#208 amendment 2026-09-26).
+tenant and Linux runtime journeys are skipped by owner decision
+([ADR-019 §5](../adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)).

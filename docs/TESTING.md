@@ -392,7 +392,8 @@ the privilege-wrapper regression with a pinned Debian Python test image.
 Component tests and Docker bootstrap replays establish installer behavior. Release
 evidence is the ADR-019 lane matrix (`make -f scripts/Makefile release-parity-identity-lanes`)
 plus the native negative-network lanes below; real Entra tenant and Linux runtime
-journeys are `SKIPPED_BY_OWNER` (#208 amendment 2026-09-26), never PASS.
+journeys are skipped by owner decision ([ADR-019 §5](./adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)) and recorded as
+`SKIPPED_BY_OWNER`, never PASS.
 
 ### Native negative-network lanes
 
