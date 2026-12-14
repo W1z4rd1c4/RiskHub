@@ -98,10 +98,31 @@ slot. Total slot memory is worker count × 128 MiB, plus ordinary process memory
 The host benchmark script records actual runtime data; supported deployment-target
 resource/latency acceptance still needs the final operational gate.
 
+### Measured KDF envelope (2026-12-14) — CONTAINER/CI-RUNNER EVIDENCE, NOT a deployment-host qualification
+
+Source `1a9024f`, `python -m scripts.benchmark_local_auth --samples 20` plus an ad-hoc
+multi-process burst (W worker processes × 10 simultaneous real-cost hashes through
+`run_password_work`). Shared 4-vCPU/16-GB development VM, load average 9–11 from other
+work, so latencies are pessimistic and not repeatable host data.
+
+| Run | Hash+verify median / max | 2 concurrent hashes | Burst W=1 / 4 / 8: admitted, admitted median | Overload response |
+|---|---|---|---|---|
+| Native CPython 3.13.18 (VM) | 0.314 / 0.381 s | 0.268 s | 2, 0.19 s / 8, 0.52 s / 16, 1.70 s | 503 `AUTH_CAPACITY` in ≤11 µs |
+| `python:3.13.18-alpine3.24` (Dockerfile base digest `9ef1a599…`) + hashed runtime lock, `--network none --cpus 4 --memory 2g` | 0.305 / 0.356 s | 0.288 s | 2, 0.17 s / 8, 0.98 s / 16, 1.54 s | 503 `AUTH_CAPACITY` in ≤15 µs |
+
+Every burst admitted exactly two hashes per process and rejected the rest without
+queueing; per-process peak RSS rose by 128 MiB (two 64-MiB slots) to ~210 MiB. Eight
+workers stayed within a 2-GiB container limit. The container run is the image base and
+locked dependencies, not the fully built release image, and no deployment host was
+measured: record target-host numbers with the benchmark script and an equivalent
+multi-process burst before #208 admission.
+
 Native writes accept 15–128 Unicode code points, preserve spaces/case exactly,
 reject ill-formed Unicode and never truncate. They use the packaged checksum-pinned
 SecLists 10k common-password list and optional operator additions, without external
-password queries. The list is a bounded denylist, **not an exhaustive breach corpus**.
+password queries. The list is a bounded denylist, **not an exhaustive breach corpus**:
+only one packaged entry is 15+ code points long, so length plus operator additions
+carry most of the practical protection for policy-length passphrases.
 MIT license and pinned source/checksum are beside the data. Missing/corrupt required
 policy data prevents credential setting. Composition rules and periodic expiry are
 not imposed. Legacy bcrypt hashes verify only within the 72-byte input limit and
@@ -205,7 +226,11 @@ unrelated valid sessions. UI and full installation diagnostics ship in later gro
 journeys and misuse. `test_local_identity_delivery.py` uses a real TLS SMTP test
 server and real crypto. `test_local_identity_postgres.py` uses independent HTTP/DB
 transactions and observed database lock waits. `test_local_identity_redis.py` uses
-a real Redis instance when `TEST_REDIS_URL` is set. Skipped external infrastructure
+a real Redis instance when `TEST_REDIS_URL` is set. `test_native_credential_closeout_gaps.py`
+proves operator-blocklist denials at enrollment/reset/change/legacy-rehash seams, generic
+denial for missing/malformed stored hashes, HTTP
+KDF overload (503 without lockout) and the worker memory envelope, and server-side
+rejection of native routes under Entra/hybrid profiles. Skipped external infrastructure
 checks are not acceptance evidence. The PR records commands and exact candidate
 identity; no result in this document is inferred from a test's existence.
 
