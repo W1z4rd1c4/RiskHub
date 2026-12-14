@@ -128,10 +128,12 @@ describe('Vendor derived section (engine block, #49)', () => {
                 })}
             />,
         );
-        // #191: a genuine empty sub-section is the shared, announced EmptyState inside its own block.
-        const empty = within(screen.getByTestId('vendor-derived-transitive')).getByRole('status');
+        // #191: a genuine empty sub-section is the shared EmptyState inside its own block; it is part
+        // of the loaded record, so a static block, not a live region (C2-g5).
+        const empty = within(screen.getByTestId('vendor-derived-transitive')).getByTestId('vendor-derived-transitive-empty');
         expect(empty).toHaveTextContent('derived.transitive.empty');
         expect(empty).toHaveAttribute('data-kind', 'no-data');
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
         expect(screen.getByTestId('vendor-derived-tier')).toHaveTextContent('Standard provider');
         // MAXIFS-empty -> 0 -> the workbook's blank class renders as a dash.
         expect(screen.getAllByText('—').length).toBeGreaterThan(0);

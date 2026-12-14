@@ -555,7 +555,7 @@ manager.
 | Outcome | Primitive | Semantics |
 | --- | --- | --- |
 | First load | `LoadingState` (spinner, or a `skeleton` shaped like the expected content) | label in a polite `role="status"`; the placeholder is `aria-busy` |
-| Genuine empty (nothing exists yet) | `EmptyState kind="no-data"` | `role="status"` |
+| Genuine empty (nothing exists yet) | `EmptyState kind="no-data"` | `role="status"`; a static block of a record already loaded (an empty sub-list under its heading) passes `live={false}` and is plain content |
 | No matches (filters or search) | `EmptyState kind="no-results"` | `role="status"` |
 | Denied / unavailable (403; 404 where the read contract conflates them) | `AccessDeniedState` | silent on first render, `live` when it replaces content already shown; never Retry |
 | Error without data | `ErrorState` (`variant="block"`) | `role="alert"` + Retry scoped to the failed request |
@@ -565,7 +565,16 @@ manager.
 **Footprint follows absence.** `layout="page"` only when the whole route has
 nothing to show (first load or unavailable record of a detail page,
 `DetailLoadUnavailableState`, the Dashboard overview); it carries the route
-`h1` through `ErrorState headingLevel={1}` (the layout's route-focus target).
+`h1` through `ErrorState headingLevel={1}` (the layout's route-focus target),
+which takes the one page-title role (`PAGE_TITLE_CLASS`, the same rendered
+type as the record's own `h1`). Where the route keeps its `PageHeader` `h1`
+(the Dashboard overview failure), the page-level state title stays a
+`text-xl` paragraph under it, deliberately: it is not a second page title.
+Every detail route (Issue, Process, KRI, Vendor) shows its first load as the
+same labelled page spinner (`LoadingState layout="page"`, "Loading KRI
+data…"); the KRI route's former unlabelled two-block skeleton was dropped on
+purpose, as it matched neither the overview layout nor the other routes. A
+`skeleton` is for a region whose shape is known (a table or chart body).
 `layout="section"` replaces one card's body and sits inside that card's
 `Card`, never as a second card, so sibling sections stay visible.
 `layout="inline"` is a row inside a block that keeps its heading (an empty
@@ -574,7 +583,10 @@ action that started it (`Button isLoading`, `ErrorState isRetrying`): Retry
 keeps focus while busy and the state never moves focus itself.
 
 **One announcement per change.** A state is one live region; do not wrap it
-in another `role="status"`/`role="alert"` or repeat its text in a toast.
+in another `role="status"`/`role="alert"` or repeat its text in a toast. A
+block that is simply part of a record rendered once (the Issue overview's "No
+linked entities." / "No exceptions recorded.", a derived transitive table with
+no rows) is not a change and is not announced: `EmptyState live={false}`.
 Domain copy (`detail_load.*`, `kris:overview.linked_risk_unavailable`, …) is
 passed in; a failed or restricted read is never rendered as empty or zero.
 

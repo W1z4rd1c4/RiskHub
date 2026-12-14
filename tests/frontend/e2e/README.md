@@ -108,12 +108,16 @@ state on the Issue, Process, KRI and Vendor details, the Issue stale-with-error 
 linked-Risk section and the Dashboard KRI widgets, and genuine-empty detail blocks. It asserts the
 role (status/alert), visible safe siblings, containment in the section, no focus move on render and
 a Retry reached with Tab; the failures repeat in all themes × EN/CS at 1024 and 1440. The stale test
-waits out the 30 s detail stale time.
+fails the record GET and presses the route's own Refresh, so the retained record's refetch fails
+without a fixed wait for the 30 s detail stale time. The Dashboard widget test counts the GETs per widget route and asserts a breach Retry re-runs
+only the breach request; static genuine-empty blocks are checked to be plain content, not live
+regions.
 
 `ui-reduced-motion.spec.ts` (#191, tag `@ui-motion`) compares `reducedMotion: 'reduce'` with
 `'no-preference'` from per-frame computed styles: CSS transitions/animations, a spinner and its
-status label, Dashboard and KRI overview sections, the Dashboard filter disclosure, a dialog open
-(and its focus) and the Risk overview's Framer entrance.
+status label, Dashboard, Risk and KRI overview sections (no entrance in either mode), the Dashboard
+filter disclosure, a dialog open (and its focus) and a filter-chip removal (an opacity exit that
+`MotionConfig` alone would still fade, so it fails if `useMotionTransition` ignores the setting).
 
 `ui-related-records.spec.ts` (#188, tag `@ui-related-records`) serves one linked Risk with a long
 unbroken identifier and a long title to the Control's mitigated risks (compact `RelatedRecordSummary`)

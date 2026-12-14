@@ -33,8 +33,8 @@ const COPY: Record<Locale, {
         retry: 'Retry',
         unavailableTitle: 'Record unavailable',
         staleTitle: 'This information may be out of date',
-        kriLoading: 'Loading KRI Data',
-        issueLoading: 'Loading issue data',
+        kriLoading: 'Loading KRI data…',
+        issueLoading: 'Loading issue data…',
         linkedRiskUnavailable: 'Linked risk unavailable',
         breachesFailed: 'Unable to load KRI breaches',
         currentValue: 'Current Value',
@@ -46,8 +46,8 @@ const COPY: Record<Locale, {
         retry: 'Zkusit znovu',
         unavailableTitle: 'Záznam není dostupný',
         staleTitle: 'Tyto informace mohou být zastaralé',
-        kriLoading: 'Načítání dat KRI...',
-        issueLoading: 'Načítání dat nálezu',
+        kriLoading: 'Načítání dat KRI…',
+        issueLoading: 'Načítání dat nálezu…',
         linkedRiskUnavailable: 'Navázané riziko není k dispozici',
         breachesFailed: 'Nepodařilo se načíst porušení KRI',
         currentValue: 'Aktuální hodnota',
@@ -166,6 +166,20 @@ async function tabTo(page: Page, target: Locator, maxTabs = 250): Promise<void> 
     throw new Error(`Tab did not reach ${target.toString()} within ${maxTabs} presses`);
 }
 
+/** The rendered type of a title: one page-title role means the same computed recipe (#185, C2-g6). */
+async function titleType(title: Locator) {
+    return title.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+            fontFamily: style.fontFamily,
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+            letterSpacing: style.letterSpacing,
+            color: style.color,
+        };
+    });
+}
+
 /** Rendering a state never moves focus: it is on the body or the route's own `h1` focus target. */
 async function expectFocusNotMovedInto(region: Locator): Promise<void> {
     const focus = await region.evaluate((element) => {
@@ -222,7 +236,9 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
             const state = page.getByTestId('detail-load-unavailable');
             await expect(state).toBeVisible({ timeout: 15_000 });
             await expect(state).toHaveAttribute('role', 'alert');
-            await expect(state.getByRole('heading', { level: 1, name: COPY.en.unavailableTitle })).toBeVisible();
+            const stateTitle = state.getByRole('heading', { level: 1, name: COPY.en.unavailableTitle });
+            await expect(stateTitle).toBeVisible();
+            const stateTitleType = await titleType(stateTitle);
             await expect(page.locator('#main-content [role="alert"]')).toHaveCount(1);
             await expectFocusNotMovedInto(state);
             await expectNoHorizontalOverflow(page);
@@ -233,6 +249,8 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
             await page.keyboard.press('Enter');
             await expect(state).toHaveCount(0, { timeout: 15_000 });
             await expect(page.locator('#main-content h1')).not.toHaveText(COPY.en.unavailableTitle);
+            // The unavailable state's h1 and the record's h1 are one page-title role (same type).
+            expect(await titleType(page.locator('#main-content h1').first()), 'page-title type').toEqual(stateTitleType);
         });
     }
 
@@ -244,13 +262,12 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
         const title = page.locator('#main-content h1');
         await expect(title).toHaveText(/E2E-ISSUE-001/);
 
-        // Leave inside the app, wait out the 30 s detail stale time, fail the refetch and return:
-        // the cached record is shown while its refetch fails.
-        await page.getByRole('button', { name: /Back to issues/i }).first().click();
-        await expect(page).toHaveURL(/\/issues(?:\?.*)?$/);
-        await page.waitForTimeout(31_000);
+        // C2-S1: no fixed wait for the 30 s stale time; the route's own Refresh re-runs the record
+        // query and that refetch fails, so the cached record is shown while its refresh failed.
         record.fail(500);
-        await page.goBack();
+        const refreshed = page.waitForResponse((response) => recordUrl('issues', ids.issue).test(response.url()));
+        await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+        expect((await refreshed).status(), 'the refresh request fails').toBe(500);
         const banner = page.getByRole('alert').filter({ hasText: COPY.en.staleTitle });
         await expect(banner).toBeVisible({ timeout: 15_000 });
         // Retained data: the record stays on screen with its own title, no page replacement.
@@ -302,39 +319,54 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
         await expect(page.getByRole('heading', { name: COPY.en.currentValue })).toBeVisible();
     });
 
-    test('Detail genuine-empty blocks render the shared status inside their own section', async ({ croPage: page }) => {
+    test('Detail genuine-empty blocks render the shared empty state inside their own section', async ({ croPage: page }) => {
         test.setTimeout(90_000);
         const ids = await resolveIds();
 
         await rewriteJson(page, recordUrl('issues', ids.issue), (body) => { body.links = []; body.exceptions = []; });
         await open(page, `/issues/${ids.issue}`);
         const links = page.getByRole('heading', { name: 'Linked Entities' }).locator('..');
-        await expect(links.getByRole('status')).toHaveText(COPY.en.noLinkedEntities);
+        await expect(links.getByTestId('issue-links-empty')).toHaveText(COPY.en.noLinkedEntities);
         await expect(page.locator('#main-content [role="alert"]')).toHaveCount(0);
+        // Static blocks of the loaded record are read in place: no live region announces them (C2-g5).
+        const exceptions = page.getByRole('heading', { name: 'Exceptions', exact: true }).locator('..');
+        await expect(exceptions.getByTestId('issue-exceptions-empty')).toBeVisible();
+        await expect(links.getByRole('status')).toHaveCount(0);
+        await expect(exceptions.getByRole('status')).toHaveCount(0);
 
         await rewriteJson(page, recordUrl('processes', ids.process), (body) => {
             (body.derived as { transitive_vendor_links: unknown[] }).transitive_vendor_links = [];
         });
         await open(page, `/processes/${ids.process}`);
-        await expect(page.getByTestId('process-derived-transitive').getByRole('status')).toHaveText(COPY.en.noTransitiveVendors);
+        await expect(page.getByTestId('process-derived-transitive').getByTestId('process-derived-transitive-empty')).toHaveText(COPY.en.noTransitiveVendors);
+        await expect(page.getByTestId('process-derived-transitive').getByRole('status')).toHaveCount(0);
 
         await rewriteJson(page, recordUrl('vendors', ids.vendor), (body) => {
             const derived = body.derived as { transitive_process_links: unknown[] } | null;
             if (derived) derived.transitive_process_links = [];
         });
         await open(page, `/vendors/${ids.vendor}`);
-        await expect(page.getByTestId('vendor-derived-transitive').getByRole('status')).toHaveText(COPY.en.noTransitiveProcesses);
+        await expect(page.getByTestId('vendor-derived-transitive').getByTestId('vendor-derived-transitive-empty')).toHaveText(COPY.en.noTransitiveProcesses);
+        await expect(page.getByTestId('vendor-derived-transitive').getByRole('status')).toHaveCount(0);
 
         // `risk_id` 0 is the "no linked Risk" value the client treats as empty (`!riskId`).
         await rewriteJson(page, recordUrl('kris', ids.kri), (body) => { body.risk_id = 0; });
         await open(page, `/kris/${ids.kri}`);
         const linked = page.getByTestId('kri-linked-risk-section');
-        await expect(linked.getByRole('status')).toBeVisible();
+        await expect(linked.getByTestId('kri-linked-risk-empty')).toHaveAttribute('role', 'status');
         await expect(linked.getByRole('alert')).toHaveCount(0);
     });
 
     test('Dashboard KRI widgets: loading, empty and a failure with keyboard Retry stay inside their card', async ({ croPage: page }) => {
         test.setTimeout(90_000);
+        const requestCounts = { breaches: 0, overdue: 0, dueSoon: 0 };
+        page.on('request', (request) => {
+            if (request.method() !== 'GET') return;
+            const path = new URL(request.url()).pathname;
+            if (path.endsWith('/api/v1/kris/breaches')) requestCounts.breaches += 1;
+            if (path.endsWith('/api/v1/kris/overdue')) requestCounts.overdue += 1;
+            if (path.endsWith('/api/v1/kris/due-soon')) requestCounts.dueSoon += 1;
+        });
         const breaches = await controlRequests(page, '**/api/v1/kris/breaches*');
         breaches.hold();
         await page.route('**/api/v1/kris/overdue*', (route) => (isGet(route) ? route.fulfill({ json: [] }) : route.fallback()));
@@ -357,12 +389,21 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
         await expectContained(alert, breachWidget);
         await expectFocusNotMovedInto(breachWidget);
 
+        // Retry scope (C2-P3): count the GETs per widget route; Retry re-runs only the breach request.
+        const before = { ...requestCounts };
         const retry = alert.getByRole('button', { name: COPY.en.retry });
         await tabTo(page, retry);
         breaches.pass();
+        const retried = page.waitForResponse((response) => /\/api\/v1\/kris\/breaches/.test(response.url())
+            && response.request().method() === 'GET' && response.ok());
         await page.keyboard.press('Enter');
+        const retriedBreaches = await (await retried).json() as unknown[];
         await expect(breachWidget.getByRole('alert')).toHaveCount(0, { timeout: 15_000 });
-        await expect(breachWidget.getByRole('status').or(breachWidget.getByRole('link').first())).toBeVisible();
+        expect(retriedBreaches.length, 'seeded active breaches').toBeGreaterThan(0);
+        await expect(breachWidget.getByTestId('kri-breach-total')).toHaveText(String(retriedBreaches.length));
+        expect(requestCounts.breaches - before.breaches, 'breach GETs caused by Retry').toBe(1);
+        expect(requestCounts.overdue - before.overdue, 'overdue GETs caused by the breach Retry').toBe(0);
+        expect(requestCounts.dueSoon - before.dueSoon, 'due-soon GETs caused by the breach Retry').toBe(0);
     });
 
     test.describe('in every theme and locale at 1024 and 1440', () => {

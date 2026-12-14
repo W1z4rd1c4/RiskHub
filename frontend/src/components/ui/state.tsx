@@ -3,6 +3,7 @@ import { AlertCircle, AlertTriangle, Inbox, Loader2, RefreshCw, SearchX, ShieldX
 
 import { Button } from '@/components/ui/button';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { PAGE_TITLE_CLASS } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import type { Namespace } from '@/i18n/types';
 import { cn } from '@/lib/utils';
@@ -121,6 +122,12 @@ export interface EmptyStateProps {
     /** `no-data`: nothing exists yet; `no-results`: filters or search matched nothing. */
     kind?: EmptyStateKind;
     action?: ReactNode;
+    /**
+     * `true` (default): a polite `role="status"`, for an outcome that replaces what was shown (a
+     * list or section resolving to empty). `false`: a static block of a record already loaded (an
+     * empty sub-list under its heading) that is read in place and not announced (#191).
+     */
+    live?: boolean;
     className?: string;
     testId?: string;
 }
@@ -132,6 +139,7 @@ export function EmptyState({
     description,
     kind = 'no-data',
     action,
+    live = true,
     className,
     testId,
 }: EmptyStateProps) {
@@ -139,7 +147,7 @@ export function EmptyState({
     const isInline = layout === 'inline';
 
     return (
-        <div role="status" data-kind={kind} data-testid={testId} className={cn(LAYOUT_CLASS[layout], className)}>
+        <div role={live ? 'status' : undefined} data-kind={kind} data-testid={testId} className={cn(LAYOUT_CLASS[layout], className)}>
             {Icon ? (
                 <Icon aria-hidden="true" className={cn('shrink-0 text-muted-foreground', isInline ? 'size-4' : 'size-12')} />
             ) : null}
@@ -269,11 +277,13 @@ function StateTitle({ layout, headingLevel, children }: {
     headingLevel?: keyof typeof STATE_HEADING;
     children: ReactNode;
 }) {
-    const className = STATE_TITLE_CLASS[layout];
-    if (!headingLevel) return <p className={className}>{children}</p>;
+    if (!headingLevel) return <p className={STATE_TITLE_CLASS[layout]}>{children}</p>;
     const Heading = STATE_HEADING[headingLevel];
-    const routeTitle = headingLevel === 1 ? { tabIndex: -1, 'data-page-title': '' } : null;
-    return <Heading {...routeTitle} className={className}>{children}</Heading>;
+    // #185/#191: a state title that is the route's `h1` takes the one page-title role.
+    if (headingLevel === 1) {
+        return <Heading tabIndex={-1} data-page-title="" className={PAGE_TITLE_CLASS}>{children}</Heading>;
+    }
+    return <Heading className={STATE_TITLE_CLASS[layout]}>{children}</Heading>;
 }
 
 

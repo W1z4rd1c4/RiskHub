@@ -44,20 +44,26 @@ describe('IssueOverviewTab genuine-empty sub-sections (#191)', () => {
     it('renders no linked entities and no exceptions as shared EmptyStates under their own headings', () => {
         renderOverview();
 
-        const links = within(subsection('Linked Entities')).getByRole('status');
+        const links = within(subsection('Linked Entities')).getByTestId('issue-links-empty');
         expect(links).toHaveTextContent('No linked entities.');
         expect(links).toHaveAttribute('data-kind', 'no-data');
 
-        const exceptions = within(subsection('Exceptions')).getByRole('status');
+        const exceptions = within(subsection('Exceptions')).getByTestId('issue-exceptions-empty');
         expect(exceptions).toHaveTextContent('No exceptions recorded.');
         expect(exceptions).toHaveAttribute('data-kind', 'no-data');
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
+    it('does not mount the static empty blocks as live regions: nothing is announced on load (C2-g5)', () => {
+        renderOverview();
+        expect(screen.queryAllByRole('status')).toEqual([]);
+        expect(document.querySelectorAll('[aria-live], [role="status"], [role="alert"]')).toHaveLength(0);
+    });
+
     it('localizes the empty copy for Czech', async () => {
         await i18n.changeLanguage('cs');
         renderOverview();
-        expect(screen.getAllByRole('status').map((node) => node.textContent)).toEqual([
+        expect([screen.getByTestId('issue-links-empty'), screen.getByTestId('issue-exceptions-empty')].map((node) => node.textContent)).toEqual([
             i18n.t('detail.messages.no_linked_entities', { ns: 'issues' }),
             i18n.t('detail.messages.no_exceptions', { ns: 'issues' }),
         ]);

@@ -416,7 +416,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                         >
                             <CardTitle as="h3">{t('derived.transitive.title')}</CardTitle>
                             {process.derived.transitive_vendor_links.length === 0 ? (
-                                <EmptyState layout="inline" title={t('derived.transitive.empty')} />
+                                <EmptyState layout="inline" live={false} title={t('derived.transitive.empty')} testId="process-derived-transitive-empty" />
                             ) : (
                                 <Table density="compact">
                                     <THead>

@@ -92,7 +92,7 @@ export function VendorDerivedSection({ derived }: { derived: VendorDerived }) {
             <div className="space-y-3 border-t border-border pt-4" data-testid="vendor-derived-transitive">
                 <CardTitle as="h3">{t('derived.transitive.title')}</CardTitle>
                 {derived.transitive_process_links.length === 0 ? (
-                    <EmptyState layout="inline" title={t('derived.transitive.empty')} />
+                    <EmptyState layout="inline" live={false} title={t('derived.transitive.empty')} testId="vendor-derived-transitive-empty" />
                 ) : (
                     <Table density="compact" regionLabel={t('derived.transitive.title')}>
                         <THead>

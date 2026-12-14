@@ -56,7 +56,7 @@ export function IssueOverviewTab({ issue, sourceLabel, t }: IssueOverviewTabProp
                         {t('detail.sections.linked_entities')}
                     </CardTitle>
                     {issue.links.length === 0 ? (
-                        <EmptyState layout="inline" title={t('detail.messages.no_linked_entities')} />
+                        <EmptyState layout="inline" live={false} title={t('detail.messages.no_linked_entities')} testId="issue-links-empty" />
                     ) : (
                         <ul className="space-y-2">
                             {issue.links.map((link) => (
@@ -95,7 +95,7 @@ export function IssueOverviewTab({ issue, sourceLabel, t }: IssueOverviewTabProp
                         {t('detail.sections.exceptions')}
                     </CardTitle>
                     {issue.exceptions.length === 0 ? (
-                        <EmptyState layout="inline" title={t('detail.messages.no_exceptions')} />
+                        <EmptyState layout="inline" live={false} title={t('detail.messages.no_exceptions')} testId="issue-exceptions-empty" />
                     ) : (
                         <ul className="space-y-2">
                             {issue.exceptions

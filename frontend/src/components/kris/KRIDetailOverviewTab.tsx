@@ -166,7 +166,7 @@ export function KRIDetailOverviewTab({
                     />
                     </>
                 ) : (
-                    <EmptyState title={t('common:empty.no_risk_info')} testId="kri-linked-risk-load-state" />
+                    <EmptyState title={t('common:empty.no_risk_info')} testId="kri-linked-risk-empty" />
                 )}
             </Card>
 

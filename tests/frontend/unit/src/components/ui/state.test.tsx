@@ -142,6 +142,16 @@ describe('EmptyState', () => {
         rerender(<EmptyState title="Nothing" icon={null} layout="inline" />);
         expect(container.querySelector('svg')).toBeNull();
     });
+
+    it('renders a static block of a loaded record as plain content, not a live region (#191, C2-g5)', () => {
+        renderWithoutProviders(<EmptyState title="No linked entities." layout="inline" live={false} testId="static-empty" />);
+        const block = screen.getByTestId('static-empty');
+        expect(block).not.toHaveAttribute('role');
+        expect(block).not.toHaveAttribute('aria-live');
+        expect(block).toHaveAttribute('data-kind', 'no-data');
+        expect(block).toHaveTextContent('No linked entities.');
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
 });
 
 describe('ErrorState', () => {
