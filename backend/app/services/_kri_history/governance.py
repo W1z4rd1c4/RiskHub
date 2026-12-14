@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Literal, Protocol
+from typing import Protocol
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,29 +38,6 @@ class KRIValueMutationSnapshot:
     current_value: float | None
     last_period_end: date | None
     last_reported_at: datetime | None
-
-
-@dataclass(frozen=True)
-class KriValueGovernanceOutcome:
-    status: Literal["direct_recorded", "approval_queued", "stale_period", "duplicate_period", "blocked"]
-    response: KRIResponse | ApprovalQueuedResponse | None = None
-    reason: str | None = None
-
-
-@dataclass(frozen=True)
-class KriCorrectionExecutionPlan:
-    kri: KeyRiskIndicator
-    entry: KRIValueHistory
-    new_value: float
-    reason: str | None
-
-
-@dataclass(frozen=True)
-class KriHistoryProjection:
-    response: KRIHistoryListResponse
-    total: int
-    offset: int
-    limit: int
 
 
 def capture_kri_value_mutation_snapshot(kri: KRIValueMutationTarget) -> KRIValueMutationSnapshot:

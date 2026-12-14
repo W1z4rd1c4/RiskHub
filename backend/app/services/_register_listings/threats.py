@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,9 +31,6 @@ from app.services._ict_register_lifecycle.threat_projection import (
     serialize_threat_detail,
 )
 from app.services._ict_register_reference import THREAT_CATEGORY_CODES
-
-ThreatView = Literal["all", "category", "threat_steward", "relevant_subject", "linked_risk"]
-ThreatGroup = Literal["category", "threat_steward", "relevant_subject", "linked_risk"]
 
 _VALID_VIEWS = frozenset(("all", "category", "threat_steward", "relevant_subject", "linked_risk"))
 _VALID_GROUPS = _VALID_VIEWS - {"all"}

@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from typing import Any
 
-from sqlalchemy import String, asc, case, desc, false, func, literal, or_, select, union_all
+from sqlalchemy import String, asc, case, desc, false, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -830,67 +830,6 @@ def coerce_vendor_list_criteria(
         sort_by=collection_query.sort.field if collection_query.sort else sort_by,
         sort_order=collection_query.sort.direction if collection_query.sort else sort_order,
     )
-
-
-def apply_vendor_list_filters(query: Any, current_user: User, criteria: VendorListCriteria) -> Any:
-    query = apply_vendor_visibility_scope(query, current_user, department_id=criteria.department_id)
-
-    if criteria.lifecycle:
-        lifecycle_clauses = []
-        if "active" in criteria.lifecycle:
-            lifecycle_clauses.append(archived_clause(Vendor, archived=False))
-        if "archived" in criteria.lifecycle:
-            lifecycle_clauses.append(archived_clause(Vendor, archived=True))
-        query = query.where(or_(*lifecycle_clauses))
-    elif not criteria.include_archived:
-        query = query.where(archived_clause(Vendor, archived=False))
-    if criteria.vendor_type is not None:
-        query = query.where(Vendor.vendor_type == criteria.vendor_type.value)
-    if criteria.dora_relevant is not None:
-        query = query.where(Vendor.dora_relevant == criteria.dora_relevant)
-    if criteria.supports_important_core_insurance_function is not None:
-        query = query.where(
-            Vendor.supports_important_core_insurance_function == criteria.supports_important_core_insurance_function
-        )
-    if criteria.is_significant_vendor is not None:
-        query = query.where(Vendor.is_significant_vendor == criteria.is_significant_vendor)
-    if criteria.outsourcing_owner_user_id is not None:
-        query = query.where(Vendor.outsourcing_owner_user_id == criteria.outsourcing_owner_user_id)
-    if criteria.process is not None:
-        query = query.where(Vendor.process == criteria.process)
-    if criteria.subprocess is not None:
-        query = query.where(Vendor.subprocess == criteria.subprocess)
-    if criteria.risk_score_1_5 is not None:
-        query = query.where(Vendor.risk_score_1_5 == criteria.risk_score_1_5)
-    if criteria.department_ids:
-        query = query.where(Vendor.department_id.in_(criteria.department_ids))
-    if criteria.outsourcing_owner_ids:
-        query = query.where(Vendor.outsourcing_owner_user_id.in_(criteria.outsourcing_owner_ids))
-    if criteria.vendor_types:
-        query = query.where(Vendor.vendor_type.in_(criteria.vendor_types))
-    if criteria.risk_scores:
-        query = query.where(Vendor.risk_score_1_5.in_(criteria.risk_scores))
-    if criteria.substitutability:
-        query = query.where(Vendor.replaceability.in_(criteria.substitutability))
-    if criteria.countries:
-        query = query.where(Vendor.country.in_(criteria.countries))
-    if criteria.search:
-        pattern = f"%{criteria.search}%"
-        query = query.where(
-            or_(
-                Vendor.name.ilike(pattern),
-                Vendor.legal_name.ilike(pattern),
-                Vendor.registration_id.ilike(pattern),
-                Vendor.process.ilike(pattern),
-                Vendor.subprocess.ilike(pattern),
-                Vendor.outsourcing_owner.has(User.name.ilike(pattern)),
-                Vendor.outsourcing_owner.has(User.email.ilike(pattern)),
-                Vendor.department.has(Department.name.ilike(pattern)),
-                Vendor.department.has(Department.code.ilike(pattern)),
-            )
-        )
-
-    return query
 
 
 def vendor_order_column(sort_by: str | None) -> Any:

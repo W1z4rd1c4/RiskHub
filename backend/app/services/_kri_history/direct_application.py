@@ -44,26 +44,6 @@ def visible_linked_vendors(current_user: User, vendor_links) -> list[LinkedVendo
     ]
 
 
-async def run_best_effort_notification(
-    *,
-    warning_message: str,
-    operation: Callable[[], Awaitable[None]],
-    on_error: Callable[[], Awaitable[None]] | None = None,
-    db: AsyncSession | None = None,
-    commit_on_success: bool = False,
-) -> None:
-    try:
-        await operation()
-        if commit_on_success and db is not None:
-            await db.commit()
-    except Exception as exc:
-        if db is not None:
-            await db.rollback()
-        if on_error is not None:
-            await on_error()
-        logger.warning("%s: %s", warning_message, exc)
-
-
 async def run_best_effort_notification_batch(
     *,
     warning_message: str,

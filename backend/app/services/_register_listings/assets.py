@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,9 +49,6 @@ from app.services._ict_register_reference.asset_values import (
     ASSET_RELEVANCE_CODES,
     ASSET_TYPE_CODES,
 )
-
-AssetView = Literal["all", "department", "business_owner", "type", "criticality", "process", "vendor"]
-AssetGroup = Literal["department", "business_owner", "type", "criticality", "process", "vendor"]
 
 _VALID_VIEWS = frozenset(("all", "department", "business_owner", "type", "criticality", "process", "vendor"))
 _VALID_GROUPS = _VALID_VIEWS - {"all"}
