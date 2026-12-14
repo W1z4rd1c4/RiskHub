@@ -342,6 +342,23 @@ def test_deploy_script_is_executable_entrypoint() -> None:
     assert "Usage: ./scripts/deploy.sh" in result.stdout
 
 
+@pytest.mark.parametrize("command", ["init", "secrets-init"])
+def test_fresh_initialization_requires_an_explicit_identity_method(command: str) -> None:
+    """ADR-019: without a recorded config, init never defaults to Entra and writes nothing."""
+    with tempfile.TemporaryDirectory(prefix="riskhub-deploy-init-method-") as td:
+        tmp = Path(td)
+        env = os.environ.copy()
+        env["RISKHUB_RUNTIME_DIR"] = str(tmp / "runtime")
+        result = _run_cli(
+            [command, "--target", "docker", "--config", str(tmp / "riskhub.env"), "--secret-dir", str(tmp / "secrets")],
+            env,
+        )
+
+        assert result.returncode != 0
+        assert "--user-management entra|custom" in result.stderr
+        assert sorted(path.name for path in tmp.iterdir()) == []
+
+
 def test_init_writes_non_secret_config_and_secret_scaffold() -> None:
     with tempfile.TemporaryDirectory(prefix="riskhub-deploy-init-") as td:
         tmp = Path(td)
@@ -359,6 +376,8 @@ def test_init_writes_non_secret_config_and_secret_scaffold() -> None:
                 str(config_path),
                 "--secret-dir",
                 str(secret_dir),
+                "--user-management",
+                "entra",
             ],
             env,
         )
@@ -1571,6 +1590,8 @@ def test_preflight_accepts_secret_mode_with_unused_certificate_placeholder_from_
                 str(config_path),
                 "--secret-dir",
                 str(secret_dir),
+                "--user-management",
+                "entra",
             ],
             env,
         )
@@ -1630,6 +1651,8 @@ def test_preflight_accepts_certificate_mode_with_unused_client_secret_placeholde
                 str(config_path),
                 "--secret-dir",
                 str(secret_dir),
+                "--user-management",
+                "entra",
             ],
             env,
         )

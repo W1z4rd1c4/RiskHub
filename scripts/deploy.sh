@@ -53,7 +53,7 @@ Common options:
   --target docker|linux
   --config PATH               Non-secret config path (default: ${DEFAULT_CONFIG_PATH})
   --secret-dir PATH           Secret directory path (default: ${DEFAULT_SECRET_DIR})
-  --user-management entra|custom  Initial configuration choice; existing profiles cannot be switched
+  --user-management entra|custom  Required by init/secrets-init without config; existing profiles cannot be switched
   --mfa-policy required|optional  Native policy for initial configuration (default: required)
   --dry-run
   --yes
@@ -187,6 +187,11 @@ if [[ -f "$CONFIG_PATH" ]]; then
   [[ -z "$IDENTITY_CHOICE" || "$IDENTITY_CHOICE" == "$existing_choice" ]] || die "--user-management conflicts with installed config; identity switching is unsupported"
   IDENTITY_CHOICE="$existing_choice"
 fi
+if [[ -z "$IDENTITY_CHOICE" && ( "$command_name" == "init" || "$command_name" == "secrets-init" ) ]]; then
+  # ADR-019: a fresh installation names its identity deployment method; never default to Entra.
+  die "${command_name} needs --user-management entra|custom for a new installation (see docs/deployment/identity-entra.md or identity-native.md)"
+fi
+# Other commands without recorded config keep the historical Entra meaning.
 IDENTITY_CHOICE="${IDENTITY_CHOICE:-entra}"
 [[ "$IDENTITY_CHOICE" == "entra" || "$IDENTITY_CHOICE" == "custom" ]] || die "--user-management must be entra or custom"
 [[ -z "$MFA_POLICY" || "$IDENTITY_CHOICE" == "custom" ]] || die "--mfa-policy applies only to custom identity"
