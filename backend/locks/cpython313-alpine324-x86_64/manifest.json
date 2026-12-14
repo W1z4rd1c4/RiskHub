@@ -223,9 +223,9 @@
             "ty>=0.0.85 ; extra == 'dev'",
             "wmi>=1.5.1 ; sys_platform == 'win32' and extra == 'wmi'"
           ],
-          "sha256": "9a4aedb833c3c1b49214d04d44d3032ab7a9135f7c1d29a549b4ff78fd82fda9",
-          "version": "2.9.0",
-          "wheel": "dnspython-2.9.0-py3-none-any.whl"
+          "sha256": "af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8",
+          "version": "2.9.2",
+          "wheel": "dnspython-2.9.2-py3-none-any.whl"
         },
         "email-validator": {
           "provides_extra": [],
@@ -1233,9 +1233,9 @@
             "ty>=0.0.85 ; extra == 'dev'",
             "wmi>=1.5.1 ; sys_platform == 'win32' and extra == 'wmi'"
           ],
-          "sha256": "9a4aedb833c3c1b49214d04d44d3032ab7a9135f7c1d29a549b4ff78fd82fda9",
-          "version": "2.9.0",
-          "wheel": "dnspython-2.9.0-py3-none-any.whl"
+          "sha256": "af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8",
+          "version": "2.9.2",
+          "wheel": "dnspython-2.9.2-py3-none-any.whl"
         },
         "email-validator": {
           "provides_extra": [],
@@ -1998,9 +1998,9 @@
   "schema": 1,
   "sources": {
     "requirements-db.txt": "79e52ec98d642c3b33efee0fe3076b958c656cd047a07c72dd69386dcd257cab",
-    "requirements-dev-constraints.txt": "58f616ddc6c4281c03eedbc51c7215a6e784ce3a739e8f57fdde2588c91afad2",
+    "requirements-dev-constraints.txt": "f02b88275feef20a10f1c40ca820b4a3f05b816ca5963bfd726b2b969d0dbdca",
     "requirements-lock-bootstrap.txt": "0fd96c8f6641c5af6bf5dccd945202d0844042e36a6d9f76ba6f8f1114661b37",
-    "requirements-runtime.txt": "406ed11753fa8bd157b33b7448768768d754dfa33cfed7264670732a7a64300b"
+    "requirements-runtime.txt": "09d2feb39a61d9fe0f1b81344a0744488ca58a54854f6aa8d7526791c5524258"
   },
   "target": {
     "alpine": "3.24",
