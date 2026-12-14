@@ -13,25 +13,6 @@ from app.core.config import get_settings
 from app.db.session import session_context
 from app.models import Control, ControlForm, ControlFrequency, ControlStatus, Department, Risk
 
-# Column mapping (Czech → English model fields)
-COLUMN_MAP = {
-    "Pořadové číslo": "order_number",
-    "Název kontroly": "name",
-    "Popis kontroly": "description",
-    "Zdroj dat": "data_source",
-    "Směrnice": "methodology_reference",
-    "Forma": "control_form",
-    "Vlastník procesu": "process_owner_position",
-    "Vlastník kontroly": "control_owner_dept",  # Will use to assign department
-    "Pozice vykonávající kontrolu": "executor_position",
-    "Frekvence": "frequency",
-    "Výstup kontroly": "output_description",
-    "Reportovací povinnost": "report_recipient",
-    "Dokumentace": "documentation_location",
-    "Která rizika snižuje touto kontrolou": "mitigates_risk",  # For potential linking
-    "Nápravné opatření": "corrective_action",  # Extra info
-}
-
 FREQUENCY_MAP = {
     "denně": ControlFrequency.daily.value,
     "týdně": ControlFrequency.weekly.value,

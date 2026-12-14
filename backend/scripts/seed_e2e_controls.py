@@ -127,8 +127,6 @@ CONTROLS = [
     },
 ]
 
-E2E_CONTROL_NAMES = tuple(control["name"] for control in CONTROLS)
-
 
 async def seed_controls():
     """Create E2E test controls with risk linkages."""

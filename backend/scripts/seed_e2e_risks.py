@@ -263,8 +263,6 @@ RISKS = [
     },
 ]
 
-E2E_RISK_CODES = tuple(risk["risk_id_code"] for risk in RISKS)
-
 
 async def seed_risks():
     """Create E2E test risks with cross-department ownership."""
