@@ -32,6 +32,10 @@
     "bell_unread_one": "Notifications, {{count}} unread",
     "bell_unread_few": "Notifications, {{count}} unread",
     "bell_unread_other": "Notifications, {{count}} unread",
-    "bell_unread_capped": "Notifications, more than {{max}} unread"
+    "bell_unread_capped": "Notifications, more than {{max}} unread",
+    "bell_unread_exact_one": "{{count}} unread",
+    "bell_unread_exact_few": "{{count}} unread",
+    "bell_unread_exact_many": "{{count}} unread",
+    "bell_unread_exact_other": "{{count}} unread"
   }
 }

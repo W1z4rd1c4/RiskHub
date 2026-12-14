@@ -12,7 +12,10 @@ import { buildNotificationPresentation, NotificationPresentationIcon } from './n
 import { logError } from '@/services/logger';
 import { useCollectionDataState } from '@/pages/shared/collectionPageState';
 
-/** The badge caps at "9+"; past it the bell's name says "more than 9" so it contains the visible count (WCAG 2.5.3). */
+/**
+ * The badge caps at "9+"; past it the bell's name says "more than 9" so it contains the visible count
+ * (WCAG 2.5.3) and the exact count moves to the bell's description.
+ */
 const BADGE_MAX = 9;
 
 interface NotificationBellProps {
@@ -45,6 +48,8 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
     const triggerRef = useRef<HTMLButtonElement>(null);
     const panelId = useId();
     const panelTitleId = useId();
+    const exactCountId = useId();
+    const isCapped = unreadCount > BADGE_MAX;
     const pendingMutationRef = useRef<number | 'all' | null>(null);
     const pendingListRetryRef = useRef(false);
     const latestListRequestRef = useRef(0);
@@ -242,9 +247,10 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
                 size="icon"
                 onClick={() => setIsOpen(!isOpen)}
                 className={cn('relative rounded-full [&_svg]:size-5', isCurrentPage && 'bg-tint/10')}
-                aria-label={unreadCount > BADGE_MAX
+                aria-label={isCapped
                     ? t('aria.bell_unread_capped', { max: BADGE_MAX })
                     : unreadCount > 0 ? t('aria.bell_unread', { count: unreadCount }) : t('aria.bell')}
+                aria-describedby={isCapped ? exactCountId : undefined}
                 aria-current={isCurrentPage ? 'page' : undefined}
                 aria-haspopup="dialog"
                 aria-expanded={isOpen}
@@ -254,10 +260,15 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
                 <Bell aria-hidden="true" className="text-muted-foreground" />
                 {unreadCount > 0 && (
                     <span aria-hidden="true" className="absolute -top-1 -right-1 bg-badge-count text-badge-count-foreground text-2xs font-bold w-5 h-5 flex items-center justify-center rounded-full">
-                        {unreadCount > BADGE_MAX ? `${BADGE_MAX}+` : unreadCount}
+                        {isCapped ? `${BADGE_MAX}+` : unreadCount}
                     </span>
                 )}
             </Button>
+            {isCapped && (
+                <span id={exactCountId} hidden>
+                    {t('aria.bell_unread_exact', { count: unreadCount })}
+                </span>
+            )}
 
             {/* Dropdown Panel */}
             {isOpen && (

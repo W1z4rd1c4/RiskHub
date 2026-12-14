@@ -9,8 +9,10 @@ Folder for `tests/frontend/unit/src/test` implementation assets.
 - `mocks/`
 - `utils.tsx`
 - `labelInName.ts`: `expectLabelInName`, the WCAG 2.5.3 Label-in-Name check
-  (visible words contained in the `aria-label`, as axe's
-  `label-content-name-mismatch` measures it).
+  (painted words contained in the `aria-label`, as axe's
+  `label-content-name-mismatch` measures it: parentheticals dropped, text
+  nodes joined without separators; accented words are kept whole, which is
+  stricter than axe). `labelInName.test.ts` pins that behaviour.
 
 ## Notes
 
