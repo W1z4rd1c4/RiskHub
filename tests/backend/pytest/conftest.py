@@ -330,7 +330,11 @@ def migrate_postgres_db() -> None:
     from alembic import command
     from alembic.config import Config
 
-    alembic_cfg = Config(str(_ALEMBIC_INI_PATH))
+    # No ini file: with one, env.py calls logging.config.fileConfig(), which disables every
+    # logger that already exists. The app is imported by then, so caplog would see no app logs
+    # for the whole Postgres session.
+    alembic_cfg = Config()
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_ROOT / "alembic"))
     command.upgrade(alembic_cfg, "head")
 
 

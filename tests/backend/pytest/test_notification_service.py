@@ -28,6 +28,17 @@ from app.services._governed_mutations.process_identity import (
 from app.services.notification_creation_helpers import find_existing_notification, notification_type_is_enabled
 from app.services.notification_service import ExpectedNotificationDeliveryError, NotificationService
 
+# Production runs on Postgres. The Postgres case of a dual-dialect test is selected by the
+# CI Postgres lane (`-m postgres`); the SQLite lane deselects it.
+_ON_BOTH_DIALECTS = pytest.mark.parametrize(
+    "dialect", ["sqlite", pytest.param("postgresql", marks=pytest.mark.postgres)]
+)
+
+
+def _skip_other_dialect(async_engine, dialect: str) -> None:
+    if async_engine.dialect.name != dialect:
+        pytest.skip(f"{dialect} case runs only against a {dialect} test database")
+
 
 def _governed_approval(
     *, approval_id: int, requester_id: int, process_name: str
@@ -480,12 +491,16 @@ async def test_notify_requester_resolved_rejected(
 
 
 @pytest.mark.asyncio
+@_ON_BOTH_DIALECTS
 async def test_best_effort_notification_logs_unexpected_failure_with_traceback(
     db_session: AsyncSession,
+    async_engine,
+    dialect: str,
     test_user_employee: User,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ):
+    _skip_other_dialect(async_engine, dialect)
     approval = ApprovalRequest(
         resource_type=ApprovalResourceType.CONTROL,
         resource_id=4,
@@ -516,12 +531,16 @@ async def test_best_effort_notification_logs_unexpected_failure_with_traceback(
 
 
 @pytest.mark.asyncio
+@_ON_BOTH_DIALECTS
 async def test_expected_notification_failure_path_remains_tolerant(
     db_session: AsyncSession,
+    async_engine,
+    dialect: str,
     test_user_employee: User,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ):
+    _skip_other_dialect(async_engine, dialect)
     approval = ApprovalRequest(
         resource_type=ApprovalResourceType.CONTROL,
         resource_id=5,
