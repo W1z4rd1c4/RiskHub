@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from sqlalchemy import pool, create_engine
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, make_url
 
 from alembic import context
 
@@ -20,10 +20,14 @@ from app.models import User, Department, Role, Permission, RolePermission
 # access to the values within the .ini file in use.
 config = context.config
 
-# Set the sqlalchemy.url from settings (use sync driver for migrations)
+# The database URL comes from settings (with the sync driver for migrations) and is
+# passed to SQLAlchemy as a URL object. It deliberately never goes through
+# config.set_main_option(): Alembic stores main options via ConfigParser, which
+# rejects the "%" of a percent-encoded password (e.g. "p%40ss") as interpolation.
 settings = get_settings()
-sync_url = settings.database_url.replace("+asyncpg", "+psycopg2")
-config.set_main_option("sqlalchemy.url", sync_url)
+database_url = make_url(settings.database_url)
+if database_url.get_driver_name() == "asyncpg":
+    database_url = database_url.set(drivername=f"{database_url.get_backend_name()}+psycopg2")
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -37,9 +41,8 @@ target_metadata = Base.metadata
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -53,7 +56,7 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
     connectable = create_engine(
-        config.get_main_option("sqlalchemy.url"),
+        database_url,
         poolclass=pool.NullPool,
     )
 
