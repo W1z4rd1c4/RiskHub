@@ -3,8 +3,9 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 
+const frontendRoot = import.meta.dirname
 const devApiTarget = process.env.VITE_DEV_API_TARGET || 'http://localhost:8000'
-const loginDependencyGraphPath = path.resolve(__dirname, '.cache/login-dependency-graph.json')
+const loginDependencyGraphPath = path.resolve(frontendRoot, '.cache/login-dependency-graph.json')
 
 function loginDependencyGraph(): Plugin {
   return {
@@ -35,15 +36,15 @@ export default defineConfig({
   plugins: [react(), loginDependencyGraph()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(frontendRoot, "./src"),
     },
   },
   build: {
     manifest: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
-        main: path.resolve(__dirname, 'index.html'),
-        prodLoginPreview: path.resolve(__dirname, 'prod-login-preview.html'),
+        main: path.resolve(frontendRoot, 'index.html'),
+        prodLoginPreview: path.resolve(frontendRoot, 'prod-login-preview.html'),
       },
     },
     // Diagnostic for any individual chunk; this is not a login-graph budget.

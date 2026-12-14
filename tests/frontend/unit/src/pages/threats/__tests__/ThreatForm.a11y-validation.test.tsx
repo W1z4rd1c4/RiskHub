@@ -49,6 +49,7 @@ import i18n from '@/i18n';
 import { approvalCreatedResponseSchema } from '@/services/api/schemas';
 import type { Threat } from '@/types/threat';
 import { ApiClientError } from '@/services/apiClient';
+import { containingText } from '@test/matchers';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -515,7 +516,7 @@ describe('Threat governed rejection branch (#246)', () => {
         await waitFor(() => expect(mockUpdateThreat).toHaveBeenCalledTimes(1));
         const reason = screen.getByTestId('threat-form-request-reason');
         await waitFor(() => expect(reason).toHaveAttribute('aria-invalid', 'true'));
-        expect(reason).toHaveAccessibleDescription(expect.stringContaining(i18n.t('threats:form.errors.request_reason_required')));
+        expect(reason).toHaveAccessibleDescription(containingText(i18n.t('threats:form.errors.request_reason_required')));
         await waitFor(() => expect(reason).toHaveFocus());
         expect(notes).toHaveValue('Retained review draft');
         expect(onSaved).not.toHaveBeenCalled();

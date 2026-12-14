@@ -1,5 +1,5 @@
 import { assetFixture } from '../../__tests__/pageFixtures';
-import { anything } from '@test/matchers';
+import { anything, containingText } from '@test/matchers';
 import type * as MockassetApiModule from '@/services/assetApi';
 import type * as MocklookupApiModule from '@/services/lookupApi';
 /**
@@ -758,7 +758,7 @@ describe('governed backend rejection (#246)', () => {
         const localized = i18n.t('assets:form.errors.request_reason_required');
         expect(localized).toBeTruthy();
         expect(localized).not.toContain('request_reason_required');
-        expect(reason).toHaveAccessibleDescription(expect.stringContaining(localized));
+        expect(reason).toHaveAccessibleDescription(containingText(localized));
         await waitFor(() => expect(reason).toHaveFocus());
         expect(name).toHaveValue('Protected draft retained');
         expect(reason).toHaveValue('');
