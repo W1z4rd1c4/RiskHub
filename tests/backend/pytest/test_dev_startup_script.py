@@ -132,7 +132,13 @@ def _node_declaration_files() -> dict[str, str]:
     files["frontend/Dockerfile"] = (REPO_ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
     for module in (STARTUP_PREFLIGHT, INSTALL_STATUS):
         files[module.relative_to(REPO_ROOT).as_posix()] = module.read_text(encoding="utf-8")
-    for doc in ("docs/development/README.md", ".planning/codebase/STACK.md", "AGENTS.md", "scripts/security/README.md"):
+    for doc in (
+        "docs/development/README.md",
+        ".planning/codebase/STACK.md",
+        "AGENTS.md",
+        "scripts/security/README.md",
+        "backend/README.md",
+    ):
         files[doc] = (REPO_ROOT / doc).read_text(encoding="utf-8")
     return files
 
@@ -159,6 +165,7 @@ def test_node_version_declarations_match_frontend_engines_floor() -> None:
         (".planning/codebase/STACK.md", "`^24.15.0`", "`24.x`"),
         ("AGENTS.md", "Node 24.15 or a later 24.x", "Node major `24`"),
         ("scripts/security/README.md", "`^24.15.0`", "`24`"),
+        ("backend/README.md", "Node 24.15 or a later 24.x", "Node 24"),
         (
             "scripts/security/release_parity_audit/startup_preflight.py",
             "node_floor = floor or engines_node_floor()",
