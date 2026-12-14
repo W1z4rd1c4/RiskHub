@@ -167,7 +167,8 @@ Canonical Source: `.planning/codebase/TESTING.md`, `docs/TESTING.md`
 
 Run based on change type:
 
-- Backend API/domain logic: `make -f scripts/Makefile test`
+- Backend API/domain logic, locally: the targeted pytest files for the touched surface (`cd backend && pytest -q --no-cov ../tests/backend/pytest/<file>`; surface packs are in `docs/TESTING.md`), the architecture locks (`make -f scripts/Makefile test-architecture-locks`) and the fast gate (`AUTHZ_CONTRACT_BASE_REF=origin/main make -f scripts/Makefile lint-backend lint-types quality-repo-contracts`).
+- Backend full SQLite suite (`make -f scripts/Makefile test`, ~60-95 min): runs on hosted CI as `Backend Tests` (`backend-postgres.yml`). For a pushed branch, dispatch it with `gh api -X POST repos/W1z4rd1c4/RiskHub/actions/workflows/backend-postgres.yml/dispatches -f ref=<branch> -f 'inputs[base_ref]=main'` (see `docs/development/README.md`, "Hosted CI runs").
 - Approval/timezone/Postgres-specific behavior: `cd backend && TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_dev@localhost:5432/riskhub_test pytest -m postgres -v`
 - Frontend unit/integration: `cd frontend && npm run test:run`
 - Frontend type safety: `cd frontend && npx tsc --noEmit`
@@ -339,20 +340,8 @@ Canonical Source: this section in `AGENTS.md`, `.planning/codebase/STRUCTURE.md`
 
 Canonical Source: this section in `AGENTS.md`
 
-- State objective, constraints, and expected output format before execution.
-- Use strict structured outputs for machine-consumed results when possible.
-- Keep tool/function contracts explicit, minimal, and schema-driven.
-- Batch and parallelize independent operations to reduce latency/cost.
-- Run an eval-like verification loop on behavior-changing work (tests + checks), then iterate once before finalizing.
-- Keep reusable instruction prefixes stable; append task-specific context after them for cache efficiency.
+Task framing and verification follow [`docs/agent/EXECUTION_PROTOCOL.md`](docs/agent/EXECUTION_PROTOCOL.md) and the [Testing Matrix](#testing-matrix).
 
 ## Skills
 
-Canonical Source: `docs/agent/SKILLS_RESOLUTION.md`
-
-Codex resolves skills from:
-
-1. Repo: `./.codex/skills/`
-2. User: `$CODEX_HOME/skills/` (usually `~/.codex/skills/`)
-
-Use skills when the task clearly matches a skill workflow.
+Canonical Source: [`docs/agent/SKILLS_RESOLUTION.md`](docs/agent/SKILLS_RESOLUTION.md)
