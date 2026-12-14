@@ -3,7 +3,7 @@ import { useState, type SVGProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { TabList, TabPanel, type TabItem, type TabsVariant } from '@/components/ui/tabs';
+import { TabList, TabPanel, type TabItem, type TabsSize } from '@/components/ui/tabs';
 import { renderWithoutProviders, screen, within } from '@test/render';
 
 // lucide-react is not resolvable from the external test root; stub icons with
@@ -25,7 +25,7 @@ const TABS: ReadonlyArray<TabItem<View>> = [
     { id: 'settings', label: 'Settings', testId: 'settings-tab' },
 ];
 
-function Harness({ variant, initial = 'overview', onChange }: { variant?: TabsVariant; initial?: View; onChange?: (tab: View) => void }) {
+function Harness({ size, initial = 'overview', onChange }: { size?: TabsSize; initial?: View; onChange?: (tab: View) => void }) {
     const [active, setActive] = useState<View>(initial);
     return (
         <>
@@ -38,7 +38,7 @@ function Harness({ variant, initial = 'overview', onChange }: { variant?: TabsVa
                 }}
                 idPrefix="demo"
                 ariaLabel="Demo sections"
-                variant={variant}
+                size={size}
                 data-testid="demo-tabs"
             />
             {TABS.map((tab) => (
@@ -130,16 +130,19 @@ describe('TabList / TabPanel', () => {
         expect(screen.getByRole('tab', { name: 'Archive' })).toHaveAttribute('tabindex', '-1');
     });
 
-    it('renders the underline and pill recipes on tokens', () => {
+    it('renders the one content-tab recipe on tokens, with a named compact density (#187)', () => {
         const { unmount } = renderWithoutProviders(<Harness />);
         expect(screen.getByRole('tablist')).toHaveClass('border-b', 'border-border');
-        expect(screen.getByRole('tab', { name: 'Overview' })).toHaveClass('aria-selected:border-accent', 'aria-selected:text-accent-text', 'focus-ring');
+        const tab = screen.getByRole('tab', { name: 'Overview' });
+        expect(tab).toHaveClass('aria-selected:border-accent', 'aria-selected:text-accent-text', 'focus-ring', 'text-sm', 'px-4');
+        // The segmented family's hover tint, never its selected fill.
+        expect(tab).toHaveClass('hover:bg-tint/5');
+        expect(tab.className).not.toMatch(/aria-selected:bg-accent|\b(?:bg|text)-(?:white|slate)/);
         unmount();
 
-        renderWithoutProviders(<Harness variant="pill" />);
-        expect(screen.getByRole('tablist')).toHaveClass('rounded-xl', 'bg-nested/60');
-        const tab = screen.getByRole('tab', { name: 'Overview' });
-        expect(tab).toHaveClass('rounded-lg', 'aria-selected:bg-accent', 'aria-selected:text-accent-foreground');
-        expect(tab.className).not.toMatch(/\b(?:bg|text)-(?:white|slate)/);
+        renderWithoutProviders(<Harness size="compact" />);
+        const compact = screen.getByRole('tab', { name: 'Overview' });
+        expect(compact).toHaveClass('text-xs', 'px-3', 'aria-selected:border-accent');
+        expect(compact).not.toHaveClass('text-sm');
     });
 });

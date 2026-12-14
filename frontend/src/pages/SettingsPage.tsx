@@ -7,6 +7,7 @@ import { useTranslation } from '@/i18n/hooks';
 import { useAuth } from '@/contexts/AuthContext';
 import { ProfileSettings, AppearanceSettings, LocalizationSettings, DocumentationSettings, NotificationSettings } from '@/components/settings';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
+import { Card } from '@/components/ui/card';
 import { TabList, TabPanel } from '@/components/ui/tabs';
 
 const settingsTabs = ['profile', 'appearance', 'localization', 'notifications', 'documentation'] as const;
@@ -42,17 +43,20 @@ export function SettingsPage() {
                 activeTab={activeTab}
                 onChange={setActiveTab}
                 idPrefix={TABS_ID_PREFIX}
-                variant="pill"
                 ariaLabel={t('title')}
             />
 
             {settingsTabs.map((tab) => (
-                <TabPanel key={tab} tab={tab} activeTab={activeTab} idPrefix={TABS_ID_PREFIX} className="glass-card p-6">
-                    {activeTab === tab && tab === 'profile' && user ? <ProfileSettings user={user} nativeAccount={resolveCapabilityFlag(user.me_capabilities?.identity, 'can_manage_own_credentials')} /> : null}
-                    {activeTab === tab && tab === 'appearance' ? <AppearanceSettings /> : null}
-                    {activeTab === tab && tab === 'localization' ? <LocalizationSettings /> : null}
-                    {activeTab === tab && tab === 'notifications' ? <NotificationSettings /> : null}
-                    {activeTab === tab && tab === 'documentation' ? <DocumentationSettings /> : null}
+                <TabPanel key={tab} tab={tab} activeTab={activeTab} idPrefix={TABS_ID_PREFIX}>
+                    {activeTab === tab ? (
+                        <Card>
+                            {tab === 'profile' && user ? <ProfileSettings user={user} nativeAccount={resolveCapabilityFlag(user.me_capabilities?.identity, 'can_manage_own_credentials')} /> : null}
+                            {tab === 'appearance' ? <AppearanceSettings /> : null}
+                            {tab === 'localization' ? <LocalizationSettings /> : null}
+                            {tab === 'notifications' ? <NotificationSettings /> : null}
+                            {tab === 'documentation' ? <DocumentationSettings /> : null}
+                        </Card>
+                    ) : null}
                 </TabPanel>
             ))}
         </PageContainer>

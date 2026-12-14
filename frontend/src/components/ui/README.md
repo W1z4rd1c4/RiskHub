@@ -118,8 +118,10 @@ per file under **Contents**) plus the rules for using and extending it.
   info/success/warning/danger/neutral; `danger` → `role="alert"`, other tones →
   `role="status"` (`live` overrides); optional named dismiss button.
 - `tabs.tsx` — `TabList` / `TabPanel` on `hooks/useContentTabs` (D8): roving
-  tabindex, Arrow/Home/End (disabled tabs skipped), `underline` (detail) and
-  `pill` (page views) variants, optional icon and count per tab.
+  tabindex, Arrow/Home/End (disabled tabs skipped), one content-tab recipe
+  (an underline tab strip on a `border-b` divider) for record detail and
+  page-level panels alike, `size` `default` or the named `compact` density
+  (dense widgets), optional icon and count per tab.
 - `segmented-control.tsx` — `SegmentedControl` (#187): the segmented view
   control for a view setting or filter of the content already on screen (not
   a panel switch). A `role="group"` named by `aria-label` or `aria-labelledby`
@@ -134,14 +136,17 @@ per file under **Contents**) plus the rules for using and extending it.
   non-colour cue, a 2px inset bar in the label colour under the selected
   label. Used by the register view
   switch, the Activity Log view modes, the language switch, the Risk/Control
-  owner role filters, the KRI risk scope and the documentation tag filter.
+  owner role filters, the KRI risk scope, the documentation tag filter, the
+  Dashboard risk-level filter and the orphan owner department filter.
 - `table.tsx` — presentational `Table` (named horizontal scroll region,
   `density`), `THead`, `TBody`, `TR`, `TH` (`scope="col"`, D14 header recipe,
   `onSort` → sort button + `aria-sort`), `TD`, and `TableRowButton` (named
   first-cell activation button). `SortableTable` renders these internally.
 - `dialog.tsx` — `DialogShell` v2 (§4.11, D5): focus trap, Escape/backdrop
   close, opener restore; fixed `bg-popover` surface on a `bg-overlay` backdrop,
-  `size` (`sm`…`2xl`), close guards `closeDisabled` / `isBusy` and an optional
+  purpose `size` (`confirm` 28rem · `standard` 32rem · `wide` 42rem ·
+  `workspace` 48rem; default `confirm`; no caller `className`, so a caller cannot
+  override the width), close guards `closeDisabled` / `isBusy` and an optional
   `dirtyGuard` (`useDirtyTaskGuard`). `DialogHeader` (h2 title on the shell's
   `titleId`, tone icon, close), `DialogBody`, `DialogFooter` (Cancel then the
   primary action, right-aligned), also as `DialogShell.Header/Body/Footer`.
@@ -263,6 +268,25 @@ share the 12px radius (10px compact), `size-4` icons, the `focus-ring` focus,
 capability gates stay with the caller. The rendered contract is covered by
 `tests/frontend/e2e/ui-action-vocabulary.spec.ts`.
 
+## Dialog widths
+
+`DialogShell` takes one purpose `size` from a closed set (#189 criterion 5);
+pick the purpose, never a width:
+
+| `size` | Width | Purpose | Examples |
+| --- | --- | --- | --- |
+| `confirm` | 28rem | short confirmation or one decision | `ConfirmDialog`, break-glass enable |
+| `standard` | 32rem | standard decision or short edit form | access edit, export, KRI value / correction, execution log, Risk Hub record forms, risk drill-down list |
+| `wide` | 42rem | long edit form, record summary or search-and-pick | Edit KRI, quick views, issue quick create, link management, approval decision, destination launcher |
+| `workspace` | 48rem | multi-section task with its own layout | questionnaire review, orphan resolution, embedded Control wizard |
+
+`DialogShell` has no `className`: the shell owns the surface, its width and its
+`max-h-[calc(100dvh-2rem)]`; `DialogBody` is the one scroll region between the
+pinned header and footer (`data-dialog-body`), so a long form never pushes the
+close button or the footer actions off a 1024×600 viewport. Layout inside the
+dialog goes on `DialogBody` / `DialogFooter`. The ratchet's
+`dialog-width-override` pattern holds `className` on `DialogShell` at zero.
+
 ## View selectors: content tabs and segmented controls
 
 Two presentation families (#187, audit §4.12, D8); pick by the interaction
@@ -270,16 +294,34 @@ contract, never by the look wanted on one route:
 
 | Need | Use | Semantics |
 | --- | --- | --- |
-| Switch between panels of one record (detail Overview / History …) | `TabList variant="underline"` + `TabPanel` | `tablist` / `tab` / `tabpanel`, roving tabindex, arrows move and activate |
-| Switch between page-level panels (Activity Log entity, Approvals queues) | `TabList variant="pill"` + `TabPanel` | as above; the pill track shares the segmented family's track, type and selected fill, not its option geometry: segmented options are 32px (compact 28px) with the 10px compact-control radius so the 40px group lines up with 40px controls |
-| Change a view setting or filter of the content already shown (register table/grouped view, activity view mode, role filter, language) | `SegmentedControl` | named `group` of `aria-pressed` buttons; no panels |
+| Switch between panels of one record or one page (detail Overview / History, Admin / Settings / Risk Hub sections, Approvals queues, Activity Log entity, Dashboard views) | `TabList` + `TabPanel` | `tablist` / `tab` / `tabpanel`, roving tabindex, arrows move and activate; the selected tab follows the URL where the page uses `useContentTabQuery` |
+| Change a view setting or filter of the content already shown (register table/grouped view, activity view mode, role filter, Dashboard risk-level filter, orphan owner department filter, language) | `SegmentedControl` | named `group` of `aria-pressed` buttons; no panels; options are 32px (compact 28px) with the 10px compact-control radius so the 40px group lines up with 40px controls |
 
-A single on/off toggle (a compare mode, one department filter) stays a
-`Button` with `aria-pressed` drawn by `aria-pressed:` classes. Do not swap a
-pressed option's look in with a `variant={selected ? 'accent' : …}` ternary, a
-`variant={variantFor(selected)}` call or a conditional accent, primary or
-foreground fill: the UI-consistency ratchet holds `segmented-adhoc` at zero. `compact` is the only named density; a per-route variant needs a task
-reason recorded here.
+The two families look different on purpose and share every token that is not
+the selection itself: `text-sm font-semibold` (`text-xs` in `compact`), a
+`size-4` icon then the label then the count `Badge`, hover as a `bg-tint/5`
+tint with `text-foreground`, the `focus-ring`, and `disabled` at 50% opacity.
+Selection differs by family and is never colour-only: a tab is selected by the
+2px `border-accent` underline with `text-accent-text` on the `border-b` divider;
+a segmented option by the `bg-accent` fill with `shadow-sm` inside the
+`bg-nested/60` track plus a 2px inset bar in the label colour under the label.
+Hover never paints or removes either selection: the selected tab keeps its
+underline and `text-accent-text`, the selected option keeps its `bg-accent` fill.
+
+A tab panel that needs a surface puts a `Card` inside its `TabPanel`; the tab
+strip itself is never framed. `KRIStatusWidget` uses the named `compact`
+density because its tab strip sits inside a dashboard widget card.
+
+A single on/off toggle (a compare mode) stays a `Button` with `aria-pressed`
+drawn by `aria-pressed:` classes. Do not swap a pressed option's look in with
+any `variant={selected ? … : …}` ternary (an accent, a tone such as `success`,
+or a constant), a `variant={variantFor(selected)}` call, a conditional accent,
+primary or foreground fill, or a `className` ternary with a computed branch
+(`selected ? level.color : …`): the UI-consistency ratchet holds
+`segmented-adhoc` at zero. Severity is not a segmented tone: the Dashboard
+risk-level options keep their severity names as labels and draw the selection
+with the shared recipe. `compact` is the only named density in either family;
+a per-route variant needs a task reason recorded here.
 
 ## Typography roles
 

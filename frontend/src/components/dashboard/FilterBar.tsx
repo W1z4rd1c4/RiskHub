@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
     useDashboardFilterMutators,
     useDashboardFilterSelector,
@@ -24,8 +25,6 @@ import {
 import { lookupApi } from '../../services/lookupApi';
 import { ThemedSelect } from '../ui/ThemedSelect';
 import { useTranslation } from '@/i18n/hooks';
-import { severityClass } from '@/lib/severity';
-import { cn } from '@/lib/utils';
 import { logError } from '@/services/logger';
 import { ControlForm, ControlStatus, isControlForm, isControlStatus } from '@/types/control';
 import type { DashboardFilterScope } from '@/types/dashboard';
@@ -57,12 +56,14 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
     const { t } = useTranslation(['dashboard', 'common']);
     const panelId = useId();
 
-    const riskLevels: { value: RiskLevel; label: string; color: string }[] = [
-        { value: 'all', label: t('common:labels.all'), color: 'bg-tint/10 text-foreground border-border' },
-        { value: 'critical', label: t('dashboard:risk_levels.critical'), color: severityClass('badge', 'critical') },
-        { value: 'high', label: t('dashboard:risk_levels.high'), color: severityClass('badge', 'high') },
-        { value: 'medium', label: t('dashboard:risk_levels.medium'), color: severityClass('badge', 'medium') },
-        { value: 'low', label: t('dashboard:risk_levels.low'), color: severityClass('badge', 'low') },
+    // #187: a filter of the dashboard already on screen, so a segmented control. The bands keep
+    // their severity names; the selection is drawn by the shared segmented recipe, not a tone.
+    const riskLevels: { value: RiskLevel; label: string }[] = [
+        { value: 'all', label: t('common:labels.all') },
+        { value: 'critical', label: t('dashboard:risk_levels.critical') },
+        { value: 'high', label: t('dashboard:risk_levels.high') },
+        { value: 'medium', label: t('dashboard:risk_levels.medium') },
+        { value: 'low', label: t('dashboard:risk_levels.low') },
     ];
 
     const controlStatuses = [
@@ -235,28 +236,13 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
                                 {/* Risk Level Toggle (D1 bands, labelled with the risk-level keys) */}
                                 <Field group label={fieldLabel(AlertTriangle, t('dashboard:filters.risk_level'))}>
                                     {(field) => (
-                                        <div role="group" id={field.id} aria-labelledby={field['aria-labelledby']} className="flex flex-wrap gap-1">
-                                            {riskLevels.map(level => {
-                                                const isPressed = filters.riskLevel === level.value;
-                                                return (
-                                                    <Button
-                                                        key={level.value}
-                                                        variant="ghost"
-                                                        size="compact"
-                                                        aria-pressed={isPressed}
-                                                        onClick={() => setRiskLevel(level.value)}
-                                                        className={cn(
-                                                            'border font-bold',
-                                                            isPressed
-                                                                ? level.color
-                                                                : 'border-transparent bg-tint/5 text-muted-foreground',
-                                                        )}
-                                                    >
-                                                        {level.label}
-                                                    </Button>
-                                                );
-                                            })}
-                                        </div>
+                                        <SegmentedControl
+                                            aria-labelledby={field['aria-labelledby']}
+                                            size="compact"
+                                            options={riskLevels}
+                                            value={filters.riskLevel}
+                                            onValueChange={setRiskLevel}
+                                        />
                                     )}
                                 </Field>
 

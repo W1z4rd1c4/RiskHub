@@ -50,28 +50,34 @@ const MOTION_DELAY_RE = new RegExp(
   'g',
 );
 // #187 segmented-adhoc: an opening `<Button …>` tag that is pressed (`aria-pressed=`, or an
-// `'aria-pressed':` key in a `{...{ … }}` spread) and swaps in the selected look itself:
-// - a `variant={…}` ternary with a selected-look literal branch (`accent`, `secondary`, `default`,
-//   `primary`) or a non-literal branch (`SELECTED_VARIANT`), or a `variant={variantFor(on)}` call;
+// `'aria-pressed':` key in a `{...{ … }}` spread) and swaps in its look by state itself:
+// - any `variant={…}` ternary (`on ? 'accent' : 'ghost'`, a tone such as `on ? 'success' :
+//   'outline'`, `on ? SELECTED_VARIANT : IDLE`), or a `variant={variantFor(on)}` call;
 // - a solid accent / foreground / primary fill class chosen by `?`, `:` or `&&`, or keyed by a
-//   `cn({ 'bg-accent': on })` object. Tints (`bg-accent/10`) and other tokens are not fills.
+//   `cn({ 'bg-accent': on })` object, anywhere in the tag's `{…}` groups;
+// - a ternary inside the `className={…}` expression with an opaque branch (an identifier, member
+//   or call such as `isPressed ? level.color : '…'`), whose classes cannot be inspected.
+// Tints (`bg-accent/10`) and other literal tokens are not fills, `?.` / `??` are not ternaries, and
+// `undefined` / `null` / `true` / `false` are not opaque branches.
 // The tag is scanned as balanced `{…}` groups (up to three levels) and quoted strings, so a `>`
 // inside an attribute (`aria-pressed={n > 0}`, `=>`) does not end it, and a class string after the
 // tag is never read. Known limits (not counted): a variant or class computed into a variable
-// before the tag, a `cva` recipe, a wrapper component around `Button`, and a ternary between two
-// other literal variants (`active ? 'success' : 'outline'`), deferred until the remaining pressed
-// filter Buttons migrate to SegmentedControl (Push 7).
+// before the tag, a `cva` recipe, a wrapper component around `Button`, and a `className` ternary
+// between two literal class strings that are not solid fills (a tint chosen by state).
 const BRACES_1 = '\\{[^{}]*\\}';
 const BRACES_2 = `\\{(?:[^{}]|${BRACES_1})*\\}`;
 const BRACES_3 = `\\{(?:[^{}]|${BRACES_2})*\\}`;
 const TAG_PART = `(?:${BRACES_3}|"[^"]*"|'[^']*'|[^>{}"'])`;
 const INSIDE_BRACES = `\\{(?:[^{}]|${BRACES_2})*?(?:\\{(?:[^{}]|${BRACES_1})*?(?:\\{[^{}]*?)?)?`;
 const SELECTED_FILL = `(?<=["'\`\\s])bg-(?:accent|foreground|primary)(?![\\w/-])`;
-const SELECTED_VARIANT = `(?:["'\`](?:accent|secondary|default|primary)["'\`]|[A-Za-z_$][\\w$.]*)`;
+// A conditional `?` that is neither optional chaining (`?.`) nor nullish coalescing (`??`).
+const TERNARY = '(?<!\\?)\\?(?![?.])';
+const STRING_LITERAL = `(?:"[^"]*"|'[^']*'|\`[^\`]*\`)`;
+const OPAQUE_BRANCH = '(?!(?:undefined|null|true|false)\\b)[A-Za-z_$][\\w$.]*';
 const SELECTED_LOOK =
-  `\\bvariant=\\{[^{}]*\\?\\s*${SELECTED_VARIANT}\\s*:|\\bvariant=\\{[^{}]*:\\s*${SELECTED_VARIANT}\\s*\\}|` +
-  `\\bvariant=\\{\\s*[A-Za-z_$][\\w$.]*\\(|` +
-  `${INSIDE_BRACES}(?:(?:\\?|:|&&)\\s*["'\`][^"'\`]*${SELECTED_FILL}|["'\`][^"'\`]*${SELECTED_FILL}[^"'\`]*["'\`]\\s*:)`;
+  `\\bvariant=\\{[^{}]*${TERNARY}|\\bvariant=\\{\\s*[A-Za-z_$][\\w$.]*\\(|` +
+  `${INSIDE_BRACES}(?:(?:\\?|:|&&)\\s*["'\`][^"'\`]*${SELECTED_FILL}|["'\`][^"'\`]*${SELECTED_FILL}[^"'\`]*["'\`]\\s*:)|` +
+  `\\bclassName=${INSIDE_BRACES}${TERNARY}\\s*(?:${OPAQUE_BRANCH}|${STRING_LITERAL}\\s*:\\s*${OPAQUE_BRANCH})`;
 const PRESSED = `\\baria-pressed=|\\{\\s*\\.\\.\\.\\s*\\{[^{}]*["']aria-pressed["']\\s*:`;
 const SEGMENTED_ADHOC_RE = new RegExp(
   `<${MEMBER}Button\\b(?=${TAG_PART}*?(?:${PRESSED}))(?=${TAG_PART}*?(?:${SELECTED_LOOK}))`,
@@ -247,6 +253,17 @@ export const PATTERNS = [
     regex: TIME_EYEBROW_RE,
     kind: 'source',
     covers: '#181 criterion 3, ADR-015 D6',
+  },
+  {
+    id: 'dialog-width-override',
+    kind: 'source',
+    // #189 / §4.11: a dialog's width comes from its purpose `size` (confirm / standard / wide /
+    // workspace). `DialogShell` takes no `className`, so any `className` on it is a width (or
+    // surface) override that bypasses the closed size set. The opening tag is scanned like the
+    // Button tag above (balanced `{…}` groups and strings), so `=>` or `a > b` does not end it.
+    regex: new RegExp(`<${MEMBER}DialogShell\\b(?=${TAG_PART}*?\\bclassName=)`, 'g'),
+    exclude: UI_PRIMITIVES_RE,
+    covers: 'UIC-13 (#189)',
   },
   {
     id: 'important-css',

@@ -27,7 +27,6 @@ export function ApprovalsTabs({ filter, onChange, t, label, children }: Approval
                 activeTab={filter}
                 onChange={onChange}
                 idPrefix={ID_PREFIX}
-                variant="pill"
                 ariaLabel={label}
             />
             {APPROVAL_TAB_REGISTRY.map((tab) => (
