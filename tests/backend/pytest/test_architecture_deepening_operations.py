@@ -14,14 +14,16 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from tests.backend.pytest._architecture_deepening_support import REPO_ROOT
 from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets, load_surfaces, violations
 
 pytestmark = pytest.mark.contract
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _dependency_rule_errors(
