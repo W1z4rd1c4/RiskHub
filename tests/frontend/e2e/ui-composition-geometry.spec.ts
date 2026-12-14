@@ -34,6 +34,12 @@ const SECTION_GAP_PX = 32;
 const DASHBOARD_SIDE_COLUMN_MIN_WIDTH = 1280;
 /** STAT_GRID track minimum (11rem). */
 const MIN_KPI_TRACK_PX = 176;
+/** Issues row: from here the summary card is the side column beside the two charts. */
+const ISSUES_SIDE_COLUMN_MIN_WIDTH = 1280;
+/** Issues summary track minimum (17rem): icon, the longest EN/CS label, a 7-digit count and the chevron. */
+const MIN_ISSUE_SUMMARY_TRACK_PX = 272;
+/** Issue chart card minimum (16rem): a readable bar axis or pie plus its legend. */
+const MIN_ISSUE_CHART_TRACK_PX = 256;
 
 type Theme = (typeof THEMES)[number];
 type Locale = (typeof LOCALES)[number];
@@ -209,6 +215,58 @@ async function expectDashboardKriWidgetPlacement(page: Page, viewportWidth: numb
     }
 }
 
+/**
+ * #183.7: the Issues row (summary, aging chart, severity chart) is a deliberate composition, not
+ * three mechanical `lg` thirds: the summary is a side column beside the two charts from `xl`, and
+ * stacks above one two-up chart row below it. No track is narrower than its content needs.
+ */
+async function expectIssuesRowComposition(page: Page, viewportWidth: number, label: string): Promise<void> {
+    const [row] = await settledBoxes(page.getByTestId('dashboard-issues-row'));
+    const [summary] = await settledBoxes(page.getByTestId('dashboard-issues-summary'));
+    const [aging] = await settledBoxes(page.getByTestId('dashboard-issue-aging-card'));
+    const [severity] = await settledBoxes(page.getByTestId('dashboard-issue-severity-card'));
+    const parts = [['summary', summary], ['aging', aging], ['severity', severity]] as const;
+    parts.forEach(([name, box], index) => {
+        expectContainedBox(box, row, `${label}: issues ${name} card`);
+        for (const [otherName, other] of parts.slice(index + 1)) {
+            expect(overlaps(box, other), `${label}: issues ${name}/${otherName} overlap`).toBe(false);
+        }
+    });
+    expect(summary.width, `${label}: issues summary track`).toBeGreaterThanOrEqual(MIN_ISSUE_SUMMARY_TRACK_PX - 1);
+    expect(aging.width, `${label}: issue aging track`).toBeGreaterThanOrEqual(MIN_ISSUE_CHART_TRACK_PX - 1);
+    expect(severity.width, `${label}: issue severity track`).toBeGreaterThanOrEqual(MIN_ISSUE_CHART_TRACK_PX - 1);
+    // The two charts are one comparable pair in every layout.
+    expect(Math.abs(aging.top - severity.top), `${label}: issue charts share a row`).toBeLessThanOrEqual(1);
+    expect(severity.left, `${label}: severity chart beside the aging chart`).toBeGreaterThanOrEqual(aging.right - 1);
+    if (viewportWidth >= ISSUES_SIDE_COLUMN_MIN_WIDTH) {
+        expect(aging.left, `${label}: issue charts right of the summary`).toBeGreaterThanOrEqual(summary.right - 1);
+        expect(Math.abs(summary.top - aging.top), `${label}: summary column top-aligned with the charts`).toBeLessThanOrEqual(1);
+    } else {
+        expect(aging.top, `${label}: issue charts stack below the summary`).toBeGreaterThanOrEqual(summary.bottom - 1);
+        expect(summary.width, `${label}: stacked summary spans the row`).toBeGreaterThanOrEqual(row.width - 1);
+    }
+    await expectNoClippedDescendants(page.locator('[data-testid^="issues-summary-"]'), `${label}: issues summary row`);
+}
+
+/** Every descendant box stays inside its row and the row does not scroll its own content. */
+async function expectNoClippedDescendants(rows: Locator, label: string): Promise<void> {
+    await expect.poll(() => rows.count(), { message: `${label}s rendered` }).toBeGreaterThan(0);
+    const problems = await rows.evaluateAll((elements) => elements.flatMap((element) => {
+        const box = element.getBoundingClientRect();
+        const issues: string[] = [];
+        if (element.scrollWidth > element.clientWidth + 1) issues.push(`${element.textContent ?? ''} scrolls horizontally`);
+        for (const child of Array.from(element.querySelectorAll('*'))) {
+            const inner = child.getBoundingClientRect();
+            if (inner.width === 0 && inner.height === 0) continue;
+            if (inner.left < box.left - 1 || inner.right > box.right + 1 || inner.top < box.top - 1 || inner.bottom > box.bottom + 1) {
+                issues.push(`${child.textContent ?? child.tagName} leaves ${element.textContent ?? ''}`);
+            }
+        }
+        return issues;
+    }));
+    expect(problems, label).toEqual([]);
+}
+
 /** UIC-02: KPI cards never overlap, clip or shrink below the track minimum for 3–6 visible metrics. */
 async function expectKpiGrid(page: Page, expectedCards: number, label: string): Promise<void> {
     const grid = page.getByTestId('dashboard-stat-grid');
@@ -322,6 +380,7 @@ for (const theme of THEMES) {
                     const label = `dashboard ${fixture.cards} KPIs ${theme} ${locale} ${viewport.width}x${viewport.height}`;
                     await page.setViewportSize(viewport);
                     await expectKpiGrid(page, fixture.cards, label);
+                    if (fixture.issueMetrics) await expectIssuesRowComposition(page, viewport.width, label);
                     if (fixture.cards === 6) {
                         await expectDashboardKriWidgetPlacement(page, viewport.width, label);
                         await expectReadableFreshness(page, label);
@@ -331,4 +390,214 @@ for (const theme of THEMES) {
             }
         });
     }
+}
+
+/*
+ * #183.7 edge content: long EN/CS labels, large formatted values, empty regions and loading, all
+ * served through route interception over the real API payloads so the shell, capabilities and
+ * schemas stay real. Geometry is presentation-only, so one theme carries this matrix.
+ */
+const LONG_LABEL: Record<Locale, string> = {
+    en: 'Enterprise operational resilience, third-party outsourcing and regulatory reporting oversight',
+    cs: 'Řízení provozní odolnosti, externích dodavatelů a dohledu nad regulatorním výkaznictvím skupiny',
+};
+/** The Risk overview connections row whose count waits for the linked-controls request. */
+const MITIGATING_CONTROLS_LABEL: Record<Locale, string> = { en: 'Mitigating Controls', cs: 'Zmírňující kontroly' };
+const LONG_EMAIL = 'operational.resilience.oversight@subsidiary-insurance-group.example.com';
+const LARGE_COUNT = 1_234_567;
+
+interface OverviewPayload {
+    summary: Record<string, unknown> & { controls_by_status: Record<string, number> };
+    department_metrics: Array<Record<string, unknown>>;
+    gross_distribution: { distribution: unknown[] };
+    net_distribution: { distribution: unknown[] };
+    control_trends: Array<Record<string, unknown>>;
+    risk_trends: Array<Record<string, unknown>>;
+    kri_breach_trends: Array<Record<string, unknown>>;
+    issue_summary: Record<string, number>;
+    issue_aging: { buckets: Array<{ bucket: string; count: number }> };
+    issue_severity: { items: Array<{ severity: string; count: number }> };
+}
+
+type OverviewEdit = (body: OverviewPayload, locale: Locale) => void;
+
+const DASHBOARD_EDGE_FIXTURES: ReadonlyArray<{ name: string; edit: OverviewEdit }> = [
+    {
+        name: 'long labels and large values',
+        edit: (body, locale) => {
+            for (const key of ['total_controls', 'total_risks', 'critical_risks_count', 'total_vendors', 'high_risk_vendors_count']) {
+                if (typeof body.summary[key] === 'number') body.summary[key] = LARGE_COUNT;
+            }
+            body.issue_summary = { open_issues: LARGE_COUNT, overdue_issues: LARGE_COUNT, high_severity_open: LARGE_COUNT, median_days_open: 12_345 };
+            body.issue_aging.buckets = body.issue_aging.buckets.map((bucket) => ({ ...bucket, count: LARGE_COUNT }));
+            body.issue_severity.items = body.issue_severity.items.map((item) => ({ ...item, count: LARGE_COUNT }));
+            body.department_metrics = body.department_metrics.map((metric, index) => ({
+                ...metric,
+                department_name: `${LONG_LABEL[locale]} ${index + 1}`,
+                control_count: LARGE_COUNT,
+                risk_count: LARGE_COUNT,
+            }));
+            body.control_trends = body.control_trends.map((point) => ({ ...point, execution_count: LARGE_COUNT }));
+        },
+    },
+    {
+        name: 'empty regions',
+        edit: (body) => {
+            body.issue_summary = { open_issues: 0, overdue_issues: 0, high_severity_open: 0, median_days_open: 0 };
+            body.issue_aging.buckets = body.issue_aging.buckets.map((bucket) => ({ ...bucket, count: 0 }));
+            body.issue_severity.items = [];
+            body.department_metrics = [];
+            body.gross_distribution.distribution = [];
+            body.net_distribution.distribution = [];
+            body.control_trends = [];
+            body.risk_trends = [];
+            body.kri_breach_trends = [];
+        },
+    },
+];
+
+async function useOverviewEdit(page: Page, locale: Locale, edit: OverviewEdit): Promise<void> {
+    await page.unroute('**/api/v1/dashboard/overview*');
+    await page.route('**/api/v1/dashboard/overview*', async (route) => {
+        const response = await route.fetch();
+        if (!response.ok()) return route.fulfill({ response });
+        const body = await response.json() as OverviewPayload;
+        edit(body, locale);
+        return route.fulfill({ response, json: body });
+    });
+}
+
+/** Text-bearing content of every section stays inside that section, except inside a scroll region. */
+async function expectSectionContentContained(sections: Locator, label: string): Promise<void> {
+    const escapes = await sections.evaluateAll((elements) => elements.flatMap((section) => {
+        const box = section.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0) return [];
+        return Array.from(section.querySelectorAll('*')).flatMap((child) => {
+            for (let node: Element | null = child; node && node !== section; node = node.parentElement) {
+                const style = getComputedStyle(node);
+                // A scroll region owns its overflow; visually hidden (`sr-only`) content is clipped away.
+                if (node !== child && (style.overflowX === 'auto' || style.overflowX === 'scroll')) return [];
+                if (style.position === 'absolute' && (style.clip !== 'auto' || style.clipPath !== 'none')) return [];
+            }
+            const inner = child.getBoundingClientRect();
+            if ((inner.width === 0 && inner.height === 0) || !child.textContent?.trim()) return [];
+            return inner.left < box.left - 1 || inner.right > box.right + 1
+                ? [`${child.tagName} "${child.textContent.trim().slice(0, 60)}" ${Math.round(inner.left)}-${Math.round(inner.right)} outside ${Math.round(box.left)}-${Math.round(box.right)}`]
+                : [];
+        });
+    }));
+    expect(escapes, `${label}: content escapes its section`).toEqual([]);
+}
+
+function longDetailEdit(locale: Locale): (body: Record<string, unknown>) => void {
+    return (body) => {
+        for (const key of ['name', 'description', 'process', 'subprocess', 'category', 'data_source', 'methodology_reference',
+            'process_owner_position', 'executor_position', 'output_description', 'report_recipient', 'documentation_location']) {
+            if (typeof body[key] === 'string') body[key] = LONG_LABEL[locale];
+        }
+        for (const key of ['owner', 'control_owner', 'department']) {
+            const nested = body[key] as Record<string, unknown> | null | undefined;
+            if (!nested || typeof nested !== 'object') continue;
+            if (typeof nested.name === 'string') nested.name = LONG_LABEL[locale];
+            if (typeof nested.email === 'string') nested.email = LONG_EMAIL;
+        }
+    };
+}
+
+async function useDetailEdit(page: Page, path: string, edit: (body: Record<string, unknown>) => void): Promise<void> {
+    const pattern = new RegExp(`/api/v1${path}(?:\\?.*)?$`);
+    await page.route(pattern, async (route, request) => {
+        if (request.method() !== 'GET') return route.continue();
+        const response = await route.fetch();
+        if (!response.ok()) return route.fulfill({ response });
+        const body = await response.json() as Record<string, unknown>;
+        edit(body);
+        return route.fulfill({ response, json: body });
+    });
+}
+
+/** Holds a request until `release()`; the page shows its loading presentation meanwhile. */
+async function holdRequests(page: Page, pattern: RegExp): Promise<() => Promise<void>> {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    await page.route(pattern, async (route) => {
+        await gate;
+        await route.continue().catch(() => undefined);
+    });
+    return async () => {
+        open();
+        await page.unroute(pattern);
+    };
+}
+
+for (const locale of LOCALES) {
+    test(`edge content keeps Dashboard and detail geometry: long labels, large values, empty and loading (${locale})`, async ({ croPage: page }) => {
+        test.setTimeout(300_000);
+        const theme: Theme = 'riskhub';
+        await usePresentation(page, theme, locale);
+        const paths = await resolveDetailPaths();
+
+        for (const fixture of DASHBOARD_EDGE_FIXTURES) {
+            await useOverviewEdit(page, locale, fixture.edit);
+            await page.setViewportSize(VIEWPORTS[2]);
+            await visit(page, '/', theme, locale);
+            for (const viewport of VIEWPORTS) {
+                const label = `dashboard ${fixture.name} ${locale} ${viewport.width}x${viewport.height}`;
+                await page.setViewportSize(viewport);
+                await expectKpiGrid(page, 6, label);
+                await expectIssuesRowComposition(page, viewport.width, label);
+                await expectSectionContentContained(page.getByRole('main').locator('section'), label);
+                await expectNoHorizontalScroll(page, label);
+            }
+        }
+        await page.unroute('**/api/v1/dashboard/overview*');
+
+        // Loading: the page-level state stands in for the overview; it shows no number at all.
+        await page.setViewportSize(VIEWPORTS[0]);
+        const releaseOverview = await holdRequests(page, /\/api\/v1\/dashboard\/overview/);
+        await page.goto('/');
+        const main = page.getByRole('main');
+        await expect(main.getByRole('status')).toBeVisible();
+        await expect(page.getByTestId('dashboard-stat-grid')).toHaveCount(0);
+        expect(await main.innerText(), 'dashboard loading: no fabricated value').not.toMatch(/\d/);
+        await expectNoHorizontalScroll(page, `dashboard loading ${locale}`);
+        await releaseOverview();
+        await expect(page.getByTestId('dashboard-stat-grid')).toBeVisible();
+
+        for (const family of ['risk', 'control'] as const) {
+            const apiPath = paths[family];
+            const sidecar = family === 'risk' ? new RegExp(`/api/v1${apiPath}/(?:controls|vendors)(?:\\?.*)?$`) : new RegExp(`/api/v1${apiPath}/risks(?:\\?.*)?$`);
+
+            // Long labels and empty related regions.
+            await useDetailEdit(page, apiPath, longDetailEdit(locale));
+            await page.route(sidecar, (route, request) => (request.method() === 'GET' ? route.fulfill({ json: [] }) : route.continue()));
+            await page.setViewportSize(VIEWPORTS[2]);
+            await visit(page, paths[family], theme, locale);
+            await expect(page.getByRole('heading', { level: 1 })).toContainText(LONG_LABEL[locale].slice(0, 20));
+            for (const viewport of VIEWPORTS) {
+                const label = `${family} long labels, empty related ${locale} ${viewport.width}x${viewport.height}`;
+                await page.setViewportSize(viewport);
+                await expectOverviewSectionRhythm(page, family, label);
+                await expectSectionContentContained(page.getByTestId(OVERVIEW_STACK_TEST_IDS[family]).locator(':scope > *'), label);
+                await expectNoHorizontalScroll(page, label);
+            }
+            await page.unroute(sidecar);
+
+            // Loading related records: the stack keeps its rhythm and shows no placeholder zero.
+            const releaseSidecar = await holdRequests(page, sidecar);
+            await page.setViewportSize(VIEWPORTS[0]);
+            await page.goto(paths[family]);
+            const stack = page.getByTestId(OVERVIEW_STACK_TEST_IDS[family]);
+            await expect(stack).toBeVisible();
+            await expect(stack.getByRole('status').first()).toBeVisible();
+            const pendingCount = family === 'risk'
+                ? stack.getByText(MITIGATING_CONTROLS_LABEL[locale], { exact: true }).first().locator('xpath=following-sibling::*[1]')
+                : page.getByTestId('control-linked-risk-count');
+            await expect(pendingCount, `${family} loading: pending related count`).toHaveText('—');
+            await expectOverviewSectionRhythm(page, family, `${family} loading related ${locale}`);
+            await expectNoHorizontalScroll(page, `${family} loading related ${locale}`);
+            await releaseSidecar();
+            await page.unroute(new RegExp(`/api/v1${apiPath}(?:\\?.*)?$`));
+        }
+    });
 }
