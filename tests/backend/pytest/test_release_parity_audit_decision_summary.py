@@ -165,11 +165,131 @@ def test_directory_lane_summary_file_is_rejected(monkeypatch, tmp_path: Path, ca
     assert "is a directory" in capsys.readouterr().err
 
 
+def _go_decision() -> dict[str, object]:
+    """A GO decision.json as ``decision.evaluate_findings_and_decision`` writes it."""
+    return {
+        "run_id": "full",
+        "generated_at_utc": "2026-12-14T00:00:00+00:00",
+        "decision": "GO",
+        "required_failures": 0,
+        "finding_counts": {"P0": 0, "P1": 0, "P2": 0, "ENV": 0},
+        "go_criteria": "No unresolved P0/P1 findings",
+        "identity_lanes": {
+            "statuses": {"entra-docker": "SKIPPED_BY_OWNER", "custom-docker-required": "PASS"},
+            "blocking_lanes": [],
+            "owner_skipped_lanes": ["entra-docker"],
+            "owner_amendment": "#208 owner amendment 2026-09-26",
+            "matrix_complete": True,
+            "release_acceptable": True,
+        },
+    }
+
+
 def _write_results(root: Path, decision: str | None, findings: object = BLOCKING) -> None:
     root.mkdir(parents=True)
     if decision is not None:
-        (root / "decision.json").write_text(json.dumps(_decision(decision)), encoding="utf-8")
+        payload = _go_decision() if decision == "GO" else _decision(decision)
+        (root / "decision.json").write_text(json.dumps(payload), encoding="utf-8")
     (root / "findings.json").write_text(json.dumps(findings), encoding="utf-8")
+
+
+def _gate_go(tmp_path: Path, decision: dict[str, object], findings: object) -> tuple[int, str]:
+    root = tmp_path / "seeded"
+    root.mkdir()
+    (root / "decision.json").write_text(json.dumps(decision), encoding="utf-8")
+    (root / "findings.json").write_text(json.dumps(findings), encoding="utf-8")
+    lines, is_go = GATE.gate_lines(root)
+    return (0 if is_go else 1), "\n".join(lines)
+
+
+def _with(path: tuple[str, ...], value: object) -> dict[str, object]:
+    decision = json.loads(json.dumps(_go_decision()))
+    target = decision
+    for key in path[:-1]:
+        target = target[key]
+    if value is _DROP:
+        del target[path[-1]]
+    else:
+        target[path[-1]] = value
+    return decision
+
+
+_DROP = object()
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "fragment"),
+    [
+        (("finding_counts",), {"P0": 2, "P1": 1, "P2": 0, "ENV": 0}, "finding_counts"),
+        (("finding_counts", "P2"), 1, "finding_counts"),
+        (("finding_counts", "ENV"), 1, "finding_counts"),
+        (("finding_counts", "P1"), "0", "finding_counts"),
+        (("finding_counts", "P0"), False, "finding_counts"),
+        (("finding_counts", "p1"), 3, "finding_counts"),
+        (("finding_counts", "P0"), _DROP, "finding_counts"),
+        (("finding_counts",), _DROP, "finding_counts"),
+        (("finding_counts",), [0, 0], "finding_counts"),
+        (("required_failures",), 3, "required_failures"),
+        (("required_failures",), True, "required_failures"),
+        (("required_failures",), "0", "required_failures"),
+        (("required_failures",), _DROP, "required_failures"),
+        (("identity_lanes", "blocking_lanes"), ["custom-docker-required"], "identity_lanes"),
+        (("identity_lanes", "blocking_lanes"), "custom-docker-required", "identity_lanes"),
+        (("identity_lanes", "blocking_lanes"), _DROP, "identity_lanes"),
+        (("identity_lanes", "matrix_complete"), False, "identity_lanes"),
+        (("identity_lanes", "matrix_complete"), "true", "identity_lanes"),
+        (("identity_lanes", "release_acceptable"), False, "identity_lanes"),
+        (("identity_lanes", "release_acceptable"), 1, "identity_lanes"),
+        (("identity_lanes",), _DROP, "identity_lanes"),
+        (("identity_lanes",), [], "identity_lanes"),
+        (("identity_lanes_blocking",), ["custom-docker-required"], "identity_lanes_blocking"),
+    ],
+)
+def test_decision_gate_refuses_go_whose_own_fields_contradict_it(
+    tmp_path: Path, path: tuple[str, ...], value: object, fragment: str
+) -> None:
+    """Seeded bypass (R3-1): GO is admitted only when every counter/list decision.json carries is clean."""
+    rc, text = _gate_go(tmp_path, _with(path, value), [])
+    assert rc == 1
+    assert any(line.startswith("Evidence error: decision GO") and fragment in line for line in text.splitlines()), text
+
+
+@pytest.mark.parametrize(
+    ("finding", "fragment"),
+    [
+        ({"id": "P1-lowercase", "severity": "p1", "summary": "lower-case P1"}, "P0/P1 finding"),
+        ({"id": "P0-padded", "severity": " P0 ", "summary": "padded P0"}, "P0/P1 finding"),
+        ({"id": "P2-x", "severity": "P2", "summary": "conditional"}, "P2/ENV finding"),
+        ({"id": "ENV-x", "severity": "env", "summary": "host"}, "P2/ENV finding"),
+        ({"id": "P3-x", "severity": "P3", "summary": "unknown"}, "unknown severity"),
+        ({"id": "no-severity", "summary": "missing"}, "unknown severity"),
+        ({"id": "null", "severity": None}, "unknown severity"),
+        ("P1-not-an-object", "unknown severity"),
+    ],
+)
+def test_decision_gate_normalises_finding_severities_and_fails_closed_on_unknown(
+    tmp_path: Path, finding: object, fragment: str
+) -> None:
+    """Seeded bypass (R3-1): a lower-case or unknown severity must not slip past GO."""
+    rc, text = _gate_go(tmp_path, _go_decision(), [finding])
+    assert rc == 1
+    assert any(line.startswith("Evidence error: ") and fragment in line for line in text.splitlines()), text
+
+
+def test_decision_summary_lists_a_lower_case_p1_as_blocking() -> None:
+    lines = REPORTING.release_decision_summary_lines(
+        {"decision": "NO-GO"}, [{"id": "P1-lowercase", "severity": "p1", "summary": "lower-case"}]
+    )
+    assert lines[1] == "Blocking findings (P0/P1): 1"
+    assert "- P1-lowercase: lower-case" in lines
+
+
+def test_decision_gate_refuses_unknown_severity_whatever_the_decision(tmp_path: Path) -> None:
+    root = tmp_path / "unknown"
+    _write_results(root, "NO-GO", findings=[{"id": "x", "severity": "CRITICAL"}])
+    lines, is_go = GATE.gate_lines(root)
+    assert not is_go
+    assert any("unknown severity" in line for line in lines)
 
 
 def test_decision_gate_prints_blocking_findings_and_fails_closed(tmp_path: Path, capsys) -> None:

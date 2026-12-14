@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from release_parity_audit.decision_contract import BLOCKING_SEVERITIES, finding_severity
 from release_parity_audit.types import CommandResult
 
 
@@ -148,7 +149,7 @@ def release_decision_summary_lines(
     """
     payload = decision if isinstance(decision, dict) else {}
     items = findings if isinstance(findings, list) else []
-    blocking = [item for item in items if isinstance(item, dict) and item.get("severity") in {"P0", "P1"}]
+    blocking = [item for item in items if finding_severity(item) in BLOCKING_SEVERITIES]
     lines = [
         f"Release parity decision: {_one_line(payload.get('decision', 'UNKNOWN'), 40)}",
         f"Blocking findings (P0/P1): {len(blocking)}",
@@ -275,7 +276,7 @@ def build_report(
     else:
         for finding in findings:
             report_lines.append(f"- `{finding['id']}` [{finding['severity']}] {finding['summary']}")
-            if finding["severity"] in {"P0", "P1"}:
+            if finding["severity"] in BLOCKING_SEVERITIES:
                 report_lines.append("  - Release impact: blocks GO.")
             elif finding["severity"] == "ENV":
                 report_lines.append(
