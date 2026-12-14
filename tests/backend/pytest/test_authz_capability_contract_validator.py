@@ -6,6 +6,16 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
+from tests.backend.pytest._authz_cli_test_support import (
+    MANIFEST,
+    MD,
+    build_cli_repo,
+    commit_all,
+    run_cli,
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VALIDATOR_PATH = REPO_ROOT / "scripts/security/validate_authz_capability_contract.py"
 AUTHZ_CONTRACT_MANIFEST_PATH = REPO_ROOT / "scripts/security/authz_contract_manifest.py"
@@ -72,8 +82,10 @@ def test_authz_validator_deep_modules_are_importable_and_script_compatible() -> 
     validator_source = VALIDATOR_PATH.read_text(encoding="utf-8")
 
     assert validator.Finding is models.Finding
-    assert validator.ContractPathReference is models.ContractPathReference
-    assert validator.DiscoveredAuthzPath is models.DiscoveredAuthzPath
+    # Retired #268 shim aliases: the deep models module stays their only home.
+    for retired_alias in ("ContractPathReference", "DiscoveredAuthzPath"):
+        assert not hasattr(validator, retired_alias), retired_alias
+        assert hasattr(models, retired_alias), retired_alias
     assert validator._validate_capability_catalog is catalog.validate_capability_catalog
     assert (
         validator._validate_business_route_nav_context
@@ -153,13 +165,55 @@ def test_directory_admin_lifecycle_contract_is_split_from_users_directory() -> N
     assert "_require_directory_admin" in admin_lifecycle_authority
 
 
-def test_doc_touch_gate_treats_broad_frontend_without_diff_as_sensitive() -> None:
-    validator = _load_validator()
-    path = Path("frontend/src/pages/ExamplePage.tsx")
+@pytest.mark.parametrize("contract_docs_touched", [False, True])
+def test_doc_touch_gate_treats_new_broad_frontend_authz_page_as_sensitive(
+    tmp_path, contract_docs_touched
+) -> None:
+    repo = build_cli_repo(tmp_path)
+    page = "frontend/src/pages/ExamplePage.tsx"
+    manifest = json.loads((repo / MANIFEST).read_text())
+    manifest["actions"][0]["frontend_gate"] = page
+    manifest["sensitive_change_paths"].append("frontend/src/pages/")
+    (repo / MANIFEST).write_text(json.dumps(manifest))
+    markdown = (repo / MD).read_text()
+    (repo / MD).write_text(markdown.replace("frontend/src/synthetic.ts", page))
+    commit_all(repo)
 
-    findings = validator._validate_doc_touch(
-        [path],
+    # A page that did not exist at the base ref has no prior diff context; its
+    # added authorization token alone makes the broad directory scope sensitive.
+    (repo / page).parent.mkdir(parents=True, exist_ok=True)
+    (repo / page).write_text("const canEdit = useAuthz().canWriteRisks;\n")
+    if contract_docs_touched:
+        for doc in (MD, MANIFEST):
+            (repo / doc).write_text((repo / doc).read_text() + "\n")
+    commit_all(repo, "add page")
+
+    result = run_cli(repo, "--base-ref", "HEAD~1")
+    output = result.stdout + result.stderr
+
+    if contract_docs_touched:
+        assert result.returncode == 0, output
+    else:
+        assert result.returncode == 1, output
+        assert "authz_contract_not_updated:" in output, output
+        assert page in output, output
+    assert "discovered_authz_path_not_contractual" not in output, output
+
+
+def test_doc_touch_gate_fails_closed_without_diff_context() -> None:
+    """Documented lower-level control (validator README): the public CLI always
+    supplies real git diffs, so the no-diff fallback is only reachable here."""
+    validator_dir = VALIDATOR_PATH.parent
+    if str(validator_dir) not in sys.path:
+        sys.path.insert(0, str(validator_dir))
+    contract_manifest = importlib.import_module(
+        "authz_contract_validator.contract_manifest"
+    )
+
+    findings = contract_manifest.validate_doc_touch(
+        [Path("frontend/src/pages/ExamplePage.tsx")],
         ["frontend/src/pages/"],
+        None,
     )
 
     assert [finding.reason for finding in findings] == ["authz_contract_not_updated"]
@@ -206,8 +260,6 @@ def test_production_authority_sensitivity_registrations_remain_covered():
 
 
 def test_sensitive_registration_omission_mutants_are_detected():
-    import pytest
-
     prefixes = json.loads(CONTRACT_JSON_PATH.read_text())["sensitive_change_paths"]
     for path in SENSITIVE_AUTHORITY_PATHS:
         without_coverage = [

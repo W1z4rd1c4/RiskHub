@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -136,8 +137,27 @@ def build_cli_repo(root):
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content)
+    subprocess.run(
+        ["git", "init", "-q"], cwd=root, check=True, capture_output=True, timeout=30
+    )
+    commit_all(root, "baseline")
+    return root
+
+
+def run_cli(root, *args):
+    """Run the copied public CLI inside a synthetic repository."""
+    return subprocess.run(
+        [sys.executable, str(root / SCRIPT), *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def commit_all(root, message="fixture setup"):
+    """Commit the synthetic repository's current tree as the next base ref."""
     for args in (
-        ("init", "-q"),
         ("add", "."),
         (
             "-c",
@@ -146,10 +166,9 @@ def build_cli_repo(root):
             "user.email=test@example.invalid",
             "commit",
             "-qm",
-            "baseline",
+            message,
         ),
     ):
         subprocess.run(
             ["git", *args], cwd=root, check=True, capture_output=True, timeout=30
         )
-    return root
