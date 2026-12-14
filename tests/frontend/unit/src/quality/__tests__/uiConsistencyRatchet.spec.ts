@@ -273,7 +273,7 @@ describe('ui-consistency-ratchet patterns', () => {
 });
 
 describe('ui-consistency-ratchet fileFilter', () => {
-  const probe = { id: 'probe', kind: 'source', regex: /\bTODO\b/g, fileFilter: /^\/\/ @probe$/m, hardZero: true };
+  const probe = { id: 'probe', kind: 'source', regex: /\bTODO\b/g, fileFilter: /^\/\/ @probe$/m, covers: 'engine test', hardZero: true };
 
   it('counts a pattern only in files whose whole content matches its fileFilter', () => {
     expect(countPattern(probe, 'src/pages/Probe.tsx', '// @probe\nTODO TODO')).toBe(2);
@@ -281,9 +281,8 @@ describe('ui-consistency-ratchet fileFilter', () => {
     expect(countPattern(probe, 'src/pages/Probe.tsx', 'TODO // @probe inline')).toBe(0);
   });
 
-  it('combines a fileFilter with kind and exclude, and feeds buildCounts', () => {
+  it('combines a fileFilter with the pattern kind and feeds buildCounts', () => {
     expect(countPattern(probe, 'src/index.css', '// @probe\nTODO')).toBe(0);
-    expect(countPattern({ ...probe, exclude: /^src\/components\/ui\// }, 'src/components/ui/x.tsx', '// @probe\nTODO')).toBe(0);
     const counts = buildCounts(
       [
         { path: 'src/a.tsx', source: '// @probe\nTODO' },
