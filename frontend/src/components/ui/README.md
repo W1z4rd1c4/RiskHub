@@ -130,7 +130,9 @@ per file under **Contents**) plus the rules for using and extending it.
   reports every activation, including the pressed option. `size` `default`
   (40px track, 32px/10px-radius options) or the named `compact` density (32px
   track). The selection is drawn from `aria-pressed` on tokens (`bg-accent`
-  fill + `shadow-sm` on the `bg-nested/60` track). Used by the register view
+  fill + `shadow-sm` on the `bg-nested/60` track, kept under hover) plus a
+  non-colour cue, a 2px inset bar in the label colour under the selected
+  label. Used by the register view
   switch, the Activity Log view modes, the language switch, the Risk/Control
   owner role filters, the KRI risk scope and the documentation tag filter.
 - `table.tsx` — presentational `Table` (named horizontal scroll region,
@@ -246,7 +248,7 @@ contract, never by the look wanted on one route:
 | Need | Use | Semantics |
 | --- | --- | --- |
 | Switch between panels of one record (detail Overview / History …) | `TabList variant="underline"` + `TabPanel` | `tablist` / `tab` / `tabpanel`, roving tabindex, arrows move and activate |
-| Switch between page-level panels (Activity Log entity, Approvals queues) | `TabList variant="pill"` + `TabPanel` | as above; the pill track shares the segmented family's track, type and selected fill |
+| Switch between page-level panels (Activity Log entity, Approvals queues) | `TabList variant="pill"` + `TabPanel` | as above; the pill track shares the segmented family's track, type and selected fill, not its option geometry: segmented options are 32px (compact 28px) with the 10px compact-control radius so the 40px group lines up with 40px controls |
 | Change a view setting or filter of the content already shown (register table/grouped view, activity view mode, role filter, language) | `SegmentedControl` | named `group` of `aria-pressed` buttons; no panels |
 
 A single on/off toggle (a compare mode, one department filter) stays a

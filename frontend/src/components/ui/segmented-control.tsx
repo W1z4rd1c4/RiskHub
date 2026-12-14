@@ -15,8 +15,10 @@ import { cn } from '@/lib/utils';
  *   options in a 2px inset), so it lines up with inputs and buttons in a row.
  * - The selected option is drawn from `aria-pressed` on theme tokens (filled
  *   `bg-accent` + `shadow-sm` on the `bg-nested/60` track, the same type, track
- *   and selected fill as the `pill` tab); hover only tints, and focus uses the
- *   shared `focus-ring`.
+ *   and selected fill as the `pill` tab) plus a non-colour cue: a 2px inset bar
+ *   in the label colour under the label (WCAG 1.4.1). Hover tints unselected
+ *   options only; the selected fill stays `bg-accent` under hover, and focus
+ *   uses the shared `focus-ring`.
  * - Every enabled option is a Tab stop and activates with Enter / Space;
  *   ArrowLeft / ArrowRight / Home / End move focus between enabled options
  *   without changing the selection.
@@ -35,10 +37,11 @@ const segmentedControlVariants = cva('inline-flex max-w-full flex-wrap items-cen
 
 const segmentedOptionVariants = cva(
     [
-        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-semibold transition-colors focus-ring',
+        'relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap font-semibold transition-colors focus-ring',
         'text-muted-foreground hover:bg-tint/5 hover:text-foreground',
         'aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:shadow-sm',
-        'aria-pressed:hover:bg-accent-hover aria-pressed:hover:text-accent-foreground',
+        'aria-pressed:hover:bg-accent aria-pressed:hover:text-accent-foreground',
+        'aria-pressed:after:absolute aria-pressed:after:inset-x-3 aria-pressed:after:bottom-1 aria-pressed:after:h-0.5 aria-pressed:after:rounded-full aria-pressed:after:bg-current',
         'disabled:cursor-not-allowed disabled:opacity-50',
         '[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
     ],
