@@ -271,7 +271,6 @@ def validate_doc_touch(
 __all__ = [
     "CONTRACT_JSON",
     "CONTRACT_MD",
-    "ContractPathReference",
     "Finding",
     "changed_diff_lines",
     "diff_has_frontend_authz_tokens",

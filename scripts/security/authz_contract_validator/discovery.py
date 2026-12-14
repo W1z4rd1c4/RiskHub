@@ -107,7 +107,6 @@ def validate_discovered_authz_paths(
 __all__ = [
     "BACKEND_ENDPOINT_AUTHZ_PATTERN",
     "DISCOVERY_ALLOWLIST",
-    "DiscoveredAuthzPath",
     "Finding",
     "discover_authz_paths",
     "read_source",
