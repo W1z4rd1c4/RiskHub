@@ -307,6 +307,15 @@ jobs:
             git check-ref-format --branch "$DISPATCH_BASE_REF" > /dev/null
             git check-ref-format "refs/heads/$DISPATCH_BASE_REF"
             git fetch --no-tags origin "+refs/heads/$DISPATCH_BASE_REF:refs/remotes/origin/$DISPATCH_BASE_REF"
+            DISPATCH_BASE_SHA="$(git rev-parse --verify "refs/remotes/origin/$DISPATCH_BASE_REF^{commit}")"
+            # A base that already contains HEAD (itself or a branch that merged it)
+            # leaves nothing to diff, so the diff-scoped contracts would pass vacuously.
+            contains_head=0
+            git merge-base --is-ancestor HEAD "$DISPATCH_BASE_SHA" || contains_head=$?
+            if [ "$contains_head" -ne 1 ]; then
+              echo "::error::origin/$DISPATCH_BASE_REF already contains HEAD; dispatch with the branch's real base" >&2
+              exit 1
+            fi
             AUTHZ_CONTRACT_BASE_REF="origin/$DISPATCH_BASE_REF"
           fi
           AUTHZ_CONTRACT_BASE_REF="$AUTHZ_CONTRACT_BASE_REF" make -f scripts/Makefile quality-repo-contracts | tee lint-repo-contracts.log

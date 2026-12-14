@@ -713,10 +713,57 @@ def _repo_contract_step() -> dict:
     )
 
 
-def _run_repo_contract_step(tmp_path: Path, env: dict[str, str]) -> tuple[int, str]:
-    """Run the step's shell with `make` stubbed and `git fetch` recorded."""
+def _git(cwd: Path, *args: str) -> str:
+    completed = subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Contract Test",
+            "-c",
+            "user.email=contract-test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return completed.stdout.strip() if completed.returncode == 0 else ""
+
+
+def _init_checkout_with_origin(tmp_path: Path, base_ref: str, base_at: str | None) -> None:
+    """A checkout two commits deep whose `origin` serves `base_ref` at `base_at`.
+
+    `base_at` is "parent" (HEAD~1, a real base), "head" (HEAD itself), "descendant"
+    (a child of HEAD, so HEAD is already merged) or None (branch absent).
+    """
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "base")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "head")
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    _git(tmp_path, "remote", "add", "origin", str(origin))
+    commits = {
+        "parent": _git(tmp_path, "rev-parse", "HEAD~1"),
+        "head": _git(tmp_path, "rev-parse", "HEAD"),
+        "descendant": _git(
+            tmp_path, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "merged later"
+        ),
+    }
+    if base_at is not None and base_ref:
+        # Names git refuses simply stay absent on the remote.
+        _git(tmp_path, "push", "-q", str(origin), f"{commits[base_at]}:refs/heads/{base_ref}")
+
+
+def _run_repo_contract_step(
+    tmp_path: Path, env: dict[str, str], *, base_at: str | None = "parent"
+) -> tuple[int, str]:
+    """Run the step's shell in a real checkout with `make` stubbed and `git fetch` recorded."""
     real_git = shutil.which("git")
     assert real_git is not None
+    _init_checkout_with_origin(tmp_path, env.get("DISPATCH_BASE_REF", ""), base_at)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     record = tmp_path / "record.txt"
@@ -724,7 +771,7 @@ def _run_repo_contract_step(tmp_path: Path, env: dict[str, str]) -> tuple[int, s
         "make": f'#!/bin/sh\necho "make base=$AUTHZ_CONTRACT_BASE_REF $*" >> "{record}"\n',
         "git": (
             "#!/bin/sh\n"
-            f'if [ "$1" = fetch ]; then echo "git $*" >> "{record}"; exit 0; fi\n'
+            f'if [ "$1" = fetch ]; then echo "git $*" >> "{record}"; fi\n'
             f'exec "{real_git}" "$@"\n'
         ),
     }
@@ -837,6 +884,32 @@ def test_repo_contract_step_accepts_every_pull_request_base_branch(tmp_path: Pat
         )
         assert returncode == 0, base_ref
         assert output.splitlines()[-1].startswith(f"make base=origin/{base_ref} "), base_ref
+
+
+@pytest.mark.parametrize("base_at", ["head", "descendant"])
+def test_repo_contract_step_rejects_a_dispatch_base_that_already_contains_head(
+    tmp_path: Path, base_at: str
+) -> None:
+    # Diffing HEAD against itself (or a branch that already merged it) passes vacuously (S5).
+    returncode, output = _run_repo_contract_step(
+        tmp_path,
+        {"GITHUB_EVENT_NAME": "workflow_dispatch", "DISPATCH_BASE_REF": "main"},
+        base_at=base_at,
+    )
+    assert returncode != 0
+    assert "make " not in output
+
+
+def test_repo_contract_step_fails_when_the_dispatch_base_cannot_be_fetched(
+    tmp_path: Path,
+) -> None:
+    returncode, output = _run_repo_contract_step(
+        tmp_path,
+        {"GITHUB_EVENT_NAME": "workflow_dispatch", "DISPATCH_BASE_REF": "develop"},
+        base_at=None,
+    )
+    assert returncode != 0
+    assert "make " not in output
 
 
 QUALITY_REPO_CONTRACT_PAYLOADS = [

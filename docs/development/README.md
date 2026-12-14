@@ -235,8 +235,10 @@ The optional `base_ref` input (default `main`) names the base branch for diff-sc
 checks. Only the repository-contract step of `Frontend + Repo Contracts` diffs: on a
 dispatch it first rejects any `base_ref` that is not a plain branch name (`[A-Za-z0-9._/-]`,
 no `..`) of one of the workflow's pull-request base branches (`main`, `develop`,
-`feat/identity-group-*`), then fetches it and runs the authorization-capability contract
-against `origin/<base_ref>`. `scripts/Makefile` hands `AUTHZ_CONTRACT_BASE_REF` (and the
+`feat/identity-group-*`), then fetches it, fails when `origin/<base_ref>` already contains
+`HEAD` (the same commit, or a branch that merged it, would leave an empty diff and pass the
+diff-scoped checks vacuously), and runs the authorization-capability contract against
+`origin/<base_ref>`. `scripts/Makefile` hands `AUTHZ_CONTRACT_BASE_REF` (and the
 `docker-lan` `IP`) to its recipes through the environment as `"$$NAME"`, so the shell never
 parses a caller-supplied value as code. `Backend Tests` and `Security Scanning` accept the
 same input so all three share one dispatch interface; none of their jobs diffs. In these three workflows,
@@ -248,8 +250,12 @@ Under dispatch every job of the three workflows runs except two: `PR Merge Resul
 stays pull-request only because it builds GitHub's synthetic merge commit, and
 `Redis Resilience Integration (non-blocking)` stays schedule only. `Security Headers
 Verification` runs on pull requests and dispatches. Gitleaks scans the full history on a
-dispatch, as on the schedule. A dispatched run is evidence for that commit; branch
-protection still evaluates the pull-request runs.
+dispatch, as on the schedule. A dispatched run is evidence for that commit, and it posts
+the same check names on the same SHA as a pull-request run. Required status checks match by
+check name and app, not by event, so a dispatch run can satisfy (or replace) a required
+check for that commit. Dispatch with the branch's real merge base (the pull request's
+target, normally `main`); the repository-contract step enforces that the base is a
+pull-request base branch that does not already contain `HEAD`.
 
 Hosted versus local gates: run the full suites hosted. The backend SQLite regression
 takes 55-95 minutes on a hosted runner; the Postgres regression, the frontend Vitest
