@@ -21,7 +21,9 @@ Folder for `frontend/scripts/quality` implementation assets.
 
 - `test-tooling.test.mjs` (`npm run quality:test-tooling`) verifies centralized
   frontend test discovery, typed lint/module resolution and the coverage
-  denominator/floors without running application suites.
+  denominator/floors without running application suites. It also requires every
+  package that `frontend/scripts/` imports to be declared in `package.json`, so
+  no script leans on a hoisted transitive dependency.
 
 - `validate-font-assets.mjs` runs after production builds and requires every vendored WOFF2
   file to be emitted byte-for-byte, present in the Vite manifest, and referenced by built CSS.
