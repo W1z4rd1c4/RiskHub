@@ -33,6 +33,7 @@ from app.core.production_contract import (
 )
 
 from release_parity_audit.negative_network_boundary import boundary_failures
+from release_parity_audit.negative_network_exits import process_exit_failures
 from release_parity_audit.runtime_commands import deploy_cli_prod_docker_dry_run_command
 from release_parity_audit.strict_json import DuplicateKeyError, loads_unique
 from release_parity_audit.types import CommandResult
@@ -791,6 +792,7 @@ def evaluate_negative_network_result(
                 "candidate_git_sha",
                 "mfa_policy",
                 "exit_code",
+                "process_exits",
                 "observed_events",
                 "internal_dependencies",
                 "images",
@@ -850,6 +852,10 @@ def evaluate_negative_network_result(
     exit_code = payload.get("exit_code")
     if type(exit_code) is not int or exit_code != 0:
         return fail(f"negative-network command exit code is {exit_code!r}, expected integer 0")
+    # Recomputed from the recorded processes with the producer's own rule (R3-5).
+    exit_failures = process_exit_failures(payload.get("process_exits"))
+    if exit_failures:
+        return fail("; ".join(exit_failures))
     hosts = payload.get("blocked_hosts")
     if not isinstance(hosts, list) or not hosts or not all(isinstance(h, str) and h for h in hosts):
         return fail("negative-network result lists no blocked_hosts at the environment boundary")
@@ -879,6 +885,34 @@ def _port(destination: object) -> str | None:
     return port if host and port.isdigit() else None
 
 
+# A recorder connect event carries the resolved address, so a dependency declared as
+# ``localhost`` shows up as a loopback literal.
+_LOCALHOST_ADDRESSES = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _undeclared_destinations(
+    destinations: list[object], dependencies: Mapping[str, object], boundary: object, lane: IdentityLane
+) -> list[str]:
+    """Destinations whose host is not a declared dependency host (or the recorded bridge gateway).
+
+    Hosts are compared, never classified: an IP literal is internal only when it is
+    declared, so no Microsoft (or any other) address can pass as internal (R3-5).
+    """
+    allowed = {
+        str(value).rsplit(":", 1)[0] for value in dependencies.values() if _port(value) is not None
+    }
+    if "localhost" in allowed:
+        allowed |= _LOCALHOST_ADDRESSES
+    gateway = boundary.get("gateway") if isinstance(boundary, dict) else None
+    if lane.target == "docker" and isinstance(gateway, str) and gateway:
+        allowed.add(gateway)
+    return [
+        str(item)
+        for item in destinations
+        if _port(item) is None or str(item).rsplit(":", 1)[0] not in allowed
+    ]
+
+
 def _negative_network_vacuity(payload: Mapping[str, Any], lane: IdentityLane) -> str | None:
     """Why a PASS-shaped result does not prove the journeys ran inside the boundary, or None."""
     observed = payload.get("observed_events")
@@ -896,6 +930,12 @@ def _negative_network_vacuity(payload: Mapping[str, Any], lane: IdentityLane) ->
     dependencies = payload.get("internal_dependencies")
     if not isinstance(dependencies, dict):
         return "negative-network result has no internal_dependencies"
+    undeclared = _undeclared_destinations(destinations, dependencies, payload.get("boundary"), lane)
+    if undeclared:
+        return (
+            "negative-network internal_destinations are not declared internal dependency hosts: "
+            + ", ".join(undeclared)
+        )
     for role in NEGATIVE_NETWORK_INTERNAL_DEPENDENCIES:
         port = _port(dependencies.get(role))
         if port is None:
