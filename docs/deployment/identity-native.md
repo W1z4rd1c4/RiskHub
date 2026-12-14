@@ -178,3 +178,89 @@ changed `AUTH_MODE`/`DIRECTORY_PROVIDER`, and startup refuses a database bound t
 the other method. A move between methods is a separately governed maintenance
 migration (ADR-019 section 6); never switch methods, disable MFA or restore old
 sessions to recover availability.
+
+## 8. Rollout runbook
+
+Use this order for a native fresh install or same-method upgrade. Each step must
+pass before the next one starts; on any failure keep writers stopped and traffic
+closed, then fix forward. The commands are the ones documented in
+[production.md](./production.md), [identity foundations](../security/identity-foundations.md)
+and [identity-safe restore](../security/identity-restore.md); run the
+`python -m scripts.*` maintenance commands through the installed DB-task image or
+DB virtual environment exactly as those guides describe. Docker is shown; Linux
+uses `--target linux` with `--bundle`/`--bundle-sha256`.
+
+1. **Verified backups, security checkpoint and key escrow.** On an existing
+   installation, stop traffic and writers, then create and verify a signed identity
+   backup against a separate empty validation database:
+
+   ```bash
+   python -m scripts.identity_restore --maintenance-confirmed backup \
+     --dump /secure/backups/installation.dump --manifest /secure/backups/installation.json \
+     --evidence-key-file /secure/evidence/key --application-identity /secure/evidence/application.json
+   python -m scripts.identity_restore --maintenance-confirmed verify-backup \
+     --dump /secure/backups/installation.dump --manifest /secure/backups/installation.json \
+     --evidence-key-file /secure/evidence/key --installation-id INSTALLATION_UUID \
+     --validation-database-url-file /secure/evidence/validation-database-url
+   ```
+
+   Escrow the full retained `local_auth_keyring`, the recovery approver public-key
+   registration and the shared/native secret files through your key-escrow process,
+   separately from the database dump and from the restore evidence key. Never escrow
+   approver private keys on this server, and never reinstate an old JWT signing
+   secret from escrow: a restore always creates new signing authority. Record
+   `./scripts/install.sh status --mode production --target docker --json`
+   (method, MFA policy, `release_admission`) as the pre-change record. A fresh
+   install has no prior data; take the first verified backup after step 4.
+2. **Maintenance, migration and binding.** Run preflight, then the managed lifecycle
+   command, which reruns preflight and stops the managed API and scheduler before
+   migrations. You must also stop extra replicas, jobs and external writers:
+
+   ```bash
+   ./scripts/deploy.sh preflight --target docker --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets
+   ./scripts/install.sh upgrade --target docker --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets \
+     --backend-image ghcr.io/<owner>/riskhub-backend:v1.2.4@sha256:<64-hex-digest> \
+     --backend-db-image ghcr.io/<owner>/riskhub-backend-db:v1.2.4@sha256:<64-hex-digest> \
+     --frontend-image ghcr.io/<owner>/riskhub-frontend:v1.2.4@sha256:<64-hex-digest> \
+     --redis-image ghcr.io/<owner>/riskhub-redis:v1.2.4@sha256:<64-hex-digest>
+   ```
+
+   A fresh install (`./scripts/install.sh production ... --user-management custom`,
+   section 1) initializes and verifies the native binding after migrations. An
+   upgrade keeps the recorded binding; the candidate DB package checks binding,
+   schema revision, password hashes and key decryption before services are
+   replaced. A populated unbound database is refused; native has no adoption path.
+   Confirm the binding with `python -m scripts.identity_installation verify`.
+3. **Consistent workers.** Every API worker and the scheduler run the same release,
+   the same rendered runtime files and the same `LOCAL_MFA_POLICY`. After a restore
+   or signing-file change, recreate all API and scheduler containers. Check:
+
+   ```bash
+   ./scripts/install.sh status --mode production --target docker --json
+   ./scripts/install.sh doctor --mode production --target docker --deep
+   ```
+
+   Both must report the native method, the intended MFA policy and
+   `release_admission=available`; `--deep` probes SMTP TLS/login without sending mail.
+4. **Initial admin proof.** Fresh installs deliver the Admin/CRO handoffs
+   (section 5) and wait for both to complete enrollment under the selected policy;
+   `./scripts/install.sh verify --mode production --target docker --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets`
+   requires that and working delivery. Prove that the initial Admin can sign in
+   with the expected access. After a restore, also run
+   `python -m scripts.identity_restore verify-cutover`; if it reports
+   `administrator_recovery_required=true`, keep ordinary admission closed and finish
+   existing-admin recovery and review first.
+5. **Bounded business smoke.** Run the packaged smoke check, then a short, pre-agreed
+   set of read and write checks by the proven Admin only:
+
+   ```bash
+   ./scripts/deploy.sh smoke --target docker --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets
+   ```
+
+   After a restore, include the negative checks in
+   [identity-safe restore](../security/identity-restore.md#resume-and-compatible-rollback)
+   (old access and refresh tokens are rejected).
+6. **Reopen.** Only then reopen ordinary user traffic and any external writers you
+   stopped, and record the result with your change approval. If a step cannot pass,
+   stay in maintenance and roll forward (section 7); never reopen by switching
+   methods, disabling MFA, restoring default passwords or reviving old sessions.
