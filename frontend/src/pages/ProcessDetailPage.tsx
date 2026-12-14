@@ -1,7 +1,7 @@
 import { governedReasonRequirement } from '@/lib/governedReasonRequirement';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, ArchiveRestore, Pencil } from 'lucide-react';
+import { Archive, ArchiveRestore } from 'lucide-react';
 
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
 import { PageContainer } from '@/components/layout/PageContainer';
@@ -22,6 +22,7 @@ import { DetailField, DetailFieldList } from './detail/DetailField';
 import { useProtectedDetailShell } from './detail/useProtectedDetailShell';
 import { DetailSection } from './detail/DetailSection';
 import { EditBlockedState } from './detail/EditBlockedState';
+import { DetailEditButton } from './detail/DetailEditButton';
 import { EntityDetailHeader } from './detail/EntityDetailHeader';
 import { OwnershipGovernanceAlert } from './detail/OwnershipGovernanceAlert';
 import { FormCapabilityGateState } from './shared/FormCapabilityGateState';
@@ -289,14 +290,11 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                             && !process.capabilities?.business_edit_blocked
                             && !process.pending_change
                             && process.ownership_status !== 'pending_governance' && (
-                            <Button
-                                variant="outline"
+                            <DetailEditButton
+                                label={t('actions.edit')}
                                 onClick={() => navigate(appendRegisterReturnTo(`/processes/${process.id}/edit`, returnTo))}
                                 data-testid="process-detail-edit"
-                            >
-                                <Pencil aria-hidden="true" />
-                                {t('actions.edit')}
-                            </Button>
+                            />
                         )}
                         {canArchive && (
                             <Button

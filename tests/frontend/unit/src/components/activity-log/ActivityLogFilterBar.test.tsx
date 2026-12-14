@@ -53,10 +53,25 @@ describe('ActivityLogFilterBar', () => {
     it('names every filter control instead of leaving it placeholder-only (AX-04)', () => {
         renderBar();
 
-        expect(screen.getByRole('textbox', { name: 'Search logs...' })).toHaveAttribute('data-testid', 'activity-log-search-input');
+        const search = screen.getByRole('textbox', { name: 'Search' });
+        expect(search).toHaveAttribute('data-testid', 'activity-log-search-input');
+        expect(search).toHaveAttribute('placeholder', 'Search logs...');
         expect(screen.getByRole('combobox', { name: 'Action' })).toBeInTheDocument();
         expect(screen.getByLabelText('From date')).toHaveAttribute('type', 'date');
         expect(screen.getByLabelText('To date')).toHaveAttribute('type', 'date');
+    });
+
+    it('frames all four filters the same way: a visible label above a 40px control (#186)', () => {
+        renderBar();
+
+        // One label treatment for search, action and both dates, so the controls share a
+        // top and bottom edge (geometry is asserted in Playwright).
+        const labels = ['Search', 'Action', 'From date', 'To date'].map((name) => screen.getByText(name, { selector: 'label' }));
+        for (const label of labels) {
+            expect(label).not.toHaveClass('sr-only');
+        }
+        // The row aligns control bottoms even when a long (Czech) label wraps.
+        expect(labels[0].closest('.grid')).toHaveClass('items-end');
     });
 
     it('draws the view modes with the shared segmented control (#187)', () => {
