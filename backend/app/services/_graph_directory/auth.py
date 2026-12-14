@@ -38,8 +38,6 @@ class GraphAccessTokenProvider:
     def __init__(self, settings: Settings):
         require_external_directory(settings)
         self._settings = settings
-        self._token: str | None = None
-        self._token_expiry: datetime | None = None
 
     async def get_access_token(self) -> str:
         tenant_id = self._settings.entra_tenant_id
@@ -69,8 +67,6 @@ class GraphAccessTokenProvider:
         cache_entry = _GRAPH_TOKEN_CACHE.setdefault(cache_key, _GraphTokenCacheEntry())
         now = utc_now()
         if cache_entry.token and cache_entry.expiry and now < cache_entry.expiry - timedelta(seconds=60):
-            self._token = cache_entry.token
-            self._token_expiry = cache_entry.expiry
             return cache_entry.token
 
         token_url = f"https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
@@ -86,8 +82,6 @@ class GraphAccessTokenProvider:
         async with cache_entry.lock:
             now = utc_now()
             if cache_entry.token and cache_entry.expiry and now < cache_entry.expiry - timedelta(seconds=60):
-                self._token = cache_entry.token
-                self._token_expiry = cache_entry.expiry
                 return cache_entry.token
 
             payload = await self._acquire_graph_token_with_msal(
@@ -106,8 +100,6 @@ class GraphAccessTokenProvider:
             expiry = now + timedelta(seconds=max(lifetime, 60))
             cache_entry.token = access_token
             cache_entry.expiry = expiry
-            self._token = access_token
-            self._token_expiry = expiry
             return access_token
 
     async def _acquire_graph_token_with_msal(

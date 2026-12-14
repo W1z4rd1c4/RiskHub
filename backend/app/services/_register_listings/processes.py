@@ -15,7 +15,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Literal
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -59,9 +59,6 @@ from app.services._ict_register_reference.process_values import (
     PROCESS_PRELIMINARY_CRITICALITY_CODES,
 )
 from app.services._vendor_workflow import apply_vendor_visibility_scope
-
-ProcessView = Literal["all", "department", "owner", "l0", "criticality", "vendor"]
-ProcessGroup = Literal["department", "owner", "l0", "criticality", "vendor"]
 
 _VALID_VIEWS = frozenset(("all", "department", "owner", "l0", "criticality", "vendor"))
 _VALID_GROUPS = _VALID_VIEWS - {"all"}

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Literal
 
 from sqlalchemy import and_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +9,6 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.models import Risk
 from app.models.global_config import build_risk_level_ranges, get_risk_thresholds
 
-RiskLevel = Literal["critical", "high", "medium", "low"]
 RiskLevelRanges = Mapping[str, tuple[int, int]]
 
 

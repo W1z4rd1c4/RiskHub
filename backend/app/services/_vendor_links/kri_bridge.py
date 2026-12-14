@@ -30,13 +30,6 @@ def normalize_vendor_ids(vendor_ids: Sequence[int] | None) -> list[int]:
     return normalized
 
 
-async def get_kri_vendor_ids(db: AsyncSession, kri_id: int) -> list[int]:
-    result = await db.execute(
-        select(VendorKRILink.vendor_id).where(VendorKRILink.kri_id == kri_id).order_by(VendorKRILink.vendor_id.asc())
-    )
-    return list(result.scalars().all())
-
-
 async def validate_assignable_vendors(
     db: AsyncSession,
     *,

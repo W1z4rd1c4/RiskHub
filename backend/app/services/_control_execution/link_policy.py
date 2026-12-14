@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Literal
 
 from fastapi import HTTPException
@@ -10,14 +9,6 @@ from sqlalchemy.orm import selectinload
 
 from app.models import Control, ControlRiskLink
 from app.services.transaction_boundary import commit_service_boundary
-
-
-@dataclass(frozen=True)
-class ControlRiskLinkPlan:
-    control_id: int
-    risk_id: int
-    effectiveness: str | None = None
-    notes: str | None = None
 
 
 async def load_link(

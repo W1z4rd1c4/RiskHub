@@ -15,13 +15,5 @@ class FatalOutboxError(OutboxError):
     """Deterministic failure; the event should be dead-lettered."""
 
 
-class OutboxPayloadError(FatalOutboxError):
-    """Payload or event-type contract failure."""
-
-
 class OutboxDependencyError(RetryableOutboxError):
     """External dependency or transport failure."""
-
-
-class OutboxDomainStateError(FatalOutboxError):
-    """Domain object state does not support processing this event."""

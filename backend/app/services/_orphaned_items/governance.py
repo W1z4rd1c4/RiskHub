@@ -46,15 +46,6 @@ class OrphanItemDefinition:
 
 
 @dataclass(frozen=True)
-class OrphanDetectionPlan:
-    item_type: str
-    item_id: int
-    previous_owner_id: int
-    reason: str
-    dedupe_status: str = "pending"
-
-
-@dataclass(frozen=True)
 class OrphanResolutionRequirements:
     item_type: str
     requires_owner: bool
