@@ -156,14 +156,14 @@ require_node_major_runtime() {
 
     if ! command -v node >/dev/null 2>&1; then
         echo -e "${RED}Node.js is required but was not found in PATH.${NC}"
-        echo "Install Node ${NODE_MAJOR_REQUIRED} (CI/Docker parity baseline)."
+        echo "Install Node ${NODE_MAJOR_REQUIRED}.${NODE_MINOR_MINIMUM} or a later ${NODE_MAJOR_REQUIRED}.x (CI/Docker parity baseline)."
         echo "Example: brew install node@24 && export PATH=\"/opt/homebrew/opt/node@24/bin:\$PATH\""
         echo "Optional override: NODE24_BIN=/path/to/node24/bin ./scripts/dev.sh"
         exit 1
     fi
     if ! command -v npm >/dev/null 2>&1; then
         echo -e "${RED}npm is required but was not found in PATH.${NC}"
-        echo "Install Node ${NODE_MAJOR_REQUIRED} (CI/Docker parity baseline)."
+        echo "Install Node ${NODE_MAJOR_REQUIRED}.${NODE_MINOR_MINIMUM} or a later ${NODE_MAJOR_REQUIRED}.x (CI/Docker parity baseline)."
         exit 1
     fi
 
