@@ -106,8 +106,16 @@ preflight, diagnostics (`release_admission=refused`) and startup. Requirements:
 3. `PUBLIC_URL` is an HTTPS origin (no path, credentials, query or fragment), listed in
    `CORS_ORIGINS`, with its host in `ALLOWED_HOSTS`.
 4. `REDIS_URL` configures the shared security-state backend (rate limits, lockout,
-   challenge/replay state fail closed): a single `redis://` or `rediss://` URL that
-   names a host; any other scheme (for example `memory://`) is refused.
+   challenge/replay state fail closed). It must be one `redis://` or `rediss://` URL
+   token (no whitespace, control or format characters) with a host, an optional
+   port in 1–65535 and percent-encoded userinfo; an unencoded `#`, `/`, `?` or space
+   in the password and any other scheme (for example `memory://`) are refused. The
+   renderer percent-encodes the protected `redis_password` (one line; spaces, quotes,
+   `#` and backslashes are allowed and the Redis service writes it to `redis.conf`
+   as a quoted string), and render (`DeploySecrets.validate` on the rendered URL),
+   preflight (`render.py validate-redis-url` on `REDIS_URL_FILE`) and startup apply
+   the same rule, `production_contract.valid_redis_url`. Render and preflight apply
+   it to both methods.
 5. `LOCAL_MFA_POLICY` is `required` (default) or `optional` (owner amendment of
    2026-09-12); confirmed factors are enforced under either policy.
 6. `LOCAL_AUTH_KEYRING_FILE` is an owner-only regular file with independent active
@@ -119,11 +127,15 @@ preflight, diagnostics (`release_admission=refused`) and startup. Requirements:
    is unrepresentable); an optional `LOCAL_SMTP_CA_FILE` must load.
    `LOCAL_SMTP_SENDER` is one bare ASCII addr-spec (`local@domain`, no display name or
    angle brackets) whose domain has at least two DNS labels and an alphabetic top-level
-   label. The password file is refused when it is blank, when its trimmed content starts
-   with `change_me`, or when it equals a known weak value
-   (`production_contract.KNOWN_WEAK_SECRET_KEYS`), all compared case-insensitively. The
-   host is a single token without whitespace and the username is non-blank; a
-   whitespace-only value counts as unset.
+   label. The password placeholder check NFKC-normalizes the file, ignores a
+   byte-order mark and other format characters (Unicode category Cf, such as
+   zero-width or soft-hyphen characters), trims it and compares it casefolded: it is
+   refused when blank, when it starts with `change_me`, or when it equals a known weak
+   value (`production_contract.KNOWN_WEAK_SECRET_KEYS`, including `changeme` and
+   `password`). `LOCAL_SMTP_HOST` is a single token without whitespace and
+   `LOCAL_SMTP_USERNAME` is non-blank; neither may contain control, format,
+   line/paragraph separator or non-ASCII space characters, and a whitespace-only value
+   counts as unset.
 9. `LOCAL_KDF_MEMORY_BUDGET_MIB` covers two 64-MiB Argon2id slots per API worker (#197).
 10. An optional `LOCAL_PASSWORD_BLOCKLIST_FILE` must be a readable regular file; the
     packaged blocklist and the 15–128 code-point policy are not configurable.
@@ -201,6 +213,15 @@ revive sessions to restore availability.
   refusal of `test_native_secret_scaffold_preserves_files_but_render_refuses_entra_secrets`)
   prove foreign keys and secret files fail by name before output. The Entra
   inputs reuse the `test_deploy_renderer_contracts.py` fixture writers.
+- `REDIS_URL` and native text rules (section 4, items 4 and 8):
+  `test_identity_foundations.py` (`test_redis_url_with_invalid_port_or_unencoded_userinfo_is_refused`,
+  `test_native_text_with_invisible_characters_is_refused`,
+  `test_disguised_or_weak_smtp_passwords_are_refused`), `test_native_deploy_contracts.py`
+  (`test_rendered_redis_url_encodes_the_password_for_the_runtime`,
+  `test_preflight_refuses_a_redis_url_file_the_runtime_would_refuse`) and
+  `test_deploy_renderer_contracts.py`, whose redis.conf writer tests require the
+  password the Docker entrypoint and Linux unit configure to equal the one the
+  rendered URL sends.
 - `tests/backend/pytest/test_install_script_contracts.py`: fresh non-interactive
   installs require an explicit method.
 - `tests/backend/pytest/test_native_negative_network.py`: every native journey, in
