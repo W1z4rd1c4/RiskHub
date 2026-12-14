@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -299,3 +300,65 @@ def test_base_ref_resolves_to_one_commit_before_any_diff(repo: Path) -> None:
         output = result.stdout + result.stderr
         assert result.returncode == 1, (base_ref, output)
         assert MODAL in output, output
+
+
+# Confirmed PoC: with a tag and a branch of the same name, ``git rev-parse
+# --verify --quiet`` silently picked the tag (git prefers refs/tags over
+# refs/heads), so a tag at the tip made a committed sensitive change vanish.
+
+
+def _tag_and_branch_named_base(repo: Path) -> None:
+    _git(repo, "branch", "base")
+    _append(repo, MODAL, TOKEN_LINE.encode())
+    commit_all(repo, "sensitive change")
+    _git(repo, "tag", "base")
+
+
+def test_ambiguous_base_ref_is_rejected(repo: Path) -> None:
+    _tag_and_branch_named_base(repo)
+
+    result = run_cli(repo, "--base-ref=base")
+    output = result.stdout + result.stderr
+    assert result.returncode == 2, output
+    assert "ambiguous" in output, output
+
+
+def test_ambiguous_base_ref_is_rejected_when_git_warnings_are_off(repo: Path) -> None:
+    _tag_and_branch_named_base(repo)
+    _git(repo, "config", "core.warnAmbiguousRefs", "false")
+
+    result = run_cli(repo, "--base-ref=base")
+    output = result.stdout + result.stderr
+    assert result.returncode == 2, output
+    assert "ambiguous" in output, output
+
+
+def test_fully_qualified_base_ref_still_drives_the_gate(repo: Path) -> None:
+    _tag_and_branch_named_base(repo)
+
+    result = run_cli(repo, "--base-ref=refs/heads/base")
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert MODAL in output, output
+
+
+def test_base_ref_is_resolved_once_per_run(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Both collectors (changed paths and their patches) use the one commit the
+    # runner resolved, so they cannot disagree about what the base is.
+    real_git = shutil.which("git")
+    assert real_git is not None
+    shim_dir = tmp_path / "git-shim"
+    shim_dir.mkdir()
+    log = tmp_path / "git-calls.log"
+    shim = shim_dir / "git"
+    shim.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\nexec "{real_git}" "$@"\n')
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shim_dir}{os.pathsep}{os.environ['PATH']}")
+    _append(repo, MODAL, TOKEN_LINE.encode())
+
+    _assert_gate_fails_for(repo, MODAL)
+
+    calls = log.read_text().splitlines()
+    assert len([call for call in calls if "rev-parse --verify" in call]) == 1, calls

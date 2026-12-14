@@ -100,13 +100,19 @@ counts. `tests/backend/pytest/test_authz_contract_git_inputs.py` reproduces
 each bypass through the public CLI.
 
 The base reference is data, never a git option or a range. A value that starts
-with `-` is refused (exit 2); any other value is resolved once with
-`git rev-parse --verify --end-of-options <ref>^{commit}` to exactly one commit
-id, and only that id is passed to `git diff`, after `--end-of-options` and
-before `--`. Without this, `--base-ref=--output=<path>` made `git diff` write a
-file, and `--cached`, `--`, `A..B` or `A^!` silently changed what the gate
+with `-` is refused (exit 2); the runner resolves any other value once per run
+with `git -c core.warnAmbiguousRefs=true rev-parse --verify --end-of-options
+<ref>^{commit}`, in the C locale, to exactly one commit id. A name that git
+reports as ambiguous, such as a tag and a branch with the same name, is refused
+(exit 2) instead of resolving silently to the tag. `changed_files` and
+`changed_file_diffs` accept only that resolved id, and only it is passed to
+`git diff`, after `--end-of-options` and before `--`. Without this,
+`--base-ref=--output=<path>` made `git diff` write a file, and `--cached`, `--`,
+`A..B`, `A^!` or a same-named tag at the tip silently changed what the gate
 compared, so a sensitive change passed unseen. The same test module seeds each
-of those values and asserts rejection and that no file is written.
+of those values (the tag-and-branch case also with `core.warnAmbiguousRefs=false`
+in the repository), asserts rejection and that no file is written, and counts
+`rev-parse --verify` calls through a git shim to show one resolution per run.
 
 ## Documented exception to the "public interface only" criterion (#268)
 
