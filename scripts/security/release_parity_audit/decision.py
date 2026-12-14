@@ -1294,15 +1294,18 @@ def evaluate_findings_and_decision(
             }
         )
     elif expected_node_major and not effective_node.get("selected"):
+        required_floor = effective_node.get("required_floor")
         findings.append(
             {
                 "id": "ENV-dev-sh-node-runtime-unavailable",
                 "severity": "ENV",
                 "classification": "environment_contamination",
                 "summary": (
-                    "scripts/dev.sh could not resolve a Node runtime matching the CI/Docker baseline on this host."
+                    "scripts/dev.sh could not resolve a Node runtime matching the CI/Docker baseline on this host"
+                    + (f" (engines.node floor {required_floor})." if required_floor else ".")
                 ),
                 "expected_node_major": expected_node_major,
+                "required_floor": required_floor,
                 "observed_node_major": effective_node_major,
                 "evidence": [
                     str(fingerprints_dir / "toolchain.json"),
