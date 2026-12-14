@@ -282,7 +282,8 @@ native deployment. Two named targets produce the evidence:
   gateway, whatever language or process tries. A probe container proves the boundary
   before the journeys run (see [TESTING](../TESTING.md#native-negative-network-lanes)).
   Every process (migrations, binding, preflight, bootstrap, the TLS API with the full
-  scheduler, key verification and `python -m app.services.identity_diagnostics`) also runs non-debug with the complete secure profile under a
+  scheduler, key verification, `python -m app.services.identity_diagnostics` and the
+  in-place upgrade) also runs non-debug with the complete secure profile under a
   CPython audit hook on `socket.getaddrinfo`, `gethostbyname*`, `connect` and
   `sendto`, which counts the attempts: a Microsoft identity/Graph name, or a
   connection to anything but loopback or the internal PostgreSQL/Redis/SMTP
@@ -314,11 +315,12 @@ when all succeeded, `null` when none ran; each is listed in `process_exits`, and
 API's own exit on the SIGTERM the lane sends, marked `stopped_by_lane`, counts as
 success),
 `blocked_hosts`, `journeys` (`startup`, `onboarding`, `login`, `refresh`, `admin`,
-`status`, `recovery`, `doctor`), `command`, plus `attempts` (each refused
+`status`, `recovery`, `doctor`, `upgrade`), `command`, plus `attempts` (each refused
 lookup/connection with phase, process and `violation` `microsoft` or `external`),
 `observed_events`, `internal_destinations` (`host:port` of every recorded connect),
 `internal_dependencies` (`postgres`/`redis`/`smtp` as seen by the processes, each
-port also in `internal_destinations`), `release_admission` and `scheduler_jobs`. Docker results add `images` (`runtime`/`dbtasks` tags), `image_ids`
+port also in `internal_destinations`), `release_admission`, `scheduler_jobs` and
+`upgrade`. Docker results add `images` (`runtime`/`dbtasks` tags), `image_ids`
 (`sha256:` image IDs from `docker image inspect`) and `boundary` (`network`,
 `bridge`, `iptables_chain`, `rules`, `dns_sinkhole`, `forward_blocked`,
 `input_blocked`, `probe_results` with `external_tcp`, `microsoft_dns`,

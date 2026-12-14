@@ -5,7 +5,9 @@ secure native profile and drives the journeys release parity requires: startup
 (migrations, installation binding, candidate preflight, a TLS API process with the
 full scheduler), onboarding (bootstrap and enrollment), login, refresh, admin,
 status, recovery (password reset, key-material verification) and doctor (operator
-diagnostics).
+diagnostics), then an in-place upgrade (the candidate DB-task image re-runs
+migrations and preflight over the populated installation and the restarted API
+serves the same User).
 
 With ``NATIVE_NEGATIVE_NETWORK_RUNTIME_IMAGE`` and ``NATIVE_NEGATIVE_NETWORK_DBTASKS_IMAGE``
 the processes run inside those backend images (``target=docker``, lane
@@ -76,7 +78,7 @@ if str(ROOT / "scripts/security") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts/security"))
 LANES = importlib.import_module("release_parity_audit.identity_lanes")
 JOURNEYS: tuple[str, ...] = (
-    "startup", "onboarding", "login", "refresh", "admin", "status", "recovery", "doctor",
+    "startup", "onboarding", "login", "refresh", "admin", "status", "recovery", "doctor", "upgrade",
 )
 POLICIES = ("required", "optional")
 PASSWORD = "Negative network acceptance passphrase 58!"
@@ -95,8 +97,8 @@ DBTASKS_IMAGE = os.environ.get("NATIVE_NEGATIVE_NETWORK_DBTASKS_IMAGE", "")
 TARGET = "docker" if RUNTIME_IMAGE and DBTASKS_IMAGE else "process"
 CONTAINER_RECORDER = "/opt/riskhub-egress/recorder.py"
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
-# Release parity requires exactly these journeys; keep the two lists identical.
-assert set(JOURNEYS) == set(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS)
+# Every journey release parity requires runs here (this lane adds ``upgrade``).
+assert set(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS) <= set(JOURNEYS)
 
 
 def lane_id(policy: str) -> str:
@@ -783,7 +785,7 @@ def _csrf(client: httpx.Client) -> None:
     client.headers["X-CSRF-Token"] = client.cookies.get("riskhub_csrf_token")
 
 
-def _login(lane: NativeLane, client: httpx.Client, email: str, password: str, backup: str | None) -> None:
+def _login(lane: NativeLane, client: httpx.Client, email: str, password: str, backup: str | None) -> dict:
     client.headers.pop("Authorization", None)
     _csrf(client)
     login = client.post("/api/v1/auth/login", json={"email": email, "password": password})
@@ -802,6 +804,7 @@ def _login(lane: NativeLane, client: httpx.Client, email: str, password: str, ba
     client.headers["X-CSRF-Token"] = client.cookies.get("riskhub_csrf_token")
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200 and me.json()["email"] == email, me.text
+    return me.json()
 
 
 def _enroll(lane: NativeLane, client: httpx.Client, credential: str) -> list[str]:
@@ -847,7 +850,7 @@ def _drive_native_journey(lane: NativeLane) -> dict:
         codes = _enroll(lane, client, json.loads((lane.root / "handoff/admin.json").read_text())["credential"])
 
         lane.phase("login")
-        _login(lane, client, admin, PASSWORD, codes[0] if codes else None)
+        admin_id = _login(lane, client, admin, PASSWORD, codes[0] if codes else None)["id"]
 
         lane.phase("refresh")
         refreshed = client.post("/api/v1/auth/refresh")
@@ -902,8 +905,23 @@ def _drive_native_journey(lane: NativeLane) -> dict:
     assert doctor["auth_mode"] == "password" and doctor["external_directory"] == "not_applicable", doctor
     assert doctor["release_admission"] == "available", doctor
     assert doctor["security"] == "available", doctor
+
+    # In-place upgrade of the populated installation with the candidate images (no
+    # previous-release image is involved): under maintenance the DB-task image re-runs
+    # migrations and preflight, the runtime image restarts, and the same User signs in.
+    lane.phase("upgrade")
+    lane.run(DBTASKS_IMAGE, "alembic", "upgrade", "head")
+    lane.run(DBTASKS_IMAGE, "scripts.identity_preflight", "--restore-contract", str(RESTORE_CONTRACT_VERSION))
+    lane.start()
+    with lane.client() as client:
+        upgraded = _login(lane, client, admin, RESET_PASSWORD, codes[2] if codes else None)
+        assert upgraded["id"] == admin_id, (upgraded, admin_id)
+        assert client.get(f"/api/v1/users/{colleague}/local-auth/status").status_code == 200
+    lane.stop()
     return {"release_admission": doctor["release_admission"], "doctor_delivery": probed.get("delivery"),
-            "scheduler_jobs": jobs}
+            "scheduler_jobs": jobs,
+            "upgrade": {"kind": "in-place: candidate images over the populated installation",
+                        "user_id_stable": True}}
 
 
 async def _database(admin_url: str, name: str, *, drop: bool = False) -> None:
