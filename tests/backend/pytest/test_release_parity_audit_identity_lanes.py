@@ -590,21 +590,21 @@ def _decision(tmp_path: Path, identity_lanes):
 
 def test_identity_lane_findings_block_go_for_non_passing_mandatory_lanes() -> None:
     payload = _lanes_payload({"custom-docker-required": "INFRA_BLOCKED", "entra-linux": "FAIL"})
-    findings = LANES.identity_lane_findings(payload)
+    findings = DECISION.identity_lane_findings(payload)
     ids = {finding["id"] for finding in findings}
     assert ids == {
         "P1-identity-lane-custom-docker-required-infra-blocked",
         "P1-identity-lane-entra-linux-fail",
     }
     assert all(finding["severity"] == "P1" for finding in findings)
-    assert not LANES.identity_lane_findings(_lanes_payload())
+    assert not DECISION.identity_lane_findings(_lanes_payload())
 
 
 def test_incomplete_lane_matrix_blocks_go() -> None:
     payload = _lanes_payload()
     payload["lanes"] = payload["lanes"][:2]
     payload["matrix_complete"] = False
-    ids = {finding["id"] for finding in LANES.identity_lane_findings(payload)}
+    ids = {finding["id"] for finding in DECISION.identity_lane_findings(payload)}
     assert "P1-identity-lane-matrix-incomplete" in ids
 
 

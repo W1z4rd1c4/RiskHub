@@ -8,7 +8,6 @@ method's own protected files and must never carry the other method's inputs.
 
 from __future__ import annotations
 
-import argparse
 import base64
 import hashlib
 import json
@@ -985,54 +984,6 @@ def run_identity_lanes(
     )
 
 
-def identity_lane_findings(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """P1 findings for every lane that blocks release, and for an incomplete matrix."""
-    findings: list[dict[str, Any]] = []
-    if not payload.get("matrix_complete"):
-        missing = sorted(set(IDENTITY_LANE_IDS) - set(payload.get("selected_lanes", [])))
-        findings.append(
-            {
-                "id": "P1-identity-lane-matrix-incomplete",
-                "severity": "P1",
-                "classification": "unexpected",
-                "summary": "The identity deployment-method lane matrix is incomplete: " + ", ".join(missing),
-                "missing_lanes": missing,
-            }
-        )
-    for lane in payload.get("lanes", []):
-        if not lane.get("blocks_release"):
-            continue
-        status = str(lane.get("status"))
-        blocking_checks = [
-            f"{check['id']}={check['status']}: {check['reason']}"
-            for check in lane.get("checks", [])
-            if check.get("status") not in (PASS, SKIPPED_BY_OWNER)
-        ]
-        findings.append(
-            {
-                "id": f"P1-identity-lane-{lane['id']}-{status.lower().replace('_', '-')}",
-                "severity": "P1",
-                "classification": "unexpected",
-                "summary": f"Identity lane {lane['id']} is {status}; it is not release evidence.",
-                "lane": lane["id"],
-                "lane_status": status,
-                "blocking_checks": blocking_checks,
-            }
-        )
-    return findings
-
-
-def decision_lane_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
-    return {
-        "statuses": dict(payload.get("statuses", {})),
-        "blocking_lanes": list(payload.get("blocking_lanes", [])),
-        "owner_skipped_lanes": list(payload.get("owner_skipped_lanes", [])),
-        "owner_amendment": payload.get("owner_amendment"),
-        "matrix_complete": payload.get("matrix_complete"),
-        "release_acceptable": payload.get("release_acceptable"),
-    }
-
-
 @dataclass(frozen=True)
 class RegressionInterpreter:
     """The interpreter chosen for the lane regressions, and why the others were refused."""
@@ -1079,40 +1030,3 @@ def resolve_regression_python(repo_root: Path, environ: Mapping[str, str]) -> Re
             return RegressionInterpreter(candidate, tuple(rejected))
         rejected.append(f"{candidate}: cannot import pytest, fastapi and sqlalchemy")
     return RegressionInterpreter(None, tuple(rejected))
-
-
-def add_identity_lane_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--identity-lanes-only",
-        action="store_true",
-        help="Run only the identity deployment-method lane matrix (no runtime paths, no GO decision).",
-    )
-    parser.add_argument(
-        "--identity-lane",
-        action="append",
-        choices=IDENTITY_LANE_IDS,
-        help="Restrict --identity-lanes-only to this lane (repeatable).",
-    )
-    parser.add_argument(
-        "--negative-network-results",
-        type=Path,
-        default=None,
-        help=f"Directory holding <lane>.json negative-network results (default: {DEFAULT_NEGATIVE_NETWORK_RESULTS}).",
-    )
-
-
-def validate_identity_lane_arguments(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    if args.identity_lane and not args.identity_lanes_only:
-        parser.error("--identity-lane requires --identity-lanes-only; a release run covers every lane")
-
-
-def identity_lane_audit_options(args: argparse.Namespace) -> dict[str, Any]:
-    """Constructor options for ReleaseParityAudit; empty for a default full run."""
-    options: dict[str, Any] = {}
-    if getattr(args, "identity_lanes_only", False):
-        options["identity_lanes_only"] = True
-    if getattr(args, "identity_lane", None):
-        options["identity_lane_ids"] = list(args.identity_lane)
-    if getattr(args, "negative_network_results", None) is not None:
-        options["negative_network_results_dir"] = Path(args.negative_network_results)
-    return options
