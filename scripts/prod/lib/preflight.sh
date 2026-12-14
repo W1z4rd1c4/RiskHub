@@ -151,7 +151,9 @@ preflight_backend_env() {
   fi
 
   if [[ -f "$redis_url_file" ]]; then
-    [[ -n "$(cat "$redis_url_file")" ]] || die "REDIS_URL_FILE must not be empty"
+    # Same REDIS_URL rule as startup (backend/app/core/production_contract.py).
+    python3 "$renderer" validate-redis-url --file "$redis_url_file" >/dev/null 2>&1 \
+      || die "REDIS_URL_FILE at ${redis_url_file} must hold a redis:// or rediss:// URL the runtime accepts"
   else
     warn "REDIS_URL_FILE does not exist yet at ${redis_url_file}; deploy/upgrade will materialize it into the runtime directory."
   fi

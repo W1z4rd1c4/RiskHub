@@ -25,14 +25,16 @@ def native_files(tmp_path: Path, **overrides: str) -> tuple[Path, Path]:
     config, secrets = tmp_path / "riskhub.env", tmp_path / "secrets"
     _write_config(
         config,
-        AUTH_MODE="password",
-        DIRECTORY_PROVIDER="none",
-        ENTRA_TENANT_ID="",
-        ENTRA_CLIENT_ID="",
-        LOCAL_SMTP_HOST="smtp.example.com",
-        LOCAL_SMTP_SENDER="riskhub@example.com",
-        LOCAL_SMTP_USERNAME="riskhub",
-        **overrides,
+        **{
+            "AUTH_MODE": "password",
+            "DIRECTORY_PROVIDER": "none",
+            "ENTRA_TENANT_ID": "",
+            "ENTRA_CLIENT_ID": "",
+            "LOCAL_SMTP_HOST": "smtp.example.com",
+            "LOCAL_SMTP_SENDER": "riskhub@example.com",
+            "LOCAL_SMTP_USERNAME": "riskhub",
+            **overrides,
+        },
     )
     _write_secrets(secrets)
     (secrets / "entra_client_secret").unlink()
@@ -824,3 +826,80 @@ def test_preflight_validates_each_method_against_its_own_invariants(tmp_path, me
         backend_env.write_text(backend_env.read_text() + "LOCAL_SMTP_HOST=smtp.example.com\n")
         refused = _preflight_backend_env(backend_env, secrets)
         assert refused.returncode != 0 and "LOCAL_SMTP_HOST" in refused.stderr
+
+
+# R2P-1: the rendered REDIS_URL percent-encodes the protected redis password, and
+# render, admission and preflight validate that real URL with the startup rule.
+_URL_HOSTILE_REDIS_PASSWORDS = ("a#b", "pw/x?y", "p w", "pw@x:y", "%41", "päss")
+
+
+def _entra_or_native_files(tmp_path: Path, method: str) -> tuple[Path, Path]:
+    if method == "custom":
+        return native_files(tmp_path)
+    config, secrets = tmp_path / "riskhub.env", tmp_path / "secrets"
+    _write_config(config)
+    _write_secrets(secrets)
+    return config, secrets
+
+
+@pytest.mark.parametrize("password", _URL_HOSTILE_REDIS_PASSWORDS)
+@pytest.mark.parametrize("target", ["docker", "linux"])
+@pytest.mark.parametrize("method", ["entra", "custom"])
+def test_rendered_redis_url_encodes_the_password_for_the_runtime(tmp_path, method, target, password):
+    from redis.connection import parse_url
+
+    from app.core.production_contract import valid_redis_url
+
+    config, secrets = _entra_or_native_files(tmp_path, method)
+    (secrets / "redis_password").write_text(password + "\n", encoding="utf-8")
+    out = tmp_path / "out"
+    rendered = renderer("write-runtime", "--config", config, "--target", target,
+                        "--secret-dir", secrets, "--runtime-dir", out, "--out-dir", out)
+    assert rendered.returncode == 0, rendered.stderr
+    url = (out / "redis_url").read_text(encoding="utf-8").removesuffix("\n")
+    assert valid_redis_url(url)
+    assert parse_url(url)["password"] == password
+    assert renderer("validate-redis-url", "--file", out / "redis_url").returncode == 0
+    admitted = renderer("admit-release", "--config", config, "--secret-dir", secrets)
+    assert admitted.returncode == 0, admitted.stderr
+    accepted = _preflight_backend_env(out / "backend.env", secrets)
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["redis://:a#b@redis:6379/0", "redis://:p w@redis:6379/0", "redis://redis:99999/0", "memory://", ""],
+)
+def test_preflight_refuses_a_redis_url_file_the_runtime_would_refuse(tmp_path, url):
+    config, secrets = native_files(tmp_path)
+    out = tmp_path / "out"
+    rendered = renderer("write-runtime", "--config", config, "--target", "linux",
+                        "--secret-dir", secrets, "--runtime-dir", out, "--out-dir", out)
+    assert rendered.returncode == 0, rendered.stderr
+    (out / "redis_url").write_text(url + "\n", encoding="utf-8")
+    checked = renderer("validate-redis-url", "--file", out / "redis_url")
+    assert checked.returncode != 0 and "REDIS_URL_FILE" in checked.stderr
+    refused = _preflight_backend_env(out / "backend.env", secrets)
+    assert refused.returncode != 0 and "REDIS_URL_FILE" in refused.stderr
+    for result in (checked, refused):
+        assert "a#b" not in result.stdout + result.stderr and "p w" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("payload", ["﻿CHANGE_ME_LOCAL_SMTP_PASSWORD\n", "password\n", "CHANGE­ME\n"])
+def test_render_refuses_disguised_placeholder_smtp_password(tmp_path, payload):
+    config, secrets = native_files(tmp_path)
+    (secrets / "local_smtp_password").write_text(payload, encoding="utf-8")
+    for command, extra in (("admit-release", ()), ("validate-profile", ())):
+        result = renderer(command, "--config", config, "--secret-dir", secrets, *extra)
+        assert result.returncode != 0 and "LOCAL_SMTP_PASSWORD_FILE" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("LOCAL_SMTP_HOST", "smtp.example.com​"), ("LOCAL_SMTP_USERNAME", "​"),
+     ("LOCAL_SMTP_USERNAME", "risk­hub")],
+)
+def test_render_refuses_invisible_characters_in_native_smtp_identity(tmp_path, key, value):
+    config, secrets = native_files(tmp_path, **{key: value})
+    result = renderer("show-json", "--config", config, "--target", "docker", "--secret-dir", secrets)
+    assert result.returncode != 0 and key in result.stderr

@@ -14,7 +14,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "backend"))
 from app.core.production_contract import (  # noqa: E402
@@ -32,6 +32,7 @@ from app.core.production_contract import (  # noqa: E402
     identity_method_for,
     native_secure_profile_violations,
     resolve_identity_profile,
+    valid_redis_url,
 )
 
 from app.core.proxy_policy import (  # noqa: E402
@@ -308,7 +309,12 @@ class DeploySecrets:
         if len(secret_key.strip()) < 32:
             raise RenderError("secret_key must be at least 32 characters long")
 
-        _ = self.redis_password
+        for target in ("docker", "linux"):
+            # The rendered URL itself, judged by the startup REDIS_URL rule (R2P-1).
+            if not valid_redis_url(config.redis_url(target, self)):
+                raise RenderError(
+                    "redis_password does not render a valid REDIS_URL; startup would refuse it"
+                )
         if config.auth_mode == "password":
             for field, name in (
                 ("LOCAL_AUTH_KEYRING_FILE", "local_auth_keyring"),
@@ -684,9 +690,11 @@ class DeployConfig:
             public_url=self.public_url,
             cors_origins=(self.public_url,),
             allowed_hosts=(self.hostname,),
-            # Rendered as REDIS_URL_FILE by redis_url() from the protected
-            # redis_password; this stand-in has the rendered shape, never the secret.
-            redis_url="redis://redis:6379/0",
+            # With the secret directory, the URL redis_url() renders from the
+            # protected redis_password; without it, a stand-in of the rendered shape.
+            redis_url=self.redis_url("docker", DeploySecrets.from_dir(secret_dir))
+            if secret_dir is not None
+            else "redis://redis:6379/0",
             local_mfa_policy=self.local_mfa_policy,
             local_auth_keyring_file=secret("LOCAL_AUTH_KEYRING_FILE", "local_auth_keyring"),
             local_recovery_approvers_file=secret(
@@ -709,7 +717,8 @@ class DeployConfig:
 
     def redis_url(self, target: str, secrets: DeploySecrets) -> str:
         host = "redis" if target == "docker" else "127.0.0.1"
-        return f"redis://:{secrets.redis_password}@{host}:6379/0"
+        # redis-py unquotes userinfo; an unencoded '#', '/', '?' or space breaks the URL.
+        return f"redis://:{quote(secrets.redis_password, safe='')}@{host}:6379/0"
 
     def effective_trusted_proxies(self, target: str) -> list[str]:
         if self.trusted_proxies is not None:
@@ -946,6 +955,8 @@ def _build_parser() -> argparse.ArgumentParser:
     validate_profile = sub.add_parser("validate-profile")
     validate_profile.add_argument("--config", required=True)
     validate_profile.add_argument("--secret-dir", required=True)
+    redis_url_check = sub.add_parser("validate-redis-url")
+    redis_url_check.add_argument("--file", required=True)
     admission = sub.add_parser("admit-release")
     admission.add_argument("--config", required=True)
     admission.add_argument("--secret-dir")
@@ -1032,6 +1043,16 @@ def main(argv: Iterable[str] | None = None) -> int:
                     if pair == (config.auth_mode, config.directory_provider)
                 )
             )
+        elif args.command == "validate-redis-url":
+            # Read like the runtime's REDIS_URL_FILE; diagnostics never echo the URL.
+            try:
+                url = _read_secret_file(Path(args.file), "redis_url")
+            except RenderError:
+                url = ""
+            if not valid_redis_url(url):
+                raise RenderError(
+                    "REDIS_URL_FILE must hold a redis:// or rediss:// URL the runtime accepts"
+                )
         elif args.command == "admit-release":
             config = DeployConfig.from_env_file(Path(args.config))
             secret_dir = Path(args.secret_dir) if args.secret_dir else None
