@@ -26,6 +26,28 @@ if TYPE_CHECKING:
     from app.services._vendor_links.workflow import vendor_link_target as vendor_link_target
     from app.services._vendor_links.workflow import visible_vendor_link_target_label as visible_vendor_link_target_label
 
+# Caller-facing names are declared once; implementation modules may move.
+CALLER_EXPORTS = {
+    "apply_kri_vendor_assignment_change": ("service",),
+    "assert_no_direct_protected_vendor_links": ("service",),
+    "assign_vendors_to_kri": ("service",),
+    "normalize_vendor_ids": ("service",),
+    "validate_assignable_vendors": ("service",),
+    "VendorLinkKind": ("service",),
+    "VendorLinkTarget": ("service",),
+    "apply_vendor_target_relationship_no_commit": ("service",),
+    "link_vendor_target": ("service", "endpoint"),
+    "list_vendor_linked_controls": ("service", "endpoint"),
+    "list_vendor_linked_kris": ("service", "endpoint"),
+    "list_vendor_linked_risks": ("service", "endpoint"),
+    "unlink_vendor_target": ("service", "endpoint"),
+    "vendor_link_target": ("service",),
+    "visible_vendor_link_target_label": ("service",),
+}
+CALLER_ROLES = {}  # type: dict[str, str]
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
+
 _BINDINGS = {
     "apply_kri_vendor_assignment_change": (
         "app.services._vendor_links.kri_bridge",
@@ -52,7 +74,6 @@ _BINDINGS = {
     "vendor_link_target": ("app.services._vendor_links.workflow", "vendor_link_target"),
     "visible_vendor_link_target_label": ("app.services._vendor_links.workflow", "visible_vendor_link_target_label"),
 }
-__all__ = list(_BINDINGS)
 
 
 def __getattr__(name: str) -> Any:

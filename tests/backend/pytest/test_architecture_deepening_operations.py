@@ -3,18 +3,64 @@ inbox, activity log and admin telemetry."""
 
 from __future__ import annotations
 
+import ast
+import importlib
 import inspect
+from types import ModuleType
 
 import pytest
 
 from tests.backend.pytest._architecture_deepening_support import (
+    REPO_ROOT,
     _defined_class_names,
     _defined_function_names,
     _operation_path,
     _source,
 )
+from tests.backend.pytest.architecture._private_api_boundary import load_surfaces, violations
 
 pytestmark = pytest.mark.contract
+
+
+def _dependency_rule_errors(
+    caller: str,
+    package: str,
+    names: tuple[str, ...],
+    *,
+    source: str | None = None,
+    module: ModuleType | None = None,
+) -> list[str]:
+    """Import rule: `caller` takes `names` from `package`'s declared surface, not a leaf and not a copy."""
+    module = module or importlib.import_module(caller)
+    source = inspect.getsource(module) if source is None else source
+    surfaces = load_surfaces(REPO_ROOT)
+    surface = next(surface for surface in surfaces if surface.package == package)
+    errors = violations(source, caller, surfaces)
+    imported = {
+        alias.name
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.ImportFrom) and node.module == package
+        for alias in node.names
+    }
+    root = importlib.import_module(package)
+    for name in names:
+        if name not in imported:
+            errors.append(f"{caller} does not import {name} from {package}")
+        if surface.role(caller) not in surface.exports.get(name, ()):
+            errors.append(f"{package} does not declare {name} for {caller}")
+        if getattr(module, name, None) is not getattr(root, name):
+            errors.append(f"{caller}.{name} is not {package}.{name}")
+    return errors
+
+
+ISSUE_REGISTER_SOURCE_CONTRACT = (
+    ("app.services._issue_workflow.execution", ("resolve_contextual_issue_source",)),
+    (
+        "app.services._issue_workflow.source_validation",
+        ("clear_issue_source_links", "ensure_issue_source_link", "resolve_issue_source_metadata"),
+    ),
+)
+VENDOR_GOVERNANCE_LINK_AUTHORITY = ("create_vendor_link", "delete_vendor_link", "require_vendor_access")
 
 
 def test_corrective_architecture_gate_rejects_shallow_split_modules_operations() -> None:
@@ -99,7 +145,6 @@ def test_global_config_routes_use_config_lifecycle() -> None:
 def test_issue_routes_use_issue_register_linked_context_contracts() -> None:
     from app.api.v1.endpoints.issues.crud import contextual, create
     from app.services._issue_register import linked_context, source_mutation
-    from app.services._issue_workflow import execution, source_validation
 
     assert hasattr(linked_context, "IssueLinkedVisibility")
     assert hasattr(source_mutation, "resolve_issue_source_metadata")
@@ -109,13 +154,9 @@ def test_issue_routes_use_issue_register_linked_context_contracts() -> None:
     route_source = inspect.getsource(create) + inspect.getsource(contextual)
     assert "create_issue_detail" in route_source
     assert "create_contextual_issue_detail" in route_source
-    from app.services import _issue_register as issue_register
-
-    # Issue workflow reuses the register's source contract instead of a second copy,
-    # whichever module path it imports the names through.
-    assert execution.resolve_contextual_issue_source is issue_register.resolve_contextual_issue_source
-    for source_contract in ("resolve_issue_source_metadata", "ensure_issue_source_link", "clear_issue_source_links"):
-        assert getattr(source_validation, source_contract) is getattr(issue_register, source_contract)
+    # Dependency rule: issue workflow takes the register's source contract through its declared names.
+    for caller, names in ISSUE_REGISTER_SOURCE_CONTRACT:
+        assert _dependency_rule_errors(caller, "app.services._issue_register", names) == []
 
 
 def test_vendor_link_services_use_vendor_governance_modules() -> None:
@@ -130,20 +171,24 @@ def test_vendor_link_services_use_vendor_governance_modules() -> None:
 
     service_source = inspect.getsource(workflow)
     assert "app.api.v1.endpoints" not in service_source
-    from app.services import _vendor_governance as vendor_governance
-
-    # Vendor link workflows reuse vendor governance's link authority, not a copy of it.
-    for governance_function in ("create_vendor_link", "delete_vendor_link", "require_vendor_access"):
-        assert getattr(workflow, governance_function) is getattr(vendor_governance, governance_function)
+    # Dependency rule: vendor link workflows take vendor governance's link authority through its declared names.
+    assert (
+        _dependency_rule_errors(
+            "app.services._vendor_links.workflow", "app.services._vendor_governance", VENDOR_GOVERNANCE_LINK_AUTHORITY
+        )
+        == []
+    )
 
 
 def test_vendor_routes_are_adapters_over_vendor_governance() -> None:
     assert {
         "list_vendor_governance",
         "build_vendor_collection_capabilities",
-    } <= _defined_function_names(_operation_path(__import__(
-        "app.services._register_listings", fromlist=["list_vendor_governance"]
-    ).list_vendor_governance))
+    } <= _defined_function_names(
+        _operation_path(
+            __import__("app.services._register_listings", fromlist=["list_vendor_governance"]).list_vendor_governance
+        )
+    )
     assert {
         "create_vendor_detail",
         "read_vendor_detail",
@@ -156,9 +201,7 @@ def test_vendor_routes_are_adapters_over_vendor_governance() -> None:
         "assert_vendor_update_allowed",
         "assert_vendor_delete_allowed",
     } <= _defined_function_names("backend/app/services/_vendor_governance/policy.py")
-    assert "serialize_vendor_reads" in _defined_function_names(
-        "backend/app/services/_vendor_governance/projection.py"
-    )
+    assert "serialize_vendor_reads" in _defined_function_names("backend/app/services/_vendor_governance/projection.py")
 
     route_source = _source("backend/app/api/v1/endpoints/vendors/crud.py") + _source(
         "backend/app/api/v1/endpoints/vendors/lifecycle.py"
