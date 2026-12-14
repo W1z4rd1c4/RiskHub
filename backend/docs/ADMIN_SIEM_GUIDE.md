@@ -121,12 +121,13 @@ python scripts/verify_audit_logs.py
 
 With no argument, the script reads `backend/logs/audit.json.log` and
 `backend/logs/app.json.log` and checks:
-- ✓ Valid JSON format in the audit log
+- ✓ Valid JSON format in the audit log, one JSON object per line
 - ✓ Required SIEM fields present (`timestamp`, `level`, `event`, `logger`)
 - ✓ Logger name is `audit` or `audit.*` in the audit log
 - ✓ Log separation, in both directions: the app log holds no `audit` or `audit.*`
   entries, and the audit log holds only `audit` or `audit.*` entries. The check
-  runs when either file exists.
+  runs when either file exists, and reads only lines that are JSON objects with a
+  string `logger`; the audit-log checks above report every other line.
 - ⚠ Possible password, token or secret-key values, and a missing `request_id`,
   are reported as warnings and do not fail the run. A missing audit log is
   reported the same way.
@@ -136,8 +137,8 @@ Exit codes:
 | Code | Meaning |
 |------|---------|
 | `0` | Every check passed (warnings allowed) |
-| `1` | Verification errors in the audit log (invalid JSON, missing required fields) and no separation violation |
-| `2` | Log-separation violation: an audit entry in the app log, or a non-audit entry in the audit log. Takes precedence over `1` |
+| `1` | Verification errors in the audit log and no separation violation: invalid JSON, a line that is not a JSON object, missing required fields (including `logger`), or a `logger` that is not a string |
+| `2` | Log-separation violation: an `audit` or `audit.*` entry in the app log, or an audit-log entry whose `logger` names another logger. Takes precedence over `1` |
 
 `python scripts/verify_audit_logs.py <file>` verifies that one file instead,
 requiring the `audit` logger when the file name contains `audit`, and exits `0`
