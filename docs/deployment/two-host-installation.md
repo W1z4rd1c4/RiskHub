@@ -1,5 +1,8 @@
 # Two-host installation on a private network
 
+> **Last Updated**: 2026-12-14
+> **Audience**: IT / DevOps / Platform Engineering
+
 Use this option when RiskHub and PostgreSQL run on separate hosts connected over a private network. The examples use the supported Docker target on the application host. The same network layout also works with the [native Linux target](./production.md#choose-a-target). You can run the procedure over SSH from a management workstation or use a self-hosted GitHub Actions runner to repeat it.
 
 ## 1. Record the deployment inputs
@@ -67,7 +70,7 @@ RiskHub supports PostgreSQL major versions 15 and 16. CI runs the PostgreSQL reg
 
 ## 5. Install and verify RiskHub on APP
 
-On APP, prepare the non-secret setup and host-managed secret files as described in the [production quickstart](./production.md#2-create-the-operator-config). Write the database connection to the `database_url` secret file, `/etc/riskhub/secrets/database_url` with the default `--secret-dir`, as a single line: `postgresql+asyncpg://riskhub:<PASSWORD>@db.example.net:5432/riskhub`. The installer requires the `postgresql+asyncpg://` scheme and an explicit host. It rejects the compose placeholder URL and any URL that targets the `@db:` host. Use the DB host's internal name or address, percent-encode reserved characters in the password, and add no query options such as `?ssl=`. Use the actual HTTPS origin as `PUBLIC_URL` and the approved proxy settings. For an Entra deployment, complete [the application registration and assignments](./security-checklist.md#authentication) separately from GitHub access. Complete a full pull of the four approved images under the identity and network settings that will run the deployment.
+On APP, prepare the non-secret setup and host-managed secret files as described in the [production quickstart](./production.md#2-create-the-operator-config). Write the database connection to the `database_url` secret file, `/etc/riskhub/secrets/database_url` with the default `--secret-dir`, as a single line: `postgresql+asyncpg://riskhub:<PASSWORD>@db.example.net:5432/riskhub`. The installer requires the `postgresql+asyncpg://` scheme and an explicit host. It rejects the compose placeholder URL and any URL that targets the `@db:` host. Use the DB host's internal name or address, percent-encode reserved characters in the password (for example `@` as `%40`, `:` as `%3A`, `/` as `%2F`, and `%` as `%25`), and add no query options such as `?ssl=`. Use the actual HTTPS origin as `PUBLIC_URL` and the approved proxy settings. For an Entra deployment, complete [the application registration and assignments](./security-checklist.md#authentication) separately from GitHub access. Complete a full pull of the four approved images under the identity and network settings that will run the deployment.
 
 From the matching release checkout on APP, set the four `*_IMAGE` variables to the recorded full image references, each including its `@sha256:` digest. Then run the installer and verification.
 
