@@ -187,6 +187,84 @@ def test_world_readable_native_keyring_is_refused(tmp_path):
         production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
 
 
+# R1-P1: the startup layer of ADR-019 section 3 covers every Entra-owned key, derived
+# from the single IDENTITY_METHOD_CONFIG_KEYS source; adding a key extends this matrix.
+_FOREIGN_SENTINEL = "foreign-sentinel-Zq9x7Hk2"
+_ENTRA_METHOD_KEYS = production_contract.IDENTITY_METHOD_CONFIG_KEYS["entra"]
+
+
+def _entra_setting_value(key: str, directory) -> str:
+    """A valid environment value of the field's type; text values carry a sentinel."""
+    field = production_contract.identity_setting_field(Settings.model_fields, key)
+    assert field is not None
+    annotation = Settings.model_fields[field].annotation
+    if key.endswith("_FILE"):
+        path = directory / key.lower()
+        path.write_text(_FOREIGN_SENTINEL + "\n")
+        path.chmod(0o600)
+        return str(path)
+    if annotation is bool:  # the harmless default still counts as configured
+        return str(Settings.model_fields[field].default).lower()
+    if annotation is int:
+        return "61"
+    if annotation is float:
+        return "5.5"
+    if annotation == list[str]:
+        return f'["{_FOREIGN_SENTINEL}.example.com"]'
+    return _FOREIGN_SENTINEL
+
+
+@pytest.mark.parametrize("key", _ENTRA_METHOD_KEYS)
+def test_every_entra_method_key_maps_to_a_settings_field(key):
+    assert production_contract.identity_setting_field(Settings.model_fields, key), (
+        f"{key} has no Settings field, so a native runtime would silently ignore it"
+    )
+
+
+def test_every_entra_settings_field_is_an_entra_method_key():
+    covered = {production_contract.identity_setting_field(Settings.model_fields, key) for key in _ENTRA_METHOD_KEYS}
+    entra_fields = {
+        name
+        for name in Settings.model_fields
+        if name.startswith(("entra_", "auth_sso_", "graph_")) or name.endswith("_external_id")
+    }
+    assert entra_fields <= covered, sorted(entra_fields - covered)
+
+
+@pytest.mark.parametrize("key", _ENTRA_METHOD_KEYS)
+def test_native_runtime_refuses_every_entra_setting_by_name(tmp_path, monkeypatch, key):
+    from app.main import validate_settings_for_runtime
+
+    monkeypatch.setenv("API_WORKERS", "4")
+    monkeypatch.setenv(key, _entra_setting_value(key, tmp_path))
+    settings = secure_native_settings(
+        tmp_path,
+        database_url="postgresql+asyncpg://riskhub:tests@prod-db:5432/riskhub",
+        trusted_proxies=["127.0.0.1", "::1"],
+    )
+    with pytest.raises(RuntimeError, match=f"ENTRA configuration must be unset.*{key}") as refused:
+        validate_settings_for_runtime(settings)
+    assert _FOREIGN_SENTINEL not in str(refused.value)
+    assert "test-mail-credential" not in str(refused.value)
+
+
+def _entra_text_keys() -> list[str]:
+    keys = []
+    for key in _ENTRA_METHOD_KEYS:
+        field = Settings.model_fields.get(production_contract.identity_setting_field(Settings.model_fields, key) or "")
+        if field is not None and field.annotation == str | None and not key.endswith("_FILE"):
+            keys.append(key)
+    return keys
+
+
+@pytest.mark.parametrize("key", _entra_text_keys())
+def test_native_runtime_treats_empty_entra_text_settings_as_unset(tmp_path, monkeypatch, key):
+    monkeypatch.setenv(key, "")
+    settings = secure_native_settings(tmp_path)
+    profile = production_contract.resolve_identity_profile(settings)
+    production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
+
+
 @pytest.mark.parametrize(
     "native_setting",
     [

@@ -225,6 +225,7 @@ def resolve_identity_profile(settings: Settings | IdentityProfileInputs) -> Iden
             )
             if value
         ]
+        configured_entra = list(dict.fromkeys([*configured_entra, *_configured_entra_settings(settings)]))
         if configured_entra:
             raise ValueError(
                 "ENTRA configuration must be unset for the local identity profile: " + ", ".join(configured_entra)
@@ -471,6 +472,39 @@ def foreign_identity_method_inputs(
         *(key for key in IDENTITY_METHOD_CONFIG_KEYS[other] if (config.get(key) or "").strip()),
         *(name for name in IDENTITY_METHOD_SECRET_FILES[other] if name in present),
     )
+
+
+def identity_setting_field(fields: Mapping[str, object], key: str) -> str | None:
+    """The Settings field an operator key populates: its own name or a validation alias."""
+    if key.lower() in fields:
+        return key.lower()
+    for name, info in fields.items():
+        alias = getattr(info, "validation_alias", None)
+        choices = getattr(alias, "choices", None) or ([alias] if isinstance(alias, str) else [])
+        if key in (str(choice) for choice in choices):
+            return name
+    return None
+
+
+def _configured_entra_settings(settings: Settings | IdentityProfileInputs) -> tuple[str, ...]:
+    """Entra-method keys whose Settings field is set explicitly or populated (ADR-019 section 3).
+
+    Derived from ``IDENTITY_METHOD_CONFIG_KEYS["entra"]`` so render, preflight and
+    startup share one list. An empty value is unset; names only, never values.
+    """
+    explicitly_set: set[str] = getattr(settings, "model_fields_set", set())
+    declared = getattr(type(settings), "model_fields", {})
+    configured = []
+    for key in IDENTITY_METHOD_CONFIG_KEYS["entra"]:
+        field_name = identity_setting_field(declared, key)
+        if field_name is None:
+            continue
+        value = getattr(settings, field_name, None)
+        if value is None or value == "" or value == []:
+            continue
+        if field_name in explicitly_set or declared[field_name].default is None:
+            configured.append(key)
+    return tuple(configured)
 
 
 def _configured_native_settings(settings: Settings | IdentityProfileInputs) -> tuple[str, ...]:

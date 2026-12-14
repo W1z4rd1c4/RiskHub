@@ -63,6 +63,10 @@ class AuthSettingsMixin:
     ad_emulator_api_key: str | None = None
     ad_emulator_api_key_header: str = "X-API-Key"
     graph_timeout_seconds: float = 10.0
+    # Entra bootstrap subject pins, consumed by the bootstrap CLI. Declared so a native
+    # runtime can refuse them like every other Entra-method key (ADR-019 section 3).
+    bootstrap_admin_external_id: str | None = None
+    bootstrap_cro_external_id: str | None = None
 
     @property
     def normalized_entra_client_secret(self) -> str | None:
