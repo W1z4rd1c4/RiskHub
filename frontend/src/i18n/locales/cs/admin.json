@@ -477,7 +477,7 @@
   "governance": {
     "title": "Dohled nad správou",
     "subtitle": "Správa osiřelých rizik, kontrol, KRI, hrozeb, procesů, aktiv a dodavatelů, které vyžadují řízené přeřazení.",
-    "loading": "Načítání dat správy...",
+    "loading": "Načítání dat správy…",
     "load_failed": "Data správy se nepodařilo načíst",
     "load_failed_help": "Přeřazení je zakázáno, dokud není dostupný autoritativní seznam osiřelých položek. Zkuste data obnovit.",
     "refresh": "Obnovit data",

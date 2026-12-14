@@ -609,9 +609,9 @@ test.describe('Issue #227 loading text contrast', () => {
                 await page.route('**/api/v1/ict-register/dq*', holdRequest);
                 await page.route('**/api/v1/ict-register/committee', holdRequest);
                 const surfaces = [
-                    { route: '/risks/163', label: 'Loading Risk Data' },
-                    { route: '/controls/227', label: 'Loading Control Data' },
-                    { route: '/issues/227', label: 'Loading issue data' },
+                    { route: '/risks/163', label: 'Loading risk data…' },
+                    { route: '/controls/227', label: 'Loading control data…' },
+                    { route: '/issues/227', label: 'Loading issue data…' },
                     { route: '/assets/227', label: 'Loading...' },
                     { route: '/threats/227', label: 'Loading...' },
                     { route: '/processes/227', label: 'Loading...' },

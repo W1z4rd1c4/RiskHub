@@ -9,7 +9,7 @@ async function waitForDataLoad(page: Page) {
     await expect(page.locator('aside')).toBeVisible({ timeout: 30000 });
     await page.waitForSelector('.animate-pulse', { state: 'detached', timeout: 30000 }).catch(() => { });
     await page.waitForFunction(
-        () => !(document.body?.textContent ?? '').includes('Synchronizing Insight...'),
+        () => !(document.body?.textContent ?? '').includes('Synchronizing insight...'),
         { timeout: 30000 }
     ).catch(() => { });
 }

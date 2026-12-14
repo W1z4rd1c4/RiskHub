@@ -97,7 +97,7 @@
     "load_owners_failed": "Nepodařilo se načíst možnosti vlastníků."
   },
   "detail": {
-    "loading": "Načítání dat nálezu",
+    "loading": "Načítání dat nálezu…",
     "not_found_title": "Nález nenalezen",
     "tabs": {
       "overview": "Přehled",

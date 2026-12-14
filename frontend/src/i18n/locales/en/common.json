@@ -352,9 +352,9 @@
     "scenarios": "Loading approval scenarios...",
     "risk_types": "Loading risk types...",
     "platform_docs": "Loading platform documentation...",
-    "risk_data": "Loading Risk Data",
-    "control_data": "Loading Control Data",
-    "kri_data": "Loading KRI Data",
+    "risk_data": "Loading risk data…",
+    "control_data": "Loading control data…",
+    "kri_data": "Loading KRI data…",
     "history": "Loading history...",
     "activity_log": "Loading activity log...",
     "named": "Loading {{name}}…"

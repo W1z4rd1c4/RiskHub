@@ -477,7 +477,7 @@
   "governance": {
     "title": "Governance Oversight",
     "subtitle": "Manage orphaned risks, controls, KRIs, Threats, Processes, Assets, and Vendors that require governed reassignment.",
-    "loading": "Loading Governance Data...",
+    "loading": "Loading governance data…",
     "load_failed": "Governance data could not be loaded",
     "load_failed_help": "Reassignment is disabled until the authoritative orphan list is available. Refresh to try again.",
     "refresh": "Refresh data",

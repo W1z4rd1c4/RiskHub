@@ -136,11 +136,11 @@ describe('KRI detail history outcomes', () => {
     it('announces the page-level first load with the shared page LoadingState (#191)', async () => {
         render(<MemoryRouter><KRIDetailPage /></MemoryRouter>);
         const status = screen.getByRole('status');
-        expect(status).toHaveTextContent('Loading KRI Data');
+        expect(status).toHaveTextContent('Loading KRI data…');
         expect(status).not.toHaveAttribute('aria-busy');
         expect(status.closest('[data-loading="true"]')?.querySelector('[data-loading-placeholder][aria-busy="true"]')).not.toBeNull();
         expect(await screen.findByRole('heading', { name: 'Liquidity buffer' })).toBeInTheDocument();
-        expect(screen.queryByText('Loading KRI Data')).not.toBeInTheDocument();
+        expect(screen.queryByText('Loading KRI data…')).not.toBeInTheDocument();
     });
 
     it('aborts its owned history request when the detail route unmounts', async () => {

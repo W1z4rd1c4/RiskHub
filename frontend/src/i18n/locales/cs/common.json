@@ -352,9 +352,9 @@
     "scenarios": "Načítání scénářů schvalování...",
     "risk_types": "Načítání typů rizik...",
     "platform_docs": "Načítání dokumentace platformy...",
-    "risk_data": "Načítání dat rizika...",
-    "control_data": "Načítání dat kontroly...",
-    "kri_data": "Načítání dat KRI...",
+    "risk_data": "Načítání dat rizika…",
+    "control_data": "Načítání dat kontroly…",
+    "kri_data": "Načítání dat KRI…",
     "history": "Načítání historie...",
     "activity_log": "Načítání logu aktivit...",
     "named": "Načítání: {{name}}…"

@@ -2,7 +2,7 @@
   "title": "Operational Insight",
   "page_subtitle": "Overview of risk posture and control performance across the organization.",
   "welcome": "Welcome back, {{name}}",
-  "loading": "Synchronizing Insight...",
+  "loading": "Synchronizing insight...",
   "freshness": {
     "updated": "Updated",
     "updating": "Updating",
