@@ -305,7 +305,9 @@ the action) touches every one of these places in the same change:
 - `docs/security/frontend-container-vulnerability-policy.md`: the explicit
   reviewed release in the scan-input list and the SARIF schema-URI range ("through
   the pinned ..."), after re-confirming the new release still emits an accepted
-  schema URI and driver identity. No test checks these lines; update them by hand.
+  schema URI and driver identity.
+  `test_vulnerability_policy_names_the_pinned_trivy_scanner_version` requires
+  both lines to name `TRIVY_VERSION`.
 
 When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
 identity in `docs/development/ci-gate-contract.json` and run the contributor
