@@ -236,6 +236,47 @@ declaration and the endpoint bytes stay the same, and the checker reports no
 caller violations. Seeded undeclared, service-only, role-restricted and leaf
 imports fail. The table-driven seeded-bypass proof covers all nine packages.
 
+#### Family C locks after #255
+
+`test_architecture_deepening_operations.py` now keeps only dependency rules, as
+import rules with seeded violations. A caller takes the named functions from the
+owning package root, the declaration allows them for that caller, and the
+caller's binding is the root's object, not a copy. A second rule forbids Issue
+serialization from importing the workflow lifecycle module (that would form an
+import cycle). Name-location pins are deleted: the declarations own them. The
+source-text pins are retired as follows. Paths are under `tests/backend/pytest/`.
+"#33" is `test_backend_service_modules_do_not_import_endpoint_adapters` in
+`test_architecture_deepening_tooling.py`.
+
+| Retired lock | Decision | Now asserted by |
+|---|---|---|
+| Corrective gate (operations part): Issue list route has no listing SQL, grouping or visibility code | The register planner owns Issue listing scope, grouping and sort fields | `api/v1/test_collection_grouping_api.py::test_issues_grouping_redacts_hidden_linked_risk_and_vendor_contexts`, `::test_issues_grouped_summary_does_not_serialize_all_rows`; `api/v1/test_issues_crud_api.py::test_issue_list_rejects_invalid_sort_params` |
+| Corrective gate: update plan has no commit, serializer or `setattr` | An Issue update commits once, with its audit entry | New: `api/v1/test_issue_workflow_atomicity.py::test_issue_update_is_rolled_back_when_its_audit_entry_fails` (+ seeded early commit) |
+| Corrective gate: lifecycle defines no exception selectors | One exception-selection path (structure only) | `api/v1/test_issue_workflow.py::test_issue_workflow_happy_path`, `::test_revoke_exception_rejects_expired_exception` |
+| #18 Risk Hub config routes use lifecycle contracts | Config mutation, audit and commit are one unit | `test_riskhub_roles.py::test_create_role_rolls_back_when_activity_log_fails`; the same for departments and risk types; `test_riskhub_config_transactions.py::test_approval_scenario_update_rolls_back_when_activity_log_fails`, `::test_config_commit_failure_rolls_back_before_returning`; route surface: `config_adapter` role |
+| #19 Global config routes use config lifecycle | Update is atomic with audit; cache cleared after commit | `test_riskhub_config_transactions.py::test_global_config_update_rolls_back_when_activity_log_fails`; `test_global_config_usage.py::test_global_config_update_clears_threshold_cache_after_commit` |
+| #40 Issue routes use register linked-context contracts | Create validates source metadata and visibility and links the source | `api/v1/test_issues_contextual_api.py::test_contextual_create_returns_404_for_out_of_scope_source`; `api/v1/test_issues_crud_api.py::test_issue_create_rejects_ambiguous_or_unlinked_source_metadata`, `::test_issue_update_source_metadata_validates_and_creates_matching_link`; import rule kept |
+| #51 Vendor link services use vendor governance | Link authority and audit atomicity | `test_vendor_links.py::test_vendor_links_require_vendor_write_or_owner`, `::test_vendor_risk_link_blocks_cross_department_risk`, `::test_vendor_link_audit_failure_rolls_back_link_mutation`; import rule kept; endpoint ban is #33 |
+| #52 Vendor routes are adapters | Read, write and delete authority; audit-atomic mutations; scoped list | `test_vendors.py::test_vendors_requires_read_permission`, `::test_vendor_create_requires_vendors_write`, `::test_vendor_restore_requires_vendors_delete`, `::test_vendor_update_rolls_back_when_audit_logging_fails`, `::test_vendor_archive_rolls_back_when_audit_logging_fails`, `::test_vendors_scoped_users_do_not_see_unassigned_vendors` |
+| #53 Deadline services use deadline execution | One deadline engine: dedupe and visibility gate | Import rule kept for Issue and KRI deadline services. The bans on the deleted `deadline_notifications` and `deadline_runner` modules were vacuous and are dropped. `test_kri_deadline_service.py::test_duplicate_notification_prevented`, `::test_breached_kri_does_not_notify_out_of_scope_risk_manager`; `test_deadline_notifications.py::test_create_deadline_notification_respects_visibility_gate` |
+| #54 Deadline execution owns plans | Per-item failure isolation, plan dedupe (structure only) | `test_issue_deadline_service.py::test_issue_deadline_service_rolls_back_failed_issue_and_continues`; `test_deadline_notifications.py::test_execute_deadline_notification_plan_dedupes_visibility_and_results` |
+| #55 Issue workflow routes use lifecycle module (no route-owned outbox enqueue) | A transition and its outbox event commit together | New: `api/v1/test_issue_workflow_atomicity.py::test_issue_workflow_transition_is_rolled_back_when_its_outbox_event_fails[assign, request-exception]` (+ seeded early commit); happy path `api/v1/test_issue_workflow.py::test_issue_workflow_happy_path` |
+| #56 Lifecycle uses service-owned helpers | Writable and readable Issue checks (structure only) | `api/v1/test_issues_rbac_api.py::test_kri_reporting_owner_direct_issue_scope_is_read_only`, `::test_out_of_scope_issue_hidden_with_404`; endpoint ban is #33 |
+| #57 Owner validation lives in its module | Owner must exist, be in scope, not be a platform admin | `api/v1/test_issues_owner_validation_api.py::test_assign_issue_rejects_out_of_scope_owner`, `::test_assign_issue_rejects_platform_admin_owner` |
+| #58 Lifecycle no longer owns update source mutation | Switching to a concrete source needs `source_id` and links it | `api/v1/test_issues_crud_api.py::test_issue_update_requires_source_id_when_switching_concrete_source_types`, `::test_issue_update_source_metadata_validates_and_creates_matching_link`; serialization-to-lifecycle import rule kept |
+| #59 Lifecycle delegates mutation execution | One commit per workflow command | The two new atomicity tests above |
+| #65 Notification routes use inbox module | Inbox is scoped to the user and to visible resources | `test_notifications.py::test_list_notifications_filters_linked_resources_without_current_visibility`, `::test_list_notifications_returns_user_own`, `::test_mark_as_read_not_owner`, `::test_mark_all_as_read` |
+| #66 Activity log routes use query module | Department scope; platform admins denied | `test_activity_log.py::test_activity_log_department_scoping`, `::test_platform_admin_is_denied_business_activity_log`, `::test_activity_log_returns_backend_capabilities` |
+| #67 Admin console routes use telemetry module | Session revoke bumps the token version and refuses self-revoke; service-built status | `test_admin_sessions.py::test_admin_revoke_session_revokes_refresh_rows_and_bumps_token_version`, `::test_admin_revoke_session_blocks_self_revoke`; `test_scheduler_runtime.py::test_admin_outbox_status_returns_queue_health_and_dispatch_state` |
+
+The routes-delegate-to-lifecycle halves of #18, #55, #65 and #67 are now carried
+by the declarations: an endpoint can import only the names its role allows. Each
+new atomicity test was mutation-checked against production code. An early
+`db.commit()` in `assign_issue`, in `request_exception`, or after the update is
+applied in `update_issue_detail` turns the matching test red. Its in-tree seeded
+sibling proves the oracle rejects an early commit. No family C lock needed to be
+kept for lack of a behaviour seam.
+
 ### Tooling and frontend tranche
 
 Not started. The deepening locks are split per family into
