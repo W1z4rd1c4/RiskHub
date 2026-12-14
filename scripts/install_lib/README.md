@@ -20,6 +20,9 @@ Stdlib-only Python control plane behind the public `./scripts/install.sh` wrappe
     floor, read through `scripts/security/release_parity_audit/startup_preflight.py`.
 - `doctor.py`
   - Doctor payloads and safe repair orchestration.
+  - The dev doctor reports `node_major_invalid` when the PATH Node is missing or
+    below the `engines.node` floor, using the same `status.py` resolver as the
+    status payload's `node` entry.
 - `runtime_state.py`
   - `install-state.json` lifecycle metadata helpers.
 
