@@ -1,15 +1,23 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ControlGaugeCard } from '@/components/controls/ControlGaugeCard';
+import { VendorLinkedKRIsTab } from '@/components/vendors/VendorLinkedKRIsTab';
 import { VendorLinkedRiskCard } from '@/components/vendors/VendorLinkedRiskCard';
+import type { LinkedKRI } from '@/types/vendorLink';
 
 vi.mock('@/i18n/hooks', () => ({
     useTranslation: () => ({
         t: (key: string) => key,
     }),
+    useFormat: () => ({ metric: (value: number) => String(value) }),
 }));
+
+const linkApiMocks = vi.hoisted(() => ({ getLinkedKRIs: vi.fn() }));
+vi.mock('@/services/vendorLinkApi', () => ({ vendorLinkApi: linkApiMocks }));
+vi.mock('@/components/LinkManagementDialog', () => ({ LinkManagementDialog: () => null }));
 
 vi.mock('@/hooks/useRiskHubConfig', () => ({
     useRiskTypes: () => ({
@@ -119,5 +127,43 @@ describe('vendor linked cards', () => {
         for (const article of articles) {
             expect(article.className).not.toMatch(/(?:^|\s)opacity-/);
         }
+    });
+
+    it('states the archived status on a Vendor\'s archived linked KRI, and only there (C1-P3)', async () => {
+        const kri = (id: number, metricName: string, isArchived: boolean): LinkedKRI => ({
+            id,
+            risk_id: 1,
+            metric_name: metricName,
+            description: '',
+            current_value: 5,
+            lower_limit: 1,
+            upper_limit: 10,
+            unit: 'count',
+            frequency: 'monthly',
+            monitoring_status: 'optimal',
+            is_archived: isArchived,
+        });
+        linkApiMocks.getLinkedKRIs.mockResolvedValue([kri(1, 'Open incidents', false), kri(2, 'Retired metric', true)]);
+
+        render(
+            <MemoryRouter>
+                <VendorLinkedKRIsTab
+                    vendorId={7}
+                    canCreateKri={false}
+                    canEdit={false}
+                    protectedChangeRequiresApproval={false}
+                    onAddKri={vi.fn()}
+                    onNavigateToKri={vi.fn()}
+                />
+            </MemoryRouter>,
+        );
+
+        const archivedCard = await screen.findByRole('article', { name: 'Retired metric' });
+        const activeCard = screen.getByRole('article', { name: 'Open incidents' });
+        expect(within(archivedCard).getByText('kris:filters.archived')).toHaveAttribute('data-tone', 'neutral');
+        expect(archivedCard).toHaveAttribute('data-archived', 'true');
+        expect(within(activeCard).queryByText('kris:filters.archived')).not.toBeInTheDocument();
+        // The archived group sits under its own group heading, so its card titles are level 4.
+        expect(within(archivedCard).getByRole('heading', { level: 4, name: 'Retired metric' })).toBeInTheDocument();
     });
 });

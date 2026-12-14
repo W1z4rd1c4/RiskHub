@@ -1,12 +1,12 @@
 import { StrictMode, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RiskQuickViewModal } from '@/components/RiskQuickViewModal';
 import { riskHubKeys } from '@/lib/queryKeys';
 import type { Risk } from '@/types/risk';
 import { createTestQueryClient } from '@test/queryClient';
-import { renderWithQueryClient, screen, userEvent, waitFor } from '@test/render';
+import { act, fireEvent, renderWithQueryClient, screen } from '@test/render';
 
 /**
  * #188 keyboard evidence (regression): the Control overview opens the quick view
@@ -57,9 +57,25 @@ function QuickViewOpener() {
     );
 }
 
+/**
+ * Deterministic (C1-g1): the opener's async load, the dialog's initial-focus tasks and the
+ * close-time focus restoration are zero/short `setTimeout` tasks. The earlier version polled them
+ * with a wall-clock `waitFor`, and whether it caught the regression depended on how StrictMode's
+ * effect replay interleaved with those tasks. This version fakes the timers, drives each step
+ * synchronously and runs the tasks explicitly. Focus leaves the opener while the risk loads (the
+ * linked-risk summary re-renders), so only a shell that stayed mounted while closed, recording the
+ * opener, can return focus to it; a shell first mounted already open would capture `<body>`. The real
+ * keyboard path (Tab, Enter, Escape) is measured in the browser.
+ */
+const runTimers = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
 describe('RiskQuickViewModal focus restoration', () => {
-    it('returns focus to the opener when the risk loads after activation', async () => {
-        const user = userEvent.setup();
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('returns focus to the opener when the risk loads after activation', () => {
+        vi.useFakeTimers();
         const queryClient = createTestQueryClient();
         queryClient.setQueryData(riskHubKeys.thresholdsPublic(), { critical: 16, high: 10, medium: 5 });
         queryClient.setQueryData(riskHubKeys.publicRiskTypes(), []);
@@ -68,14 +84,23 @@ describe('RiskQuickViewModal focus restoration', () => {
         renderWithQueryClient(<StrictMode><MemoryRouter><QuickViewOpener /></MemoryRouter></StrictMode>, { queryClient });
 
         const opener = screen.getByRole('button', { name: 'Open payment outage' });
-        await user.tab();
+        act(() => { opener.focus(); });
         expect(opener).toHaveFocus();
-        await user.keyboard('{Enter}');
-        const dialog = await screen.findByRole('dialog', { name: 'Payment outage' });
-        await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+        fireEvent.click(opener);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        // While the risk loads, focus leaves the opener.
+        act(() => { opener.blur(); });
+        expect(document.body).toHaveFocus();
+        // The risk arrives (zero-delay task), then the dialog's initial-focus tasks (0 ms and the
+        // 50 ms guard) move focus inside it.
+        runTimers(0);
+        const dialog = screen.getByRole('dialog', { name: 'Payment outage' });
+        runTimers(50);
+        expect(dialog).toContainElement(document.activeElement as HTMLElement);
 
-        await user.keyboard('{Escape}');
-        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-        await waitFor(() => expect(opener).toHaveFocus());
+        fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+        runTimers(0);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(opener).toHaveFocus();
     });
 });
