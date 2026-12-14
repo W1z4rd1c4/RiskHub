@@ -5888,6 +5888,9 @@ def _bare_release_audit(tmp_path: Path) -> ReleaseParityAudit:
     for name in ("artifact_root", "logs_dir", "meta_dir", "fingerprints_dir", "deps_dir", "ui_dir", "tmp_dir"):
         setattr(audit, name, tmp_path / name)
     audit.run_id = "delegation"
+    # The constructor's full-run defaults: run() reads identity_lanes_only to choose its phase list.
+    audit.identity_lanes_only = False
+    audit.identity_lane_ids = None
     audit.baseline = {}
     audit.toolchain_fingerprint = {}
     audit.phase_runner = PHASE_RUNNER_MODULE.ReleaseParityPhaseRunner()
