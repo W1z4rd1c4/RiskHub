@@ -453,7 +453,9 @@ the action) touches every one of these places in the same change:
 
 A Syft or Grype release bump pins the Docker Hub index digest of the upstream release
 tag, after confirming that the image's `org.opencontainers.image.revision` label is the
-commit the tag names in the upstream repository, and touches every one of these places
+commit the tag names in the upstream repository and that the image's `linux/amd64`
+binary is byte-identical to the one in the release's `linux_amd64` archive, whose
+SHA-256 matches the release's checksums file. It touches every one of these places
 in the same change:
 
 - the `anchore/syft` and `anchore/grype` refs of the backend and DB-tasks lanes in
@@ -466,6 +468,12 @@ in the same change:
   `EXPECTED_BACKEND_RUN_STEP_SHA256` in `scripts/security/validate_frontend_container_gate.py`
   (the SHA-256 of each step's exact `run:` text); confirm that swapping the old refs
   back into the new text reproduces the previous hashes, so only the image changed.
+
+Both Grype lanes print every match, at every severity, as a table in the job log and
+have Grype write the JSON report itself (`-o table -o json=/repo/grype-<lane>.json`), so
+the MEDIUM matches that pass the HIGH/CRITICAL gate can be read from the log as well as
+from the retained artifact. `test_grype_lanes_log_every_match_and_write_the_json_report`
+fails on a stdout redirect, a missing table or a report written elsewhere.
 
 When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
 identity in `docs/development/ci-gate-contract.json` and run the contributor

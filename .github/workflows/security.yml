@@ -351,7 +351,7 @@ jobs:
             anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
             sbom:/repo/sbom-backend.json \
             --config /repo/backend/security/grype-ignore.yaml \
-            -o json > grype-backend.json
+            -o table -o json=/repo/grype-backend.json
 
       - name: Fail on unresolved Grype HIGH/CRITICAL
         if: always()
@@ -462,7 +462,7 @@ jobs:
             anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
             sbom:/repo/sbom-dbtasks.json \
             --config /repo/backend/security/grype-ignore.yaml \
-            --fail-on high -o json > grype-dbtasks.json
+            --fail-on high -o table -o json=/repo/grype-dbtasks.json
 
       - name: Verify DB Tasks Security Evidence Files
         if: always()

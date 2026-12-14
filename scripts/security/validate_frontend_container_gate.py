@@ -80,7 +80,7 @@ EXPECTED_BACKEND_RUN_STEP_SHA256 = {
         "aeb2a763e8b61ffe5a892c4cb960671af04fd95cd144e108df88080db96945ee"
     ),
     "Run Grype on Backend SBOM": (
-        "1983fa3237fd4c1c1ed28a96bd14c75ca9b19124d29fc88ea4d0debfd00bfca9"
+        "fc3dd5f9f20ebbb1b1df5127af50034128a6c8095fd19276c68e62d9d4044431"
     ),
     "Fail on unresolved Grype HIGH/CRITICAL": (
         "168646568c5ce6ce70ecab7051066616e1b1a6ea9f4a54e45e9250be11689edb"
