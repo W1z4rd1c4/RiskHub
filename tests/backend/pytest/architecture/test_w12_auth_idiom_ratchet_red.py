@@ -12,9 +12,9 @@ pytestmark = pytest.mark.contract
 REPO_ROOT = Path(__file__).resolve().parents[4]
 ENDPOINTS = REPO_ROOT / "backend/app/api/v1/endpoints"
 BASELINE = Path(__file__).parent / "_auth_idiom_baseline.toml"
-# Non-increasing ceiling for the ADR-011 registry (2026-12-14 review). The registry
-# may drop entries; growing it requires a deliberate edit here plus an ADR-011
-# superseding decision. Remove names from this ceiling when they are retired.
+# Exact pin of the ADR-011 registry (2026-12-14 review). Retiring a helper trims
+# both this pin and the TOML in the same change; any other difference fails, so a
+# retired helper cannot quietly return. Growing it needs an ADR-011 supersession.
 POLICY_HELPER_CEILING: dict[str, frozenset[str]] = {
     "backend/app/api/v1/endpoints/access.py": frozenset({"_require_access_user_write", "_require_privileged"}),
     "backend/app/api/v1/endpoints/directory.py": frozenset({"_require_directory_admin"}),
@@ -98,15 +98,16 @@ def _load_policy_helpers(path: Path = BASELINE) -> dict[str, frozenset[str]]:
     return helpers
 
 
-def _growth_beyond_ceiling(
+def _registry_drift(
     helpers: dict[str, frozenset[str]],
     ceiling: dict[str, frozenset[str]] = POLICY_HELPER_CEILING,
-) -> dict[str, list[str]]:
-    return {
-        rel_path: sorted(names - ceiling.get(rel_path, frozenset()))
-        for rel_path, names in helpers.items()
-        if names - ceiling.get(rel_path, frozenset())
-    }
+) -> dict[str, dict[str, list[str]]]:
+    """Helpers added beyond, or retired without trimming, the pinned registry."""
+    paths = sorted(set(helpers) | set(ceiling))
+    added = {path: sorted(helpers.get(path, frozenset()) - ceiling.get(path, frozenset())) for path in paths}
+    retired = {path: sorted(ceiling.get(path, frozenset()) - helpers.get(path, frozenset())) for path in paths}
+    drift = {"added": {k: v for k, v in added.items() if v}, "untrimmed": {k: v for k, v in retired.items() if v}}
+    return {kind: entries for kind, entries in drift.items() if entries}
 
 
 def _route_auth_findings(
@@ -149,8 +150,9 @@ def _route_auth_findings(
     return offenders, used_helpers
 
 
-def test_policy_helper_registry_does_not_grow() -> None:
-    assert _growth_beyond_ceiling(_load_policy_helpers()) == {}
+def test_policy_helper_registry_matches_pinned_ceiling() -> None:
+    assert _load_policy_helpers() == POLICY_HELPER_CEILING
+    assert _registry_drift(_load_policy_helpers()) == {}
 
 
 def test_seeded_registry_growth_is_rejected(tmp_path: Path) -> None:
@@ -163,15 +165,26 @@ def test_seeded_registry_growth_is_rejected(tmp_path: Path) -> None:
     )
     path = tmp_path / BASELINE.name
     path.write_text(grown.replace('"_require_directory_admin"]', '"_require_directory_admin", "_require_more"]'))
-    assert _growth_beyond_ceiling(_load_policy_helpers(path)) == {
-        "backend/app/api/v1/endpoints/directory.py": ["_require_more"],
-        "backend/app/api/v1/endpoints/orphaned_items.py": ["_require_extra"],
+    assert _registry_drift(_load_policy_helpers(path)) == {
+        "added": {
+            "backend/app/api/v1/endpoints/directory.py": ["_require_more"],
+            "backend/app/api/v1/endpoints/orphaned_items.py": ["_require_extra"],
+        }
     }
 
 
-def test_registry_may_shrink_below_ceiling() -> None:
-    shrunk = {"backend/app/api/v1/endpoints/access.py": frozenset({"_require_privileged"})}
-    assert _growth_beyond_ceiling(shrunk) == {}
+def test_seeded_retired_helper_cannot_be_re_added() -> None:
+    """After a retirement trims the pin, restoring the helper in the TOML alone fails."""
+    access = "backend/app/api/v1/endpoints/access.py"
+    trimmed_pin = {**POLICY_HELPER_CEILING, access: frozenset({"_require_access_user_write"})}
+    assert _registry_drift(POLICY_HELPER_CEILING, trimmed_pin) == {"added": {access: ["_require_privileged"]}}
+
+
+def test_seeded_untrimmed_retirement_is_rejected() -> None:
+    """A shrink must trim the pin too, so the pin never keeps room for a retired helper."""
+    access = "backend/app/api/v1/endpoints/access.py"
+    shrunk = {**POLICY_HELPER_CEILING, access: frozenset({"_require_access_user_write"})}
+    assert _registry_drift(shrunk) == {"untrimmed": {access: ["_require_privileged"]}}
 
 
 def test_route_auth_idioms_use_canonical_dependencies_or_allowlisted_helpers() -> None:
