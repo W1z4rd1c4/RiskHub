@@ -485,9 +485,10 @@ file. It touches every one of these places in the same change:
   exact `run:` text); confirm that swapping the old refs back into the new text
   reproduces the previous hashes, so only the image changed.
 
-Both Grype lanes print every match, at every severity, as a table in the job log and
-have Grype write the JSON report itself (`-o table -o json=/repo/grype-<lane>.json`), so
-the MEDIUM matches that pass the HIGH/CRITICAL gate can be read from the log as well as
+Both Grype lanes print every match, at every severity and including matches that
+`backend/security/grype-ignore.yaml` suppresses, as a table in the job log and have Grype
+write the JSON report itself (`--show-suppressed -o table -o json=/repo/grype-<lane>.json`),
+so the MEDIUM matches that pass the HIGH/CRITICAL gate can be read from the log as well as
 from the retained artifact. The primary guard is the exact-text pin of both lanes' Grype
 steps above: any rewrite of the command (a redirect, `exec`, a command substitution, a
 wrapper function, `-a stderr`, a filter such as `--only-fixed`) fails the frontend
@@ -496,7 +497,8 @@ container gate validator, and the DB-tasks job and step must also stay blocking 
 `test_grype_lanes_log_every_match_and_write_the_json_report` is a second line of defence:
 it fails when either lane's Grype `docker run` command, or anything after it in the same
 step, contains `>`, `|`, `&` or `;`, when the outputs are anything other than `table`
-and `json=/repo/grype-<lane>.json`, or when it uses `--file`.
+and `json=/repo/grype-<lane>.json`, when `--show-suppressed` is missing, or when it uses
+`--file`.
 
 When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
 identity in `docs/development/ci-gate-contract.json` (the output of
