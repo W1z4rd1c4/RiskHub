@@ -369,9 +369,35 @@ def test_native_secret_scaffold_preserves_existing_keys_and_unused_entra_files(
     assert str(secrets / "local_auth_keyring") in mounts.stdout
 
 
+@pytest.mark.parametrize("policy", ["required", "optional"])
+def test_complete_secure_native_profile_is_admitted_for_release(tmp_path, policy):
+    config, secrets = native_files(tmp_path, LOCAL_MFA_POLICY=policy)
+    for extra in ((), ("--secret-dir", secrets)):
+        result = renderer("admit-release", "--config", config, *extra)
+        assert result.returncode == 0, result.stderr
+        assert "test-mail-secret" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "payload", "fragment"),
+    [
+        ("local_recovery_approvers", '{"version": 1, "approvers": []}', "LOCAL_RECOVERY_APPROVERS_FILE"),
+        ("local_auth_keyring", "{}", "LOCAL_AUTH_KEYRING_FILE"),
+        ("local_smtp_password", "CHANGE_ME_LOCAL_SMTP_PASSWORD\n", "LOCAL_SMTP_PASSWORD_FILE"),
+    ],
+)
+def test_incomplete_native_profile_is_refused_for_release(tmp_path, name, payload, fragment):
+    config, secrets = native_files(tmp_path)
+    (secrets / name).write_text(payload)
+    result = renderer("admit-release", "--config", config, "--secret-dir", secrets)
+    assert result.returncode != 0 and fragment in result.stderr
+    assert "secure native profile" in result.stderr
+
+
 @pytest.mark.parametrize("target", ["docker", "linux"])
-def test_native_source_admission_remains_closed(tmp_path, target):
-    config, _ = native_files(tmp_path, LOCAL_MFA_POLICY="optional")
+def test_native_deploy_refuses_incomplete_profile_before_service_changes(tmp_path, target):
+    config, secrets = native_files(tmp_path, LOCAL_MFA_POLICY="optional")
+    (secrets / "local_recovery_approvers").write_text('{"version": 1, "approvers": []}')
     result = subprocess.run(
         [
             str(REPO_ROOT / "scripts" / "deploy.sh"),
@@ -380,12 +406,16 @@ def test_native_source_admission_remains_closed(tmp_path, target):
             target,
             "--config",
             str(config),
+            "--secret-dir",
+            str(secrets),
             "--yes",
         ],
         capture_output=True,
         text=True,
     )
-    assert result.returncode != 0 and "#208" in result.stderr
+    assert result.returncode != 0
+    assert "LOCAL_RECOVERY_APPROVERS_FILE" in result.stderr
+    assert "#208" not in result.stderr
     assert "Pulling" not in result.stdout
 
 
@@ -493,7 +523,9 @@ def test_native_public_dry_run_summary_matches_policy_and_release_boundary(tmp_p
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert "MFA policy: optional" in result.stdout
-    assert "#208" in result.stdout
+    assert "#208" not in result.stdout
+    assert "docs/deployment/identity-native.md" in result.stdout
+    assert "complete secure profile" in result.stdout
     assert "Microsoft Entra app credentials are required" not in result.stdout
     if target == "docker":
         assert "deploy.sh rollback" not in result.stdout

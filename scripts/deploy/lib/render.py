@@ -25,14 +25,11 @@ from app.core.production_contract import (  # noqa: E402
     LOCAL_KDF_MEMORY_MIB,
     IdentityProfile,
     IdentityProfileInputs,
+    NativeSecureProfileInputs,
     enforce_identity_release_admission,
+    native_secure_profile_violations,
     resolve_identity_profile,
 )
-from app.core.native_identity_files import (
-    load_approver_material,
-    load_keyring_material,
-    read_native_secret,
-)  # noqa: E402
 
 from app.core.proxy_policy import (  # noqa: E402
     DEFAULT_TRUSTED_PROXIES,
@@ -296,20 +293,12 @@ class DeploySecrets:
                     raise RenderError(
                         f"{field} conflicts with the selected protected secret directory"
                     )
-            try:
-                load_keyring_material(str(self.secret_dir / "local_auth_keyring"))
-                load_approver_material(
-                    str(self.secret_dir / "local_recovery_approvers")
-                )
-                password = read_native_secret(
-                    str(self.secret_dir / "local_smtp_password")
-                )
-                if not password.strip() or password.startswith(b"CHANGE_ME_"):
-                    raise ValueError(
-                        "LOCAL_SMTP_PASSWORD_FILE requires a populated owner-only file"
-                    )
-            except ValueError as exc:
-                raise RenderError(str(exc)) from None
+            violations = native_secure_profile_violations(
+                config.native_profile_inputs(self.secret_dir),
+                api_workers=config.api_workers,
+            )
+            if violations:
+                raise RenderError("; ".join(violations))
             return "none"
         client_secret = self.optional_entra_client_secret()
         certificate_key = self.optional_entra_client_certificate_private_key()
@@ -639,6 +628,45 @@ class DeployConfig:
         assert parsed.hostname is not None
         return parsed.hostname
 
+    def native_profile_inputs(
+        self, secret_dir: Path | None
+    ) -> NativeSecureProfileInputs:
+        """Secure-profile view of the rendered native runtime (ADR-019 section 4).
+
+        Without a secret directory only configuration-level requirements are
+        meaningful; callers then skip the file checks.
+        """
+        local = self.local_config
+
+        def secret(key: str, name: str) -> str | None:
+            return str(secret_dir / name) if secret_dir is not None else local.get(key)
+
+        return NativeSecureProfileInputs(
+            public_url=self.public_url,
+            cors_origins=(self.public_url,),
+            allowed_hosts=(self.hostname,),
+            # Rendered as REDIS_URL_FILE from the protected redis_password.
+            redis_url="redis-url-file",
+            local_mfa_policy=self.local_mfa_policy,
+            local_auth_keyring_file=secret("LOCAL_AUTH_KEYRING_FILE", "local_auth_keyring"),
+            local_recovery_approvers_file=secret(
+                "LOCAL_RECOVERY_APPROVERS_FILE", "local_recovery_approvers"
+            ),
+            local_smtp_host=local.get("LOCAL_SMTP_HOST"),
+            local_smtp_port=int(local.get("LOCAL_SMTP_PORT", "587")),
+            local_smtp_security=local.get("LOCAL_SMTP_SECURITY", "starttls"),
+            local_smtp_sender=local.get("LOCAL_SMTP_SENDER"),
+            local_smtp_username=local.get("LOCAL_SMTP_USERNAME"),
+            local_smtp_password_file=secret(
+                "LOCAL_SMTP_PASSWORD_FILE", "local_smtp_password"
+            ),
+            local_kdf_memory_budget_mib=int(
+                local.get("LOCAL_KDF_MEMORY_BUDGET_MIB", "1024")
+            ),
+            local_smtp_ca_file=local.get("LOCAL_SMTP_CA_FILE"),
+            local_password_blocklist_file=local.get("LOCAL_PASSWORD_BLOCKLIST_FILE"),
+        )
+
     def redis_url(self, target: str, secrets: DeploySecrets) -> str:
         host = "redis" if target == "docker" else "127.0.0.1"
         return f"redis://:{secrets.redis_password}@{host}:6379/0"
@@ -876,6 +904,7 @@ def _build_parser() -> argparse.ArgumentParser:
     validate_profile.add_argument("--secret-dir", required=True)
     admission = sub.add_parser("admit-release")
     admission.add_argument("--config", required=True)
+    admission.add_argument("--secret-dir")
     native_secrets = sub.add_parser("init-local-secrets")
     native_secrets.add_argument("--secret-dir", required=True)
     handoff = sub.add_parser("prepare-handoff")
@@ -961,13 +990,19 @@ def main(argv: Iterable[str] | None = None) -> int:
             )
         elif args.command == "admit-release":
             config = DeployConfig.from_env_file(Path(args.config))
+            secret_dir = Path(args.secret_dir) if args.secret_dir else None
             try:
+                # Without --secret-dir, protected files are validated by
+                # secrets-check/write-runtime/preflight before replacement.
                 enforce_identity_release_admission(
                     IdentityProfile(
                         config.auth_mode,
                         config.directory_provider,
                         config.entra_tenant_id or None,
-                    )
+                    ),
+                    config.native_profile_inputs(secret_dir),
+                    api_workers=config.api_workers,
+                    check_files=secret_dir is not None,
                 )
             except RuntimeError as exc:
                 raise RenderError(str(exc)) from None

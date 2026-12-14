@@ -37,19 +37,172 @@ def identity_settings(**overrides) -> Settings:
     return Settings(**values)
 
 
-def test_local_profile_is_representable_but_not_release_admitted():
-    settings = identity_settings(
+def write_native_security_files(directory, *, approvers: int = 2) -> dict[str, str]:
+    """Owner-only native security files in their documented formats (ADR-019)."""
+    import base64
+    import json
+    import secrets
+
+    directory.mkdir(parents=True, exist_ok=True)
+    payloads = {
+        "local_auth_keyring": json.dumps(
+            {
+                "version": 1,
+                "purposes": {
+                    purpose: {
+                        "active": "v1",
+                        "keys": {"v1": base64.b64encode(secrets.token_bytes(32)).decode()},
+                    }
+                    for purpose in ("delivery", "totp", "action")
+                },
+            }
+        ),
+        "local_recovery_approvers": json.dumps(
+            {
+                "version": 1,
+                "approvers": [
+                    {
+                        "id": f"approver-{index}",
+                        "name": f"Recovery approver {index}",
+                        "public_key": base64.b64encode(secrets.token_bytes(32)).decode(),
+                    }
+                    for index in range(approvers)
+                ],
+            }
+        ),
+        "local_smtp_password": "test-mail-credential-not-for-deployment\n",
+    }
+    paths = {}
+    for name, payload in payloads.items():
+        path = directory / name
+        path.write_text(payload)
+        path.chmod(0o600)
+        paths[name] = str(path)
+    return paths
+
+
+def secure_native_settings(tmp_path, **overrides) -> Settings:
+    """The complete secure native production profile from ADR-019 section 4."""
+    files = write_native_security_files(tmp_path / "native-secrets")
+    values = dict(
+        debug=False,
+        secret_key="test-secret-for-production-mode-123456",
+        mock_auth_enabled=False,
         auth_mode="password",
         directory_provider="none",
-        entra_tenant_id=None,
-        entra_client_id=None,
-        entra_client_secret=None,
+        local_mfa_policy="required",
+        public_url="https://riskhub.example.com",
+        cors_origins=["https://riskhub.example.com"],
+        allowed_hosts=["riskhub.example.com"],
+        redis_url="redis://:redis-test@redis.example.com:6379/0",
+        local_auth_keyring_file=files["local_auth_keyring"],
+        local_recovery_approvers_file=files["local_recovery_approvers"],
+        local_smtp_host="smtp.example.com",
+        local_smtp_port=587,
+        local_smtp_security="starttls",
+        local_smtp_sender="riskhub@example.com",
+        local_smtp_username="riskhub",
+        local_smtp_password_file=files["local_smtp_password"],
+        local_kdf_memory_budget_mib=1024,
+        refresh_token_migration_grace=False,
+        access_token_expire_minutes=30,
+        platform_admin_access_token_expire_minutes=15,
     )
+    values.update(overrides)
+    return Settings(**values)
+
+
+@pytest.mark.parametrize("policy", ["required", "optional"])
+def test_complete_secure_native_profile_is_release_admitted(tmp_path, policy):
+    settings = secure_native_settings(tmp_path, local_mfa_policy=policy)
     profile = production_contract.resolve_identity_profile(settings)
-    assert profile.auth_mode == "password"
-    assert profile.directory_provider == "none"
-    with pytest.raises(RuntimeError, match="208"):
-        production_contract.enforce_identity_release_admission(profile)
+    assert (profile.auth_mode, profile.directory_provider) == ("password", "none")
+    assert production_contract.native_secure_profile_violations(settings, api_workers=4) == ()
+    production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
+
+
+def test_entra_release_admission_is_unchanged():
+    settings = identity_settings()
+    profile = production_contract.resolve_identity_profile(settings)
+    production_contract.enforce_identity_release_admission(profile, settings)
+
+
+def _break_native_file(path: str, payload: str) -> None:
+    from pathlib import Path
+
+    Path(path).write_text(payload)
+
+
+@pytest.mark.parametrize(
+    ("variant", "fragment"),
+    [
+        ({"public_url": None}, "PUBLIC_URL"),
+        ({"public_url": "http://riskhub.example.com"}, "PUBLIC_URL"),
+        ({"public_url": "https://riskhub.example.com/app"}, "PUBLIC_URL"),
+        ({"cors_origins": ["https://other.example.com"]}, "CORS_ORIGINS"),
+        ({"allowed_hosts": ["other.example.com"]}, "ALLOWED_HOSTS"),
+        ({"redis_url": None}, "REDIS_URL"),
+        ({"local_auth_keyring_file": None}, "LOCAL_AUTH_KEYRING_FILE"),
+        ({"local_auth_keyring_file": "/missing/native/keyring"}, "LOCAL_AUTH_KEYRING_FILE"),
+        ({"local_recovery_approvers_file": None}, "LOCAL_RECOVERY_APPROVERS_FILE"),
+        ({"local_smtp_host": None}, "LOCAL_SMTP_HOST"),
+        ({"local_smtp_sender": None}, "LOCAL_SMTP_SENDER"),
+        ({"local_smtp_sender": "not-an-address"}, "LOCAL_SMTP_SENDER"),
+        ({"local_smtp_username": None}, "LOCAL_SMTP_USERNAME"),
+        ({"local_smtp_password_file": None}, "LOCAL_SMTP_PASSWORD_FILE"),
+        ({"local_smtp_ca_file": "/missing/native/ca.pem"}, "LOCAL_SMTP_CA_FILE"),
+        ({"local_password_blocklist_file": "/missing/native/blocklist"}, "LOCAL_PASSWORD_BLOCKLIST_FILE"),
+        ({"local_kdf_memory_budget_mib": 256}, "LOCAL_KDF_MEMORY_BUDGET_MIB"),
+    ],
+)
+def test_incomplete_native_profile_is_refused_with_named_diagnostic(tmp_path, variant, fragment):
+    settings = secure_native_settings(tmp_path, **variant)
+    profile = production_contract.resolve_identity_profile(settings)
+    with pytest.raises(RuntimeError, match=fragment) as refused:
+        production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
+    assert "test-mail-credential" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "payload", "fragment"),
+    [
+        ("local_auth_keyring", "{}", "LOCAL_AUTH_KEYRING_FILE"),
+        ("local_recovery_approvers", '{"version": 1, "approvers": []}', "LOCAL_RECOVERY_APPROVERS_FILE"),
+        ("local_smtp_password", "CHANGE_ME_LOCAL_SMTP_PASSWORD\n", "LOCAL_SMTP_PASSWORD_FILE"),
+    ],
+)
+def test_unusable_native_security_files_are_refused(tmp_path, name, payload, fragment):
+    settings = secure_native_settings(tmp_path)
+    _break_native_file(str(tmp_path / "native-secrets" / name), payload)
+    profile = production_contract.resolve_identity_profile(settings)
+    with pytest.raises(RuntimeError, match=fragment):
+        production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
+
+
+def test_world_readable_native_keyring_is_refused(tmp_path):
+    settings = secure_native_settings(tmp_path)
+    (tmp_path / "native-secrets" / "local_auth_keyring").chmod(0o644)
+    profile = production_contract.resolve_identity_profile(settings)
+    with pytest.raises(RuntimeError, match="LOCAL_AUTH_KEYRING_FILE"):
+        production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
+
+
+@pytest.mark.parametrize(
+    "native_setting",
+    [
+        {"local_mfa_policy": "optional"},
+        {"local_auth_keyring_file": "/etc/riskhub/secrets/local_auth_keyring"},
+        {"local_recovery_approvers_file": "/etc/riskhub/secrets/local_recovery_approvers"},
+        {"local_smtp_host": "smtp.example.com"},
+        {"local_smtp_password_file": "/etc/riskhub/secrets/local_smtp_password"},
+        {"local_password_blocklist_file": "/etc/riskhub/secrets/local_password_blocklist"},
+        {"local_kdf_memory_budget_mib": 2048},
+    ],
+)
+def test_entra_method_refuses_native_configuration(native_setting):
+    (name,) = native_setting
+    with pytest.raises(ValueError, match=name.upper()):
+        production_contract.resolve_identity_profile(identity_settings(**native_setting))
 
 
 @pytest.mark.parametrize(

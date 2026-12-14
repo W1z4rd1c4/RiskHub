@@ -97,8 +97,8 @@ def validate_settings_for_runtime(settings: Settings) -> None:
         )
     try:
         profile = resolve_identity_profile(settings)
-        enforce_identity_release_admission(profile)
-    except ValueError as exc:
+        enforce_identity_release_admission(profile, settings, api_workers=resolve_process_worker_count())
+    except (ValueError, RuntimeError) as exc:
         raise RuntimeError(f"FATAL: {exc}") from exc
     refresh_grace_required_value = invariant_map["REFRESH_TOKEN_MIGRATION_GRACE"].required_value
     if settings.refresh_token_migration_grace:

@@ -39,12 +39,24 @@ async def test_diagnostics_separate_delivery_pending_enrollment_and_security(
 
     require_postgres(async_engine)
     await bootstrap_native(db_session, bootstrap_context, bootstrap_request)
-    settings = bootstrap_context.settings.model_copy(
+    incomplete = bootstrap_context.settings.model_copy(
         update={
             "debug": False,
             "local_mfa_policy": policy,
             "public_url": "https://test",
             "cors_origins": ["https://test"],
+        }
+    )
+    smtp_password = Path(bootstrap_request.admin_file).parent.parent / "smtp-password"
+    smtp_password.write_text("test-mail-credential\n")
+    smtp_password.chmod(0o600)
+    # ADR-019: release admission requires the complete secure native profile.
+    settings = incomplete.model_copy(
+        update={
+            "allowed_hosts": ["test"],
+            "redis_url": os.environ["TEST_REDIS_URL"],
+            "local_smtp_username": "riskhub",
+            "local_smtp_password_file": str(smtp_password),
         }
     )
     before = list(
@@ -69,7 +81,11 @@ async def test_diagnostics_separate_delivery_pending_enrollment_and_security(
         result["external_directory"] == "not_applicable"
         and result["local_mfa_policy"] == policy
     )
-    assert result["release_admission"] == "awaiting_208"
+    assert result["release_admission"] == "available"
+    refused = await identity_diagnostics.inspect_runtime(
+        db_session, incomplete, bootstrap_context.limiter.redis
+    )
+    assert refused["release_admission"] == "refused"
     assert "private" not in json.dumps(result) and "grant_id" not in json.dumps(result)
     settings.local_auth_keyring_file = "/missing/security/keyring"
     unavailable = await identity_diagnostics.inspect_runtime(
