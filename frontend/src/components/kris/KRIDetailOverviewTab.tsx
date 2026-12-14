@@ -1,15 +1,13 @@
-import { motion } from 'framer-motion';
 import { Target, Calendar, User, Shield, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { MetricGaugeSvg } from '@/components/ui/MetricGaugeSvg';
 import type { KeyRiskIndicator } from '@/types/kri';
 import type { Risk } from '@/types/risk';
 import { useFormat, useTranslation } from '@/i18n/hooks';
-import { LoadingState } from '@/components/ui/state';
+import { AccessDeniedState, EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { formatKriUnit, formatKriUnitName } from '@/lib/kriUnits';
 import { getKriMonitoringMeta } from '@/lib/monitoringStatus';
-import { TableErrorState } from '@/components/tables/tableError/TableErrorState';
 import { DetailField, DetailFieldList } from '@/pages/detail/DetailField';
 import { DetailSectionStack } from '@/pages/detail/DetailSection';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
@@ -46,12 +44,8 @@ export function KRIDetailOverviewTab({
     return (
         <DetailSectionStack testId="kri-overview-sections">
             <div className="grid gap-6 lg:grid-cols-3">
-                {/* Current Value Card */}
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="glass-card lg:col-span-2"
-                >
+                {/* Current Value Card (#191: sections render in place; no entrance motion) */}
+                <Card className="lg:col-span-2">
                     <CardHeader icon={Target} title={t('fields.current_value', { ns: 'kris' })} divider />
                     <div className="text-center py-8">
                         {/* GAP-D-03: translated unit suffix that agrees with the value. */}
@@ -76,14 +70,10 @@ export function KRIDetailOverviewTab({
                         pointerClassName={pointerToneClass}
                         zones={[{ startPct: lowerPct, endPct: upperPct, className: 'text-success/20' }]}
                     />
-                </motion.div>
+                </Card>
 
                 {/* Reporting Info Card */}
-                <motion.div
-                    initial={{ opacity: 1, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="glass-card"
-                >
+                <Card>
                     <CardHeader icon={Calendar} title={t('overview.reporting', { ns: 'kris' })} divider />
                     <div className="space-y-3">
                         <div className="flex items-center justify-between py-2 border-b border-border">
@@ -109,30 +99,35 @@ export function KRIDetailOverviewTab({
                             </div>
                         )}
                     </div>
-                </motion.div>
+                </Card>
             </div>
 
-            {/* Linked Risk Card */}
-            <motion.div
-                initial={{ opacity: 1, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="glass-card"
-            >
+            {/* Linked Risk Card: each linked-Risk outcome renders inside this section only. */}
+            <Card as="section" data-testid="kri-linked-risk-section">
                 <CardHeader icon={Shield} title={t('fields.linked_risk', { ns: 'kris' })} divider />
 
                 {linkedRiskOutcome.kind === 'initial-loading' ? (
                     <LoadingState />
-                ) : linkedRiskOutcome.kind === 'fatal-error' || linkedRiskOutcome.kind === 'denied' ? (
-                    <TableErrorState
+                ) : linkedRiskOutcome.kind === 'fatal-error' ? (
+                    <ErrorState
                         testId="kri-linked-risk-load-state"
-                        message={t('common:errors.load_failed')}
-                        onRetry={linkedRiskOutcome.kind === 'fatal-error' ? onRetryLinkedRisk : undefined}
-                        isRetrying={linkedRiskOutcome.kind === 'fatal-error' && linkedRiskOutcome.isRetrying}
+                        onRetry={onRetryLinkedRisk}
+                        isRetrying={linkedRiskOutcome.isRetrying}
+                    />
+                ) : linkedRiskOutcome.kind === 'denied' ? (
+                    // 403 and 404 are one "unavailable" outcome for a single-record read.
+                    <AccessDeniedState
+                        layout="section"
+                        headingLevel={3}
+                        title={t('overview.linked_risk_unavailable_title', { ns: 'kris' })}
+                        descriptionKey="overview.linked_risk_unavailable"
+                        ns="kris"
+                        testId="kri-linked-risk-load-state"
                     />
                 ) : linkedRisk ? (
                     <>
                     {linkedRiskOutcome.kind === 'stale-with-error' ? (
-                        <TableErrorState
+                        <ErrorState
                             variant="banner"
                             testId="kri-linked-risk-load-state"
                             message={t('common:detail_load.stale_description')}
@@ -143,16 +138,16 @@ export function KRIDetailOverviewTab({
                     ) : null}
                     <Link
                         to={`/risks/${linkedRisk.id}`}
-                        className="relative block w-full overflow-hidden cursor-pointer rounded-2xl border border-border bg-tint/[0.03] p-8 text-left hover:bg-tint/5 hover:border-accent/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-500 group"
+                        className="relative block w-full overflow-hidden cursor-pointer rounded-2xl border border-border bg-tint/[0.03] p-8 text-left hover:bg-tint/5 hover:border-accent/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-base group"
                     >
-                        {/* Decorative elements */}
-                        <div className="absolute top-0 right-0 w-64 h-64 bg-accent/5 blur-3xl rounded-full -mr-32 -mt-32 pointer-events-none group-hover:bg-accent/10 transition-colors duration-500" />
+                        {/* Decorative glow; it brightens with the card's own hover colour feedback. */}
+                        <div aria-hidden="true" className="absolute top-0 right-0 w-64 h-64 bg-accent/5 blur-3xl rounded-full -mr-32 -mt-32 pointer-events-none group-hover:bg-accent/10 transition-colors duration-base" />
 
                         <div className="relative grid gap-12 lg:grid-cols-[1.5fr_1fr]">
                             <div className="space-y-8">
                                 <div>
                                     <span className="text-eyebrow block mb-3">{t('common:labels.risk_name')}</span>
-                                    <CardTitle as="h3" className="group-hover:text-accent-text transition-colors duration-500">
+                                    <CardTitle as="h3" className="group-hover:text-accent-text transition-colors duration-base">
                                         {linkedRisk.name}
                                     </CardTitle>
                                     <p className="text-sm text-muted-foreground mt-1">{linkedRisk.process}</p>
@@ -204,18 +199,12 @@ export function KRIDetailOverviewTab({
                     </Link>
                     </>
                 ) : (
-                    <div className="p-12 text-center bg-tint/5 rounded-2xl border border-dashed border-border">
-                        <span className="text-sm text-muted-foreground italic">{t('common:empty.no_risk_info')}</span>
-                    </div>
+                    <EmptyState title={t('common:empty.no_risk_info')} testId="kri-linked-risk-load-state" />
                 )}
-            </motion.div>
+            </Card>
 
             {/* Metadata */}
-            <motion.div
-                initial={{ opacity: 1, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="glass-card"
-            >
+            <Card>
                 <CardHeader title={t('overview.metadata', { ns: 'kris' })} divider />
                 <DetailFieldList className="grid-cols-2 md:grid-cols-3">
                     <DetailField label={t('fields.unit', { ns: 'kris' })} value={formatKriUnitName(kri.unit, t)} />
@@ -228,7 +217,7 @@ export function KRIDetailOverviewTab({
                         value={<span className={`font-semibold ${monitoring.textClassName}`}>{t(monitoring.labelKey)}</span>}
                     />
                 </DetailFieldList>
-            </motion.div>
+            </Card>
         </DetailSectionStack>
     );
 }

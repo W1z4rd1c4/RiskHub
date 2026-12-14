@@ -254,6 +254,8 @@
     "due_date": "Due Date",
     "central_systems": "Central Systems",
     "view_complete_risk_analysis": "View complete risk analysis",
+    "linked_risk_unavailable_title": "Linked risk unavailable",
+    "linked_risk_unavailable": "The linked risk cannot be shown to you. It may be restricted or no longer exist.",
     "metadata": "Metadata",
     "kri_id": "KRI ID",
     "last_updated": "Last Updated",

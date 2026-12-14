@@ -23,7 +23,7 @@ import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 import { kriDetailTabs, useKriDetailState } from '@/pages/detail/useKriDetailState';
 import { hasPendingKriApproval } from '@/pages/kris/kriColumns';
 import { resolveRegisterReturnTo } from '@/pages/shared/registerReturnContext';
-import { LoadingState, Skeleton } from '@/components/ui/state';
+import { LoadingState } from '@/components/ui/state';
 
 const KRI_TABS_ID_PREFIX = 'kri-detail';
 
@@ -101,15 +101,9 @@ function KRIDetailRoute({ rawId }: { rawId: string | undefined }) {
 
     if (loadOutcome === 'loading') {
         return (
+            // #191: page-level absence uses the shared page LoadingState, as on the other detail routes.
             <div data-loading="true">
-                <LoadingState
-                    skeleton={(
-                        <>
-                            <Skeleton className="h-8 w-64 mb-8" />
-                            <Skeleton className="h-64 rounded-2xl" />
-                        </>
-                    )}
-                />
+                <LoadingState layout="page" label={t('loading.kri_data')} />
             </div>
         );
     }
