@@ -411,10 +411,16 @@ Two layers keep and count the zero-egress result:
   points its embedded DNS at a sinkhole (`--dns 127.0.0.1`), and inserts one iptables
   chain, jumped to from `DOCKER-USER` and `INPUT` for that bridge, that rejects every
   packet except replies and the PostgreSQL/Redis relays on the bridge gateway. It is
-  removed in teardown even when the lane fails. Before the journeys a probe container
+  removed in teardown even when the lane fails: every teardown step (stopping the API,
+  `docker rm -f` of each named lane container, the boundary re-probe, rules, relays,
+  network, lane database) runs even when an earlier one fails, and each failure is
+  reported. Before the journeys a probe container
   with no recorder must reach a relay but fail an external TCP connect, a Microsoft
   identity lookup, a raw DNS query to a public resolver and a host listener outside
-  the relays, and the reject rule's packet counter must move. If iptables (root or
+  the relays, and the reject rule's packet counter must move. After the journeys the
+  same probe runs again and must still pass, and each iptables jump must still be the
+  first rule of its parent chain (a rule inserted above it would shadow it). The lane
+  removes its previous result file before it starts. If iptables (root or
   passwordless `sudo -n`) or Docker is unavailable the lane writes `INFRA_BLOCKED`
   and fails; if the probe is not blocked it writes `FAIL`.
 - **Counting:** each application process runs under

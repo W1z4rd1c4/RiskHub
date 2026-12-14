@@ -53,7 +53,9 @@ import socket
 import ssl
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
@@ -62,14 +64,18 @@ import httpx
 import pytest
 from msal.authority import WELL_KNOWN_AUTHORITY_HOSTS, WELL_KNOWN_B2C_HOSTS
 
+from tests.backend.pytest import _native_network_boundary as boundary_module
 from tests.backend.pytest._native_egress_recorder import MICROSOFT_IDENTITY_SUFFIXES, is_microsoft_identity_host
 from tests.backend.pytest._native_network_boundary import (
     BLOCKED,
     REQUIRED_BLOCKED_PROBES,
     BoundaryUnavailable,
     DockerNetworkBoundary,
+    TcpRelay,
     boundary_failures,
     preflight,
+    remove_containers,
+    run_cleanup,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -259,6 +265,7 @@ def _proven_boundary(**overrides: object) -> dict:
         "input_blocked": True,
         "probe_results": dict.fromkeys(REQUIRED_BLOCKED_PROBES, BLOCKED),
         "control": {"internal_tcp": "reachable"},
+        "probe_stages": ["before_run", "after_run"],
         "reject_rule_hits": 4,
         "rules_present_after_run": True,
     }
@@ -365,6 +372,8 @@ SEEDED_LANE_FAILURES = {
     "control probe missing": ({"boundary": {key: value for key, value in _proven_boundary().items()
                                             if key != "control"}}, "control probe"),
     "reject hits is a bool": ({"boundary": _proven_boundary(reject_rule_hits=True)}, "matched no probe packet"),
+    "not probed after the journeys": ({"boundary": _proven_boundary(probe_stages=["before_run"])},
+                                      "probe_stages"),
 }
 
 
@@ -418,15 +427,148 @@ def test_boundary_proves_itself_and_detects_a_removed_rule():
     with socket.create_server(("127.0.0.1", 0)) as internal:
         try:
             boundary.establish({"control": internal.getsockname()})
-            proven = dict(boundary.probe(RUNTIME_IMAGE), rules_present_after_run=boundary.rules_present())
+            boundary.probe(RUNTIME_IMAGE, stage="before_run")
+            proven = dict(boundary.probe(RUNTIME_IMAGE, stage="after_run"),
+                          rules_present_after_run=boundary.rules_present())
             assert boundary_failures(proven) == [], proven
+            shadow = ("DOCKER-USER", "-i", boundary.bridge, "-j", "ACCEPT")
+            boundary._ipt("-I", shadow[0], "1", *shadow[1:])  # seeded bypass: shadows the jump, keeps it
+            shadowed = boundary.rules_present()
+            boundary._ipt("-D", *shadow)
+            assert shadowed is False and boundary.rules_present() is True
             boundary._ipt("-D", "INPUT", "-i", boundary.bridge, "-j", boundary.chain)  # seeded bypass
-            leaked = dict(boundary.probe(RUNTIME_IMAGE), rules_present_after_run=boundary.rules_present())
+            leaked = dict(boundary.probe(RUNTIME_IMAGE, stage="after_run"),
+                          rules_present_after_run=boundary.rules_present())
         finally:
             assert boundary.teardown() == []
     assert leaked["probe_results"]["host_input"] != BLOCKED, leaked
     assert any("host_input" in failure for failure in boundary_failures(leaked))
     assert any("rules_present_after_run is not true" in failure for failure in boundary_failures(leaked))
+
+
+# --- harness robustness (no Docker needed) ----------------------------------------------
+
+
+def test_cleanup_runs_every_step_even_after_one_fails():
+    ran: list[str] = []
+
+    def failing() -> None:
+        ran.append("probe")
+        raise subprocess.TimeoutExpired(["docker", "run"], 120)
+
+    errors = run_cleanup([("stop API", lambda: ran.append("stop")), ("re-probe", failing),
+                          ("tear down boundary", lambda: ran.append("teardown")),
+                          ("drop database", lambda: ran.append("drop"))])
+    assert ran == ["stop", "probe", "teardown", "drop"]
+    assert len(errors) == 1 and errors[0].startswith("re-probe: TimeoutExpired"), errors
+
+
+def _echo_server() -> socket.socket:
+    server = socket.create_server(("127.0.0.1", 0))
+
+    def serve() -> None:
+        while True:
+            try:
+                client, _ = server.accept()
+            except OSError:
+                return
+            with client:
+                client.sendall(client.recv(64))
+
+    threading.Thread(target=serve, daemon=True).start()
+    return server
+
+
+def test_relay_forwards_until_closed_and_refuses_connections_after_close():
+    with _echo_server() as upstream:
+        relay = TcpRelay("127.0.0.1", upstream.getsockname())
+        with socket.create_connection(("127.0.0.1", relay.port), timeout=5) as client:
+            client.sendall(b"ping")
+            assert client.recv(64) == b"ping"
+        relay.close()
+        with pytest.raises(ConnectionRefusedError):
+            socket.create_connection(("127.0.0.1", relay.port), timeout=5).close()
+        assert relay.connections == 1
+
+
+def _fake_iptables(monkeypatch, outputs: dict[tuple[str, ...], str], *, fail: type[BaseException] | None = None,
+                   calls: list[list[str]] | None = None):
+    """Stand in for the iptables/docker binaries at the subprocess boundary (``_run``)."""
+
+    def run(argv, *, timeout=60):
+        argv = list(argv)
+        if calls is not None:
+            calls.append(argv)
+        if fail is not None and argv[0] == "iptables":
+            raise fail(argv, timeout)
+        key = tuple(argv[1:]) if argv[0] == "iptables" else tuple(argv)
+        return subprocess.CompletedProcess(argv, 0 if key in outputs else 1, outputs.get(key, ""), "")
+
+    monkeypatch.setattr(boundary_module, "_run", run)
+
+
+def _installed_boundary() -> DockerNetworkBoundary:
+    boundary = DockerNetworkBoundary("unit")
+    boundary._iptables = ["iptables"]
+    boundary._jumps = [(parent, "-i", boundary.bridge, "-j", boundary.chain) for parent in ("DOCKER-USER", "INPUT")]
+    boundary._chain_rules = [f"-A {boundary.chain} -j REJECT --reject-with icmp-port-unreachable"]
+    return boundary
+
+
+def _iptables_state(boundary: DockerNetworkBoundary, *, shadow: str | None = None) -> dict[tuple[str, ...], str]:
+    state = {}
+    for parent, *rule in boundary._jumps:
+        lines = [f"-P {parent} ACCEPT", " ".join(["-A", parent, *rule]), f"-A {parent} -j RETURN"]
+        if shadow == parent:
+            lines.insert(1, f"-A {parent} -i {boundary.bridge} -j ACCEPT")
+        state[("-w", "-S", parent)] = "\n".join(lines) + "\n"
+    state[("-w", "-S", boundary.chain)] = f"-N {boundary.chain}\n" + "\n".join(boundary._chain_rules) + "\n"
+    return state
+
+
+@pytest.mark.parametrize("shadowed", ["DOCKER-USER", "INPUT"])
+def test_rules_present_detects_an_accept_inserted_above_a_jump(monkeypatch, shadowed):
+    """Seeded bypass (R2P-3): a shadowing ACCEPT leaves the jump in place but no longer first."""
+    boundary = _installed_boundary()
+    _fake_iptables(monkeypatch, _iptables_state(boundary))
+    assert boundary.rules_present() is True
+    _fake_iptables(monkeypatch, _iptables_state(boundary, shadow=shadowed))
+    assert boundary.rules_present() is False
+
+
+def test_rules_present_detects_a_changed_boundary_chain(monkeypatch):
+    boundary = _installed_boundary()
+    state = _iptables_state(boundary)
+    state[("-w", "-S", boundary.chain)] = f"-N {boundary.chain}\n-A {boundary.chain} -j ACCEPT\n"
+    _fake_iptables(monkeypatch, state)
+    assert boundary.rules_present() is False
+
+
+def test_teardown_closes_relays_and_removes_the_network_even_when_iptables_times_out(monkeypatch):
+    calls: list[list[str]] = []
+    boundary = _installed_boundary()
+    _fake_iptables(monkeypatch, {("docker", "network", "rm", boundary.network): ""},
+                   fail=subprocess.TimeoutExpired, calls=calls)
+    with _echo_server() as upstream:
+        boundary.relays["postgres"] = TcpRelay("127.0.0.1", upstream.getsockname())
+        leftovers = boundary.teardown()
+        with pytest.raises(ConnectionRefusedError):
+            socket.create_connection(("127.0.0.1", boundary.relays["postgres"].port), timeout=5).close()
+    assert ["docker", "network", "rm", boundary.network] in calls
+    assert len(leftovers) == 3 and all("TimeoutExpired" in item for item in leftovers), leftovers
+
+
+def test_remove_containers_force_removes_each_named_container(monkeypatch):
+    calls: list[list[str]] = []
+
+    def run(argv, *, timeout=60):
+        calls.append(list(argv))
+        stderr = "Error response from daemon: No such container: gone" if argv[-1] == "gone" else "busy"
+        return subprocess.CompletedProcess(argv, 0 if argv[-1] == "ok" else 1, "", stderr)
+
+    monkeypatch.setattr(boundary_module, "_run", run)
+    assert remove_containers(["ok", "gone", "stuck"]) == ["stuck"]
+    assert calls == [["docker", "rm", "-f", name] for name in ("ok", "gone", "stuck")]
 
 
 def _run_probe(tmp_path: Path, script: str) -> tuple[subprocess.CompletedProcess, list[dict]]:
@@ -644,6 +786,8 @@ class NativeLane:
         }
         self.server: subprocess.Popen | None = None
         self.container = ""
+        # Every container this lane names, so cleanup can ``docker rm -f`` whatever survived.
+        self.containers: list[str] = []
         self.journeys: list[str] = []
 
     def phase(self, name: str) -> None:
@@ -651,7 +795,13 @@ class NativeLane:
             stream.write(json.dumps({"phase": name, "at": time.time()}) + "\n")
         self.journeys.append(name)
 
-    def command(self, image: str, *args: str, detached_name: str | None = None) -> tuple[list[str], dict]:
+    def container_name(self) -> str:
+        name = f"riskhub-negnet-{self.policy}-{uuid4().hex[:8]}"
+        self.containers.append(name)
+        return name
+
+    def command(self, image: str, *args: str, name: str | None = None, publish: bool = False
+                ) -> tuple[list[str], dict]:
         """argv and environment for one recorded process; secrets travel only in the environment."""
         allow = [option for host, _ in self.internal.values() for option in ("--allow", host)]
         recorded = ["--log", str(self.log), *allow, "--", "-m", *args]
@@ -664,9 +814,10 @@ class NativeLane:
                   "--user", f"{os.getuid()}:{os.getgid()}",
                   "--entrypoint", "python", "--tmpfs", "/app/logs:rw,mode=1777",
                   "-v", f"{RECORDER}:{CONTAINER_RECORDER}:ro", "-v", f"{self.root}:{self.root}",
-                  "-e", "HOME=/tmp", "-e", "PYTHONUSERBASE=/home/riskhub/.local"]
-        if detached_name:
-            docker += ["--name", detached_name, "-p", f"127.0.0.1:{self.port}:{self.port}"]
+                  "-e", "HOME=/tmp", "-e", "PYTHONUSERBASE=/home/riskhub/.local",
+                  "--name", name or self.container_name()]
+        if publish:
+            docker += ["-p", f"127.0.0.1:{self.port}:{self.port}"]
         for name in self.settings:
             docker += ["-e", name]
         env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp"), **self.settings}
@@ -674,20 +825,28 @@ class NativeLane:
 
     def run(self, image: str, *args: str) -> str:
         argv, env = self.command(image, *args)
-        result = subprocess.run(argv, cwd=BACKEND, env=env, capture_output=True, text=True, timeout=300)
+        try:
+            result = subprocess.run(argv, cwd=BACKEND, env=env, capture_output=True, text=True, timeout=300)
+        except subprocess.TimeoutExpired:
+            # The timeout kills only the ``docker run`` client; the container keeps running.
+            self.exits.append({"process": " ".join(args[:2]), "exit_code": None, "timed_out": True})
+            if TARGET == "docker":
+                remove_containers(self.containers[-1:])
+            raise
         self.exits.append({"process": " ".join(args[:2]), "exit_code": result.returncode})
         assert result.returncode == 0, f"{args[0]} failed: {result.stderr[-2000:]}"
         return result.stdout
 
     def start(self) -> None:
-        self.container = f"riskhub-negnet-{self.policy}-{uuid4().hex[:8]}"
+        self.container = self.container_name()
         # Inside the boundary the API listens on the container interface behind a loopback-only publish.
         bind = "0.0.0.0" if TARGET == "docker" else "127.0.0.1"
         argv, env = self.command(
             RUNTIME_IMAGE,
             "uvicorn", "app.main:app", "--host", bind, "--port", str(self.port), "--loop", "asyncio",
             "--ssl-keyfile", self.tls_key, "--ssl-certfile", self.tls_cert,
-            detached_name=self.container,
+            name=self.container,
+            publish=True,
         )
         self._server_process = "uvicorn app.main:app"
         with (self.root / "server.log").open("a") as output:
@@ -718,12 +877,21 @@ class NativeLane:
                 self.server.wait(timeout=45)
             except subprocess.TimeoutExpired:
                 stopped_by_lane = False  # killed: not a graceful stop
-                self.server.kill()
+                self.server.kill()  # the docker run client only; the container is removed next
                 self.server.wait(timeout=10)
+                if TARGET == "docker":
+                    remove_containers([self.container])
         self.exits.append(
             {"process": self._server_process, "exit_code": self.server.returncode, "stopped_by_lane": stopped_by_lane}
         )
         self.server = None
+
+    def remove_containers(self) -> None:
+        """``docker rm -f`` every container this lane named (none are left running)."""
+        if TARGET == "docker":
+            leftovers = remove_containers(self.containers)
+            if leftovers:
+                raise RuntimeError(f"containers not removed: {leftovers}")
 
     def client(self) -> httpx.Client:
         return httpx.Client(
@@ -962,7 +1130,7 @@ def _establish_boundary(policy: str, database_url: str, redis_url: str) -> tuple
               "boundary": boundary.record}
     try:
         boundary.establish(dependency_endpoints(database_url, redis_url))
-        boundary.probe(RUNTIME_IMAGE)
+        boundary.probe(RUNTIME_IMAGE, stage="before_run")
         boundary.record["rules_present_after_run"] = boundary.rules_present()
     except BoundaryUnavailable as exc:
         leftovers = boundary.teardown()
@@ -972,16 +1140,44 @@ def _establish_boundary(policy: str, database_url: str, redis_url: str) -> tuple
     except BaseException:
         boundary.teardown()
         raise
-    failures = boundary_failures(boundary.record)
+    failures = boundary_failures(boundary.record, completed_run=False)
     if failures:
         boundary.teardown()
         finalize_result(policy, ["network boundary not proven: " + "; ".join(failures)], **fields)
     return boundary, image_ids
 
 
+def _lane_cleanup_steps(lane: NativeLane | None, boundary: DockerNetworkBoundary | None,
+                        drop_database: Callable[[], object]) -> list[tuple[str, Callable[[], object]]]:
+    """Every teardown step of a lane run, in order; ``run_cleanup`` runs each even if one fails.
+
+    After the journeys the boundary is probed again and its rules re-checked, so PASS needs
+    the boundary still closed at the end of the run, not only at its start.
+    """
+    steps: list[tuple[str, Callable[[], object]]] = []
+    if lane is not None:
+        steps += [("stop API", lane.stop), ("remove lane containers", lane.remove_containers)]
+    if boundary is not None:
+        def recheck() -> None:
+            boundary.probe(RUNTIME_IMAGE, stage="after_run")
+            boundary.record["rules_present_after_run"] = boundary.rules_present()
+            boundary.record["relay_connections"] = {key: relay.connections for key, relay in boundary.relays.items()}
+
+        def teardown() -> None:
+            leftovers = boundary.teardown()
+            if leftovers:
+                raise RuntimeError(f"boundary teardown left {leftovers}")
+
+        steps += [("re-probe boundary after the journeys", recheck), ("tear down boundary", teardown)]
+    steps.append(("drop lane database", drop_database))
+    return steps
+
+
 @pytest.mark.postgres
 @pytest.mark.parametrize("policy", POLICIES)
 def test_native_lane_makes_zero_microsoft_identity_connection_attempts(tmp_path, policy):
+    # A result from an earlier run of this candidate must never outlive this one.
+    (results_dir() / f"{lane_id(policy)}.json").unlink(missing_ok=True)
     database_url, redis_url = os.environ.get("TEST_DATABASE_URL", ""), os.environ.get("TEST_REDIS_URL", "")
     if not database_url.startswith("postgresql") or not redis_url:
         reason = "TEST_DATABASE_URL (PostgreSQL) and TEST_REDIS_URL are required"
@@ -998,22 +1194,24 @@ def test_native_lane_makes_zero_microsoft_identity_connection_attempts(tmp_path,
     boundary, image_ids = _establish_boundary(policy, lane_url, redis_url) if TARGET == "docker" else (None, None)
     summary: dict = {}
     error: BaseException | None = None
-    leftovers: list[str] = []
-    asyncio.run(_database(admin_url, name))
+    lane: NativeLane | None = None
+    # Everything after the boundary exists runs inside this try, so a failure anywhere
+    # (database creation included) still tears the boundary, containers and database down.
     try:
+        asyncio.run(_database(admin_url, name))
         lane = NativeLane(root, policy, lane_url, redis_url, boundary)
-        try:
-            summary = _drive_native_journey(lane)
-        except BaseException as exc:
-            error = exc
-        finally:
-            lane.stop()
+        summary = _drive_native_journey(lane)
+    except BaseException as exc:
+        error = exc
     finally:
-        if boundary is not None:
-            boundary.record["rules_present_after_run"] = boundary.rules_present()
-            boundary.record["relay_connections"] = {key: relay.connections for key, relay in boundary.relays.items()}
-            leftovers = boundary.teardown()
-        asyncio.run(_database(admin_url, name, drop=True))
+        cleanup_errors = run_cleanup(
+            _lane_cleanup_steps(lane, boundary, lambda: asyncio.run(_database(admin_url, name, drop=True)))
+        )
+    if lane is None:
+        reason = f"lane setup failed: {type(error).__name__}: {error}" + (
+            f"; cleanup: {cleanup_errors}" if cleanup_errors else "")
+        write_result(policy, status="FAIL", journeys=[], attempts=[], exit_code=None, reason=reason)
+        raise AssertionError(reason) from error
     records, attempts = lane.events()
     run = {"target": TARGET, "records": records, "attempts": attempts, "journeys": lane.journeys,
            "exits": lane.exits, "internal": lane.internal, "image_ids": image_ids,
@@ -1021,8 +1219,7 @@ def test_native_lane_makes_zero_microsoft_identity_connection_attempts(tmp_path,
     failures = lane_failures(**{key: run[key] for key in LANE_FAILURE_INPUTS})
     if error is not None:
         failures.insert(0, f"journey did not complete: {type(error).__name__}")
-    if leftovers:
-        failures.append(f"boundary teardown left {leftovers}")
+    failures.extend(f"cleanup failed: {item}" for item in cleanup_errors)
     docker_fields = (
         {"images": {"runtime": RUNTIME_IMAGE, "dbtasks": DBTASKS_IMAGE}, "image_ids": image_ids,
          "boundary": run["boundary"]}

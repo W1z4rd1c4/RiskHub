@@ -88,7 +88,9 @@ only the matrix and writes no `decision.json`.
   `dns_sinkhole`, `forward_blocked`, `input_blocked` and `rules_present_after_run`
   each literally `true`; `probe_results` `external_tcp`, `microsoft_dns`,
   `external_dns_udp` and `host_input` each exactly `blocked`; `control.internal_tcp`
-  exactly `reachable`; and `reject_rule_hits` an integer (not a boolean) above 0.
+  exactly `reachable`; `probe_stages` exactly `["before_run", "after_run"]` (the
+  recorded probe outcome is the one taken after the journeys); and `reject_rule_hits`
+  an integer (not a boolean) above 0.
 - CI producers: the Release Parity Gate (`release.yml`), the audit-only readiness
   workflow and `release-parity-fast.yml` run `make -f scripts/Makefile
   identity-negative-network` against disposable PostgreSQL/Redis before evaluating the

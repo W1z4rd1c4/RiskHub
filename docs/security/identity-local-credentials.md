@@ -327,7 +327,10 @@ port also in `internal_destinations`), `release_admission`, `scheduler_jobs` and
 `bridge`, `iptables_chain`, `rules`, `dns_sinkhole`, `forward_blocked`,
 `input_blocked`, `probe_results` with `external_tcp`, `microsoft_dns`,
 `external_dns_udp` and `host_input` each `blocked`, `control.internal_tcp`
-`reachable`, `reject_rule_hits`, `rules_present_after_run`, `relay_connections`).
+`reachable`, `probe_stages` (`before_run`, `after_run`: the boundary is probed again
+after the journeys and the recorded outcome is that second probe), `reject_rule_hits`,
+`rules_present_after_run` (each jump still the first rule of its parent chain and the
+chain unchanged), `relay_connections`).
 The file is written after every check: `PASS` only when all hold, otherwise `FAIL`
 with the reasons. Without `TEST_DATABASE_URL`/`TEST_REDIS_URL`, or for Docker without
 a buildable boundary, the file says `INFRA_BLOCKED`. The browser file shares `lane`, `mfa_policy`, `status`, `attempts`
@@ -341,7 +344,7 @@ be positive, the `internal_dependencies` (`postgres`, `redis`, `smtp`) must appe
 and a closed `boundary`. The producer and the evaluator check the boundary with one
 rule set, `scripts/security/release_parity_audit/negative_network_boundary.py`: all
 four probes `blocked`, every boundary flag literally `true`, the control probe
-`reachable` and a positive integer `reject_rule_hits`. The exact rules are in
+`reachable`, both probe stages and a positive integer `reject_rule_hits`. The exact rules are in
 `scripts/security/release_parity_audit/README.md`.
 
 ## Native browser experience (#205)

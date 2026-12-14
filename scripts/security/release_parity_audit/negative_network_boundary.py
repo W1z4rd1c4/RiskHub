@@ -18,10 +18,17 @@ REQUIRED_BLOCKED_PROBES: tuple[str, ...] = ("external_tcp", "microsoft_dns", "ex
 REQUIRED_TRUE_FLAGS: tuple[str, ...] = ("dns_sinkhole", "forward_blocked", "input_blocked", "rules_present_after_run")
 # The control probe must reach the internal relay, or the blocked probes prove nothing.
 CONTROL_PROBE = "internal_tcp"
+# The boundary is probed before the journeys and again after them; the recorded probe
+# outcome is the latest one, so a rule opened mid-run cannot hide behind the first probe.
+PROBE_STAGES: tuple[str, ...] = ("before_run", "after_run")
 
 
-def boundary_failures(boundary: object) -> list[str]:
-    """Why a recorded boundary does not prove environment-level blocking (empty = proven)."""
+def boundary_failures(boundary: object, *, completed_run: bool = True) -> list[str]:
+    """Why a recorded boundary does not prove environment-level blocking (empty = proven).
+
+    ``completed_run=False`` is the producer's gate before the journeys, when only the
+    ``before_run`` probe exists; every result file is judged with the default.
+    """
     if not isinstance(boundary, dict):
         return ["no network boundary was recorded"]
     failures: list[str] = []
@@ -39,6 +46,10 @@ def boundary_failures(boundary: object) -> list[str]:
     control = boundary.get("control")
     if not isinstance(control, dict) or control.get(CONTROL_PROBE) != REACHABLE:
         failures.append("boundary control probe could not reach the internal relay (probe proves nothing)")
+    stages = boundary.get("probe_stages")
+    expected = list(PROBE_STAGES if completed_run else PROBE_STAGES[:1])
+    if stages != expected:
+        failures.append(f"boundary probe_stages is {stages!r}, expected {expected}")
     hits = boundary.get("reject_rule_hits")
     if isinstance(hits, bool) or not isinstance(hits, int) or hits <= 0:
         failures.append(f"the boundary reject rule matched no probe packet ({hits!r})")
