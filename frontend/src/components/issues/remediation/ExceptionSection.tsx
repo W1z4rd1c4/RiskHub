@@ -10,7 +10,6 @@ interface ExceptionSectionProps {
     canWrite: boolean;
     exceptionExpiresAt: string;
     exceptionReason: string;
-    isInProgress: boolean;
     isSubmitting: boolean;
     onApproveException: () => void;
     onExceptionExpiresAtChange: (value: string) => void;
@@ -24,7 +23,6 @@ export function ExceptionSection({
     canWrite,
     exceptionExpiresAt,
     exceptionReason,
-    isInProgress,
     isSubmitting,
     onApproveException,
     onExceptionExpiresAtChange,
@@ -67,7 +65,7 @@ export function ExceptionSection({
                 <CardFooter className="justify-start">
                     {canWrite && (
                         <Button
-                            variant={isInProgress ? 'warning' : 'secondary'}
+                            variant="outline"
                             onClick={onRequestException}
                             disabled={isSubmitting}
                         >
@@ -75,7 +73,7 @@ export function ExceptionSection({
                         </Button>
                     )}
                     {canApproveRequested && (
-                        <Button variant="secondary" onClick={onApproveException} disabled={isSubmitting}>
+                        <Button variant="outline" onClick={onApproveException} disabled={isSubmitting}>
                             {t('actions.approve_exception')}
                         </Button>
                     )}

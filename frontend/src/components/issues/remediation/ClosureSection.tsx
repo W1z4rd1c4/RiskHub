@@ -64,7 +64,7 @@ export function ClosureSection({
             {canWrite && (
                 <CardFooter className="justify-start">
                     <Button
-                        variant={isReadyForValidation ? 'success' : 'secondary'}
+                        variant={isReadyForValidation ? 'accent' : 'outline'}
                         onClick={onCloseIssue}
                         disabled={isSubmitting}
                     >

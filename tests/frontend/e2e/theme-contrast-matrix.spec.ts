@@ -291,7 +291,15 @@ async function expectCanonicalInteractiveCardHover(page: Page, card: Locator, la
   }
 }
 
-async function expectCanonicalNeutralHover(page: Page, locator: Locator, label: string): Promise<void> {
+// `foregroundToken` is the hover foreground of the Button variant under test: the `secondary`
+// variant keeps `--secondary-foreground`; an `outline` / `ghost` action (the action vocabulary's
+// secondary role, #181/#186) hovers to `--foreground`.
+async function expectCanonicalNeutralHover(
+  page: Page,
+  locator: Locator,
+  label: string,
+  foregroundToken: '--secondary-foreground' | '--foreground' = '--secondary-foreground',
+): Promise<void> {
   await expect(locator, label).toBeVisible();
   await page.mouse.move(0, 0);
   await expect.poll(() => locator.evaluate((element) => element.matches(':hover')), { message: `${label} leaves hover` }).toBe(false);
@@ -307,7 +315,7 @@ async function expectCanonicalNeutralHover(page: Page, locator: Locator, label: 
   expect(await page.evaluate(normalizeComputedColor, hoverColors.background), `${label} semantic hover background`)
     .toBe(await page.evaluate(normalizeComputedColor, semanticBackground));
   expect(hoverColors.foreground, `${label} semantic hover foreground`)
-    .toBe(await resolveThemeColor(page, 'color', 'hsl(var(--secondary-foreground))'));
+    .toBe(await resolveThemeColor(page, 'color', `hsl(var(${foregroundToken}))`));
 }
 
 async function expectCanonicalActiveViewHover(page: Page, locator: Locator, label: string): Promise<void> {
@@ -527,6 +535,8 @@ test.describe('UX-24 audited theme matrix', () => {
         page,
         page.getByRole('button', { name: /unarchive/i }),
         `${theme} Vendor restore`,
+        // Restore is a labelled `outline` secondary detail action (ui README "Action vocabulary").
+        '--foreground',
       );
 
       await visit(page, '/departments');

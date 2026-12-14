@@ -82,7 +82,7 @@ export function AssignmentSection({
             {canWrite && (
                 <CardFooter className="justify-start">
                     <Button
-                        variant={canStartRemediation ? 'secondary' : 'accent'}
+                        variant={canStartRemediation ? 'outline' : 'accent'}
                         onClick={onAssign}
                         disabled={isSubmitting}
                     >
