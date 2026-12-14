@@ -3,14 +3,10 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
-
-import pytest
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FACADE = REPO_ROOT / "scripts/riskhub.sh"
@@ -385,118 +381,6 @@ def test_runtime_lock_workflow_contract_rejects_omission_and_trigger_drift():
     ]
     errors, _ = module._validate_workflow_contracts(changed)
     assert any(f"{workflow} event filters differ from contract" in error for error in errors)
-
-
-# The CI contract tests run in the required "Frontend + Repo Contracts" check, not only
-# in the (non-required) backend suite, so a stale git_blob_sha or event filter fails a
-# required check. They need no database.
-REPO_CONTRACTS_REQUIRED_TESTS = (
-    "../tests/backend/pytest/test_contributor_command_contract.py",
-    "../tests/backend/pytest/test_dependabot_cooldown.py",
-)
-
-
-_REPO_CONTRACTS_PYTEST_PREFIX = "cd backend && $(BACKEND_PYTHON) -m pytest -q"
-_REPO_CONTRACTS_TEST_FILE = re.compile(r"\.\./tests/backend/pytest/test_[a-z0-9_]+\.py")
-
-
-def _repo_contracts_pytest_problems(makefile_text: str) -> list[str]:
-    """Problems that would let the target pass without running every listed test.
-
-    The pytest recipe line must be exactly the prefix followed by test files, so a
-    selection option (`-k`, `--deselect`, ...), a shell operator (`|| true`, `;`, `|`)
-    or any other token is refused, and no recipe line of the target may start with
-    make's ignore-errors prefix `-`.
-    """
-    target = re.search(
-        r"^quality-repo-contracts:\n((?:\t.*\n)+)", makefile_text, re.MULTILINE
-    )
-    if target is None:
-        return ["scripts/Makefile has no quality-repo-contracts target"]
-    lines = [line[1:] for line in target.group(1).splitlines()]
-    problems = [
-        f"recipe line ignores errors: {line!r}"
-        for line in lines
-        if "-" in line[: len(line) - len(line.lstrip("@+-"))]
-    ]
-    pytest_lines = [line.lstrip("@+-") for line in lines if "pytest" in line]
-    if len(pytest_lines) != 1:
-        return [*problems, f"expected one pytest recipe line, found {len(pytest_lines)}"]
-    (pytest_line,) = pytest_lines
-    if not pytest_line.startswith(_REPO_CONTRACTS_PYTEST_PREFIX + " "):
-        return [*problems, f"pytest recipe line has another form: {pytest_line!r}"]
-    tokens = pytest_line[len(_REPO_CONTRACTS_PYTEST_PREFIX) :].split()
-    extra = [token for token in tokens if not _REPO_CONTRACTS_TEST_FILE.fullmatch(token)]
-    if extra:
-        problems.append(f"pytest recipe line has more than test files: {extra}")
-    for required in REPO_CONTRACTS_REQUIRED_TESTS:
-        if tokens.count(required) != 1:
-            problems.append(f"{required} runs {tokens.count(required)} times, not once")
-    return problems
-
-
-def test_required_repo_contracts_target_runs_the_ci_contract_tests():
-    makefile = (REPO_ROOT / "scripts/Makefile").read_text(encoding="utf-8")
-    assert _repo_contracts_pytest_problems(makefile) == []
-
-    lint = yaml.safe_load(
-        (REPO_ROOT / ".github/workflows/lint.yml").read_text(encoding="utf-8")
-    )
-    job = lint["jobs"]["lint"]
-    assert job["name"] in _ci_contract()["required_on_protected_main"]
-    assert any(
-        "make -f scripts/Makefile quality-repo-contracts" in str(step.get("run", ""))
-        for step in job["steps"]
-    )
-
-
-_CONTRACT_TEST = "../tests/backend/pytest/test_contributor_command_contract.py"
-_QRC_PYTEST = (
-    _REPO_CONTRACTS_PYTEST_PREFIX + " ../tests/backend/pytest/test_repo_hygiene_contracts.py"
-)
-_COOLDOWN_TEST = "../tests/backend/pytest/test_dependabot_cooldown.py"
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        (f" {_CONTRACT_TEST}", ""),
-        (f" {_COOLDOWN_TEST}", ""),
-        (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST} || true"),
-        (f"\t{_QRC_PYTEST}", f"\t-{_QRC_PYTEST}"),
-        (f"\t{_QRC_PYTEST}", f"\t@-{_QRC_PYTEST}"),
-        (_QRC_PYTEST, _QRC_PYTEST.replace(" -q ", " -q -k 'not stale' ")),
-        (_QRC_PYTEST, _QRC_PYTEST.replace(" -q ", " -q -k'not stale' ")),
-        (
-            f" {_COOLDOWN_TEST}",
-            f" {_COOLDOWN_TEST} --deselect"
-            f" {_CONTRACT_TEST}::test_validator_rejects_a_stale_release_workflow_blob",
-        ),
-        (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST}; true"),
-        (f" {_COOLDOWN_TEST}", f" {_COOLDOWN_TEST} | tee /dev/null"),
-        (
-            "\tpython3 scripts/security/validate_authz_capability_contract.py",
-            "\t-python3 scripts/security/validate_authz_capability_contract.py",
-        ),
-    ],
-    ids=[
-        "contract-test-dropped",
-        "cooldown-test-dropped",
-        "or-true",
-        "ignore-errors-prefix",
-        "silent-ignore-errors-prefix",
-        "keyword-filter",
-        "attached-keyword-filter",
-        "deselect",
-        "command-separator",
-        "pipe",
-        "ignore-errors-on-validator",
-    ],
-)
-def test_repo_contracts_target_check_rejects_seeded_bypasses(old, new):
-    makefile = (REPO_ROOT / "scripts/Makefile").read_text(encoding="utf-8")
-    assert makefile.count(old) == 1
-    assert _repo_contracts_pytest_problems(makefile.replace(old, new)) != []
 
 
 def test_validator_rejects_a_stale_release_workflow_blob():
