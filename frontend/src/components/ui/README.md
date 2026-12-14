@@ -166,7 +166,8 @@ per file under **Contents**) plus the rules for using and extending it.
   `ErrorState` (`role="alert"`, `variant` `block` or `banner` above stale data,
   `message`/`messageKey`, `onRetry` + `isRetrying`, extra `actions`) and
   `AccessDeniedState` (`descriptionKey` + `ns`, `headingLevel`, `live` for
-  `role="alert"` when it replaces rows already on screen). Every
+  `role="alert"` when it replaces rows already on screen); `ErrorState`
+  `headingLevel` puts a block title in the outline (`1` = the route `h1`). Every
   query-backed region renders exactly one of them or its data; an error never
   falls through to an empty state. `TableErrorState` and
   `pages/shared/ReadAccessDeniedState` are thin adapters/aliases over them.
@@ -465,6 +466,77 @@ presentation each one uses:
 
 A new chart or table joins the row of its area and takes that row's
 presentation; a different presentation needs a task reason recorded here.
+
+## Scoped states
+
+Every query-backed region renders exactly one outcome at the footprint of what
+is missing (#191, UIC-16). The request owner (`useDetailQuery`,
+`resolveCollectionOutcome`, a widget's own request) decides the outcome; the
+primitives in `state.tsx` only present it, so there is no second async-state
+manager.
+
+| Outcome | Primitive | Semantics |
+| --- | --- | --- |
+| First load | `LoadingState` (spinner, or a `skeleton` shaped like the expected content) | label in a polite `role="status"`; the placeholder is `aria-busy` |
+| Genuine empty (nothing exists yet) | `EmptyState kind="no-data"` | `role="status"` |
+| No matches (filters or search) | `EmptyState kind="no-results"` | `role="status"` |
+| Denied / unavailable (403; 404 where the read contract conflates them) | `AccessDeniedState` | silent on first render, `live` when it replaces content already shown; never Retry |
+| Error without data | `ErrorState` (`variant="block"`) | `role="alert"` + Retry scoped to the failed request |
+| Stale with error (refresh failed, data retained) | `ErrorState variant="banner"` above the retained data | `role="alert"` + Retry; the data stays |
+| Success / unknown mutation outcome | the mutation owner's `InlineMessage` or toast (`useFeedback`) next to the initiating action | owned by `lib/governedMutationOutcome` |
+
+**Footprint follows absence.** `layout="page"` only when the whole route has
+nothing to show (first load or unavailable record of a detail page,
+`DetailLoadUnavailableState`, the Dashboard overview); it carries the route
+`h1` through `ErrorState headingLevel={1}` (the layout's route-focus target).
+`layout="section"` replaces one card's body and sits inside that card's
+`Card`, never as a second card, so sibling sections stay visible.
+`layout="inline"` is a row inside a block that keeps its heading (an empty
+sub-list, a comparison that needs two entries). Inline pending stays on the
+action that started it (`Button isLoading`, `ErrorState isRetrying`): Retry
+keeps focus while busy and the state never moves focus itself.
+
+**One announcement per change.** A state is one live region; do not wrap it
+in another `role="status"`/`role="alert"` or repeat its text in a toast.
+Domain copy (`detail_load.*`, `kris:overview.linked_risk_unavailable`, …) is
+passed in; a failed or restricted read is never rendered as empty or zero.
+
+## Motion vocabulary
+
+Motion clarifies an interaction; content is never held behind it (#191,
+UIC-17). The durations are the Tailwind `transitionDuration` tokens, and
+Framer uses the same values through `lib/motion.tsx`
+(`MOTION_DURATION_MS`, `motion.test.tsx` keeps them equal).
+
+| Name | CSS | Framer (`useMotionTransition`) | Purpose |
+| --- | --- | --- | --- |
+| Colour feedback | `transition-colors duration-fast` (pointer/focus) or `duration-base` (cards, rows) — `duration-base` is the default | — | hover, focus and selected colour of a control, card or link |
+| Movement feedback | `transition-[transform,opacity]` or the specific properties (`transition-[color,transform,translate]`), `duration-base`; the `interactive-card` hover lift is the `slow` value (300ms) | `whileHover` / `whileTap` transforms | a card lift (`interactive-card`, `motion-safe:hover:-translate-y-1`), an arrow nudging toward its destination, matrix-cell press |
+| Disclosure | `transition-opacity duration-fast` for a reveal | `disclosure` (200ms) | a panel opening to its height, filter chips appearing/leaving, a focus-revealed affordance |
+| Overlay | — | `overlay` (backdrop opacity, 200ms) and `surface` (dialog 95 %→100 % scale, 10px rise, 200ms) | dialogs (`DialogShell`) |
+| Value change | — | `valueChange` (300ms) | a gauge pointer (`MetricGaugeSvg`) moving to a new reading; a fill that must read at once on mount keeps `duration: 0` (ICT ROI readiness bars) |
+| Page / section entrance | none | none | sections render in place once their data is ready; no `delay`, stagger or slide-in (UI ratchet `motion-delay`, `style-delay`, `css-delay`) |
+
+`transition-all` is banned (ratchet hard zero and ESLint); name the
+properties that carry the feedback. A longer or different transition needs an
+interaction purpose recorded beside it.
+
+**Reduced motion.** `index.css` removes every CSS animation and transition
+under `prefers-reduced-motion: reduce`; `MotionPreferences` (`App.tsx`) sets
+`<MotionConfig reducedMotion="user">`, which drops Framer transforms, and
+`useMotionTransition` makes the named Framer transitions instant (opacity and
+height included). A spinner then stands still beside its unchanged
+`role="status"` label, so no state or action depends on motion
+(`tests/frontend/e2e/ui-reduced-motion.spec.ts`).
+
+**Hover reveals.** Essential action copy is always visible: the KRI
+linked-Risk card keeps "View complete risk analysis" on screen and only
+underlines it on hover or focus. Two decorative reveals remain, each also
+shown on keyboard focus: the documentation heading `#` permalink
+(`DocumentationMarkdown`, `focus-visible`/`group-focus-within`; the heading
+itself is the content) and the Department table's quick-action tooltip
+(`departmentTablePresentation`, `aria-hidden`, repeating the icon button's
+accessible name on `group-focus-within`).
 
 ## Notes
 

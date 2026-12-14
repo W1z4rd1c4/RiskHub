@@ -58,7 +58,7 @@ function QuickActionButton({
             </Button>
             <span
                 aria-hidden="true"
-                className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1 text-xs font-bold text-popover-foreground bg-popover border border-border rounded shadow-popover opacity-0 group-hover/tooltip:opacity-100 group-focus-within/tooltip:opacity-100 transition-opacity whitespace-nowrap pointer-events-none z-50"
+                className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-1 text-xs font-bold text-popover-foreground bg-popover border border-border rounded shadow-popover opacity-0 group-hover/tooltip:opacity-100 group-focus-within/tooltip:opacity-100 transition-opacity duration-fast whitespace-nowrap pointer-events-none z-50"
             >
                 {label}
             </span>
