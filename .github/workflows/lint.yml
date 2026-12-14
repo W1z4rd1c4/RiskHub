@@ -5,6 +5,14 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop, "feat/identity-group-*"]
+  # Manual hosted run for a pushed branch; `base_ref` feeds the repo-contract diff.
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: Base branch for diff-scoped checks
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -234,6 +242,15 @@ jobs:
           npm run quality:ui-ratchet | tee ../lint-frontend-ui-ratchet.log
         working-directory: frontend
 
+      # Locale parity, key usage, required plural forms (cs one/few/other) and the
+      # hardcoded-string scan. i18next 27 silently renders `_other` for a missing
+      # Czech form; validate-plurals is the guard for it (docs/LOCALIZATION.md).
+      - name: Frontend i18n gate (parity + plural forms + hardcoded scan)
+        run: |
+          set -euo pipefail
+          npm run i18n:test | tee ../lint-frontend-i18n.log
+        working-directory: frontend
+
       - name: Frontend typecheck
         run: |
           set -euo pipefail
@@ -260,14 +277,25 @@ jobs:
       - name: Install repo contract Python dependencies
         run: python -m pip install -r backend/requirements-dev.txt
 
+      # Event data reaches the shell only through env (script-injection hygiene).
+      # A manual dispatch diffs against the `base_ref` input (default `main`).
       - name: Repo artifact + script syntax contracts
+        env:
+          PR_BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          DISPATCH_BASE_REF: ${{ inputs.base_ref || 'main' }}
         run: |
           set -euo pipefail
           AUTHZ_CONTRACT_BASE_REF=HEAD
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            AUTHZ_CONTRACT_BASE_REF="origin/${{ github.base_ref }}"
-          elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            AUTHZ_CONTRACT_BASE_REF="${{ github.event.before }}"
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            AUTHZ_CONTRACT_BASE_REF="origin/$PR_BASE_REF"
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            AUTHZ_CONTRACT_BASE_REF="$PUSH_BEFORE_SHA"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            git check-ref-format --branch "$DISPATCH_BASE_REF" > /dev/null
+            git check-ref-format "refs/heads/$DISPATCH_BASE_REF"
+            git fetch --no-tags origin "+refs/heads/$DISPATCH_BASE_REF:refs/remotes/origin/$DISPATCH_BASE_REF"
+            AUTHZ_CONTRACT_BASE_REF="origin/$DISPATCH_BASE_REF"
           fi
           AUTHZ_CONTRACT_BASE_REF="$AUTHZ_CONTRACT_BASE_REF" make -f scripts/Makefile quality-repo-contracts | tee lint-repo-contracts.log
 
@@ -289,6 +317,7 @@ jobs:
             echo "- Frontend unit tests: PASS";
             echo "- Frontend lint (eslint + jsx-a11y strict zero): PASS";
             echo "- Frontend UI consistency ratchet: PASS";
+            echo "- Frontend i18n gate (parity + plural forms + hardcoded scan): PASS";
             echo "- Frontend typecheck: PASS";
             echo "- Frontend build: PASS";
             echo "- Repo artifact + script syntax contracts: PASS";
@@ -305,6 +334,7 @@ jobs:
             lint-summary.md
             lint-frontend.log
             lint-frontend-ui-ratchet.log
+            lint-frontend-i18n.log
             lint-frontend-typecheck.log
             lint-frontend-build.log
             lint-repo-contracts.log

@@ -1,6 +1,6 @@
 # RiskHub Development Startup
 
-> **Version**: 1.4
+> **Version**: 1.5
 > **Last Updated**: 2026-12-14
 > **Audience**: Engineering, QA
 
@@ -211,6 +211,49 @@ transitions, invitation/password journeys and the release boundary. Test both
 `LOCAL_MFA_POLICY=required` and `optional`; a confirmed factor must remain enforced.
 The focused fixture supplies test-only keys/binding. Never use demo seeds as a
 production local-account bootstrap.
+
+## Hosted CI runs
+
+`Lint` (`lint.yml`), `Backend Tests` (`backend-postgres.yml`) and `Security Scanning`
+(`security.yml`) run on pull requests to `main`, `develop` and `feat/identity-group-*`,
+on pushes to `main` and `develop`, and on manual dispatch (`workflow_dispatch`).
+`Security Scanning` also runs nightly (02:00 UTC) and weekly (Sunday 00:00 UTC).
+[`ci-gate-contract.json`](./ci-gate-contract.json) records these events exactly, and
+[`CONTRIBUTOR_COMMANDS.md`](./CONTRIBUTOR_COMMANDS.md) maps each job.
+
+To run them on a pushed branch before (or without) a pull request, use "Run workflow"
+on the workflow's Actions page, or the REST API:
+
+```bash
+for workflow in lint.yml backend-postgres.yml security.yml; do
+  gh api -X POST "repos/W1z4rd1c4/RiskHub/actions/workflows/$workflow/dispatches" \
+    -f ref=<branch> -f 'inputs[base_ref]=main'
+done
+```
+
+The optional `base_ref` input (default `main`) names the base branch for diff-scoped
+checks. Only the repository-contract step of `Frontend + Repo Contracts` diffs: on a
+dispatch it fetches `base_ref` and runs the authorization-capability contract against
+`origin/<base_ref>`. `Backend Tests` and `Security Scanning` accept the same input so all
+three share one dispatch interface; none of their jobs diffs. In these three workflows,
+inputs and event fields (`inputs.*`, `github.event.*`, `github.base_ref`,
+`github.head_ref`) reach a shell step only through `env:`, never as `${{ }}` inside
+`run:`; `test_hosted_workflows_pass_inputs_and_event_fields_only_through_env` enforces it.
+
+Under dispatch every job of the three workflows runs except two: `PR Merge Result Build`
+stays pull-request only because it builds GitHub's synthetic merge commit, and
+`Redis Resilience Integration (non-blocking)` stays schedule only. `Security Headers
+Verification` runs on pull requests and dispatches. Gitleaks scans the full history on a
+dispatch, as on the schedule. A dispatched run is evidence for that commit; branch
+protection still evaluates the pull-request runs.
+
+Hosted versus local gates: run the full suites hosted. The backend SQLite regression
+takes 55-95 minutes on a hosted runner; the Postgres regression, the frontend Vitest
+coverage gate, the container scans and the Gitleaks history scan also belong to the hosted
+lane. Locally, run the targeted tests for the change plus the fast checks (Ruff, mypy,
+frontend lint/typecheck/build, `npm run i18n:test`, the workflow, hardening and
+authorization validators and `make -f scripts/Makefile quality-repo-contracts`), push,
+then dispatch the three workflows on that head.
 
 ## Dependency maintenance
 

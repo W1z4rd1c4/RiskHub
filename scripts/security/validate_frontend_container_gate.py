@@ -27,6 +27,17 @@ APPROVED_PRODUCTION_TRIGGERS = {
         {"cron": "0 2 * * *"},
         {"cron": "0 0 * * 0"},
     ],
+    # Manual hosted run for a pushed branch; the one input only names a base branch.
+    "workflow_dispatch": {
+        "inputs": {
+            "base_ref": {
+                "description": "Base branch for diff-scoped checks",
+                "required": False,
+                "default": "main",
+                "type": "string",
+            }
+        }
+    },
 }
 INJECTED_TRIGGER_PATHS = [
     ".github/workflows/frontend-container-gate-contract.yml",

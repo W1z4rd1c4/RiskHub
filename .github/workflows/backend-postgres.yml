@@ -5,6 +5,15 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop, "feat/identity-group-*"]
+  # Manual hosted run of the full suites for a pushed branch. `base_ref` keeps one
+  # dispatch interface across Lint, Backend Tests and Security; no job here diffs.
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: Base branch for diff-scoped checks
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: read
