@@ -3,10 +3,14 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+
+import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FACADE = REPO_ROOT / "scripts/riskhub.sh"
@@ -381,3 +385,63 @@ def test_runtime_lock_workflow_contract_rejects_omission_and_trigger_drift():
     ]
     errors, _ = module._validate_workflow_contracts(changed)
     assert any(f"{workflow} event filters differ from contract" in error for error in errors)
+
+
+# The CI contract tests run in the required "Frontend + Repo Contracts" check, not only
+# in the (non-required) backend suite, so a stale git_blob_sha or event filter fails a
+# required check. They need no database.
+REPO_CONTRACTS_REQUIRED_TESTS = (
+    "../tests/backend/pytest/test_contributor_command_contract.py",
+    "../tests/backend/pytest/test_dependabot_cooldown.py",
+)
+
+
+def _repo_contracts_pytest_files(makefile_text: str) -> list[str]:
+    target = re.search(
+        r"^quality-repo-contracts:\n((?:\t.*\n)+)", makefile_text, re.MULTILINE
+    )
+    if target is None:
+        return []
+    files: list[str] = []
+    for line in target.group(1).splitlines():
+        if "-m pytest" in line:
+            files.extend(token for token in line.split() if token.endswith(".py"))
+    return files
+
+
+def test_required_repo_contracts_target_runs_the_ci_contract_tests():
+    makefile = (REPO_ROOT / "scripts/Makefile").read_text(encoding="utf-8")
+    files = _repo_contracts_pytest_files(makefile)
+    for required in REPO_CONTRACTS_REQUIRED_TESTS:
+        assert files.count(required) == 1, (required, files)
+
+    lint = yaml.safe_load(
+        (REPO_ROOT / ".github/workflows/lint.yml").read_text(encoding="utf-8")
+    )
+    job = lint["jobs"]["lint"]
+    assert job["name"] in _ci_contract()["required_on_protected_main"]
+    assert any(
+        "make -f scripts/Makefile quality-repo-contracts" in str(step.get("run", ""))
+        for step in job["steps"]
+    )
+
+
+@pytest.mark.parametrize("dropped", REPO_CONTRACTS_REQUIRED_TESTS)
+def test_repo_contracts_target_check_rejects_a_dropped_ci_contract_test(dropped):
+    makefile = (REPO_ROOT / "scripts/Makefile").read_text(encoding="utf-8")
+    assert f" {dropped}" in makefile
+    files = _repo_contracts_pytest_files(makefile.replace(f" {dropped}", "", 1))
+    assert dropped not in files
+
+
+def test_validator_rejects_a_stale_release_workflow_blob():
+    module = _validator_module()
+    stale = _ci_contract()
+    stale["workflow_contracts"][".github/workflows/release.yml"]["git_blob_sha"] = (
+        "0" * 40
+    )
+    errors, _ = module._validate_workflow_contracts(stale)
+    assert (
+        ".github/workflows/release.yml Git blob differs from reviewed contract identity"
+        in errors
+    )
