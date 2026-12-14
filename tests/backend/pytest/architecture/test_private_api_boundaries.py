@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
@@ -19,53 +18,51 @@ ROOT = Path(__file__).resolve().parents[4]
 PENDING_DECLARATION_CEILING = 0
 
 
-def _existing_locks():
-    path = ROOT / "tests/backend/pytest/test_architecture_deepening_read_models.py"
-    spec = importlib.util.spec_from_file_location("pilot_existing_deepening", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 @pytest.mark.parametrize(
-    ("test_name", "caller", "violation"),
+    ("caller", "violation"),
     [
         (
-            "test_risk_questionnaire_routes_use_lifecycle_interface",
             "app.api.v1.endpoints.risk_questionnaires.questionnaire",
             "from app.services.risk_questionnaire_service import "
             "open_questionnaire_for_user as bypass\nbypass(None)\n",
         ),
         (
-            "test_risk_questionnaire_routes_use_lifecycle_interface",
             "app.api.v1.endpoints.risk_questionnaires.questionnaire",
             "import app.services.risk_questionnaire_service as escaped\n"
             "operation = escaped.open_questionnaire_for_user\noperation(None)\n",
         ),
         (
-            "test_control_execution_and_link_routes_use_governance_interface",
+            "app.api.v1.endpoints.risk_questionnaires.clarifications",
+            "from app.services._risk_questionnaires import "
+            "respond_to_questionnaire_clarification as bypass\nbypass(None)\n",
+        ),
+        (
             "app.api.v1.endpoints.executions",
             "from app.services._control_execution import "
             "linked_risk_names_for_visible_ids as bypass\nbypass(None)\n",
         ),
+        (
+            "app.api.v1.endpoints.risks.control_links",
+            "import app.services._control_execution as governance\n"
+            "governance.visible_linked_risk_names(None, set())\n",
+        ),
     ],
 )
-def test_existing_endpoint_locks_reject_aliased_low_level_access(
-    monkeypatch: pytest.MonkeyPatch, test_name: str, caller: str, violation: str
-) -> None:
-    locks = _existing_locks()
-    original_getsource = locks.inspect.getsource
+def test_real_endpoint_sources_reject_aliased_low_level_access(caller: str, violation: str) -> None:
+    """The questionnaire and Control-execution adapters as shipped pass; one aliased low-level call fails.
 
-    def mutated_source(value):
-        source = original_getsource(value)
-        if getattr(value, "__name__", None) == caller:
-            return source + "\n" + violation
-        return source
+    Replaces the retired source-text locks on these routes (#255): the role-scoped
+    declaration, not a list of banned substrings, decides what an endpoint may call.
+    """
+    import inspect
+    from importlib import import_module
 
-    monkeypatch.setattr(locks.inspect, "getsource", mutated_source)
+    from tests.backend.pytest.architecture._private_api_boundary import assert_sources
+
+    source = inspect.getsource(import_module(caller))
+    assert_sources(ROOT, {caller: source})
     with pytest.raises(AssertionError, match="private API"):
-        getattr(locks, test_name)()
+        assert_sources(ROOT, {caller: source + "\n" + violation})
 
 
 @pytest.mark.parametrize(

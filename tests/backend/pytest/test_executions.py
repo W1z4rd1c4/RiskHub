@@ -158,12 +158,8 @@ async def test_execution_endpoints_reject_inactive_control(
     assert "inactive control" in nested_response.json()["detail"]
 
 
-@pytest.mark.asyncio
-async def test_execution_create_hides_linked_risks_without_risk_read(
-    client: AsyncClient,
-    db_session,
-    test_department: Department,
-):
+async def _executor_with_hidden_linked_risk(db_session, department: Department) -> tuple[User, Control]:
+    """A Control executor without risks:read, whose Control links to a Risk in their own department."""
     role = Role(
         name="control_executor_no_risk_read",
         display_name="Control Executor No Risk Read",
@@ -185,7 +181,7 @@ async def test_execution_create_hides_linked_risks_without_risk_read(
         name="Executor Without Risk Read",
         email="executor-no-risk-read@example.com",
         role_id=role.id,
-        department_id=test_department.id,
+        department_id=department.id,
         access_scope=AccessScope.DEPARTMENT,
         is_active=True,
     )
@@ -198,7 +194,7 @@ async def test_execution_create_hides_linked_risks_without_risk_read(
         name="Hidden Linked Risk",
         process="Hidden Process",
         description="Risk should not be serialized in execution response",
-        department_id=test_department.id,
+        department_id=department.id,
         owner_id=user.id,
         gross_probability=3,
         gross_impact=3,
@@ -209,7 +205,7 @@ async def test_execution_create_hides_linked_risks_without_risk_read(
     control = Control(
         name="Execution Linked Risk Filter Control",
         description="Control linked to hidden risk",
-        department_id=test_department.id,
+        department_id=department.id,
         control_owner_id=user.id,
         control_form="manual",
         frequency="monthly",
@@ -223,6 +219,16 @@ async def test_execution_create_hides_linked_risks_without_risk_read(
 
     db_session.add(ControlRiskLink(control_id=control.id, risk_id=risk.id, effectiveness="medium"))
     await db_session.commit()
+    return user, control
+
+
+@pytest.mark.asyncio
+async def test_execution_create_hides_linked_risks_without_risk_read(
+    client: AsyncClient,
+    db_session,
+    test_department: Department,
+):
+    user, control = await _executor_with_hidden_linked_risk(db_session, test_department)
 
     response = await client.post(
         "/api/v1/executions",
@@ -232,6 +238,33 @@ async def test_execution_create_hides_linked_risks_without_risk_read(
 
     assert response.status_code == 201
     assert response.json()["linked_risks"] == []
+
+
+@pytest.mark.asyncio
+async def test_execution_list_and_detail_hide_linked_risks_without_risk_read(
+    client: AsyncClient,
+    db_session,
+    test_department: Department,
+):
+    """#255: the execution projection, not the route, redacts linked Risks the reader cannot see."""
+    user, control = await _executor_with_hidden_linked_risk(db_session, test_department)
+    execution = ControlExecution(
+        control_id=control.id,
+        executed_by_id=user.id,
+        result="passed",
+        findings="Recorded before the read",
+    )
+    db_session.add(execution)
+    await db_session.commit()
+    headers = {"X-Mock-User-Id": str(user.id)}
+
+    listed = await client.get("/api/v1/executions", headers=headers)
+    detail = await client.get(f"/api/v1/executions/{execution.id}", headers=headers)
+
+    assert listed.status_code == 200, listed.text
+    assert [item["linked_risks"] for item in listed.json()["items"] if item["id"] == execution.id] == [[]]
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["linked_risks"] == []
 
 
 @pytest.mark.asyncio

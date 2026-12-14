@@ -290,6 +290,51 @@ async def test_control_owner_can_view_risk_controls_cross_dept(
 
 
 @pytest.mark.asyncio
+async def test_risk_control_links_hide_controls_outside_reader_scope(
+    client_factory,
+    db_session: AsyncSession,
+    cross_dept_risk: Risk,
+    cross_dept_control: Control,
+    second_department: Department,
+    test_department: Department,
+    test_user: User,
+):
+    """#255: the link projection, not the route, drops linked Controls the reader cannot see."""
+    reader = await _create_link_role_user(
+        db_session,
+        second_department,
+        role_name="risk_control_link_reader",
+        permission_keys=(("risks", "read"), ("controls", "read")),
+    )
+    reader.access_scope = AccessScope.DEPARTMENT
+    await db_session.commit()
+    hidden_control = Control(
+        name="Main-Dept Control Hidden From Finance",
+        description="Linked Control outside the reader's department",
+        department_id=test_department.id,
+        control_owner_id=test_user.id,
+        control_form="manual",
+        frequency="monthly",
+        status=ControlStatus.active.value,
+    )
+    db_session.add(hidden_control)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            ControlRiskLink(control_id=cross_dept_control.id, risk_id=cross_dept_risk.id, effectiveness="high"),
+            ControlRiskLink(control_id=hidden_control.id, risk_id=cross_dept_risk.id, effectiveness="low"),
+        ]
+    )
+    await db_session.commit()
+
+    async with client_factory(current_user=reader) as client:
+        response = await client.get(f"/api/v1/risks/{cross_dept_risk.id}/controls")
+
+    assert response.status_code == 200, response.text
+    assert [link["control_id"] for link in response.json()] == [cross_dept_control.id]
+
+
+@pytest.mark.asyncio
 async def test_control_owner_can_link_control_to_risk(
     auth_client: AsyncClient,
     db_session: AsyncSession,
