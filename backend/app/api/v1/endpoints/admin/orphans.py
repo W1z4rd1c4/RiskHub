@@ -9,10 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.models import Control, ControlRiskLink, KeyRiskIndicator, OrphanedItem, Risk, User
 from app.schemas.admin import OrphanFixRequest, OrphanFixResponse, OrphanFixResult, OrphanStatsResponse
+from app.services._orphaned_items import (
+    GOVERNED_ACCOUNTABILITY_ITEM_TYPES,
+    OrphanResolutionConflict,
+    OrphanResolutionRequest,
+    build_resolution_plan,
+)
 from app.services._orphaned_items import resolve_orphan as resolve_orphan_record
-from app.services._orphaned_items.governance import GOVERNED_ACCOUNTABILITY_ITEM_TYPES
-from app.services._orphaned_items.resolution_plan import OrphanResolutionRequest, build_resolution_plan
-from app.services._orphaned_items.workflow import OrphanResolutionConflict
 
 from ._deps import require_platform_admin
 
