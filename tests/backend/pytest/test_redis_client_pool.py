@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 from redis.asyncio import BlockingConnectionPool
+from redis.backoff import NoBackoff
 
 from app.core.config import Settings
 from app.core.redis_client import create_redis_client
@@ -49,6 +50,34 @@ async def test_redis_url_query_parameters_override_the_pool_settings() -> None:
     )
     try:
         assert (client.connection_pool.max_connections, client.connection_pool.timeout) == (300, 4.0)
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_url_built_connections_make_no_client_side_retries() -> None:
+    # Unlike ``Redis(host=...)``, a URL-built pool does not get redis-py 8's ten
+    # jittered retries; docs/deployment/reference.md states this policy.
+    client = create_redis_client(_settings(redis_url="redis://127.0.0.1:6379/0"))
+    try:
+        retry = client.connection_pool.make_connection().retry
+        assert retry.get_retries() == 0
+        assert isinstance(retry._backoff, NoBackoff)
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["retry_on_error=ConnectionError,TimeoutError", "retry_on_timeout=true"],
+)
+@pytest.mark.asyncio
+async def test_url_retry_options_allow_one_immediate_retry(query: str) -> None:
+    client = create_redis_client(_settings(redis_url=f"redis://127.0.0.1:6379/0?{query}"))
+    try:
+        retry = client.connection_pool.make_connection().retry
+        assert retry.get_retries() == 1
+        assert isinstance(retry._backoff, NoBackoff)
     finally:
         await client.aclose()
 
