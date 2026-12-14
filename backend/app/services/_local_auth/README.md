@@ -1,8 +1,9 @@
 # Native credential lifecycle
 
 The native `password` + `none` profile uses the existing RiskHub User, capabilities,
-transaction boundary, JWT issuer and refresh lineage. Production admission remains
-closed until #208. There is no separate app-session model here.
+transaction boundary, JWT issuer and refresh lineage. Production admission requires
+the complete secure native profile (ADR-019 section 4); there is no override. There is
+no separate app-session model here.
 
 | Module | Responsibility |
 |---|---|

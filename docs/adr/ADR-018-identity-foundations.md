@@ -6,6 +6,11 @@ Foundations implemented in merged PR #209, group 1 of umbrella #192 (#193–#196
 Native production admission remains closed until #208. This ADR does not assert
 completed MFA, password recovery, deployment selection, or independent review.
 
+Amended 2026-12-14 (#208): [ADR-019](./ADR-019-separate-identity-deployment-methods.md) replaces the unconditional native
+denial with the complete secure native profile check and makes Entra and native
+separate deployment methods. Statements below that native admission is closed
+"until #208" are historical; see [Amendment 2026-12-14](#amendment-2026-12-14-208-adr-019).
+
 ## Decision
 
 Keep one stable RiskHub User, local authorization/capabilities, and ADR-011's
@@ -14,7 +19,8 @@ access/rotating-refresh/token-version model. The intended production tuples are
 remain the configuration authority; the installer will translate its friendly
 choice to them. `resolve_identity_profile` validates the intended tuple.
 `enforce_identity_release_admission` separately refuses native production until
-the final candidate is verified under #208. No environment override exists.
+the final candidate is verified under #208 (amended 2026-12-14: now the ADR-019
+secure-profile check). No environment override exists.
 
 Production still requires the existing 30/15-minute ordinary/platform-admin
 access lifetimes, strict refresh claims, non-debug/non-mock execution, and the
@@ -86,7 +92,8 @@ Sensitive self-service actions require the current password and a factor when th
 account has one or deployment policy requires it. Required-policy enrollment and MFA
 challenges remain restricted; optional-policy completed password verification may
 issue the existing TokenResponse. Configuration, installer, UI and release acceptance
-must cover both policies; this choice does not bypass the separate #208 admission guard.
+must cover both policies; this choice does not bypass the separate #208 admission guard (since 2026-12-14 the
+ADR-019 secure-profile admission, which accepts either policy).
 
 ## Lock and transaction contract
 
@@ -145,4 +152,20 @@ retains the active factor until the new factor is confirmed. Offline privileged
 recovery requires two independent signed approvals for the exact installation, User,
 version and operation. Recovery grants never carry ordinary session authority.
 [Recovery and key operations](../security/identity-recovery.md) owns the procedure,
-crypto envelope and key-retention contract. #208 still owns production admission.
+crypto envelope and key-retention contract. #208 still owns production admission
+(delivered 2026-12-14 as the ADR-019 secure-profile admission).
+
+## Amendment 2026-12-14 (#208, ADR-019)
+
+Repository owner decision: #208 is implemented with Entra and native as separate
+deployment methods. `enforce_identity_release_admission` admits Entra unchanged and
+admits `password`/`none` only when `native_secure_profile_violations` is empty
+(HTTPS origin in CORS/hosts, shared Redis, MFA policy, keyring, two recovery
+approvers, authenticated TLS SMTP, KDF budget). Each violation is named at render,
+preflight, diagnostics (`release_admission=refused`) and startup; there is still no
+override. Release evidence records one status per ADR-019 lane, and the native Docker
+lanes require zero Microsoft identity/Graph connection attempts. Real Entra tenant and
+Linux runtime journeys are `SKIPPED_BY_OWNER` (2026-09-26 amendment), never PASS.
+The installation binding, lock order, session and recovery contracts above are
+unchanged.
+

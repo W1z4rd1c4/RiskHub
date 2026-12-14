@@ -8,5 +8,5 @@ state and quarantines identities whose freshness or access cannot be established
 
 `files.py` handles owner-only, integrity-verified operator artifacts.
 `runtime_files.py` atomically replaces installed signing authority and cutover
-markers while preserving root/service ownership and read permissions. Production release remains gated by #208; #207's tests use
+markers while preserving root/service ownership and read permissions. Native production admission requires the complete secure profile (ADR-019); #207's tests use
 owned disposable infrastructure.
