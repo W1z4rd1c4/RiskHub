@@ -267,13 +267,15 @@ def test_approval_kri_history_execution_delegates_to_kri_history_module() -> Non
 
 
 def test_approval_kri_vendor_assignment_delegates_to_vendor_link_module() -> None:
+    from app.services._approval_execution import kri_generic_edit
     from app.services._vendor_links import kri_bridge
 
-    assert hasattr(kri_bridge, "apply_kri_vendor_assignment_change")
+    # The approval path binds the vendor-link KRI bridge itself, whether it imports the
+    # `_vendor_links` root or a leaf; no import line or file location is pinned.
+    assert kri_generic_edit.apply_kri_vendor_assignment_change is kri_bridge.apply_kri_vendor_assignment_change
 
     approval_source = _source("backend/app/services/_approval_execution/kri_generic_edit.py")
 
-    assert "from app.services._vendor_links.kri_bridge import" in approval_source
     assert "apply_kri_vendor_assignment_change(" in approval_source
     for low_level_vendor_behavior in (
         "ensure_vendors_exist",
