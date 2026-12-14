@@ -1,6 +1,6 @@
 # Releasing RiskHub
 
-> **Last Updated**: 2026-04-05
+> **Last Updated**: 2026-12-14
 > **Audience**: Maintainers, operators
 
 This runbook documents the tagged release flow for RiskHub.
@@ -13,6 +13,10 @@ This runbook documents the tagged release flow for RiskHub.
   - GHCR images for backend, backend-db, frontend, and redis
   - `riskhub-linux-<version>.tar.gz`
 - Release publication is blocked unless parity is `GO`.
+- Parity evidence includes one status per identity deployment-method lane
+  ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md) section 5). Release
+  notes cite the lane table from the parity report and disclose every
+  `SKIPPED_BY_OWNER` lane as omitted, not verified.
 
 ## Required Inputs Before Tagging
 

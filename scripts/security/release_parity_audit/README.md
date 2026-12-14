@@ -12,6 +12,10 @@ Package-backed release parity audit harness.
   - Argument parsing and command-line entrypoint.
 - `types.py`
   - Shared result dataclasses.
+- `identity_lanes.py`
+  - ADR-019 identity deployment-method lane matrix (`entra-docker`, `entra-linux`,
+    `custom-docker-required`, `custom-docker-optional`, `custom-linux-required`,
+    `custom-linux-optional`) and its per-lane status semantics.
 
 ## Notes
 
@@ -19,3 +23,44 @@ Package-backed release parity audit harness.
 - `cli.py` is the command entrypoint wrapper.
 - `audit.py` owns orchestration and report generation.
 - Keep CLI behavior compatible with `scripts/security/run_release_parity_audit.py` callers and contract tests.
+- `env_preparation.prepare_prod_env_files` takes `method` (`entra` or `custom`) and
+  `mfa_policy`; it never mixes the two methods' keys.
+
+## Identity Deployment-Method Lanes
+
+Every full run executes the lane matrix before the decision phase;
+`--identity-lanes-only [--identity-lane <id> ...]` (or
+`make -f scripts/Makefile release-parity-identity-lanes PARITY_LANES="<id> ..."`) runs
+only the matrix and writes no `decision.json`.
+
+- Each lane renders `riskhub.env` from its own method template
+  (`scripts/deploy/templates/riskhub.env.example` or `riskhub-native.env.example`),
+  builds its secret directory from the shared files plus its own
+  `IDENTITY_METHOD_SECRET_FILES`, asserts `foreign_identity_method_inputs` is empty,
+  and requires `render.py validate-profile` to print the lane's method and
+  `render.py admit-release --secret-dir` to admit it.
+- Every lane also proves a mixed config (one foreign key) and a mixed secret directory
+  (one foreign secret file) are refused by name, renders and revalidates the
+  target runtime, and runs the target check (`deploy.sh deploy --target docker
+  --dry-run`, or the Linux unit/site/nginx renders plus shell syntax checks).
+- Entra lanes run the offline stubbed-Graph regressions; native lanes run the native
+  deploy-contract regressions (once per run, with `RISKHUB_IDENTITY_LANE_PYTHON`,
+  `BACKEND_PYTHON`, `backend/.venv` or `backend/venv`, whichever has pytest).
+  Without such an interpreter those checks are `INFRA_BLOCKED`.
+- Status is exactly one of `PASS`, `FAIL`, `INFRA_BLOCKED`, `SKIPPED_BY_OWNER`
+  (precedence in that order: any `FAIL` wins, then any missing or blocked check).
+  Only `entra_real_tenant` and `linux_runtime` may be `SKIPPED_BY_OWNER` (#208 owner
+  amendment 2026-09-26), never in a mandatory lane; a skipped lane is never `PASS`.
+- `custom-docker-*` lanes are mandatory and consume the negative-network result
+  `tests/results/identity-negative-network/<lane-id>.json` (override with
+  `--negative-network-results DIR`). A missing file is `INFRA_BLOCKED`; a malformed,
+  stale (other candidate SHA), mismatched or incomplete file is `FAIL`. Required
+  fields: `schema` = `riskhub.identity-negative-network.v1`, `lane`, `method`,
+  `target`, `mfa_policy`, `candidate_git_sha`, `status` (`PASS`/`FAIL`/`INFRA_BLOCKED`,
+  optional `reason`), integer `microsoft_identity_connection_attempts` (must be 0),
+  `exit_code` (must be 0), non-empty `blocked_hosts`, and `journeys` covering
+  `startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `doctor`, `recovery`.
+- Evidence: `fingerprints/identity-lanes.json` (per-lane checks, reasons, log paths,
+  template SHA-256, secret file names only), `decision.json` `identity_lanes`,
+  `run_status.json` `identity_lanes`, and the report's lane table. Any lane that blocks
+  release, or an incomplete matrix, adds a `P1-identity-lane-*` finding (`NO-GO`).
