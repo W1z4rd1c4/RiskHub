@@ -65,6 +65,9 @@ def _all_checks(lane, status: str = "PASS"):
     ]
 
 
+_DROP = object()  # override sentinel: remove the field from the result
+
+
 def _negative_network_payload(lane, /, **overrides):
     payload = {
         "schema": LANES.NEGATIVE_NETWORK_SCHEMA,
@@ -79,8 +82,28 @@ def _negative_network_payload(lane, /, **overrides):
         "journeys": list(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS),
         "exit_code": 0,
         "command": "pytest tests/example_negative_network.py",
+        "attempts": [],
+        "observed_events": 412,
+        "internal_destinations": ["127.0.0.1:5432", "127.0.0.1:6379", "127.0.0.1:41025"],
+        "internal_dependencies": {
+            "postgres": "localhost:5432",
+            "redis": "localhost:6379",
+            "smtp": "localhost:41025",
+        },
+        "images": {"runtime": "riskhub-negative-network-backend", "dbtasks": "riskhub-negative-network-dbtasks"},
+        "image_ids": {"runtime": "sha256:" + "a" * 64, "dbtasks": "sha256:" + "b" * 64},
+        "boundary": {
+            "network": "riskhub-negnet-internal",
+            "dns_sinkhole": True,
+            "forward_blocked": True,
+            "probe_results": {"external_tcp": "blocked", "microsoft_dns": "blocked"},
+        },
     }
-    payload.update(overrides)
+    for key, value in overrides.items():
+        if value is _DROP:
+            payload.pop(key, None)
+        else:
+            payload[key] = value
     return payload
 
 
@@ -233,6 +256,60 @@ def test_negative_network_result_must_prove_zero_attempts_for_this_lane(
     result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
     assert result.status == expected
     assert fragment in result.reason
+
+
+_MICROSOFT_ATTEMPT = {"event": "connect", "host": "login.microsoftonline.com", "port": 443, "violation": "microsoft"}
+_EXTERNAL_ATTEMPT = {"event": "connect", "host": "203.0.113.9", "port": 443, "violation": "external"}
+_BOUNDARY = _negative_network_payload(_lane("custom-docker-required"))["boundary"]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "fragment"),
+    [
+        # Vacuous runs: nothing observed, no internal traffic, no images (R1-P3 PoC).
+        ({"observed_events": 0}, "observed_events"),
+        ({"observed_events": _DROP}, "observed_events"),
+        ({"observed_events": True}, "observed_events"),
+        ({"internal_destinations": []}, "internal_destinations"),
+        ({"internal_dependencies": _DROP}, "internal_dependencies"),
+        ({"internal_dependencies": {"postgres": "localhost:5432", "redis": "localhost:6379"}}, "smtp"),
+        ({"internal_destinations": ["127.0.0.1:5432", "127.0.0.1:6379"]}, "smtp"),
+        ({"images": None}, "runtime image"),
+        ({"images": {"runtime": "riskhub-negative-network-backend", "dbtasks": ""}}, "dbtasks image"),
+        ({"image_ids": _DROP}, "image_ids.runtime"),
+        ({"image_ids": {"runtime": "sha256:" + "a" * 64, "dbtasks": "riskhub:latest"}}, "image_ids.dbtasks"),
+        ({"image_ids": {"runtime": "sha256:" + "A" * 64, "dbtasks": "sha256:" + "b" * 64}}, "image_ids.runtime"),
+        # The docker network boundary must be recorded and proven closed.
+        ({"boundary": _DROP}, "boundary"),
+        ({"boundary": {**_BOUNDARY, "network": ""}}, "network"),
+        ({"boundary": {**_BOUNDARY, "dns_sinkhole": "true"}}, "dns_sinkhole"),
+        ({"boundary": {**_BOUNDARY, "forward_blocked": False}}, "forward_blocked"),
+        ({"boundary": {**_BOUNDARY, "probe_results": {"external_tcp": "blocked"}}}, "microsoft_dns"),
+        ({"boundary": {**_BOUNDARY, "probe_results": {"external_tcp": "open", "microsoft_dns": "blocked"}}},
+         "external_tcp"),
+        # The count field must agree with the recorded attempts, which must be empty.
+        ({"attempts": _DROP}, "attempts list"),
+        ({"attempts": [_MICROSOFT_ATTEMPT]}, "attempts list records 1"),
+        ({"attempts": [_EXTERNAL_ATTEMPT]}, "egress violation"),
+        ({"attempts": ["login.microsoftonline.com"]}, "attempts list"),
+    ],
+)
+def test_vacuous_or_inconsistent_negative_network_result_fails(tmp_path: Path, overrides, fragment: str) -> None:
+    lane = _lane("custom-docker-required")
+    _write_negative_network(tmp_path, lane, **overrides)
+    result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
+    assert result.status == "FAIL"
+    assert fragment in result.reason
+
+
+def test_negative_network_details_carry_the_reviewed_evidence(tmp_path: Path) -> None:
+    lane = _lane("custom-docker-optional")
+    _write_negative_network(tmp_path, lane)
+    details = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA).details
+    expected = _negative_network_payload(lane)
+    for key in ("schema", "candidate_git_sha", "mfa_policy", "exit_code", "observed_events",
+                "blocked_hosts", "journeys", "image_ids", "boundary"):
+        assert details[key] == expected[key]
 
 
 def test_malformed_negative_network_result_fails(tmp_path: Path) -> None:

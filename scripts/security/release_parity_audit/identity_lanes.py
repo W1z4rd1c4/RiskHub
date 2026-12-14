@@ -13,6 +13,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets as secure_random
 import shutil
 import subprocess
@@ -96,6 +97,12 @@ NEGATIVE_NETWORK_REQUIRED_JOURNEYS: tuple[str, ...] = (
     "recovery",
 )
 DEFAULT_NEGATIVE_NETWORK_RESULTS = Path("tests") / "results" / "identity-negative-network"
+# Internal dependencies the native journeys must visibly reach (non-vacuity), by role.
+NEGATIVE_NETWORK_INTERNAL_DEPENDENCIES: tuple[str, ...] = ("postgres", "redis", "smtp")
+# Docker-target results name both images they ran (tags) and their content ids.
+NEGATIVE_NETWORK_IMAGE_ROLES: tuple[str, ...] = ("runtime", "dbtasks")
+NEGATIVE_NETWORK_BOUNDARY_PROBES: tuple[str, ...] = ("external_tcp", "microsoft_dns")
+_IMAGE_ID_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
 
 # One valid-looking foreign input per method, used to prove mixed configs are refused.
 _FOREIGN_CONFIG_PROBES: dict[str, tuple[str, str]] = {
@@ -751,6 +758,20 @@ def evaluate_negative_network_result(
         "blocked_hosts": payload.get("blocked_hosts"),
         "journeys": journeys,
         "command": payload.get("command"),
+        **{
+            key: payload.get(key)
+            for key in (
+                "schema",
+                "candidate_git_sha",
+                "mfa_policy",
+                "exit_code",
+                "observed_events",
+                "internal_dependencies",
+                "images",
+                "image_ids",
+                "boundary",
+            )
+        },
     }
     if payload.get("schema") != NEGATIVE_NETWORK_SCHEMA:
         return fail(f"negative-network result schema is not {NEGATIVE_NETWORK_SCHEMA}")
@@ -779,8 +800,20 @@ def evaluate_negative_network_result(
         return fail(f"negative-network result status {status!r} is not PASS, FAIL or INFRA_BLOCKED")
     if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 0:
         return fail("negative-network result has no integer Microsoft identity attempt count")
+    attempt_log = payload.get("attempts")
+    if not isinstance(attempt_log, list) or not all(isinstance(item, dict) for item in attempt_log):
+        return fail("negative-network result has no attempts list to recount")
+    recounted = sum(1 for item in attempt_log if item.get("violation") == "microsoft")
+    if recounted != attempts:
+        return fail(
+            f"attempts list records {recounted} Microsoft identity attempt(s) "
+            f"but microsoft_identity_connection_attempts is {attempts}"
+        )
     if attempts != 0:
         return fail(f"{attempts} Microsoft identity/Graph connection attempt(s) observed; zero required")
+    violations = [item for item in attempt_log if item.get("violation")]
+    if violations:
+        return fail(f"{len(violations)} egress violation(s) recorded in attempts; zero required")
     if payload.get("exit_code") != 0:
         return fail(f"negative-network command exit code is {payload.get('exit_code')!r}")
     hosts = payload.get("blocked_hosts")
@@ -790,6 +823,9 @@ def evaluate_negative_network_result(
     missing = [name for name in NEGATIVE_NETWORK_REQUIRED_JOURNEYS if name not in covered]
     if missing:
         return fail("negative-network result does not cover journeys: " + ", ".join(missing))
+    vacuous = _negative_network_vacuity(payload, lane)
+    if vacuous:
+        return fail(vacuous)
     return LaneCheckResult(
         check_id,
         PASS,
@@ -797,6 +833,56 @@ def evaluate_negative_network_result(
         evidence,
         details,
     )
+
+
+def _port(destination: object) -> str | None:
+    if not isinstance(destination, str) or ":" not in destination:
+        return None
+    host, port = destination.rsplit(":", 1)
+    return port if host and port.isdigit() else None
+
+
+def _negative_network_vacuity(payload: Mapping[str, Any], lane: IdentityLane) -> str | None:
+    """Why a PASS-shaped result does not prove the journeys ran inside the boundary, or None."""
+    observed = payload.get("observed_events")
+    if isinstance(observed, bool) or not isinstance(observed, int) or observed <= 0:
+        return "negative-network result observed no recorder events (observed_events must be > 0)"
+    destinations = payload.get("internal_destinations")
+    if not isinstance(destinations, list) or not destinations:
+        return "negative-network result lists no internal_destinations"
+    seen_ports = {_port(item) for item in destinations} - {None}
+    dependencies = payload.get("internal_dependencies")
+    if not isinstance(dependencies, dict):
+        return "negative-network result has no internal_dependencies"
+    for role in NEGATIVE_NETWORK_INTERNAL_DEPENDENCIES:
+        port = _port(dependencies.get(role))
+        if port is None:
+            return f"negative-network result internal_dependencies.{role} is not host:port"
+        if port not in seen_ports:
+            return f"internal dependency {role} ({dependencies.get(role)}) was never reached"
+    if lane.target != "docker":
+        return None
+    images, image_ids = payload.get("images"), payload.get("image_ids")
+    for role in NEGATIVE_NETWORK_IMAGE_ROLES:
+        if not isinstance(images, dict) or not isinstance(images.get(role), str) or not images[role]:
+            return f"negative-network result names no {role} image"
+        image_id = image_ids.get(role) if isinstance(image_ids, dict) else None
+        if not isinstance(image_id, str) or not _IMAGE_ID_PATTERN.fullmatch(image_id):
+            return f"negative-network result image_ids.{role} is not a sha256 image id"
+    boundary = payload.get("boundary")
+    if not isinstance(boundary, dict):
+        return "negative-network result records no docker network boundary"
+    if not isinstance(boundary.get("network"), str) or not boundary["network"]:
+        return "negative-network boundary names no network"
+    for flag in ("dns_sinkhole", "forward_blocked"):
+        if boundary.get(flag) is not True:
+            return f"negative-network boundary {flag} is not true"
+    probes = boundary.get("probe_results")
+    for probe in NEGATIVE_NETWORK_BOUNDARY_PROBES:
+        outcome = probes.get(probe) if isinstance(probes, dict) else None
+        if outcome != "blocked":
+            return f"negative-network boundary probe {probe} is {outcome!r}, expected 'blocked'"
+    return None
 
 
 def _owner_skip(check_id: str) -> LaneCheckResult:

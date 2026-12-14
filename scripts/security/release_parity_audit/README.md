@@ -62,6 +62,13 @@ only the matrix and writes no `decision.json`.
   optional `reason`), integer `microsoft_identity_connection_attempts` (must be 0),
   `exit_code` (must be 0), non-empty `blocked_hosts`, and `journeys` covering
   `startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `doctor`, `recovery`.
+  A `PASS` must also be non-vacuous: an `attempts` list whose `microsoft` violations
+  recount to the attempt field and which records no violation at all,
+  `observed_events` > 0, and `internal_dependencies` (`postgres`, `redis`, `smtp` as
+  `host:port`) whose ports all appear in `internal_destinations`. A Docker-target result
+  also needs `images` (`runtime`/`dbtasks` tags), `image_ids` (`sha256:<64 hex>` each)
+  and a `boundary` with a non-empty `network`, `dns_sinkhole` and `forward_blocked` both
+  `true`, and `probe_results` `external_tcp`/`microsoft_dns` both `blocked`.
 - CI producers: the Release Parity Gate (`release.yml`), the audit-only readiness
   workflow and `release-parity-fast.yml` run `make -f scripts/Makefile
   identity-negative-network` against disposable PostgreSQL/Redis before evaluating the

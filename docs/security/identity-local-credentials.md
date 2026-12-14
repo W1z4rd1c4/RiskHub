@@ -311,6 +311,13 @@ finish is `FAIL`. The browser file shares `lane`, `mfa_policy`, `status`, `attem
 and `generated_at`, with per-spec `specs` entries. Release workflows run the backend
 target before the parity audit.
 
+Release parity accepts a backend `PASS` only when it is non-vacuous: the `attempts`
+list must recount to the attempt field and hold no violation, `observed_events` must
+be positive, the `internal_dependencies` (`postgres`, `redis`, `smtp`) must appear in
+`internal_destinations`, and a Docker result must carry `images`, `sha256` `image_ids`
+and a closed `boundary` (sinkholed DNS, blocked forwarding, both probes `blocked`).
+The exact rules are in `scripts/security/release_parity_audit/README.md`.
+
 ## Native browser experience (#205)
 
 One frontend reads the runtime identity contract. Native password-only completion
