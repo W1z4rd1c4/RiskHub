@@ -35,7 +35,6 @@ from app.services._governed_mutations import (
     any_governed_mutation_proposal_exists_clause,
     exact_governed_process_proposal_exists_clause,
     governed_process_role_match_clause,
-    is_exact_governed_process_proposal,
     strict_governed_process_identity,
     valid_governed_process_proposal_exists_clause,
 )
@@ -472,26 +471,6 @@ def _proposed_process_visibility_clause(user: User):
         owner_clause,
         after["owning_department_id"].as_integer().in_(department_ids),
     )
-
-
-def is_governed_process_approval(approval: ApprovalRequest) -> bool:
-    """Classify the fixed workflow from its immutable proposal evidence."""
-    proposal = approval.governed_mutation_proposal
-    if is_exact_governed_process_proposal(proposal):
-        return True
-    if proposal is None:
-        return False
-    from app.services._governed_mutations import (
-        is_extended_process_kind,
-        strict_extended_process_identity,
-    )
-
-    if not is_extended_process_kind(proposal.mutation_kind):
-        return False
-    try:
-        return strict_extended_process_identity(proposal) is not None
-    except ValueError:
-        return False
 
 
 def _extended_process_approval_exists_clause(
