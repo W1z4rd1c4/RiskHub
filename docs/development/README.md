@@ -484,9 +484,16 @@ from the retained artifact. `test_grype_lanes_log_every_match_and_write_the_json
 fails on a stdout redirect, a missing table or a report written elsewhere.
 
 When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
-identity in `docs/development/ci-gate-contract.json` and run the contributor
-contract check. Preserve workflow permissions, conditions and negative security
-cases.
+identity in `docs/development/ci-gate-contract.json` (the output of
+`git hash-object .github/workflows/release.yml`) and run the contributor contract
+check. Preserve workflow permissions, conditions and negative security cases.
+`tests/backend/pytest/test_contributor_command_contract.py` and
+`tests/backend/pytest/test_dependabot_cooldown.py` run in
+`make -f scripts/Makefile quality-repo-contracts`, so a stale `git_blob_sha`, any other
+drift from `ci-gate-contract.json` or a shortened Dependabot cooldown fails the required
+`Frontend + Repo Contracts` check, not only the backend suite.
+`test_required_repo_contracts_target_runs_the_ci_contract_tests` fails if either file
+leaves that target.
 
 Before merging a maintenance batch, require clean dependency installs, security
 audits, frontend unit/lint/type/build checks, full backend regression, applicable
