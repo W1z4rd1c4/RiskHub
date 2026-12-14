@@ -120,7 +120,9 @@ Added after the review; the findings and evidence above are unchanged.
 
 - The frontend builder stage now uses the current official `node:24-alpine`
   index (Node 24.24.0 on Alpine 3.25), replacing the 2026-09-17 Node 24.21.0
-  digest.
+  digest. Node 24.24.0 is a Node.js security release (`security: true` for
+  2026-12-07 in nodejs.org/dist/index.json), so it was adopted before the
+  7-day wait that applies to version updates.
 - The backend and DB-task SBOM lanes, and the local prod-readiness audit, now run
   Syft v1.57.2 and Grype v0.122.1, replacing Syft v1.42.3 and Grype v0.110.0.
 - The backend runtime and DB-task images cannot be rebuilt in the local review
