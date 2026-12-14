@@ -77,6 +77,20 @@ def test_declared_root_exports_resolve_and_unknown_attribute_refuses(package):
         "app.services._authorization_capabilities",
         "app.services._risk_questionnaires",
         "app.services._control_execution",
+        # Family B and C declared package roots (#254): each must compose cold, first.
+        "app.services._orphaned_items",
+        "app.services._identity_access_lifecycle",
+        "app.services._directory_identity",
+        "app.services._auth_session",
+        "app.services._vendor_governance",
+        "app.services._vendor_links",
+        "app.services._issue_workflow",
+        "app.services._issue_register",
+        "app.services._riskhub_config",
+        "app.services._deadline_execution",
+        "app.services._notification_inbox",
+        "app.services._activity_log_query",
+        "app.services._admin_telemetry",
     ],
 )
 def test_cold_import_order_and_mounted_endpoints(first):
