@@ -756,9 +756,10 @@ async function driveUx157Notifications(
     const bell = page.getByRole('button').and(page.getByTestId('notification-bell-button'));
     // The bell announces the shell's unread count, so its accessible name is
     // intentionally more informative than the count-free destination label.
+    // Past the "9+" badge cap the name says "more than 9" instead of a number.
     await expect(bell).toHaveAccessibleName(config.locale === 'en'
-        ? /^Notifications(?:, \d+ unread)?$/
-        : /^Oznámení(?:, \d+ nepřečten(?:é|á|ých))?$/);
+        ? /^Notifications(?:, (?:\d+|more than \d+) unread)?$/
+        : /^Oznámení(?:, (?:\d+ nepřečten(?:é|á|ých)|více než \d+ nepřečtených))?$/);
     await expect(bell).toHaveAttribute('aria-haspopup', 'dialog');
     await expect(bell).toHaveAttribute('aria-expanded', 'false');
     await bell.click();
