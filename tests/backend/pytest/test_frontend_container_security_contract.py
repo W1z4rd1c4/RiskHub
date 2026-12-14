@@ -15,6 +15,7 @@ VALIDATOR = REPO_ROOT / "scripts/security/validate_frontend_container_gate.py"
 STATUS_HELPER = REPO_ROOT / "scripts/security/frontend_trivy_status.py"
 SECURITY_WORKFLOW = REPO_ROOT / ".github/workflows/security.yml"
 CONTRACT_WORKFLOW = REPO_ROOT / ".github/workflows/frontend-container-gate-contract.yml"
+VULNERABILITY_POLICY = REPO_ROOT / "docs/security/frontend-container-vulnerability-policy.md"
 HOSTED_TRIVY_V070_SARIF_SCHEMA = (
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/"
     "sarif-2.1/schema/sarif-schema-2.1.0.json"
@@ -781,7 +782,7 @@ def test_contract_validator_keeps_backend_trivy_blocking_and_frontend_evidence(
     assert any("pre-scan" in error or "backend findings" in error for error in errors)
 
 
-# Derived from the validator so a scanner bump has one enforced source of truth.
+# Derived from the validator's TRIVY_VERSION, so this anchor never needs its own bump.
 REVIEWED_TRIVY_VERSION_INPUT = f"          version: '{_validator_module().TRIVY_VERSION}'\n"
 
 
@@ -818,12 +819,21 @@ def test_contract_validator_pins_reviewed_trivy_scanner_version(
     assert any(expected_error in error for error in errors)
 
 
+def test_vulnerability_policy_names_the_pinned_trivy_scanner_version() -> None:
+    # The policy states the reviewed scanner release twice; a TRIVY_VERSION bump
+    # without a policy update would leave the policy describing a stale scanner.
+    version = _validator_module().TRIVY_VERSION
+    policy = VULNERABILITY_POLICY.read_text(encoding="utf-8")
+    assert f"explicit reviewed Trivy scanner release `version: '{version}'`" in policy
+    assert f"through the pinned {version})" in policy
+
+
 def test_contract_validator_locks_frontend_trivy_action_identity(
     tmp_path: Path,
 ) -> None:
     workflow = SECURITY_WORKFLOW.read_text(encoding="utf-8")
     start = workflow.index("      - name: Run Trivy on Frontend\n")
-    pinned = "aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25"
+    pinned = _validator_module().TRIVY_ACTION
     assert pinned in workflow[start : start + 400]
     mutated = workflow[:start] + workflow[start:].replace(
         pinned,
