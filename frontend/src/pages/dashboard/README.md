@@ -8,3 +8,14 @@ Internal modules behind the public `@/pages/DashboardPage` route facade.
 
 - Keep the route entrypoint stable through `frontend/src/pages/DashboardPage.tsx`.
 - Extract presentation/state helpers here instead of regrowing the route component.
+- Overview composition (#183): KPI cards use the content-aware `STAT_GRID_CLASS` track
+  (`auto-fit`, 11rem minimum) for 3–6 capability-visible metrics; the Control Execution chart
+  owns the main track and both KRI widgets form its side column from `xl` (20–24rem), sitting
+  in one two-up row below the chart at 1024–1279px; the Gross/Net matrices sit side by side only
+  when each card fits the full 5×5 matrix (29rem). `ui-composition-geometry.spec.ts` asserts
+  this at 1024/1280/1440/1920 in all themes and both locales.
+- Motion (#191): sections enter together once data is ready; no Framer `delay` /
+  `delayChildren` entrance sequences (UI ratchet `motion-delay`, hard zero). The global
+  `<MotionConfig reducedMotion="user">` and the CSS reduced-motion rule still apply.
+- The freshness pill is an operational timestamp: 12px sentence case (`text-xs`), not an
+  `text-eyebrow` label (#181).

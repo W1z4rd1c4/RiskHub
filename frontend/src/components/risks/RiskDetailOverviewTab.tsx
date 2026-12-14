@@ -8,6 +8,7 @@ import { TableErrorState } from '@/components/tables/tableError/TableErrorState'
 import { useTranslation } from '@/i18n/hooks';
 import { LoadingState } from '@/components/ui/state';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { DetailSectionStack } from '@/pages/detail/DetailSection';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 
 import { RiskAssessmentSection } from './detail-overview/RiskAssessmentSection';
@@ -152,7 +153,7 @@ export function RiskDetailOverviewTab({
     const canUnlinkControls = resolveCapabilityFlag(risk.capabilities, 'can_unlink_controls');
 
     return (
-        <>
+        <DetailSectionStack testId="risk-overview-sections">
             <RiskAssessmentSection risk={risk} />
             <RiskSummaryCards
                 risk={risk}
@@ -169,26 +170,24 @@ export function RiskDetailOverviewTab({
                     : null}
                 getColor={getColor}
                 getDisplayName={getDisplayName}
-            >
-                <SidecarSection
-                    className="md:col-span-2 lg:col-span-3"
-                    label={t('overview.risk_appetite_indicators', { ns: 'risks' })}
+            />
+            <SidecarSection
+                label={t('overview.risk_appetite_indicators', { ns: 'risks' })}
                     outcome={overdueKrisOutcome}
                     onRetry={onRetryOverdueKris}
-                    retainChildrenOnFailure
-                    testId="risk-overdue-kris-load-state"
-                >
-                    <RiskKriSection
-                        risk={risk}
-                        overdueKRIs={overdueKrisOutcome.kind === 'content' || overdueKrisOutcome.kind === 'empty'
-                            ? overdueKRIs
-                            : []}
-                        canCreateKri={canCreateKri}
-                        onNavigateToNewKri={onNavigateToNewKri}
-                        onNavigateToKri={onNavigateToKri}
-                    />
-                </SidecarSection>
-            </RiskSummaryCards>
+                retainChildrenOnFailure
+                testId="risk-overdue-kris-load-state"
+            >
+                <RiskKriSection
+                    risk={risk}
+                    overdueKRIs={overdueKrisOutcome.kind === 'content' || overdueKrisOutcome.kind === 'empty'
+                        ? overdueKRIs
+                        : []}
+                    canCreateKri={canCreateKri}
+                    onNavigateToNewKri={onNavigateToNewKri}
+                    onNavigateToKri={onNavigateToKri}
+                />
+            </SidecarSection>
             <SidecarSection
                 label={t('overview.mitigating_controls', { ns: 'risks' })}
                 outcome={linkedControlsOutcome}
@@ -232,6 +231,6 @@ export function RiskDetailOverviewTab({
                 canManageLinks={resolveCapabilityFlag(risk.capabilities, 'can_update')}
             />
             <RiskTimestamps createdAt={risk.created_at} updatedAt={risk.updated_at} />
-        </>
+        </DetailSectionStack>
     );
 }

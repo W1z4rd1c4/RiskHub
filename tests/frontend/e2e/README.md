@@ -29,6 +29,14 @@ themes, deferred duplicate activation, definite rejection, ambiguous transport l
 authorized read reconciliation, rendered text contrast, and strict-zero axe feedback.
 Run it with `--project=ci --workers=1`; it does not require changing seeded data.
 
+`ui-composition-geometry.spec.ts` (#183/#191/#181) measures the real shell at 1024x600, 1280x720,
+1440x900 and 1920x1080 in all three themes and both locales: one test per theme × locale, resizing
+the loaded page through the four viewports. It asserts the 32px gap between consecutive Risk,
+Control, KRI and Issue overview sections, the Dashboard chart/KRI-widget composition and matrix
+containment, non-overlapping KPI cards for independent 3/4/5/6-card capability fixtures, the
+always-visible KRI linked-Risk action, the 12px freshness timestamp and the absence of horizontal
+scrolling. Run it with `--project=ci --workers=1` (about 4 minutes).
+
 `notification-dropdown-layout.spec.ts` runs the real application shell and inbox against
 intercepted API responses. It checks six/ten loaded notifications and pending-to-loaded keyboard
 journeys at 1280x720 and 1280x480, keeping header/footer actions inside the viewport. Run without

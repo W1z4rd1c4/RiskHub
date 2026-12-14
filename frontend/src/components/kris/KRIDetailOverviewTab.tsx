@@ -10,6 +10,7 @@ import { LoadingState } from '@/components/ui/state';
 import { formatKriUnit, formatKriUnitName } from '@/lib/kriUnits';
 import { getKriMonitoringMeta } from '@/lib/monitoringStatus';
 import { TableErrorState } from '@/components/tables/tableError/TableErrorState';
+import { DetailSectionStack } from '@/pages/detail/DetailSection';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 
 interface KRIDetailOverviewTabProps {
@@ -42,80 +43,79 @@ export function KRIDetailOverviewTab({
     const pointerToneClass = `${monitoring.gaugeToneClassName} fill-current`;
 
     return (
-        <div className="grid gap-6 lg:grid-cols-3">
-            {/* Current Value Card */}
-            <motion.div
-                initial={{ opacity: 1, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1 }}
-                className="glass-card lg:col-span-2"
-            >
-                <CardHeader icon={Target} title={t('fields.current_value', { ns: 'kris' })} className="mb-6" />
-                <div className="text-center py-8">
-                    {/* GAP-D-03: translated unit suffix that agrees with the value. */}
-                    <p className={`font-heading text-5xl font-bold tabular-nums mb-2 ${monitoring.textClassName}`}>
-                        {formatNumber(kri.current_value)}
-                        <span className="text-lg text-muted-foreground ml-2 font-bold">{formatKriUnit(kri.unit, t, kri.current_value)}</span>
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                        {t('overview.limits_range', {
-                            ns: 'kris',
-                            lower: formatNumber(kri.lower_limit),
-                            upper: formatNumber(kri.upper_limit),
-                            unit: formatKriUnit(kri.unit, t, kri.upper_limit),
-                        })}
-                    </p>
-                </div>
-
-                {/* Visual Gauge */}
-                <MetricGaugeSvg
-                    className="mt-6"
-                    valuePct={valuePct}
-                    pointerClassName={pointerToneClass}
-                    zones={[{ startPct: lowerPct, endPct: upperPct, className: 'text-success/20' }]}
-                />
-            </motion.div>
-
-            {/* Reporting Info Card */}
-            <motion.div
-                initial={{ opacity: 1, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.15 }}
-                className="glass-card"
-            >
-                <CardHeader icon={Calendar} title={t('overview.reporting', { ns: 'kris' })} />
-                <div className="space-y-3">
-                    <div className="flex items-center justify-between py-2 border-b border-border">
-                        <span className="text-xs text-muted-foreground">{t('common:labels.frequency')}</span>
-                        <span className="text-sm font-bold text-foreground">{kri.frequency ? t(`frequencies.${kri.frequency}`, { ns: 'kris' }) : t('frequencies.quarterly', { ns: 'kris' })}</span>
+        <DetailSectionStack testId="kri-overview-sections">
+            <div className="grid gap-6 lg:grid-cols-3">
+                {/* Current Value Card */}
+                <motion.div
+                    initial={{ opacity: 1, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="glass-card lg:col-span-2"
+                >
+                    <CardHeader icon={Target} title={t('fields.current_value', { ns: 'kris' })} className="mb-6" />
+                    <div className="text-center py-8">
+                        {/* GAP-D-03: translated unit suffix that agrees with the value. */}
+                        <p className={`font-heading text-5xl font-bold tabular-nums mb-2 ${monitoring.textClassName}`}>
+                            {formatNumber(kri.current_value)}
+                            <span className="text-lg text-muted-foreground ml-2 font-bold">{formatKriUnit(kri.unit, t, kri.current_value)}</span>
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                            {t('overview.limits_range', {
+                                ns: 'kris',
+                                lower: formatNumber(kri.lower_limit),
+                                upper: formatNumber(kri.upper_limit),
+                                unit: formatKriUnit(kri.unit, t, kri.upper_limit),
+                            })}
+                        </p>
                     </div>
-                    <div className="flex items-center justify-between py-2 border-b border-border">
-                        <span className="text-xs text-muted-foreground flex items-center gap-1"><User aria-hidden="true" className="h-3 w-3" /> {t('common:labels.owner')}</span>
-                        <span className="text-sm font-bold text-foreground">{kri.reporting_owner_name || linkedRisk?.owner?.name || '—'}</span>
-                    </div>
-                    {kri.last_period_end && (
+
+                    {/* Visual Gauge */}
+                    <MetricGaugeSvg
+                        className="mt-6"
+                        valuePct={valuePct}
+                        pointerClassName={pointerToneClass}
+                        zones={[{ startPct: lowerPct, endPct: upperPct, className: 'text-success/20' }]}
+                    />
+                </motion.div>
+
+                {/* Reporting Info Card */}
+                <motion.div
+                    initial={{ opacity: 1, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="glass-card"
+                >
+                    <CardHeader icon={Calendar} title={t('overview.reporting', { ns: 'kris' })} />
+                    <div className="space-y-3">
                         <div className="flex items-center justify-between py-2 border-b border-border">
-                            <span className="text-xs text-muted-foreground">{t('overview.last_period_end', { ns: 'kris' })}</span>
-                            <span className="text-sm font-bold text-foreground">{format.date(kri.last_period_end)}</span>
+                            <span className="text-xs text-muted-foreground">{t('common:labels.frequency')}</span>
+                            <span className="text-sm font-bold text-foreground">{kri.frequency ? t(`frequencies.${kri.frequency}`, { ns: 'kris' }) : t('frequencies.quarterly', { ns: 'kris' })}</span>
                         </div>
-                    )}
-                    {dueDate && (
-                        <div className="flex items-center justify-between py-2">
-                            <span className="text-xs text-muted-foreground">{t('overview.due_date', { ns: 'kris' })}</span>
-                            <span className={`text-sm font-bold ${kri.monitoring_status === 'not_submitted' ? 'text-warning-text' : 'text-foreground'}`}>
-                                {format.date(dueDate)}
-                            </span>
+                        <div className="flex items-center justify-between py-2 border-b border-border">
+                            <span className="text-xs text-muted-foreground flex items-center gap-1"><User aria-hidden="true" className="h-3 w-3" /> {t('common:labels.owner')}</span>
+                            <span className="text-sm font-bold text-foreground">{kri.reporting_owner_name || linkedRisk?.owner?.name || '—'}</span>
                         </div>
-                    )}
-                </div>
-            </motion.div>
+                        {kri.last_period_end && (
+                            <div className="flex items-center justify-between py-2 border-b border-border">
+                                <span className="text-xs text-muted-foreground">{t('overview.last_period_end', { ns: 'kris' })}</span>
+                                <span className="text-sm font-bold text-foreground">{format.date(kri.last_period_end)}</span>
+                            </div>
+                        )}
+                        {dueDate && (
+                            <div className="flex items-center justify-between py-2">
+                                <span className="text-xs text-muted-foreground">{t('overview.due_date', { ns: 'kris' })}</span>
+                                <span className={`text-sm font-bold ${kri.monitoring_status === 'not_submitted' ? 'text-warning-text' : 'text-foreground'}`}>
+                                    {format.date(dueDate)}
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                </motion.div>
+            </div>
 
             {/* Linked Risk Card */}
             <motion.div
                 initial={{ opacity: 1, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="glass-card lg:col-span-3 group/risk"
+                className="glass-card"
             >
                 <CardHeader icon={Shield} title={t('fields.linked_risk', { ns: 'kris' })} className="mb-8" />
 
@@ -192,7 +192,8 @@ export function KRIDetailOverviewTab({
                                 </div>
 
                                 <div className="pt-8 border-t border-border">
-                                    <div className="flex items-center gap-2 text-xs font-bold text-accent-text uppercase tracking-wide opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 -translate-x-2 group-hover:translate-x-0 group-focus-visible:translate-x-0 transition-[opacity,transform,translate] duration-500">
+                                    {/* #191: essential action copy is always visible; hover/focus only underline it. */}
+                                    <div data-testid="kri-linked-risk-action" className="flex items-center gap-2 text-sm font-semibold text-accent-text group-hover:underline group-focus-visible:underline">
                                         {t('overview.view_complete_risk_analysis', { ns: 'kris' })}
                                         <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
                                     </div>
@@ -212,8 +213,7 @@ export function KRIDetailOverviewTab({
             <motion.div
                 initial={{ opacity: 1, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
-                className="glass-card lg:col-span-3"
+                className="glass-card"
             >
                 <CardHeader title={t('overview.metadata', { ns: 'kris' })} />
                 <dl className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -231,6 +231,6 @@ export function KRIDetailOverviewTab({
                     </div>
                 </dl>
             </motion.div>
-        </div>
+        </DetailSectionStack>
     );
 }

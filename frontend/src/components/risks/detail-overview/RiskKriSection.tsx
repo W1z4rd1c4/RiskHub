@@ -26,7 +26,7 @@ export function RiskKriSection({
     const { t } = useTranslation(['risks', 'common']);
 
     return (
-        <motion.div variants={item} className="glass-card flex flex-col gap-6 md:col-span-2 lg:col-span-3">
+        <motion.div variants={item} initial="hidden" animate="show" className="glass-card flex flex-col gap-6">
             <CardHeader
                 icon={FileText}
                 title={t('overview.risk_appetite_indicators', { ns: 'risks' })}
