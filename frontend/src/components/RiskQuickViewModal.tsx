@@ -49,7 +49,7 @@ function RiskQuickViewContent({ risk }: { risk: Risk }) {
         return (
             <>
                 <span className={cn('text-2xl font-bold tabular-nums', severityClass('text', band))}>{score}</span>
-                <SeverityBadge band={band} label={t(RISK_BAND_LABEL_KEYS[band])} className="uppercase tracking-wide" />
+                <SeverityBadge band={band} label={t(RISK_BAND_LABEL_KEYS[band])} />
             </>
         );
     };
