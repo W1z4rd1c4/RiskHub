@@ -16,6 +16,7 @@ import { X, type LucideIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/hooks';
+import { OVERLAY_ENTRANCE, SURFACE_ENTRANCE, useMotionTransition } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 /**
@@ -368,6 +369,10 @@ function DialogShellRoot({
         };
     }, [handleFocusIn, handleKeyDown, isOpen]);
 
+    // #191 motion vocabulary: `overlay` + `surface`, instant under reduced motion.
+    const overlayTransition = useMotionTransition('overlay');
+    const surfaceTransition = useMotionTransition('surface');
+
     const contextValue = useMemo<DialogContextValue>(() => ({
         titleId,
         requestClose,
@@ -385,10 +390,8 @@ function DialogShellRoot({
                 <AnimatePresence>
                     <div className={DIALOG_CONTAINER}>
                         <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={{ duration: 0.2 }}
+                            {...OVERLAY_ENTRANCE}
+                            transition={overlayTransition}
                             className={DIALOG_BACKDROP}
                             data-dialog-backdrop="true"
                             onClick={requestClose}
@@ -396,10 +399,8 @@ function DialogShellRoot({
 
                         <motion.div
                             ref={dialogRef}
-                            initial={{ scale: 0.95, y: 10 }}
-                            animate={{ scale: 1, y: 0 }}
-                            exit={{ scale: 0.95, y: 10 }}
-                            transition={{ duration: 0.2, ease: 'easeOut' }}
+                            {...SURFACE_ENTRANCE}
+                            transition={surfaceTransition}
                             onAnimationComplete={() => {
                                 const dialog = dialogRef.current;
                                 if (
