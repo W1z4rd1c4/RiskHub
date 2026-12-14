@@ -486,8 +486,9 @@ The real browser journey is `tests/frontend/e2e/native-account.spec.ts`. It uses
 fresh installation-bound Admin/CRO invitations, real Argon2/TOTP/backup-code and
 session endpoints, password change, factor enrollment/replacement and EN/CS
 keyboard/axe checks at 1024×768 and 1440×900. It is intentionally skipped in the
-demo-persona suite. Use Node 24 and the backend Python environment to run it against
-an isolated PostgreSQL/Redis fixture. No existing app database may be reused.
+demo-persona suite. Use Node 24.15 or a later 24.x (`engines.node` `^24.15.0`) and
+the backend Python environment to run it against an isolated PostgreSQL/Redis
+fixture. No existing app database may be reused.
 
 ```bash
 # Supply a disposable loopback URL whose database name is riskhub_native_e2e_<unique_run>.
@@ -562,7 +563,7 @@ recovery and privileged offline escalation. It checks EN/CS desktop focus and ax
 use `--public-url http://localhost:15176` and either MFA policy. Serve its backend on
 18003, then run Vite with `VITE_DEV_API_TARGET=http://localhost:18003` on port 15176.
 
-From `frontend`, with Node 24 and the backend interpreter:
+From `frontend`, with Node 24.15 or a later 24.x and the backend interpreter:
 
 ```bash
 NATIVE_E2E_ROOT=/private/tmp/riskhub-native-admin-<unique-run> \
