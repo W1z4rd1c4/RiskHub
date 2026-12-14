@@ -1,9 +1,19 @@
 # Private API boundary pilot (#254)
 
-This is a bounded first migration, not completion of the 69-test classification.
-It covers `_risk_questionnaires` and `_control_execution`, plus the service-to-HTTP
-adapter inversion assertion. Existing unrelated architecture, transaction, policy,
-uniqueness and delegation assertions remain in force.
+Each private service package (`backend/app/services/_*`) in the #253
+classification declares, in its initializer, which names callers may use
+(`CALLER_EXPORTS`, `CALLER_ROLES`, `CALLER_FACADES`). Tests enforce those
+declarations for every production caller: all 25 required packages declare. This
+document records the declarations, the registries and pinned lists that guard them
+("Registries and pinned lists" is the one statement of their policy), the caller
+check, the bound-object check, the dependency-direction import rules, and, per
+family tranche, where each retired source-text deepening lock (#255) went.
+Existing unrelated architecture, transaction, policy, uniqueness and delegation
+assertions remain in force.
+
+"Pilot" in this file's and the tests' names is historical: the first step covered
+only `_risk_questionnaires` and `_control_execution`. The next three sections are
+that step's record.
 
 ## Declaration and compatibility
 
@@ -79,10 +89,6 @@ and HTTP test bytes remain identical. It executes both the existing eligible,
 idempotent open journey and the forbidden-user journey through the mounted API.
 No expectation is rewritten to follow a renamed implementation path.
 
-Local source/test approval is distinct from future exact-head hosted, PostgreSQL
-and integrated-main acceptance. Issue #254 remains open for the remaining mapped
-assertions and packages.
-
 
 ## Reporting and listing tranche (#267, partial #254)
 
@@ -106,8 +112,11 @@ invariants keep their own behaviour tests and import rules.
 
 The declared boundary also covers `_dashboard_metrics`, `_monitoring_status` and
 `_quarterly_comparison`. Reviewed named exports replace cross-package leaf
-imports. Monitoring row projections and quarterly composition are service-only;
-existing endpoint metric/query names have explicit endpoint roles. Schema enum
+imports. Monitoring row projections and quarterly composition are declared
+service-only. `dashboard.quarterly` still holds `build_quarterly_comparison`
+through the public `quarterly_comparison_service`; that holding is pinned pending a
+decision (see "Registries and pinned lists"). Existing endpoint metric/query names
+have explicit endpoint roles. Schema enum
 consumers retain their existing bindings. `classify_kri_breach` remains the
 canonical `kri_populations` function, re-exported without a second implementation.
 Lazy resolution retains literal declaration data and normal unknown-name errors.
@@ -156,9 +165,10 @@ the authorization contract Markdown stays canonical.
 ## Declaration discovery and package registries (#254)
 
 The checker no longer reads a hand list of packages. `declared_packages(root)` in
-`tests/backend/pytest/architecture/_private_api_boundary.py` discovers every
-top-level `backend/app/services/_*/__init__.py` that assigns `CALLER_EXPORTS`,
-`CALLER_ROLES` or `CALLER_FACADES`, and the table-driven lock enforces each one.
+`tests/backend/pytest/architecture/_private_api_boundary.py` reads every module
+under `backend/app` and discovers each top-level `backend/app/services/_*/__init__.py`
+that assigns `CALLER_EXPORTS`, `CALLER_ROLES` or `CALLER_FACADES`; a declaration
+anywhere else is an error. The table-driven lock enforces each declared package.
 Declaring a package is therefore enough to put its callers under the rule; no
 checker edit is needed. Discovery fails closed: a declaration must be one plain
 top-level literal assignment in the package initializer, used afterwards only as
@@ -169,22 +179,6 @@ declaration, `except`/`match` captures of its name, `setattr`/`globals()` with
 its name as a string, a module attribute store, a wildcard import, a rebound
 `list`) are rejected rather than ignored.
 
-Two hand-written registries in `tests/backend/pytest/architecture/` are compared
-with discovery; neither is generated from the code it guards:
-
-- `_private_api_required_packages.toml` is a durable ARC-05 declaration of the
-  packages targeted by the #253 classification. It carries no expiry. Its length
-  may not drop below `REQUIRED_PACKAGE_FLOOR` in `test_private_api_boundaries.py`,
-  so a package cannot leave it, with or without its declaration, unless that pin
-  changes in the same reviewed change. A package outside this list that declares
-  is still enforced.
-- `_private_api_pending_declarations.toml` lists the required packages that have
-  not declared yet. It is shrink-only and carries no calendar
-  expiry. It must equal the required packages minus the declared packages
-  exactly, so a stale entry or a dropped declaration fails. Its length may not
-  exceed `PENDING_DECLARATION_CEILING` in `test_private_api_boundaries.py`, and
-  each entry needs a reason and `issue = "#254"`.
-
 `test_every_declared_package_rejects_seeded_bypasses` runs once per discovered
 package. It takes a declared name whose runtime object is defined in an
 implementation module of the package, then checks three cases. Importing that
@@ -194,13 +188,54 @@ declared name from the root passes for a service caller and for each endpoint
 the declaration allows. A package whose declared names are all defined in its
 initializer fails this proof.
 
-The pending list is empty and `PENDING_DECLARATION_CEILING` is 0. Both stay, so a
-re-added entry fails. A package that becomes required later is added to the
-required list (raising the floor) in the same change that declares it. If it
-cannot declare in that change, it gets a pending entry with a reason, and the
-same reviewed change raises the ceiling by one; the change that declares it
-deletes the entry and lowers the ceiling again. The caller exception list
-`_private_api_exceptions.toml` stays empty and keeps its own expiry schema.
+### Pre-existing root exports
+
+Every tranche kept the root exports a package already had, including names with no
+caller outside the package, and declared them for service callers. They were
+already the package's public names; removing one is a surface change judged per
+name, not a side effect of declaring. A name nothing calls at all, inside its
+package or out, is different: `_governed_mutations.is_governed_approval` had no
+caller, test, script or doc anywhere, so it was deleted rather than declared.
+
+### Registries and pinned lists
+
+This is the one statement of the policy; the TOML headers, the test constants and
+the architecture README point here. Every list below lives in
+`tests/backend/pytest/architecture/`, is hand-written (never generated from the
+code it guards), and is compared exactly with what the code shows, so a missing
+entry and a stale entry both fail. Each pinned list is shrink-only: its length may
+not exceed a ceiling constant in `test_private_api_boundaries.py`. A change that
+must add an entry raises the ceiling in the same reviewed change, with a reason;
+the change that removes the entry lowers it again. Entries carry a non-empty
+`reason` and `issue = "#254"`. Only caller exceptions carry a calendar expiry; no
+other list does.
+
+- `_private_api_required_packages.toml`: the 25 packages of the #253
+  classification, a durable ARC-05 declaration. Every required package
+  declares or is pending. `REQUIRED_PACKAGE_FLOOR` (25) pins it from below, so a package cannot
+  leave it, with or without its declaration, unless the pin changes in the same
+  change. A package that becomes required declares in the change that adds it.
+- `_private_api_pending_declarations.toml`: required packages that do not declare
+  yet. It must equal required minus declared. It is empty and
+  `PENDING_DECLARATION_CEILING` is 0; both stay, so a re-added entry fails. A newly
+  required package that cannot declare at once gets an entry under the rule above.
+- `_private_api_undeclared_packages.toml`: the 11 private packages outside the
+  #253 classification (`UNDECLARED_PACKAGE_CEILING` = 11). Every
+  `app/services/_*` package directory is required or listed here, exactly: a new
+  private package must declare (and join the required list), and a listed package
+  that declares or disappears leaves a stale entry.
+- `_private_api_pinned_holdings.toml`: endpoints that hold a declared object
+  outside their role (`PINNED_HOLDING_CEILING` = 2). The real-endpoint
+  bound-object walk checks roles; its violations must equal this list exactly. The
+  two entries reach a service-only name through a public service module:
+  `controls.crud.detail` holds `_control_execution.control_capabilities` via
+  `authorization_capabilities`, and `dashboard.quarterly` holds
+  `_quarterly_comparison.build_quarterly_comparison` via
+  `quarterly_comparison_service`. A facade declaration versus re-routing is
+  pending with the PM; this is not a calendar expiry.
+- `_private_api_exceptions.toml`: reviewed caller-to-leaf exceptions, with a
+  per-entry expiry. It stays empty and a lock keeps it empty; endpoint exceptions
+  are forbidden.
 
 `caller_violations(root)` in `_private_api_boundary.py` is the one repository-wide
 caller scan (`backend/app`, `backend/scripts`, `scripts`). The sandboxed move
@@ -211,21 +246,32 @@ of scanning less.
 
 Dependency-direction rules ask whether a module reaches another module at all,
 which the declaration checker does not answer. They share one resolver,
-`import_targets` in `_private_api_boundary.py`. It resolves absolute and relative
-imports (deferred ones too), `importlib.import_module`, `__import__` and
-`sys.modules[...]` with string literals, `getattr` with a literal name, attribute
-chains on imported names and their simple aliases, and names re-exported through
-a package root (eagerly or by a literal `_BINDINGS` map) or another module, read
-from the binding module's source. A dynamic import without a literal target fails
-closed. `calls_only` returns what a module calls, ignoring locally shadowed names,
-for rules that require a bound name to be used.
+`import_targets` in `_private_api_boundary.py`, through `forbidden_import_targets`
+(the #33 service-to-HTTP rule included). It resolves absolute, relative, deferred
+and star imports; `importlib.import_module`, `__import__` (with `fromlist`),
+`importlib.util.find_spec`, `pkgutil.resolve_name` and `sys.modules[...]` with
+string literals, positional or `name=`; `getattr` and `vars(...)[...]` /
+`__dict__[...]` with a literal name; `exec`/`eval` of literal code (analysed as
+code); attribute chains on imported names and their simple aliases; and names
+re-exported through a package root (eagerly or by its literal `_BINDINGS` map) or
+another module (imports, star imports, `name = module.attribute`), read from the
+binding module's source. A dynamic import, `sys.modules` lookup or `exec`/`eval`
+without a literal fails closed. `lazy_root_violations` keeps that map complete:
+every module with a module-level `__getattr__` must define one top-level literal
+`_BINDINGS`, the canonical `__getattr__` over it, and (for a declared root) the
+same names and targets in its type-checking imports, `_BINDINGS` and
+`CALLER_EXPORTS`. The caller check (`violations`) follows the same dynamic forms.
+`calls_only` returns what a module calls, ignoring locally shadowed names, for
+rules that require a bound name to be used. Not covered: imports by file path and
+namespace mutation such as `globals().update(...)`.
 
 The static checker sees import statements, so a public module that re-exports a
 declared name hands it to any caller of that module. `bound_object_violations`
 compares a loaded caller's globals with the declared objects by identity. No
-endpoint module may hold a function or class defined inside a declared package
-that no package exports. The identity routes may hold no declared object outside
-their role.
+endpoint module (nor `app.main`, whose `@app.get` routes make it an endpoint
+caller) may hold a function or class defined inside a declared package that no
+package exports, or a declared object outside its role, except the two pinned
+holdings above.
 
 ### Family A tranche
 
@@ -251,9 +297,9 @@ registries. `test_approvals_private_boundaries.py` proves a tolerated move of
 | Lock (`test_architecture_deepening_approvals.py`, #) | Outcome |
 |---|---|
 | #4 notification helpers: no duplicate `can_view` | Removed → `test_approval_workflow.py::TestApprovalWorkflow::test_notification_recipients_skip_hidden_approval_resource` |
-| #5 `can_resolve_approvals` call sites | Kept (D, AST call-site rule) + seeded calls |
+| #5 `can_resolve_approvals` call sites | Kept (D) on the shared resolver: no module outside the policy/permissions owners reaches it by any `import_targets` form or names it; seeded call, alias, getattr, `partial`, `map` and dynamic-import uses |
 | #6 `resolve_approval_privilege_tier` location | Removed (P) → `test_approval_privilege_tier.py::test_privilege_tier_matches_legacy_ladder_for_privileged_scenario_match` |
-| #7 fixed vendor policy authority | Kept (D, AST names) + seeded sources |
+| #7 fixed vendor policy authority | Kept (D) on the shared resolver: the module behind the declared `is_live_eligible_vendor_resolver` calls `approval_privilege_tier` and reaches no `can_resolve_approvals`; seeded aliased-permission and mention-only sources, and a mention-only rewrite of the real module, fail |
 | #21 entity routes use lifecycle | P deleted; import half → `_entity_mutation_lifecycle` endpoint surface (seeded in `test_approvals_private_boundaries.py`); behaviour → `test_approvals.py::test_delete_request_allowed_when_edit_request_pending`, `test_kris_rbac.py::test_non_privileged_edit_requires_approval`, `test_kris_rbac.py::test_privileged_user_can_edit_directly` |
 | #22 lifecycle split modules | P/S deleted (declaration); endpoint ban → `test_architecture_deepening_tooling.py::test_backend_service_modules_do_not_import_endpoint_adapters`; policy → `test_pending_delete_policy.py::test_pending_delete_assertions_preserve_active_completed_and_pending_contracts` |
 | #23 split modules own implementation | Kept the D half as an `import_targets` rule (`approval_plans` may not reach `lifecycle` in any form, including root names bound to it by `_BINDINGS`) + seeded imports; name/forwarder S deleted |
@@ -334,7 +380,7 @@ Implementation submodules (`lifecycle`, `links`, `reports`, `projection`,
 the package root; the codemod commit changed import lines only.
 
 Declared names are the names production callers used, plus the pre-existing root
-exports that are still package-owned. Names that only lifecycle routes need are
+exports that are still package-owned (see "Pre-existing root exports"). Names that only lifecycle routes need are
 `endpoint` names. Low-level names keep a role, so a new endpoint cannot use them:
 
 - `config_adapter`: the Risk Hub entity routes (`riskhub._shared`,

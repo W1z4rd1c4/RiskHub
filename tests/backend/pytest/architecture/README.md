@@ -104,28 +104,10 @@ after `select(Model.x)`. `QuarterlyMetricSnapshot` was the last such model.
 
 ### Private API declaration registries — 2026-12-14
 
-`_private_api_boundary.py` discovers the packages it enforces from their
-`CALLER_EXPORTS` declarations (`declared_packages`); the hand-maintained
-`PILOT_PACKAGES` tuple is gone. Two ARC-05 registries are compared with that
-discovery in `test_private_api_boundaries.py`:
-
-- `_private_api_required_packages.toml` is a durable architecture declaration of
-  the 25 packages from the #253 classification. It has no expiry.
-- `_private_api_pending_declarations.toml` lists the required packages that have
-  not declared yet. It has no calendar expiry. It must equal required minus
-  declared exactly, its length is capped by `PENDING_DECLARATION_CEILING`, and
-  each entry needs a reason and an `issue` reference to #254. It only shrinks,
-  and the tranche that empties it deletes it.
-
-Neither file is generated from imports. `_private_api_exceptions.toml` is
-unchanged: it stays empty, with per-entry expiry for future reviewed caller
-exceptions. See `docs/development/private-api-boundary-pilot.md`.
-
-#### Correction — 2026-12-14
-
-Two statements in the section above are superseded. Discovery accepts any of
-`CALLER_EXPORTS`, `CALLER_ROLES` or `CALLER_FACADES` as a declaration (and
-rejects later mutation or reflection of them), not only `CALLER_EXPORTS`. The
-pending file is not deleted when it empties: the empty list and
-`PENDING_DECLARATION_CEILING = 0` stay, so a re-added entry fails, and the
-required list is also pinned from below by `REQUIRED_PACKAGE_FLOOR`.
+`_private_api_boundary.py` discovers the packages it enforces from their caller
+declarations (`declared_packages`). Five lists in this directory guard the
+declarations: `_private_api_required_packages.toml`,
+`_private_api_pending_declarations.toml`, `_private_api_undeclared_packages.toml`,
+`_private_api_pinned_holdings.toml` and `_private_api_exceptions.toml`, with their
+pins in `test_private_api_boundaries.py`. Their policy is stated once, in
+`docs/development/private-api-boundary-pilot.md` ("Registries and pinned lists").

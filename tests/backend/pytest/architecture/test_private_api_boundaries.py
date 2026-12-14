@@ -28,22 +28,12 @@ pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
 
-# Pinned ceiling on `_private_api_pending_declarations.toml` (no calendar expiry). It
-# started at 18 of the 25 required packages on 2026-12-14; the family A tranche declared
-# the last pending packages and set it to 0. The empty pending file and this pin stay, so
-# a re-added entry fails. Seeded registry tests use synthetic registries, never the
-# real file's entries.
+# Pins on the private API registries. Policy (one statement): pilot doc,
+# docs/development/private-api-boundary-pilot.md, "Registries and pinned lists".
+# Seeded registry tests use synthetic registries, never the real files' entries.
 PENDING_DECLARATION_CEILING = 0
-# Pinned floor on `_private_api_required_packages.toml`: the 25 packages of the #253
-# classification. With no pending entries every required package must declare, and
-# a package cannot leave the required list (with or without its declaration) unless
-# this pin changes in the same reviewed change.
 REQUIRED_PACKAGE_FLOOR = 25
-# Pinned ceiling on `_private_api_pinned_holdings.toml` (policy: pilot doc, "Registries
-# and pinned lists"). Two endpoint holdings await a facade-vs-re-routing decision.
 PINNED_HOLDING_CEILING = 2
-# Pinned ceiling on `_private_api_undeclared_packages.toml` (same policy): the 11 private
-# packages outside the #253 classification on 2026-12-14. It only goes down.
 UNDECLARED_PACKAGE_CEILING = 11
 
 
