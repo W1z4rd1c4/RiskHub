@@ -1,53 +1,42 @@
-"""Architecture deepening locks for family A: approvals and governed mutations."""
+"""Architecture deepening locks for family A: approvals and governed mutations.
+
+Only dependency rules remain here, each with a seeded violation. The family A
+name-location and source-text locks were retired under #254/#255. The declared
+caller surfaces of `_approval_queue`, `_approval_execution`,
+`_entity_mutation_lifecycle`, `_kri_history` and `_governed_mutations` now own
+the name-location decisions. Behaviour tests assert the source-text decisions.
+docs/development/private-api-boundary-pilot.md ("Family A tranche") maps each
+retired lock to its replacement or pointer.
+"""
 
 from __future__ import annotations
 
-import inspect
+import ast
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from tests.backend.pytest._architecture_deepening_support import (
-    _defined_function_names,
-    _function_body_source,
-    _has_varargs_forwarder,
-    _imports_relative_module,
-    _source,
-)
+from tests.backend.pytest._architecture_deepening_support import REPO_ROOT
+from tests.backend.pytest.architecture._private_api_boundary import Surface, violations
 
 pytestmark = pytest.mark.contract
 
-
-def test_notification_approval_helpers_no_duplicate_can_view() -> None:
-    """S6.5: duplicate can_user_view_approval_resource removed; canonical consumed."""
-    import importlib
-    import inspect
-
-    helpers = importlib.import_module("app.services._notification_approval_helpers")
-    assert not hasattr(helpers, "can_user_view_approval_resource"), (
-        "S6.5: duplicate must be deleted from _notification_approval_helpers"
-    )
-    src = inspect.getsource(helpers.eligible_approval_notification_recipients)
-    assert "can_view_approval_resource" in src, (
-        "Caller must consume approval_scenario_policy.can_view_approval_resource"
-    )
-
-
-def test_can_resolve_approvals_only_in_policy_or_permissions() -> None:
-    """S6.6: can_resolve_approvals calls stay behind the canonical tier helper."""
-    import ast
-    from pathlib import Path
-
-    repo = Path(__file__).resolve().parents[3]
-    backend_app = repo / "backend" / "app"
-    allowed = {
+_CAN_RESOLVE_ALLOWED = frozenset(
+    {
         "backend/app/services/approval_scenario_policy.py",
         "backend/app/core/_permissions/evaluation.py",
         "backend/app/core/permissions.py",
     }
+)
+
+
+def _can_resolve_approvals_call_sites(root: Path) -> list[str]:
+    """Every call of can_resolve_approvals outside the canonical tier helper and core permissions."""
     offenders: list[str] = []
-    for py in backend_app.rglob("*.py"):
-        rel = str(py.relative_to(repo))
-        if rel in allowed:
+    for py in sorted((root / "backend" / "app").rglob("*.py")):
+        rel = py.relative_to(root).as_posix()
+        if rel in _CAN_RESOLVE_ALLOWED:
             continue
         try:
             tree = ast.parse(py.read_text(encoding="utf-8"))
@@ -57,372 +46,112 @@ def test_can_resolve_approvals_only_in_policy_or_permissions() -> None:
             if not isinstance(node, ast.Call):
                 continue
             fn = node.func
-            name = (
-                fn.id
-                if isinstance(fn, ast.Name)
-                else fn.attr
-                if isinstance(fn, ast.Attribute)
-                else None
-            )
+            name = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else None
             if name == "can_resolve_approvals":
                 offenders.append(f"{rel}:{node.lineno}")
+    return offenders
+
+
+def test_can_resolve_approvals_only_in_policy_or_permissions() -> None:
+    """S6.6: can_resolve_approvals calls stay behind the canonical tier helper."""
+    offenders = _can_resolve_approvals_call_sites(REPO_ROOT)
     assert not offenders, (
         "S6.6: can_resolve_approvals() must only be called from approval_scenario_policy "
         "or core.permissions. Offenders:\n  " + "\n  ".join(offenders)
     )
 
 
-def test_resolve_approval_privilege_tier_canonical() -> None:
-    """S6.6: helper exported from approval_scenario_policy."""
-    import importlib
+@pytest.mark.parametrize(
+    ("relative", "source", "offending"),
+    [
+        ("backend/app/services/seeded.py", "def f(user):\n    return can_resolve_approvals(user)\n", True),
+        ("backend/app/services/seeded.py", "def f(p, user):\n    return p.can_resolve_approvals(user)\n", True),
+        ("backend/app/core/permissions.py", "def f(user):\n    return can_resolve_approvals(user)\n", False),
+    ],
+)
+def test_can_resolve_approvals_call_site_rule_rejects_seeded_calls(
+    tmp_path: Path, relative: str, source: str, offending: bool
+) -> None:
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True)
+    path.write_text(source)
+    assert bool(_can_resolve_approvals_call_sites(tmp_path)) is offending
 
-    policy = importlib.import_module("app.services.approval_scenario_policy")
-    assert hasattr(policy, "resolve_approval_privilege_tier")
-    assert hasattr(policy, "ApprovalPrivilegeTier")
+
+def _vendor_policy_authority_violations(source: str) -> list[str]:
+    referenced = {node.id for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Name)}
+    found = []
+    if "can_resolve_approvals" in referenced:
+        found.append("second direct permission seam: can_resolve_approvals")
+    if "approval_privilege_tier" not in referenced:
+        found.append("canonical approval_privilege_tier not used")
+    return found
 
 
 def test_fixed_vendor_policy_uses_canonical_approval_authority() -> None:
     """Vendor governance must not create a second direct permission seam."""
-    import ast
-    from pathlib import Path
-
-    path = (
-        Path(__file__).resolve().parents[3]
-        / "backend/app/services/_governed_mutations/fixed_vendor_policy.py"
-    )
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    referenced_names = {
-        node.id for node in ast.walk(tree) if isinstance(node, ast.Name)
-    }
-    assert "can_resolve_approvals" not in referenced_names
-    assert "approval_privilege_tier" in referenced_names
+    path = REPO_ROOT / "backend/app/services/_governed_mutations/fixed_vendor_policy.py"
+    assert _vendor_policy_authority_violations(path.read_text(encoding="utf-8")) == []
 
 
-def test_entity_mutation_routes_use_lifecycle_interface() -> None:
-    from app.api.v1.endpoints.controls.crud import archive as control_archive
-    from app.api.v1.endpoints.controls.crud import update as control_update
-    from app.api.v1.endpoints.kris.crud import archive as kri_archive
-    from app.api.v1.endpoints.kris.crud import update as kri_update
-    from app.api.v1.endpoints.risks.crud import archive as risk_archive
-    from app.api.v1.endpoints.risks.crud import update as risk_update
-    from app.services._entity_mutation_lifecycle import lifecycle
-
-    assert hasattr(lifecycle, "EntityMutationOutcome")
-
-    route_source = (
-        inspect.getsource(risk_update)
-        + inspect.getsource(risk_archive)
-        + inspect.getsource(control_update)
-        + inspect.getsource(control_archive)
-        + inspect.getsource(kri_update)
-        + inspect.getsource(kri_archive)
-    )
-
-    for lifecycle_function in (
-        "update_risk_detail",
-        "archive_risk_detail",
-        "update_control_detail",
-        "archive_control_detail",
-        "update_kri_detail",
-        "archive_kri_detail",
-    ):
-        assert lifecycle_function in route_source
-
-    for approval_choreography in (
-        "create_approval_request_with_audit",
-        "build_approval_queued_response",
-        "load_approval_scenario_policy",
-    ):
-        assert approval_choreography not in route_source
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def resolve(user):\n    return approval_privilege_tier(user) and can_resolve_approvals(user)\n",
+        "def resolve(user):\n    return user.is_active\n",
+    ],
+    ids=["direct-permission-seam", "no-canonical-tier"],
+)
+def test_fixed_vendor_policy_authority_rule_rejects_seeded_sources(source: str) -> None:
+    assert _vendor_policy_authority_violations(source)
 
 
-def test_entity_mutation_lifecycle_uses_split_service_modules() -> None:
-    from app.services._entity_mutation_lifecycle import (
-        approval_plans,
-        archive_plans,
-        direct_apply,
-        lifecycle,
-        policy,
-        projection,
-    )
-
-    assert hasattr(policy, "assert_no_pending_delete")
-    assert hasattr(approval_plans, "create_risk_edit_approval_if_required")
-    assert hasattr(direct_apply, "reload_risk_with_relationships")
-    assert hasattr(archive_plans, "assert_can_request_delete_risk")
-    assert hasattr(projection, "serialize_risk_mutation_response")
-
-    lifecycle_source = inspect.getsource(lifecycle)
-    for module_name in ("approval_plans", "archive_plans", "direct_apply", "policy"):
-        assert f"app.services._entity_mutation_lifecycle.{module_name}" in lifecycle_source
-
-    direct_apply_source = inspect.getsource(direct_apply)
-    assert "app.services._entity_mutation_lifecycle.projection" in direct_apply_source
-    assert "app.api.v1.endpoints" not in lifecycle_source
+_APPROVAL_PLANS = "app.services._entity_mutation_lifecycle.approval_plans"
+_LIFECYCLE = Surface("app.services._entity_mutation_lifecycle.lifecycle", {}, {}, ())
 
 
-def test_entity_mutation_split_modules_own_implementation() -> None:
-    assert not _imports_relative_module(
-        "backend/app/services/_entity_mutation_lifecycle/approval_plans.py",
-        "lifecycle",
-    )
-    assert not _has_varargs_forwarder("backend/app/services/_entity_mutation_lifecycle/approval_plans.py")
-
-    assert {
-        "create_risk_edit_approval_if_required",
-        "create_control_edit_approval_if_required",
-        "create_kri_edit_approval_if_required",
-    } <= _defined_function_names("backend/app/services/_entity_mutation_lifecycle/approval_plans.py")
-    assert {
-        "apply_risk_update_directly",
-        "apply_control_update_directly",
-        "apply_kri_update_directly",
-    } <= _defined_function_names("backend/app/services/_entity_mutation_lifecycle/direct_apply.py")
-    assert {
-        "archive_risk_detail",
-        "archive_control_detail",
-        "archive_kri_detail",
-    } <= _defined_function_names("backend/app/services/_entity_mutation_lifecycle/archive_plans.py")
-
-    lifecycle_helpers = _defined_function_names("backend/app/services/_entity_mutation_lifecycle/lifecycle.py")
-    assert "_create_risk_edit_approval_if_required" not in lifecycle_helpers
-    assert "_create_control_edit_approval_if_required" not in lifecycle_helpers
-    assert "_risk_score_change_set" not in lifecycle_helpers
+def test_entity_mutation_approval_plans_do_not_import_the_lifecycle_module() -> None:
+    """approval_plans sits below lifecycle; importing it back would close an intra-package cycle."""
+    source = (REPO_ROOT / "backend/app/services/_entity_mutation_lifecycle/approval_plans.py").read_text()
+    assert violations(source, _APPROVAL_PLANS, (_LIFECYCLE,)) == []
 
 
-def test_kri_history_routes_use_governance_interface() -> None:
-    from app.api.v1.endpoints.kris import history
-    from app.services._kri_history import governance
-
-    assert hasattr(governance, "KriValueGovernanceOutcome")
-    assert hasattr(governance, "KriCorrectionExecutionPlan")
-    assert hasattr(governance, "KriHistoryProjection")
-
-    route_source = inspect.getsource(history)
-    for governance_function in (
-        "record_kri_value_governance",
-        "list_kri_history_projection",
-        "correct_kri_history_governance",
-    ):
-        assert governance_function in route_source
-
-    for route_owned_choreography in (
-        "create_kri_history_correction_approval",
-        "load_approval_scenario_policy",
-        "build_kri_history_response",
-    ):
-        assert route_owned_choreography not in route_source
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from .lifecycle import update_risk_detail\n",
+        "from . import lifecycle\nlifecycle.update_risk_detail\n",
+        "from app.services._entity_mutation_lifecycle.lifecycle import update_risk_detail\n",
+        "import app.services._entity_mutation_lifecycle.lifecycle as back\nback.update_risk_detail\n",
+        "def later():\n    from .lifecycle import update_risk_detail\n",
+    ],
+)
+def test_approval_plans_lifecycle_import_rule_rejects_seeded_imports(source: str) -> None:
+    assert violations(source, _APPROVAL_PLANS, (_LIFECYCLE,))
+    assert violations("from .policy import assert_no_pending_delete\n", _APPROVAL_PLANS, (_LIFECYCLE,)) == []
 
 
-def test_kri_history_uses_service_owned_intake_and_projection() -> None:
-    from app.services._kri_history import approval_intake, direct_application, governance, projection
+def _binds_vendor_link_bridge(approval_module: object) -> bool:
+    from app.services._vendor_links import kri_bridge
 
-    assert hasattr(approval_intake, "create_kri_submission_approval")
-    assert hasattr(approval_intake, "create_kri_history_correction_approval")
-    assert hasattr(direct_application, "apply_kri_value_directly")
-    assert hasattr(projection, "serialize_kri_history_response")
-
-    service_sources = (
-        inspect.getsource(approval_intake)
-        + inspect.getsource(direct_application)
-        + inspect.getsource(governance)
-        + inspect.getsource(projection)
-    )
-    assert "app.api.v1.endpoints" not in service_sources
-    assert "approval_intake" in inspect.getsource(governance)
-
-
-def test_kri_history_direct_application_and_routes_do_not_use_private_wrappers() -> None:
-    direct_path = "backend/app/services/_kri_history/direct_application.py"
-    assert not _has_varargs_forwarder(direct_path)
-    assert "_apply_kri_value_directly" not in _source(direct_path)
-
-
-def test_approval_kri_history_execution_delegates_to_kri_history_module() -> None:
-    from app.services._kri_history import approval_execution
-
-    assert hasattr(approval_execution, "apply_approved_kri_value_submission")
-    assert hasattr(approval_execution, "apply_approved_kri_history_correction")
-    assert hasattr(approval_execution, "record_approved_kri_current_value_edit")
-
-    submission_correction_sources = (
-        _source("backend/app/services/_approval_execution/kri_value_submission.py")
-        + _source("backend/app/services/_approval_execution/kri_history_correction.py")
-    )
-    generic_edit_source = _source("backend/app/services/_approval_execution/kri_generic_edit.py")
-    approval_sources = submission_correction_sources + generic_edit_source
-    for leaked_kri_history_detail in (
-        "KRIHistoryService",
-        "capture_kri_value_mutation_snapshot",
-        "build_kri_value_mutation_changes",
-        "kri_value_created",
-        "kri_history_corrected",
-    ):
-        assert leaked_kri_history_detail not in approval_sources
-    assert "kri_updated" not in submission_correction_sources
-
-    assert "apply_approved_kri_value_submission(" in approval_sources
-    assert "apply_approved_kri_history_correction(" in approval_sources
-    assert "record_approved_kri_current_value_edit(" in approval_sources
+    bound = getattr(approval_module, "apply_kri_vendor_assignment_change", None)
+    return bound is kri_bridge.apply_kri_vendor_assignment_change
 
 
 def test_approval_kri_vendor_assignment_delegates_to_vendor_link_module() -> None:
+    """Approved KRI edits change vendor links through the vendor-link KRI bridge itself.
+
+    Identity of the bound object is asserted, so importing it from the `_vendor_links`
+    root or a leaf both pass; a second implementation does not.
+    """
     from app.services._approval_execution import kri_generic_edit
-    from app.services._vendor_links import kri_bridge
 
-    # The approval path binds the vendor-link KRI bridge itself, whether it imports the
-    # `_vendor_links` root or a leaf; no import line or file location is pinned.
-    assert kri_generic_edit.apply_kri_vendor_assignment_change is kri_bridge.apply_kri_vendor_assignment_change
-
-    approval_source = _source("backend/app/services/_approval_execution/kri_generic_edit.py")
-
-    assert "apply_kri_vendor_assignment_change(" in approval_source
-    for low_level_vendor_behavior in (
-        "ensure_vendors_exist",
-        "assign_vendors_to_kri",
-    ):
-        assert low_level_vendor_behavior not in approval_source
+    assert _binds_vendor_link_bridge(kri_generic_edit)
 
 
-def test_approval_archive_side_effects_delegate_to_entity_lifecycle_module() -> None:
-    from app.services._entity_mutation_lifecycle import archive_plans
+def test_vendor_link_bridge_rule_rejects_a_seeded_second_implementation() -> None:
+    async def apply_kri_vendor_assignment_change(*args: object, **kwargs: object) -> None:
+        return None
 
-    for lifecycle_function in (
-        "archive_risk_no_commit",
-        "archive_control_no_commit",
-        "archive_kri_no_commit",
-    ):
-        assert hasattr(archive_plans, lifecycle_function)
-
-    delete_source = _source("backend/app/services/_approval_execution/delete_side_effects.py")
-
-    for lifecycle_function in (
-        "archive_risk_no_commit(",
-        "archive_control_no_commit(",
-        "archive_kri_no_commit(",
-    ):
-        assert lifecycle_function in delete_source
-
-    for low_level_archive_behavior in (
-        ".mark_archived(",
-        "risk_archived",
-        "control_archived",
-        "kri_archived",
-        "utc_now",
-    ):
-        assert low_level_archive_behavior not in delete_source
-
-
-def test_risk_restore_passes_display_name_before_activity_redaction() -> None:
-    restore_source = _function_body_source(
-        "backend/app/services/_entity_mutation_lifecycle/lifecycle.py",
-        "restore_risk_detail",
-    )
-    adapter_source = _function_body_source("backend/app/core/audit/risk.py", "risk_restored")
-
-    assert "risk_restored(" in restore_source
-    assert "entity_name=risk_display_name(risk)" in adapter_source
-    assert "safe_entity_label=risk.risk_id_code" in adapter_source
-
-
-def test_approval_queue_routes_use_queue_lifecycle_module() -> None:
-    """S6.3: routes consume the package directly; no `lifecycle` indirection."""
-    from app.api.v1.endpoints.approvals import queue, resolve
-    from app.services import _approval_queue as queue_pkg
-
-    assert hasattr(queue_pkg, "ApprovalQueuePage")
-    assert hasattr(queue_pkg, "ApprovalQueueProjection")
-    assert hasattr(queue_pkg, "ApprovalRequestIntakePlan")
-
-    route_source = inspect.getsource(queue) + inspect.getsource(resolve)
-    assert "from app.services._approval_queue" in route_source
-    assert "from app.services._approval_queue.lifecycle" not in route_source
-
-
-def test_approval_queue_lifecycle_uses_service_owned_helpers() -> None:
-    """S6.3: the package root resolves to service-owned helpers; no lifecycle aggregator."""
-    import importlib
-    import importlib.util
-
-    from app.services import _approval_queue as queue_pkg
-
-    owners = {
-        "ApprovalQueuePage": "contracts",
-        "ApprovalQueueProjection": "contracts",
-        "ApprovalRequestIntakePlan": "contracts",
-        "count_pending_approval_queue": "counts",
-        "create_delete_approval_request": "execution",
-        "list_approval_queue_page": "queries",
-        "list_my_approval_queue_page": "queries",
-    }
-    for name, module_name in owners.items():
-        owner = importlib.import_module(f"app.services._approval_queue.{module_name}")
-        assert getattr(queue_pkg, name) is getattr(owner, name), name
-
-    assert importlib.util.find_spec("app.services._approval_queue.lifecycle") is None
-
-
-def test_approval_queue_lifecycle_delegates_intake_query_projection() -> None:
-    """S6.3: __init__ never inlines write-side logic; banned strings stay banned."""
-    package_source = _source("backend/app/services/_approval_queue/__init__.py")
-    for leaked_implementation_detail in (
-        "create_approval_request_with_audit",
-        "select(ApprovalRequest)",
-        "def _build_delete_intake_plan",
-        "def _approval_queue_page",
-    ):
-        assert leaked_implementation_detail not in package_source
-
-
-def test_auto_reject_kri_approval_consolidated() -> None:
-    """Bonus #75: byte-identical duplicates removed; canonical lives in results."""
-    import importlib
-
-    history = importlib.import_module("app.services._approval_execution.kri_history_correction")
-    submission = importlib.import_module("app.services._approval_execution.kri_value_submission")
-    results = importlib.import_module("app.services._approval_execution.results")
-    assert not hasattr(history, "_auto_reject_kri_approval"), (
-        "Bonus #75: duplicate must be deleted from kri_history_correction"
-    )
-    assert not hasattr(submission, "_auto_reject_kri_approval"), (
-        "Bonus #75: duplicate must be deleted from kri_value_submission"
-    )
-    assert hasattr(results, "auto_reject_kri_approval"), (
-        "Bonus #75: canonical helper must live in _approval_execution.results"
-    )
-
-
-def test_endpoint_shim_build_approval_read_repointed() -> None:
-    """S6.2: endpoint copy deleted; resolve+detail consume queue projection."""
-    import importlib
-    import inspect
-
-    shared = importlib.import_module("app.api.v1.endpoints.approvals._shared")
-    resolve = importlib.import_module("app.api.v1.endpoints.approvals.resolve")
-    detail = importlib.import_module("app.api.v1.endpoints.approvals.detail")
-    projection = importlib.import_module("app.services._approval_queue.projection")
-    assert not hasattr(shared, "_build_approval_read"), (
-        "S6.2: endpoint copy of _build_approval_read must be deleted"
-    )
-    assert hasattr(projection, "build_approval_read"), "canonical must remain"
-    src = inspect.getsource(resolve) + inspect.getsource(detail)
-    assert "build_approval_read" in src, "endpoints must consume canonical helper"
-    assert "_build_approval_read" not in src, "endpoints must not call deleted shim"
-
-
-def test_legacy_risk_status_refusal_precedes_effects_after_authority_and_staleness():
-    helper = _function_body_source(
-        "backend/app/services/_approval_execution/helpers.py", "apply_whitelisted_pending_changes"
-    )
-    assert helper.index("reject_if_stale_pending_change(") < helper.index("validate_changes(changes)")
-    assert helper.index("validate_changes(changes)") < helper.index("setattr(target,")
-    risk_edit = _function_body_source(
-        "backend/app/services/_approval_execution/edit_risk_control.py", "_apply_edit_risk_control"
-    )
-    assert "validate_changes=_validate_risk_edit_status" in risk_edit
-    restore = _function_body_source(
-        "backend/app/services/_entity_mutation_lifecycle/lifecycle.py", "restore_risk_detail"
-    )
-    assert restore.index("_ensure_department_access(") < restore.index("risk_restore_status_unsupported")
-    assert restore.index("risk_restore_status_unsupported") < restore.index("risk.mark_restored(")
-    assert restore.index("risk_restore_status_unsupported") < restore.index("await risk_restored(")
+    seeded = SimpleNamespace(apply_kri_vendor_assignment_change=apply_kri_vendor_assignment_change)
+    assert not _binds_vendor_link_bridge(seeded)
