@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
 import { Building2, Link as LinkIcon, Star, Tag, User } from 'lucide-react';
-import type { ReactNode } from 'react';
 
 import { UserAvatar } from '@/components/access/UserAvatar';
 import { RiskTypeBadge } from '@/components/ui/RiskTypeBadge';
@@ -8,12 +7,10 @@ import { CardHeader } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { Risk } from '@/types/risk';
 
+// #191: the cards enter together once data is ready; no per-card stagger.
 const container = {
     hidden: { opacity: 1 },
-    show: {
-        opacity: 1,
-        transition: { staggerChildren: 0.1 },
-    },
+    show: { opacity: 1 },
 };
 
 const item = {
@@ -28,7 +25,6 @@ interface RiskSummaryCardsProps {
     linkedVendorCount: number | null;
     getColor: (type: string) => string;
     getDisplayName: (type: string) => string;
-    children?: ReactNode;
 }
 
 export function RiskSummaryCards({
@@ -38,7 +34,6 @@ export function RiskSummaryCards({
     linkedVendorCount,
     getColor,
     getDisplayName,
-    children,
 }: RiskSummaryCardsProps) {
     const { t } = useTranslation(['risks', 'common']);
     const typeColor = getColor(risk.risk_type);
@@ -131,8 +126,6 @@ export function RiskSummaryCards({
                     </div>
                 </div>
             </motion.div>
-
-            {children}
         </motion.div>
     );
 }

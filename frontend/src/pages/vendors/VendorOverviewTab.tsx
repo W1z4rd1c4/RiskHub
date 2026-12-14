@@ -20,7 +20,7 @@ import { VendorLinkedRisksTab } from '@/components/vendors/VendorLinkedRisksTab'
 import type { VendorLinkedRegionSummary } from '@/components/vendors/VendorLinkedEntitiesTab';
 
 import { DetailField, DetailFieldList } from '../detail/DetailField';
-import { DetailSection } from '../detail/DetailSection';
+import { DetailSection, DetailSectionStack } from '../detail/DetailSection';
 import { VendorContractsSection } from './VendorContractsSection';
 import { VendorDerivedSection } from './VendorDerivedSection';
 import { VendorRegisterLinksSection } from './VendorRegisterLinksSection';
@@ -58,12 +58,10 @@ interface VendorOverviewTabProps {
     vendor: Vendor;
 }
 
+// #191: the summary cards enter together; no per-card stagger.
 const container = {
     hidden: { opacity: 1 },
-    show: {
-        opacity: 1,
-        transition: { staggerChildren: 0.08 },
-    },
+    show: { opacity: 1 },
 };
 
 const item = {
@@ -169,7 +167,7 @@ export function VendorOverviewTab({
     ].filter(Boolean) as string[];
 
     return (
-        <div className="space-y-8">
+        <DetailSectionStack testId="vendor-overview-sections">
             <motion.div initial={{ opacity: 1, y: 20 }} animate={{ opacity: 1, y: 0 }}>
                 <DetailSection title={t('detail.overview')} icon={ShieldCheck} testId="vendor-overview">
                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -386,6 +384,6 @@ export function VendorOverviewTab({
                     {t('overview.meta.updated_at')}: {formatDate(vendor.updated_at)}
                 </div>
             </div>
-        </div>
+        </DetailSectionStack>
     );
 }

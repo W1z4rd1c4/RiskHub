@@ -67,7 +67,8 @@ export function RiskScoreMatrix({
             <div className="flex gap-1">
                 {/* Y-axis label */}
                 <div className="flex flex-col items-center justify-center mr-1">
-                    <span className={`${labelClass} text-muted-foreground font-bold -rotate-90 whitespace-nowrap`}>
+                    {/* Vertical writing mode: the label takes one line of width, not its text length (#183). */}
+                    <span className={`${labelClass} text-muted-foreground font-bold rotate-180 whitespace-nowrap [writing-mode:vertical-rl]`}>
                         {t('matrix.probability_axis')}
                     </span>
                 </div>
@@ -97,7 +98,6 @@ export function RiskScoreMatrix({
                                         key={`${p}-${i}`}
                                         initial={{ opacity: 1, scale: 0.8 }}
                                         animate={{ opacity: 1, scale: 1 }}
-                                        transition={{ delay: (p + i) * 0.02 }}
                                         className={`${cellClasses} ${onSelect
                                             ? 'hover:scale-105 active:scale-95 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background'
                                             : 'm-0.5'
