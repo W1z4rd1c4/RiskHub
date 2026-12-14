@@ -23,9 +23,9 @@ function renderFooter(props: Partial<ComponentProps<typeof WizardFooter>> = {}) 
 describe('WizardFooter', () => {
     it('offers Cancel and Next on the first step', async () => {
         const user = userEvent.setup();
-        const { onCancel, onNext } = renderFooter({ cancelLabel: 'Back to Risks', nextTestId: 'next' });
+        const { onCancel, onNext } = renderFooter({ cancelLabel: 'Back to risks', nextTestId: 'next' });
 
-        await user.click(screen.getByRole('button', { name: 'Back to Risks' }));
+        await user.click(screen.getByRole('button', { name: 'Back to risks' }));
         expect(onCancel).toHaveBeenCalledTimes(1);
 
         const next = screen.getByTestId('next');

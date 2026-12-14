@@ -461,7 +461,7 @@ describe('ExecutionHistory', () => {
                 controlId={1}
                 controlName="Access Review"
                 canCreateIssue
-                createIssueLabel="New Issue"
+                createIssueLabel="New issue"
             />
         );
 
@@ -469,9 +469,9 @@ describe('ExecutionHistory', () => {
         fireEvent.click(screen.getByText('controls:results.failed'));
         fireEvent.click(screen.getByText('controls:executions.issues_found'));
 
-        expect(screen.getAllByRole('button', { name: 'New Issue' })).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: 'New issue' })).toHaveLength(2);
 
-        fireEvent.click(screen.getAllByRole('button', { name: 'New Issue' })[0]);
+        fireEvent.click(screen.getAllByRole('button', { name: 'New issue' })[0]);
         expect(screen.getByTestId('execution-issue-context')).toHaveTextContent('execution:11:Access Review');
     });
 
@@ -490,11 +490,11 @@ describe('ExecutionHistory', () => {
         ]);
 
         const { container } = renderExecutionHistory(
-            <ExecutionHistory controlId={1} canCreateIssue createIssueLabel="New Issue" />
+            <ExecutionHistory controlId={1} canCreateIssue createIssueLabel="New issue" />
         );
 
         const disclosure = await screen.findByRole('button', { name: /controls:results.failed/i });
-        const issueAction = screen.getByRole('button', { name: 'New Issue' });
+        const issueAction = screen.getByRole('button', { name: 'New issue' });
         expect(disclosure).toHaveAttribute('aria-expanded', 'false');
         expect(disclosure).toHaveAttribute('aria-controls', 'execution-details-31');
         expect(disclosure.contains(issueAction)).toBe(false);
@@ -532,12 +532,12 @@ describe('ExecutionHistory', () => {
                 controlId={1}
                 controlName="Access Review"
                 canCreateIssue={false}
-                createIssueLabel="New Issue"
+                createIssueLabel="New issue"
             />
         );
 
         await screen.findByText('controls:results.failed');
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('renders a retryable error state instead of empty history when loading fails', async () => {

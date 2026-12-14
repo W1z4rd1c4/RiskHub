@@ -19,7 +19,7 @@ describe('ContextualIssueAction', () => {
 
         render(
             <ContextualIssueAction
-                buttonLabel="New Issue"
+                buttonLabel="New issue"
                 contextEntityId={13}
                 contextEntityLabel="Quarterly Access Review"
                 contextEntityType="control"
@@ -31,7 +31,7 @@ describe('ContextualIssueAction', () => {
             />
         );
 
-        fireEvent.click(screen.getByRole('button', { name: 'New Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'New issue' }));
 
         expect(onOpen).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId('issue-context')).toHaveTextContent('Quarterly Access Review');

@@ -212,7 +212,7 @@ Co to obvykle znamená:
 - stránka načetla user list, ale auth-mode-specific create path je v safe degraded stavu
 - viditelné CTA závisí na auth módu:
   - `Add from AD` v directory-first režimech
-  - `Add User` v password režimu
+  - `Add user` v password režimu
 
 Co dělat:
 

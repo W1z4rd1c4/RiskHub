@@ -56,7 +56,7 @@ async function approveRequest(page: Page, reason: string): Promise<void> {
     await waitForDataLoad(page);
     const card = await requestCard(page, reason);
     await card.getByRole('button', { name: /Approve|Schválit/ }).click();
-    const dialog = page.getByRole('dialog', { name: /Approve Request|Schválit žádost/ });
+    const dialog = page.getByRole('dialog', { name: /Approve request|Schválit žádost/ });
     await dialog.getByRole('textbox', {
         name: /Please provide a reason for this decision|Uveďte prosím důvod tohoto rozhodnutí/,
     }).fill(`Independent Asset approval: ${reason}`);

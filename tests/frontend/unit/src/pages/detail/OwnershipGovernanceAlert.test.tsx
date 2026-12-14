@@ -22,20 +22,20 @@ describe('OwnershipGovernanceAlert (SM-05)', () => {
         render(
             <OwnershipGovernanceAlert
                 message="Assign a new owner."
-                actionLabel="Resolve in Governance"
+                actionLabel="Resolve in governance"
                 actionTestId="resolve-action"
                 onAction={onAction}
             />,
         );
 
-        await user.click(screen.getByRole('button', { name: 'Resolve in Governance' }));
+        await user.click(screen.getByRole('button', { name: 'Resolve in governance' }));
         expect(onAction).toHaveBeenCalledTimes(1);
-        expect(screen.getByTestId('resolve-action')).toBe(screen.getByRole('button', { name: 'Resolve in Governance' }));
+        expect(screen.getByTestId('resolve-action')).toBe(screen.getByRole('button', { name: 'Resolve in governance' }));
     });
 
     it('hides the action for users without governance access', () => {
-        render(<OwnershipGovernanceAlert message="Ask a CRO." actionLabel="Resolve in Governance" />);
+        render(<OwnershipGovernanceAlert message="Ask a CRO." actionLabel="Resolve in governance" />);
 
-        expect(screen.queryByRole('button', { name: 'Resolve in Governance' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Resolve in governance' })).not.toBeInTheDocument();
     });
 });

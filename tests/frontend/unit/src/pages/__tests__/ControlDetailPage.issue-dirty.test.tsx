@@ -137,8 +137,8 @@ describe('ControlDetailPage contextual issue dirty guards', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const router = renderControlHistory();
 
-        await waitFor(() => expect(screen.getAllByRole('button', { name: 'New Issue' })).toHaveLength(2));
-        await user.click(screen.getAllByRole('button', { name: 'New Issue' })[0]);
+        await waitFor(() => expect(screen.getAllByRole('button', { name: 'New issue' })).toHaveLength(2));
+        await user.click(screen.getAllByRole('button', { name: 'New issue' })[0]);
 
         expect(screen.getAllByRole('dialog')).toHaveLength(1);
         expect(screen.getAllByPlaceholderText('Issue title')).toHaveLength(1);
@@ -155,10 +155,10 @@ describe('ControlDetailPage contextual issue dirty guards', () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const router = renderControlHistory();
 
-        await waitFor(() => expect(screen.getAllByRole('button', { name: 'New Issue' })).toHaveLength(2));
+        await waitFor(() => expect(screen.getAllByRole('button', { name: 'New issue' })).toHaveLength(2));
         const executionCard = screen.getByText('Failed').closest('.glass-card');
         expect(executionCard).not.toBeNull();
-        await user.click(within(executionCard as HTMLElement).getByRole('button', { name: 'New Issue' }));
+        await user.click(within(executionCard as HTMLElement).getByRole('button', { name: 'New issue' }));
 
         expect(screen.getAllByRole('dialog')).toHaveLength(1);
         expect(screen.getAllByPlaceholderText('Issue title')).toHaveLength(1);

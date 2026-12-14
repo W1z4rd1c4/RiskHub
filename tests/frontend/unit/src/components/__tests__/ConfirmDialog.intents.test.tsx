@@ -149,7 +149,7 @@ describe('ConfirmDialog reason policy (PM-1)', () => {
         const user = userEvent.setup();
         const { dialog, props } = renderConfirm({ intent: 'archive', reason: 'required' });
 
-        const reason = within(dialog).getByRole('textbox', { name: /Reason for Archiving/ });
+        const reason = within(dialog).getByRole('textbox', { name: /Reason for archiving/ });
         const archive = within(dialog).getByRole('button', { name: 'Archive' });
         expect(reason).toHaveAttribute('aria-required', 'true');
         expect(archive).toBeDisabled();
@@ -174,7 +174,7 @@ describe('ConfirmDialog reason policy (PM-1)', () => {
         const user = userEvent.setup();
         const { dialog, props } = renderConfirm({ intent: 'archive', reason: 'optional' });
 
-        expect(within(dialog).getByRole('textbox', { name: /Reason for Archiving.*\(optional\)/ })).toBeInTheDocument();
+        expect(within(dialog).getByRole('textbox', { name: /Reason for archiving.*\(optional\)/ })).toBeInTheDocument();
         await user.click(within(dialog).getByRole('button', { name: 'Archive' }));
         expect(props.onConfirm).toHaveBeenCalledWith('');
     });

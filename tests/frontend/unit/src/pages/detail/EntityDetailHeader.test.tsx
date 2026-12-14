@@ -15,7 +15,7 @@ describe('EntityDetailHeader', () => {
     it('keeps identifier, title, status, metadata, description, and actions in one semantic header', () => {
         render(
             <EntityDetailHeader
-                back={{ label: 'Back to Risks', onClick: () => undefined }}
+                back={{ label: 'Back to risks', onClick: () => undefined }}
                 identifier="RISK-WITH-A-VERY-LONG-UNBROKEN-IDENTIFIER"
                 identifierSeparatorLabel="Identifier separator"
                 title="A very long decision-record title"
@@ -34,7 +34,7 @@ describe('EntityDetailHeader', () => {
         expect(screen.getByText('Operations')).toBeVisible();
         expect(screen.getByText('A long description that must remain readable.')).toBeVisible();
         expect(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
-        expect(screen.getByRole('button', { name: 'Back to Risks' })).toHaveAttribute('type', 'button');
+        expect(screen.getByRole('button', { name: 'Back to risks' })).toHaveAttribute('type', 'button');
     });
 
     it('omits the optional identifier and separator together', () => {

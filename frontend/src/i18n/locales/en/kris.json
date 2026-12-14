@@ -36,7 +36,7 @@
     "upper_limit": "Upper Limit",
     "status": "Status",
     "last_reported": "Last Reported",
-    "next_due": "Next Due"
+    "next_due": "Next due"
   },
   "frequencies": {
     "daily": "Daily",
@@ -65,7 +65,7 @@
     "history": "Change History"
   },
   "values": {
-    "submit_value": "Submit Value",
+    "submit_value": "Submit value",
     "correct_value": "Correct Value",
     "value": "Value",
     "date": "Date",
@@ -117,7 +117,7 @@
   },
   "actions": {
     "back_to_register": "Back to KRIs",
-    "link_risk": "Link Risk",
+    "link_risk": "Link risk",
     "add_kri": "Add KRI",
     "unarchive": "Unarchive",
     "export": "Export",
@@ -184,20 +184,20 @@
       "message": "You can link the risk to the vendor before creating the KRI, continue without linking the risk, or cancel and pick a different risk.",
       "protected_message": "The KRI has not been created. You can request approval to link the parent Risk to this protected Vendor first, or create the KRI and request approval for its Vendor link while leaving the parent Risk unchanged.",
       "link_risk_and_continue": "Link risk and continue",
-      "request_parent_risk_approval": "Request parent Risk link approval",
+      "request_parent_risk_approval": "Request parent risk link approval",
       "continue_without_linking": "Continue without linking risk",
-      "create_and_request_vendor_link": "Create KRI and request Vendor link approval",
+      "create_and_request_vendor_link": "Create KRI and request vendor link approval",
       "cancel": "Cancel"
     }
   },
   "correction": {
     "title": "Correct KRI Value",
     "current_value": "Current Value",
-    "new_value": "Corrected Value",
+    "new_value": "Corrected value",
     "reason": "Correction Reason",
     "reason_placeholder": "Explain why this value needs correction...",
     "warning": "Value corrections require CRO approval",
-    "submit": "Submit Correction",
+    "submit": "Submit correction",
     "success": "Correction submitted for approval"
   },
   "overdue": {
@@ -237,14 +237,14 @@
     "last_updated": "Last Updated"
   },
   "value_modal": {
-    "title": "Record Value",
+    "title": "Record value",
     "success_recorded": "Value recorded successfully!",
     "submitted_for_approval": "Submitted for approval",
     "submitted_for_approval_help": "Your value submission has been sent for review by a Risk Manager or Admin. You'll be notified once it's approved.",
     "approval_notice": "Your submission will require approval from a Risk Manager or Admin before being applied.",
     "current_value": "Current Value:",
     "last_period_end": "Last Period End:",
-    "new_value_required": "New Value *",
+    "new_value_required": "New value *",
     "backdate_optional": "Backdate Period End (Optional)",
     "backdate_hint": "Leave empty to record for current period"
   },
@@ -267,7 +267,7 @@
     "limits_range": "Limits: {{lower}} – {{upper}} {{unit}}"
   },
   "history_edit": {
-    "request_correction": "Request Correction",
+    "request_correction": "Request correction",
     "period": "Period",
     "corrected_value_required": "Corrected value is required.",
     "reason_required": "Reason is required.",
@@ -276,7 +276,7 @@
   "history_tab": {
     "value_trend": "Value Trend",
     "empty_message": "No history entries found.",
-    "record_timeline": "Record Timeline",
+    "record_timeline": "Record timeline",
     "entries_count": "{{count}} entries",
     "entries_count_one": "{{count}} entry",
     "entries_count_few": "{{count}} entries",

@@ -30,7 +30,7 @@ Header and state primitives (audit 2026-09-30 §4.14, D7, D14):
   page (Risk, Control, KRI, Issue, Vendor, Asset, Process, Threat, Department) renders it.
 - `DetailEditButton.tsx` — the ordinary Edit action of a detail header (#186, §4.7 action-row
   contract): a visibly labelled `outline` button with the `Pencil` icon and the entity label
-  ("Edit Risk"). Risk, Control, KRI, Asset, Process, Threat and Vendor headers render it; the page
+  ("Edit risk"). Risk, Control, KRI, Asset, Process, Threat and Vendor headers render it; the page
   keeps its capability gate and what Edit opens (edit route, or the KRI edit dialog). Issue detail
   has no Edit action (its changes go through the workflow tab).
 - `EditBlockedState.tsx` — the edit route of a record whose business edits are blocked: `PageHeader`

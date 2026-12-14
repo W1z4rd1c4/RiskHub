@@ -107,7 +107,7 @@ describe('ControlDetailPage issue entry', () => {
         );
 
         await screen.findByRole('heading', { level: 1, name: 'Quarterly Access Review' });
-        fireEvent.click(screen.getByRole('button', { name: 'New Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'New issue' }));
 
         expect(screen.getByTestId('issue-modal-context')).toHaveTextContent('Quarterly Access Review');
         expect(screen.queryByText('#13')).not.toBeInTheDocument();
@@ -122,7 +122,7 @@ describe('ControlDetailPage issue entry', () => {
         );
 
         await screen.findByRole('heading', { level: 1, name: 'Quarterly Access Review' });
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('renders archived-normalized controls as archived in the detail header', async () => {
@@ -171,7 +171,7 @@ describe('ControlDetailPage issue entry', () => {
         await screen.findByRole('heading', { name: /record unavailable/i });
         expect(screen.queryByRole('heading', { name: /access denied/i })).not.toBeInTheDocument();
         expect(screen.queryByText('Control Not Found')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('keeps the error-state back action non-submitting and operational', async () => {
@@ -186,7 +186,7 @@ describe('ControlDetailPage issue entry', () => {
             { queryClient: createTestQueryClient({ defaultOptions: { queries: { retryDelay: 0 } } }) },
         );
 
-        const back = await screen.findByRole('button', { name: 'Back to Catalog' });
+        const back = await screen.findByRole('button', { name: 'Back to catalog' });
         expect(back).toHaveAttribute('type', 'button');
         fireEvent.click(back);
         expect(mockNavigate).toHaveBeenCalledWith('/controls');

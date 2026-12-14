@@ -108,7 +108,7 @@ describe('KRIDetailPage issue entry', () => {
 
         const metricHeadings = await screen.findAllByText('Claims Leakage Ratio');
         expect(metricHeadings.length).toBeGreaterThan(0);
-        fireEvent.click(screen.getByRole('button', { name: 'New Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'New issue' }));
 
         expect(screen.getByTestId('issue-modal-context')).toHaveTextContent('Claims Leakage Ratio');
         expect(screen.queryByText('#21')).not.toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('KRIDetailPage issue entry', () => {
 
         const metricHeadings = await screen.findAllByText('Claims Leakage Ratio');
         expect(metricHeadings.length).toBeGreaterThan(0);
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('renders the non-leaky unavailable state when KRI detail is forbidden', async () => {
@@ -136,7 +136,7 @@ describe('KRIDetailPage issue entry', () => {
         await screen.findByRole('heading', { name: /record unavailable/i });
         expect(screen.queryByRole('heading', { name: /access denied/i })).not.toBeInTheDocument();
         expect(screen.queryByText('KRI Not Found')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('keeps the KRI archive rationale and error inside the dialog after rejection', async () => {

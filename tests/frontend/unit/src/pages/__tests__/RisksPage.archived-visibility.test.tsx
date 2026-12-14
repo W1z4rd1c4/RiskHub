@@ -281,7 +281,7 @@ describe('RisksPage archived visibility', () => {
 
         await renderWithRoute('/risks?source=review');
         expect(await screen.findByText('Query A Risk')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'New Risk' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'New risk' })).toBeInTheDocument();
 
         const uiUser = userEvent.setup();
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-trigger'));
@@ -289,7 +289,7 @@ describe('RisksPage archived visibility', () => {
 
         expect(await screen.findByRole('alert')).toBeInTheDocument();
         expect(screen.queryByText('Query A Risk')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'New Risk' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New risk' })).not.toBeInTheDocument();
         expect(screen.getByTestId('location')).toHaveTextContent('source=review');
     });
 
@@ -329,7 +329,7 @@ describe('RisksPage archived visibility', () => {
         );
 
         await uiUser.click(screen.getByRole('button', { name: 'browser back' }));
-        await uiUser.click(await screen.findByRole('button', { name: 'New Risk' }));
+        await uiUser.click(await screen.findByRole('button', { name: 'New risk' }));
         expect(await screen.findByTestId('location')).toHaveTextContent(
             `/risks/new?return_to=${encodeURIComponent('/risks?q=claims&page=3&source=audit#group-heading')}`,
         );

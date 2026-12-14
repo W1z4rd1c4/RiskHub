@@ -89,8 +89,8 @@ describe('PageHeader', () => {
 
     it('renders a destination-labelled back link that navigates', async () => {
         const user = userEvent.setup();
-        renderInRouter(<PageHeader title="New risk" back={{ label: 'Back to Risks', to: '/risks' }} />, '/risks/new');
-        const back = screen.getByRole('link', { name: 'Back to Risks' });
+        renderInRouter(<PageHeader title="New risk" back={{ label: 'Back to risks', to: '/risks' }} />, '/risks/new');
+        const back = screen.getByRole('link', { name: 'Back to risks' });
         expect(back).toHaveAttribute('href', '/risks');
         expect(back).toHaveClass('h-10', 'rounded-lg');
         expect(back).not.toHaveClass('h-8', 'rounded-md');

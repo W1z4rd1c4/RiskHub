@@ -36,7 +36,7 @@ const journeys: LocaleJourney[] = [
         oppositeAssetType: 'Aplikace',
         yes: 'Yes',
         oppositeYes: 'Ano',
-        newValuePrefix: 'New Value',
+        newValuePrefix: 'New value',
         myRequests: 'My Requests',
         oppositeMyRequests: 'Moje žádosti',
     },
@@ -226,7 +226,7 @@ test.describe('DORA localized register and governed approval journeys', () => {
                 && /\/api\/v1\/approvals\/\d+\/cancel$/.test(new URL(response.url()).pathname)
             ));
             await card.locator(
-                'button[title="Cancel Request"], button[title="Zrušit požadavek"]',
+                'button[title="Cancel request"], button[title="Zrušit požadavek"]',
             ).click();
             await riskManagerPage.getByRole('alertdialog')
                 .getByRole('button', { name: /Confirm|Potvrdit/, exact: true })

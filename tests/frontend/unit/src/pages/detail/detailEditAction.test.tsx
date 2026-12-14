@@ -73,12 +73,12 @@ interface EditCase {
 
 const CASES: readonly EditCase[] = [
     {
-        entity: 'risk', collection: 'risks', element: <RiskDetailPage />, label: 'Edit Risk',
+        entity: 'risk', collection: 'risks', element: <RiskDetailPage />, label: 'Edit risk',
         record: (canUpdate) => riskFixture({ id: 7, name: 'Record 7', capabilities: { can_update: canUpdate } }),
         opens: { route: '/risks/7/edit' },
     },
     {
-        entity: 'control', collection: 'controls', element: <ControlDetailPage />, label: 'Edit Control',
+        entity: 'control', collection: 'controls', element: <ControlDetailPage />, label: 'Edit control',
         record: (canUpdate) => controlFixture({ id: 7, name: 'Record 7', capabilities: { can_update: canUpdate } }),
         opens: { route: '/controls/7/edit' },
     },
@@ -87,10 +87,10 @@ const CASES: readonly EditCase[] = [
         record: (canUpdate) => kriFixture({ id: 7, metric_name: 'Record 7', capabilities: { can_update: canUpdate } }),
         opens: { dialog: /Edit KRI/ },
     },
-    { entity: 'asset', collection: 'assets', element: <AssetDetailPage />, label: 'Edit Asset', record: (canUpdate) => protectedRecord('asset', canUpdate), opens: { route: '/assets/7/edit' } },
-    { entity: 'process', collection: 'processes', element: <ProcessDetailPage />, label: 'Edit Process', record: (canUpdate) => protectedRecord('process', canUpdate), opens: { route: '/processes/7/edit' } },
-    { entity: 'threat', collection: 'threats', element: <ThreatDetailPage />, label: 'Edit Threat', record: (canUpdate) => protectedRecord('threat', canUpdate), opens: { route: '/threats/7/edit' } },
-    { entity: 'vendor', collection: 'vendors', element: <VendorDetailPage />, label: 'Edit Vendor', record: (canUpdate) => protectedRecord('vendor', canUpdate), opens: { route: '/vendors/7/edit' } },
+    { entity: 'asset', collection: 'assets', element: <AssetDetailPage />, label: 'Edit asset', record: (canUpdate) => protectedRecord('asset', canUpdate), opens: { route: '/assets/7/edit' } },
+    { entity: 'process', collection: 'processes', element: <ProcessDetailPage />, label: 'Edit process', record: (canUpdate) => protectedRecord('process', canUpdate), opens: { route: '/processes/7/edit' } },
+    { entity: 'threat', collection: 'threats', element: <ThreatDetailPage />, label: 'Edit threat', record: (canUpdate) => protectedRecord('threat', canUpdate), opens: { route: '/threats/7/edit' } },
+    { entity: 'vendor', collection: 'vendors', element: <VendorDetailPage />, label: 'Edit vendor', record: (canUpdate) => protectedRecord('vendor', canUpdate), opens: { route: '/vendors/7/edit' } },
 ];
 
 function setup({ collection, record, element }: EditCase, canUpdate = true) {

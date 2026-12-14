@@ -39,7 +39,7 @@
         "threat": "Threat"
     },
     "fields": {
-        "request_type": "Request Type",
+        "request_type": "Request type",
         "entity_type": "Entity Type",
         "entity_name": "Entity Name",
         "requested_by": "Requested By",
@@ -53,17 +53,17 @@
     "actions": {
         "approve": "Approve",
         "reject": "Reject",
-        "cancel": "Cancel Request",
-        "view_details": "View Details",
-        "view_changes": "View Changes"
+        "cancel": "Cancel request",
+        "view_details": "View details",
+        "view_changes": "View changes"
     },
     "dialogs": {
-        "approve_title": "Approve Request",
+        "approve_title": "Approve request",
         "approve_message": "Are you sure you want to approve this request?",
-        "reject_title": "Reject Request",
+        "reject_title": "Reject request",
         "reject_message": "Please provide a reason for rejection:",
         "reject_reason_placeholder": "Enter rejection reason...",
-        "cancel_title": "Cancel Request",
+        "cancel_title": "Cancel request",
         "cancel_message": "Are you sure you want to cancel this request?",
         "resolution_placeholder": "Enter resolution notes...",
         "resolution_required": "Please provide a reason for this decision (mandatory).",
@@ -80,7 +80,7 @@
     "changes": {
         "field": "Field",
         "old_value": "Old Value",
-        "new_value": "New Value",
+        "new_value": "New value",
         "no_changes": "No changes"
     },
     "empty_state": {

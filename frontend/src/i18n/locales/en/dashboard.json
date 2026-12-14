@@ -37,7 +37,7 @@
     "vendors": "Vendors"
   },
   "actions": {
-    "export_overview_csv": "Export Overview summary (CSV)"
+    "export_overview_csv": "Export overview summary (CSV)"
   },
   "risk_distribution_matrix": {
     "axis": {
@@ -68,8 +68,8 @@
       "high_critical_open": "High/Critical Open",
       "median_age_days": "Median Age (days)",
       "aggregate_metric_hint": "Aggregate metric (no direct filter)",
-      "open_by_age": "Open Issues by Age",
-      "open_by_severity": "Open Issues by Severity",
+      "open_by_age": "Open issues by age",
+      "open_by_severity": "Open issues by severity",
       "open_counted": "Open issues counted: {{count}}"
     },
     "severity": {
@@ -101,7 +101,7 @@
     "recent_activity": "Recent Activity"
   },
   "quarterly": {
-    "new_risks": "New Risks",
+    "new_risks": "New risks",
     "archived_risks": "Archived Risks",
     "active_risks": "Active Risks",
     "priority_risks": "Priority Risks",
@@ -237,9 +237,9 @@
   "filters": {
     "department": "Department",
     "time_period": "Time Period",
-    "view_mode": "View Mode",
+    "view_mode": "View mode",
     "title": "Filters",
-    "clear_all": "Clear All",
+    "clear_all": "Clear all",
     "remove": "Remove {{label}} filter",
     "risk_level": "Risk Level",
     "control_status": "Control Status",
@@ -324,11 +324,11 @@
     "audited": "Audited",
     "breached": "Breached",
     "actions": {
-      "view_controls": "View Controls",
-      "view_risks": "View Risks",
-      "remove_focus": "Remove Focus",
-      "set_focus": "Set as Focus",
-      "go_to_department": "Go to Department"
+      "view_controls": "View controls",
+      "view_risks": "View risks",
+      "remove_focus": "Remove focus",
+      "set_focus": "Set as focus",
+      "go_to_department": "Go to department"
     },
     "empty": "No department data available",
     "title": "Department metrics"

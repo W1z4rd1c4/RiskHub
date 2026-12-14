@@ -77,8 +77,8 @@ function submitChangedControl() {
     fireEvent.change(screen.getByDisplayValue('Baseline control'), {
         target: { value: 'Changed control' },
     });
-    moveToStep('Link Risk');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Control' }));
+    moveToStep('Link risk');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit control' }));
     return Promise.resolve();
 }
 
@@ -120,7 +120,7 @@ describe('ControlForm dirty-task protection', () => {
         const router = renderControlEdit();
         await screen.findByTestId('control-form-lookups-ready');
 
-        moveToStep('Link Risk');
+        moveToStep('Link risk');
         fireEvent.click(screen.getByRole('button', { name: /Authentication Drift/i }));
         moveToStep('Identity');
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -134,7 +134,7 @@ describe('ControlForm dirty-task protection', () => {
         renderControlEdit();
         await screen.findByTestId('control-form-lookups-ready');
 
-        moveToStep('Link Risk');
+        moveToStep('Link risk');
         fireEvent.click(screen.getByRole('button', { name: /Authentication Drift/i }));
         await user.click(screen.getByRole('combobox'));
         await user.click(await screen.findByRole('option', { name: 'Low' }));
@@ -202,7 +202,7 @@ describe('ControlForm dirty-task protection', () => {
         for (let step = 0; step < 4; step += 1) {
             fireEvent.click(screen.getByRole('button', { name: 'Next' }));
         }
-        fireEvent.click(screen.getByRole('button', { name: 'Create Control' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create control' }));
 
         expect(await screen.findByText('Destination reached')).toBeInTheDocument();
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -221,11 +221,11 @@ describe('ControlForm dirty-task protection', () => {
         fireEvent.change(screen.getByDisplayValue('Baseline control'), {
             target: { value: 'Changed control' },
         });
-        moveToStep('Link Risk');
+        moveToStep('Link risk');
         fireEvent.click(screen.getByRole('button', { name: /Authentication Drift/i }));
         const notes = screen.getByPlaceholderText('Rationale for this link...');
         fireEvent.change(notes, { target: { value: 'Submitted link notes' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Edit Control' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Edit control' }));
 
         await waitFor(() => expect(notes).toBeDisabled());
         await user.type(notes, 'Late mutation');
@@ -253,9 +253,9 @@ describe('ControlForm dirty-task protection', () => {
         fireEvent.change(screen.getByDisplayValue('Baseline control'), {
             target: { value: 'Changed control' },
         });
-        moveToStep('Link Risk');
+        moveToStep('Link risk');
         fireEvent.click(screen.getByRole('button', { name: /Authentication Drift/i }));
-        fireEvent.click(screen.getByRole('button', { name: 'Edit Control' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Edit control' }));
 
         expect(await screen.findByText('Destination reached')).toBeInTheDocument();
         const toast = screen.getByText('Control updated, but linking the selected risk failed.').closest('li');
@@ -281,7 +281,7 @@ describe('ControlForm dirty-task protection', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Next' }));
         }
         fireEvent.click(screen.getByRole('button', { name: /Authentication Drift/i }));
-        fireEvent.click(screen.getByRole('button', { name: 'Create Control' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create control' }));
 
         expect(await screen.findByText('Destination reached')).toBeInTheDocument();
         const toast = screen.getByText('Control created, but linking the selected risk failed.').closest('li');

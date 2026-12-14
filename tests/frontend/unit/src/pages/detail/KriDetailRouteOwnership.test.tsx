@@ -168,7 +168,7 @@ describe('KRI detail route ownership', () => {
         );
 
         expect(await screen.findByRole('heading', { name: 'KRI 1' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'New Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'New issue' }));
         expect(screen.getByText('issue-for:KRI 1')).toBeInTheDocument();
 
         await act(async () => router.navigate('/kris/2'));
@@ -196,7 +196,7 @@ describe('KRI detail route ownership', () => {
             });
         });
 
-        fireEvent.click(screen.getByRole('button', { name: /Record Value/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Record value/ }));
         fireEvent.click(screen.getByRole('button', { name: 'record-succeeded' }));
         await waitFor(() => {
             expect(getKriMock.mock.calls.filter(([id]) => id === 2)).toHaveLength(2);

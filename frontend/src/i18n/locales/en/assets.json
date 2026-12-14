@@ -2,15 +2,15 @@
     "title": "Assets",
     "subtitle": "ICT Register — ICT assets supporting the business Processes",
     "actions": {
-        "new": "New Asset",
-        "edit": "Edit Asset",
-        "create": "Create Asset",
-        "save": "Save Changes",
+        "new": "New asset",
+        "edit": "Edit asset",
+        "create": "Create asset",
+        "save": "Save changes",
         "submit_for_approval": "Submit for approval",
         "cancel": "Cancel",
         "restore": "Restore",
         "retry": "Retry",
-        "back_to_register": "Back to Assets",
+        "back_to_register": "Back to assets",
         "export": "Export"
     },
     "filters": {
@@ -107,7 +107,7 @@
     "detail": {
         "derived_fields_note": "Asset value, weighted score, resulting criticality, CIF, and SPOF are derived by the register engine and cannot be entered by hand.",
         "ownership_pending": "A responsibility assignment is awaiting governance reassignment. Ordinary edits are blocked until it is resolved.",
-        "resolve_in_governance": "Resolve in Governance",
+        "resolve_in_governance": "Resolve in governance",
         "unknown_owner": "Unknown user",
         "unknown_department": "Unknown department"
     },
@@ -168,7 +168,7 @@
             "primary": "Primary Process",
             "set_primary": "Set as primary",
             "select_label": "Process",
-            "select_placeholder": "Select a Process...",
+            "select_placeholder": "Select a process...",
             "significance": "Link significance",
             "no_metadata": "No link details"
         },
@@ -181,7 +181,7 @@
             "direction_supports": "This asset supports...",
             "direction_label": "Direction",
             "select_label": "Asset",
-            "select_placeholder": "Select an Asset...",
+            "select_placeholder": "Select an asset...",
             "dependency_type": "Dependency type",
             "no_metadata": "No link details"
         },
@@ -189,7 +189,7 @@
             "title": "Vendor dependencies",
             "empty": "No Vendors linked yet.",
             "select_label": "Vendor",
-            "select_placeholder": "Select a Vendor...",
+            "select_placeholder": "Select a vendor...",
             "s_code": "ICT service (S-code)",
             "s_code_placeholder": "Select an ICT service...",
             "role": "Vendor role",

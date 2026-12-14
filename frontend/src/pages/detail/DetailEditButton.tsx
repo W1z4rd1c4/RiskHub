@@ -3,7 +3,7 @@ import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface DetailEditButtonProps {
-    /** Translated, visible entity label ("Edit Risk"); it is also the accessible name. */
+    /** Translated, visible entity label ("Edit risk"); it is also the accessible name. */
     label: string;
     onClick: () => void;
     'data-testid'?: string;
