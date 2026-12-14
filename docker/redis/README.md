@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Redis container assets used by the local development stack.
+Redis image assets for the production Docker target: `entrypoint.sh` writes `redis.conf` from the protected `redis_password` file, quoting the password so any one-line value survives redis-server config parsing.
 
 ## Contents
 

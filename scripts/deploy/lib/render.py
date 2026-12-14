@@ -281,7 +281,13 @@ class DeploySecrets:
 
     @property
     def redis_password(self) -> str:
-        return _read_secret_file(self.redis_password_path, "redis_password")
+        password = _read_secret_file(self.redis_password_path, "redis_password")
+        # The redis.conf writers delete CR/LF; the URL would keep them (R2-REDIS-1).
+        if "\n" in password or "\r" in password:
+            raise RenderError(
+                f"redis_password must be a single line ({self.redis_password_path})"
+            )
+        return password
 
     def validate(self, config: "DeployConfig") -> str:
         _require_single_method_secret_dir(config.method, self.secret_dir)

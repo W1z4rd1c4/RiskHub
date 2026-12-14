@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import os
+import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+
+import pytest
+from redis.connection import parse_url
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RENDERER = REPO_ROOT / "scripts" / "deploy" / "lib" / "render.py"
@@ -745,3 +751,283 @@ def test_renderer_metadata_env_round_trips_shell_safe_values_for_paths_with_spac
         metadata_text = (out_dir / "metadata.env").read_text(encoding="utf-8")
         assert "REDIS_URL=" not in metadata_text
         assert "redis-secret" not in metadata_text
+
+
+# R2-REDIS-1: operators choose redis_password freely (secrets-edit), so the
+# redis.conf writers must carry spaces, quotes, backslashes and '#' intact.
+HOSTILE_REDIS_PASSWORDS = (
+    "has space",
+    'pa"ss',
+    "it's",
+    "back\\slash",
+    '"quoted"',
+    " lead",
+    "trail ",
+    "tab\tx",
+    "#hash",
+    "x\\x41y",
+    "$HOME`id`",
+    'mix \\" #\'',
+)
+
+
+def _redis_config_args(line: str) -> list[str] | None:
+    """Split one redis.conf line like redis-server's sdssplitargs (src/sds.c).
+
+    Returns None where redis-server reports "Unbalanced quotes".
+    """
+    args: list[str] = []
+    i, n = 0, len(line)
+    while True:
+        while i < n and line[i].isspace():
+            i += 1
+        if i >= n:
+            return args
+        current: list[str] = []
+        in_double = in_single = False
+        while True:
+            c = line[i] if i < n else ""
+            if in_double:
+                if c == "":
+                    return None
+                if c == "\\" and line[i + 1 : i + 2] == "x" and re.fullmatch(r"[0-9a-fA-F]{2}", line[i + 2 : i + 4]):
+                    current.append(chr(int(line[i + 2 : i + 4], 16)))
+                    i += 3
+                elif c == "\\" and i + 1 < n:
+                    i += 1
+                    current.append({"n": "\n", "r": "\r", "t": "\t", "b": "\b", "a": "\a"}.get(line[i], line[i]))
+                elif c == '"':
+                    if i + 1 < n and not line[i + 1].isspace():
+                        return None
+                    in_double = False
+                    i += 1
+                    break
+                else:
+                    current.append(c)
+            elif in_single:
+                if c == "":
+                    return None
+                if c == "\\" and line[i + 1 : i + 2] == "'":
+                    i += 1
+                    current.append("'")
+                elif c == "'":
+                    if i + 1 < n and not line[i + 1].isspace():
+                        return None
+                    in_single = False
+                    i += 1
+                    break
+                else:
+                    current.append(c)
+            elif c in ("", " ", "\n", "\r", "\t"):
+                break
+            elif c == '"':
+                in_double = True
+            elif c == "'":
+                in_single = True
+            else:
+                current.append(c)
+            i += 1
+        args.append("".join(current))
+
+
+def _requirepass(config_text: str) -> str:
+    lines = [line for line in config_text.splitlines() if line.startswith("requirepass")]
+    assert len(lines) == 1, config_text
+    args = _redis_config_args(lines[0])
+    assert args is not None and len(args) == 2, "redis-server would refuse the requirepass line"
+    return args[1]
+
+
+def test_redis_config_splitter_matches_recorded_redis_server_behaviour() -> None:
+    # Recorded against redis-server 7.4.12 (mirror.gcr.io/library/redis:7-alpine):
+    # unquoted values split on whitespace, stray quotes are fatal, quotes are stripped.
+    assert _redis_config_args("requirepass has space") == ["requirepass", "has", "space"]
+    assert _redis_config_args('requirepass pa"ss') is None
+    assert _redis_config_args("requirepass it's") is None
+    assert _redis_config_args('requirepass "quoted"') == ["requirepass", "quoted"]
+    assert _redis_config_args("requirepass trail ") == ["requirepass", "trail"]
+    assert _redis_config_args("requirepass back\\slash") == ["requirepass", "back\\slash"]
+    assert _redis_config_args('requirepass "a\\"b\\\\c"') == ["requirepass", 'a"b\\c']
+
+
+def _docker_redis_config(tmp: Path, password_bytes: bytes) -> subprocess.CompletedProcess[str]:
+    """Run docker/redis/entrypoint.sh with a recording redis-server stub."""
+    entrypoint = (REPO_ROOT / "docker" / "redis" / "entrypoint.sh").read_text(encoding="utf-8")
+    runtime_dir = tmp / "run"
+    assert entrypoint.count('runtime_dir="/run/riskhub"') == 1
+    script = tmp / "entrypoint.sh"
+    retargeted = entrypoint.replace('runtime_dir="/run/riskhub"', f'runtime_dir="{runtime_dir}"')
+    script.write_text(retargeted, encoding="utf-8")
+    bin_dir = tmp / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "redis-server"
+    stub.write_text(f'#!/bin/sh\ncp "$1" "{tmp / "captured.conf"}"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    password_file = tmp / "redis_password"
+    password_file.write_bytes(password_bytes)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "RISKHUB_REDIS_PASSWORD_FILE": str(password_file),
+    }
+    return subprocess.run(["sh", str(script), "redis-server"], env=env, capture_output=True, text=True)
+
+
+def _rendered_url_password(tmp: Path, password: str, target: str) -> str | None:
+    config_path = tmp / "riskhub.env"
+    secret_dir = tmp / "secrets"
+    out_dir = tmp / f"out-{target}"
+    _write_config(config_path)
+    _write_secrets(secret_dir, redis_password=password + "\n")
+    subprocess.run(
+        [
+            "python3",
+            str(RENDERER),
+            "write-runtime",
+            "--config",
+            str(config_path),
+            "--target",
+            target,
+            "--secret-dir",
+            str(secret_dir),
+            "--runtime-dir",
+            str(tmp / "runtime"),
+            "--out-dir",
+            str(out_dir),
+        ],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+    )
+    url = (out_dir / "redis_url").read_text(encoding="utf-8").strip()
+    return parse_url(url).get("password")
+
+
+@pytest.mark.parametrize("password", HOSTILE_REDIS_PASSWORDS)
+def test_docker_redis_entrypoint_configures_the_password_the_rendered_url_sends(password: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="riskhub-redis-entrypoint-") as td:
+        tmp = Path(td)
+        result = _docker_redis_config(tmp, (password + "\n").encode("utf-8"))
+        assert result.returncode == 0, result.stderr
+        configured = _requirepass((tmp / "captured.conf").read_text(encoding="utf-8"))
+        assert configured == password
+        assert _rendered_url_password(tmp, password, "docker") == password
+
+
+def test_docker_redis_entrypoint_refuses_an_empty_password_file() -> None:
+    # A quoted empty value would be requirepass "" (no authentication); refuse instead.
+    with tempfile.TemporaryDirectory(prefix="riskhub-redis-entrypoint-empty-") as td:
+        tmp = Path(td)
+        result = _docker_redis_config(tmp, b"\n")
+        assert result.returncode != 0
+        assert not (tmp / "captured.conf").exists()
+
+
+def _systemd_command_line(unit: Path, directive: str) -> list[str]:
+    """argv systemd parses for a unit directive (read from systemd-analyze's unit dump)."""
+    result = subprocess.run(
+        ["systemd-analyze", "verify", "--man=no", str(unit)],
+        env={**os.environ, "SYSTEMD_LOG_LEVEL": "debug"},
+        capture_output=True,
+        text=True,
+    )
+    output = result.stdout + result.stderr
+    match = re.search(rf"-> {directive}:\n\s*Command Line: (.*)\n", output)
+    assert match, output[-2000:]
+    words: list[str] = []
+    for word in re.finditer(r'"((?:[^"\\]|\\.)*)"|(\S+)', match.group(1)):
+        raw = word.group(1) if word.group(1) is not None else word.group(2)
+        # Undo systemd's display quoting: C escapes plus backslash before " \ ` $.
+        words.append(
+            re.sub(
+                r"\\(x[0-9a-fA-F]{2}|.)",
+                lambda m: chr(int(m.group(1)[1:], 16))
+                if m.group(1).startswith("x") and len(m.group(1)) == 3
+                else {"n": "\n", "t": "\t", "r": "\r"}.get(m.group(1), m.group(1)),
+                raw,
+            )
+        )
+    return words
+
+
+def _linux_redis_unit_script(tmp: Path, password_text: str) -> tuple[str, Path]:
+    """The rendered unit's ExecStartPre shell script, retargeted at a temporary redis.conf."""
+    secret_dir = tmp / "unit-secrets"
+    secret_dir.mkdir()
+    (secret_dir / "redis_password").write_text(password_text, encoding="utf-8")
+    unit = tmp / "riskhub-redis.service"
+    unit.write_text(
+        subprocess.run(
+            ["python3", str(RENDERER), "render-linux-redis-unit", "--secret-dir", str(secret_dir)],
+            cwd=REPO_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout,
+        encoding="utf-8",
+    )
+    argv = _systemd_command_line(unit, "ExecStartPre")
+    assert argv[:2] == ["/bin/sh", "-c"] and len(argv) == 3
+    script = argv[2]
+    # systemd expands $NAME, ${NAME} and $$ when it executes the line; "$(" is left as is.
+    assert re.findall(r"\$.", script) == ["$("] * script.count("$")
+    conf_path = tmp / "redis.conf"
+    assert script.count("/run/riskhub/redis.conf") == 1
+    return script.replace("/run/riskhub/redis.conf", str(conf_path)), conf_path
+
+
+needs_systemd_analyze = pytest.mark.skipif(
+    shutil.which("systemd-analyze") is None, reason="systemd-analyze parses the unit as systemd does"
+)
+
+
+@needs_systemd_analyze
+@pytest.mark.parametrize("password", HOSTILE_REDIS_PASSWORDS)
+def test_linux_redis_unit_configures_the_password_the_rendered_url_sends(password: str) -> None:
+    with tempfile.TemporaryDirectory(prefix="riskhub-redis-unit-") as td:
+        tmp = Path(td)
+        script, conf_path = _linux_redis_unit_script(tmp, password + "\n")
+        subprocess.run(["sh", "-c", script], check=True)
+        assert _requirepass(conf_path.read_text(encoding="utf-8")) == password
+        assert _rendered_url_password(tmp, password, "linux") == password
+
+
+@needs_systemd_analyze
+def test_linux_redis_unit_refuses_an_empty_password_file() -> None:
+    with tempfile.TemporaryDirectory(prefix="riskhub-redis-unit-empty-") as td:
+        script, conf_path = _linux_redis_unit_script(Path(td), "\n")
+        assert subprocess.run(["sh", "-c", script]).returncode != 0
+        assert not conf_path.exists()
+
+
+@pytest.mark.parametrize("password_text", ["first\nsecond\n", "first\rsecond\n", "pw\n\n"])
+def test_renderer_refuses_a_redis_password_the_config_writers_cannot_carry(password_text: str) -> None:
+    # The redis.conf writers delete every CR/LF; the URL would keep them percent-encoded.
+    with tempfile.TemporaryDirectory(prefix="riskhub-redis-multiline-") as td:
+        tmp = Path(td)
+        _write_config(tmp / "riskhub.env")
+        _write_secrets(tmp / "secrets", redis_password=password_text)
+        result = subprocess.run(
+            [
+                "python3",
+                str(RENDERER),
+                "write-runtime",
+                "--config",
+                str(tmp / "riskhub.env"),
+                "--target",
+                "docker",
+                "--secret-dir",
+                str(tmp / "secrets"),
+                "--runtime-dir",
+                str(tmp / "runtime"),
+                "--out-dir",
+                str(tmp / "out"),
+            ],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode != 0
+        assert "redis_password must be a single line" in result.stderr
+        assert "first" not in result.stderr + result.stdout
+        assert not (tmp / "out" / "redis_url").exists()
