@@ -272,6 +272,7 @@ def test_native_runtime_treats_empty_entra_text_settings_as_unset(tmp_path, monk
     [
         ({"redis_url": "   "}, "REDIS_URL"),
         ({"redis_url": "memory://"}, "REDIS_URL"),
+        ({"redis_url": "memory://redis.example.com:6379/0"}, "REDIS_URL"),  # a host but not Redis
         ({"redis_url": "redis.example.com:6379/0"}, "REDIS_URL"),
         ({"redis_url": "x"}, "REDIS_URL"),
         ({"redis_url": "redis://"}, "REDIS_URL"),
@@ -342,6 +343,7 @@ _INVALID_SENDERS = (
     '"q"@example.com',
     "r@[192.0.2.1]",
     "r@example",
+    "user@example.123",  # numeric top-level label
 )
 
 
