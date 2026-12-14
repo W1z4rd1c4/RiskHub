@@ -172,9 +172,8 @@ Production bearer/refresh version authority excludes absent and boolean values.
 they never replace mutation checks. Entra identity fields remain upstream-owned,
 while RiskHub department and business access remain local. Binding admission and
 migration/rollback limits are specified in [ADR-018](../adr/ADR-018-identity-foundations.md)
-and [identity foundations](./identity-foundations.md). Native production requires the
-complete secure profile of [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)
-(#208); this is not a second authentication or authorization system.
+and [identity foundations](./identity-foundations.md). Native production remains
+unavailable until #208; this is not a second authentication or authorization system.
 
 ## Native recovery — 2026-09-12
 
@@ -199,7 +198,7 @@ policies. Recovery cannot clear local suspension. Completion verifies current lo
 authority, the approved password/address changes and a new factor, then revokes all
 old sessions and artifacts atomically. Browser proof binding covers `/api/v1` so the
 admin recovery adapter can verify the same protected cookie. Native production
-admission requires the ADR-019 secure profile. See [the operator contract](identity-recovery.md).
+admission remains closed until #208. See [the operator contract](identity-recovery.md).
 
 ## Native credentials — 2026-09-12
 
@@ -221,12 +220,24 @@ password proof plus a factor when enabled or required, bound to the exact operat
 not remove MFA. All completed changes invalidate old sessions and outstanding grants
 transactionally through the existing auth workflow. No new business role, permission,
 or frontend action gate is introduced. Group 3 capability publication and assisted
-recovery use the dedicated [recovery contract](identity-recovery.md); native production admission requires the ADR-019 secure profile.
+recovery use the dedicated [recovery contract](identity-recovery.md); native production admission stays closed until #208.
 
 See [native credential implementation](./identity-local-credentials.md), the generated
 [wire contract](./identity-local-auth.openapi.json), and public regression tests in
 `test_local_identity.py`, `test_local_identity_postgres.py`, and
 `test_local_identity_delivery.py` for enforcement and failure outcomes.
+
+## Native production admission — 2026-12-14 (#208, ADR-019)
+
+#208 replaces the unconditional native production denial recorded in the
+2026-09-07 and 2026-09-12 sections above with the complete secure-profile check of
+[ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md):
+`enforce_identity_release_admission` admits Entra unchanged and admits
+`password`/`none` only when `native_secure_profile_violations` is empty. Entra and
+native are separate, explicitly selected deployment methods; neither falls back to
+the other. Earlier statements that native production is unavailable or closed until
+#208 are historical. Business roles, permissions, capability values and shapes,
+session admission and recovery dual control are unchanged.
 
 ## Purpose
 
