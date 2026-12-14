@@ -27,9 +27,13 @@ Ratcheted by `npm run quality:ui-ratchet` (G-RATCHET, `frontend/scripts/quality/
    raw palette colours, white/black alpha utilities, sub-11px fonts, `font-black`, raw
    `<button>`/text inputs/`<table>` outside the primitives, `dark:` variants, `style=` props,
    `btn-primary`/`btn-secondary`, arbitrary colours/z-index/radii, ad-hoc spinners, `transition-all`,
-   inline pill recipes (`pill-inline`), Framer transition `delay`/`delayChildren`/`staggerChildren`
-   keys (`motion-delay`, #191), hand-styled pressed `<Button>` view options instead of the shared
-   `SegmentedControl` (`segmented-adhoc`, #187), and `!important` in `src/**/*.css`.
+   inline pill recipes (`pill-inline`), Framer `delay`/`delayChildren`/`staggerChildren` object
+   keys in files that import Framer Motion (`motion-delay`, #191), Tailwind `delay-*` utilities,
+   arbitrary delay properties and `transitionDelay`/`animationDelay` keys (`style-delay`, #191),
+   `transition-delay`/`animation-delay` in stylesheets (`css-delay`, #191), hand-styled pressed
+   `<Button>` view options instead of the shared `SegmentedControl` (`segmented-adhoc`, #187),
+   `<time>` elements styled as `.text-eyebrow` (`time-eyebrow`, #181), and `!important` in
+   `src/**/*.css`.
 2. Since Phase 4 (audit §5.6 item 4.5) every pattern is a hard zero — any match fails, with no
    baseline tolerance — except the allowlisted ones: `hex-literal` (stored risk-type colour data
    in `src/hooks/useRiskHubConfig.ts`) and `important-css` (the reduced-motion override in

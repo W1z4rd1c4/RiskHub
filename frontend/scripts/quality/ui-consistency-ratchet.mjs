@@ -34,39 +34,53 @@ const TABLE_PRIMITIVES_RE = /^src\/components\/(?:ui\/|tables\/SortableTable\.ts
 const MEMBER = '(?:[A-Za-z_$][\\w$]*\\.)?';
 // `motion.create('button')` / legacy `motion('button')` build the same raw element.
 const motionFactory = (tags) => `\\bmotion(?:\\.create)?\\(\\s*["'\`](?:${tags})["'\`]`;
-// #191 motion-delay: a Framer timing key (`delay`, `delayChildren`, `staggerChildren`, quoted or
-// shorthand) in key position of a transition object: the `transition={{ … }}` prop, a variant's
-// `transition: { … }` key, a `…Transition = { … }` variable, or one per-property object nested in
-// them (`transition={{ opacity: { delay } }}`). The look-behind cannot cross the transition
-// object's closing brace, so function parameters, interfaces, ternaries and other option objects
-// (`useDebounce(v, { delay: 300 })`) are not counted.
-const TRANSITION_OPEN =
-  '(?:\\btransition\\s*(?:=\\s*\\{[^{}]*|:\\s*[^{},;]*?)|' +
-  '\\b(?:const|let|var)\\s+[\\w$]*[Tt]ransition[\\w$]*\\s*(?::[^=;{}]*)?=\\s*)\\{';
-const TRANSITION_BODY = '(?:[^{}]|\\{[^{}]*\\})*';
+// #191 motion-delay: a Framer timing key (`delay`, `delayChildren`, `staggerChildren`, optionally
+// quoted) in object-key or shorthand position (after `{` or `,`, across whitespace and comments),
+// counted only in files that import Framer Motion (`fileFilter`). Any such object counts: the
+// `transition` prop, a variant, a constant, a `useMemo` result or an imperative `animate()` option.
+// Cheap type exclusions: optional fields (`delay?:`) and primitive-typed fields (`delay: number`).
+// Known limits, both accepted: a call argument written between commas (`f(a, delay, b)`) and a
+// destructured `{ delay }` in a Framer file are counted (false positives); a transition object kept
+// in a module that does not import Framer Motion is not counted (false negative).
+const FRAMER_IMPORT_RE = /^\s*(?:import|export)\b[^;]*?\bfrom\s*["'](?:framer-motion|motion\/react)(?:[/-][\w/-]*)?["']/m;
+const KEY_LEAD = String.raw`(?<=[{,](?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*)`;
 const MOTION_DELAY_RE = new RegExp(
-  `(?<![\\w$])(?=["']?(?:delay(?:Children)?|staggerChildren)["']?\\s*[:,}])` +
-    `(?<=${TRANSITION_OPEN}(?:${TRANSITION_BODY},|${TRANSITION_BODY}\\{(?:[^{}]*,)?)?\\s*)` +
-    `["']?(?:delay(?:Children)?|staggerChildren)`,
+  String.raw`${KEY_LEAD}(["']?)(?:delay|delayChildren|staggerChildren)\1` +
+    String.raw`(?=\s*(?:[,}]|:(?!\s*(?:number|string|boolean)\b)))`,
   'g',
 );
-// #187 segmented-adhoc: an opening `<Button …>` tag that has `aria-pressed=` and swaps in the
-// selected look itself: an accent `variant={… ? … : …}` ternary (either branch), or a solid accent /
-// foreground fill class chosen by `?`, `:` or `&&`, or keyed by a `cn({ 'bg-accent': on })` object.
+// #187 segmented-adhoc: an opening `<Button …>` tag that is pressed (`aria-pressed=`, or an
+// `'aria-pressed':` key in a `{...{ … }}` spread) and swaps in the selected look itself:
+// - a `variant={…}` ternary with a selected-look literal branch (`accent`, `secondary`, `default`,
+//   `primary`) or a non-literal branch (`SELECTED_VARIANT`), or a `variant={variantFor(on)}` call;
+// - a solid accent / foreground / primary fill class chosen by `?`, `:` or `&&`, or keyed by a
+//   `cn({ 'bg-accent': on })` object. Tints (`bg-accent/10`) and other tokens are not fills.
 // The tag is scanned as balanced `{…}` groups (up to three levels) and quoted strings, so a `>`
 // inside an attribute (`aria-pressed={n > 0}`, `=>`) does not end it, and a class string after the
-// tag is never read. Tints (`bg-accent/10`) and other tokens (`bg-accent-foreground`) are not fills.
+// tag is never read. Known limits (not counted): a variant or class computed into a variable
+// before the tag, a `cva` recipe, a wrapper component around `Button`, and a ternary between two
+// other literal variants (`active ? 'success' : 'outline'`), deferred until the remaining pressed
+// filter Buttons migrate to SegmentedControl (Push 7).
 const BRACES_1 = '\\{[^{}]*\\}';
 const BRACES_2 = `\\{(?:[^{}]|${BRACES_1})*\\}`;
 const BRACES_3 = `\\{(?:[^{}]|${BRACES_2})*\\}`;
 const TAG_PART = `(?:${BRACES_3}|"[^"]*"|'[^']*'|[^>{}"'])`;
 const INSIDE_BRACES = `\\{(?:[^{}]|${BRACES_2})*?(?:\\{(?:[^{}]|${BRACES_1})*?(?:\\{[^{}]*?)?)?`;
-const SELECTED_FILL = `(?<=["'\`\\s])bg-(?:accent|foreground)(?![\\w/-])`;
+const SELECTED_FILL = `(?<=["'\`\\s])bg-(?:accent|foreground|primary)(?![\\w/-])`;
+const SELECTED_VARIANT = `(?:["'\`](?:accent|secondary|default|primary)["'\`]|[A-Za-z_$][\\w$.]*)`;
 const SELECTED_LOOK =
-  `\\bvariant=\\{[^{}]*\\?[^{}]*["'\`]accent["'\`]|` +
+  `\\bvariant=\\{[^{}]*\\?\\s*${SELECTED_VARIANT}\\s*:|\\bvariant=\\{[^{}]*:\\s*${SELECTED_VARIANT}\\s*\\}|` +
+  `\\bvariant=\\{\\s*[A-Za-z_$][\\w$.]*\\(|` +
   `${INSIDE_BRACES}(?:(?:\\?|:|&&)\\s*["'\`][^"'\`]*${SELECTED_FILL}|["'\`][^"'\`]*${SELECTED_FILL}[^"'\`]*["'\`]\\s*:)`;
+const PRESSED = `\\baria-pressed=|\\{\\s*\\.\\.\\.\\s*\\{[^{}]*["']aria-pressed["']\\s*:`;
 const SEGMENTED_ADHOC_RE = new RegExp(
-  `<${MEMBER}Button\\b(?=${TAG_PART}*?\\baria-pressed=)(?=${TAG_PART}*?(?:${SELECTED_LOOK}))`,
+  `<${MEMBER}Button\\b(?=${TAG_PART}*?(?:${PRESSED}))(?=${TAG_PART}*?(?:${SELECTED_LOOK}))`,
+  'g',
+);
+// R2-S2 time-eyebrow: an opening `<time …>` tag whose own attributes (top-level string or a
+// balanced `{…}` group, scanned like the Button tag above) carry `.text-eyebrow`.
+const TIME_EYEBROW_RE = new RegExp(
+  `<${MEMBER}time\\b(?=${TAG_PART}*?(?:${INSIDE_BRACES}|["'\`][^"'\`]*?)?(?<![\\w-])text-eyebrow(?![\\w-]))`,
   'g',
 );
 const PALETTE =
@@ -77,6 +91,7 @@ const PALETTE =
  * `kind: 'source'` scans src/**\/*.{ts,tsx}; `kind: 'css'` scans src/**\/*.css.
  * `exclude` skips the sanctioned primitive implementations for element bans.
  * `lineFilter` counts a match only on lines that also match the filter.
+ * `fileFilter` counts a pattern only in files whose whole content matches the filter.
  * `hardZero` patterns fail on any match; the others name each tolerated file in `allowlist`
  * with the reason it may keep its (baselined) matches.
  */
@@ -167,9 +182,26 @@ export const PATTERNS = [
     id: 'motion-delay',
     // #191 (UIC-17): Framer `delay` / `delayChildren` / `staggerChildren` timing keys hold
     // operational content behind staged entrance sequences after its data is ready; entrances
-    // start together. Only keys of a Framer transition count (see MOTION_DELAY_RE).
+    // start together. Counted in Framer files only (see MOTION_DELAY_RE for the rule and limits).
     regex: MOTION_DELAY_RE,
+    fileFilter: FRAMER_IMPORT_RE,
     kind: 'source',
+    covers: 'UIC-17 (#191)',
+  },
+  {
+    id: 'style-delay',
+    // #191: the same staging through CSS: Tailwind `delay-*` utilities (with variants), arbitrary
+    // `[transition-delay:…]` / `[animation-delay:…]` properties and `transitionDelay` /
+    // `animationDelay` style keys.
+    regex: /(?<![\w-])(?:[a-z-]+:)*delay-(?:\d+|\[[^\]\s]+\])(?![\w-])|\[(?:transition|animation)-delay:|\b(?:transitionDelay|animationDelay)\b/g,
+    kind: 'source',
+    covers: 'UIC-17 (#191)',
+  },
+  {
+    id: 'css-delay',
+    // #191: `transition-delay` / `animation-delay` declarations and `@apply delay-*` in stylesheets.
+    regex: /(?<![\w-])(?:transition|animation)-delay\s*:|@apply\b[^;]*?(?<![\w-])delay-\d/g,
+    kind: 'css',
     covers: 'UIC-17 (#191)',
   },
   { id: 'radius-offscale', kind: 'source', regex: /\brounded-(?:3xl|\[)/g, covers: 'DS-25' },
@@ -197,6 +229,14 @@ export const PATTERNS = [
     regex: SEGMENTED_ADHOC_RE,
     exclude: UI_PRIMITIVES_RE,
     covers: 'DS-12, UIC-10 (#187)',
+  },
+  {
+    id: 'time-eyebrow',
+    // #181 / ui README typography roles: an operational timestamp is 12px sentence-case metadata,
+    // never the 11px uppercase eyebrow (ADR-015 D6). See TIME_EYEBROW_RE.
+    regex: TIME_EYEBROW_RE,
+    kind: 'source',
+    covers: '#181 criterion 3, ADR-015 D6',
   },
   {
     id: 'important-css',
@@ -229,6 +269,9 @@ function countRegex(text, regex) {
 /** Number of matches of one pattern in one file's source (0 when the pattern does not apply). */
 export function countPattern(pattern, relPath, source) {
   if (!appliesTo(pattern, relPath)) return 0;
+  if (pattern.fileFilter && !new RegExp(pattern.fileFilter.source, pattern.fileFilter.flags.replace(/[gy]/g, '')).test(source)) {
+    return 0;
+  }
   if (!pattern.lineFilter) return countRegex(source, pattern.regex);
   return source
     .split('\n')
