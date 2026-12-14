@@ -27,7 +27,9 @@ FRONTEND_SCREEN_SESSION="riskhub-frontend"
 
 DAEMON_MODE="false"
 USE_SCREEN_DAEMON="false"
+# Node floor from frontend/package.json engines.node; tests/backend/pytest/test_dev_startup_script.py checks they match.
 NODE_MAJOR_REQUIRED="24"
+NODE_MINOR_MINIMUM="15"
 
 print_header() {
     echo -e "${GREEN}======================================${NC}"
@@ -59,7 +61,7 @@ show_help() {
     echo "Demo/dev auth defaults:"
     echo "  Local modes default to AUTH_MODE=hybrid_dev with MOCK_AUTH_ENABLED=true (demo login picker)."
     echo "  Local modes also run the outbox-only scheduler for E2E notification parity."
-    echo "  Node.js major ${NODE_MAJOR_REQUIRED} is required for CI/Docker parity."
+    echo "  Node.js ${NODE_MAJOR_REQUIRED}.${NODE_MINOR_MINIMUM} or a later ${NODE_MAJOR_REQUIRED}.x is required for CI/Docker parity."
     echo "  This script auto-prefers Homebrew/NVM Node ${NODE_MAJOR_REQUIRED} when available."
     echo "  Override example:"
     echo "    AUTH_MODE=password MOCK_AUTH_ENABLED=false ./scripts/dev.sh"
@@ -74,9 +76,23 @@ sha256_of_file() {
     shasum -a 256 "$target_file" | awk '{print $1}'
 }
 
-node_major_from_binary() {
+node_version_from_binary() {
     local node_binary="$1"
-    "$node_binary" -p "process.versions.node.split('.')[0]" 2>/dev/null || true
+    "$node_binary" -p "process.versions.node" 2>/dev/null || true
+}
+
+node_version_meets_floor() {
+    local version="$1" major minor
+    case "$version" in
+        *[!0-9.]* | *..* | .* | *. ) return 1 ;;
+    esac
+    major="${version%%.*}"
+    minor="${version#*.}"
+    case "$minor" in
+        *.*) minor="${minor%%.*}" ;;
+        *) return 1 ;;
+    esac
+    [ "$major" = "$NODE_MAJOR_REQUIRED" ] && [ "$((10#$minor))" -ge "$NODE_MINOR_MINIMUM" ]
 }
 
 add_required_node_bin_dir_if_valid() {
@@ -88,9 +104,7 @@ add_required_node_bin_dir_if_valid() {
         return 1
     fi
 
-    local candidate_major
-    candidate_major="$(node_major_from_binary "$candidate_dir/node")"
-    if [ "$candidate_major" != "$NODE_MAJOR_REQUIRED" ]; then
+    if ! node_version_meets_floor "$(node_version_from_binary "$candidate_dir/node")"; then
         return 1
     fi
 
@@ -103,11 +117,9 @@ add_required_node_bin_dir_if_valid() {
 }
 
 configure_required_node_runtime() {
-    local current_major=""
-    if command -v node >/dev/null 2>&1; then
-        current_major="$(node_major_from_binary "$(command -v node)")"
-    fi
-    if [ "$current_major" = "$NODE_MAJOR_REQUIRED" ] && command -v npm >/dev/null 2>&1; then
+    if command -v node >/dev/null 2>&1 \
+        && node_version_meets_floor "$(node_version_from_binary "$(command -v node)")" \
+        && command -v npm >/dev/null 2>&1; then
         return 0
     fi
 
@@ -126,15 +138,14 @@ configure_required_node_runtime() {
     fi
 
     local nvm_candidate
-    nvm_candidate="$(find "$HOME/.nvm/versions/node" -maxdepth 2 -type d -name 'v24*' 2>/dev/null | sort | head -n 1 || true)"
-    if [ -n "$nvm_candidate" ]; then
+    while IFS= read -r nvm_candidate; do
         candidate_dirs+=("$nvm_candidate/bin")
-    fi
+    done < <(find "$HOME/.nvm/versions/node" -maxdepth 1 -type d -name "v${NODE_MAJOR_REQUIRED}.*" 2>/dev/null | sort -r || true)
 
     local candidate_dir
     for candidate_dir in "${candidate_dirs[@]}"; do
         if add_required_node_bin_dir_if_valid "$candidate_dir"; then
-            echo -e "${YELLOW}Using Node ${NODE_MAJOR_REQUIRED} runtime from ${candidate_dir}${NC}"
+            echo -e "${YELLOW}Using Node $(node_version_from_binary "$candidate_dir/node") runtime from ${candidate_dir}${NC}"
             return 0
         fi
     done
@@ -156,11 +167,9 @@ require_node_major_runtime() {
         exit 1
     fi
 
-    local node_major
-    node_major="$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || true)"
-    if [ "$node_major" != "$NODE_MAJOR_REQUIRED" ]; then
-        echo -e "${RED}Unsupported Node.js major: $(node --version 2>/dev/null || echo unknown)${NC}"
-        echo "This startup path requires Node ${NODE_MAJOR_REQUIRED} to match CI/Docker parity."
+    if ! node_version_meets_floor "$(node_version_from_binary "$(command -v node)")"; then
+        echo -e "${RED}Unsupported Node.js version: $(node --version 2>/dev/null || echo unknown)${NC}"
+        echo "This startup path requires Node ${NODE_MAJOR_REQUIRED}.${NODE_MINOR_MINIMUM} or a later ${NODE_MAJOR_REQUIRED}.x to match CI/Docker parity."
         echo "Example: brew install node@24 && export PATH=\"/opt/homebrew/opt/node@24/bin:\$PATH\""
         echo "Optional override: NODE24_BIN=/path/to/node24/bin ./scripts/dev.sh"
         exit 1
