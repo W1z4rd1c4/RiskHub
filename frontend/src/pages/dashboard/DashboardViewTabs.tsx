@@ -54,7 +54,6 @@ export function DashboardViewTabs({
             activeTab={activeView}
             onChange={onChange}
             idPrefix={DASHBOARD_VIEW_TABS_ID_PREFIX}
-            variant="pill"
             ariaLabel={label}
         />
     );

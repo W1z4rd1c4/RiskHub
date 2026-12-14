@@ -2,9 +2,9 @@ import { useId } from 'react';
 import { Crown, Search, User } from 'lucide-react';
 
 import { UserAvatar } from '@/components/access/UserAvatar';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup } from '@/components/ui/radio-group';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { EmptyState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
 
@@ -56,15 +56,17 @@ export function ResolveOrphanOwnerSelection({
                         />
                     </div>
                     {orphanDepartmentName && (
-                        <Button
-                            type="button"
+                        // #187: narrows the owner list already shown, so a segmented control.
+                        <SegmentedControl
+                            aria-label={t('labels.department')}
                             size="compact"
-                            variant={isDepartmentFilterActive ? 'success' : 'outline'}
-                            aria-pressed={isDepartmentFilterActive}
-                            onClick={() => setSelectedDeptFilter(isDepartmentFilterActive ? null : orphanDepartmentName)}
-                        >
-                            {orphanDepartmentName}
-                        </Button>
+                            options={[
+                                { value: '', label: t('filters.all_departments') },
+                                { value: orphanDepartmentName, label: orphanDepartmentName },
+                            ]}
+                            value={isDepartmentFilterActive ? orphanDepartmentName : ''}
+                            onValueChange={(department) => setSelectedDeptFilter(department || null)}
+                        />
                     )}
                 </div>
 

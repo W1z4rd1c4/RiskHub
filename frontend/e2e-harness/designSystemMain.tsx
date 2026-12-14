@@ -42,7 +42,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AccessDeniedState, EmptyState, ErrorState, LoadingState, Skeleton, Spinner } from '@/components/ui/state';
 import { Switch } from '@/components/ui/switch';
 import { Table, TBody, TD, TH, THead, TR, TableRowButton } from '@/components/ui/table';
-import { TabList, TabPanel, type TabsVariant } from '@/components/ui/tabs';
+import { TabList, TabPanel, type TabsSize } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import {
@@ -274,14 +274,14 @@ function Surfaces() {
   );
 }
 
-function TabsDemo({ variant }: { variant: TabsVariant }) {
+function TabsDemo({ size }: { size: TabsSize }) {
   const [active, setActive] = useState<'overview' | 'history' | 'links'>('overview');
-  const prefix = `ds-tabs-${variant}`;
+  const prefix = `ds-tabs-${size}`;
   return (
     <div className="space-y-3">
       <TabList
-        variant={variant}
-        ariaLabel={`${variant} tabs`}
+        size={size}
+        ariaLabel={`${size} tabs`}
         idPrefix={prefix}
         activeTab={active}
         onChange={setActive}
@@ -293,7 +293,7 @@ function TabsDemo({ variant }: { variant: TabsVariant }) {
       />
       {(['overview', 'history', 'links'] as const).map((tab) => (
         <TabPanel key={tab} tab={tab} activeTab={active} idPrefix={prefix}>
-          <p className="text-sm text-muted-foreground">{`${variant} ${tab} panel`}</p>
+          <p className="text-sm text-muted-foreground">{`${size} ${tab} panel`}</p>
         </TabPanel>
       ))}
     </div>
@@ -365,8 +365,8 @@ function Navigation() {
   const [language, setLanguage] = useState(locale);
   return (
     <Section id="navigation" title="Tabs and public frame">
-      <TabsDemo variant="underline" />
-      <TabsDemo variant="pill" />
+      <TabsDemo size="default" />
+      <TabsDemo size="compact" />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <BrandWordmark className="font-heading text-lg font-bold tracking-tight" />
         <LanguageSwitch label="Language" showLabel value={language} onChange={setLanguage} />
@@ -421,7 +421,7 @@ function Feedback() {
 function OpenDialog({ id }: { id: string }) {
   if (id === 'shell') {
     return (
-      <DialogShell isOpen onClose={noop} titleId="ds-dialog-title" size="md">
+      <DialogShell isOpen onClose={noop} titleId="ds-dialog-title" size="standard">
         <DialogHeader title="Edit risk" description="Changes are routed for approval." icon={Pencil} />
         <DialogBody className="space-y-4">
           <Field label="Risk name" required>

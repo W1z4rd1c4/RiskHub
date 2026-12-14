@@ -7,42 +7,43 @@ import { contentPanelId, contentTabId, useContentTabs } from '@/hooks/useContent
 import { cn } from '@/lib/utils';
 
 /**
- * Tabs (audit 2026-09-30 §4.12, D8, DS-12): the one tab primitive, built on
- * `useContentTabs` (roving tabindex; ArrowLeft / ArrowRight / Home / End move and
- * activate; disabled tabs are skipped). No Radix.
+ * Tabs (audit 2026-09-30 §4.12, D8, DS-12, #187): the one content-tab primitive,
+ * built on `useContentTabs` (roving tabindex; ArrowLeft / ArrowRight / Home / End
+ * move and activate; disabled tabs are skipped). No Radix.
  *
- * - `underline`: in-entity / detail tabs.
- * - `pill`: page-level views.
+ * One recipe for every panel switch — record detail and page-level sections
+ * alike: an underline tab strip on a `border-b` divider. The selected tab is the
+ * 2px `border-accent` underline with `text-accent-text`, so selection is never
+ * colour-only; hover only tints (`bg-tint/5`, `text-foreground`) and focus uses
+ * the shared `focus-ring`. Type, icon, hover, focus and disabled tokens are the
+ * ones the segmented family (`segmented-control.tsx`) uses; only the selection
+ * differs. `size="compact"` is the named density for a tab strip inside a
+ * dense widget.
  *
- * A switcher that filters data rather than switching panels is not tabs: use a
- * segmented `Button` group with `aria-pressed` instead.
+ * A switcher that filters data rather than switching panels is not tabs: use
+ * `SegmentedControl` instead.
  */
-const tabListVariants = cva('', {
-    variants: {
-        variant: {
-            underline: 'flex gap-1 overflow-x-auto border-b border-border',
-            pill: 'inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-nested/60 p-1',
-        },
-    },
-    defaultVariants: { variant: 'underline' },
-});
+const TAB_LIST_CLASS = 'flex max-w-full gap-1 overflow-x-auto border-b border-border';
 
 const tabVariants = cva(
-    'inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-50',
+    [
+        'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-t-md border-b-2 border-transparent font-semibold transition-colors focus-ring',
+        'text-muted-foreground hover:bg-tint/5 hover:text-foreground',
+        'aria-selected:border-accent aria-selected:text-accent-text aria-selected:hover:text-accent-text',
+        'disabled:cursor-not-allowed disabled:opacity-50',
+    ],
     {
         variants: {
-            variant: {
-                underline:
-                    'border-b-2 border-transparent px-4 py-2.5 text-muted-foreground hover:text-foreground aria-selected:border-accent aria-selected:text-accent-text',
-                pill:
-                    'rounded-lg px-4 py-2 text-muted-foreground hover:bg-tint/5 hover:text-foreground aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:hover:bg-accent aria-selected:hover:text-accent-foreground',
+            size: {
+                default: 'px-4 py-2.5 text-sm',
+                compact: 'px-3 py-1.5 text-xs',
             },
         },
-        defaultVariants: { variant: 'underline' },
+        defaultVariants: { size: 'default' },
     },
 );
 
-export type TabsVariant = 'underline' | 'pill';
+export type TabsSize = 'default' | 'compact';
 
 export interface TabItem<T extends string> {
     id: T;
@@ -61,7 +62,8 @@ export interface TabListProps<T extends string> {
     onChange: (tab: T) => void;
     /** Prefix for the tab / panel ids; pair it with the same prefix on `TabPanel`. */
     idPrefix: string;
-    variant?: TabsVariant;
+    /** `default`, or the named `compact` density for a tab strip inside a dense widget. */
+    size?: TabsSize;
     /** Accessible name of the tablist. */
     ariaLabel: string;
     className?: string;
@@ -73,7 +75,7 @@ export function TabList<T extends string>({
     activeTab,
     onChange,
     idPrefix,
-    variant = 'underline',
+    size = 'default',
     ariaLabel,
     className,
     'data-testid': testId,
@@ -93,7 +95,7 @@ export function TabList<T extends string>({
             aria-label={ariaLabel}
             aria-orientation="horizontal"
             data-testid={testId}
-            className={cn(tabListVariants({ variant }), className)}
+            className={cn(TAB_LIST_CLASS, className)}
         >
             {tabs.map((tab, index) => {
                 const Icon = tab.icon;
@@ -103,7 +105,7 @@ export function TabList<T extends string>({
                         {...getTabProps(tab.id, index)}
                         disabled={tab.disabled}
                         data-testid={tab.testId}
-                        className={tabVariants({ variant })}
+                        className={tabVariants({ size })}
                     >
                         {Icon ? <Icon aria-hidden="true" className="size-4 shrink-0" /> : null}
                         {tab.label}
