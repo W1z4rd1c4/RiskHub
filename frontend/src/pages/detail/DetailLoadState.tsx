@@ -1,8 +1,4 @@
-import { AlertTriangle, RefreshCw } from 'lucide-react';
-
-import { PAGE_TITLE_CLASS } from '@/components/layout/PageHeader';
 import { BackButton } from '@/components/ui/BackButton';
-import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/state';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTranslation } from '@/i18n/hooks';
@@ -30,31 +26,19 @@ export function DetailLoadUnavailableState({
     // the route's `h1` (focused by the layout after navigation) and title.
     usePageTitle(t('detail_load.unavailable_title'));
 
+    // #191: the shared page-level ErrorState (one `role="alert"`, no card of its own, like the
+    // page LoadingState it replaces); Retry stays focusable while a retry is in flight.
     return (
-        <div
-            className="glass-card flex flex-col items-center justify-center gap-4 p-16 text-center"
-            data-testid="detail-load-unavailable"
-            role="alert"
-        >
-            <div className="rounded-full bg-warning/15 p-4 text-warning-text">
-                <AlertTriangle className="h-8 w-8" aria-hidden="true" />
-            </div>
-            <div>
-                <h1 tabIndex={-1} data-page-title="" className={PAGE_TITLE_CLASS}>{t('detail_load.unavailable_title')}</h1>
-                <p className="mt-2 max-w-lg text-sm font-medium text-muted-foreground">
-                    {t('detail_load.unavailable_description')}
-                </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-                {onRetry ? (
-                    <Button variant="accent" onClick={onRetry} isLoading={isRetrying}>
-                        {isRetrying ? null : <RefreshCw aria-hidden="true" />}
-                        {t('actions.retry')}
-                    </Button>
-                ) : null}
-                <BackButton label={backLabel} onClick={onBack} />
-            </div>
-        </div>
+        <ErrorState
+            layout="page"
+            headingLevel={1}
+            title={t('detail_load.unavailable_title')}
+            message={t('detail_load.unavailable_description')}
+            onRetry={onRetry}
+            isRetrying={isRetrying}
+            actions={<BackButton label={backLabel} onClick={onBack} />}
+            testId="detail-load-unavailable"
+        />
     );
 }
 

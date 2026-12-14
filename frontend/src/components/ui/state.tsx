@@ -154,6 +154,15 @@ export function EmptyState({
     );
 }
 
+const STATE_HEADING = { 1: 'h1', 2: 'h2', 3: 'h3' } as const;
+
+/** One title role per footprint: page-state titles (error and access denied) share the heading role. */
+const STATE_TITLE_CLASS: Readonly<Record<StateLayout, string>> = {
+    page: 'font-heading text-xl font-semibold text-foreground',
+    section: 'font-semibold text-foreground',
+    inline: 'font-medium text-foreground',
+};
+
 export interface ErrorStateProps {
     layout?: StateLayout;
     /** `block` replaces the region (no data); `banner` sits above stale data after a refetch error. */
@@ -174,6 +183,12 @@ export interface ErrorStateProps {
     isRetrying?: boolean;
     /** Extra actions after Retry, e.g. a `BackButton`. */
     actions?: ReactNode;
+    /**
+     * Render a `block` title as a heading in the document outline. `1` makes it the route's
+     * `h1` and the layout's route-focus target (`data-page-title`, `tabIndex={-1}`) when the
+     * state replaces a whole route; omit it to keep the title a plain paragraph.
+     */
+    headingLevel?: keyof typeof STATE_HEADING;
     className?: string;
     testId?: string;
 }
@@ -188,6 +203,7 @@ export function ErrorState({
     retryLabel,
     isRetrying = false,
     actions,
+    headingLevel,
     className,
     testId,
 }: ErrorStateProps) {
@@ -238,7 +254,7 @@ export function ErrorState({
         <div role="alert" data-testid={testId} className={cn(LAYOUT_CLASS[layout], className)}>
             <AlertTriangle aria-hidden="true" className="size-12 shrink-0 text-destructive" />
             <div className="space-y-1">
-                {title ? <p className="font-semibold text-foreground">{title}</p> : null}
+                {title ? <StateTitle layout={layout} headingLevel={headingLevel}>{title}</StateTitle> : null}
                 <p className={cn('mx-auto max-w-md text-sm', title ? 'text-muted-foreground' : 'text-foreground')}>
                     {resolvedMessage}
                 </p>
@@ -248,7 +264,18 @@ export function ErrorState({
     );
 }
 
-const ACCESS_HEADING = { 1: 'h1', 2: 'h2', 3: 'h3' } as const;
+function StateTitle({ layout, headingLevel, children }: {
+    layout: StateLayout;
+    headingLevel?: keyof typeof STATE_HEADING;
+    children: ReactNode;
+}) {
+    const className = STATE_TITLE_CLASS[layout];
+    if (!headingLevel) return <p className={className}>{children}</p>;
+    const Heading = STATE_HEADING[headingLevel];
+    const routeTitle = headingLevel === 1 ? { tabIndex: -1, 'data-page-title': '' } : null;
+    return <Heading {...routeTitle} className={className}>{children}</Heading>;
+}
+
 
 export interface AccessDeniedStateProps {
     layout?: Exclude<StateLayout, 'inline'>;
@@ -259,7 +286,7 @@ export interface AccessDeniedStateProps {
     /** Heading text; defaults to `common:access.denied`. */
     title?: ReactNode;
     /** Follow the document outline: `1` when the state replaces a whole route that has no other `h1`. */
-    headingLevel?: keyof typeof ACCESS_HEADING;
+    headingLevel?: keyof typeof STATE_HEADING;
     /**
      * Announce the state (`role="alert"`) when it can replace content that was
      * already on screen, e.g. a refresh denied after rows were shown. A state
@@ -284,14 +311,14 @@ export function AccessDeniedState({
     testId,
 }: AccessDeniedStateProps) {
     const { t } = useTranslation('common');
-    const Heading = ACCESS_HEADING[headingLevel];
+    const Heading = STATE_HEADING[headingLevel];
 
     return (
         <div role={live ? 'alert' : undefined} data-testid={testId} className={cn(LAYOUT_CLASS[layout], className)}>
             <div className="rounded-2xl bg-destructive/10 p-4">
                 <ShieldX aria-hidden="true" className="size-12 text-destructive" />
             </div>
-            <Heading className="font-heading text-xl font-semibold text-foreground">{title ?? t('access.denied')}</Heading>
+            <Heading className={STATE_TITLE_CLASS.page}>{title ?? t('access.denied')}</Heading>
             <p className="max-w-md text-muted-foreground">{t(descriptionKey, ns ? { ns } : undefined)}</p>
             {action ? <div className="flex flex-wrap items-center justify-center gap-3">{action}</div> : null}
         </div>
