@@ -37,6 +37,8 @@ containment, non-overlapping KPI cards for independent 3/4/5/6-card capability f
 always-visible KRI linked-Risk action, the 12px freshness timestamp and the absence of horizontal
 scrolling. Run it with `--project=ci --workers=1` (about 4 minutes).
 
+`ui-control-alignment.spec.ts` (#186) checks, in the real shell at 1280 and 1440px in English and Czech, that the four Activity Log filters share one top/bottom edge with a centred search icon, and that the detail Edit action renders identically on the Risk, Control, KRI, Asset, Process, Threat and Vendor headers. Run it with `--project=ci --workers=1`.
+
 `notification-dropdown-layout.spec.ts` runs the real application shell and inbox against
 intercepted API responses. It checks six/ten loaded notifications and pending-to-loaded keyboard
 journeys at 1280x720 and 1280x480, keeping header/footer actions inside the viewport. Run without
