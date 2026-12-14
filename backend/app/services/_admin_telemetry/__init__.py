@@ -1,3 +1,31 @@
-from .projections import serialize_scheduler_run
+"""Admin console telemetry: one declared caller surface, lazily bound to its modules."""
 
-__all__ = ["lifecycle", "serialize_scheduler_run"]
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.services._admin_telemetry.lifecycle import build_outbox_status_snapshot as build_outbox_status_snapshot
+    from app.services._admin_telemetry.lifecycle import (
+        build_scheduler_status_snapshot as build_scheduler_status_snapshot,
+    )
+    from app.services._admin_telemetry.lifecycle import build_system_health_snapshot as build_system_health_snapshot
+    from app.services._admin_telemetry.lifecycle import build_system_stats_snapshot as build_system_stats_snapshot
+    from app.services._admin_telemetry.lifecycle import revoke_admin_user_sessions as revoke_admin_user_sessions
+    from app.services._admin_telemetry.projections import serialize_scheduler_run as serialize_scheduler_run
+
+_BINDINGS = {
+    "build_outbox_status_snapshot": ("app.services._admin_telemetry.lifecycle", "build_outbox_status_snapshot"),
+    "build_scheduler_status_snapshot": ("app.services._admin_telemetry.lifecycle", "build_scheduler_status_snapshot"),
+    "build_system_health_snapshot": ("app.services._admin_telemetry.lifecycle", "build_system_health_snapshot"),
+    "build_system_stats_snapshot": ("app.services._admin_telemetry.lifecycle", "build_system_stats_snapshot"),
+    "revoke_admin_user_sessions": ("app.services._admin_telemetry.lifecycle", "revoke_admin_user_sessions"),
+    "serialize_scheduler_run": ("app.services._admin_telemetry.projections", "serialize_scheduler_run"),
+}
+__all__ = list(_BINDINGS)
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _BINDINGS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attribute_name = _BINDINGS[name]
+    return getattr(import_module(module_name), attribute_name)

@@ -1,21 +1,45 @@
-from .contracts import DeadlineNotificationExecutionPlan
-from .lifecycle import (
-    DeadlineNotificationPlan,
-    VisibilityCheck,
-    create_deadline_notification,
-    execute_deadline_notification_plan,
-    has_recent_deadline_notification,
-    increment_deadline_results,
-    run_deadline_items,
-)
+"""Deadline notification execution: one declared caller surface, lazily bound to its modules."""
 
-__all__ = [
-    "DeadlineNotificationExecutionPlan",
-    "DeadlineNotificationPlan",
-    "VisibilityCheck",
-    "create_deadline_notification",
-    "execute_deadline_notification_plan",
-    "has_recent_deadline_notification",
-    "increment_deadline_results",
-    "run_deadline_items",
-]
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.services._deadline_execution.contracts import (
+        DeadlineNotificationExecutionPlan as DeadlineNotificationExecutionPlan,
+    )
+    from app.services._deadline_execution.contracts import DeadlineNotificationPlan as DeadlineNotificationPlan
+    from app.services._deadline_execution.contracts import VisibilityCheck as VisibilityCheck
+    from app.services._deadline_execution.executor import create_deadline_notification as create_deadline_notification
+    from app.services._deadline_execution.executor import (
+        execute_deadline_notification_plan as execute_deadline_notification_plan,
+    )
+    from app.services._deadline_execution.executor import run_deadline_items as run_deadline_items
+    from app.services._deadline_execution.plans import (
+        has_recent_deadline_notification as has_recent_deadline_notification,
+    )
+    from app.services._deadline_execution.results import increment_deadline_results as increment_deadline_results
+
+_BINDINGS = {
+    "DeadlineNotificationExecutionPlan": (
+        "app.services._deadline_execution.contracts",
+        "DeadlineNotificationExecutionPlan",
+    ),
+    "DeadlineNotificationPlan": ("app.services._deadline_execution.contracts", "DeadlineNotificationPlan"),
+    "VisibilityCheck": ("app.services._deadline_execution.contracts", "VisibilityCheck"),
+    "create_deadline_notification": ("app.services._deadline_execution.executor", "create_deadline_notification"),
+    "execute_deadline_notification_plan": (
+        "app.services._deadline_execution.executor",
+        "execute_deadline_notification_plan",
+    ),
+    "has_recent_deadline_notification": ("app.services._deadline_execution.plans", "has_recent_deadline_notification"),
+    "increment_deadline_results": ("app.services._deadline_execution.results", "increment_deadline_results"),
+    "run_deadline_items": ("app.services._deadline_execution.executor", "run_deadline_items"),
+}
+__all__ = list(_BINDINGS)
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _BINDINGS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attribute_name = _BINDINGS[name]
+    return getattr(import_module(module_name), attribute_name)

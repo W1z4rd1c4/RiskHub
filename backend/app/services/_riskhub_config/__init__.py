@@ -1,41 +1,109 @@
-"""Shared Risk Hub configuration workflow helpers."""
+"""Risk Hub configuration lifecycle: one declared caller surface, lazily bound to its modules."""
 
-_EXPORTS = {
-    "DepartmentDependencyCounts": (".departments", "DepartmentDependencyCounts"),
-    "department_capabilities": (".departments", "department_capabilities"),
-    "department_create_audit_plan": (".departments", "department_create_audit_plan"),
-    "department_delete_audit_plan": (".departments", "department_delete_audit_plan"),
-    "department_restore_audit_plan": (".departments", "department_restore_audit_plan"),
-    "department_to_read": (".departments", "department_to_read"),
-    "department_update_audit_plan": (".departments", "department_update_audit_plan"),
-    "get_department_dependency_counts": (".departments", "get_department_dependency_counts"),
-    "load_department_for_update": (".departments", "load_department_for_update"),
-    "validate_department_manager": (".departments", "validate_department_manager"),
-    "ConfigAuditPlan": (".lifecycle", "ConfigAuditPlan"),
-    "ConfigEntityDefinition": (".lifecycle", "ConfigEntityDefinition"),
-    "ConfigLifecycleOutcome": (".lifecycle", "ConfigLifecycleOutcome"),
-    "build_config_audit_plan": (".lifecycle", "build_config_audit_plan"),
-    "run_config_create": (".lifecycle", "run_config_create"),
-    "run_config_delete": (".lifecycle", "run_config_delete"),
-    "run_config_noop_update": (".lifecycle", "run_config_noop_update"),
-    "run_config_restore": (".lifecycle", "run_config_restore"),
-    "run_config_update": (".lifecycle", "run_config_update"),
-    "load_role_for_update": (".roles", "load_role_for_update"),
-    "role_capabilities": (".roles", "role_capabilities"),
-    "role_to_read": (".roles", "role_to_read"),
-    "validate_permission_ids": (".roles", "validate_permission_ids"),
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.services._riskhub_config.approval_scenario_roles import APPROVER_ROLES as APPROVER_ROLES
+    from app.services._riskhub_config.approval_scenario_roles import (
+        get_approval_scenario_roles as get_approval_scenario_roles,
+    )
+    from app.services._riskhub_config.approval_scenarios import (
+        apply_approval_scenario_changes as apply_approval_scenario_changes,
+    )
+    from app.services._riskhub_config.approval_scenarios import approval_scenario_to_read as approval_scenario_to_read
+    from app.services._riskhub_config.approval_scenarios import (
+        load_approval_scenario_for_update as load_approval_scenario_for_update,
+    )
+    from app.services._riskhub_config.approval_scenarios import (
+        validate_fixed_approval_scenario_update as validate_fixed_approval_scenario_update,
+    )
+    from app.services._riskhub_config.departments import DepartmentDependencyCounts as DepartmentDependencyCounts
+    from app.services._riskhub_config.departments import department_create_audit_plan as department_create_audit_plan
+    from app.services._riskhub_config.departments import department_delete_audit_plan as department_delete_audit_plan
+    from app.services._riskhub_config.departments import department_restore_audit_plan as department_restore_audit_plan
+    from app.services._riskhub_config.departments import department_to_read as department_to_read
+    from app.services._riskhub_config.departments import department_update_audit_plan as department_update_audit_plan
+    from app.services._riskhub_config.departments import (
+        get_department_dependency_counts as get_department_dependency_counts,
+    )
+    from app.services._riskhub_config.departments import load_department_for_update as load_department_for_update
+    from app.services._riskhub_config.departments import validate_department_manager as validate_department_manager
+    from app.services._riskhub_config.global_config import (
+        ensure_total_assets_value_config as ensure_total_assets_value_config,
+    )
+    from app.services._riskhub_config.global_config import list_all_global_configs as list_all_global_configs
+    from app.services._riskhub_config.global_config import list_global_config_category as list_global_config_category
+    from app.services._riskhub_config.global_config import update_global_config as update_global_config
+    from app.services._riskhub_config.lifecycle import ConfigAuditPlan as ConfigAuditPlan
+    from app.services._riskhub_config.lifecycle import ConfigEntityDefinition as ConfigEntityDefinition
+    from app.services._riskhub_config.lifecycle import ConfigLifecycleOutcome as ConfigLifecycleOutcome
+    from app.services._riskhub_config.lifecycle import build_config_audit_plan as build_config_audit_plan
+    from app.services._riskhub_config.lifecycle import run_config_create as run_config_create
+    from app.services._riskhub_config.lifecycle import run_config_delete as run_config_delete
+    from app.services._riskhub_config.lifecycle import run_config_noop_update as run_config_noop_update
+    from app.services._riskhub_config.lifecycle import run_config_restore as run_config_restore
+    from app.services._riskhub_config.lifecycle import run_config_update as run_config_update
+    from app.services._riskhub_config.roles import load_role_for_update as load_role_for_update
+    from app.services._riskhub_config.roles import role_to_read as role_to_read
+    from app.services._riskhub_config.roles import validate_permission_ids as validate_permission_ids
+
+_BINDINGS = {
+    "APPROVER_ROLES": ("app.services._riskhub_config.approval_scenario_roles", "APPROVER_ROLES"),
+    "get_approval_scenario_roles": (
+        "app.services._riskhub_config.approval_scenario_roles",
+        "get_approval_scenario_roles",
+    ),
+    "apply_approval_scenario_changes": (
+        "app.services._riskhub_config.approval_scenarios",
+        "apply_approval_scenario_changes",
+    ),
+    "approval_scenario_to_read": ("app.services._riskhub_config.approval_scenarios", "approval_scenario_to_read"),
+    "load_approval_scenario_for_update": (
+        "app.services._riskhub_config.approval_scenarios",
+        "load_approval_scenario_for_update",
+    ),
+    "validate_fixed_approval_scenario_update": (
+        "app.services._riskhub_config.approval_scenarios",
+        "validate_fixed_approval_scenario_update",
+    ),
+    "DepartmentDependencyCounts": ("app.services._riskhub_config.departments", "DepartmentDependencyCounts"),
+    "department_create_audit_plan": ("app.services._riskhub_config.departments", "department_create_audit_plan"),
+    "department_delete_audit_plan": ("app.services._riskhub_config.departments", "department_delete_audit_plan"),
+    "department_restore_audit_plan": ("app.services._riskhub_config.departments", "department_restore_audit_plan"),
+    "department_to_read": ("app.services._riskhub_config.departments", "department_to_read"),
+    "department_update_audit_plan": ("app.services._riskhub_config.departments", "department_update_audit_plan"),
+    "get_department_dependency_counts": (
+        "app.services._riskhub_config.departments",
+        "get_department_dependency_counts",
+    ),
+    "load_department_for_update": ("app.services._riskhub_config.departments", "load_department_for_update"),
+    "validate_department_manager": ("app.services._riskhub_config.departments", "validate_department_manager"),
+    "ensure_total_assets_value_config": (
+        "app.services._riskhub_config.global_config",
+        "ensure_total_assets_value_config",
+    ),
+    "list_all_global_configs": ("app.services._riskhub_config.global_config", "list_all_global_configs"),
+    "list_global_config_category": ("app.services._riskhub_config.global_config", "list_global_config_category"),
+    "update_global_config": ("app.services._riskhub_config.global_config", "update_global_config"),
+    "ConfigAuditPlan": ("app.services._riskhub_config.lifecycle", "ConfigAuditPlan"),
+    "ConfigEntityDefinition": ("app.services._riskhub_config.lifecycle", "ConfigEntityDefinition"),
+    "ConfigLifecycleOutcome": ("app.services._riskhub_config.lifecycle", "ConfigLifecycleOutcome"),
+    "build_config_audit_plan": ("app.services._riskhub_config.lifecycle", "build_config_audit_plan"),
+    "run_config_create": ("app.services._riskhub_config.lifecycle", "run_config_create"),
+    "run_config_delete": ("app.services._riskhub_config.lifecycle", "run_config_delete"),
+    "run_config_noop_update": ("app.services._riskhub_config.lifecycle", "run_config_noop_update"),
+    "run_config_restore": ("app.services._riskhub_config.lifecycle", "run_config_restore"),
+    "run_config_update": ("app.services._riskhub_config.lifecycle", "run_config_update"),
+    "load_role_for_update": ("app.services._riskhub_config.roles", "load_role_for_update"),
+    "role_to_read": ("app.services._riskhub_config.roles", "role_to_read"),
+    "validate_permission_ids": ("app.services._riskhub_config.roles", "validate_permission_ids"),
 }
+__all__ = list(_BINDINGS)
 
-__all__ = list(_EXPORTS)
 
-
-def __getattr__(name: str):
-    if name not in _EXPORTS:
-        raise AttributeError(name)
-    module_name, attribute_name = _EXPORTS[name]
-    from importlib import import_module
-
-    module = import_module(module_name, __name__)
-    value = getattr(module, attribute_name)
-    globals()[name] = value
-    return value
+def __getattr__(name: str) -> Any:
+    if name not in _BINDINGS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attribute_name = _BINDINGS[name]
+    return getattr(import_module(module_name), attribute_name)

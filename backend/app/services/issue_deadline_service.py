@@ -25,7 +25,7 @@ from app.services._deadline_execution import (
     increment_deadline_results,
     run_deadline_items,
 )
-from app.services._issue_workflow.transitions import _is_remediation_complete, _status_value
+from app.services._issue_workflow.transitions import is_remediation_complete, status_value
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +148,7 @@ class IssueDeadlineService:
             )
 
         if expired_count:
-            if _status_value(issue.status) == IssueStatus.closed.value and not _is_remediation_complete(
+            if status_value(issue.status) == IssueStatus.closed.value and not is_remediation_complete(
                 issue.remediation_plan
             ):
                 issue.status = IssueStatus.in_progress

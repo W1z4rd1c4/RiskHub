@@ -12,8 +12,8 @@ from .transitions import (
     _completion_updates,
     _conflict,
     _get_or_init_remediation,
-    _is_remediation_complete,
     _normalized_note,
+    is_remediation_complete,
 )
 
 
@@ -26,7 +26,7 @@ async def close_issue(
     actor: User,
 ) -> Issue:
     remediation = _get_or_init_remediation(issue)
-    if not _is_remediation_complete(remediation):
+    if not is_remediation_complete(remediation):
         _conflict("Issue cannot be closed until remediation is completed")
 
     if issue.status != IssueStatus.ready_for_validation.value:
