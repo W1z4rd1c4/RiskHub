@@ -5,7 +5,7 @@ from app.core.security import require_permission
 from app.db.session import get_db
 from app.models import User
 from app.schemas.issue import IssueRead, IssueUpdate
-from app.services._issue_workflow.lifecycle import update_issue_detail
+from app.services._issue_workflow import update_issue_detail
 
 router = APIRouter()
 

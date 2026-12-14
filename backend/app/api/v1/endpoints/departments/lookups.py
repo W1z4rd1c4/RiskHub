@@ -17,7 +17,7 @@ from app.services._ict_register_lifecycle.asset_policy import (
 from app.services._ict_register_lifecycle.policy import (
     assert_process_assignment_lookup_allowed,
 )
-from app.services._vendor_governance.policy import (
+from app.services._vendor_governance import (
     assert_vendor_assignment_lookup_allowed,
 )
 

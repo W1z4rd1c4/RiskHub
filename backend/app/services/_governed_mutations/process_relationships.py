@@ -40,7 +40,7 @@ from app.services._ict_register_lifecycle.policy import (
 )
 from app.services._ict_register_lifecycle.threat_links import require_risk_end_access
 from app.services._process_owner_lock import acquire_process_owner_identity_locks
-from app.services._vendor_governance.policy import assert_vendor_not_pending_governance
+from app.services._vendor_governance import assert_vendor_not_pending_governance
 from app.services._vendor_owner_lock import acquire_vendor_owner_identity_locks
 
 from .process_identity import canonical_process_display_name

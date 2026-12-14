@@ -20,7 +20,7 @@ from app.models import (
     User,
     Vendor,
 )
-from app.services._vendor_links.kri_bridge import (
+from app.services._vendor_links import (
     assert_no_direct_protected_vendor_links,
     normalize_vendor_ids,
     validate_assignable_vendors,
