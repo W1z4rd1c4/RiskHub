@@ -26,7 +26,7 @@ from app.services._ict_register_reference import PROCESS_CONTROLLED_CODES_BY_FIE
 from .composite_policy import strict_triggered_policy_snapshots, triggered_policy_snapshot
 from .fixed_accountability_policy import ACCOUNTABILITY_SCENARIO_KEY
 from .fixed_asset_policy import ASSET_SCENARIO_KEY
-from .fixed_policy import ALLOWED_APPROVER_ROLES, SCENARIO_KEY
+from .fixed_policy import PROCESS_ALLOWED_APPROVER_ROLES, SCENARIO_KEY
 from .fixed_vendor_policy import VENDOR_SCENARIO_KEY
 
 PROCESS_MUTATION_KIND = "process.edit"
@@ -585,7 +585,7 @@ def _strict_governed_process_identity(
         or roles is None
         or not roles
         or len(roles) != len(set(roles))
-        or not set(roles).issubset(ALLOWED_APPROVER_ROLES)
+        or not set(roles).issubset(PROCESS_ALLOWED_APPROVER_ROLES)
         or _positive_int(base_version) is None
         or not (
             (
@@ -1369,7 +1369,7 @@ def _strict_sql_identity_predicate():
     )
     first_role = JsonFieldArrayText(scenario, roles_field, literal(0))
     second_role = JsonFieldArrayText(scenario, roles_field, literal(1))
-    allowed = tuple(sorted(ALLOWED_APPROVER_ROLES))
+    allowed = tuple(sorted(PROCESS_ALLOWED_APPROVER_ROLES))
     valid_roles = or_(
         and_(roles_length == 1, first_role.in_(allowed)),
         and_(
@@ -1543,7 +1543,7 @@ def governed_process_requester_clause(user_id: int | None):
 
 
 def governed_process_role_match_clause(role_name: str | None):
-    if role_name not in ALLOWED_APPROVER_ROLES:
+    if role_name not in PROCESS_ALLOWED_APPROVER_ROLES:
         return false()
     scenario = GovernedMutationProposal.scenario_snapshot
     roles_field = literal("approver_roles")

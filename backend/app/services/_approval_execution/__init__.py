@@ -35,25 +35,28 @@ if TYPE_CHECKING:
     from app.services._approval_execution.results import apply_auto_rejection as apply_auto_rejection
     from app.services._approval_execution.side_effects import apply_side_effects as apply_side_effects
 
-__all__ = [
-    "EDITABLE_FIELDS",
-    "PrivilegeContext",
-    "apply_auto_rejection",
-    "apply_side_effects",
-    "apply_status_transition",
-    "approval_cancelled_event_plan",
-    "approval_escalated_event_plan",
-    "approval_resolved_event_plan",
-    "assert_can_approve",
-    "assert_can_cancel",
-    "assert_can_reject",
-    "assert_valid_legacy_pending_changes",
-    "finalize_approval_resolution_plan",
-    "get_approval_department_id",
-    "get_privilege_context",
-    "load_approval",
-    "log_approval_approve",
-]
+CALLER_EXPORTS = {
+    "EDITABLE_FIELDS": ("service",),
+    "PrivilegeContext": ("endpoint", "service"),
+    "apply_auto_rejection": ("service",),
+    "apply_side_effects": ("service",),
+    "apply_status_transition": ("service",),
+    "approval_cancelled_event_plan": ("service",),
+    "approval_escalated_event_plan": ("service",),
+    "approval_resolved_event_plan": ("service",),
+    "assert_can_approve": ("service",),
+    "assert_can_cancel": ("service",),
+    "assert_can_reject": ("service",),
+    "assert_valid_legacy_pending_changes": ("service",),
+    "finalize_approval_resolution_plan": ("service",),
+    "get_approval_department_id": ("service",),
+    "get_privilege_context": ("endpoint", "service"),
+    "load_approval": ("service",),
+    "log_approval_approve": ("service",),
+}
+CALLER_ROLES = {}  # type: dict[str, str]
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
     "EDITABLE_FIELDS": ("app.services._approval_execution.constants", "EDITABLE_FIELDS"),

@@ -11,12 +11,12 @@ pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
 
-# Pinned ceiling on `_private_api_pending_declarations.toml` (2026-12-14: 5 of the 25
-# required packages after families B and C; no calendar expiry). The pending list may
-# only shrink: a tranche that declares a package deletes its entry and lowers this pin
-# to the new count; once lowered, a re-added entry fails. The tranche that empties the
-# list deletes the file and this pin.
-PENDING_DECLARATION_CEILING = 5
+# Pinned ceiling on `_private_api_pending_declarations.toml` (no calendar expiry). It
+# started at 18 of the 25 required packages on 2026-12-14; the family A tranche declared
+# the last pending packages and set it to 0. The empty pending file and this pin stay, so
+# a re-added entry fails. Seeded registry tests use synthetic registries, never the
+# real file's entries.
+PENDING_DECLARATION_CEILING = 0
 
 
 def _existing_locks():
@@ -591,12 +591,16 @@ def test_seeded_package_is_discovered_and_enforced_without_checker_edit(tmp_path
     assert violations("from app.services._seeded import other", _SEEDED_CALLERS["endpoint"], surfaces)
     assert violations("from app.services._seeded import op", _SEEDED_CALLERS["service"], surfaces) == []
     # A declaring package outside the required list is enforced and causes no registry drift.
+    pending = tmp_path / "pending.toml"
+    pending.write_text(_pending_registry())
+    required = tmp_path / "required.toml"
+    required.write_text(_required_registry("_required"))
     assert (
         declaration_registry_drift(
-            (*declared_packages(ROOT), "app.services._seeded"),
-            load_required_packages(),
-            load_pending_declarations(),
-            ceiling=PENDING_DECLARATION_CEILING,
+            ("app.services._required", *declared_packages(tmp_path)),
+            load_required_packages(required),
+            load_pending_declarations(pending),
+            ceiling=0,
         )
         == {}
     )
@@ -645,6 +649,23 @@ def _copy_declared_initializers(target: Path) -> None:
         shutil.copy2(ROOT / relative, target / relative)
 
 
+def _pending_registry(*packages: str) -> str:
+    """A synthetic pending registry, so seeded cases never depend on which packages are still pending."""
+    header = 'schema_version = 1\nkind = "architecture"\ndecision = "ARC-05"\n'
+    if not packages:
+        return header + "pending = []\n"
+    entries = "".join(
+        f'\n[[pending]]\npackage = "{package}"\nreason = "Seeded pending reason."\nissue = "#254"\n'
+        for package in packages
+    )
+    return header + entries
+
+
+def _required_registry(*packages: str) -> str:
+    listed = "".join(f'  "{package}",\n' for package in packages)
+    return f'schema_version = 1\nkind = "architecture"\ndecision = "ARC-05"\npackages = [\n{listed}]\n'
+
+
 def test_seeded_dropped_required_declaration_fails(tmp_path: Path) -> None:
     from tests.backend.pytest.architecture._private_api_boundary import (
         declaration_registry_drift,
@@ -654,12 +675,16 @@ def test_seeded_dropped_required_declaration_fails(tmp_path: Path) -> None:
     )
 
     _copy_declared_initializers(tmp_path)
+    required = tmp_path / "required.toml"
+    required.write_text(_required_registry(*(package.rpartition(".")[2] for package in declared_packages(ROOT))))
+    pending = tmp_path / "pending.toml"
+    pending.write_text(_pending_registry())
+    assert declaration_registry_drift(
+        declared_packages(tmp_path), load_required_packages(required), load_pending_declarations(pending), ceiling=0
+    ) == {}
     _seed_package(tmp_path, "_quarterly_comparison", '"""Declaration removed."""\n')
     drift = declaration_registry_drift(
-        declared_packages(tmp_path),
-        load_required_packages(),
-        load_pending_declarations(),
-        ceiling=PENDING_DECLARATION_CEILING,
+        declared_packages(tmp_path), load_required_packages(required), load_pending_declarations(pending), ceiling=0
     )
     assert drift == {"undeclared_not_pending": ["_quarterly_comparison"]}
 
@@ -673,65 +698,83 @@ def test_seeded_stale_pending_entry_fails(tmp_path: Path) -> None:
         load_surfaces,
     )
 
-    _copy_declared_initializers(tmp_path)
-    _seed_package(tmp_path, "_approval_queue", '"""Newly declared."""\n' + _SEEDED_DECLARATION)
-    assert "app.services._approval_queue" in {surface.package for surface in load_surfaces(tmp_path)}
+    (tmp_path / "backend/app/services").mkdir(parents=True)
+    pending = tmp_path / "pending.toml"
+    pending.write_text(_pending_registry("_seeded_pending"))
+    required = tmp_path / "required.toml"
+    required.write_text(_required_registry("_seeded_pending"))
+    assert declaration_registry_drift(
+        declared_packages(tmp_path), load_required_packages(required), load_pending_declarations(pending), ceiling=1
+    ) == {}
+    _seed_package(tmp_path, "_seeded_pending", '"""Newly declared."""\n' + _SEEDED_DECLARATION)
+    assert "app.services._seeded_pending" in {surface.package for surface in load_surfaces(tmp_path)}
     drift = declaration_registry_drift(
-        declared_packages(tmp_path),
-        load_required_packages(),
-        load_pending_declarations(),
-        ceiling=PENDING_DECLARATION_CEILING,
+        declared_packages(tmp_path), load_required_packages(required), load_pending_declarations(pending), ceiling=1
     )
-    assert drift == {"stale_pending": ["_approval_queue"]}
+    assert drift == {"stale_pending": ["_seeded_pending"]}
 
 
 def test_seeded_pending_growth_beyond_ceiling_fails(tmp_path: Path) -> None:
     from tests.backend.pytest.architecture._private_api_boundary import (
-        PENDING_DECLARATIONS,
         declaration_registry_drift,
-        declared_packages,
         load_pending_declarations,
-        load_required_packages,
     )
 
-    path = tmp_path / PENDING_DECLARATIONS.name
-    path.write_text(
-        PENDING_DECLARATIONS.read_text()
-        + '\n[[pending]]\npackage = "_local_auth"\nreason = "Seeded re-add."\nissue = "#254"\n'
-    )
-    required = load_required_packages()
-    declared = declared_packages(ROOT)
+    # At the real ceiling, one entry more than the pin fails, and an entry that is not required fails.
+    fillers = tuple(f"_seeded_pending_{index}" for index in range(PENDING_DECLARATION_CEILING))
+    path = tmp_path / "pending.toml"
+    path.write_text(_pending_registry(*fillers))
+    ceiling = PENDING_DECLARATION_CEILING
+    assert declaration_registry_drift((), fillers, load_pending_declarations(path), ceiling=ceiling) == {}
+    path.write_text(_pending_registry(*fillers, "_local_auth"))
     assert declaration_registry_drift(
-        declared, required, load_pending_declarations(path), ceiling=PENDING_DECLARATION_CEILING
+        (), fillers, load_pending_declarations(path), ceiling=PENDING_DECLARATION_CEILING
     ) == {
         "pending_not_required": ["_local_auth"],
         "over_ceiling": [f"{PENDING_DECLARATION_CEILING + 1} > {PENDING_DECLARATION_CEILING}"],
     }
     # Once a tranche lowers the pin, the same entries no longer fit: a retired entry cannot return.
-    lowered = PENDING_DECLARATION_CEILING - 1
-    assert declaration_registry_drift(declared, required, load_pending_declarations(), ceiling=lowered) == {
-        "over_ceiling": [f"{PENDING_DECLARATION_CEILING} > {lowered}"]
+    pair = ("_seeded_first", "_seeded_second")
+    path.write_text(_pending_registry(*pair))
+    assert declaration_registry_drift((), pair, load_pending_declarations(path), ceiling=2) == {}
+    assert declaration_registry_drift((), pair, load_pending_declarations(path), ceiling=1) == {
+        "over_ceiling": ["2 > 1"]
     }
+
+
+def test_empty_pending_registry_loads_and_matches_a_fully_declared_tree(tmp_path: Path) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        declaration_registry_drift,
+        load_pending_declarations,
+    )
+
+    path = tmp_path / "pending.toml"
+    path.write_text(_pending_registry())
+    assert load_pending_declarations(path) == ()
+    assert declaration_registry_drift(("app.services._done",), ("_done",), (), ceiling=0) == {}
 
 
 @pytest.mark.parametrize(
     ("old", "new", "diagnostic"),
     [
-        ('reason = "#254 family A tranche: caller names not declared yet."', 'reason = " "', "pending reason"),
+        ('reason = "Seeded pending reason."', 'reason = " "', "pending reason"),
         ('issue = "#254"', 'issue = "#999"', "pending issue"),
         ('issue = "#254"', 'issue = "#254"\nexpires_at = "2027-01-31"', "pending fields"),
-        ('package = "_approval_execution"', 'package = "_approval_queue"', "duplicate pending"),
-        ('package = "_approval_queue"', 'package = "approval_queue"', "pending package"),
+        ('package = "_seeded_second"', 'package = "_seeded_first"', "duplicate pending"),
+        ('package = "_seeded_first"', 'package = "seeded_first"', "pending package"),
         ('kind = "architecture"', 'kind = "temporary_exceptions"', "expected kind=architecture"),
         ('decision = "ARC-05"', 'decision = "ARC-05"\nexpires_at = "2099-01-01"', "expiry belongs"),
+        ("pending = []", "", "kind', 'schema_version"),
     ],
 )
 def test_pending_registry_fails_closed(tmp_path: Path, old: str, new: str, diagnostic: str) -> None:
-    from tests.backend.pytest.architecture._private_api_boundary import PENDING_DECLARATIONS, load_pending_declarations
+    from tests.backend.pytest.architecture._private_api_boundary import load_pending_declarations
 
-    original = PENDING_DECLARATIONS.read_text()
+    original = _pending_registry() if old == "pending = []" else _pending_registry("_seeded_first", "_seeded_second")
     assert old in original
-    path = tmp_path / PENDING_DECLARATIONS.name
+    path = tmp_path / "pending.toml"
+    path.write_text(original)
+    load_pending_declarations(path)  # The unseeded registry is valid.
     path.write_text(original.replace(old, new, 1))
     with pytest.raises(AssertionError, match=diagnostic):
         load_pending_declarations(path)

@@ -37,26 +37,34 @@ if TYPE_CHECKING:
     from app.services._kri_history.service import KRIHistoryService as KRIHistoryService
     from app.services._kri_history.workflow import can_request_history_correction as can_request_history_correction
 
-__all__ = [
-    "KRIHistoryService",
-    "REPORTING_GRACE_DAYS",
-    "apply_approved_kri_history_correction",
-    "apply_approved_kri_value_submission",
-    "build_kri_value_history_activity_changes",
-    "can_request_history_correction",
-    "correct_kri_history_governance",
-    "due_date",
-    "is_period_end_boundary",
-    "latest_closed_period_for_date",
-    "list_kri_history_projection",
-    "never_reported_is_overdue",
-    "overdue_required_period_end",
-    "period_bounds_for_date",
-    "record_approved_kri_current_value_edit",
-    "record_kri_value_governance",
-    "today",
-    "visible_linked_vendors",
-]
+CALLER_EXPORTS = {
+    "KRIHistoryService": ("kri_read_adapter", "service"),
+    "REPORTING_GRACE_DAYS": ("service",),
+    "apply_approved_kri_history_correction": ("service",),
+    "apply_approved_kri_value_submission": ("service",),
+    "build_kri_value_history_activity_changes": ("service",),
+    "can_request_history_correction": ("service",),
+    "correct_kri_history_governance": ("endpoint", "service"),
+    "due_date": ("service",),
+    "is_period_end_boundary": ("service",),
+    "latest_closed_period_for_date": ("service",),
+    "list_kri_history_projection": ("endpoint", "service"),
+    "never_reported_is_overdue": ("service",),
+    "overdue_required_period_end": ("service",),
+    "period_bounds_for_date": ("service",),
+    "record_approved_kri_current_value_edit": ("service",),
+    "record_kri_value_governance": ("endpoint", "service"),
+    "today": ("service",),
+    "visible_linked_vendors": ("kri_read_adapter", "service"),
+}
+CALLER_ROLES = {
+    "app.api.v1.endpoints.kris.crud.breaches": "kri_read_adapter",
+    "app.api.v1.endpoints.kris.crud.detail": "kri_read_adapter",
+    "app.api.v1.endpoints.kris.crud.due_soon": "kri_read_adapter",
+    "app.api.v1.endpoints.kris.crud.overdue": "kri_read_adapter",
+}
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
     "KRIHistoryService": ("app.services._kri_history.service", "KRIHistoryService"),

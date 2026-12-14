@@ -29,7 +29,7 @@ FIXED_ACCOUNTABILITY_POLICY = FixedAccountabilityPolicyDefinition(
     covered_actions=("edit",),
     allow_self_approval=False,
 )
-ALLOWED_APPROVER_ROLES = frozenset({"risk_manager", "cro"})
+ACCOUNTABILITY_ALLOWED_APPROVER_ROLES = frozenset({"risk_manager", "cro"})
 
 
 async def load_fixed_accountability_scenario_for_update(
@@ -70,7 +70,7 @@ def validated_fixed_accountability_roles(
     if scenario.requires_approval and (
         not roles
         or len(roles) != len(set(roles))
-        or not set(roles).issubset(ALLOWED_APPROVER_ROLES)
+        or not set(roles).issubset(ACCOUNTABILITY_ALLOWED_APPROVER_ROLES)
     ):
         raise ApprovalScenarioConfigurationError(
             "The accountability reassignment scenario requires one or more "
@@ -90,7 +90,7 @@ def is_fixed_accountability_resolution_authority(
         user.is_active
         and user.id != proposal.requested_by_id
         and approval_privilege_tier(user).is_privileged
-        and role_name in ALLOWED_APPROVER_ROLES
+        and role_name in ACCOUNTABILITY_ALLOWED_APPROVER_ROLES
     )
 
 
@@ -127,7 +127,7 @@ def is_live_eligible_accountability_resolver(
 
 __all__ = [
     "ACCOUNTABILITY_SCENARIO_KEY",
-    "ALLOWED_APPROVER_ROLES",
+    "ACCOUNTABILITY_ALLOWED_APPROVER_ROLES",
     "FIXED_ACCOUNTABILITY_POLICY",
     "FixedAccountabilityPolicyDefinition",
     "load_fixed_accountability_scenario_for_update",
