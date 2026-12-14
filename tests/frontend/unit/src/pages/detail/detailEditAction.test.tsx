@@ -46,7 +46,7 @@ const PROTECTED_CAPABILITIES = {
     can_cancel_pending_change: false, has_pending_change: false, business_edit_blocked: false,
 };
 
-function protectedRecord(entity: string) {
+function protectedRecord(entity: string, canUpdate: boolean) {
     return {
         id: 7, name: 'Record 7', l1_process: 'Record 7', f_code: 'P7', l0_area: 'Operations',
         process: 'Operations', outsourcing_owner_user_id: 1, linked_risks: [], vendor_type: 'ict',
@@ -55,7 +55,7 @@ function protectedRecord(entity: string) {
         owner_orphaned: false, business_owner_orphaned: false, ict_owner_orphaned: false,
         ownership_status: 'assigned', stewardship_status: 'assigned',
         created_at: '2026-10-01T10:00:00Z', updated_at: '2026-10-01T10:00:00Z', is_archived: false,
-        capabilities: PROTECTED_CAPABILITIES,
+        capabilities: { ...PROTECTED_CAPABILITIES, can_update: canUpdate },
         ...(entity === 'threat' ? { threat_steward_orphaned: false } : {}),
     };
 }
@@ -65,7 +65,8 @@ interface EditCase {
     collection: string;
     element: ReactElement;
     label: string;
-    record: () => object;
+    /** The detail record; `canUpdate` is its `capabilities.can_update`. */
+    record: (canUpdate: boolean) => object;
     /** Where Edit leads: the entity edit route, or (KRI) the edit dialog. */
     opens: { route: string } | { dialog: RegExp };
 }
@@ -73,29 +74,29 @@ interface EditCase {
 const CASES: readonly EditCase[] = [
     {
         entity: 'risk', collection: 'risks', element: <RiskDetailPage />, label: 'Edit Risk',
-        record: () => riskFixture({ id: 7, name: 'Record 7', capabilities: { can_update: true } }),
+        record: (canUpdate) => riskFixture({ id: 7, name: 'Record 7', capabilities: { can_update: canUpdate } }),
         opens: { route: '/risks/7/edit' },
     },
     {
         entity: 'control', collection: 'controls', element: <ControlDetailPage />, label: 'Edit Control',
-        record: () => controlFixture({ id: 7, name: 'Record 7', capabilities: { can_update: true } }),
+        record: (canUpdate) => controlFixture({ id: 7, name: 'Record 7', capabilities: { can_update: canUpdate } }),
         opens: { route: '/controls/7/edit' },
     },
     {
         entity: 'kri', collection: 'kris', element: <KRIDetailPage />, label: 'Edit KRI',
-        record: () => kriFixture({ id: 7, metric_name: 'Record 7', capabilities: { can_update: true } }),
+        record: (canUpdate) => kriFixture({ id: 7, metric_name: 'Record 7', capabilities: { can_update: canUpdate } }),
         opens: { dialog: /Edit KRI/ },
     },
-    { entity: 'asset', collection: 'assets', element: <AssetDetailPage />, label: 'Edit Asset', record: () => protectedRecord('asset'), opens: { route: '/assets/7/edit' } },
-    { entity: 'process', collection: 'processes', element: <ProcessDetailPage />, label: 'Edit Process', record: () => protectedRecord('process'), opens: { route: '/processes/7/edit' } },
-    { entity: 'threat', collection: 'threats', element: <ThreatDetailPage />, label: 'Edit Threat', record: () => protectedRecord('threat'), opens: { route: '/threats/7/edit' } },
-    { entity: 'vendor', collection: 'vendors', element: <VendorDetailPage />, label: 'Edit Vendor', record: () => protectedRecord('vendor'), opens: { route: '/vendors/7/edit' } },
+    { entity: 'asset', collection: 'assets', element: <AssetDetailPage />, label: 'Edit Asset', record: (canUpdate) => protectedRecord('asset', canUpdate), opens: { route: '/assets/7/edit' } },
+    { entity: 'process', collection: 'processes', element: <ProcessDetailPage />, label: 'Edit Process', record: (canUpdate) => protectedRecord('process', canUpdate), opens: { route: '/processes/7/edit' } },
+    { entity: 'threat', collection: 'threats', element: <ThreatDetailPage />, label: 'Edit Threat', record: (canUpdate) => protectedRecord('threat', canUpdate), opens: { route: '/threats/7/edit' } },
+    { entity: 'vendor', collection: 'vendors', element: <VendorDetailPage />, label: 'Edit Vendor', record: (canUpdate) => protectedRecord('vendor', canUpdate), opens: { route: '/vendors/7/edit' } },
 ];
 
-function setup({ collection, record, element }: EditCase) {
+function setup({ collection, record, element }: EditCase, canUpdate = true) {
     applyBootstrappedSession({ token: 'detail-session', user: mockAuthUser });
     server.use(
-        http.get(`*/api/v1/${collection}/:id`, () => HttpResponse.json(record())),
+        http.get(`*/api/v1/${collection}/:id`, () => HttpResponse.json(record(canUpdate))),
         http.get(`*/api/v1/${collection}/:id/*`, () => HttpResponse.json([])),
         http.get('*/api/v1/risks', () => HttpResponse.json({ items: [], total: 0, offset: 0, limit: 100 })),
         ...['vendors', 'assets', 'processes', 'threats'].map((list) => (
@@ -143,5 +144,18 @@ describe.each(CASES)('$entity detail header Edit action', (testCase) => {
         } else {
             expect(await screen.findByRole('dialog', { name: testCase.opens.dialog })).toBeInTheDocument();
         }
+    });
+});
+
+describe.each(CASES)('$entity detail header without the update capability', (testCase) => {
+    it('offers no Edit action when capabilities.can_update is false', async () => {
+        setup(testCase, false);
+        const heading = await screen.findByRole('heading', { level: 1, name: 'Record 7' }, { timeout: 5_000 });
+        const header = heading.closest('header');
+        expect(header).not.toBeNull();
+
+        // The presentation component never replaces the page's backend capability gate.
+        expect(within(header as HTMLElement).queryByRole('button', { name: testCase.label })).toBeNull();
+        expect(screen.queryByRole('button', { name: testCase.label })).toBeNull();
     });
 });
