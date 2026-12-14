@@ -5,7 +5,8 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Asset
-from app.services._governed_mutations.asset_impact import asset_impact_is_protected, impact_from_derived
+from app.services._governed_mutations import asset_impact_from_derived as impact_from_derived
+from app.services._governed_mutations import asset_impact_is_protected
 from app.services._governed_mutations.fixed_asset_policy import load_fixed_asset_scenario
 from app.services._ict_register_lifecycle.derivation import derive_ict_register
 from app.services._ict_register_lifecycle.derivation_inputs import load_ict_register_graph

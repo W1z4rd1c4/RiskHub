@@ -340,16 +340,26 @@ def test_approval_queue_routes_use_queue_lifecycle_module() -> None:
 
 
 def test_approval_queue_lifecycle_uses_service_owned_helpers() -> None:
-    """S6.3: package __init__ imports leaf submodules; no lifecycle aggregator."""
-    import inspect
+    """S6.3: the package root resolves to service-owned helpers; no lifecycle aggregator."""
+    import importlib
+    import importlib.util
 
     from app.services import _approval_queue as queue_pkg
 
-    package_source = inspect.getsource(queue_pkg)
-    for module_name in ("contracts", "counts", "execution", "queries"):
-        assert f"from .{module_name} import" in package_source
+    owners = {
+        "ApprovalQueuePage": "contracts",
+        "ApprovalQueueProjection": "contracts",
+        "ApprovalRequestIntakePlan": "contracts",
+        "count_pending_approval_queue": "counts",
+        "create_delete_approval_request": "execution",
+        "list_approval_queue_page": "queries",
+        "list_my_approval_queue_page": "queries",
+    }
+    for name, module_name in owners.items():
+        owner = importlib.import_module(f"app.services._approval_queue.{module_name}")
+        assert getattr(queue_pkg, name) is getattr(owner, name), name
 
-    assert "from .lifecycle" not in package_source
+    assert importlib.util.find_spec("app.services._approval_queue.lifecycle") is None
 
 
 def test_approval_queue_lifecycle_delegates_intake_query_projection() -> None:

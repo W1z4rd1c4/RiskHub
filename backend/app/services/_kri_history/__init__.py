@@ -1,8 +1,99 @@
 """KRI history bounded context (write-side, workflow-paired with `_deadline_execution`).
 
-Import the public API from the owning modules directly —
-`app.services._kri_history.service.KRIHistoryService` and
-`app.services._kri_history.constants.REPORTING_GRACE_DAYS`. The package init
-stays import-free because `_monitoring_status` imports `periods` from here at
-module load; eager re-exports would close an import cycle.
+Declared caller surface; implementation modules remain package-private. Root
+bindings resolve lazily: `_monitoring_status` imports period helpers from here
+at module load, and eager re-exports would close an import cycle. Lazy lookup
+also keeps `today` patchable at its clock module.
 """
+
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.services._kri_history.approval_execution import (
+        apply_approved_kri_history_correction as apply_approved_kri_history_correction,
+    )
+    from app.services._kri_history.approval_execution import (
+        apply_approved_kri_value_submission as apply_approved_kri_value_submission,
+    )
+    from app.services._kri_history.approval_execution import (
+        record_approved_kri_current_value_edit as record_approved_kri_current_value_edit,
+    )
+    from app.services._kri_history.clock import today as today
+    from app.services._kri_history.constants import REPORTING_GRACE_DAYS as REPORTING_GRACE_DAYS
+    from app.services._kri_history.direct_application import visible_linked_vendors as visible_linked_vendors
+    from app.services._kri_history.governance import (
+        build_kri_value_history_activity_changes as build_kri_value_history_activity_changes,
+    )
+    from app.services._kri_history.governance import correct_kri_history_governance as correct_kri_history_governance
+    from app.services._kri_history.governance import list_kri_history_projection as list_kri_history_projection
+    from app.services._kri_history.governance import record_kri_value_governance as record_kri_value_governance
+    from app.services._kri_history.periods import due_date as due_date
+    from app.services._kri_history.periods import is_period_end_boundary as is_period_end_boundary
+    from app.services._kri_history.periods import latest_closed_period_for_date as latest_closed_period_for_date
+    from app.services._kri_history.periods import never_reported_is_overdue as never_reported_is_overdue
+    from app.services._kri_history.periods import overdue_required_period_end as overdue_required_period_end
+    from app.services._kri_history.periods import period_bounds_for_date as period_bounds_for_date
+    from app.services._kri_history.service import KRIHistoryService as KRIHistoryService
+    from app.services._kri_history.workflow import can_request_history_correction as can_request_history_correction
+
+__all__ = [
+    "KRIHistoryService",
+    "REPORTING_GRACE_DAYS",
+    "apply_approved_kri_history_correction",
+    "apply_approved_kri_value_submission",
+    "build_kri_value_history_activity_changes",
+    "can_request_history_correction",
+    "correct_kri_history_governance",
+    "due_date",
+    "is_period_end_boundary",
+    "latest_closed_period_for_date",
+    "list_kri_history_projection",
+    "never_reported_is_overdue",
+    "overdue_required_period_end",
+    "period_bounds_for_date",
+    "record_approved_kri_current_value_edit",
+    "record_kri_value_governance",
+    "today",
+    "visible_linked_vendors",
+]
+
+_BINDINGS = {
+    "KRIHistoryService": ("app.services._kri_history.service", "KRIHistoryService"),
+    "REPORTING_GRACE_DAYS": ("app.services._kri_history.constants", "REPORTING_GRACE_DAYS"),
+    "apply_approved_kri_history_correction": (
+        "app.services._kri_history.approval_execution",
+        "apply_approved_kri_history_correction",
+    ),
+    "apply_approved_kri_value_submission": (
+        "app.services._kri_history.approval_execution",
+        "apply_approved_kri_value_submission",
+    ),
+    "build_kri_value_history_activity_changes": (
+        "app.services._kri_history.governance",
+        "build_kri_value_history_activity_changes",
+    ),
+    "can_request_history_correction": ("app.services._kri_history.workflow", "can_request_history_correction"),
+    "correct_kri_history_governance": ("app.services._kri_history.governance", "correct_kri_history_governance"),
+    "due_date": ("app.services._kri_history.periods", "due_date"),
+    "is_period_end_boundary": ("app.services._kri_history.periods", "is_period_end_boundary"),
+    "latest_closed_period_for_date": ("app.services._kri_history.periods", "latest_closed_period_for_date"),
+    "list_kri_history_projection": ("app.services._kri_history.governance", "list_kri_history_projection"),
+    "never_reported_is_overdue": ("app.services._kri_history.periods", "never_reported_is_overdue"),
+    "overdue_required_period_end": ("app.services._kri_history.periods", "overdue_required_period_end"),
+    "period_bounds_for_date": ("app.services._kri_history.periods", "period_bounds_for_date"),
+    "record_approved_kri_current_value_edit": (
+        "app.services._kri_history.approval_execution",
+        "record_approved_kri_current_value_edit",
+    ),
+    "record_kri_value_governance": ("app.services._kri_history.governance", "record_kri_value_governance"),
+    "today": ("app.services._kri_history.clock", "today"),
+    "visible_linked_vendors": ("app.services._kri_history.direct_application", "visible_linked_vendors"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _BINDINGS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attribute_name = _BINDINGS[name]
+    return getattr(import_module(module_name), attribute_name)

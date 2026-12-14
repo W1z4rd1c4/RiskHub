@@ -20,12 +20,12 @@ VENDOR_CREATE_KIND = "vendor.create"
 VENDOR_EDIT_KIND = "vendor.edit"
 VENDOR_ARCHIVE_KIND = "vendor.archive"
 VENDOR_RELATIONSHIP_PREFIX = "vendor.link."
-VENDOR_RELATIONSHIP_KINDS = frozenset(
+VENDOR_RELATIONSHIP_KINDS: frozenset[str] = frozenset(
     f"{VENDOR_RELATIONSHIP_PREFIX}{resource}.{action}"
     for resource in ("risk", "control", "kri")
     for action in ("add", "remove")
 )
-VENDOR_CHILD_KINDS = frozenset(
+VENDOR_CHILD_KINDS: frozenset[str] = frozenset(
     f"vendor.{resource}.{action}"
     for resource in ("contract", "sub_outsourcing")
     for action in ("create", "edit", "archive")

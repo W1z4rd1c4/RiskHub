@@ -645,42 +645,42 @@ def strict_governed_process_identity(
         raise InvalidGovernedProcessIdentity("Malformed governed Process identity") from exc
 
 
-class _JsonType(FunctionElement):
+class JsonType(FunctionElement):
     type = String()
     inherit_cache = True
 
 
-class _JsonArrayLength(FunctionElement):
+class JsonArrayLength(FunctionElement):
     type = Integer()
     inherit_cache = True
 
 
-class _JsonObjectLength(FunctionElement):
+class JsonObjectLength(FunctionElement):
     type = Integer()
     inherit_cache = True
 
 
-class _JsonFieldType(FunctionElement):
+class JsonFieldType(FunctionElement):
     type = String()
     inherit_cache = True
 
 
-class _JsonFieldText(FunctionElement):
+class JsonFieldText(FunctionElement):
     type = String()
     inherit_cache = True
 
 
-class _JsonFieldBoolean(FunctionElement):
+class JsonFieldBoolean(FunctionElement):
     type = String()
     inherit_cache = True
 
 
-class _JsonFieldArrayLength(FunctionElement):
+class JsonFieldArrayLength(FunctionElement):
     type = Integer()
     inherit_cache = True
 
 
-class _JsonFieldArrayText(FunctionElement):
+class JsonFieldArrayText(FunctionElement):
     type = String()
     inherit_cache = True
 
@@ -745,7 +745,7 @@ class _JsonDerivedImpactShapeValid(FunctionElement):
     inherit_cache = True
 
 
-class _IdentityTrim(FunctionElement):
+class IdentityTrim(FunctionElement):
     type = String()
     inherit_cache = True
 
@@ -755,22 +755,22 @@ class _TextNoNul(FunctionElement):
     inherit_cache = True
 
 
-@compiles(_JsonType, "sqlite")
+@compiles(JsonType, "sqlite")
 def _compile_json_type_sqlite(element, compiler, **kw):
     return f"json_type({compiler.process(element.clauses, **kw)})"
 
 
-@compiles(_JsonType, "postgresql")
+@compiles(JsonType, "postgresql")
 def _compile_json_type_postgresql(element, compiler, **kw):
     return f"jsonb_typeof({compiler.process(element.clauses, **kw)})"
 
 
-@compiles(_JsonArrayLength, "sqlite")
+@compiles(JsonArrayLength, "sqlite")
 def _compile_json_array_length_sqlite(element, compiler, **kw):
     return f"json_array_length({compiler.process(element.clauses, **kw)})"
 
 
-@compiles(_JsonArrayLength, "postgresql")
+@compiles(JsonArrayLength, "postgresql")
 def _compile_json_array_length_postgresql(element, compiler, **kw):
     return f"jsonb_array_length({compiler.process(element.clauses, **kw)})"
 
@@ -786,13 +786,13 @@ def _identity_trim_sql(value: str, *, dialect: str) -> str:
     return f"{trim_function}({value}, {characters})"
 
 
-@compiles(_IdentityTrim, "sqlite")
+@compiles(IdentityTrim, "sqlite")
 def _compile_identity_trim_sqlite(element, compiler, **kw):
     (value,) = _compiled_arguments(element, compiler, **kw)
     return _identity_trim_sql(value, dialect="sqlite")
 
 
-@compiles(_IdentityTrim, "postgresql")
+@compiles(IdentityTrim, "postgresql")
 def _compile_identity_trim_postgresql(element, compiler, **kw):
     (value,) = _compiled_arguments(element, compiler, **kw)
     return _identity_trim_sql(value, dialect="postgresql")
@@ -810,76 +810,76 @@ def _compile_text_no_nul_postgresql(element, compiler, **kw):
     return "true"
 
 
-@compiles(_JsonObjectLength, "sqlite")
+@compiles(JsonObjectLength, "sqlite")
 def _compile_json_object_length_sqlite(element, compiler, **kw):
     (document,) = _compiled_arguments(element, compiler, **kw)
     return f"(SELECT count(*) FROM json_each({document}))"
 
 
-@compiles(_JsonObjectLength, "postgresql")
+@compiles(JsonObjectLength, "postgresql")
 def _compile_json_object_length_postgresql(element, compiler, **kw):
     (document,) = _compiled_arguments(element, compiler, **kw)
     return f"(SELECT count(*) FROM jsonb_object_keys({document}))"
 
 
-@compiles(_JsonFieldType, "sqlite")
+@compiles(JsonFieldType, "sqlite")
 def _compile_json_field_type_sqlite(element, compiler, **kw):
     document, field = _compiled_arguments(element, compiler, **kw)
     raw_type = f"json_type({document}, '$.' || {field})"
     return f"CASE WHEN {raw_type} IN ('true', 'false') THEN 'boolean' ELSE {raw_type} END"
 
 
-@compiles(_JsonFieldType, "postgresql")
+@compiles(JsonFieldType, "postgresql")
 def _compile_json_field_type_postgresql(element, compiler, **kw):
     document, field = _compiled_arguments(element, compiler, **kw)
     raw_type = f"jsonb_typeof({document} -> {field})"
     return f"CASE WHEN {raw_type} = 'string' THEN 'text' ELSE {raw_type} END"
 
 
-@compiles(_JsonFieldText, "sqlite")
+@compiles(JsonFieldText, "sqlite")
 def _compile_json_field_text_sqlite(element, compiler, **kw):
     document, field = _compiled_arguments(element, compiler, **kw)
     return f"json_extract({document}, '$.' || {field})"
 
 
-@compiles(_JsonFieldText, "postgresql")
+@compiles(JsonFieldText, "postgresql")
 def _compile_json_field_text_postgresql(element, compiler, **kw):
     document, field = _compiled_arguments(element, compiler, **kw)
     return f"({document} ->> {field})"
 
 
-@compiles(_JsonFieldBoolean, "sqlite")
+@compiles(JsonFieldBoolean, "sqlite")
 def _compile_json_field_boolean_sqlite(element, compiler, **kw):
     document, field = _compiled_arguments(element, compiler, **kw)
     raw_type = f"json_type({document}, '$.' || {field})"
     return f"CASE {raw_type} WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' END"
 
 
-@compiles(_JsonFieldBoolean, "postgresql")
+@compiles(JsonFieldBoolean, "postgresql")
 def _compile_json_field_boolean_postgresql(element, compiler, **kw):
     document, field = _compiled_arguments(element, compiler, **kw)
     return f"({document} ->> {field})"
 
 
-@compiles(_JsonFieldArrayLength, "sqlite")
+@compiles(JsonFieldArrayLength, "sqlite")
 def _compile_json_field_array_length_sqlite(element, compiler, **kw):
     document, field = _compiled_arguments(element, compiler, **kw)
     return f"json_array_length({document}, '$.' || {field})"
 
 
-@compiles(_JsonFieldArrayLength, "postgresql")
+@compiles(JsonFieldArrayLength, "postgresql")
 def _compile_json_field_array_length_postgresql(element, compiler, **kw):
     document, field = _compiled_arguments(element, compiler, **kw)
     return f"jsonb_array_length({document} -> {field})"
 
 
-@compiles(_JsonFieldArrayText, "sqlite")
+@compiles(JsonFieldArrayText, "sqlite")
 def _compile_json_field_array_text_sqlite(element, compiler, **kw):
     document, field, index = _compiled_arguments(element, compiler, **kw)
     return f"json_extract({document}, '$.' || {field} || '[' || {index} || ']')"
 
 
-@compiles(_JsonFieldArrayText, "postgresql")
+@compiles(JsonFieldArrayText, "postgresql")
 def _compile_json_field_array_text_postgresql(element, compiler, **kw):
     document, field, index = _compiled_arguments(element, compiler, **kw)
     return f"(({document} -> {field}) ->> {index})"
@@ -1362,13 +1362,13 @@ def any_governed_mutation_proposal_exists_clause():
 def _strict_sql_identity_predicate():
     scenario = GovernedMutationProposal.scenario_snapshot
     roles_field = literal("approver_roles")
-    roles_type = _JsonFieldType(scenario, roles_field)
+    roles_type = JsonFieldType(scenario, roles_field)
     roles_length = case(
-        (roles_type == "array", _JsonFieldArrayLength(scenario, roles_field)),
+        (roles_type == "array", JsonFieldArrayLength(scenario, roles_field)),
         else_=0,
     )
-    first_role = _JsonFieldArrayText(scenario, roles_field, literal(0))
-    second_role = _JsonFieldArrayText(scenario, roles_field, literal(1))
+    first_role = JsonFieldArrayText(scenario, roles_field, literal(0))
+    second_role = JsonFieldArrayText(scenario, roles_field, literal(1))
     allowed = tuple(sorted(ALLOWED_APPROVER_ROLES))
     valid_roles = or_(
         and_(roles_length == 1, first_role.in_(allowed)),
@@ -1381,14 +1381,14 @@ def _strict_sql_identity_predicate():
     )
     proposed_changes = GovernedMutationProposal.proposed_changes
     triggered_field = literal("triggered_scenarios")
-    triggered_type = _JsonFieldType(proposed_changes, triggered_field)
+    triggered_type = JsonFieldType(proposed_changes, triggered_field)
     triggered_length = case(
-        (triggered_type == "array", _JsonFieldArrayLength(proposed_changes, triggered_field)),
+        (triggered_type == "array", JsonFieldArrayLength(proposed_changes, triggered_field)),
         else_=0,
     )
-    first_trigger = _JsonFieldArrayText(proposed_changes, triggered_field, literal(0))
-    second_trigger = _JsonFieldArrayText(proposed_changes, triggered_field, literal(1))
-    scenario_key = _JsonFieldText(scenario, literal("key"))
+    first_trigger = JsonFieldArrayText(proposed_changes, triggered_field, literal(0))
+    second_trigger = JsonFieldArrayText(proposed_changes, triggered_field, literal(1))
+    scenario_key = JsonFieldText(scenario, literal("key"))
     allowed_scenarios = (
         SCENARIO_KEY,
         ASSET_SCENARIO_KEY,
@@ -1406,32 +1406,32 @@ def _strict_sql_identity_predicate():
         GovernedMutationProposal.approval_request_id > 0,
         GovernedMutationProposal.requested_by_id > 0,
         GovernedMutationProposal.primary_resource_id > 0,
-        func.length(_IdentityTrim(GovernedMutationProposal.primary_resource_name)) > 0,
-        GovernedMutationProposal.primary_resource_name == _IdentityTrim(GovernedMutationProposal.primary_resource_name),
+        func.length(IdentityTrim(GovernedMutationProposal.primary_resource_name)) > 0,
+        GovernedMutationProposal.primary_resource_name == IdentityTrim(GovernedMutationProposal.primary_resource_name),
         func.length(GovernedMutationProposal.primary_resource_name) <= PROCESS_DISPLAY_NAME_MAX_LENGTH,
         _TextNoNul(GovernedMutationProposal.primary_resource_name),
-        _JsonType(scenario) == "object",
+        JsonType(scenario) == "object",
         case(
-            (_JsonType(scenario) == "object", _JsonObjectLength(scenario)),
+            (JsonType(scenario) == "object", JsonObjectLength(scenario)),
             else_=-1,
         )
         == 4,
-        _JsonFieldType(scenario, literal("key")) == "text",
+        JsonFieldType(scenario, literal("key")) == "text",
         scenario_key.in_(allowed_scenarios),
-        _JsonFieldType(scenario, literal("requires_approval")) == "boolean",
-        _JsonFieldBoolean(scenario, literal("requires_approval")) == "true",
+        JsonFieldType(scenario, literal("requires_approval")) == "boolean",
+        JsonFieldBoolean(scenario, literal("requires_approval")) == "true",
         valid_roles,
-        _JsonType(proposed_changes) == "object",
+        JsonType(proposed_changes) == "object",
         case(
             (
-                _JsonType(proposed_changes) == "object",
-                _JsonObjectLength(proposed_changes),
+                JsonType(proposed_changes) == "object",
+                JsonObjectLength(proposed_changes),
             ),
             else_=-1,
         )
         == 3,
-        _JsonFieldType(proposed_changes, literal("before")) == "object",
-        _JsonFieldType(proposed_changes, literal("after")) == "object",
+        JsonFieldType(proposed_changes, literal("before")) == "object",
+        JsonFieldType(proposed_changes, literal("after")) == "object",
         triggered_type == "array",
         or_(
             and_(
@@ -1447,18 +1447,18 @@ def _strict_sql_identity_predicate():
                 first_trigger == scenario_key,
             ),
         ),
-        _JsonType(base_versions) == "object",
+        JsonType(base_versions) == "object",
         case(
             (
-                _JsonType(base_versions) == "object",
-                _JsonObjectLength(base_versions),
+                JsonType(base_versions) == "object",
+                JsonObjectLength(base_versions),
             ),
             else_=-1,
         )
         == 1,
         _JsonPositiveIntegerField(base_versions, literal("process")),
-        _JsonType(before_snapshot) == "object",
-        _JsonType(after_snapshot) == "object",
+        JsonType(before_snapshot) == "object",
+        JsonType(after_snapshot) == "object",
         _JsonOptionalTextFields(
             before_snapshot,
             *(literal(field) for field in sorted(_SAFE_IDENTITY_FIELDS)),
@@ -1548,14 +1548,23 @@ def governed_process_role_match_clause(role_name: str | None):
     scenario = GovernedMutationProposal.scenario_snapshot
     roles_field = literal("approver_roles")
     return or_(
-        _JsonFieldArrayText(scenario, roles_field, literal(0)) == role_name,
-        _JsonFieldArrayText(scenario, roles_field, literal(1)) == role_name,
+        JsonFieldArrayText(scenario, roles_field, literal(0)) == role_name,
+        JsonFieldArrayText(scenario, roles_field, literal(1)) == role_name,
     )
 
 
 __all__ = [
     "GovernedProcessIdentity",
+    "IdentityTrim",
     "InvalidGovernedProcessIdentity",
+    "JsonArrayLength",
+    "JsonFieldArrayLength",
+    "JsonFieldArrayText",
+    "JsonFieldBoolean",
+    "JsonFieldText",
+    "JsonFieldType",
+    "JsonObjectLength",
+    "JsonType",
     "PROCESS_MUTATION_KIND",
     "PROCESS_RESOURCE_TYPE",
     "PROCESS_DISPLAY_NAME_MAX_LENGTH",

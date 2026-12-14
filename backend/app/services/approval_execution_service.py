@@ -86,7 +86,7 @@ async def approve_request_workflow(
             resolution_notes=resolution_notes,
         )
     if dispatch_kind == "fixed_asset":
-        from app.services._governed_mutations.asset_mutations import (
+        from app.services._governed_mutations import (
             approve_asset_mutation,
         )
 
@@ -177,7 +177,7 @@ async def reject_request_workflow(
             resolution_notes=resolution_notes,
         )
     if dispatch_kind == "fixed_asset":
-        from app.services._governed_mutations.asset_mutations import (
+        from app.services._governed_mutations import (
             reject_asset_mutation,
         )
 
@@ -274,7 +274,7 @@ async def cancel_request_workflow(
             current_user=current_user,
         )
     if dispatch_kind == "fixed_asset":
-        from app.services._governed_mutations.asset_mutations import (
+        from app.services._governed_mutations import (
             cancel_asset_mutation,
         )
 
