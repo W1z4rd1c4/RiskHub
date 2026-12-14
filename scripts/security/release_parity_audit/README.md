@@ -37,6 +37,9 @@ Package-backed release parity audit harness.
 - `negative_network_boundary.py`
   - Standard-library rule set for a closed negative-network Docker boundary, shared by
     the lane producer and the `identity_lanes.py` evaluator.
+- `negative_network_exits.py`
+  - Standard-library rule for when a negative-network lane's processes succeeded,
+    shared by the lane producer (its `exit_code`) and the `identity_lanes.py` evaluator.
 - `strict_json.py`
   - Standard-library JSON parsing that refuses repeated object keys, for the decision
     gate and the negative-network results.
@@ -85,7 +88,10 @@ only the matrix and writes no `decision.json`.
   fields: `schema` = `riskhub.identity-negative-network.v1`, `lane`, `method`,
   `target`, `mfa_policy`, `candidate_git_sha`, `status` (`PASS`/`FAIL`/`INFRA_BLOCKED`,
   optional `reason`), integer `microsoft_identity_connection_attempts` (must be 0),
-  `exit_code` (the integer 0; not `false` or `0.0`), `blocked_hosts` containing
+  `exit_code` (the integer 0; not `false` or `0.0`), a non-empty `process_exits` list in
+  which every process succeeded by the producer's own rule (`negative_network_exits.py`:
+  exit 0, or 0/-15/143 for a process the lane stopped; an integer `exit_code` and a
+  boolean `stopped_by_lane` each), `blocked_hosts` containing
   `*.<suffix>` for every Microsoft identity suffix the egress recorder refuses, and
   `journeys` covering
   `startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `doctor`, `recovery`,
@@ -94,9 +100,12 @@ only the matrix and writes no `decision.json`.
   recount to the attempt field and which is empty (every `host` is reclassified with
   the recorder's own `is_microsoft_identity_host` from
   `tests/backend/pytest/_native_egress_recorder.py`, whatever its `violation` label),
-  no Microsoft identity host among `internal_destinations`,
-  `observed_events` > 0, and `internal_dependencies` (`postgres`, `redis`, `smtp` as
-  `host:port`) whose ports all appear in `internal_destinations`. A Docker-target result
+  no Microsoft identity host among `internal_destinations`, every
+  `internal_destinations` host equal to a declared `internal_dependencies` host (a
+  loopback address counts as a declared `localhost`; a Docker result may also use the
+  `boundary.gateway` it records) with a numeric port, since an IP literal is never
+  classified, `observed_events` > 0, and `internal_dependencies` (`postgres`, `redis`,
+  `smtp` as `host:port`) whose ports all appear in `internal_destinations`. A Docker-target result
   also needs `images` (`runtime`/`dbtasks` tags), `image_ids` (`sha256:<64 hex>` each)
   and a closed `boundary`. The boundary rules live only in
   `negative_network_boundary.py`, which the producer

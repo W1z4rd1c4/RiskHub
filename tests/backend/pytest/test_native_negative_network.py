@@ -51,7 +51,6 @@ import json
 import os
 import re
 import secrets
-import signal
 import socket
 import ssl
 import subprocess
@@ -89,6 +88,8 @@ RECORDER = Path(__file__).with_name("_native_egress_recorder.py")
 if str(ROOT / "scripts/security") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts/security"))
 LANES = importlib.import_module("release_parity_audit.identity_lanes")
+# The exit rule has one home, shared with the release parity evaluator (R3-5).
+overall_exit = importlib.import_module("release_parity_audit.negative_network_exits").overall_exit
 JOURNEYS: tuple[str, ...] = (
     "startup", "onboarding", "login", "refresh", "admin", "status", "recovery", "doctor", "upgrade", "restore",
 )
@@ -183,25 +184,6 @@ def write_result(policy: str, **fields) -> dict:
     return payload
 
 
-# The API exits with the SIGTERM the lane sends it once its graceful shutdown is done
-# (uvicorn re-raises the signal; as a container's PID 1 the re-raise is ignored and it
-# exits 0). Only that lane-initiated stop may end with these statuses; a kill is a failure.
-LANE_STOP_STATUSES = frozenset({0, -signal.SIGTERM, 128 + signal.SIGTERM})
-
-
-def exit_succeeded(item: dict) -> bool:
-    if item.get("stopped_by_lane"):
-        return item["exit_code"] in LANE_STOP_STATUSES
-    return item["exit_code"] == 0
-
-
-def overall_exit(exits: list[dict]) -> int | None:
-    """The lane's exit status: the first failing process status, 0 if all succeeded, None if none ran."""
-    if not exits:
-        return None
-    return next((item["exit_code"] for item in exits if not exit_succeeded(item)), 0)
-
-
 def destinations(records: list[dict]) -> list[str]:
     return sorted({f"{entry['host']}:{entry['port']}" for entry in records if entry.get("event") == "connect"})
 
@@ -265,6 +247,7 @@ def test_checked_hosts_cover_every_entra_endpoint():
 def _proven_boundary(**overrides: object) -> dict:
     boundary = {
         "network": "riskhub-negnet-required-0123abcd",
+        "gateway": "172.18.0.1",
         "dns_sinkhole": True,
         "forward_blocked": True,
         "input_blocked": True,

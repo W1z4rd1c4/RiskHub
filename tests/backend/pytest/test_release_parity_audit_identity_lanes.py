@@ -84,6 +84,10 @@ def _negative_network_payload(lane, /, **overrides):
         "blocked_hosts": ["login.microsoftonline.com", "graph.microsoft.com", *REQUIRED_BLOCKED_WILDCARDS],
         "journeys": list(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS),
         "exit_code": 0,
+        "process_exits": [
+            {"process": "alembic upgrade", "exit_code": 0},
+            {"process": "uvicorn app.main:app", "exit_code": -15, "stopped_by_lane": True},
+        ],
         "command": "pytest tests/example_negative_network.py",
         "attempts": [],
         "observed_events": 412,
@@ -372,6 +376,34 @@ _BOUNDARY = _negative_network_payload(_lane("custom-docker-required"))["boundary
         ({"attempts": [{**_EXTERNAL_ATTEMPT, "violation": None}]}, "attempt(s) recorded"),
         ({"internal_destinations": ["127.0.0.1:5432", "127.0.0.1:6379", "127.0.0.1:41025",
                                     "login.microsoftonline.com:443"]}, "Microsoft identity destination"),
+        # R3-5: every destination is a declared dependency host (or the bridge gateway);
+        # an IP literal is never classified, so a Microsoft address cannot slip through.
+        *(
+            ({"internal_destinations": ["127.0.0.1:5432", "127.0.0.1:6379", "127.0.0.1:41025", extra]},
+             "internal_destinations")
+            for extra in ("20.190.128.1:5432", "40.126.0.1:443", "10.0.0.5:5432", "172.18.0.1:5432",
+                          "localhost.attacker.example:5432", "0.0.0.0:5432", "5432", "127.0.0.1:https")
+        ),
+        # R3-5: the exit status is recomputed from process_exits with the producer's rule.
+        ({"process_exits": [{"process": "uvicorn app.main:app", "exit_code": 1}]}, "process_exits"),
+        ({"process_exits": [{"process": "alembic upgrade", "exit_code": 0},
+                            {"process": "uvicorn app.main:app", "exit_code": 1}]}, "process_exits"),
+        ({"process_exits": [{"process": "uvicorn app.main:app", "exit_code": -15, "stopped_by_lane": False}]},
+         "process_exits"),
+        ({"process_exits": [{"process": "uvicorn app.main:app", "exit_code": 143}]}, "process_exits"),
+        ({"process_exits": [{"process": "uvicorn app.main:app", "exit_code": 137, "stopped_by_lane": True}]},
+         "process_exits"),
+        ({"process_exits": [{"process": "uvicorn app.main:app", "exit_code": -9, "stopped_by_lane": True}]},
+         "process_exits"),
+        ({"process_exits": [{"process": "alembic upgrade", "exit_code": False}]}, "process_exits"),
+        ({"process_exits": [{"process": "alembic upgrade", "exit_code": "0"}]}, "process_exits"),
+        ({"process_exits": [{"process": "alembic upgrade"}]}, "process_exits"),
+        ({"process_exits": [{"process": "alembic upgrade", "exit_code": 0, "stopped_by_lane": "yes"}]},
+         "process_exits"),
+        ({"process_exits": ["alembic upgrade"]}, "process_exits"),
+        ({"process_exits": []}, "process_exits"),
+        ({"process_exits": {"exit_code": 0}}, "process_exits"),
+        ({"process_exits": _DROP}, "process_exits"),
     ],
 )
 def test_vacuous_or_inconsistent_negative_network_result_fails(tmp_path: Path, overrides, fragment: str) -> None:
@@ -380,6 +412,53 @@ def test_vacuous_or_inconsistent_negative_network_result_fails(tmp_path: Path, o
     result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
     assert result.status == "FAIL"
     assert fragment in result.reason
+
+
+def test_negative_network_destinations_may_be_the_recorded_bridge_gateway(tmp_path: Path) -> None:
+    """R3-5: a Docker lane reaches its relays at the bridge gateway the boundary records, and only there."""
+    lane = _lane("custom-docker-required")
+    docker_run = {
+        "internal_destinations": ["172.18.0.1:41001", "172.18.0.1:41002", "127.0.0.1:41025"],
+        "internal_dependencies": {"postgres": "host.docker.internal:41001", "redis": "host.docker.internal:41002",
+                                  "smtp": "localhost:41025"},
+    }
+    _write_negative_network(tmp_path, lane, **docker_run, boundary={**_BOUNDARY, "gateway": "172.18.0.1"})
+    assert LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA).status == "PASS"
+    for boundary in ({**_BOUNDARY, "gateway": "172.18.0.9"}, _BOUNDARY, {**_BOUNDARY, "gateway": ["172.18.0.1"]}):
+        _write_negative_network(tmp_path, lane, **docker_run, boundary=boundary)
+        result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
+        assert result.status == "FAIL" and "internal_destinations" in result.reason, result.reason
+
+
+def test_negative_network_loopback_destinations_need_a_declared_localhost(tmp_path: Path) -> None:
+    """R3-5: a loopback address stands for ``localhost`` only when a dependency declares it."""
+    lane = _lane("custom-docker-required")
+    declared = {"postgres": "db.internal:5432", "redis": "cache.internal:6379", "smtp": "mail.internal:41025"}
+    named = ["db.internal:5432", "cache.internal:6379", "mail.internal:41025"]
+    _write_negative_network(tmp_path, lane, internal_dependencies=declared, internal_destinations=named)
+    assert LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA).status == "PASS"
+    _write_negative_network(tmp_path, lane, internal_dependencies=declared,
+                            internal_destinations=[*named, "127.0.0.1:5432"])
+    result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
+    assert result.status == "FAIL" and "internal_destinations" in result.reason
+    _write_negative_network(tmp_path, lane, internal_dependencies={**declared, "smtp": "localhost:41025"},
+                            internal_destinations=[*named[:2], "127.0.0.1:41025", "::1:41025"])
+    assert LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA).status == "PASS"
+
+
+@pytest.mark.parametrize(
+    "exits",
+    [
+        [{"process": "alembic upgrade", "exit_code": 0}],
+        [{"process": "uvicorn app.main:app", "exit_code": 0, "stopped_by_lane": True}],
+        [{"process": "uvicorn app.main:app", "exit_code": 143, "stopped_by_lane": True}],
+        [{"process": "uvicorn app.main:app", "exit_code": -15, "stopped_by_lane": True}],
+    ],
+)
+def test_negative_network_lane_initiated_stops_count_as_success(tmp_path: Path, exits) -> None:
+    lane = _lane("custom-docker-required")
+    _write_negative_network(tmp_path, lane, process_exits=exits)
+    assert LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA).status == "PASS"
 
 
 def test_negative_network_details_carry_the_reviewed_evidence(tmp_path: Path) -> None:

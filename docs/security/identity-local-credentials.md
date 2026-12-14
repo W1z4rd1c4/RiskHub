@@ -341,7 +341,11 @@ target before the parity audit.
 Release parity accepts a backend `PASS` only when it is non-vacuous: the `attempts`
 list must recount to the attempt field (each destination reclassified with the
 recorder's own Microsoft host policy, whatever its label) and be empty, `exit_code`
-must be the integer 0, `blocked_hosts` must name every recorder suffix as `*.<suffix>`,
+must be the integer 0 and every `process_exits` entry must have succeeded by the
+producer's own rule (`negative_network_exits.py`), `blocked_hosts` must name every
+recorder suffix as `*.<suffix>`, every `internal_destinations` host must be a declared
+`internal_dependencies` host (loopback for `localhost`, or the recorded Docker bridge
+gateway),
 no JSON key may repeat, `observed_events` must
 be positive, the `internal_dependencies` (`postgres`, `redis`, `smtp`) must appear in
 `internal_destinations`, and a Docker result must carry `images`, `sha256` `image_ids`
