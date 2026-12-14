@@ -8,7 +8,6 @@ from .flagging import flag_orphaned_threats as flag_orphaned_threats
 from .flagging import scan_uncategorised_items as scan_uncategorised_items
 from .governance import GOVERNED_ACCOUNTABILITY_ITEM_TYPES as GOVERNED_ACCOUNTABILITY_ITEM_TYPES
 from .reads import get_orphan_detail as get_orphan_detail
-from .reads import get_pending_orphans as get_pending_orphans
 from .reads import get_pending_orphans_with_details as get_pending_orphans_with_details
 from .resolution import resolve_orphan as resolve_orphan
 from .resolution import submit_orphan_reassignment as submit_orphan_reassignment
@@ -30,7 +29,6 @@ CALLER_EXPORTS = {
     "flag_orphaned_threats": ("service",),
     "get_orphan_detail": ("service", "endpoint"),
     "get_orphan_stats": ("service", "endpoint"),
-    "get_pending_orphans": ("service",),
     "get_pending_orphans_with_details": ("service", "endpoint"),
     "resolve_orphan": ("service", "repair_adapter"),
     "scan_uncategorised_items": ("service", "endpoint"),

@@ -36,7 +36,6 @@ if TYPE_CHECKING:
     from app.services._riskhub_config.global_config import list_global_config_category as list_global_config_category
     from app.services._riskhub_config.global_config import update_global_config as update_global_config
     from app.services._riskhub_config.lifecycle import ConfigAuditPlan as ConfigAuditPlan
-    from app.services._riskhub_config.lifecycle import ConfigEntityDefinition as ConfigEntityDefinition
     from app.services._riskhub_config.lifecycle import ConfigLifecycleOutcome as ConfigLifecycleOutcome
     from app.services._riskhub_config.lifecycle import build_config_audit_plan as build_config_audit_plan
     from app.services._riskhub_config.lifecycle import run_config_create as run_config_create
@@ -70,7 +69,6 @@ CALLER_EXPORTS = {
     "list_global_config_category": ("service", "endpoint"),
     "update_global_config": ("service", "endpoint"),
     "ConfigAuditPlan": ("service",),
-    "ConfigEntityDefinition": ("service",),
     "ConfigLifecycleOutcome": ("service",),
     "build_config_audit_plan": ("service", "config_adapter"),
     "run_config_create": ("service", "config_adapter"),
@@ -131,7 +129,6 @@ _BINDINGS = {
     "list_global_config_category": ("app.services._riskhub_config.global_config", "list_global_config_category"),
     "update_global_config": ("app.services._riskhub_config.global_config", "update_global_config"),
     "ConfigAuditPlan": ("app.services._riskhub_config.lifecycle", "ConfigAuditPlan"),
-    "ConfigEntityDefinition": ("app.services._riskhub_config.lifecycle", "ConfigEntityDefinition"),
     "ConfigLifecycleOutcome": ("app.services._riskhub_config.lifecycle", "ConfigLifecycleOutcome"),
     "build_config_audit_plan": ("app.services._riskhub_config.lifecycle", "build_config_audit_plan"),
     "run_config_create": ("app.services._riskhub_config.lifecycle", "run_config_create"),

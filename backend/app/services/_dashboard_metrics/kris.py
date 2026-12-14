@@ -61,18 +61,3 @@ async def load_kri_breach_trends(
     except Exception as exc:
         logger.exception("Error fetching KRI breach trends: %s", str(exc))
         return []
-
-
-async def load_kri_dashboard_metrics(
-    *,
-    db: AsyncSession,
-    current_user: User,
-    department_id: int | None,
-) -> dict[str, object]:
-    return {
-        "kri_breach_trends": await load_kri_breach_trends(
-            db=db,
-            current_user=current_user,
-            department_id=department_id,
-        )
-    }

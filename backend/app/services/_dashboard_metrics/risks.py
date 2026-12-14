@@ -178,38 +178,3 @@ async def load_risk_trends(
     except Exception as exc:
         logger.exception("Error fetching risk trends: %s", str(exc))
         return []
-
-
-async def load_risk_dashboard_metrics(
-    *,
-    db: AsyncSession,
-    current_user: User,
-    department_id: int | None,
-    risk_level: Literal["critical", "high", "medium", "low"] | None,
-    include_archived: bool,
-) -> dict[str, object]:
-    return {
-        "gross_distribution": await load_risk_distribution(
-            db=db,
-            current_user=current_user,
-            department_id=department_id,
-            risk_level=risk_level,
-            risk_type="gross",
-            include_archived=include_archived,
-        ),
-        "net_distribution": await load_risk_distribution(
-            db=db,
-            current_user=current_user,
-            department_id=department_id,
-            risk_level=risk_level,
-            risk_type="net",
-            include_archived=include_archived,
-        ),
-        "risk_trends": await load_risk_trends(
-            db=db,
-            current_user=current_user,
-            department_id=department_id,
-            risk_level=risk_level,
-            include_archived=include_archived,
-        ),
-    }
