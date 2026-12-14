@@ -213,3 +213,89 @@ def test_unrelated_changes_with_carriage_returns_still_pass(repo: Path) -> None:
     result = run_cli(repo, "--base-ref", "HEAD")
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# --- The base ref is data, never a git option or a range -------------------
+#
+# Confirmed PoC: the base ref was passed to ``git diff`` before ``--``, so
+# ``--base-ref=--output=<path>`` made git write a file, and ``--cached``,
+# ``--`` or a range silently changed what the gate compared against.
+
+
+def _assert_base_ref_rejected(repo: Path, base_ref: str) -> None:
+    result = run_cli(repo, f"--base-ref={base_ref}")
+    output = result.stdout + result.stderr
+    assert result.returncode == 2, output
+    assert "invalid base ref" in output, output
+
+
+def test_output_option_as_base_ref_writes_no_file(repo: Path, tmp_path: Path) -> None:
+    target = tmp_path / "written-by-git-diff"
+    _append(repo, MODAL, TOKEN_LINE.encode())
+
+    _assert_base_ref_rejected(repo, f"--output={target}")
+
+    assert not target.exists()
+
+
+@pytest.mark.parametrize(
+    "base_ref",
+    [
+        "-x",
+        "--upload-pack=touch /tmp/riskhub-upload-pack-poc",
+        "--end-of-options",
+        "-",
+    ],
+    ids=["short-option", "upload-pack", "end-of-options", "lone-dash"],
+)
+def test_option_shaped_base_ref_is_rejected(repo: Path, base_ref: str) -> None:
+    _assert_base_ref_rejected(repo, base_ref)
+
+
+@pytest.mark.parametrize(
+    "base_ref",
+    ["--cached", "--", "HEAD..HEAD", "HEAD...HEAD", "HEAD^{tree}", "HEAD^!"],
+    ids=["cached", "double-dash", "range", "symmetric-range", "tree", "commit-range"],
+)
+def test_base_ref_that_hides_a_sensitive_change_is_rejected(
+    repo: Path, base_ref: str
+) -> None:
+    # Bypass attempts: each made ``git diff`` compare something other than
+    # base..worktree, so the sensitive change below vanished from the gate.
+    _append(repo, MODAL, TOKEN_LINE.encode())
+
+    _assert_base_ref_rejected(repo, base_ref)
+
+
+@pytest.mark.parametrize(
+    "base_ref",
+    [" --output={target}", "HEAD --output={target}", "{target}"],
+    ids=["leading-space", "embedded-space", "plain-path"],
+)
+def test_disguised_output_base_ref_writes_no_file(
+    repo: Path, tmp_path: Path, base_ref: str
+) -> None:
+    target = tmp_path / "written-by-git-diff"
+
+    _assert_base_ref_rejected(repo, base_ref.format(target=target))
+
+    assert not target.exists()
+
+
+def test_base_ref_resolves_to_one_commit_before_any_diff(repo: Path) -> None:
+    # A real base commit by name and by id still drives the gate.
+    _append(repo, MODAL, TOKEN_LINE.encode())
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    ).stdout.strip()
+
+    for base_ref in ("HEAD", head, "HEAD~0"):
+        result = run_cli(repo, f"--base-ref={base_ref}")
+        output = result.stdout + result.stderr
+        assert result.returncode == 1, (base_ref, output)
+        assert MODAL in output, output
