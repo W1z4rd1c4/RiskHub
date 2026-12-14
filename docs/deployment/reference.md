@@ -93,6 +93,7 @@ These are rendered by the managed deploy tooling and are not operator-edited in 
 Production runtime note:
 
 - `ALLOWED_HOSTS` is a required production setting. Managed `docker`/`linux` install flows derive and render it from the configured public hostname, but manual operators must treat it as an explicit allowlist requirement rather than assuming it is optional or inferred from CORS settings.
+- The API's Redis client keeps the redis-py 8 defaults: RESP3, 5-second socket and connect timeouts, TCP keepalive, up to 10 jittered retries capped at 1 second, and at most 100 connections per worker process. Standard redis-py query parameters in the Redis URL, such as `?max_connections=200&socket_timeout=2`, override them.
 - `METRICS_ENABLED=true` exposes `/metrics` for Prometheus scraping. Keep it disabled unless the endpoint is reachable only from trusted monitoring networks.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` configures OpenTelemetry export for emitted spans when an OTLP HTTP collector is available. It accepts either the collector base URL or `/v1/traces` endpoint; RiskHub normalizes base URLs to `/v1/traces`. Leaving it unset keeps OpenTelemetry disabled and does not change startup behavior.
 - `DIRECTORY_PROVIDER=graph` accompanies `AUTH_MODE=microsoft_sso`; `DIRECTORY_PROVIDER=none` accompanies native `AUTH_MODE=password`. No profile/tenant switching is supported.

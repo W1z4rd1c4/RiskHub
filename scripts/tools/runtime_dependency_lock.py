@@ -30,7 +30,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
-PIP_VERSION = "26.2.2"
+PIP_VERSION = "26.3.1"
 LOCK_RELATIVE = "locks/cpython313-alpine324-x86_64"
 TARGET = {"python": "3.13.18", "alpine": "3.24", "machine": "x86_64", "libc": "musl"}
 INPUTS = {"runtime": "requirements-runtime.txt", "dbtasks": "requirements-db.txt"}

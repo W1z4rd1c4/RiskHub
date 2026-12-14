@@ -5,6 +5,7 @@ This is a new candidate after workspace loss; prior test results do not certify 
 
 import base64
 import json
+import warnings
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -107,12 +108,18 @@ async def test_factor_security_unavailable_preserves_artifact_for_real_restorati
         assert len(await rows(db_session, uid)) == 1
 
 
+# Enrolment stores pyotp.random_base32() output: 32 Base32 characters, 160 bits.
+ENROLLED_SHAPE_SEED = "JBSWY3DPEHPK3PXPGEZDGNBVGY3TQOJQ"
+# PyOTP's smallest accepted secret (80 bits); verification must keep working for it.
+LEGACY_80_BIT_SEED = "JBSWY3DPEHPK3PXP"
+
+
 @pytest.mark.parametrize("microseconds", [-1, 0, 1])
 @pytest.mark.parametrize("offset", [-2, -1, 0, 1, 2])
 def test_real_totp_thirty_second_tolerance_and_replay(monkeypatch, microseconds, offset):
     clock = datetime(2030, 1, 2, 3, 4, 0, tzinfo=UTC) + timedelta(microseconds=microseconds)
     step = int(clock.timestamp()) // 30
-    seed = "JBSWY3DPEHPK3PXP"
+    seed = ENROLLED_SHAPE_SEED
     generator = pyotp.TOTP(seed)
     codes = [generator.at((step + delta) * 30) for delta in range(-2, 3)]
     assert len(set(codes)) == len(codes), "Fixture codes must not collide"
@@ -121,6 +128,39 @@ def test_real_totp_thirty_second_tolerance_and_replay(monkeypatch, microseconds,
     assert factors.match_totp_step(seed, codes[offset + 2]) == expected
     if expected is not None:
         assert factors.match_totp_step(seed, codes[offset + 2], last_step=expected) is None
+
+
+def test_existing_short_seed_still_verifies_with_replay_protection(monkeypatch):
+    """A stored seed below PyOTP's 128-bit recommendation is warned about, never locked out."""
+    clock = datetime(2030, 1, 2, 3, 4, 0, tzinfo=UTC)
+    step = int(clock.timestamp()) // 30
+    with pytest.warns(pyotp.InsecureSecretWarning):
+        code = pyotp.TOTP(LEGACY_80_BIT_SEED).at(step * 30)
+    monkeypatch.setattr(factors, "utc_now", lambda: clock)
+    with pytest.warns(pyotp.InsecureSecretWarning):
+        assert factors.match_totp_step(LEGACY_80_BIT_SEED, code) == step
+    with pytest.warns(pyotp.InsecureSecretWarning):
+        assert factors.match_totp_step(LEGACY_80_BIT_SEED, code, last_step=step) is None
+    with pytest.warns(pyotp.InsecureSecretWarning):
+        window = {pyotp.TOTP(LEGACY_80_BIT_SEED).at((step + delta) * 30) for delta in (-1, 0, 1)}
+    wrong = next(candidate for candidate in ("000000", "111111", "222222", "333333") if candidate not in window)
+    with pytest.warns(pyotp.InsecureSecretWarning):
+        assert factors.match_totp_step(LEGACY_80_BIT_SEED, wrong) is None
+
+
+@pytest.mark.asyncio
+async def test_enrolled_totp_seed_carries_160_bits(
+    native_context, client_factory, db_session, test_user, test_user_employee
+):
+    native_context.local_mfa_policy = "required"
+    uid = await create_invitation(client_factory, native_context, db_session, test_user, test_user_employee.role_id)
+    _, invitation = await latest_mail(db_session, native_context, user_id=uid, kind="invitation")
+    async with client_factory(settings=native_context, headers={"Origin": "http://test"}) as client:
+        _, setup = await enroll(client, invitation["credential"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", pyotp.InsecureSecretWarning)
+        generator = pyotp.parse_uri(setup["provisioning_uri"])
+    assert len(generator.byte_secret()) * 8 == 160
 
 
 @pytest.mark.asyncio

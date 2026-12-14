@@ -240,8 +240,8 @@ def validate() -> list[str]:
 
     if not REFRESH_SCRIPT.is_file():
         errors.append("missing one-command Python dependency lock refresher")
-    elif 'PIP_VERSION = "26.2.2"' not in REFRESH_SCRIPT.read_text(encoding="utf-8"):
-        errors.append("dependency lock refresher must install pip==26.2.2")
+    elif 'PIP_VERSION = "26.3.1"' not in REFRESH_SCRIPT.read_text(encoding="utf-8"):
+        errors.append("dependency lock refresher must install pip==26.3.1")
     if not PERMISSION_HELPER.is_file():
         errors.append("missing executable GitHub automation permission preflight")
     else:

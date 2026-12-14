@@ -6,18 +6,20 @@ The production Dockerfile installs the committed native runtime/DB-task locks
 with `--force-reinstall --require-hashes --only-binary=:all:`; see #303 for the
 cutover and #294 (T4) for its delivery status and acceptance evidence.
 The workflow continues to generate and verify candidates without publishing them.
-The platform-independent pip 26.2.2 resolver wheel remains pinned to its reviewed
+The platform-independent pip 26.3.1 resolver wheel remains pinned to its reviewed
 official-PyPI hash, and CI verifies its downloaded bytes before executing it.
-The 2026-10-23 security refresh moves this bootstrap to pip 26.2.2 because its
+The 2026-10-23 security refresh moved this bootstrap to pip 26.2.2 because its
 vendored certifi store also needs the compromised emSign ECC Root CA - G3 removed.
+The #224 review moves it to pip 26.3.1, whose vendored certifi 2026.10.23 also
+excludes that root.
 The generator checks the actual vendored CA subjects before resolution and in
 every clean install; updating application certifi alone is insufficient.
 
 This work deliberately leaves the human-owned requirements, development lock,
 audit mirror, development refresh generator, and open draft #291 unchanged.
 Dependabot #283's unrelated upgrades are not included. The existing version and
-security pins constrain every candidate, including protobuf 6.33.6 and bcrypt
-4.1.3. A newly required package absent from the baseline fails for explicit review.
+security pins constrain every candidate, including protobuf 7.37.0 and bcrypt
+5.1.0. A newly required package absent from the baseline fails for explicit review.
 The development lock is passed only as constraints; test/security tools are never
 installed into the runtime graph.
 
@@ -52,7 +54,7 @@ guarded production Dockerfile with its freshly rendered candidate.
 ## Canonical target and commands
 
 Generation and install verification require native CPython **3.13.18**, **Alpine
-3.24**, **musl**, **linux/amd64**, and pip **26.2.2** in the digest-pinned Python
+3.24**, **musl**, **linux/amd64**, and pip **26.3.1** in the digest-pinned Python
 image already used by `backend/Dockerfile`. The current release workflows build
 on amd64 Ubuntu runners without a multi-platform matrix. This lock makes no
 claim about arm64, Windows, macOS, or the separate glibc Linux release bundle.

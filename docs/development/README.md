@@ -381,8 +381,8 @@ with Python 3.13; Windows probes cannot install the committed Linux-only `uvloop
 Commit both generated constraint files and the development entrypoint together.
 Do not hand-edit generated locks, and do not merge a lock-only bot update over
 changed input requirements. Keep intentional major-version bounds in the inputs;
-protobuf 6 remains retained pending #224. The reviewed test/tooling baseline pins
-Ruff 0.16.10, Mypy 2.4.1, Syrupy 6.1.1, pytest-postgresql 9.1.1 and Filelock 4.3.3;
+protobuf is held below 8 after its reviewed move to 7 (#224). The reviewed test/tooling baseline pins
+Ruff 0.17.7, Mypy 2.4.1, Syrupy 6.1.1, pytest-postgresql 9.1.1 and Filelock 4.3.3;
 Setuptools 84.2.1 retains the 84.1.0 fix for the legacy wheel namespace path escape;
 these changes retain every unselected development/audit pin. The reviewed
 web-framework family (#224) pins FastAPI 0.168.0, Starlette 1.10.0, HTTPX 0.29.0,

@@ -165,7 +165,9 @@ purpose grant. Suspension, credential changes and authority invalidation revoke 
 pending proofs through the common invalidation boundary.
 
 Factors use maintained PyOTP RFC-6238 verification, six digits, 30-second periods
-and an adjacent-step tolerance. Accepted counters increase monotonically per factor
+and an adjacent-step tolerance. Enrolment seeds are 160-bit `pyotp.random_base32()`
+values; PyOTP 2.12.3+ verifies stored seeds from 80 bits (warning below 128), so
+existing factors keep verifying. PyOTP 2.12.0–2.12.2 required 112 bits and is excluded. Accepted counters increase monotonically per factor
 generation; parallel uses cannot reuse the same step. Backup codes contain 128 random
 bits each, are stored as domain-separated digests and consumed atomically. TOTP is
 not phishing-resistant and does not provide Entra Conditional Access/device policy.

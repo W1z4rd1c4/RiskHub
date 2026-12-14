@@ -169,3 +169,17 @@ def test_malformed_stored_hash_fails_closed():
     """A corrupt or legacy-algorithm stored hash must deny (401 path), never 500."""
     assert verify_password("any-password", "not-a-bcrypt-hash") is False
     assert verify_password_or_dummy("any-password", "not-a-bcrypt-hash") is False
+
+
+@pytest.mark.parametrize(
+    "stored_hash",
+    [
+        "$argon2id$v=19$m=65536,t=3,p=1$AAAA$AAAA",
+        "$argon2id$v=19$m=65536,t=3,p=1$+pjzxiPA06E1N9cX8WST1A$Dkb6tmfx1t",
+    ],
+    ids=["undersized-salt-and-digest", "truncated-digest"],
+)
+def test_corrupt_argon2_hash_within_accepted_bounds_fails_closed(stored_hash):
+    """The Argon2 backend rejects these hashes; login must still deny rather than error."""
+    assert verify_password("any-password", stored_hash) is False
+    assert verify_password_or_dummy("any-password", stored_hash) is False
