@@ -338,11 +338,11 @@ owners instead of local size/weight combinations; nothing renders below 11px.
 | Role | Element | Recipe | Owner |
 | --- | --- | --- | --- |
 | Page title | the route's one `h1` | `font-heading text-3xl font-bold tracking-tight text-foreground` (`PAGE_TITLE_CLASS`); the pre-auth `AuthFrame` card keeps its named `text-2xl` variant | `PageHeader`, `EntityDetailHeader` |
-| Entity identifier | `span` before the title, then a named `·` separator | `text-sm font-bold text-muted-foreground`, `break-all`; never concatenated into the title, never a numeric database id | `EntityDetailHeader` `identifier` |
-| Section title | `h2` | `font-heading text-xl font-semibold text-foreground` | `CardHeader` / `DetailSection` |
-| Card / subsection title | `h3` | `font-heading text-base font-semibold text-foreground` | `CardHeader titleAs="h3"`, `CardTitle as="h3"` |
+| Entity identifier | `span` before the title, then a named `·` separator; on a record card its own element before the card title, which names the card action and is its accessible description | `text-sm font-bold text-muted-foreground`, `break-all` (`ENTITY_IDENTIFIER_CLASS`); never concatenated into the title, never a numeric database id | `EntityDetailHeader` `identifier`, `VendorLinkedRiskCard` |
+| Section title | `h2` | `font-heading text-xl font-semibold text-foreground` (`SECTION_TITLE_CLASS`) | `CardHeader` / `DetailSection`, `CardTitle as="h2"` (form steps, divider labels) |
+| Card / subsection title | `h3`, or the name inside a whole-card `button` (no heading allowed there) | `font-heading text-base font-semibold text-foreground` (`CARD_TITLE_ROLE_CLASS`) | `CardHeader titleAs="h3"`, `CardTitle as="h3"`; subgroup titles inside a section (draft / archived groups, register-link lanes, derived blocks) and linked-record card titles |
 | Field label (form control, incl. required) | `label` | `text-sm font-medium leading-none text-foreground`; `required` adds the aria-hidden `*` at the same size, never an 11px or uppercase label | `Field` / `Label` |
-| Eyebrow label / overline (section kicker, card caption, KPI or chart caption) | `p`, `span`, `h3` per structure | `.text-eyebrow` (11px / 600 / uppercase / `tracking-wide` / muted) | `CardHeader` `eyebrow` |
+| Eyebrow label / overline (section kicker, card caption, KPI or chart caption) | `p`, `span`, never a heading | `.text-eyebrow` (11px / 600 / uppercase / `tracking-wide` / muted) | `CardHeader` `eyebrow` |
 | Field label (read-only value) | `dt` | `.text-eyebrow`, as an eyebrow label over its value | `DetailField` |
 | Field value | `dd`, `p` | `text-sm text-foreground` | `DetailField` |
 | Operational timestamp (freshness, history entry, last activity) | `time` | `text-xs font-medium text-muted-foreground` (12px, sentence case), never `.text-eyebrow` | `DashboardHeader` freshness, `HistoryTimeline` |
@@ -362,10 +362,55 @@ roles above, at 12px or more in sentence case (#181 criterion 3). The
 UI-consistency ratchet holds `<time>` elements styled with `.text-eyebrow` at zero
 (`time-eyebrow`).
 
+A heading names the content below it, so it takes the section or card /
+subsection title role; an eyebrow is a caption and is never a heading element.
+The UI-consistency ratchet's `heading-eyebrow` pattern counts an `h1`–`h6` or
+`CardTitle` carrying `.text-eyebrow`: the Risk, Control, KRI, Issue, Process and
+Vendor overview and form sections are at zero, and the allowlisted dialog,
+dashboard and history files may only lower their baselined counts.
+
+The element follows the outline and the recipe follows the role, so the recipes
+are exported for non-heading titles: `PAGE_TITLE_CLASS` and
+`ENTITY_IDENTIFIER_CLASS` (`components/layout/PageHeader`),
+`SECTION_TITLE_CLASS` and `CARD_TITLE_ROLE_CLASS` (`card.tsx`). A whole-card
+`button` (`ControlGaugeCard`, `KRIGaugeCard`) cannot contain a heading, so its
+name is a `span` with the card-title recipe.
+
+**Card header spacing.** `CardHeader` owns the gap to the card body: 16px by
+default, or `divider` for a header row separated by a rule (`border-b`, 16px
+under the title, 24px to the body). The Risk, Control and KRI overview summary
+cards use `divider`; `DetailSection` field groups (Vendor, Process, Asset,
+Threat) use the default. Callers do not add `mb-*`, `pb-*` or `border-b` to a
+`CardHeader`; a card that stacks its body with `gap-*` or `space-y-*` lets the
+header's own margin set the first gap.
+
+**Entity detail header.** `EntityDetailHeader` is the one header of the eight
+business detail families (Risk, Control, KRI, Issue, Process, Asset, Vendor,
+Threat) and Department. One wrapping contract holds for every slot: the
+identifier, `h1`, title adornment and `statuses` share one wrapping row; then the
+`metadata` row (one `span` per value, separated by the row gap, never joined
+into one string), the `description` (body size, authored line breaks kept), the
+`supplementary` badges, and the `actions` row, which moves beside the title
+column at `xl` and otherwise wraps below it. Every slot wraps long EN/CS words
+(`overflow-wrap: anywhere`) and every capability-allowed action stays rendered
+and reachable; an action is never hidden to make the header fit. Only Risk
+(`risk_id_code`), Process (`f_code`), Vendor (`registration_id`) and Department
+(`code`) have a business identifier; Control, KRI, Issue, Asset and Threat
+render none rather than a database id.
+
+**Admin workbench header.** The admin workbench routes (`/admin`, `/risk-hub`,
+`/users`, `/settings`, `/governance`) render the standard `PageHeader`: the same
+`h1` recipe as every other route, with an optional decorative icon tile. No
+compact workbench title variant exists: the Admin console panels (Health, Logs,
+Audit, Sessions and their scheduler / outbox / log-setting cards) use the section
+and card title roles like every detail page. Route identity alone is not a
+reason for different title styling; a future compact variant must be named here
+with the task it serves. Compactness in a workbench comes from the named
+`compact` table density and card padding, not from the titles.
+
 Use sentence case for ordinary headings; keep domain-required labels and
-canonical values as written. KPI values are `<p>`, never headings. A compact
-workbench title is allowed only as a documented named variant with a task
-reason; chart annotations follow **Charts and tables** below, and dialog titles
+canonical values as written. KPI values are `<p>`, never headings. Chart
+annotations follow **Charts and tables** below, and dialog titles
 (`DialogHeader`, `font-heading text-lg font-semibold`) to #189.
 
 ## Charts and tables
