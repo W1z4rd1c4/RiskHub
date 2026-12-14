@@ -348,7 +348,9 @@ async def test_contextual_create_fails_when_source_department_unresolved(
     )
 
     assert response.status_code == 409
-    assert "department" in response.json()["detail"].lower()
+    detail = response.json()["detail"]
+    assert detail["code"] == "issue_source_department_missing"
+    assert "department" in detail["message"].lower()
 
 
 @pytest.mark.asyncio

@@ -152,7 +152,10 @@ async def create_contextual_issue_detail(
     department_id = resolved_source.department_id
     if department_id is None:
         # Issues are always department-scoped; fail before the NOT NULL insert.
-        raise ConflictError("Contextual source has no department; assign it to a department first")
+        raise ConflictError(
+            "Contextual source has no department; assign it to a department first",
+            code="issue_source_department_missing",
+        )
 
     await validate_user_exists(db, payload.owner_user_id)
     await ensure_owner_assignable(

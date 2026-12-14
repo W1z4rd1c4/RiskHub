@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { issuesApi } from '@/services/issuesApi';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, ApiClientError } from '@/services/apiClient';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import type { Issue, IssueContextEntityType, IssueSeverity } from '@/types/issue';
 import { fromDateTimeLocalInputValue, toDateTimeLocalInputValue } from '@/utils/dateTimeLocal';
@@ -22,6 +22,9 @@ interface IssueQuickCreateModalProps {
     defaultTitlePrefix?: string;
     onCreated: (issue: Issue) => void;
 }
+
+// Stable backend code for a risk, control, execution or KRI source without a department.
+const SOURCE_DEPARTMENT_MISSING_CODE = 'issue_source_department_missing';
 
 function createQuickIssueSnapshot(
     title: string,
@@ -109,7 +112,13 @@ export function IssueQuickCreateModal({
             onCreated(created);
             onClose();
         } catch (createError) {
-            setErrorKey(apiClient.toUiMessageKey(createError));
+            setErrorKey(
+                createError instanceof ApiClientError
+                    && createError.status === 409
+                    && createError.code === SOURCE_DEPARTMENT_MISSING_CODE
+                    ? 'errors.source_department_missing'
+                    : apiClient.toUiMessageKey(createError),
+            );
         } finally {
             setIsSubmitting(false);
         }

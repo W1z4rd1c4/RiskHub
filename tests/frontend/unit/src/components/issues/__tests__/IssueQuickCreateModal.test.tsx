@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router-dom';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { IssueQuickCreateModal } from '@/components/issues/IssueQuickCreateModal';
+import { ApiClientError } from '@/services/apiClient';
 
 const createContextualMock = vi.hoisted(() => vi.fn());
 
@@ -273,6 +274,39 @@ describe('IssueQuickCreateModal', () => {
         expect(onCreated).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {
+            code: 'issue_source_department_missing',
+            expected: 'This record has no department. Assign it to a department before creating an Issue from it.',
+        },
+        { code: 'another_conflict', expected: 'Something went wrong. Please try again.' },
+    ])('maps the 409 conflict code $code to its message', async ({ code, expected }) => {
+        createContextualMock.mockRejectedValueOnce(new ApiClientError({
+            status: 409,
+            code,
+            messageKey: 'errorKeys.unknown',
+            rawMessage: 'Contextual source has no department; assign it to a department first',
+        }));
+
+        renderWithDataRouter(
+            <IssueQuickCreateModal
+                isOpen
+                onClose={onClose}
+                onCreated={onCreated}
+                contextEntityType="kri"
+                contextEntityId={9}
+                contextEntityLabel="Claims backlog KRI"
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Create Issue' }));
+
+        expect(await screen.findByText(expected)).toBeInTheDocument();
+        expect(screen.queryByText(/assign it to a department first/)).not.toBeInTheDocument();
+        expect(onCreated).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
     });
 

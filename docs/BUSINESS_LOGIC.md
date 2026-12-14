@@ -1173,6 +1173,7 @@ Contextual behavior:
 - Vendor department fallback:
   - if `vendor.department_id` is null, fallback uses vendor owner department.
   - if both are unresolved, contextual create fails with `409` and explicit validation detail.
+- A `risk`, `control`, `execution` or `kri` source without a department cannot back a department-scoped Issue: contextual create fails with `409` and error code `issue_source_department_missing`, which the quick-create dialog shows as a translated message.
 - Out-of-scope or missing contextual entities return non-leaky `404`.
 
 UI entry points:

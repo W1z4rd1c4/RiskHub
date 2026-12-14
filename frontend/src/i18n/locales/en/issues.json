@@ -92,6 +92,7 @@
     "create_failed": "Issue creation failed",
     "title_required": "Title is required.",
     "department_required": "Department is required.",
+    "source_department_missing": "This record has no department. Assign it to a department before creating an Issue from it.",
     "load_departments_failed": "Failed to load department options.",
     "load_owners_failed": "Failed to load owner options."
   },
