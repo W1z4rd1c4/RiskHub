@@ -7,6 +7,9 @@ on:
     - cron: '15 2 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   parity-fast:
     name: Fast Parity Audit (Non-Blocking)
@@ -62,10 +65,92 @@ jobs:
             !**/*.env
           retention-days: 14
 
+  # ADR-019 section 5 negative-network evidence for the mandatory native Docker
+  # lanes: builds the backend runtime and DB-task images and runs every native
+  # journey under both LOCAL_MFA_POLICY values against disposable services.
+  # Each lane's result is uploaded separately for identity-lanes to consume.
+  native-negative-network:
+    name: Native Negative-Network Evidence (Non-Blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 45
+    services:
+      negative-network-postgres:
+        image: postgres:15@sha256:c635fa3e3b7421a659d34abdfd6d492f679cbe8149e261a501237b55c5a94212
+        env:
+          POSTGRES_USER: riskhub
+          POSTGRES_PASSWORD: riskhub_negative_network
+          POSTGRES_DB: riskhub_negative_network
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U riskhub -d riskhub_negative_network"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+      negative-network-redis:
+        image: redis:7@sha256:a5995dfdf108997f8a7c9587f54fad5e94ed5848de5236a6b28119e99efd67e0
+        ports:
+          - 56389:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-runtime.txt
+            backend/requirements-db.txt
+            backend/requirements-dev.txt
+
+      - name: Install negative-network test interpreter
+        run: |
+          set -euo pipefail
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -r backend/requirements-dev.txt
+
+      - name: Native negative-network lanes (ADR-019 section 5)
+        # Writes tests/results/identity-negative-network/custom-docker-{required,optional}.json
+        # for this commit. A lane whose file is missing stays INFRA_BLOCKED.
+        env:
+          TEST_DATABASE_URL: postgresql+asyncpg://riskhub:riskhub_negative_network@localhost:55439/riskhub_negative_network
+          TEST_REDIS_URL: redis://localhost:56389/0
+        run: |
+          set -euo pipefail
+          make -f scripts/Makefile identity-negative-network BACKEND_PYTHON=./.venv/bin/python
+
+      - name: Upload custom-docker-required negative-network result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: identity-negative-network-custom-docker-required-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tests/results/identity-negative-network/custom-docker-required.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload custom-docker-optional negative-network result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: identity-negative-network-custom-docker-optional-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tests/results/identity-negative-network/custom-docker-optional.json
+          if-no-files-found: error
+          retention-days: 14
+
   # ADR-019 section 5: one job per identity deployment-method lane. Each lane
   # records exactly one of PASS / FAIL / INFRA_BLOCKED / SKIPPED_BY_OWNER.
+  # Runs even if native-negative-network failed: a lane without its result is
+  # INFRA_BLOCKED and a FAIL result is FAIL, never PASS.
   identity-lanes:
     name: Identity Lane ${{ matrix.lane }} (Non-Blocking)
+    needs: native-negative-network
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 30
@@ -98,6 +183,16 @@ jobs:
           set -euo pipefail
           python -m venv backend/.venv
           backend/.venv/bin/pip install -r backend/requirements-dev.txt
+
+      - name: Download this lane's negative-network result
+        # Only the native Docker lanes read native evidence; Entra and Linux lanes
+        # never see it. A missing artifact leaves the file absent (INFRA_BLOCKED).
+        if: startsWith(matrix.lane, 'custom-docker-')
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: identity-negative-network-${{ matrix.lane }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tests/results/identity-negative-network
 
       - name: Run identity lane
         env:

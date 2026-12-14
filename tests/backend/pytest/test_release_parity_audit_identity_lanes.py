@@ -693,3 +693,69 @@ def test_release_parity_lanes_are_exposed_through_make_and_workflows() -> None:
     for trigger in ("pull_request", "push"):
         paths = readiness[True][trigger]["paths"]
         assert "tests/backend/pytest/test_release_parity_audit*.py" in paths
+
+
+def test_fast_workflow_feeds_each_native_docker_lane_its_own_negative_network_result() -> None:
+    """The dispatchable fast workflow produces the evidence its mandatory native lanes read."""
+    yaml = pytest.importorskip("yaml")
+    workflow_path = REPO_ROOT / ".github" / "workflows" / "release-parity-fast.yml"
+    fast = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
+    assert fast["permissions"] == {"contents": "read"}
+    assert set(fast[True]) == {"push", "schedule", "workflow_dispatch"}
+    mandatory = sorted(lane.id for lane in LANES.IDENTITY_LANES if lane.mandatory)
+    assert mandatory == ["custom-docker-optional", "custom-docker-required"]
+    results_dir = LANES.DEFAULT_NEGATIVE_NETWORK_RESULTS.as_posix()
+
+    producer = fast["jobs"]["native-negative-network"]
+    assert producer["continue-on-error"] is True
+    services = producer["services"]
+    assert {name: "@sha256:" in service["image"] for name, service in services.items()} == {
+        "negative-network-postgres": True,
+        "negative-network-redis": True,
+    }
+    producer_steps = producer["steps"]
+    checkout = producer_steps[0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"]["persist-credentials"] is False
+    make_steps = [
+        step for step in producer_steps if "make -f scripts/Makefile identity-negative-network" in step.get("run", "")
+    ]
+    assert len(make_steps) == 1
+    env = make_steps[0]["env"]
+    assert env["TEST_DATABASE_URL"].startswith("postgresql+asyncpg://") and ":55439/" in env["TEST_DATABASE_URL"]
+    assert env["TEST_REDIS_URL"].startswith("redis://localhost:56389/")
+    uploads = {
+        step["with"]["name"]: step
+        for step in producer_steps
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    }
+    run_suffix = "${{ github.run_id }}-${{ github.run_attempt }}"
+    assert sorted(uploads) == [f"identity-negative-network-{lane_id}-{run_suffix}" for lane_id in mandatory]
+    for lane_id in mandatory:
+        upload = uploads[f"identity-negative-network-{lane_id}-{run_suffix}"]
+        assert upload["if"] == "always()"
+        assert upload["with"]["path"].strip() == f"{results_dir}/{lane_id}.json"
+        assert upload["with"]["if-no-files-found"] == "error"
+
+    lanes_job = fast["jobs"]["identity-lanes"]
+    assert lanes_job["needs"] == "native-negative-network"
+    # The lanes still record a status when the producer fails: its missing file is INFRA_BLOCKED.
+    assert lanes_job["if"] == "${{ !cancelled() }}"
+    steps = lanes_job["steps"]
+    downloads = [step for step in steps if step.get("uses", "").startswith("actions/download-artifact@")]
+    assert len(downloads) == 1
+    download = downloads[0]
+    # Only the native Docker lanes read native evidence (ADR-019: methods stay separate).
+    assert download["if"] == "startsWith(matrix.lane, 'custom-docker-')"
+    assert download["with"]["name"] == f"identity-negative-network-${{{{ matrix.lane }}}}-{run_suffix}"
+    assert download["with"]["path"] == results_dir
+    # A missing artifact must leave the result absent (INFRA_BLOCKED), not abort the lane.
+    assert download["continue-on-error"] is True
+    run_index = next(index for index, step in enumerate(steps) if "--identity-lanes-only" in step.get("run", ""))
+    assert steps.index(download) < run_index
+
+    for job in fast["jobs"].values():
+        for step in job["steps"]:
+            if "uses" in step:
+                ref = step["uses"].split("@", 1)[1]
+                assert len(ref) == 40 and all(char in "0123456789abcdef" for char in ref), step["uses"]
