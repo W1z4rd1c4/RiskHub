@@ -42,9 +42,17 @@ export const REDUCED_MOTION_TRANSITION = { duration: 0 } as const satisfies Tran
  * Framer consumer takes its timing from here so the preference removes all of it.
  */
 export function useMotionTransition(name: MotionTransitionName): Transition {
-    // Follows `<MotionConfig reducedMotion>` ("user" = the OS / browser preference).
-    const prefersReducedMotion = useReducedMotionConfig();
-    return prefersReducedMotion ? REDUCED_MOTION_TRANSITION : MOTION_TRANSITIONS[name];
+    return usePrefersReducedMotion() ? REDUCED_MOTION_TRANSITION : MOTION_TRANSITIONS[name];
+}
+
+/**
+ * Whether the user asked for reduced motion (follows `<MotionConfig reducedMotion>`, "user" =
+ * the OS / browser preference). An instant transition still paints its `initial` pose for one
+ * frame, so a consumer whose entrance would otherwise flash passes `initial={false}` when this
+ * is true and mounts directly at its final pose.
+ */
+export function usePrefersReducedMotion(): boolean {
+    return useReducedMotionConfig() === true;
 }
 
 /**

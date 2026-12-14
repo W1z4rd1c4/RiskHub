@@ -42,7 +42,12 @@ function unreadableEntries(source: string, path: string): string[] {
                     && attribute.initializer && ts.isStringLiteral(attribute.initializer)
                     && attribute.initializer.text === 'true'
                 ));
-            if (expression && ts.isObjectLiteralExpression(expression) && belowFullOpacity(expression) && !backdrop) {
+            // A reduced-motion switch (`initial={reduce ? false : { … }}`) is checked branch by branch.
+            const poses = expression && ts.isConditionalExpression(expression)
+                ? [expression.whenTrue, expression.whenFalse]
+                : expression ? [expression] : [];
+            const unreadable = poses.some((pose) => ts.isObjectLiteralExpression(pose) && belowFullOpacity(pose));
+            if (unreadable && !backdrop) {
                 failures.push(`${path}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}: initial opacity`);
             }
         }
@@ -69,12 +74,19 @@ describe('readable content entry motion', () => {
         expect(unreadableEntries('<motion.div initial={{ opacity: 0.5 }}>Text</motion.div>', 'card.tsx')).toHaveLength(1);
         expect(unreadableEntries('const variants = { hidden: { opacity: 0, y: 20 } };', 'card.tsx')).toHaveLength(1);
         expect(unreadableEntries('<motion.div initial={{ opacity: 1, y: 20 }} exit={{ opacity: 0 }}>Text</motion.div>', 'card.tsx')).toEqual([]);
+        // A reduced-motion switch cannot hide a transparent pose in either branch.
+        expect(unreadableEntries('<motion.div initial={reduce ? false : { opacity: 0 }}>Text</motion.div>', 'card.tsx')).toHaveLength(1);
+        expect(unreadableEntries('<motion.div initial={reduce ? { opacity: 0.2 } : false}>Text</motion.div>', 'card.tsx')).toHaveLength(1);
+        expect(unreadableEntries('<motion.div initial={reduce ? false : { opacity: 1, height: 0 }}>Text</motion.div>', 'card.tsx')).toEqual([]);
     });
 
     it('allows only the empty canonical dialog backdrop to fade on entry', () => {
         const backdrop = '<motion.div initial={{ opacity: 0 }} data-dialog-backdrop="true" />';
         expect(unreadableEntries(backdrop, 'components/ui/dialog.tsx')).toEqual([]);
         expect(unreadableEntries(backdrop, 'card.tsx')).toHaveLength(1);
+        const switchedBackdrop = '<motion.div initial={reduce ? false : { opacity: 0 }} data-dialog-backdrop="true" />';
+        expect(unreadableEntries(switchedBackdrop, 'components/ui/dialog.tsx')).toEqual([]);
+        expect(unreadableEntries(switchedBackdrop, 'card.tsx')).toHaveLength(1);
         expect(unreadableEntries('<motion.div initial={{ opacity: 0 }} data-dialog-backdrop="true">Text</motion.div>', 'components/ui/dialog.tsx')).toHaveLength(1);
     });
 

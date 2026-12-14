@@ -25,7 +25,7 @@ import {
 import { lookupApi } from '../../services/lookupApi';
 import { ThemedSelect } from '../ui/ThemedSelect';
 import { useTranslation } from '@/i18n/hooks';
-import { useMotionTransition } from '@/lib/motion';
+import { useMotionTransition, usePrefersReducedMotion } from '@/lib/motion';
 import { logError } from '@/services/logger';
 import { ControlForm, ControlStatus, isControlForm, isControlStatus } from '@/types/control';
 import type { DashboardFilterScope } from '@/types/dashboard';
@@ -55,6 +55,7 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
     const [isExpanded, setIsExpanded] = useState(false);
     // #191 `disclosure`: the panel opening and chips appearing/leaving; instant under reduced motion.
     const disclosureTransition = useMotionTransition('disclosure');
+    const reduceMotion = usePrefersReducedMotion();
     const [departmentLoadError, setDepartmentLoadError] = useState<Error | null>(null);
     const { t } = useTranslation(['dashboard', 'common']);
     const panelId = useId();
@@ -164,7 +165,7 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
                             {activeFilterChips.map(chip => (
                                 <motion.div
                                     key={chip.key}
-                                    initial={{ opacity: 1, scale: 0.8 }}
+                                    initial={reduceMotion ? false : { opacity: 1, scale: 0.8 }}
                                     animate={{ opacity: 1, scale: 1 }}
                                     exit={{ opacity: 0, scale: 0.8 }}
                                     transition={disclosureTransition}
@@ -204,7 +205,7 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
                     {isExpanded && (
                         <motion.div
                             id={panelId}
-                            initial={{ height: 0, opacity: 1 }}
+                            initial={reduceMotion ? false : { height: 0, opacity: 1 }}
                             animate={{ height: 'auto', opacity: 1 }}
                             exit={{ height: 0, opacity: 0 }}
                             transition={disclosureTransition}
