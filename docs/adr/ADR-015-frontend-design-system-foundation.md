@@ -221,3 +221,11 @@ after the codemods have run requires a superseding ADR.
   band to the same token family) and the UI-consistency ratchet script
   (`frontend/scripts/quality/ui-consistency-ratchet.mjs`) with its committed baseline
   (`ui-consistency-baseline.json`); its `raw-palette` count is 0, which closes spec row S5.
+
+### Amendment (2026-12-14, #188): card surface
+
+D5 above names `glass` / `glass-card` as the canonical card surface. Since #188 the surface is the
+`glass` utility rendered only through the `Card` primitive (`MotionCard` for an animated card,
+`cardClassName()` for a host that cannot be a `Card`); the `.glass-card` class no longer exists, and
+the UI-consistency ratchet holds a hand-written `glass-card` token (`raw-glass-card`) and caller
+padding on a card (`card-padding-override`) at zero. The D5 text above is kept as decided.
