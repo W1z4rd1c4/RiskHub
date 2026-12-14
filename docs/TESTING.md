@@ -426,7 +426,9 @@ Two layers keep and count the zero-egress result:
   identity lookup, a raw DNS query to a public resolver and a host listener outside
   the relays, and the reject rule's packet counter must move. After the journeys the
   same probe runs again and must still pass, and each iptables jump must still be the
-  first rule of its parent chain (a rule inserted above it would shadow it). The lane
+  first rule of its parent chain (a rule inserted above it would shadow it), as must
+  Docker's own `-A FORWARD -j DOCKER-USER` in `FORWARD` (checked at install too, and
+  recorded under `boundary.rules`; the release evaluator requires that record). The lane
   removes its previous result file before it starts. If iptables (root or
   passwordless `sudo -n`) or Docker is unavailable the lane writes `INFRA_BLOCKED`
   and fails; if the probe is not blocked it writes `FAIL`.

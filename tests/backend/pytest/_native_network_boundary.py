@@ -10,7 +10,10 @@ interpreter escapes it. This module is the enforcing layer for ``target=docker``
 * one iptables chain, jumped to from ``DOCKER-USER`` (forwarded traffic) and from
   ``INPUT`` (traffic to the host itself) for packets entering from that bridge,
   accepts established flows and the TCP relays below and rejects everything else,
-  so nothing a container runs can reach beyond the host or any other host service;
+  so nothing a container runs can reach beyond the host or any other host service.
+  Each jump must stay its parent's first rule, and ``FORWARD`` must enter
+  ``DOCKER-USER`` before any other rule (``FORWARD_ENTRY_RULE``), or an earlier
+  rule would decide the bridge's packets first;
 * PostgreSQL and Redis are reached through TCP relays bound to the bridge gateway,
   so a dependency that listens only on host loopback or behind a published port of
   another Docker network stays reachable without opening any other path.
@@ -43,6 +46,8 @@ if str(Path(__file__).resolve().parents[3] / "scripts" / "security") not in sys.
 
 from release_parity_audit.negative_network_boundary import (
     BLOCKED,
+    FORWARD_ENTRY_EVIDENCE,
+    FORWARD_ENTRY_RULE,
     REQUIRED_BLOCKED_PROBES,
     boundary_failures,
 )
@@ -50,6 +55,8 @@ from release_parity_audit.negative_network_boundary import (
 # Re-exported: the lane test and the boundary self-test check against the shared rules.
 __all__ = [
     "BLOCKED",
+    "FORWARD_ENTRY_EVIDENCE",
+    "FORWARD_ENTRY_RULE",
     "REQUIRED_BLOCKED_PROBES",
     "BoundaryUnavailable",
     "DockerNetworkBoundary",
@@ -275,7 +282,16 @@ class DockerNetworkBoundary:
             raise BoundaryUnavailable(f"iptables {' '.join(args)} failed: {result.stderr.strip()[-300:]}")
         return result
 
+    def _forward_enters_docker_user_first(self) -> bool:
+        forward = self._rule_lines("FORWARD")
+        return bool(forward) and forward[0] == FORWARD_ENTRY_RULE
+
     def _install_rules(self) -> None:
+        if not self._forward_enters_docker_user_first():
+            raise BoundaryUnavailable(
+                f"FORWARD's first rule is not {FORWARD_ENTRY_RULE!r}: an earlier FORWARD rule would decide "
+                "the bridge's forwarded packets before DOCKER-USER (and the boundary jump) is consulted"
+            )
         self._ipt("-N", self.chain)
         self._ipt("-A", self.chain, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
         for relay in self.relays.values():
@@ -287,7 +303,9 @@ class DockerNetworkBoundary:
             self._jumps.append(jump)
         self._chain_rules = self._rule_lines(self.chain)
         self.record.update(
-            rules=[f"-I {' '.join(jump)} (position 1)" for jump in self._jumps] + self._chain_rules,
+            rules=[FORWARD_ENTRY_EVIDENCE]
+            + [f"-I {' '.join(jump)} (position 1)" for jump in self._jumps]
+            + self._chain_rules,
             forward_blocked=True,
             input_blocked=True,
         )
@@ -296,7 +314,8 @@ class DockerNetworkBoundary:
         return [line for line in self._ipt("-S", chain).stdout.splitlines() if line.startswith("-A ")]
 
     def rules_present(self) -> bool:
-        """Each jump is still the first rule of its parent chain and the chain is unchanged.
+        """FORWARD still enters DOCKER-USER first, each jump is still the first rule of its
+        parent chain, and the chain is unchanged.
 
         ``iptables -C`` alone would miss a rule inserted above a jump (for example an
         ``ACCEPT`` for the bridge) that shadows it while the jump itself stays in place.
@@ -304,6 +323,8 @@ class DockerNetworkBoundary:
         if not self._iptables or not self._jumps:
             return False
         try:
+            if not self._forward_enters_docker_user_first():
+                return False
             for parent, *rule in self._jumps:
                 parent_rules = self._rule_lines(parent)
                 if not parent_rules or parent_rules[0] != " ".join(["-A", parent, *rule]):

@@ -110,6 +110,10 @@ def _negative_network_payload(lane, /, **overrides):
             "control": {"internal_tcp": "reachable"},
             "probe_stages": ["before_run", "after_run"],
             "reject_rule_hits": 4,
+            "rules": [
+                "-A FORWARD -j DOCKER-USER (FORWARD position 1)",
+                "-I DOCKER-USER -i rhnn0123abcd -j RISKHUB-NEGNET-0123ABCD (position 1)",
+            ],
         },
     }
     for key, value in overrides.items():
@@ -334,6 +338,10 @@ _BOUNDARY = _negative_network_payload(_lane("custom-docker-required"))["boundary
         ({"boundary": {**_BOUNDARY, "rules_present_after_run": False}}, "rules_present_after_run"),
         ({"boundary": {k: v for k, v in _BOUNDARY.items() if k != "rules_present_after_run"}},
          "rules_present_after_run"),
+        # R3-2: the producer must have verified FORWARD enters DOCKER-USER first.
+        ({"boundary": {k: v for k, v in _BOUNDARY.items() if k != "rules"}}, "FORWARD"),
+        ({"boundary": {**_BOUNDARY, "rules": _BOUNDARY["rules"][1:]}}, "FORWARD"),
+        ({"boundary": {**_BOUNDARY, "rules": "-A FORWARD -j DOCKER-USER (FORWARD position 1)"}}, "FORWARD"),
         ({"boundary": {**_BOUNDARY, "probe_results": {"external_tcp": "blocked"}}}, "microsoft_dns"),
         *(
             ({"boundary": {**_BOUNDARY, "probe_results": {**_BOUNDARY["probe_results"], probe: outcome}}}, probe)
@@ -561,7 +569,9 @@ def test_lane_summary_shows_every_lane_check_and_the_native_result_without_secre
         "      boundary: network=riskhub-negnet-internal, dns_sinkhole=True, forward_blocked=True, "
         "input_blocked=True, rules_present_after_run=True, probe_results=external_tcp=blocked, "
         "microsoft_dns=blocked, external_dns_udp=blocked, host_input=blocked, "
-        "control=internal_tcp=reachable, probe_stages=before_run, after_run, reject_rule_hits=4"
+        "control=internal_tcp=reachable, probe_stages=before_run, after_run, reject_rule_hits=4, "
+        "rules=-A FORWARD -j DOCKER-USER (FORWARD position 1), "
+        "-I DOCKER-USER -i rhnn0123abcd -j RISKHUB-NEGNET-0123ABCD (position 1)"
     ) in lines
     assert "Release decision" not in text
     for lane_dir in context.work_root.iterdir():
