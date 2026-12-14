@@ -61,7 +61,7 @@ from app.models.quarterly_metric_snapshot import (
 )
 from app.models.risk import ControlRiskLink, Risk
 from app.models.vendor import Vendor
-from app.services._kri_history.periods import overdue_required_period_end
+from app.services._kri_history import overdue_required_period_end
 
 # --- target quarters -------------------------------------------------------
 QUARTERS: list[tuple[int, int]] = [

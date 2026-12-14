@@ -33,7 +33,7 @@ async def create_vendor_contract_detail(
     current_user: User,
 ) -> VendorContractRead | JSONResponse:
     vendor = await assert_contract_mutation_vendor(db, vendor_id=vendor_id, current_user=current_user)
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_child_mutation_if_required,
     )
 
@@ -96,7 +96,7 @@ async def update_vendor_contract_detail(
         return await serialize_contract_detail_with_derived(
             db, contract, current_user=current_user, vendor=vendor
         )
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_child_mutation_if_required,
     )
 
@@ -142,7 +142,7 @@ async def archive_vendor_contract_detail(
     vendor = await assert_contract_vendor_readable(
         db, vendor_id=vendor_id, current_user=current_user
     )
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_child_mutation_if_required,
     )
 

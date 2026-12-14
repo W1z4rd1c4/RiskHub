@@ -8,16 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import DomainError
 from app.db.session import get_db
 from app.schemas.approval_request import ApprovalRequestListResponse, ApprovalRequestRead, ApprovalRequestResolve
-from app.services._approval_execution.privilege_context import PrivilegeContext, get_privilege_context
+from app.services._approval_execution import PrivilegeContext, get_privilege_context
 from app.services._approval_queue import (
-    count_pending_approval_queue,
-    list_my_approval_queue_page,
-)
-from app.services._approval_queue.projection import (
     build_approval_read,
     build_malformed_governed_terminal_read,
+    count_pending_approval_queue,
     governed_process_actor_safe_labels,
     legacy_pending_change_actor_safe_labels,
+    list_my_approval_queue_page,
 )
 from app.services._ict_register_lifecycle.policy import can_use_process_assignment_lookup
 from app.services.approval_scenario_policy import (

@@ -59,7 +59,7 @@ async def create_asset_detail(
 ) -> AssetRead:
     await assert_asset_create_allowed(current_user=current_user)
 
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         acquire_asset_name_lock,
         duplicate_asset_display_name_exists,
         submit_asset_creation_if_required,
@@ -160,7 +160,7 @@ async def update_asset_detail(
             current_user=current_user,
         )
 
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         acquire_asset_name_lock,
         duplicate_asset_display_name_exists,
     )
@@ -186,7 +186,7 @@ async def update_asset_detail(
         ),
     )
 
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         submit_asset_edit_if_required,
     )
 
@@ -251,7 +251,7 @@ async def archive_asset_detail(
     request_reason: str | None = None,
 ) -> None:
     asset = await assert_asset_archive_allowed(db, asset_id=asset_id, current_user=current_user)
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         submit_asset_archive_if_required,
     )
 

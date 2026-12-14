@@ -8,8 +8,8 @@ from sqlalchemy.orm import selectinload
 from app.db.session import get_db
 from app.models import ApprovalRequest, GovernedMutationProposal
 from app.schemas.approval_request import ApprovalRequestRead
-from app.services._approval_execution.privilege_context import PrivilegeContext, get_privilege_context
-from app.services._approval_queue.projection import (
+from app.services._approval_execution import PrivilegeContext, get_privilege_context
+from app.services._approval_queue import (
     build_approval_read,
     governed_process_actor_safe_labels,
     legacy_pending_change_actor_safe_labels,

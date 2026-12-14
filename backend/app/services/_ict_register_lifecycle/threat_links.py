@@ -30,7 +30,7 @@ from app.core.security import check_permission
 from app.models import Risk, Threat, ThreatRiskLink, User
 from app.schemas.threat import RiskThreatLinkCreate, ThreatRiskLinkCreate, ThreatRiskLinkRead
 from app.services._authorization_capabilities import threat_risk_link_capabilities
-from app.services._governed_mutations.threat_mutations import (
+from app.services._governed_mutations import (
     assert_no_pending_threat_mutation,
 )
 from app.services.transaction_boundary import commit_service_boundary

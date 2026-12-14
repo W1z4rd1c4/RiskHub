@@ -12,7 +12,7 @@ from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.risk import Risk
 from app.models.role import Role, RoleType
 from app.models.user import User
-from app.services._kri_history.constants import REPORTING_GRACE_DAYS as DEFAULT_REPORTING_GRACE_DAYS
+from app.services._kri_history import REPORTING_GRACE_DAYS as DEFAULT_REPORTING_GRACE_DAYS
 from app.services.kri_populations import live_clause
 
 

@@ -6,7 +6,7 @@ from app.services._approval_notification_candidates import (
     load_approval_notification_candidates,
     load_scenario_approval_notification_candidates,
 )
-from app.services._governed_mutations.notification_identity import (
+from app.services._governed_mutations import (
     InvalidGovernedProcessNotificationIdentity,
     strict_governed_process_notification_identity,
 )

@@ -404,7 +404,7 @@ async def resolve_orphan(
         if not threat:
             raise ValueError(f"Threat {orphan.item_id} no longer exists")
 
-        from app.services._governed_mutations.threat_mutations import (
+        from app.services._governed_mutations import (
             assert_no_pending_threat_mutation,
         )
 
@@ -469,7 +469,7 @@ async def _locked_accountability_policy(
     request_reason: str | None,
 ) -> tuple[bool, str]:
     """Lock the fixed scenario only after the orphan accountability closure."""
-    from app.services._governed_mutations.fixed_accountability_policy import (
+    from app.services._governed_mutations import (
         load_fixed_accountability_scenario_for_update,
     )
 
@@ -576,8 +576,8 @@ async def submit_orphan_reassignment(
     if process is None:
         raise ValueError(f"Process {preview.item_id} no longer exists")
 
-    from app.services._governed_mutations import assert_no_pending_process_mutation
-    from app.services._governed_mutations.process_updates import (
+    from app.services._governed_mutations import (
+        assert_no_pending_process_mutation,
         submit_process_mutation_if_required,
     )
 
@@ -747,7 +747,7 @@ async def _submit_asset_orphan_reassignment(
     updates: dict[str, object] = {owner_field: new_owner_id}
     if target_department_id != asset.owning_department_id:
         updates["owning_department_id"] = target_department_id
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         submit_asset_edit_if_required,
     )
 
@@ -849,7 +849,7 @@ async def _submit_vendor_orphan_reassignment(
     requester = await db.get(User, resolved_by_id)
     if requester is None:
         raise ValueError(f"Resolving user {resolved_by_id} not found")
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_edit_if_required,
     )
 
@@ -967,7 +967,7 @@ async def _submit_threat_orphan_reassignment(
     if requester is None:
         raise ValueError(f"Resolving user {resolved_by_id} not found")
     await db.refresh(threat, attribute_names=["threat_steward"])
-    from app.services._governed_mutations.threat_mutations import (
+    from app.services._governed_mutations import (
         submit_threat_steward_edit_if_required,
     )
 
@@ -1154,7 +1154,7 @@ async def _resolve_vendor_orphan(
     if vendor is None:
         raise ValueError(f"Vendor {preview.item_id} no longer exists")
 
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         assert_no_pending_vendor_mutation,
     )
 

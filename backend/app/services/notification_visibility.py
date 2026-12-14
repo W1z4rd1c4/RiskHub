@@ -32,15 +32,23 @@ from app.models import (
 )
 from app.models.approval_request import ApprovalResourceType
 from app.models.vendor import Vendor
-from app.services._approval_queue.threat import (
+from app.services._approval_queue import (
     live_threat_resolver_approval_ids,
-    valid_threat_approvals,
-)
-from app.services._approval_queue.vendor import (
     live_vendor_resolver_approval_ids,
+    valid_threat_approvals,
     valid_vendor_approvals,
 )
 from app.services._governed_mutations import (
+    ASSET_ARCHIVE_KIND,
+    ASSET_EDIT_KIND,
+    ASSET_RELATIONSHIP_KINDS,
+    ASSET_SCENARIO_KEY,
+    VENDOR_ARCHIVE_KIND,
+    VENDOR_CHILD_KINDS,
+    VENDOR_CREATE_KIND,
+    VENDOR_EDIT_KIND,
+    VENDOR_RELATIONSHIP_KINDS,
+    VENDOR_SCENARIO_KEY,
     IdentityTrim,
     JsonArrayLength,
     JsonFieldArrayLength,
@@ -51,25 +59,9 @@ from app.services._governed_mutations import (
     JsonObjectLength,
     JsonType,
     any_governed_mutation_proposal_exists_clause,
-)
-from app.services._governed_mutations.asset_identity import (
-    ASSET_ARCHIVE_KIND,
-    ASSET_EDIT_KIND,
-    ASSET_RELATIONSHIP_KINDS,
     live_asset_resolver_approval_ids,
     valid_asset_approval_ids,
-)
-from app.services._governed_mutations.fixed_asset_policy import ASSET_SCENARIO_KEY
-from app.services._governed_mutations.fixed_vendor_policy import VENDOR_SCENARIO_KEY
-from app.services._governed_mutations.process_mutations import (
     valid_extended_process_approval_ids,
-)
-from app.services._governed_mutations.vendor_identity import (
-    VENDOR_ARCHIVE_KIND,
-    VENDOR_CHILD_KINDS,
-    VENDOR_CREATE_KIND,
-    VENDOR_EDIT_KIND,
-    VENDOR_RELATIONSHIP_KINDS,
 )
 from app.services.approval_scenario_policy import (
     approval_privilege_tier,

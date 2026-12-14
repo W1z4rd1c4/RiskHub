@@ -542,20 +542,18 @@ async def load_pending_asset_changes(
             "governed_mutation_proposal",
             proposal,
         )
-    from app.services._governed_mutations.asset_mutations import valid_asset_governed_envelope
-    from app.services._governed_mutations.fixed_asset_policy import (
-        is_live_eligible_asset_resolver,
-    )
-    from app.services._governed_mutations.process_identity import strict_governed_process_identity
-    from app.services._governed_mutations.process_mutations import (
+    from app.services._governed_mutations import (
         ExtendedProcessMutationIdentity,
         is_extended_process_kind,
+        is_live_eligible_asset_resolver,
         strict_extended_process_identity,
+        strict_governed_process_identity,
+        valid_asset_governed_envelope,
     )
 
     result: dict[int, AssetPendingChange] = {}
     locked_asset_ids: set[int] = set()
-    from app.services._approval_queue.projection import governed_process_actor_safe_labels
+    from app.services._approval_queue import governed_process_actor_safe_labels
 
     safe_labels = await governed_process_actor_safe_labels(
         db,

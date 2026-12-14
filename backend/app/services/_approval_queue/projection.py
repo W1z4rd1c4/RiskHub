@@ -32,19 +32,15 @@ from app.models import (
 from app.models.role import RoleType
 from app.models.user import AccessScope, User
 from app.schemas.approval_request import ApprovalRequestCapabilities, ApprovalRequestRead
-from app.services._governed_mutations.process_identity import (
+from app.services._governed_mutations import (
+    ExtendedProcessMutationIdentity,
     GovernedProcessIdentity,
     InvalidGovernedProcessIdentity,
-    strict_governed_process_identity,
-)
-from app.services._governed_mutations.process_mutations import (
-    ExtendedProcessMutationIdentity,
-    is_extended_process_kind,
-    strict_extended_process_identity,
-)
-from app.services._governed_mutations.projection import (
     actor_safe_pending_changes,
     actor_safe_process_snapshots,
+    is_extended_process_kind,
+    strict_extended_process_identity,
+    strict_governed_process_identity,
 )
 from app.services._ict_register_lifecycle.asset_policy import asset_visibility_clause
 from app.services._ict_register_lifecycle.policy import can_read_process_record
@@ -600,12 +596,10 @@ def build_approval_read(
 ) -> ApprovalRequestRead:
     proposal = approval.governed_mutation_proposal
     identity = _strict_process_identity(proposal)
-    from app.services._governed_mutations.asset_mutations import valid_asset_governed_envelope
-    from app.services._governed_mutations.threat_identity import (
+    from app.services._governed_mutations import (
         strict_threat_mutation_kind,
-    )
-    from app.services._governed_mutations.vendor_identity import (
         strict_vendor_mutation_kind,
+        valid_asset_governed_envelope,
     )
 
     asset_identity = valid_asset_governed_envelope(proposal)
@@ -861,9 +855,9 @@ async def governed_process_actor_safe_labels(
     current_user: User,
 ) -> dict[int, ActorSafeExtendedLabels]:
     """Authorize every relationship and secondary-Process label per viewer."""
-    from app.services._governed_mutations.asset_identity import valid_asset_governed_envelope
-    from app.services._governed_mutations.vendor_identity import (
+    from app.services._governed_mutations import (
         strict_vendor_mutation_kind,
+        valid_asset_governed_envelope,
     )
 
     candidates: list[tuple[ApprovalRequest, GovernedMutationProposal, dict, int | None]] = []
@@ -1043,26 +1037,16 @@ async def governed_process_snapshot_access_ids(
     approvals: list[ApprovalRequest],
     current_user: User,
 ) -> set[int]:
-    from app.services._governed_mutations.asset_identity import (
-        valid_asset_governed_envelope,
-    )
-    from app.services._governed_mutations.fixed_accountability_policy import (
+    from app.services._governed_mutations import (
         is_live_eligible_accountability_resolver,
-        load_fixed_accountability_scenario,
-    )
-    from app.services._governed_mutations.fixed_asset_policy import (
         is_live_eligible_asset_resolver,
-        load_asset_visibility_scenarios,
-    )
-    from app.services._governed_mutations.fixed_vendor_policy import (
         is_live_eligible_vendor_resolver,
+        load_asset_visibility_scenarios,
+        load_fixed_accountability_scenario,
         load_vendor_visibility_scenarios,
-    )
-    from app.services._governed_mutations.threat_identity import (
         strict_threat_mutation_kind,
-    )
-    from app.services._governed_mutations.vendor_identity import (
         strict_vendor_mutation_kind,
+        valid_asset_governed_envelope,
     )
 
     asset_scenarios = await load_asset_visibility_scenarios(db)
@@ -1158,26 +1142,16 @@ async def governed_process_resolver_ids(
     approvals: list[ApprovalRequest],
     current_user: User,
 ) -> set[int]:
-    from app.services._governed_mutations.asset_identity import (
-        valid_asset_governed_envelope,
-    )
-    from app.services._governed_mutations.fixed_accountability_policy import (
+    from app.services._governed_mutations import (
         is_live_eligible_accountability_resolver,
-        load_fixed_accountability_scenario,
-    )
-    from app.services._governed_mutations.fixed_asset_policy import (
         is_live_eligible_asset_resolver,
-        load_asset_visibility_scenarios,
-    )
-    from app.services._governed_mutations.fixed_vendor_policy import (
         is_live_eligible_vendor_resolver,
+        load_asset_visibility_scenarios,
+        load_fixed_accountability_scenario,
         load_vendor_visibility_scenarios,
-    )
-    from app.services._governed_mutations.threat_identity import (
         strict_threat_mutation_kind,
-    )
-    from app.services._governed_mutations.vendor_identity import (
         strict_vendor_mutation_kind,
+        valid_asset_governed_envelope,
     )
 
     asset_scenarios = await load_asset_visibility_scenarios(db)

@@ -346,7 +346,7 @@ async def link_vendor_target(
         require_live_target=True,
     )
     try:
-        from app.services._governed_mutations.vendor_mutations import (
+        from app.services._governed_mutations import (
             submit_vendor_relationship_mutation_if_required,
         )
 
@@ -461,7 +461,7 @@ async def unlink_vendor_target(
         entity_id=entity_id,
     )
     try:
-        from app.services._governed_mutations.vendor_mutations import (
+        from app.services._governed_mutations import (
             submit_vendor_relationship_mutation_if_required,
         )
 

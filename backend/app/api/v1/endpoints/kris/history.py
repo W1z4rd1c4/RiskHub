@@ -16,7 +16,7 @@ from app.schemas.kri import (
     KRIRecordValue,
     KRIResponse,
 )
-from app.services._kri_history.governance import (
+from app.services._kri_history import (
     correct_kri_history_governance,
     list_kri_history_projection,
     record_kri_value_governance,

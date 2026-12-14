@@ -7,7 +7,7 @@ from app.core.user_query_options import user_selectinload_options
 from app.models.approval_request import ApprovalRequest
 from app.models.role import Permission, Role, RolePermission
 from app.models.user import AccessScope, User
-from app.services._governed_mutations.notification_identity import (
+from app.services._governed_mutations import (
     InvalidGovernedProcessNotificationIdentity,
     strict_governed_process_notification_identity,
 )
