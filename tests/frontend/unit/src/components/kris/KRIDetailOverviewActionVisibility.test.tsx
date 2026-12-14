@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { KRIDetailOverviewTab } from '@/components/kris/KRIDetailOverviewTab';
 import type { KeyRiskIndicator } from '@/types/kri';
 import type { Risk } from '@/types/risk';
+import { containingText } from '@test/matchers';
 
 vi.mock('@/i18n/hooks', async (importOriginal) => ({
     ...(await importOriginal<typeof HooksModule>()),
@@ -60,7 +61,7 @@ describe('KRI overview linked-Risk action (#191, UIC-17)', () => {
     it('names the linked-Risk link with its always-visible action copy', () => {
         renderOverview();
         const link = screen.getByRole('link', { name: /Cloud concentration risk/ });
-        expect(link).toHaveAccessibleName(expect.stringContaining('overview.view_complete_risk_analysis'));
+        expect(link).toHaveAccessibleName(containingText('overview.view_complete_risk_analysis'));
         const action = within(link).getByTestId('kri-linked-risk-action');
         expect(action).toHaveTextContent('overview.view_complete_risk_analysis');
         expect(action).toBeVisible();
