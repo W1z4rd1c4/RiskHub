@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { RemediationPlanCard } from '@/components/issues/RemediationPlanCard';
-import type { Issue } from '@/types/issue';
+import type { Issue, IssueCapabilities } from '@/types/issue';
 import { createTestQueryClient } from '@test/queryClient';
 
 const mockListAssignableOwners = vi.hoisted(() => vi.fn());
@@ -93,6 +93,12 @@ function makeIssue(overrides: Partial<Issue> = {}): Issue {
     };
 }
 
+function capabilitiesWith(overrides: Partial<IssueCapabilities>): IssueCapabilities {
+    const capabilities = makeIssue().capabilities;
+    if (!capabilities) throw new Error('the issue fixture must carry capabilities');
+    return { ...capabilities, ...overrides };
+}
+
 describe('RemediationPlanCard workflow visibility', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -177,5 +183,53 @@ describe('RemediationPlanCard workflow visibility', () => {
         await waitFor(() => expect(mockListAssignableOwners).toHaveBeenCalled());
 
         expect(screen.getByRole('button', { name: 'Approve Exception' })).toBeInTheDocument();
+    });
+
+    it.each([
+        ['can_assign_owner', ['Assign', 'Start Remediation']],
+        ['can_start_remediation', ['Start Remediation']],
+        ['can_update_remediation_progress', ['Update Progress']],
+        ['can_request_exception', ['Request Exception']],
+        ['can_approve_exception', ['Approve Exception']],
+        ['can_close', ['Close Issue']],
+    ] as const)('hides only the actions gated by a false %s backend capability', async (capability, hidden) => {
+        // #255: the card renders the workflow's capability projection; local role or
+        // status heuristics must not re-enable an action the backend denied.
+        mockListAssignableOwners.mockResolvedValue([{ id: 2, name: 'Anna Kowalski', role_name: 'CRO', department_name: 'Risk Management' }]);
+        const requested = {
+            id: 9,
+            issue_id: 11,
+            status: 'requested' as const,
+            reason: 'Need temporary exception',
+            requested_by_id: 2,
+            requested_by_name: 'Anna Kowalski',
+            approved_by_id: null,
+            approved_by_name: null,
+            requested_at: '2026-02-02T10:00:00Z',
+            approved_at: null,
+            expires_at: null,
+            created_at: '2026-02-02T10:00:00Z',
+            updated_at: '2026-02-02T10:00:00Z',
+        };
+        renderCard(makeIssue({
+            exceptions: [requested],
+            capabilities: capabilitiesWith({ [capability]: false }),
+        }));
+
+        await waitFor(() => expect(mockListAssignableOwners).toHaveBeenCalled());
+
+        const all = ['Assign', 'Start Remediation', 'Update Progress', 'Request Exception', 'Approve Exception', 'Close Issue'];
+        for (const name of all) {
+            const action = screen.queryByRole('button', { name });
+            if ((hidden as readonly string[]).includes(name)) expect(action, name).not.toBeInTheDocument();
+            else expect(action, name).toBeInTheDocument();
+        }
+    });
+
+    it('does not load assignable owners when the owner lookup capability is false', async () => {
+        renderCard(makeIssue({ capabilities: capabilitiesWith({ can_use_owner_lookup: false }) }));
+
+        expect(await screen.findByRole('button', { name: 'Assign' })).toBeInTheDocument();
+        expect(mockListAssignableOwners).not.toHaveBeenCalled();
     });
 });

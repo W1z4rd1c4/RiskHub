@@ -368,6 +368,22 @@ behaviour test can express them. One is runtime identity of a single canonical
 implementation, since an equivalent copy returns the same values. The other is an
 import-direction rule. Each remaining lock has a seeded violation.
 
+Tooling (`test_architecture_deepening_tooling.py`):
+
+| Lock | Outcome |
+|---|---|
+| #17 (tooling part), #62, #63: release-parity layout, placeholders, facade literals | Replaced: `test_release_parity_audit.py::test_release_parity_facade_delegates_each_phase_to_its_owner` (14 operations) and `::test_release_parity_cleanup_owner_issues_local_and_compose_cleanup`. Kept as import rule: `test_release_parity_audit_facade_does_not_spawn_processes`, 5 seeds |
+| #17: prod-readiness shell literals | Replaced: `test_release_parity_audit.py::test_prod_readiness_shell_is_a_launcher_for_the_python_cli` |
+| #17, #60: logging facade literals | Removed, structure only: `test_log_rotation_config.py` configures and reconfigures handlers through the facade |
+| #17, #61: `core/scheduler.py` absent, runtime names, no `ModuleType` | Removed: `architecture/test_tombstones.py` scheduler entry (path, banned imports, canonical names) and `test_scheduler_runtime.py` start, stop, failure and tracked-job tests |
+| #33: services do not import endpoint adapters | Kept, checker rule; seeds in `architecture/test_private_api_boundaries.py::test_service_inversion_rejects_real_dependencies` |
+| #36: access rows consume projections | Replaced: vitest `UsersTable.test.tsx`, rows render the projected models, not the raw record |
+| #37: remediation card capabilities | Replaced: vitest `RemediationPlanCard.workflow-visibility.test.tsx`, one false capability hides only its actions; owner lookup gate |
+| #38: meta-test of another test file | Removed: it pins how a test is written, not a product decision. The row-lock decision stays in `test_edit_risk_control_concurrency.py` |
+| #39: runtime commands owned by one module | Replaced: `test_release_parity_audit.py::test_release_parity_runtime_executes_the_owned_prod_dry_run_commands` |
+| #64: workflow helpers used by production | Kept as import rule, now TypeScript import analysis instead of substring counts: helpers imported from their owner and used; six detail workflows call `useApprovalQueued`; 3 seeds |
+| #70: one governed-outcome rule owner | Replaced: vitest facade identity in `governedMutationOutcome.test.tsx`; malformed-202 and pending-change outcomes in the Asset and Threat form tests; Vendor link and sub-outsourcing reason normalization in `processGovernedMutationApi.test.ts`. Process and Vendor forms were already covered |
+
 Read models (`test_architecture_deepening_read_models.py`):
 
 | Lock | Outcome |
