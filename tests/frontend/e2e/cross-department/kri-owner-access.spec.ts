@@ -41,12 +41,19 @@ test.describe('KRI Reporting Owner Cross-Department Access (Deterministic)', () 
     test('Clicking linked risk card navigates to risk detail and shows controls surface', async ({ browser }) => {
         const { context, page } = await openDeterministicCrossDeptKriForFinanceOwner(browser);
 
-        const linkedRiskCard = page.getByRole('link').filter({
-            has: page.getByRole('heading', { name: E2E_RISKS.PRIORITY_PRIVILEGED_APPROVAL.name, exact: true }),
+        // #188: the linked risk is an expanded RelatedRecordSummary, an article named by the risk title,
+        // whose one action is a link in its action slot named by the title and the action copy (D1:
+        // the risk code is the link's description, never part of its name). The heading is not inside
+        // the link.
+        const riskName = E2E_RISKS.PRIORITY_PRIVILEGED_APPROVAL.name;
+        const linkedRiskSummary = page.getByRole('article', { name: riskName, exact: true });
+        await expect(linkedRiskSummary).toBeVisible();
+        const linkedRiskAction = linkedRiskSummary.getByRole('link', {
+            name: new RegExp(`^${riskName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s`),
         });
-        await expect(linkedRiskCard).toBeVisible();
-        await expect(linkedRiskCard).toHaveAttribute('href', /^\/risks\/\d+$/);
-        await linkedRiskCard.click();
+        await expect(linkedRiskAction).toBeVisible();
+        await expect(linkedRiskAction).toHaveAttribute('href', /^\/risks\/\d+$/);
+        await linkedRiskAction.click();
 
         await expect(page).toHaveURL(/\/risks\/\d+(?:\?.*)?$/);
         await expect(page.getByRole('heading', { name: E2E_RISKS.PRIORITY_PRIVILEGED_APPROVAL.name, exact: true })).toBeVisible();
