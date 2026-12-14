@@ -122,6 +122,43 @@ def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generato
 
 
 @pytest.fixture
+def unprivileged_write_semantics(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse in-process writes the unprivileged CI runner's kernel would refuse (R3-CI-1).
+
+    The release audits run the deploy contract suites as a non-root runner, where
+    opening an owner-read-only file (a 0400/0440 protected secret) for writing, or
+    creating a file in an owner-read-only directory, fails with EACCES. Root's
+    CAP_DAC_OVERRIDE hides that, so a root run applies the owner-bit rule to
+    ``Path.open`` (which ``write_text``/``write_bytes`` use). Unprivileged, the
+    kernel already enforces it and nothing is patched. Subprocesses are untouched.
+    """
+    import errno
+    import stat as stat_module
+
+    if os.geteuid() != 0:
+        return
+    original_open = Path.open
+
+    def _owner_read_only(target: Path) -> bool:
+        info = target.stat()
+        return info.st_uid == os.geteuid() and not info.st_mode & stat_module.S_IWUSR
+
+    def guarded_open(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if any(flag in mode for flag in "wax+"):
+            # An existing file needs its own write bit (O_EXCL fails on it first);
+            # a new file needs its directory's.
+            if self.exists():
+                refused = "x" not in mode and _owner_read_only(self)
+            else:
+                refused = self.parent.exists() and _owner_read_only(self.parent)
+            if refused:
+                raise PermissionError(errno.EACCES, "Permission denied (unprivileged runner semantics)", str(self))
+        return original_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guarded_open)
+
+
+@pytest.fixture
 def frozen_clock():
     from freezegun import freeze_time
 

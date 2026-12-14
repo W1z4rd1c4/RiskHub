@@ -18,6 +18,10 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEPLOY_SCRIPT = REPO_ROOT / "scripts" / "deploy.sh"
 DIGEST = "a" * 64
 
+# R3-CI-1: the release audits run this suite as an unprivileged runner; a root run
+# must refuse in-place writes to protected fixture files the same way.
+pytestmark = pytest.mark.usefixtures("unprivileged_write_semantics")
+
 
 def _write_config(path: Path, **overrides: str) -> None:
     values = {

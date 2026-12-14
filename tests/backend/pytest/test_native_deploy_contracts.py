@@ -20,8 +20,14 @@ from tests.backend.pytest.test_deploy_renderer_contracts import (
     _write_secrets,
 )
 
+# R3-CI-1: the release audits run this suite as an unprivileged runner; a root run
+# must refuse in-place writes to protected fixture files the same way.
+pytestmark = pytest.mark.usefixtures("unprivileged_write_semantics")
 
-def native_files(tmp_path: Path, **overrides: str) -> tuple[Path, Path]:
+
+def native_files(
+    tmp_path: Path, *, secret_overrides: dict[str, str] | None = None, **overrides: str
+) -> tuple[Path, Path]:
     config, secrets = tmp_path / "riskhub.env", tmp_path / "secrets"
     _write_config(
         config,
@@ -36,7 +42,7 @@ def native_files(tmp_path: Path, **overrides: str) -> tuple[Path, Path]:
             **overrides,
         },
     )
-    _write_secrets(secrets)
+    _write_secrets(secrets, **(secret_overrides or {}))
     (secrets / "entra_client_secret").unlink()
     for name, payload in {
         "local_auth_keyring": {
@@ -833,12 +839,15 @@ def test_preflight_validates_each_method_against_its_own_invariants(tmp_path, me
 _URL_HOSTILE_REDIS_PASSWORDS = ("a#b", "pw/x?y", "p w", "pw@x:y", "%41", "päss")
 
 
-def _entra_or_native_files(tmp_path: Path, method: str) -> tuple[Path, Path]:
+def _entra_or_native_files(tmp_path: Path, method: str, *, redis_password: str) -> tuple[Path, Path]:
+    # The protected (0440) secret is written once with its payload: the audit runner
+    # is unprivileged and cannot reopen it for writing (R3-CI-1).
+    payload = {"redis_password": redis_password + "\n"}
     if method == "custom":
-        return native_files(tmp_path)
+        return native_files(tmp_path, secret_overrides=payload)
     config, secrets = tmp_path / "riskhub.env", tmp_path / "secrets"
     _write_config(config)
-    _write_secrets(secrets)
+    _write_secrets(secrets, **payload)
     return config, secrets
 
 
@@ -850,8 +859,7 @@ def test_rendered_redis_url_encodes_the_password_for_the_runtime(tmp_path, metho
 
     from app.core.production_contract import valid_redis_url
 
-    config, secrets = _entra_or_native_files(tmp_path, method)
-    (secrets / "redis_password").write_text(password + "\n", encoding="utf-8")
+    config, secrets = _entra_or_native_files(tmp_path, method, redis_password=password)
     out = tmp_path / "out"
     rendered = renderer("write-runtime", "--config", config, "--target", target,
                         "--secret-dir", secrets, "--runtime-dir", out, "--out-dir", out)
@@ -903,3 +911,12 @@ def test_render_refuses_invisible_characters_in_native_smtp_identity(tmp_path, k
     config, secrets = native_files(tmp_path, **{key: value})
     result = renderer("show-json", "--config", config, "--target", "docker", "--secret-dir", secrets)
     assert result.returncode != 0 and key in result.stderr
+
+
+def test_protected_fixture_secrets_refuse_in_place_writes_as_on_the_audit_runner(tmp_path):
+    """R3-CI-1: a 0440 fixture secret is not rewritable in place, whoever runs the suite."""
+    _config, secrets = native_files(tmp_path)
+    with pytest.raises(PermissionError):
+        (secrets / "redis_password").write_text("rewritten\n", encoding="utf-8")
+    assert (secrets / "redis_password").read_text(encoding="utf-8") == "redis-secret\n"
+    (secrets / "local_smtp_password").write_text("owner-writable\n", encoding="utf-8")
