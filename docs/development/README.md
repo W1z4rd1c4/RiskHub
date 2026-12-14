@@ -521,9 +521,13 @@ phony rule with no prerequisites and no target- or pattern-specific variables (o
 than make's own `.SHELLSTATUS`), no `.IGNORE`, `.ONESHELL` or `.POSIX`, no `i` or `k` in `MAKEFLAGS`, make's default
 `SHELL` and `.SHELLFLAGS`, `AUTHZ_CONTRACT_BASE_REF` and `BACKEND_PYTHON` defined only
 by the Makefile's own `?=` lines, and an effective recipe equal to the expected five lines,
-the last running those six files whole. It also requires the lint step to run that target
-under `set -euo pipefail` with no make variable (`MAKEFLAGS`, `MFLAGS`, `GNUMAKEFLAGS`,
-`MAKEFILES`, `BACKEND_PYTHON`) set in the workflow, job or step `env`. Because the guard
+the last running those six files whole. It also pins the lint step that runs the target
+(`Repo artifact + script syntax contracts`) by the SHA-256 of its exact `run:` text
+(`EXPECTED_REPO_CONTRACT_STEP_RUN_SHA256`; recompute it when that step changes on
+purpose), requires the step's keys to be exactly `name`, `env` and `run` with only the
+three event variables in `env`, and refuses `continue-on-error`, `if:` or run `defaults`
+on the lint job and any make variable (`MAKEFLAGS`, `MFLAGS`, `GNUMAKEFLAGS`,
+`MAKEFILES`, `BACKEND_PYTHON`) in the workflow or job `env`. Because the guard
 runs inside the target, the required check reports any of the other five files leaving
 it; removing `test_repo_hygiene_contracts.py` itself is caught when the backend suite
 runs the guard.

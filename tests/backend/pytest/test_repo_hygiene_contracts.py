@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -282,33 +283,99 @@ def _repo_contracts_target_problems(makefile: Path) -> list[str]:
     return problems
 
 
-def test_required_repo_contracts_target_runs_the_ci_contract_tests() -> None:
-    assert _repo_contracts_target_problems(REPO_ROOT / "scripts" / "Makefile") == []
+LINT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "lint.yml"
+REPO_CONTRACT_STEP_NAME = "Repo artifact + script syntax contracts"
+# The lint step that runs the target, pinned by the SHA-256 of its exact run text the
+# way the Grype steps are, so `|| true`, a trap, a dropped `set -e` or any other rewrite
+# fails. Recompute it when the step changes on purpose.
+EXPECTED_REPO_CONTRACT_STEP_RUN_SHA256 = (
+    "8a51ade676debf2716e6782dfdd297e423110c37634451fa5a76be024df9d4aa"
+)
+REPO_CONTRACT_STEP_ENV = {"PR_BASE_REF", "PUSH_BEFORE_SHA", "DISPATCH_BASE_REF"}
 
-    lint = yaml.safe_load(
-        (REPO_ROOT / ".github" / "workflows" / "lint.yml").read_text(encoding="utf-8")
-    )
-    job = lint["jobs"]["lint"]
+
+def _lint_repo_contract_step_problems(lint_text: str) -> list[str]:
+    """Everything in lint.yml that lets the required step pass when the target fails."""
+    workflow = yaml.safe_load(lint_text)
+    job = workflow["jobs"]["lint"]
+    problems: list[str] = []
     ci_contract = json.loads(
         (REPO_ROOT / "docs" / "development" / "ci-gate-contract.json").read_text(
             encoding="utf-8"
         )
     )
-    assert job["name"] in ci_contract["required_on_protected_main"]
-    steps = [
-        step
-        for step in job["steps"]
-        if "make -f scripts/Makefile quality-repo-contracts" in str(step.get("run", ""))
-    ]
-    assert len(steps) == 1
-    run = str(steps[0]["run"])
+    if job.get("name") not in ci_contract["required_on_protected_main"]:
+        problems.append(f"lint job {job.get('name')!r} is not a required check")
+    for scope_name, scope in (("workflow", workflow), ("lint job", job)):
+        if "defaults" in scope:
+            problems.append(f"{scope_name} sets run defaults")
+        if set(scope.get("env") or {}) & set(_MAKE_ENVIRONMENT_VARIABLES):
+            problems.append(f"{scope_name} env sets a make variable: {scope.get('env')}")
+    for key in ("continue-on-error", "if"):
+        if key in job:
+            problems.append(f"lint job sets {key}")
+    steps = [step for step in job["steps"] if step.get("name") == REPO_CONTRACT_STEP_NAME]
+    if len(steps) != 1:
+        return [*problems, f"expected one {REPO_CONTRACT_STEP_NAME!r} step, found {len(steps)}"]
+    (step,) = steps
+    if set(step) != {"name", "env", "run"}:
+        problems.append(f"step keys must be exactly env, name, run: {sorted(step)}")
+    if set(step.get("env") or {}) != REPO_CONTRACT_STEP_ENV:
+        problems.append(f"step env must be exactly {sorted(REPO_CONTRACT_STEP_ENV)}")
+    run = str(step.get("run", ""))
+    if hashlib.sha256(run.encode("utf-8")).hexdigest() != EXPECTED_REPO_CONTRACT_STEP_RUN_SHA256:
+        problems.append("step run text differs from the reviewed text")
+    return problems
+
+
+def test_required_repo_contracts_target_runs_the_ci_contract_tests() -> None:
+    assert _repo_contracts_target_problems(REPO_ROOT / "scripts" / "Makefile") == []
+    assert _lint_repo_contract_step_problems(LINT_WORKFLOW.read_text(encoding="utf-8")) == []
+    run = next(
+        str(step["run"])
+        for step in yaml.safe_load(LINT_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["lint"]["steps"]
+        if step.get("name") == REPO_CONTRACT_STEP_NAME
+    )
+    # What the pinned text does: fail on any error, then run the target as the last command.
     assert run.startswith("set -euo pipefail\n")
-    assert (
+    assert run.endswith(
         'AUTHZ_CONTRACT_BASE_REF="$AUTHZ_CONTRACT_BASE_REF" make -f scripts/Makefile'
         " quality-repo-contracts | tee lint-repo-contracts.log\n"
-    ) in run
-    for scope in (lint, job, steps[0]):
-        assert not set(scope.get("env") or {}) & set(_MAKE_ENVIRONMENT_VARIABLES), scope.get("env")
+    )
+
+
+_STEP_RUN_HEAD = "        run: |\n          set -euo pipefail\n          AUTHZ_CONTRACT_BASE_REF=HEAD\n"
+_STEP_HEADER = f"      - name: {REPO_CONTRACT_STEP_NAME}\n"
+_LINT_WORKFLOW_SEEDS = {
+    "or-true": (
+        "quality-repo-contracts | tee lint-repo-contracts.log",
+        "quality-repo-contracts || true | tee lint-repo-contracts.log",
+    ),
+    "step-continue-on-error": (_STEP_HEADER, _STEP_HEADER + "        continue-on-error: true\n"),
+    "step-if": (_STEP_HEADER, _STEP_HEADER + "        if: ${{ false }}\n"),
+    "job-continue-on-error": (
+        "    name: Frontend + Repo Contracts\n",
+        "    name: Frontend + Repo Contracts\n    continue-on-error: true\n",
+    ),
+    "job-shell-default": (
+        "    name: Frontend + Repo Contracts\n",
+        "    name: Frontend + Repo Contracts\n    defaults:\n      run:\n        shell: bash {0}\n",
+    ),
+    "exit-trap": (_STEP_RUN_HEAD, _STEP_RUN_HEAD.replace("pipefail\n", "pipefail\n          trap 'exit 0' EXIT\n")),
+    "no-errexit": (_STEP_RUN_HEAD, _STEP_RUN_HEAD.replace("set -euo pipefail", "set -uo pipefail")),
+    "step-makeflags": (
+        "          DISPATCH_BASE_REF: ${{ inputs.base_ref || 'main' }}\n",
+        "          DISPATCH_BASE_REF: ${{ inputs.base_ref || 'main' }}\n          MAKEFLAGS: -i\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("seed", sorted(_LINT_WORKFLOW_SEEDS))
+def test_lint_repo_contract_step_check_rejects_seeded_bypasses(seed: str) -> None:
+    old, new = _LINT_WORKFLOW_SEEDS[seed]
+    lint_text = LINT_WORKFLOW.read_text(encoding="utf-8")
+    assert lint_text.count(old) == 1, old
+    assert _lint_repo_contract_step_problems(lint_text.replace(old, new)) != []
 
 
 _QRC_PYTEST = (
