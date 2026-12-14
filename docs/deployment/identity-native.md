@@ -115,12 +115,17 @@ error names every missing item without printing secret values:
 - `DEBUG=false`, `MOCK_AUTH_ENABLED=false`, strict refresh claims, 30/15-minute access
   lifetimes, explicit hosts/origins and proxies, strong `SECRET_KEY`;
 - `PUBLIC_URL` is an HTTPS origin present in `CORS_ORIGINS` and `ALLOWED_HOSTS`;
-- the shared Redis security-state backend is configured;
+- the shared Redis security-state backend is configured as a `redis://` or
+  `rediss://` URL (blank, `memory://` or scheme-less values are refused);
 - a valid owner-only keyring, two independent recovery approvers, authenticated TLS
-  SMTP with a populated password file, and loadable optional CA/blocklist files;
+  SMTP with a non-blank host and username, a single sender address
+  (`name@example.com`, no display name) and a populated password file (blank,
+  `CHANGE_ME` scaffold or known weak values such as `changeme` are refused, in any
+  letter case), and loadable optional CA/blocklist files;
 - the KDF budget covers two 64-MiB Argon2id slots per API worker.
 
-The full list and its sources are in ADR-019 section 4. There is no override flag.
+Blank values count as unset. The full list and its sources are in ADR-019
+section 4. There is no override flag.
 
 ## 5. Bootstrap the initial Admin and CRO
 

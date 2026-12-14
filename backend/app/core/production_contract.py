@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import ssl
 import stat
 from collections.abc import Iterable, Mapping
@@ -282,6 +283,50 @@ def _readable_regular_file(path: str) -> bool:
         return False
 
 
+_ADDR_SPEC_LOCAL = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*\Z")
+_DNS_LABEL = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)\Z")
+
+
+def _single_token(value: str | None) -> bool:
+    """A non-empty value with no whitespace; blank is unset (ADR-019 section 3)."""
+    return bool(value) and not any(character.isspace() for character in value or "")
+
+
+def _redis_url(value: str | None) -> bool:
+    if not value or not _single_token(value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        return parsed.scheme in {"redis", "rediss"} and bool(parsed.hostname)
+    except ValueError:
+        return False
+
+
+def _addr_spec(value: str | None) -> bool:
+    """One bare RFC 5322 dot-atom addr-spec with a multi-label DNS domain.
+
+    Stdlib-only so deployment tools share it; tests pin agreement with the
+    EmailStr check that mail delivery applies.
+    """
+    if not value or not value.isascii() or len(value) > 254 or value.count("@") != 1:
+        return False
+    local_part, domain = value.split("@")
+    labels = domain.split(".")
+    return (
+        len(local_part) <= 64
+        and _ADDR_SPEC_LOCAL.match(local_part) is not None
+        and len(labels) >= 2
+        and all(_DNS_LABEL.match(label) for label in labels)
+        and labels[-1].isalpha()
+    )
+
+
+def _placeholder_secret(value: bytes) -> bool:
+    """Blank, scaffold ``CHANGE_ME`` or known weak values, case-insensitively."""
+    text = value.decode("utf-8", "replace").strip().lower()
+    return not text or text.startswith("change_me") or text in KNOWN_WEAK_SECRET_KEYS
+
+
 def native_secure_profile_violations(
     settings: Settings | NativeSecureProfileInputs,
     *,
@@ -303,17 +348,16 @@ def native_secure_profile_violations(
             violations.append("CORS_ORIGINS must contain PUBLIC_URL")
         if urlsplit(origin).hostname not in settings.allowed_hosts:
             violations.append("ALLOWED_HOSTS must contain the PUBLIC_URL host")
-    if not settings.redis_url:
-        violations.append("REDIS_URL must configure the shared security-state backend")
+    if not _redis_url(settings.redis_url):
+        violations.append("REDIS_URL must configure the shared security-state backend as a redis:// or rediss:// URL")
+    # Defense in depth: Settings already restricts this Literal; the deploy adapter does not.
     if settings.local_mfa_policy not in {"required", "optional"}:
         violations.append("LOCAL_MFA_POLICY must be required or optional")
-    if not settings.local_smtp_host:
+    if not _single_token(settings.local_smtp_host):
         violations.append("LOCAL_SMTP_HOST must name the SMTP relay")
-    sender = settings.local_smtp_sender or ""
-    local_part, _, domain = sender.partition("@")
-    if not local_part or not domain or any(character.isspace() for character in sender):
+    if not _addr_spec(settings.local_smtp_sender):
         violations.append("LOCAL_SMTP_SENDER must be a valid sender address")
-    if not settings.local_smtp_username:
+    if not (settings.local_smtp_username or "").strip():
         violations.append("LOCAL_SMTP_USERNAME must be set for authenticated SMTP delivery")
     if settings.local_smtp_security not in {"starttls", "tls"}:
         violations.append("LOCAL_SMTP_SECURITY must be starttls or tls")
@@ -338,8 +382,7 @@ def native_secure_profile_violations(
             "LOCAL_RECOVERY_APPROVERS_FILE must register at least two independent recovery approvers"
         )
     try:
-        password = read_native_secret(settings.local_smtp_password_file)
-        if not password.strip() or password.startswith(b"CHANGE_ME_"):
+        if _placeholder_secret(read_native_secret(settings.local_smtp_password_file)):
             raise ValueError("placeholder")
     except ValueError:
         violations.append("LOCAL_SMTP_PASSWORD_FILE must be a populated owner-only file")
