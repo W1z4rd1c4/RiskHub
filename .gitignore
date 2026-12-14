@@ -117,7 +117,8 @@ backend/*.db
 
 # Temporary/Test artifacts
 
-# Codex / agent local tooling (keep local-only; install via scripts/setup-dev.sh)
+# Codex / agent local tooling (keep local-only; the repository ships no skills,
+# see docs/agent/SKILLS_RESOLUTION.md)
 # Do not ignore common source directory names or extensions generically here.
 .agent/
 .codex/
