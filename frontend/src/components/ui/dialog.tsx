@@ -16,7 +16,7 @@ import { X, type LucideIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/hooks';
-import { useMotionTransition } from '@/lib/motion';
+import { useMotionTransition, usePrefersReducedMotion } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 /**
@@ -369,9 +369,11 @@ function DialogShellRoot({
         };
     }, [handleFocusIn, handleKeyDown, isOpen]);
 
-    // #191 motion vocabulary: `overlay` + `surface`, instant under reduced motion.
+    // #191 motion vocabulary: `overlay` + `surface`; under reduced motion the dialog mounts at its
+    // final pose (no initial frame) and any later change is instant.
     const overlayTransition = useMotionTransition('overlay');
     const surfaceTransition = useMotionTransition('surface');
+    const reduceMotion = usePrefersReducedMotion();
 
     const contextValue = useMemo<DialogContextValue>(() => ({
         titleId,
@@ -390,7 +392,7 @@ function DialogShellRoot({
                 <AnimatePresence>
                     <div className={DIALOG_CONTAINER}>
                         <motion.div
-                            initial={{ opacity: 0 }}
+                            initial={reduceMotion ? false : { opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             transition={overlayTransition}
@@ -401,7 +403,7 @@ function DialogShellRoot({
 
                         <motion.div
                             ref={dialogRef}
-                            initial={{ scale: 0.95, y: 10 }}
+                            initial={reduceMotion ? false : { scale: 0.95, y: 10 }}
                             animate={{ scale: 1, y: 0 }}
                             exit={{ scale: 0.95, y: 10 }}
                             transition={surfaceTransition}
