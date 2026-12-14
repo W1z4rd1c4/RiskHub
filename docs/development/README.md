@@ -328,6 +328,14 @@ version updates allow minor/patch releases; the backend Docker lane allows only
 patch releases so a Python minor-version migration does not change the runtime
 implicitly. These `allow.update-types` filters do not restrict security updates
 ([GitHub option reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#update-types-allow)).
+A dependency, image or action release is adopted only once it is at least 7 days old,
+whether Dependabot proposes it or a maintainer pins it by hand. Every entry in
+`.github/dependabot.yml` enforces this for version updates with
+`cooldown.default-days: 7`; per the same option reference, GitHub does not apply
+`cooldown` to security updates.
+`tests/backend/pytest/test_dependabot_cooldown.py` fails if an entry has no cooldown,
+holds any update for fewer than 7 days, or exempts dependencies with `include` or
+`exclude`.
 SemVer classification is a first filter, not compatibility evidence: review
 pre-1.0 minor updates, peer dependencies and framework behavior individually.
 `lucide-react` has that review recorded once: it is still on 0.x, and the risk in
