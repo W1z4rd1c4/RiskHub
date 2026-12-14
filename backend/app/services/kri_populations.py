@@ -81,16 +81,6 @@ def classify_kri_breach(*, current_value: float, lower_limit: float, upper_limit
     return "within"
 
 
-def is_breaching(kri: KeyRiskIndicator) -> bool:
-    return (
-        is_live(kri)
-        and classify_kri_breach(
-            current_value=kri.current_value, lower_limit=kri.lower_limit, upper_limit=kri.upper_limit
-        )
-        != "within"
-    )
-
-
 def overdue_period_end(*, frequency: str, last_period_end: date | None, today: date) -> date | None:
     """Return the missing required period, or None; ADR-012 null-history rule."""
     if last_period_end is None:
@@ -99,7 +89,6 @@ def overdue_period_end(*, frequency: str, last_period_end: date | None, today: d
         return latest_closed_period_for_date(today, frequency)[1]
     required = overdue_required_period_end(today, frequency)
     return required if last_period_end < required else None
-
 
 
 def _frequency_clause(frequency: KRIFrequency) -> ColumnElement[bool]:

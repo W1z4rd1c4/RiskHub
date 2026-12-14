@@ -8,7 +8,6 @@ from sqlalchemy import inspect
 
 from app.models import Asset, Department, OrphanedItem, User
 from app.schemas.asset import AssetCreate, AssetRead
-from app.schemas.orphaned_item import OrphanedItemCreateInternal, OrphanedItemRead
 from app.services._ict_register_reference import (
     ASSET_CONTROLLED_CODES_BY_FIELD,
     asset_controlled_value_code,
@@ -193,27 +192,3 @@ def test_asset_orphan_contract_preserves_roles_independently_and_deduplicates_pe
     assert str(pending_role_index.dialect_options["postgresql"]["where"]) == (
         "status = 'pending' AND responsibility_role IS NOT NULL"
     )
-    for responsibility_role in ("business_owner", "ict_owner"):
-        internal = OrphanedItemCreateInternal.model_validate(
-            {
-                "item_type": "asset",
-                "item_id": 81,
-                "previous_owner_id": 12,
-                "responsibility_role": responsibility_role,
-            }
-        )
-        assert internal.responsibility_role == responsibility_role
-
-        read = OrphanedItemRead.model_validate(
-            {
-                "id": 1,
-                "item_type": "asset",
-                "item_id": 81,
-                "responsibility_role": responsibility_role,
-                "previous_owner_id": 12,
-                "orphaned_at": "2026-07-15T12:00:00Z",
-                "status": "pending",
-                "request_reason_required": True,
-            }
-        )
-        assert read.responsibility_role == responsibility_role

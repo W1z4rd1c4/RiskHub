@@ -58,22 +58,19 @@ async def test_population_rule_table(
         )
     ).scalar_one()
     expected_live = not (kri_archived or parent_archived or parent_status == "archived")
-    for clause, classify, expected in [
-        (populations.live_clause, populations.is_live, expected_live),
-        (
-            populations.breaching_clause,
-            populations.is_breaching,
-            expected_live and breach,
-        ),
-    ]:
-        ids = set((await db_session.scalars(select(KeyRiskIndicator.id).join(Risk).where(clause()))).all())
-        assert (kri.id in ids) == classify(kri) == expected
+    live_ids = set(
+        (await db_session.scalars(select(KeyRiskIndicator.id).join(Risk).where(populations.live_clause()))).all()
+    )
+    assert (kri.id in live_ids) == populations.is_live(kri) == expected_live
+    breaching_ids = set(
+        (await db_session.scalars(select(KeyRiskIndicator.id).join(Risk).where(populations.breaching_clause()))).all()
+    )
+    assert (kri.id in breaching_ids) == (expected_live and breach)
 
 
 def test_missing_parent_is_not_live():
     kri = KeyRiskIndicator(is_archived=False, current_value=150, lower_limit=0, upper_limit=100)
     assert not populations.is_live(kri)
-    assert not populations.is_breaching(kri)
 
 
 @pytest.mark.asyncio

@@ -13,26 +13,6 @@ OrphanResponsibilityRole = Literal[
 ]
 
 
-class OrphanedItemRead(BaseModel):
-    """Schema for reading orphaned item records."""
-
-    id: int
-    item_type: str  # "risk" | "control" | "kri" | "threat" | "process"
-    item_id: int
-    responsibility_role: OrphanResponsibilityRole | None = None
-    previous_owner_id: int
-    previous_owner_name: Optional[str] = None
-    previous_owner_email: Optional[str] = None
-    orphaned_at: UtcAwareDatetime
-    resolved_at: Optional[UtcAwareDatetime] = None
-    resolved_by_id: Optional[int] = None
-    new_owner_id: Optional[int] = None
-    status: str  # "pending" | "resolved"
-    request_reason_required: bool
-
-    model_config = ConfigDict(from_attributes=True)
-
-
 class OrphanedItemDetail(BaseModel):
     """Enhanced schema with item details for display."""
 
@@ -89,20 +69,3 @@ class OrphanedItemsOverview(BaseModel):
     items: list[OrphanedItemDetail]
     last_scan_at: Optional[UtcAwareDatetime] = None
     scan_status: Optional[str] = None
-
-
-class OrphanedItemCreateInternal(BaseModel):
-    """Internal schema for creating orphaned item records."""
-
-    item_type: Literal[
-        "risk",
-        "control",
-        "kri",
-        "threat",
-        "process",
-        "asset",
-        "vendor",
-    ]
-    item_id: int
-    responsibility_role: OrphanResponsibilityRole | None = None
-    previous_owner_id: int

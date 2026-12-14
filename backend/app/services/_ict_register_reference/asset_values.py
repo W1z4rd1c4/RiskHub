@@ -229,12 +229,3 @@ def asset_controlled_value_code(field: str, value: str) -> str:
         return workbook_map[value]
     except KeyError as exc:
         raise ValueError(f"Unsupported Asset {field} value: {value}") from exc
-
-
-def asset_regulatory_value(field: str, code: str) -> str:
-    """Map a canonical Asset code to stable English export terminology."""
-
-    try:
-        return ASSET_REGULATORY_EN_VALUES_BY_FIELD[field][code]
-    except KeyError as exc:
-        raise ValueError(f"Unsupported regulatory Asset {field} code: {code}") from exc

@@ -14,8 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.core.scheduler_errors import FatalSchedulerJobError
 from app.core.scheduler_locks import PostgresAdvisoryLockProvider, SchedulerLockProvider
 from app.core.scheduler_registry import (
-    FULL_SCHEDULER_JOB_IDS,
-    OPTIONAL_SCHEDULER_JOB_IDS,
     OUTBOX_ONLY_SCHEDULER_JOB_IDS,
     SCHEDULER_RUNTIME_JOB_NAME,
 )
@@ -51,13 +49,28 @@ def test_core_logging_and_scheduler_facades_import_split_runtime_modules() -> No
     assert not (REPO_ROOT / "backend" / "app" / "core" / "scheduler.py").exists()
 
 
+# The full-profile job IDs are written out here rather than read from production
+# code, so a job that silently stops registering fails these tests.
+FULL_PROFILE_JOB_IDS = frozenset(
+    {
+        "kri_deadline_check",
+        "questionnaire_deadline_check",
+        "issue_deadline_check",
+        "ad_deprovision_check",
+        "orphan_scan",
+        "outbox_dispatch",
+    }
+)
+OPTIONAL_JOB_IDS = frozenset({"sso_jwks_refresh"})
+
+
 def _registered_job_ids(test_scheduler: AsyncIOScheduler) -> set[str]:
     return {job.id for job in test_scheduler.get_jobs()}
 
 
 def _assert_full_job_registration(job_ids: set[str]) -> None:
-    required = set(FULL_SCHEDULER_JOB_IDS)
-    optional = set(OPTIONAL_SCHEDULER_JOB_IDS)
+    required = set(FULL_PROFILE_JOB_IDS)
+    optional = set(OPTIONAL_JOB_IDS)
     assert required.issubset(job_ids)
     assert job_ids - required <= optional
 
@@ -455,7 +468,7 @@ def test_register_full_scheduler_jobs_skips_sso_jwks_refresh_without_sso_config(
     )
 
     assert "sso_jwks_refresh" not in registered
-    assert _registered_job_ids(test_scheduler) == set(FULL_SCHEDULER_JOB_IDS)
+    assert _registered_job_ids(test_scheduler) == set(FULL_PROFILE_JOB_IDS)
 
 
 def test_register_full_scheduler_jobs_adds_sso_jwks_refresh_when_sso_configured(
@@ -476,7 +489,7 @@ def test_register_full_scheduler_jobs_adds_sso_jwks_refresh_when_sso_configured(
     )
 
     assert "sso_jwks_refresh" in registered
-    assert _registered_job_ids(test_scheduler) == set(FULL_SCHEDULER_JOB_IDS).union(OPTIONAL_SCHEDULER_JOB_IDS)
+    assert _registered_job_ids(test_scheduler) == set(FULL_PROFILE_JOB_IDS).union(OPTIONAL_JOB_IDS)
 
 
 @pytest.mark.asyncio
