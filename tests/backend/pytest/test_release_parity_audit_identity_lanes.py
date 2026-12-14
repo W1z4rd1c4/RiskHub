@@ -441,6 +441,71 @@ def test_lane_matrix_against_real_renderer_records_each_lane_status(tmp_path: Pa
     assert len(pytest_runs) == 2
 
 
+def test_lane_summary_shows_every_lane_check_and_the_native_result_without_secrets(tmp_path: Path) -> None:
+    """R1-CI-2: hosted artifacts may be unreadable, so job logs carry the lane evidence."""
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    context = _context(tmp_path, _runner_with_stubbed_regressions(logs))
+    lane = _lane("custom-docker-required")
+    _write_negative_network(context.negative_network_dir, lane)
+    payload = LANES.run_identity_lanes(
+        context, lane_ids=["entra-docker", "custom-docker-required", "custom-docker-optional"]
+    )
+
+    lines = REPORTING.identity_lane_summary_lines(payload)
+    text = "\n".join(lines)
+
+    assert lines[0].startswith(f"Identity lanes (ADR-019 section 5): candidate={CANDIDATE_SHA}")
+    for lane_payload in payload["lanes"]:
+        assert f"- {lane_payload['id']}: {lane_payload['status']} " in text
+        for check in lane_payload["checks"]:
+            assert f"    {check['id']}: {check['status']}" in text
+    assert "    negative_network: INFRA_BLOCKED - no negative-network result for custom-docker-optional" in text
+    expected = _negative_network_payload(lane)
+    assert (
+        f"      result: schema={LANES.NEGATIVE_NETWORK_SCHEMA} status=PASS candidate_git_sha={CANDIDATE_SHA} "
+        "mfa_policy=required microsoft_attempts=0 exit_code=0 observed_events=412"
+    ) in lines
+    assert "      blocked_hosts: login.microsoftonline.com, graph.microsoft.com" in lines
+    assert "      journeys: " + ", ".join(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS) in lines
+    image_ids = expected["image_ids"]
+    assert f"      image_ids: runtime={image_ids['runtime']}, dbtasks={image_ids['dbtasks']}" in lines
+    assert (
+        "      boundary: network=riskhub-negnet-internal, dns_sinkhole=True, forward_blocked=True, "
+        "probe_results=external_tcp=blocked, microsoft_dns=blocked"
+    ) in lines
+    assert "Release decision" not in text
+    for lane_dir in context.work_root.iterdir():
+        for secret in (lane_dir / "secrets").iterdir():
+            value = secret.read_text(encoding="utf-8").strip()
+            if len(value) >= 12:
+                assert value not in text
+
+
+def test_lane_summary_reasons_are_single_line_and_bounded() -> None:
+    payload = _lanes_payload({"custom-docker-required": "FAIL"})
+    payload["lanes"][2]["checks"][0]["reason"] = "first line\n" + "x" * 500
+    lines = REPORTING.identity_lane_summary_lines(payload)
+    reason_line = next(line for line in lines if line.startswith("    method_config: FAIL - first line x"))
+    assert len(reason_line) <= len("    method_config: FAIL - ") + 240
+    assert reason_line.endswith("...")
+    markdown = REPORTING.identity_lane_summary_markdown(["value with ``` fence"])
+    assert markdown.count("```") == 2
+
+
+def test_full_run_summary_names_the_decision_and_blocking_findings() -> None:
+    lines = REPORTING.identity_lane_summary_lines(
+        _lanes_payload({"custom-docker-optional": "INFRA_BLOCKED"}),
+        decision={"decision": "NO-GO"},
+        findings=[
+            {"id": "P1-identity-lane-custom-docker-optional-infra-blocked", "severity": "P1"},
+            {"id": "P2-cosmetic", "severity": "P2"},
+        ],
+    )
+    assert lines[-1] == "Release decision: NO-GO; P0/P1 findings: P1-identity-lane-custom-docker-optional-infra-blocked"
+    assert REPORTING.identity_lane_summary_lines(None)[1] == "  no identity lane evidence was recorded"
+
+
 def test_selected_lane_subset_is_reported_as_incomplete_matrix(tmp_path: Path) -> None:
     logs = tmp_path / "logs"
     logs.mkdir()
@@ -724,6 +789,39 @@ def test_lane_only_cli_exit_code_follows_selected_lane_statuses(monkeypatch, tmp
         assert CLI.main() == expected
 
 
+def test_cli_lane_summary_goes_to_stdout_and_the_step_summary_only_when_asked(
+    monkeypatch, tmp_path: Path, capsys
+) -> None:
+    class LaneAudit:
+        def __init__(self, run_id, run_prod_readiness=True, **options):
+            self.artifact_root = tmp_path / run_id
+            self.decision = {}
+            self.identity_lanes = _lanes_payload()
+
+        def run(self):
+            return None
+
+    monkeypatch.setattr(CLI, "ReleaseParityAudit", LaneAudit)
+    argv = ["parity", "--run-id", "lanes", "--identity-lanes-only", "--identity-lane", "custom-docker-required"]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert CLI.main() == 0
+    assert capsys.readouterr().out == f"{tmp_path / 'lanes'}\n"
+
+    step_summary = tmp_path / "step-summary.md"
+    step_summary.write_text("earlier step\n", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", [*argv, "--lane-summary", "--lane-summary-file", str(step_summary)]
+    )
+    assert CLI.main() == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == str(tmp_path / "lanes")
+    assert out[1].startswith("Identity lanes (ADR-019 section 5):")
+    assert "- custom-docker-required: PASS (mandatory=True, blocks_release=False)" in out
+    written = step_summary.read_text(encoding="utf-8")
+    assert written.startswith("earlier step\n### Identity lane evidence\n\n```text\nIdentity lanes")
+    assert "- custom-docker-required: PASS" in written
+
+
 def test_prod_env_preparation_is_parameterized_by_method(tmp_path: Path) -> None:
     secret_dir, runtime_dir = tmp_path / "s", tmp_path / "r"
     entra_env, _ = ENV_PREPARATION.prepare_prod_env_files(
@@ -803,6 +901,8 @@ def test_release_parity_lanes_are_exposed_through_make_and_workflows() -> None:
     assert job["strategy"]["fail-fast"] is False
     run_text = "\n".join(step.get("run", "") for step in job["steps"])
     assert "--identity-lanes-only" in run_text and "--identity-lane" in run_text
+    # R1-CI-2: lane evidence is printed to the job log and the step summary.
+    assert '--lane-summary --lane-summary-file "${GITHUB_STEP_SUMMARY}"' in run_text
     for step in job["steps"]:
         if "uses" in step:
             assert "@" in step["uses"] and len(step["uses"].split("@", 1)[1].split()[0]) == 40

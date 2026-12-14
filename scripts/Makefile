@@ -275,7 +275,7 @@ release-parity-audit:
 # ADR-019 identity deployment-method lanes only; PARITY_LANES restricts the matrix.
 PARITY_LANES ?=
 release-parity-identity-lanes:
-	python3 scripts/security/run_release_parity_audit.py --identity-lanes-only $(foreach lane,$(PARITY_LANES),--identity-lane $(lane))
+	python3 scripts/security/run_release_parity_audit.py --identity-lanes-only --lane-summary $(foreach lane,$(PARITY_LANES),--identity-lane $(lane))
 
 # ADR-019 section 5 negative-network evidence for custom-docker-{required,optional}:
 # builds the backend runtime and DB-task images, then runs every native journey in
