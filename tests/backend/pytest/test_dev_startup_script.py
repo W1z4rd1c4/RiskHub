@@ -1,10 +1,22 @@
 from __future__ import annotations
 
+import json
+import os
+import re
+import subprocess
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEV_SCRIPT = REPO_ROOT / "scripts" / "dev.sh"
 MAKEFILE = REPO_ROOT / "scripts" / "Makefile"
+FRONTEND_RUNTIME_SCRIPTS = (
+    REPO_ROOT / "frontend" / "scripts" / "runtime" / "dev.sh",
+    REPO_ROOT / "frontend" / "scripts" / "runtime" / "test.sh",
+)
+NODE_GUARD_SCRIPTS = (DEV_SCRIPT, *FRONTEND_RUNTIME_SCRIPTS)
+ENGINES_FLOOR = re.compile(r"\^(\d+)\.(\d+)\.0")
 
 
 def test_dev_script_runs_schema_preflight_before_local_backend_startup() -> None:
@@ -68,3 +80,168 @@ def test_makefile_repo_contract_gate_uses_resolved_python_runner() -> None:
 
     assert "cd backend && $(BACKEND_PYTHON) -m pytest -q ../tests/backend/pytest/test_repo_hygiene_contracts.py" in text
     assert "cd backend && ./venv/bin/pytest" not in text
+
+
+def node_floor_drift(engines_node: str, files: dict[str, str]) -> list[str]:
+    """Return every Node version declaration that disagrees with engines.node."""
+    floor = ENGINES_FLOOR.fullmatch(engines_node)
+    if floor is None:
+        return [f"frontend/package.json engines.node {engines_node!r} is not ^MAJOR.MINOR.0"]
+    major, minor = floor.groups()
+    errors: list[str] = []
+    for name, text in files.items():
+        if name.endswith(".sh"):
+            for variable, expected in (
+                ("NODE_MAJOR_REQUIRED", major),
+                ("NODE_MINOR_MINIMUM", minor),
+            ):
+                found = re.findall(rf'^{variable}="(\d+)"$', text, re.MULTILINE)
+                if found != [expected]:
+                    errors.append(f"{name}: {variable}={found}, engines.node needs {expected}")
+        elif name in (".nvmrc", ".node-version"):
+            if text.strip() != major:
+                errors.append(f"{name}: {text.strip()!r}, engines.node needs major {major}")
+        elif name == ".tool-versions":
+            if f"nodejs {major}" not in text.splitlines():
+                errors.append(f"{name}: no 'nodejs {major}' line")
+        elif name.endswith(".md"):
+            for claim in (f"Node {major}.{minor} or a later {major}.x", f"`^{major}.{minor}.0`"):
+                if claim not in text:
+                    errors.append(f"{name}: missing {claim!r}")
+        elif name == "frontend/Dockerfile":
+            if not re.search(rf"^FROM node:{major}-alpine@sha256:", text, re.MULTILINE):
+                errors.append(f"{name}: builder image is not node:{major}-alpine")
+    return errors
+
+
+def _node_declaration_files() -> dict[str, str]:
+    paths = (*NODE_GUARD_SCRIPTS, *(REPO_ROOT / name for name in (".nvmrc", ".node-version", ".tool-versions")))
+    files = {path.relative_to(REPO_ROOT).as_posix(): path.read_text(encoding="utf-8") for path in paths}
+    files["frontend/Dockerfile"] = (REPO_ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+    for doc in ("docs/development/README.md", ".planning/codebase/STACK.md"):
+        files[doc] = (REPO_ROOT / doc).read_text(encoding="utf-8")
+    return files
+
+
+def _engines_node() -> str:
+    package = json.loads((REPO_ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
+    return package["engines"]["node"]
+
+
+def test_node_version_declarations_match_frontend_engines_floor() -> None:
+    assert node_floor_drift(_engines_node(), _node_declaration_files()) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new"),
+    (
+        ("scripts/dev.sh", 'NODE_MINOR_MINIMUM="15"', 'NODE_MINOR_MINIMUM="14"'),
+        ("frontend/scripts/runtime/test.sh", 'NODE_MINOR_MINIMUM="15"\n', ""),
+        ("frontend/scripts/runtime/dev.sh", 'NODE_MAJOR_REQUIRED="24"', 'NODE_MAJOR_REQUIRED="26"'),
+        (".nvmrc", "24", "22"),
+        (".tool-versions", "nodejs 24", "nodejs 22"),
+        ("frontend/Dockerfile", "FROM node:24-alpine", "FROM node:22-alpine"),
+        ("docs/development/README.md", "Node 24.15 or a later 24.x", "Node 24 or later"),
+        (".planning/codebase/STACK.md", "`^24.15.0`", "`24.x`"),
+    ),
+)
+def test_seeded_node_floor_drift_is_reported(name: str, old: str, new: str) -> None:
+    files = _node_declaration_files()
+    assert old in files[name]
+    files[name] = files[name].replace(old, new, 1)
+
+    errors = node_floor_drift(_engines_node(), files)
+
+    assert [error for error in errors if error.startswith(f"{name}:")], errors
+
+
+def test_seeded_engines_without_minor_floor_is_reported() -> None:
+    assert node_floor_drift("24.x", _node_declaration_files()) == [
+        "frontend/package.json engines.node '24.x' is not ^MAJOR.MINOR.0"
+    ]
+
+
+def _fake_node_bin(tmp_path: Path, version: str) -> Path:
+    bin_dir = tmp_path / f"node-{version}"
+    bin_dir.mkdir()
+    node = bin_dir / "node"
+    node.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "--version" ]; then echo "v' + version + '"; exit 0; fi\n'
+        'case "$2" in *process.versions.node*) echo "' + version + '"; exit 0;; esac\n'
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    npm = bin_dir / "npm"
+    npm.write_text('#!/bin/sh\necho "fake-npm $*"\n', encoding="utf-8")
+    node.chmod(0o755)
+    npm.chmod(0o755)
+    return bin_dir
+
+
+@pytest.mark.parametrize("script", FRONTEND_RUNTIME_SCRIPTS, ids=lambda path: path.name)
+@pytest.mark.parametrize(
+    ("version", "accepted"),
+    (
+        ("24.15.0", True),
+        ("24.24.1", True),
+        ("24.14.9", False),
+        ("24.9.0", False),
+        ("22.22.2", False),
+        ("26.0.0", False),
+    ),
+)
+def test_frontend_runtime_scripts_enforce_engines_node_floor(
+    tmp_path: Path, script: Path, version: str, accepted: bool
+) -> None:
+    bin_dir = _fake_node_bin(tmp_path, version)
+    result = subprocess.run(
+        ["bash", str(script)],
+        env={**os.environ, "PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+
+    if accepted:
+        assert result.returncode == 0, result.stderr
+        assert "fake-npm run dev" in result.stdout
+    else:
+        assert result.returncode == 1
+        assert f"(found v{version})" in result.stderr
+        assert "fake-npm" not in result.stdout
+
+
+def _dev_script_function(name: str) -> str:
+    match = re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", DEV_SCRIPT.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
+    assert match is not None, name
+    return match.group(0)
+
+
+@pytest.mark.parametrize(
+    ("version", "accepted"),
+    (
+        ("24.15.0", True),
+        ("24.24.1", True),
+        ("24.14.9", False),
+        ("24.9.0", False),
+        ("22.22.2", False),
+        ("26.0.0", False),
+    ),
+)
+def test_dev_script_node_candidates_enforce_engines_node_floor(tmp_path: Path, version: str, accepted: bool) -> None:
+    bin_dir = _fake_node_bin(tmp_path, version)
+    program = "\n".join(
+        (
+            'NODE_MAJOR_REQUIRED="24"',
+            'NODE_MINOR_MINIMUM="15"',
+            _dev_script_function("node_version_from_binary"),
+            _dev_script_function("node_version_meets_floor"),
+            f'node_version_meets_floor "$(node_version_from_binary "{bin_dir}/node")"',
+        )
+    )
+
+    result = subprocess.run(["bash", "-c", program], capture_output=True, text=True, timeout=20, check=False)
+
+    assert (result.returncode == 0) is accepted, result.stderr
