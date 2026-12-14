@@ -8,6 +8,7 @@ import { renderInRouter as render } from '@test/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FeedbackProvider } from '@/contexts/FeedbackContext';
+import i18n from '@/i18n';
 import { ControlNewPage } from '@/pages/ControlNewPage';
 
 const mockNavigate = vi.fn();
@@ -133,8 +134,10 @@ describe('ControlNewPage vendor context', () => {
         render(<ControlNewPage />, { wrapper: FeedbackProvider });
 
         await waitFor(() => expect(mockGetVendor).toHaveBeenCalledWith(12));
-        // The label is also absent while the capability check is pending: wait for the denial.
-        expect(await screen.findByRole('alert')).toBeInTheDocument();
+        // The label is also absent while the capability check is pending, and the gate's
+        // error state is an alert too: wait for the denial heading and text themselves.
+        const denial = await screen.findByRole('heading', { name: i18n.t('common:access.denied') });
+        expect(denial.closest('[role="alert"]')).toHaveTextContent(i18n.t('common:errors.forbidden'));
         expect(screen.queryByTestId('control-back-label')).not.toBeInTheDocument();
     });
 
