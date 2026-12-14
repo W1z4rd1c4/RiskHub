@@ -109,8 +109,13 @@ def test_issue_routes_use_issue_register_linked_context_contracts() -> None:
     route_source = inspect.getsource(create) + inspect.getsource(contextual)
     assert "create_issue_detail" in route_source
     assert "create_contextual_issue_detail" in route_source
-    assert "from app.services._issue_register import resolve_contextual_issue_source" in inspect.getsource(execution)
-    assert "from app.services._issue_register.source_mutation import" in inspect.getsource(source_validation)
+    from app.services import _issue_register as issue_register
+
+    # Issue workflow reuses the register's source contract instead of a second copy,
+    # whichever module path it imports the names through.
+    assert execution.resolve_contextual_issue_source is issue_register.resolve_contextual_issue_source
+    for source_contract in ("resolve_issue_source_metadata", "ensure_issue_source_link", "clear_issue_source_links"):
+        assert getattr(source_validation, source_contract) is getattr(issue_register, source_contract)
 
 
 def test_vendor_link_services_use_vendor_governance_modules() -> None:
@@ -125,7 +130,11 @@ def test_vendor_link_services_use_vendor_governance_modules() -> None:
 
     service_source = inspect.getsource(workflow)
     assert "app.api.v1.endpoints" not in service_source
-    assert "from app.services._vendor_governance.links" in service_source
+    from app.services import _vendor_governance as vendor_governance
+
+    # Vendor link workflows reuse vendor governance's link authority, not a copy of it.
+    for governance_function in ("create_vendor_link", "delete_vendor_link", "require_vendor_access"):
+        assert getattr(workflow, governance_function) is getattr(vendor_governance, governance_function)
 
 
 def test_vendor_routes_are_adapters_over_vendor_governance() -> None:
