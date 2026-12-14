@@ -255,6 +255,7 @@ function DepartmentExposureCard({ summary, t }: { summary: DashboardCommitteeSum
                                                 aria-valuenow={dept.total_exposure}
                                                 initial={{ width: 0 }}
                                                 animate={{ width: `${barWidth}%` }}
+                                                transition={{ duration: 0.5 }}
                                                 className="h-full bg-chart-2 rounded-full"
                                                 role="progressbar"
                                             />
