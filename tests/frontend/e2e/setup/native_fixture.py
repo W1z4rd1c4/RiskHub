@@ -90,7 +90,6 @@ def prepare(args: argparse.Namespace) -> None:
         "SCHEDULER_ROLE": "api",
         "PUBLIC_URL": args.public_url.rstrip("/"),
         "CORS_ORIGINS": json.dumps([args.public_url.rstrip("/")]),
-        "TRUSTED_HOSTS": '["localhost","127.0.0.1"]',
         "LOCAL_MFA_POLICY": args.mfa_policy,
         "LOCAL_AUTH_KEYRING_FILE": str(root / "keyring.json"),
         "LOCAL_RECOVERY_APPROVERS_FILE": str(root / "approvers.json"),
@@ -156,6 +155,11 @@ def main() -> None:
     serve = commands.add_parser("serve")
     serve.add_argument("--root", required=True)
     serve.add_argument("--port", type=int, default=18002)
+    serve.add_argument(
+        "--mfa-policy",
+        choices=["required", "optional"],
+        help="Restart with a changed LOCAL_MFA_POLICY, as an operator edit followed by a restart would",
+    )
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args)
@@ -164,6 +168,8 @@ def main() -> None:
     if path.stat().st_uid != os.geteuid() or path.stat().st_mode & 0o077:
         raise ValueError("Fixture configuration must be owned by the current user with mode 0600")
     os.environ.update(json.loads(path.read_text()))
+    if args.mfa_policy:
+        os.environ["LOCAL_MFA_POLICY"] = args.mfa_policy
     os.chdir(ROOT / "backend")
     os.execv(
         sys.executable,

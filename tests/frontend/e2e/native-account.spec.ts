@@ -1,5 +1,12 @@
 import { readFileSync, statSync } from 'node:fs';
-import { nativeTotp as totp, nativeLogin as login, nativeAuthConfigSchema, nativeHandoffSchema } from './setup/native_browser_helpers';
+import {
+    NativeEgressLog,
+    nativeTotp as totp,
+    nativeLogin as login,
+    nativeAuthConfigSchema,
+    nativeHandoffSchema,
+    writeNativeEgressEvidence,
+} from './setup/native_browser_helpers';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -28,10 +35,8 @@ test('real invitation, local session, password change and desktop accessibility'
     const email = process.env.NATIVE_E2E_EMAIL ?? 'native-admin@example.com';
     const password = 'A browser-only original passphrase 47!';
     const nextPassword = 'A browser-only replacement passphrase 98!';
-    let microsoftRequests = 0;
-    page.on('request', (outgoing) => {
-        if (/https:\/\/(?:login\.microsoftonline|graph\.microsoft)\.com\//.test(outgoing.url())) microsoftRequests += 1;
-    });
+    const egress = new NativeEgressLog('native-account');
+    egress.track(page.context());
     await page.setViewportSize({ width: 1024, height: 768 });
     await page.goto(`/auth/local/enroll#${handoff.credential}`);
     const newPassword = page.getByLabel(/new password/i);
@@ -102,7 +107,8 @@ test('real invitation, local session, password change and desktop accessibility'
     await login(page, email, nextPassword, replacements[0]);
     await page.getByTestId('logout-button').click();
     await expect(page).toHaveURL(/\/login/);
-    expect(microsoftRequests).toBe(0);
+    expect(egress.attempts).toEqual([]);
+    writeNativeEgressEvidence(egress, config.local_mfa_policy ?? 'required', true);
 });
 
 for (const viewport of [{ width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
