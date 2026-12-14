@@ -21,6 +21,12 @@ CONTROL_PROBE = "internal_tcp"
 # The boundary is probed before the journeys and again after them; the recorded probe
 # outcome is the latest one, so a rule opened mid-run cannot hide behind the first probe.
 PROBE_STAGES: tuple[str, ...] = ("before_run", "after_run")
+# Forwarded traffic reaches the boundary's DOCKER-USER jump only through this rule, which
+# Docker installs as FORWARD's first rule. Any rule above it (an ACCEPT for the bridge,
+# say) decides forwarded packets before DOCKER-USER is consulted, so the producer requires
+# it to be first, at install and after the run, and records that check under ``rules``.
+FORWARD_ENTRY_RULE = "-A FORWARD -j DOCKER-USER"
+FORWARD_ENTRY_EVIDENCE = f"{FORWARD_ENTRY_RULE} (FORWARD position 1)"
 
 
 def boundary_failures(boundary: object, *, completed_run: bool = True) -> list[str]:
@@ -50,6 +56,9 @@ def boundary_failures(boundary: object, *, completed_run: bool = True) -> list[s
     expected = list(PROBE_STAGES if completed_run else PROBE_STAGES[:1])
     if stages != expected:
         failures.append(f"boundary probe_stages is {stages!r}, expected {expected}")
+    rules = boundary.get("rules")
+    if not isinstance(rules, list) or FORWARD_ENTRY_EVIDENCE not in rules:
+        failures.append(f"boundary rules do not show {FORWARD_ENTRY_RULE!r} verified as FORWARD's first rule")
     hits = boundary.get("reject_rule_hits")
     if isinstance(hits, bool) or not isinstance(hits, int) or hits <= 0:
         failures.append(f"the boundary reject rule matched no probe packet ({hits!r})")

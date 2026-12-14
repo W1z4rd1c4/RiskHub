@@ -71,6 +71,8 @@ from tests.backend.pytest import _native_network_boundary as boundary_module
 from tests.backend.pytest._native_egress_recorder import MICROSOFT_IDENTITY_SUFFIXES, is_microsoft_identity_host
 from tests.backend.pytest._native_network_boundary import (
     BLOCKED,
+    FORWARD_ENTRY_EVIDENCE,
+    FORWARD_ENTRY_RULE,
     REQUIRED_BLOCKED_PROBES,
     BoundaryUnavailable,
     DockerNetworkBoundary,
@@ -271,6 +273,7 @@ def _proven_boundary(**overrides: object) -> dict:
         "probe_stages": ["before_run", "after_run"],
         "reject_rule_hits": 4,
         "rules_present_after_run": True,
+        "rules": [FORWARD_ENTRY_EVIDENCE],
     }
     return {**boundary, **overrides}
 
@@ -377,6 +380,8 @@ SEEDED_LANE_FAILURES = {
     "reject hits is a bool": ({"boundary": _proven_boundary(reject_rule_hits=True)}, "matched no probe packet"),
     "not probed after the journeys": ({"boundary": _proven_boundary(probe_stages=["before_run"])},
                                       "probe_stages"),
+    "FORWARD entry rule not verified": ({"boundary": _proven_boundary(rules=["-I DOCKER-USER -j X (position 1)"])},
+                                        "FORWARD"),
 }
 
 
@@ -434,11 +439,14 @@ def test_boundary_proves_itself_and_detects_a_removed_rule():
             proven = dict(boundary.probe(RUNTIME_IMAGE, stage="after_run"),
                           rules_present_after_run=boundary.rules_present())
             assert boundary_failures(proven) == [], proven
-            shadow = ("DOCKER-USER", "-i", boundary.bridge, "-j", "ACCEPT")
-            boundary._ipt("-I", shadow[0], "1", *shadow[1:])  # seeded bypass: shadows the jump, keeps it
-            shadowed = boundary.rules_present()
-            boundary._ipt("-D", *shadow)
-            assert shadowed is False and boundary.rules_present() is True
+            assert FORWARD_ENTRY_EVIDENCE in proven["rules"]
+            for parent in ("FORWARD", "DOCKER-USER", "INPUT"):
+                shadow = (parent, "-i", boundary.bridge, "-j", "ACCEPT")
+                boundary._ipt("-I", parent, "1", *shadow[1:])  # seeded bypass: shadows the jump, keeps it
+                shadowed = boundary.rules_present()
+                boundary._ipt("-D", *shadow)
+                assert shadowed is False, parent
+                assert boundary.rules_present() is True
             boundary._ipt("-D", "INPUT", "-i", boundary.bridge, "-j", boundary.chain)  # seeded bypass
             leaked = dict(boundary.probe(RUNTIME_IMAGE, stage="after_run"),
                           rules_present_after_run=boundary.rules_present())
@@ -519,7 +527,11 @@ def _installed_boundary() -> DockerNetworkBoundary:
 
 
 def _iptables_state(boundary: DockerNetworkBoundary, *, shadow: str | None = None) -> dict[tuple[str, ...], str]:
-    state = {}
+    # FORWARD as Docker 29 installs it: the DOCKER-USER jump first, then DOCKER-FORWARD.
+    forward = ["-P FORWARD DROP", FORWARD_ENTRY_RULE, "-A FORWARD -j DOCKER-FORWARD"]
+    if shadow == "FORWARD":
+        forward.insert(1, f"-A FORWARD -i {boundary.bridge} -j ACCEPT")
+    state = {("-w", "-S", "FORWARD"): "\n".join(forward) + "\n"}
     for parent, *rule in boundary._jumps:
         lines = [f"-P {parent} ACCEPT", " ".join(["-A", parent, *rule]), f"-A {parent} -j RETURN"]
         if shadow == parent:
@@ -529,14 +541,61 @@ def _iptables_state(boundary: DockerNetworkBoundary, *, shadow: str | None = Non
     return state
 
 
-@pytest.mark.parametrize("shadowed", ["DOCKER-USER", "INPUT"])
+@pytest.mark.parametrize("shadowed", ["FORWARD", "DOCKER-USER", "INPUT"])
 def test_rules_present_detects_an_accept_inserted_above_a_jump(monkeypatch, shadowed):
-    """Seeded bypass (R2P-3): a shadowing ACCEPT leaves the jump in place but no longer first."""
+    """Seeded bypass (R2P-3, R3-2): a shadowing ACCEPT leaves the jump in place but no longer first.
+
+    FORWARD counts too: an ACCEPT above ``-A FORWARD -j DOCKER-USER`` forwards the bridge's
+    traffic before DOCKER-USER (and so the boundary jump) is ever consulted.
+    """
     boundary = _installed_boundary()
     _fake_iptables(monkeypatch, _iptables_state(boundary))
     assert boundary.rules_present() is True
     _fake_iptables(monkeypatch, _iptables_state(boundary, shadow=shadowed))
     assert boundary.rules_present() is False
+
+
+def _install_outputs(boundary: DockerNetworkBoundary, forward_rules: list[str]) -> dict[tuple[str, ...], str]:
+    """Every iptables call ``_install_rules`` makes succeeds; FORWARD lists ``forward_rules``."""
+    chain_rules = [f"-A {boundary.chain} -j REJECT --reject-with icmp-port-unreachable"]
+    outputs: dict[tuple[str, ...], str] = {
+        ("-w", "-N", boundary.chain): "",
+        ("-w", "-A", boundary.chain, "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"): "",
+        ("-w", "-A", boundary.chain, "-j", "REJECT"): "",
+        ("-w", "-S", boundary.chain): f"-N {boundary.chain}\n" + "\n".join(chain_rules) + "\n",
+        ("-w", "-S", "FORWARD"): "-P FORWARD DROP\n" + "\n".join(forward_rules) + "\n",
+    }
+    for parent in ("DOCKER-USER", "INPUT"):
+        outputs[("-w", "-I", parent, "1", "-i", boundary.bridge, "-j", boundary.chain)] = ""
+    return outputs
+
+
+def test_install_records_that_forward_enters_docker_user_first(monkeypatch):
+    boundary = DockerNetworkBoundary("unit")
+    boundary._iptables = ["iptables"]
+    _fake_iptables(monkeypatch, _install_outputs(boundary, [FORWARD_ENTRY_RULE, "-A FORWARD -j DOCKER-FORWARD"]))
+    boundary._install_rules()
+    assert boundary.record["rules"][0] == FORWARD_ENTRY_EVIDENCE
+    assert boundary_failures({**_proven_boundary(), "rules": boundary.record["rules"]}) == []
+
+
+@pytest.mark.parametrize(
+    "forward_rules",
+    [
+        ["-A FORWARD -i rhnnseeded -j ACCEPT", FORWARD_ENTRY_RULE],  # an ACCEPT above the DOCKER-USER jump
+        ["-A FORWARD -j DOCKER-FORWARD", FORWARD_ENTRY_RULE],
+        ["-A FORWARD -j DOCKER-FORWARD"],  # no DOCKER-USER jump at all
+        [],
+    ],
+)
+def test_install_refuses_a_forward_chain_that_bypasses_docker_user(monkeypatch, forward_rules):
+    """Seeded bypass (R3-2): forwarded traffic must enter DOCKER-USER before any other FORWARD rule."""
+    boundary = DockerNetworkBoundary("unit")
+    boundary._iptables = ["iptables"]
+    _fake_iptables(monkeypatch, _install_outputs(boundary, forward_rules))
+    with pytest.raises(BoundaryUnavailable, match="FORWARD"):
+        boundary._install_rules()
+    assert boundary.record["forward_blocked"] is False
 
 
 def test_rules_present_detects_a_changed_boundary_chain(monkeypatch):
