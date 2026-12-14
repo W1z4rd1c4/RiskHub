@@ -7,8 +7,10 @@ the audit log holds only audit loggers).
 
 Exit codes:
   0 - All checks pass
-  1 - Errors found (invalid JSON, missing required fields)
-  2 - Separation violation (a logger's entries in the wrong file)
+  1 - Errors found (invalid JSON, a line that is not a JSON object, missing required
+      fields, a non-string logger) and no separation violation
+  2 - Separation violation (an audit logger's entry in the app log, or another
+      logger's entry in the audit log); takes precedence over 1
 """
 
 import json
@@ -90,6 +92,10 @@ def verify_audit_log(
                 result.errors += 1
                 result.error_messages.append(f"Line {line_num}: Invalid JSON - {e}")
                 continue
+            if not isinstance(data, dict):
+                result.errors += 1
+                result.error_messages.append(f"Line {line_num}: Not a JSON object")
+                continue
 
             # Check required fields
             missing_required = [f for f in REQUIRED_FIELDS if f not in data]
@@ -106,7 +112,7 @@ def verify_audit_log(
             # Enforce audit logger name
             if enforce_logger:
                 logger_name = data.get("logger", "")
-                if not _is_audit_logger(logger_name):
+                if not isinstance(logger_name, str) or not _is_audit_logger(logger_name):
                     result.errors += 1
                     result.error_messages.append(
                         f"Line {line_num}: Invalid logger for audit log: '{logger_name}' "
@@ -124,7 +130,12 @@ def verify_audit_log(
 
 
 def _logger_names(log_path: Path) -> Iterator[tuple[int, str | None]]:
-    """Yield (line number, logger name) for each non-blank line; None for a line that is not JSON."""
+    """Yield (line number, logger name) for each non-blank line.
+
+    The name is None when the line is not a JSON object with a string ``logger``
+    (invalid JSON, a non-object value, or a missing or non-string ``logger``).
+    Those lines are verify_audit_log's errors (exit 1), not separation violations.
+    """
     if not log_path.exists():
         return
     with open(log_path, "r", encoding="utf-8") as f:
@@ -135,10 +146,10 @@ def _logger_names(log_path: Path) -> Iterator[tuple[int, str | None]]:
             try:
                 data = json.loads(line)
             except json.JSONDecodeError:
-                # Malformed lines are verify_audit_log's concern, not separation's.
                 yield line_num, None
                 continue
-            yield line_num, str(data.get("logger", "")) if isinstance(data, dict) else ""
+            logger_name = data.get("logger") if isinstance(data, dict) else None
+            yield line_num, logger_name if isinstance(logger_name, str) else None
 
 
 def verify_log_separation(

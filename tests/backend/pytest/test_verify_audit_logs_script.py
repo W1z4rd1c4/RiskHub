@@ -30,8 +30,29 @@ def _entry(logger: str, event: str = "login") -> str:
     )
 
 
+NO_LOGGER_LINE = '{"timestamp": "2024-01-01T12:00:00+00:00", "level": "info", "event": "login", "request_id": "r"}'
+
+
 class TestVerifyAuditLog:
     """Tests for the verify_audit_log function."""
+
+    @pytest.mark.parametrize("line", ["[1]", "1", '"audit"', "null"])
+    def test_json_line_that_is_not_an_object_is_an_error(self, tmp_path, line):
+        log_file = tmp_path / "audit.json.log"
+        log_file.write_text(_entry("audit") + line + "\n")
+
+        result = verify_audit_log(log_file)
+
+        assert result.lines_verified == 2
+        assert result.error_messages == ["Line 2: Not a JSON object"]
+
+    def test_non_string_logger_is_an_invalid_logger(self, tmp_path):
+        log_file = tmp_path / "audit.json.log"
+        log_file.write_text(_entry("audit").replace('"logger": "audit"', '"logger": 5'))
+
+        result = verify_audit_log(log_file)
+
+        assert result.error_messages == ["Line 1: Invalid logger for audit log: '5' (expected 'audit' or 'audit.*')"]
 
     def test_valid_audit_log_passes(self, tmp_path):
         """Test that a valid audit log passes verification."""
@@ -275,6 +296,23 @@ class TestLogSeparation:
             "Audit log line 2: Contains non-audit logger entry 'app.main' (separation violation)"
         ]
 
+    @pytest.mark.parametrize(
+        "line",
+        [NO_LOGGER_LINE, "[1]", '{"logger": null}', '{"logger": 5}', "{not json"],
+        ids=["missing-logger", "non-object", "null-logger", "non-string-logger", "invalid-json"],
+    )
+    def test_line_without_a_string_logger_is_not_a_separation_violation(self, tmp_path, line):
+        """Malformed lines are verify_audit_log's errors (exit 1), not separation violations."""
+        app_log = tmp_path / "app.json.log"
+        audit_log = tmp_path / "audit.json.log"
+        app_log.write_text(_entry("app.main", "request") + line + "\n")
+        audit_log.write_text(_entry("audit") + line + "\n")
+
+        result = verify_log_separation(app_log, audit_log)
+
+        assert result.passed, result.error_messages
+        assert result.lines_verified == 4
+
     def test_audit_log_is_checked_without_an_app_log(self, tmp_path):
         audit_log = tmp_path / "audit.json.log"
         audit_log.write_text(_entry("uvicorn.access", "request"))
@@ -318,12 +356,23 @@ class TestDefaultLogsExitCode:
             (_entry("audit"), _entry("audit"), 2),
             (_entry("app.main", "request"), _entry("app.main", "request"), 2),
             (None, _entry("app.main", "request"), 2),
+            (_entry("app.main", "request"), _entry("audit") + NO_LOGGER_LINE + "\n", 1),
+            (_entry("app.main", "request"), _entry("audit") + "[1]\n", 1),
         ],
-        ids=["clean", "invalid-json", "audit-in-app-log", "app-in-audit-log", "app-in-audit-log-no-app-log"],
+        ids=[
+            "clean",
+            "invalid-json",
+            "audit-in-app-log",
+            "app-in-audit-log",
+            "app-in-audit-log-no-app-log",
+            "missing-logger",
+            "non-object",
+        ],
     )
     def test_exit_code(self, tmp_path, app_log, audit_log, exit_code):
         result = self._run(tmp_path, app_log=app_log, audit_log=audit_log)
         assert result.returncode == exit_code, result.stdout + result.stderr
+        assert "Traceback" not in result.stderr
 
 
 class TestLogRotationConfig:
