@@ -246,7 +246,8 @@ def test_hook_and_ci_wiring_preserve_contract_gate_inputs() -> None:
     assert "id: authz-capability-contract" in precommit
     assert "pass_filenames: false" in precommit
     assert "AUTHZ_CONTRACT_BASE_REF ?= HEAD" in makefile
-    assert '--base-ref "$(AUTHZ_CONTRACT_BASE_REF)"' in makefile
+    assert '--base-ref="$$AUTHZ_CONTRACT_BASE_REF"' in makefile
+    assert "export AUTHZ_CONTRACT_BASE_REF" in makefile
     assert "PR_BASE_REF: ${{ github.base_ref }}" in workflow
     assert 'AUTHZ_CONTRACT_BASE_REF="origin/$PR_BASE_REF"' in workflow
     assert "PUSH_BEFORE_SHA: ${{ github.event.before }}" in workflow

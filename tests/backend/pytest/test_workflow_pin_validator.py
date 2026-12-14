@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -794,7 +795,26 @@ def test_repo_contract_step_selects_the_diff_base_per_event(
 
 @pytest.mark.parametrize(
     "base_ref",
-    ["main; touch pwned", "main..evil", "refs/../x", "-oops", "main lock", "", "@{-1}", "HEAD"],
+    [
+        "main; touch pwned",
+        "main..evil",
+        "refs/../x",
+        "-oops",
+        "main lock",
+        "",
+        "@{-1}",
+        "HEAD",
+        # Shell payloads that `git check-ref-format --branch` accepts (review S4).
+        "x`id>pwned`",
+        "$(id>pwned)",
+        "a;id>pwned",
+        "main\nid>pwned",
+        "feat/identity-group-1`id>pwned`",
+        # Well-formed names that are not a pull-request base branch of lint.yml.
+        "release/1.0",
+        "mainline",
+        "claude/some-feature",
+    ],
 )
 def test_repo_contract_step_rejects_a_malformed_dispatch_base_ref(
     tmp_path: Path, base_ref: str
@@ -806,6 +826,129 @@ def test_repo_contract_step_rejects_a_malformed_dispatch_base_ref(
     assert returncode != 0
     assert output == ""
     assert not (tmp_path / "pwned").exists()
+
+
+def test_repo_contract_step_accepts_every_pull_request_base_branch(tmp_path: Path) -> None:
+    triggers = _workflow_triggers(_load_workflow_yaml(LINT_WORKFLOW))
+    for pattern in triggers["pull_request"]["branches"]:
+        base_ref = pattern.replace("*", "7")
+        workdir = tmp_path / re.sub(r"\W", "_", base_ref)
+        workdir.mkdir()
+        returncode, output = _run_repo_contract_step(
+            workdir, {"GITHUB_EVENT_NAME": "workflow_dispatch", "DISPATCH_BASE_REF": base_ref}
+        )
+        assert returncode == 0, base_ref
+        assert output.splitlines()[-1].startswith(f"make base=origin/{base_ref} "), base_ref
+
+
+QUALITY_REPO_CONTRACT_PAYLOADS = [
+    "x`touch pwned`",
+    "$(touch pwned)",
+    "a;touch pwned",
+    'a"; touch pwned; "',
+    "main\ntouch pwned",
+    "$$(touch pwned)",
+    "${HOME}",
+]
+
+
+def _run_make_target(
+    tmp_path: Path, target: str, *, env: dict[str, str], args: tuple[str, ...] = ()
+) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
+    """Run a real scripts/Makefile recipe with every tool it calls recorded."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    record = tmp_path / "argv.jsonl"
+    recorder = bin_dir / "record-argv"
+    recorder.write_text(
+        f"#!{shutil.which('python3')}\n"
+        "import json, os, sys\n"
+        f"with open({str(record)!r}, 'a', encoding='utf-8') as handle:\n"
+        "    handle.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + '\\n')\n",
+        encoding="utf-8",
+    )
+    recorder.chmod(recorder.stat().st_mode | stat.S_IXUSR)
+    for name in ("python3", "bash"):
+        (bin_dir / name).symlink_to(recorder)
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "compose.sh").symlink_to(recorder)
+    completed = subprocess.run(
+        ["make", "--no-print-directory", "-f", str(MAKEFILE), target, *args],
+        cwd=tmp_path,
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "BACKEND_PYTHON": str(recorder),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    calls = [
+        json.loads(line)
+        for line in (record.read_text(encoding="utf-8").splitlines() if record.exists() else [])
+    ]
+    return completed, calls
+
+
+def _authz_contract_base_refs(calls: list[list[str]]) -> list[str]:
+    refs = []
+    for argv in calls:
+        if "scripts/security/validate_authz_capability_contract.py" not in argv:
+            continue
+        for index, arg in enumerate(argv):
+            if arg == "--base-ref":
+                refs.append(argv[index + 1])
+            elif arg.startswith("--base-ref="):
+                refs.append(arg.removeprefix("--base-ref="))
+    return refs
+
+
+def test_quality_repo_contracts_passes_the_default_base_ref_to_the_authz_validator(
+    tmp_path: Path,
+) -> None:
+    completed, calls = _run_make_target(tmp_path, "quality-repo-contracts", env={})
+    assert completed.returncode == 0, completed.stderr
+    assert _authz_contract_base_refs(calls) == ["HEAD"]
+
+
+@pytest.mark.parametrize("payload", QUALITY_REPO_CONTRACT_PAYLOADS)
+def test_quality_repo_contracts_never_executes_a_hostile_env_base_ref(
+    tmp_path: Path, payload: str
+) -> None:
+    # The Lint workflow hands the dispatch base to make through the environment (review S4).
+    completed, calls = _run_make_target(
+        tmp_path, "quality-repo-contracts", env={"AUTHZ_CONTRACT_BASE_REF": payload}
+    )
+    assert not (tmp_path / "pwned").exists()
+    assert completed.returncode == 0, completed.stderr
+    assert _authz_contract_base_refs(calls) == [payload]
+
+
+@pytest.mark.parametrize(
+    "payload", [p for p in QUALITY_REPO_CONTRACT_PAYLOADS if "$" not in p]
+)
+def test_quality_repo_contracts_never_executes_a_hostile_command_line_base_ref(
+    tmp_path: Path, payload: str
+) -> None:
+    # A `$` on make's own command line is make syntax by design; shell syntax must stay data.
+    completed, calls = _run_make_target(
+        tmp_path, "quality-repo-contracts", env={}, args=(f"AUTHZ_CONTRACT_BASE_REF={payload}",)
+    )
+    assert not (tmp_path / "pwned").exists()
+    assert completed.returncode == 0, completed.stderr
+    assert _authz_contract_base_refs(calls) == [payload]
+
+
+@pytest.mark.parametrize("payload", QUALITY_REPO_CONTRACT_PAYLOADS)
+def test_docker_lan_passes_a_hostile_ip_to_compose_as_one_literal_argument(
+    tmp_path: Path, payload: str
+) -> None:
+    completed, calls = _run_make_target(tmp_path, "docker-lan", env={"IP": payload})
+    assert not (tmp_path / "pwned").exists()
+    assert completed.returncode == 0, completed.stderr
+    assert calls == [["compose.sh", "up", "--lan", payload]]
 
 
 def test_maintenance_workflow_keeps_backend_job_informational_only() -> None:
