@@ -453,6 +453,7 @@ export function IctRegisterDqPage() {
                     const visibleCount = check.visible_count ?? check.violating_rows.length;
                     const isExpandable = visibleCount > 0;
                     const isExpanded = queryState.expandedCheckId === check.check_id;
+                    const checkTitle = t(`checks.${check.check_id}`, { defaultValue: check.title_cs });
                     const showScopedRowsNote =
                         visibleCount < check.count && (visibleCount === 0 || isExpanded);
                     return (
@@ -483,8 +484,8 @@ export function IctRegisterDqPage() {
                                     <span className="font-mono text-xs text-muted-foreground shrink-0">
                                         {check.check_id}
                                     </span>
-                                    <span className="text-foreground font-semibold truncate">
-                                        {t(`checks.${check.check_id}`, { defaultValue: check.title_cs })}
+                                    <span className="text-foreground font-semibold truncate" title={checkTitle}>
+                                        {checkTitle}
                                     </span>
                                 </div>
                                 <div className="flex items-center gap-3 shrink-0">
