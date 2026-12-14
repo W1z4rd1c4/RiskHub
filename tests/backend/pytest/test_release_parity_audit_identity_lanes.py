@@ -979,3 +979,106 @@ def test_fast_workflow_feeds_each_native_docker_lane_its_own_negative_network_re
             if "uses" in step:
                 ref = step["uses"].split("@", 1)[1]
                 assert len(ref) == 40 and all(char in "0123456789abcdef" for char in ref), step["uses"]
+
+
+# --- full-audit workflows evaluate the lanes on real evidence (R1-CI-1) ----------------
+
+_PARITY_AUDIT_SCRIPT = "scripts/security/run_release_parity_audit.py"
+_LANE_INTERPRETER_RUN = (
+    "set -euo pipefail\n"
+    "python -m venv backend/.venv\n"
+    "backend/.venv/bin/pip install -r backend/requirements-dev.txt\n"
+)
+_FULL_AUDIT_JOBS = (
+    ("release.yml", "release-parity-gate"),
+    ("release-readiness-audit.yml", "readiness-audit"),
+    ("release-parity-fast.yml", "parity-fast"),
+)
+
+
+def _load_workflow(name: str) -> dict:
+    yaml = pytest.importorskip("yaml")
+    return yaml.safe_load((REPO_ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+
+
+def _full_audit_lane_prerequisite_gaps(job: dict) -> list[str]:
+    """Why a job that runs the full parity audit would evaluate its identity lanes without evidence."""
+    steps = job.get("steps", [])
+    audit_steps = [
+        index
+        for index, step in enumerate(steps)
+        if _PARITY_AUDIT_SCRIPT in step.get("run", "") and "--identity-lanes-only" not in step.get("run", "")
+    ]
+    if len(audit_steps) != 1:
+        return [f"expected one full parity audit step, found {len(audit_steps)}"]
+    before = steps[: audit_steps[0]]
+    gaps: list[str] = []
+    if not any(step.get("run") == _LANE_INTERPRETER_RUN for step in before):
+        gaps.append("no backend/.venv regression interpreter from requirements-dev.txt before the audit")
+    if any("make -f scripts/Makefile identity-negative-network" in step.get("run", "") for step in before):
+        return gaps
+    results_dir = LANES.DEFAULT_NEGATIVE_NETWORK_RESULTS.as_posix()
+    run_suffix = "${{ github.run_id }}-${{ github.run_attempt }}"
+    downloads = {
+        step["with"].get("name"): step
+        for step in before
+        if step.get("uses", "").startswith("actions/download-artifact@")
+    }
+    for lane in (lane for lane in LANES.IDENTITY_LANES if lane.mandatory):
+        download = downloads.get(f"identity-negative-network-{lane.id}-{run_suffix}")
+        if download is None:
+            gaps.append(f"{lane.id} negative-network result is neither produced nor downloaded")
+        elif download["with"].get("path") != results_dir or download.get("continue-on-error") is not True:
+            gaps.append(f"{lane.id} negative-network download must land in {results_dir} and tolerate absence")
+    needs = job.get("needs")
+    needs = [needs] if isinstance(needs, str) else list(needs or [])
+    if "native-negative-network" not in needs:
+        gaps.append("job does not need native-negative-network")
+    if job.get("if") != "${{ !cancelled() }}":
+        gaps.append("job must run unless cancelled so a failed producer still yields lane statuses")
+    return gaps
+
+
+@pytest.mark.parametrize(("workflow", "job_id"), _FULL_AUDIT_JOBS)
+def test_every_full_parity_audit_job_has_the_identity_lane_prerequisites(workflow: str, job_id: str) -> None:
+    assert _full_audit_lane_prerequisite_gaps(_load_workflow(workflow)["jobs"][job_id]) == []
+
+
+def test_full_audit_lane_prerequisite_check_rejects_seeded_gaps() -> None:
+    import copy
+
+    fast = _load_workflow("release-parity-fast.yml")["jobs"]["parity-fast"]
+
+    def without_step(predicate):
+        job = copy.deepcopy(fast)
+        job["steps"] = [step for step in job["steps"] if not predicate(step)]
+        return job
+
+    seeded = {
+        "interpreter": without_step(lambda step: step.get("run") == _LANE_INTERPRETER_RUN),
+        "required result": without_step(lambda step: "custom-docker-required" in str(step.get("with", {}).get("name"))),
+        "optional result": without_step(lambda step: "custom-docker-optional" in str(step.get("with", {}).get("name"))),
+    }
+    no_needs = copy.deepcopy(fast)
+    no_needs.pop("needs")
+    seeded["needs"] = no_needs
+    always = copy.deepcopy(fast)
+    always["if"] = "${{ success() }}"
+    seeded["if"] = always
+    strict = copy.deepcopy(fast)
+    next(step for step in strict["steps"] if "download-artifact" in step.get("uses", "")).pop("continue-on-error")
+    seeded["download tolerance"] = strict
+    for label, job in seeded.items():
+        assert _full_audit_lane_prerequisite_gaps(job), label
+
+
+def test_fast_parity_audit_prints_its_lane_evidence_and_keeps_least_privilege() -> None:
+    fast = _load_workflow("release-parity-fast.yml")
+    assert fast["permissions"] == {"contents": "read"}
+    assert all("permissions" not in job for job in fast["jobs"].values())
+    job = fast["jobs"]["parity-fast"]
+    assert job["continue-on-error"] is True
+    run_text = next(step["run"] for step in job["steps"] if _PARITY_AUDIT_SCRIPT in step.get("run", ""))
+    assert '--lane-summary --lane-summary-file "${GITHUB_STEP_SUMMARY}"' in run_text
+    # backend/venv stays the dependency-parity evidence; the lanes use backend/.venv.
+    assert any("pip install -r backend/requirements.txt" in step.get("run", "") for step in job["steps"])
