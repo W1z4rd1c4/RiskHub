@@ -99,6 +99,15 @@ against their full content. `contract_manifest.changed_diff_lines` skips
 counts. `tests/backend/pytest/test_authz_contract_git_inputs.py` reproduces
 each bypass through the public CLI.
 
+The base reference is data, never a git option or a range. A value that starts
+with `-` is refused (exit 2); any other value is resolved once with
+`git rev-parse --verify --end-of-options <ref>^{commit}` to exactly one commit
+id, and only that id is passed to `git diff`, after `--end-of-options` and
+before `--`. Without this, `--base-ref=--output=<path>` made `git diff` write a
+file, and `--cached`, `--`, `A..B` or `A^!` silently changed what the gate
+compared, so a sensitive change passed unseen. The same test module seeds each
+of those values and asserts rejection and that no file is written.
+
 ## Documented exception to the "public interface only" criterion (#268)
 
 #268 asks that validator tests use synthetic fixtures and call only the public
