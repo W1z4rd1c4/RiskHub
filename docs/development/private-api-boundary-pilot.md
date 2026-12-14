@@ -199,8 +199,8 @@ caller, test, script or doc anywhere, so it was deleted rather than declared. Th
 same rule later removed `_dashboard_metrics.load_control_dashboard_metrics`,
 `load_kri_dashboard_metrics` and `load_risk_dashboard_metrics`,
 `_directory_identity.normalize_directory_user_record`,
-`_orphaned_items.get_pending_orphans` and
-`_riskhub_config.ConfigEntityDefinition`, together with their declarations and
+`_orphaned_items.get_pending_orphans`, `_riskhub_config.ConfigEntityDefinition`
+and `_governed_mutations.JsonArrayLength`, together with their declarations and
 bindings. Names that callers inside the package still use stay declared.
 
 ### Registries and pinned lists
@@ -336,8 +336,9 @@ Persisting the display name fails #47's.
 
 `_directory_identity`, `_identity_access_lifecycle`, `_auth_session` and
 `_orphaned_items` declare their caller names. Every pre-existing root export stays
-available to service callers. HTTP adapters get a restrictive default and three
-narrow roles. `admin.orphans` is `repair_adapter`, the only route allowed direct
+available to service callers, except names nothing called, which were later
+deleted (see "Pre-existing root exports"). HTTP adapters get a restrictive default
+and three narrow roles. `admin.orphans` is `repair_adapter`, the only route allowed direct
 (ungoverned) orphan resolution and its plan. `access` is `access_roster_adapter`
 and also reads `effective_platform_admin_ids`. `auth._shared` is
 `default_role_adapter` and may only resolve the safe default role. Five
