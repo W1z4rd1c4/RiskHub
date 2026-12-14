@@ -50,7 +50,8 @@ trivy image riskhub-frontend:latest
 # SBOM generation (Syft) + correlation scan (Grype)
 # Install: brew install syft grype (macOS)
 syft riskhub-backend:latest -o json > sbom-backend.json
-grype sbom:sbom-backend.json --config backend/security/grype-ignore.yaml -o json > grype-backend.json
+# Same outputs as CI (.github/workflows/security.yml): every match as a table, plus the JSON report
+grype sbom:sbom-backend.json --config backend/security/grype-ignore.yaml -o table -o json=grype-backend.json
 
 # Security Headers Verification
 python scripts/verify_security_headers.py --mock  # CI mode
