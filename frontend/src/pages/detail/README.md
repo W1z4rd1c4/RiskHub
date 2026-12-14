@@ -31,7 +31,11 @@ Header and state primitives (audit 2026-09-30 §4.14, D7, D14):
 - `EditBlockedState.tsx` — the edit route of a record whose business edits are blocked: `PageHeader`
   (one `h1`, labelled back, breadcrumbs), a warning `InlineMessage` reason and the module's
   pending-change panel as children (SM-05). Used by the Threat, Process, Asset and Vendor edit routes.
-- `DetailSection.tsx` — titled section card (`Card` + `CardHeader`, section `h2`) for the field groups of a detail page.
+- `DetailSection.tsx` — titled section card (`Card` + `CardHeader`, section `h2`) for the field groups of a detail page,
+  and `DetailSectionStack`, the one named section gap (`space-y-8`, the `PageContainer` rhythm) of a detail
+  overview. A `TabPanel` or fragment has no spacing of its own, so the Risk, Control, KRI, Issue and Vendor
+  overview roots own their stack here (#183, UIC-01); side-by-side summary cards stay in their own grid as one
+  section of the stack.
 - `OwnershipGovernanceAlert.tsx` — ownership / stewardship banner (orphaned, unassigned, invalid owner) on warning
   tokens, with an optional governance action; used by the Asset, Process and Threat detail and edit routes (SM-05).
 - `DetailField.tsx` — `DetailFieldList` (`dl` grid) and `DetailField` (`dt` with `.text-eyebrow`,

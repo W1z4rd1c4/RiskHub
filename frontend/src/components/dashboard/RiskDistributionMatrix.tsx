@@ -46,7 +46,8 @@ export function RiskDistributionMatrix({ distribution, onCellClick }: RiskDistri
             <div className="flex gap-2">
                 {/* Y-axis label */}
                 <div className="flex flex-col items-center justify-center mr-2">
-                    <span className="text-eyebrow -rotate-90 whitespace-nowrap">
+                    {/* Vertical writing mode: the label takes one line of width, not its text length (#183). */}
+                    <span className="text-eyebrow rotate-180 whitespace-nowrap [writing-mode:vertical-rl]">
                         {t('risk_distribution_matrix.axis.probability')}
                     </span>
                 </div>
@@ -82,7 +83,6 @@ export function RiskDistributionMatrix({ distribution, onCellClick }: RiskDistri
                                         key={`${p}-${i}`}
                                         initial={{ opacity: 1, scale: 0.8 }}
                                         animate={{ opacity: 1, scale: 1 }}
-                                        transition={{ delay: (p + i) * 0.02 }}
                                         whileHover={isClickable ? { scale: 1.08, y: -3 } : undefined}
                                         whileTap={isClickable ? { scale: 0.95 } : undefined}
                                         className="m-1.5"
