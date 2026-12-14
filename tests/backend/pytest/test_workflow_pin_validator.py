@@ -464,7 +464,7 @@ def test_e2e_workflow_shards_serial_playwright_runs_behind_one_required_check() 
 def test_e2e_workflow_caches_playwright_browsers_and_uses_shell_only_chromium() -> None:
     text = E2E_WORKFLOW.read_text(encoding="utf-8")
 
-    assert "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830" in text
+    assert "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" in text
     assert "path: ~/.cache/ms-playwright" in text
     assert (
         "key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}"

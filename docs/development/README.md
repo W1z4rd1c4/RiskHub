@@ -227,7 +227,16 @@ Deferred migrations from the September dependency backlog are tracked separately
 - [Runtime baselines: Node 26 / Python 3.14](https://github.com/W1z4rd1c4/RiskHub/issues/222).
 - [Frontend framework, styling and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/223).
 - [Backend framework, crypto, test and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/224).
-- [GitHub Actions major upgrades](https://github.com/W1z4rd1c4/RiskHub/issues/225).
+
+The GitHub Actions major upgrades from that backlog
+([#225](https://github.com/W1z4rd1c4/RiskHub/issues/225)) have landed:
+`actions/checkout` v7, `actions/setup-python` v7, `actions/setup-node` v7,
+`actions/cache` v6 and `gitleaks/gitleaks-action` v3, all on the Node 24 action
+runtime (runner v2.327.1 or later; GitHub-hosted runners qualify). Checkout v7
+refuses fork pull-request code under `pull_request_target` and `workflow_run`;
+no workflow uses those triggers, and `allow-unsafe-pr-checkout` must not be set.
+Setup-node v7 no longer exports a placeholder `NODE_AUTH_TOKEN`; no workflow
+sets `registry-url`. Setup-python v7 removed the unused `pip-install` input.
 
 For frontend maintenance, update the intended ranges in `frontend/package.json`,
 regenerate `package-lock.json` using Node 24, and verify with a clean `npm ci`.
@@ -261,8 +270,9 @@ known-safe FastAPI pin and dependency-audit exceptions remain governed by the
 security contracts.
 
 Action updates must retain verified immutable upstream SHAs and their version
-comments. When the reviewed SARIF upload action changes, update its exact identity
-in `scripts/security/validate_frontend_container_gate.py` and the matching
+comments. When the reviewed checkout, setup-python, Trivy or SARIF upload action
+changes, update its exact identity in
+`scripts/security/validate_frontend_container_gate.py` and the matching
 mutation-test anchors. When `.github/workflows/release.yml` changes, refresh its
 reviewed Git blob identity in `docs/development/ci-gate-contract.json` and run the
 contributor contract check. Preserve workflow permissions, conditions and
