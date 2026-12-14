@@ -339,6 +339,60 @@ def test_native_profile_accepts_redis_and_tls_redis_urls(tmp_path, redis_url):
     assert production_contract.native_secure_profile_violations(settings, api_workers=4) == ()
 
 
+# R2P-7: the port must be numeric and in 1..65535; host, username and sender must
+# not hide format, control, separator or non-ASCII space characters.
+@pytest.mark.parametrize(
+    "redis_url",
+    [
+        "redis://redis.example.com:99999/0",
+        "redis://redis.example.com:abc/0",
+        "redis://redis.example.com:0/0",
+        "redis://redis.example.com:-1/0",
+        "redis://:a#b@redis.example.com:6379/0",
+        "redis://redis.example.com​:6379/0",
+    ],
+)
+def test_redis_url_with_invalid_port_or_unencoded_userinfo_is_refused(tmp_path, redis_url):
+    assert not production_contract.valid_redis_url(redis_url)
+    settings = secure_native_settings(tmp_path, redis_url=redis_url)
+    assert any(
+        message.startswith("REDIS_URL")
+        for message in production_contract.native_secure_profile_violations(settings, api_workers=4)
+    )
+
+
+@pytest.mark.parametrize("password", ["a#b", "pw/x?y", "p w", "pw@x:y", "%41", "pä​ss"])
+def test_percent_encoded_redis_password_is_accepted_and_decoded_by_redis_py(tmp_path, password):
+    from urllib.parse import quote
+
+    from redis.connection import parse_url
+
+    url = f"redis://:{quote(password, safe='')}@redis:6379/0"
+    assert production_contract.valid_redis_url(url)
+    assert parse_url(url)["password"] == password
+    settings = secure_native_settings(tmp_path, redis_url=url)
+    assert production_contract.native_secure_profile_violations(settings, api_workers=4) == ()
+
+
+_INVISIBLE = ("​", "­", "﻿", " ", " ", " ", "　", "\x7f", "\x00")
+
+
+@pytest.mark.parametrize("character", _INVISIBLE)
+@pytest.mark.parametrize(
+    ("field", "valid", "fragment"),
+    [
+        ("local_smtp_host", "smtp.example.com", "LOCAL_SMTP_HOST"),
+        ("local_smtp_username", "riskhub", "LOCAL_SMTP_USERNAME"),
+        ("local_smtp_sender", "riskhub@example.com", "LOCAL_SMTP_SENDER"),
+    ],
+)
+def test_native_text_with_invisible_characters_is_refused(tmp_path, field, valid, fragment, character):
+    for value in (character, valid + character, character + valid, valid[:3] + character + valid[3:]):
+        settings = secure_native_settings(tmp_path, **{field: value})
+        violations = production_contract.native_secure_profile_violations(settings, api_workers=4)
+        assert any(message.startswith(fragment) for message in violations), (field, repr(value))
+
+
 # R1-O1: LOCAL_MFA_POLICY is a Literal in Settings; the admission check stays as
 # defense in depth for unvalidated objects and the dependency-free deploy adapter.
 def test_unvalidated_mfa_policy_is_refused_by_admission(tmp_path):
@@ -411,6 +465,30 @@ def test_placeholder_smtp_passwords_are_refused(tmp_path, payload):
     violations = production_contract.native_secure_profile_violations(settings, api_workers=4)
     assert "LOCAL_SMTP_PASSWORD_FILE must be a populated owner-only file" in violations
     assert not any(payload.strip().lower() in message.lower() for message in violations)
+
+
+# R2P-7: a BOM, format characters or compatibility forms do not hide a placeholder,
+# and every entry of the single known-weak list is refused.
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "﻿CHANGE_ME_LOCAL_SMTP_PASSWORD\n",
+        "﻿changeme\r\n",
+        "CHANGE­ME\n",
+        "CHANGE​_ME_LOCAL_SMTP_PASSWORD\n",
+        "ＣＨＡＮＧＥＭＥ\n",
+        "​\n",
+        "﻿\n",
+        "PASSWORD\n",
+        *(f"{weak}\n" for weak in sorted(production_contract.KNOWN_WEAK_SECRET_KEYS)),
+    ],
+)
+def test_disguised_or_weak_smtp_passwords_are_refused(tmp_path, payload):
+    settings = secure_native_settings(tmp_path)
+    _break_native_file(str(tmp_path / "native-secrets" / "local_smtp_password"), payload)
+    assert "LOCAL_SMTP_PASSWORD_FILE must be a populated owner-only file" in (
+        production_contract.native_secure_profile_violations(settings, api_workers=4)
+    )
 
 
 @pytest.mark.parametrize(

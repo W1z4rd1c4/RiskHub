@@ -4,6 +4,7 @@ import os
 import re
 import ssl
 import stat
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
@@ -125,6 +126,7 @@ KNOWN_WEAK_SECRET_KEYS = {
     "dev-secret",
     "test-secret",
     "secret",
+    "password",
 }
 
 IDENTITY_CONTRACT_VERSION = 1
@@ -287,19 +289,36 @@ _ADDR_SPEC_LOCAL = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#
 _DNS_LABEL = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)\Z")
 
 
+def _visible_text(value: str | None) -> bool:
+    """Non-blank text without control, format, line/paragraph separator or non-ASCII space characters.
+
+    ``str.isprintable`` rejects categories Cc, Cf, Cs, Co, Cn, Zl, Zp and every Zs
+    character except the ASCII space, so a zero-width or soft-hyphen value cannot
+    pass for configured operator text.
+    """
+    return bool((value or "").strip()) and (value or "").isprintable()
+
+
 def _single_token(value: str | None) -> bool:
-    """A non-empty value with no whitespace; blank is unset (ADR-019 section 3)."""
-    return bool(value) and not any(character.isspace() for character in value or "")
+    """Visible text with no whitespace; blank is unset (ADR-019 section 3)."""
+    return _visible_text(value) and " " not in (value or "")
 
 
-def _redis_url(value: str | None) -> bool:
+def valid_redis_url(value: str | None) -> bool:
+    """The REDIS_URL rule shared by startup, render and preflight (ADR-019 section 4).
+
+    A ``redis://`` or ``rediss://`` URL with a host and, if given, a numeric port in
+    1..65535. Userinfo must be percent-encoded (redis-py unquotes it); an unencoded
+    ``#``, ``/``, ``?`` or space leaves no host or no single token and is refused.
+    """
     if not value or not _single_token(value):
         return False
     try:
         parsed = urlsplit(value)
-        return parsed.scheme in {"redis", "rediss"} and bool(parsed.hostname)
+        port = parsed.port
     except ValueError:
         return False
+    return parsed.scheme in {"redis", "rediss"} and bool(parsed.hostname) and (port is None or 1 <= port <= 65535)
 
 
 def _addr_spec(value: str | None) -> bool:
@@ -322,8 +341,15 @@ def _addr_spec(value: str | None) -> bool:
 
 
 def _placeholder_secret(value: bytes) -> bool:
-    """Blank, scaffold ``CHANGE_ME`` or known weak values, case-insensitively."""
-    text = value.decode("utf-8", "replace").strip().lower()
+    """Blank, scaffold ``CHANGE_ME`` or known weak values, however disguised.
+
+    The text is NFKC-normalized and stripped of format characters (category Cf:
+    a byte-order mark, zero-width and soft-hyphen characters) before a casefolded
+    comparison, so neither a BOM nor invisible characters hide a placeholder.
+    """
+    text = unicodedata.normalize("NFKC", value.decode("utf-8", "replace"))
+    text = "".join(character for character in text if unicodedata.category(character) != "Cf")
+    text = text.strip().casefold()
     return not text or text.startswith("change_me") or text in KNOWN_WEAK_SECRET_KEYS
 
 
@@ -348,7 +374,7 @@ def native_secure_profile_violations(
             violations.append("CORS_ORIGINS must contain PUBLIC_URL")
         if urlsplit(origin).hostname not in settings.allowed_hosts:
             violations.append("ALLOWED_HOSTS must contain the PUBLIC_URL host")
-    if not _redis_url(settings.redis_url):
+    if not valid_redis_url(settings.redis_url):
         violations.append("REDIS_URL must configure the shared security-state backend as a redis:// or rediss:// URL")
     # Defense in depth: Settings already restricts this Literal; the deploy adapter does not.
     if settings.local_mfa_policy not in {"required", "optional"}:
@@ -357,7 +383,7 @@ def native_secure_profile_violations(
         violations.append("LOCAL_SMTP_HOST must name the SMTP relay")
     if not _addr_spec(settings.local_smtp_sender):
         violations.append("LOCAL_SMTP_SENDER must be a valid sender address")
-    if not (settings.local_smtp_username or "").strip():
+    if not _visible_text(settings.local_smtp_username):
         violations.append("LOCAL_SMTP_USERNAME must be set for authenticated SMTP delivery")
     if settings.local_smtp_security not in {"starttls", "tls"}:
         violations.append("LOCAL_SMTP_SECURITY must be starttls or tls")
