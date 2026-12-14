@@ -137,7 +137,7 @@ describe('RiskDetailPage issue entry', () => {
 
         await screen.findByRole('heading', { level: 1, name: 'Liquidity Risk' });
 
-        const action = screen.getByRole('button', { name: 'New Issue' });
+        const action = screen.getByRole('button', { name: 'New issue' });
         expect(action).toBeInTheDocument();
 
         fireEvent.click(action);
@@ -150,7 +150,7 @@ describe('RiskDetailPage issue entry', () => {
         render(<RiskDetailPage />);
 
         await screen.findByRole('heading', { level: 1, name: 'Liquidity Risk' });
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('renders archived-normalized risks as archived in the detail header', async () => {
@@ -190,7 +190,7 @@ describe('RiskDetailPage issue entry', () => {
         await screen.findByRole('heading', { name: /record unavailable/i });
         expect(screen.queryByRole('heading', { name: /access denied/i })).not.toBeInTheDocument();
         expect(screen.queryByText('Risk Not Found')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('keeps the error-state back action non-submitting and operational', async () => {
@@ -202,7 +202,7 @@ describe('RiskDetailPage issue entry', () => {
             queryClient: createTestQueryClient({ defaultOptions: { queries: { retryDelay: 0 } } }),
         });
 
-        const back = await screen.findByRole('button', { name: 'Back to Risks' });
+        const back = await screen.findByRole('button', { name: 'Back to risks' });
         expect(back).toHaveAttribute('type', 'button');
         fireEvent.click(back);
         expect(mockNavigate).toHaveBeenCalledWith('/risks');

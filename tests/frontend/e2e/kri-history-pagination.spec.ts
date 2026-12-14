@@ -89,7 +89,7 @@ for (const locale of ['en', 'cs'] as const) for (const theme of ['riskhub', 'lig
             await expect(page.getByRole('option')).toHaveCount(25);
             await expect(page.getByRole('option', { name: locale === 'en' ? 'Jan 1, 2026 (1 units)' : '1. 1. 2026 (1 units)', exact: true })).toBeAttached();
             await page.keyboard.press('Escape');
-            const corrections = page.getByRole('button', { name: locale === 'en' ? 'Request Correction' : 'Požádat o opravu', exact: false });
+            const corrections = page.getByRole('button', { name: locale === 'en' ? 'Request correction' : 'Požádat o opravu', exact: false });
             await expect(corrections).toHaveCount(25);
             await corrections.last().click();
             const dialog = page.getByRole('dialog');
@@ -97,7 +97,7 @@ for (const locale of ['en', 'cs'] as const) for (const theme of ['riskhub', 'lig
             await dialog.getByRole('spinbutton').fill('2');
             await dialog.getByRole('textbox').fill('Correct the oldest period from the source ledger');
             const correctionRequest = page.waitForRequest(request => request.method() === 'PATCH' && request.url().includes('/kris/177/history/1001'));
-            await dialog.getByRole('button', { name: locale === 'en' ? 'Submit Correction' : 'Odeslat opravu', exact: true }).click();
+            await dialog.getByRole('button', { name: locale === 'en' ? 'Submit correction' : 'Odeslat opravu', exact: true }).click();
             expect((await correctionRequest).postDataJSON()).toEqual({ value: 2, reason: 'Correct the oldest period from the source ledger' });
             await expect(dialog).not.toBeVisible();
             await page.reload();

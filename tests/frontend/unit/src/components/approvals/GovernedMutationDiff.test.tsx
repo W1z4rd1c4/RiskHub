@@ -61,7 +61,7 @@ describe('GovernedMutationDiff', () => {
     );
 
     it.each([
-        ['en', 'New Value: Yes', 'Ano'],
+        ['en', 'New value: Yes', 'Ano'],
         ['cs', 'Nová hodnota: Ano', 'Yes'],
     ] as const)('exposes localized governed creation values as semantic insertions in %s', async (locale, insertedYes, oppositeYes) => {
         await changeLanguage(locale);

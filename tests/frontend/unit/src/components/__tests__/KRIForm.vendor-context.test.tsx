@@ -378,10 +378,10 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
             /KRI has not been created.*request approval to link the parent Risk.*protected Vendor/i,
         );
         expect(within(mismatchDialog).getByRole('button', {
-            name: /Request parent Risk link approval/i,
+            name: /Request parent risk link approval/i,
         })).toBeVisible();
         fireEvent.click(within(mismatchDialog).getByRole('button', {
-            name: /Request parent Risk link approval/i,
+            name: /Request parent risk link approval/i,
         }));
 
         const reasonDialog = await screen.findByRole('alertdialog');
@@ -437,7 +437,7 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
         });
 
         fireEvent.click(screen.getByRole('button', { name: /Create KRI|Vytvořit KRI/i }));
-        fireEvent.click(await screen.findByRole('button', { name: /Request parent Risk link approval/i }));
+        fireEvent.click(await screen.findByRole('button', { name: /Request parent risk link approval/i }));
 
         const reasonDialog = await screen.findByRole('alertdialog');
         const reasonInput = within(reasonDialog).getByRole('textbox', { name: /Request reason|Žádost/i });
@@ -493,7 +493,7 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
         });
 
         fireEvent.click(screen.getByRole('button', { name: /Create KRI|Vytvořit KRI/i }));
-        fireEvent.click(await screen.findByRole('button', { name: /Request parent Risk link approval/i }));
+        fireEvent.click(await screen.findByRole('button', { name: /Request parent risk link approval/i }));
         const rejectedDialog = await screen.findByRole('alertdialog');
         fireEvent.change(within(rejectedDialog).getByRole('textbox', { name: /Request reason|Žádost/i }), {
             target: { value: 'Discard this rationale' },
@@ -507,7 +507,7 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
 
         fireEvent.click(screen.getByRole('button', { name: /Create KRI|Vytvořit KRI/i }));
-        fireEvent.click(await screen.findByRole('button', { name: /Request parent Risk link approval/i }));
+        fireEvent.click(await screen.findByRole('button', { name: /Request parent risk link approval/i }));
         const reopenedDialog = await screen.findByRole('alertdialog');
         expect(within(reopenedDialog).getByRole('textbox', { name: /Request reason|Žádost/i })).toHaveValue('');
         expect(within(reopenedDialog).queryByRole('alert')).not.toBeInTheDocument();
@@ -540,7 +540,7 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
         });
 
         fireEvent.click(screen.getByRole('button', { name: /Create KRI|Vytvořit KRI/i }));
-        fireEvent.click(await screen.findByRole('button', { name: /Request parent Risk link approval/i }));
+        fireEvent.click(await screen.findByRole('button', { name: /Request parent risk link approval/i }));
 
         const reasonDialog = await screen.findByRole('alertdialog');
         fireEvent.change(within(reasonDialog).getByRole('textbox', { name: /Request reason|Žádost/i }), {
@@ -597,10 +597,10 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
             /create the KRI and request approval for its Vendor link.*parent Risk unchanged/i,
         );
         expect(within(mismatchDialog).getByRole('button', {
-            name: /Create KRI and request Vendor link approval/i,
+            name: /Create KRI and request vendor link approval/i,
         })).toBeVisible();
         fireEvent.click(within(mismatchDialog).getByRole('button', {
-            name: /Create KRI and request Vendor link approval/i,
+            name: /Create KRI and request vendor link approval/i,
         }));
 
         const reasonDialog = await screen.findByRole('alertdialog');

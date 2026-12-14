@@ -2,20 +2,20 @@
     "title": "Threats",
     "subtitle": "ICT Register — threat sources behind the risk register",
     "actions": {
-        "new": "New Threat",
-        "edit": "Edit Threat",
-        "create": "Create Threat",
-        "save": "Save Changes",
+        "new": "New threat",
+        "edit": "Edit threat",
+        "create": "Create threat",
+        "save": "Save changes",
         "submit_for_approval": "Submit for approval",
         "cancel": "Cancel",
         "restore": "Restore",
         "retry": "Retry",
-        "resolve_in_governance": "Resolve in Governance",
-    "back_to_register": "Back to Threats",
+        "resolve_in_governance": "Resolve in governance",
+    "back_to_register": "Back to threats",
     "export": "Export"
     },
     "filters": {
-    "search_placeholder": "Search name, description, weaknesses, subject, or Steward...",
+    "search_placeholder": "Search name, description, weaknesses, subject, or steward...",
         "all_statuses": "All statuses"
     },
     "status": {

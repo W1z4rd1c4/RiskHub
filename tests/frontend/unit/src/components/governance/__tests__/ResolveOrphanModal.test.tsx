@@ -287,7 +287,7 @@ describe('ResolveOrphanModal', () => {
 
         fireEvent.click(screen.getByRole('radio', { name: /Ops Owner.*ops@example.com/i }));
         expect(screen.queryByTestId('resolve-orphan-request-reason')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         await waitFor(() => expect(mockResolveOrphan).toHaveBeenCalledWith(901, {
             department_id: 3,
@@ -327,7 +327,7 @@ describe('ResolveOrphanModal', () => {
         }));
 
         fireEvent.click(screen.getByRole('radio', { name: /Ops Owner.*ops@example.com/i }));
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         const reason = await screen.findByTestId('resolve-orphan-request-reason');
         expect(reason).toBeRequired();
@@ -369,7 +369,7 @@ describe('ResolveOrphanModal', () => {
         }));
 
         fireEvent.click(screen.getByRole('radio', { name: /Ops Owner.*ops@example.com/i }));
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         expect(await screen.findByText('Some fields are invalid. Please review and try again.'))
             .toBeInTheDocument();
@@ -405,7 +405,7 @@ describe('ResolveOrphanModal', () => {
         await screen.findByTestId('resolve-orphan-ready');
 
         fireEvent.click(screen.getByRole('radio', { name: /Ops Owner.*ops@example.com/i }));
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
         expect(await screen.findByTestId('resolve-orphan-request-reason')).toBeInTheDocument();
 
         rerender(<ResolveOrphanModal isOpen={false} {...props} />);
@@ -420,7 +420,7 @@ describe('ResolveOrphanModal', () => {
         const props = await openModal(orphan());
 
         fireEvent.click(await screen.findByText('Ops Owner'));
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         await waitFor(() => {
             expect(mockResolveOrphan).toHaveBeenCalledWith(901, {
@@ -448,7 +448,7 @@ describe('ResolveOrphanModal', () => {
 
         expect(screen.getByText(/Risk Linkage Required/i)).toBeInTheDocument();
         fireEvent.click(await screen.findByText('Target Risk'));
-        fireEvent.click(screen.getByRole('button', { name: /Link Risk/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Link risk/i }));
 
         await waitFor(() => {
             expect(mockResolveOrphan).toHaveBeenCalledWith(901, {
@@ -480,7 +480,7 @@ describe('ResolveOrphanModal', () => {
         }));
 
         fireEvent.click(await screen.findByText('Operations'));
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         await waitFor(() => {
             expect(mockResolveOrphan).toHaveBeenCalledWith(901, {
@@ -497,7 +497,7 @@ describe('ResolveOrphanModal', () => {
         await openModal(orphan(), { onClose });
 
         fireEvent.click(await screen.findByText('Ops Owner'));
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         await screen.findByText(/Something went wrong/i);
         expect(onClose).not.toHaveBeenCalled();
@@ -603,7 +603,7 @@ describe('ResolveOrphanModal', () => {
 
         fireEvent.click(await screen.findByRole('radio', { name: /Ops Owner.*ops@example.com.*Operations/i }));
         expect(screen.queryByTestId('resolve-orphan-request-reason')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         await waitFor(() => expect(onResolved).toHaveBeenCalledTimes(1));
         expect(onClose).toHaveBeenCalledTimes(1);
@@ -737,7 +737,7 @@ describe('ResolveOrphanModal', () => {
         fireEvent.click(await screen.findByRole('radio', { name: /FIN Finance/i }));
         fireEvent.click(screen.getByRole('radio', { name: /Asset Owner.*asset-owner@example.com.*Operations/i }));
         expect(screen.queryByTestId('resolve-orphan-request-reason')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         await waitFor(() => expect(mockResolveOrphan).toHaveBeenCalledWith(901, {
             department_id: 4,
@@ -842,7 +842,7 @@ describe('ResolveOrphanModal', () => {
         await waitFor(() => expect(mockGetVendorOwners).toHaveBeenCalledWith({ limit: 50, q: 'cross' }));
         fireEvent.click(screen.getByRole('radio', { name: /Cross Department Owner.*cross-owner@example.com.*Finance/i }));
         expect(screen.queryByTestId('resolve-orphan-request-reason')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         await waitFor(() => expect(mockResolveOrphan).toHaveBeenCalledWith(901, {
             department_id: undefined,
@@ -945,7 +945,7 @@ describe('ResolveOrphanModal', () => {
             { name: /Backup CISO.*backup-ciso@example.com/i },
         ));
         expect(screen.queryByTestId('resolve-orphan-request-reason')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /Resolve Item/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         await waitFor(() => expect(mockResolveOrphan).toHaveBeenCalledWith(901, {
             department_id: undefined,

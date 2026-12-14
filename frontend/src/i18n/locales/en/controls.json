@@ -1,11 +1,11 @@
 {
   "title": "Control Catalog",
   "page_subtitle": "Manage and audit organizational risk controls according to the 13-point standard.",
-  "new_control": "New Control",
-  "create_control": "Create Control",
-  "edit_control": "Edit Control",
-  "view_control": "View Control",
-  "delete_control": "Delete Control",
+  "new_control": "New control",
+  "create_control": "Create control",
+  "edit_control": "Edit control",
+  "view_control": "View control",
+  "delete_control": "Delete control",
   "fields": {
     "name": "Control Name",
     "description": "Description",
@@ -18,7 +18,7 @@
     "evidence": "Evidence Required",
     "linked_risks": "Linked Risks",
     "last_executed": "Last Executed",
-    "next_due": "Next Due"
+    "next_due": "Next due"
   },
   "types": {
     "preventive": "Preventive",
@@ -63,7 +63,7 @@
   },
   "execution": {
     "title": "Control Execution",
-    "log_execution": "Log Execution",
+    "log_execution": "Log execution",
     "execution_date": "Execution Date",
     "result": "Result",
     "notes": "Execution Notes",
@@ -120,7 +120,7 @@
     "risk_level_value": "{{level}} / 5"
   },
   "actions": {
-    "link_risk": "Link Risk",
+    "link_risk": "Link risk",
     "unlink": "Unlink",
     "unarchive": "Unarchive",
     "export": "Export",
@@ -157,7 +157,7 @@
       "ownership": "Ownership",
       "execution": "Execution",
       "risk_status": "Risk & Status",
-      "link_risk": "Link Risk"
+      "link_risk": "Link risk"
     },
     "validation": {
       "name_required": "Control Name is required.",
@@ -175,7 +175,7 @@
       "methodology_reference": "Methodology reference",
       "inherent_risk_level": "Inherent Risk Level (1-5)",
       "initial_status": "Initial Status",
-      "link_to_risk_optional": "Link to Risk (Optional)",
+      "link_to_risk_optional": "Link to risk (optional)",
       "effectiveness": "Effectiveness"
     },
     "effectiveness": {
@@ -186,7 +186,7 @@
     "placeholders": {
       "name": "e.g. Daily Transaction Reconciliation",
       "description": "Describe the purpose and steps of this control...",
-      "select_department": "-- Select Department --",
+      "select_department": "-- Select department --",
       "process_owner_position": "e.g. Chief Accountant",
       "search_owners": "Search owners...",
       "data_source": "Data Source (e.g. SAP Export)",
@@ -207,7 +207,7 @@
     "linked_risks_load_failed": "Unable to load linked risks. You may not have access to this data.",
     "view_pending_approvals": "View pending approvals in the",
     "section_suffix": "section.",
-    "back_to_catalog": "Back to Catalog",
+    "back_to_catalog": "Back to catalog",
     "edit_requires_approval": "Edit as Control Owner (requires approval)",
     "execution_history": "Execution History",
     "standard_configuration": "Standard Configuration",
@@ -239,12 +239,12 @@
     "next": "Next",
     "findings_evidence": "Findings & Evidence",
     "additional_notes": "Additional Notes",
-    "log_execution": "Log Execution",
+    "log_execution": "Log execution",
     "recording_performance_for": "Recording performance for",
     "execution_result": "Execution Result",
     "findings_observations": "Findings & Observations",
     "evidence_reference": "Evidence Reference",
-    "next_scheduled_optional": "Next Scheduled (Optional)",
+    "next_scheduled_optional": "Next scheduled (optional)",
     "logging": "Logging..."
   },
   "access": {

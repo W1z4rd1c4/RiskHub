@@ -2,17 +2,17 @@
     "title": "Processes",
     "subtitle": "ICT Register — business processes in the L0/L1/L2 hierarchy",
     "actions": {
-        "new": "New Process",
-        "edit": "Edit Process",
-        "create": "Create Process",
-        "save": "Save Changes",
+        "new": "New process",
+        "edit": "Edit process",
+        "create": "Create process",
+        "save": "Save changes",
         "submit_for_approval": "Submit for approval",
         "cancel": "Cancel",
         "restore": "Restore",
         "export": "Export",
         "retry": "Retry",
-        "resolve_in_governance": "Resolve in Governance",
-        "back_to_register": "Back to Processes"
+        "resolve_in_governance": "Resolve in governance",
+        "back_to_register": "Back to processes"
     },
     "filters": {
         "search_placeholder": "Search F-code, L0/L1/L2 name, owner, or department...",
@@ -297,7 +297,7 @@
             "title": "Direct Vendor dependencies",
             "empty": "No Vendors linked yet.",
             "select_label": "Vendor",
-            "select_placeholder": "Select a Vendor...",
+            "select_placeholder": "Select a vendor...",
             "description": "Direct service description",
             "no_metadata": "No link details"
         }

@@ -154,7 +154,7 @@ describe('ControlEditPage workflow navigation', () => {
         );
 
         await screen.findByRole('heading', { name: /record unavailable/i });
-        await userEvent.click(screen.getByRole('button', { name: 'Back to Catalog' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Back to catalog' }));
 
         expect(await screen.findByTestId('location')).toHaveTextContent(returnTo);
     });
@@ -176,7 +176,7 @@ describe('ControlEditPage workflow navigation', () => {
         expect(vi.spyOn(controlApi, 'getControl')).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('button', { name: 'Back to Catalog' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Back to catalog' }));
         expect(await screen.findByTestId('location')).toHaveTextContent(returnTo);
     });
 });

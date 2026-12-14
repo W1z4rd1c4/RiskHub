@@ -11,9 +11,9 @@
     "insignificant_vendor": "Insignificant vendors"
   },
   "actions": {
-    "new": "New Vendor",
+    "new": "New vendor",
     "edit": "Edit",
-    "edit_vendor": "Edit Vendor",
+    "edit_vendor": "Edit vendor",
     "save": "Save",
     "submit_for_approval": "Submit for approval",
     "create": "Create",
@@ -21,7 +21,7 @@
     "export": "Export",
     "refresh": "Refresh",
     "unarchive": "Unarchive",
-    "back_to_register": "Back to Vendors"
+    "back_to_register": "Back to vendors"
   },
   "messages": {
     "archive_confirm": "Archive vendor {{vendorName}}?"
@@ -125,7 +125,7 @@
     "context_unknown": "Owner details unavailable",
     "pending_title": "Ownership reassignment required",
     "pending_help": "This vendor is locked while Governance preserves the former-owner evidence and assigns an active replacement.",
-    "resolve_in_governance": "Resolve in Governance",
+    "resolve_in_governance": "Resolve in governance",
     "ask_governance": "Ask a CRO or Governance administrator to assign an active replacement."
   },
   "values": {
@@ -205,10 +205,10 @@
   "links": {
     "actions": {
       "manage": "Manage links",
-      "link_existing": "Link Existing",
+      "link_existing": "Link existing",
       "manage_existing": "Manage existing links",
-      "add_risk": "Add Risk",
-      "add_control": "Add Control",
+      "add_risk": "Add risk",
+      "add_control": "Add control",
       "add_kri": "Add KRI",
       "back_to_vendor": "Back to vendor",
       "open_risk": "Open risk",
@@ -227,9 +227,9 @@
       "retrying": "Retrying linked register load..."
     },
     "dialogs": {
-      "link_risks_title": "Link Risks to Vendor",
-      "link_controls_title": "Link Controls to Vendor",
-      "link_kris_title": "Link KRIs to Vendor"
+      "link_risks_title": "Link risks to vendor",
+      "link_controls_title": "Link controls to vendor",
+      "link_kris_title": "Link KRIs to vendor"
     },
     "risks": {
       "subtitle": "Connect the vendor to enterprise risks in the Risk Register.",
@@ -498,8 +498,8 @@
     "assets_empty": "No Assets depend on this Vendor yet.",
     "processes_title": "Linked Processes (direct)",
     "processes_empty": "No Processes are linked to this Vendor yet.",
-    "select_asset_placeholder": "Select an Asset...",
-    "select_process_placeholder": "Select a Process...",
+    "select_asset_placeholder": "Select an asset...",
+    "select_process_placeholder": "Select a process...",
     "s_code": "ICT service (S-code)",
     "asset_label": "Asset",
     "process_label": "Process",

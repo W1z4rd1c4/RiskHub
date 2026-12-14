@@ -98,7 +98,7 @@
     "retention_count_hint": "Number of backup files to keep.",
     "value_between": "Enter a whole number from 1 to 500.",
     "note": "Configure rotation for application and audit logs independently.",
-    "save_settings": "Save Settings",
+    "save_settings": "Save settings",
     "saving": "Saving...",
     "settings_saved_notice": "Log settings updated. Changes require backend restart to take full effect.",
     "event_feed": "Audit Event Feed",
@@ -111,7 +111,7 @@
     "no_events": "No audit events found in current log window.",
     "view": "View",
     "details_modal": {
-      "title": "Audit Event Details",
+      "title": "Audit event details",
       "copy": "Copy JSON",
       "copied": "Copied",
       "copy_failed": "Could not copy the audit details."
@@ -205,9 +205,9 @@
         "break_glass_message": "Temporarily re-enable {{name}} with an audited expiry.",
         "break_glass_reason": "Reason",
         "break_glass_success": "{{name}} enabled through break-glass access.",
-        "create_user": "Create User",
-    "edit_user": "Edit User",
-    "delete_user": "Delete User",
+        "create_user": "Create user",
+    "edit_user": "Edit user",
+    "delete_user": "Delete user",
     "sync_ad": "Sync from AD",
     "fields": {
       "name": "Name",
@@ -237,9 +237,9 @@
   },
   "departments": {
     "title": "Department Management",
-    "create_department": "Create Department",
-    "edit_department": "Edit Department",
-    "delete_department": "Delete Department",
+    "create_department": "Create department",
+    "edit_department": "Edit department",
+    "delete_department": "Delete department",
     "fields": {
       "name": "Department Name",
       "code": "Department Code",
@@ -261,13 +261,13 @@
     "title": "System Logs",
     "application_logs": "Application Logs",
     "audit_logs": "Audit Logs",
-    "log_level": "Log Level",
-    "log_rotation": "Log Rotation",
+    "log_level": "Log level",
+    "log_rotation": "Log rotation",
     "recent_logs": "Recent Logs"
   },
   "documentation": {
     "title": "Documentation Management",
-    "upload": "Upload Document",
+    "upload": "Upload document",
     "categories": "Categories",
     "visibility": "Visibility"
   },
@@ -288,9 +288,9 @@
     "directory_sync_denied": "You do not have permission to manage directory sync.",
     "permission_matrix": "Permission Matrix",
     "access_scope": "Access Scope",
-    "add_user": "Add User",
+    "add_user": "Add user",
     "search_placeholder": "Search by name or email...",
-    "filter_by_capability": "Filter by Capability:",
+    "filter_by_capability": "Filter by capability:",
     "all_permissions": "All Permissions",
     "any_action": "Any Action",
     "clear": "Clear",
@@ -366,16 +366,16 @@
       "departments": "🏢 Departments"
     },
     "actions": {
-      "edit_access": "Edit Access",
+      "edit_access": "Edit access",
       "activate": "Activate",
       "deactivate": "Deactivate",
-      "can_view": "Can View",
-      "can_edit": "Can Edit",
-      "can_delete": "Can Delete",
+      "can_view": "Can view",
+      "can_edit": "Can edit",
+      "can_delete": "Can delete",
       "reactivate": "Reactivate"
     },
     "modal": {
-      "title": "Edit Access Settings",
+      "title": "Edit access settings",
       "permissions_count_one": "{{count}} permission",
       "permissions_count_few": "{{count}} permissions",
       "permissions_count_many": "{{count}} permissions",
@@ -480,7 +480,7 @@
     "loading": "Loading Governance Data...",
     "load_failed": "Governance data could not be loaded",
     "load_failed_help": "Reassignment is disabled until the authoritative orphan list is available. Refresh to try again.",
-    "refresh": "Refresh Data",
+    "refresh": "Refresh data",
     "live_status": "Live System Status",
     "live_status_stale": "Data may be out of date",
     "may_be_out_of_date": "Governance data may be out of date. The last successful list remains visible.",
@@ -551,7 +551,7 @@
       "rating": "Rating",
       "category": "Category",
       "audit_view": "System Audit View",
-      "close_preview": "Close Preview",
+      "close_preview": "Close preview",
       "defaults": {
         "manual": "Manual",
         "periodic": "Periodic",
@@ -560,16 +560,16 @@
       }
     },
     "resolve_modal": {
-      "link_to_risk": "Link to Risk",
-      "resolve_orphaned_item": "Resolve Orphaned Item",
+      "link_to_risk": "Link to risk",
+      "resolve_orphaned_item": "Resolve orphaned item",
       "configure_ownership": "Configure ownership and alignment",
       "asset_business_owner": "Reassign the Business Owner and Owning Department atomically",
       "asset_ict_owner": "Reassign the ICT Owner and Owning Department atomically",
       "vendor_outsourcing_owner": "Replace the inactive Outsourcing Owner while preserving former-owner evidence",
       "initializing": "Initialising Configuration...",
-      "select_risk_to_link": "Select Risk to Link",
-      "assign_new_owner": "Assign New Owner",
-      "select_department": "Select Department",
+      "select_risk_to_link": "Select risk to link",
+      "assign_new_owner": "Assign new owner",
+      "select_department": "Select department",
       "owner_selection_required": "Owner Selection Required",
       "department_selection_required": "Owning Department Selection Required",
       "risk_linkage_required": "Risk Linkage Required",
@@ -579,8 +579,8 @@
       "resolving": "Resolving...",
       "submitting_for_approval": "Submitting...",
       "submit_for_approval": "Submit for approval",
-      "link_risk": "Link Risk",
-      "resolve_item": "Resolve Item"
+      "link_risk": "Link risk",
+      "resolve_item": "Resolve item"
     }
   },
   "riskhub": {
@@ -634,7 +634,7 @@
   "roles_panel": {
     "title": "Platform Roles",
     "show_deleted": "Show archived",
-    "add_role": "Add Role",
+    "add_role": "Add role",
     "empty": "No roles yet.",
     "columns": {
       "role_name": "Role Name",
@@ -657,8 +657,8 @@
     "cannot_archive_assigned_few": "Cannot archive: {{count}} users are assigned to this role.",
     "cannot_archive_assigned_other": "Cannot archive: {{count}} users are assigned to this role.",
     "modal": {
-      "edit_title": "Edit Role",
-      "new_title": "New Role",
+      "edit_title": "Edit role",
+      "new_title": "New role",
       "fields": {
         "role_identifier": "Role Identifier",
         "display_name": "Display Name",
@@ -674,7 +674,7 @@
       },
       "loading_permissions": "Loading permissions...",
       "saving": "Saving...",
-      "save_role": "Save Role",
+      "save_role": "Save role",
       "errors": {
         "save_failed": "Failed to save"
       }
@@ -683,7 +683,7 @@
   "departments_panel": {
     "title": "Departments",
     "show_deleted": "Show archived",
-    "add_department": "Add Department",
+    "add_department": "Add department",
     "empty": "No departments yet.",
     "columns": {
       "name_code": "Name / Code",
@@ -710,8 +710,8 @@
       "pending_orphans": "Pending orphans: {{count}}"
     },
     "modal": {
-      "edit_title": "Edit Department",
-      "new_title": "New Department",
+      "edit_title": "Edit department",
+      "new_title": "New department",
       "fields": {
         "department_name": "Department Name",
         "code_optional": "Code (Optional)"
@@ -725,7 +725,7 @@
         "code": "Short identifier, uppercase"
       },
       "saving": "Saving...",
-      "save_department": "Save Department",
+      "save_department": "Save department",
       "errors": {
         "save_failed": "Failed to save"
       }
@@ -734,7 +734,7 @@
   "risk_types_panel": {
     "title": "Risk Types",
     "show_deleted": "Show archived",
-    "add_type": "Add Type",
+    "add_type": "Add type",
     "empty": "No risk types yet.",
     "columns": {
       "color": "Color",
@@ -756,8 +756,8 @@
     "delete_warning_other": "{{count}} risks will become uncategorized.",
     "archive_confirm": "Archive risk type {{name}}? It can be restored later.",
     "modal": {
-      "edit_title": "Edit Risk Type",
-      "new_title": "New Risk Type",
+      "edit_title": "Edit risk type",
+      "new_title": "New risk type",
       "fields": {
         "code": "Code",
         "display_name": "Display Name",
@@ -877,7 +877,7 @@
     "refresh": "Refresh"
   },
   "user_new": {
-    "back_to_users": "Back to Users",
+    "back_to_users": "Back to users",
     "title": "Add New User",
     "subtitle": "Create a new platform user with specific role and department.",
     "loading_auth_mode": "Loading authentication mode...",

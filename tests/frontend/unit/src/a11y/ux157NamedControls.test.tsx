@@ -116,7 +116,7 @@ describe('UX-157 pinned control names', () => {
     // AX-06 / D14: the back control names its destination and navigates there
     // (honouring `return_to`); the refresh control keeps its pinned name.
     it.each([
-        ['en', 'Back to Departments', 'Refresh'],
+        ['en', 'Back to departments', 'Refresh'],
         ['cs', 'Zpět na oddělení', 'Obnovit'],
     ] as const)('names both Department detail actions in %s', async (language, backName, refreshName) => {
         await i18n.changeLanguage(language);

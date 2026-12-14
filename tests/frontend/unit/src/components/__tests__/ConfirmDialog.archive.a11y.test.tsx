@@ -85,7 +85,7 @@ describe('ConfirmDialog intent="archive" accessibility', () => {
         expect(dialog).toHaveAccessibleDescription(/Quarterly access review/);
         expect(within(dialog).getByRole('button', { name: 'Close' })).toBeInTheDocument();
 
-        const reasonInput = within(dialog).getByRole('textbox', { name: /Reason for Archiving/ });
+        const reasonInput = within(dialog).getByRole('textbox', { name: /Reason for archiving/ });
         const archiveButton = within(dialog).getByRole('button', { name: 'Archive' });
 
         await waitFor(() => expect(reasonInput).toHaveFocus());
@@ -115,7 +115,7 @@ describe('ConfirmDialog intent="archive" accessibility', () => {
         const dialog = screen.getByRole('alertdialog', { name: 'Archive Control?' });
         const closeButton = within(dialog).getByRole('button', { name: 'Close' });
         const archiveButton = within(dialog).getByRole('button', { name: 'Archive' });
-        const reasonInput = within(dialog).getByRole('textbox', { name: /Reason for Archiving/ });
+        const reasonInput = within(dialog).getByRole('textbox', { name: /Reason for archiving/ });
 
         await waitFor(() => expect(reasonInput).toHaveFocus());
 
@@ -142,7 +142,7 @@ describe('ConfirmDialog intent="archive" accessibility', () => {
         });
 
         const dialog = screen.getByRole('alertdialog', { name: 'Archive Control?' });
-        await user.type(within(dialog).getByRole('textbox', { name: /Reason for Archiving/ }), 'Retired control');
+        await user.type(within(dialog).getByRole('textbox', { name: /Reason for archiving/ }), 'Retired control');
         await user.click(within(dialog).getByRole('button', { name: 'Archive' }));
 
         await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Close' })).toBeDisabled());
@@ -164,7 +164,7 @@ describe('ConfirmDialog intent="archive" accessibility', () => {
         renderArchiveDialog();
 
         const dialog = screen.getByRole('alertdialog', { name: 'Archive Control?' });
-        const reasonInput = within(dialog).getByRole('textbox', { name: /Reason for Archiving/ });
+        const reasonInput = within(dialog).getByRole('textbox', { name: /Reason for archiving/ });
 
         fireEvent.submit(reasonInput.closest('form') as HTMLFormElement);
 
@@ -180,7 +180,7 @@ describe('ConfirmDialog intent="archive" accessibility', () => {
         });
 
         const dialog = screen.getByRole('alertdialog', { name: 'Archive Control?' });
-        const reason = within(dialog).getByRole('textbox', { name: /Reason for Archiving/ });
+        const reason = within(dialog).getByRole('textbox', { name: /Reason for archiving/ });
         await user.type(reason, 'Exact control rationale');
         await user.click(within(dialog).getByRole('button', { name: 'Archive' }));
 

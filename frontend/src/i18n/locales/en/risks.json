@@ -1,12 +1,12 @@
 {
   "title": "Risk Register",
   "page_subtitle": "Track and manage organizational risks with gross/net scoring from OS 18.",
-  "new_risk": "New Risk",
+  "new_risk": "New risk",
   "priority_label": "Priority risk",
-  "create_risk": "Create Risk",
-  "edit_risk": "Edit Risk",
-  "view_risk": "View Risk",
-  "delete_risk": "Delete Risk",
+  "create_risk": "Create risk",
+  "edit_risk": "Edit risk",
+  "view_risk": "View risk",
+  "delete_risk": "Delete risk",
   "fields": {
     "name": "Risk Name",
     "description": "Description",
@@ -235,12 +235,12 @@
     "kri_breach": "KRI breach"
   },
   "actions": {
-    "link_control": "Link Control",
+    "link_control": "Link control",
     "link_kri": "Link KRI",
     "unarchive": "Unarchive",
     "export": "Export",
     "export_excel": "Export CSV",
-    "back_to_register": "Back to Risks"
+    "back_to_register": "Back to risks"
   },
   "form": {
     "owner_search": {
@@ -329,7 +329,7 @@
       "select_process_first": "Select process first...",
       "subprocess_of": "Subprocess of {{process}}...",
       "description": "Describe the risk in detail...",
-      "select_department": "Select Department",
+      "select_department": "Select department",
       "search_by_name": "Search by name..."
     }
   },
@@ -343,7 +343,7 @@
     "add_kri": "Add KRI",
     "kris_help_text": "KRIs help monitor if the risk remains within the organization's appetite framework.",
     "mitigating_controls": "Mitigating Controls",
-    "link_existing": "Link Existing",
+    "link_existing": "Link existing",
     "create_new_control": "Create new control",
     "no_controls_linked": "No controls linked to this risk.",
     "draft_controls": "Draft Controls ({{count}})",

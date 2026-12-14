@@ -38,7 +38,7 @@ The detail shows both owner names and safe role/Department context, but hides th
 
 The register starts with active Assets. Select the archived lifecycle population when history is needed. Search and filters narrow only records already visible to your account; they never expand scope. Links to Processes, other Assets, Vendors, and Risks also apply the counterpart domain’s permissions. Owning or maintaining an Asset does not automatically reveal a restricted Vendor or Risk.
 
-The backend declares whether **New Asset**, **Export**, and each row action are available. A Business Owner, ICT Owner, or manager of the Owning Department may receive record-specific access without gaining general Asset administration. Export requires the reporting capability. Archive and restore remain separate privileged actions. A pending ownership-governance state is shown independently from active/archived lifecycle and can lock ordinary changes without changing the operational record.
+The backend declares whether **New asset**, **Export**, and each row action are available. A Business Owner, ICT Owner, or manager of the Owning Department may receive record-specific access without gaining general Asset administration. Export requires the reporting capability. Archive and restore remain separate privileged actions. A pending ownership-governance state is shown independently from active/archived lifecycle and can lock ordinary changes without changing the operational record.
 
 Controlled values are stable language-neutral codes. English and Czech screens localize them. Czech workbook labels are accepted only by the import mapping and are rejected by normal API writes.
 

@@ -165,7 +165,7 @@ describe('IssueNewPage unsaved changes', () => {
 
         await user.type(await screen.findByPlaceholderText('Issue title'), 'Investigate failed control');
         await selectDepartment(user);
-        await user.click(screen.getByRole('button', { name: 'Create Issue' }));
+        await user.click(screen.getByRole('button', { name: 'Create issue' }));
         await waitFor(() => expect(issueApiMocks.create).toHaveBeenCalledTimes(1));
         await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
@@ -180,7 +180,7 @@ describe('IssueNewPage unsaved changes', () => {
 
         await user.type(await screen.findByPlaceholderText('Issue title'), 'Investigate failed control');
         await selectDepartment(user);
-        await user.click(screen.getByRole('button', { name: 'Create Issue' }));
+        await user.click(screen.getByRole('button', { name: 'Create issue' }));
 
         await waitFor(() => expect(router.state.location.pathname).toBe('/issues/17'));
         expect(issueApiMocks.create).toHaveBeenCalledTimes(1);
@@ -199,7 +199,7 @@ describe('IssueNewPage unsaved changes', () => {
 
         await user.type(title, 'Investigate failed control');
         await selectDepartment(user);
-        await user.click(screen.getByRole('button', { name: 'Create Issue' }));
+        await user.click(screen.getByRole('button', { name: 'Create issue' }));
         await waitFor(() => expect(issueApiMocks.create).toHaveBeenCalledTimes(1));
 
         expect(title).toBeDisabled();

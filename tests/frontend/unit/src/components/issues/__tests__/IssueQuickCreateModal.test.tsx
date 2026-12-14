@@ -189,7 +189,7 @@ describe('IssueQuickCreateModal', () => {
         );
 
         fireEvent.change(screen.getByPlaceholderText('Issue title'), { target: { value: 'Control finding issue' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Create Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create issue' }));
 
         await waitFor(() => {
             expect(createContextualMock).toHaveBeenCalledTimes(1);
@@ -224,7 +224,7 @@ describe('IssueQuickCreateModal', () => {
         fireEvent.change(await screen.findByPlaceholderText('Issue title'), {
             target: { value: 'Control finding issue' },
         });
-        fireEvent.click(screen.getByRole('button', { name: 'Create Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create issue' }));
 
         expect(await screen.findByText('Created issue destination')).toBeInTheDocument();
         expect(router.state.location.pathname).toBe('/issues/77');
@@ -238,7 +238,7 @@ describe('IssueQuickCreateModal', () => {
         renderWithDataRouter(<ControlledQuickCreateModal onCreated={onCreated} />);
 
         await user.type(await screen.findByLabelText('Description'), 'Review complete');
-        await user.click(screen.getByRole('button', { name: 'Create Issue' }));
+        await user.click(screen.getByRole('button', { name: 'Create issue' }));
         await waitFor(() => expect(screen.getByTestId('close-count')).toHaveTextContent('1'));
         expect(onCreated).toHaveBeenCalledTimes(1);
 
@@ -267,7 +267,7 @@ describe('IssueQuickCreateModal', () => {
         fireEvent.change(screen.getByPlaceholderText('Issue title'), {
             target: { value: 'Vendor follow-up issue' },
         });
-        fireEvent.click(screen.getByRole('button', { name: 'Create Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create issue' }));
 
         expect(await screen.findByText('Something went wrong. Please try again.')).toBeInTheDocument();
         expect(screen.queryByText('Context source not found')).not.toBeInTheDocument();
@@ -302,7 +302,7 @@ describe('IssueQuickCreateModal', () => {
             />
         );
 
-        fireEvent.click(screen.getByRole('button', { name: 'Create Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create issue' }));
 
         expect(await screen.findByText(expected)).toBeInTheDocument();
         expect(screen.queryByText(/assign it to a department first/)).not.toBeInTheDocument();
@@ -327,7 +327,7 @@ describe('IssueQuickCreateModal', () => {
             />
         );
 
-        fireEvent.click(screen.getByRole('button', { name: 'Create Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create issue' }));
 
         const submit = await screen.findByRole('button', { name: /Creating/ });
         expect(submit).toBeDisabled();

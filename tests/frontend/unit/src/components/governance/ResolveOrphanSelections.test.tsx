@@ -47,7 +47,7 @@ describe('ResolveOrphanOwnerSelection', () => {
         const props = renderOwner();
         const user = userEvent.setup();
 
-        const group = screen.getByRole('radiogroup', { name: 'Assign New Owner' });
+        const group = screen.getByRole('radiogroup', { name: 'Assign new owner' });
         const radios = screen.getAllByRole('radio');
         expect(group).toContainElement(radios[0]);
         expect(radios).toHaveLength(2);
@@ -95,7 +95,7 @@ describe('ResolveOrphanDepartmentSelection', () => {
         const props = renderDepartments();
         const user = userEvent.setup();
 
-        expect(screen.getByRole('radiogroup', { name: 'Select Department' })).toBeInTheDocument();
+        expect(screen.getByRole('radiogroup', { name: 'Select department' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: /FIN Finance/ })).toBeChecked();
         expect(screen.getByRole('radio', { name: /OPS Operations/ })).not.toBeChecked();
 

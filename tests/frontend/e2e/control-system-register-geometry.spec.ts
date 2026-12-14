@@ -276,11 +276,11 @@ test.describe('desktop control-system geometry (#155)', () => {
         );
 
         const scenarios = [
-            { state: 'error' as const, path: `/assets/${assetId}`, destination: '/assets', backLabel: 'Back to Assets' },
+            { state: 'error' as const, path: `/assets/${assetId}`, destination: '/assets', backLabel: 'Back to assets' },
             { state: 'governed-blocked' as const, path: `/assets/${assetId}/edit`, destination: `/assets/${assetId}`, backLabel: editBackLabel },
             { state: 'ownership-blocked' as const, path: `/assets/${assetId}/edit`, destination: `/assets/${assetId}`, backLabel: editBackLabel },
             { state: 'edit' as const, path: `/assets/${assetId}/edit`, destination: `/assets/${assetId}`, backLabel: editBackLabel },
-            { state: 'view' as const, path: `/assets/${assetId}`, destination: '/assets', backLabel: 'Back to Assets' },
+            { state: 'view' as const, path: `/assets/${assetId}`, destination: '/assets', backLabel: 'Back to assets' },
         ];
 
         for (const viewport of VIEWPORTS) {

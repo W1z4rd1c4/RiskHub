@@ -193,7 +193,7 @@ describe('ControlCreateDialog dirty-task exits', () => {
         await screen.findByTestId('control-form-lookups-ready');
         await fillValidControl();
         const riskSearch = screen.getByPlaceholderText('Search by risk ID, name...');
-        fireEvent.click(screen.getByRole('button', { name: 'Create Control' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create control' }));
         await waitFor(() => expect(riskSearch).toBeDisabled());
 
         requestClose('header');

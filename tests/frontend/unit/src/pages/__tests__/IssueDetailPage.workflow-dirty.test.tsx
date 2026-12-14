@@ -278,7 +278,7 @@ describe('Issue Workflow dirty-task protection', () => {
         await user.type(progress, '75');
         await user.clear(validationNote);
         await user.type(validationNote, 'Unsaved validation');
-        await user.click(screen.getByRole('button', { name: 'Update Progress' }));
+        await user.click(screen.getByRole('button', { name: 'Update progress' }));
         await waitFor(() => expect(mockUpdateProgress).toHaveBeenCalledTimes(1));
 
         await user.click(screen.getByRole('tab', { name: 'Overview' }));
@@ -326,12 +326,12 @@ describe('Issue Workflow dirty-task protection', () => {
         await user.type(exceptionReason, 'Temporary exception');
         await user.clear(validationNote);
         await user.type(validationNote, 'Unsaved validation');
-        await user.click(within(exceptionCard).getByRole('button', { name: 'Request Exception' }));
+        await user.click(within(exceptionCard).getByRole('button', { name: 'Request exception' }));
         await waitFor(() => expect(mockRequestException).toHaveBeenCalledTimes(1));
         expect(exceptionReason).toHaveValue('');
 
         await user.type(expiry!, '2026-04-01T08:00');
-        await user.click(within(exceptionCard).getByRole('button', { name: 'Approve Exception' }));
+        await user.click(within(exceptionCard).getByRole('button', { name: 'Approve exception' }));
         await waitFor(() => expect(mockApproveException).toHaveBeenCalledTimes(1));
         expect(expiry).toHaveValue('');
 
@@ -348,7 +348,7 @@ describe('Issue Workflow dirty-task protection', () => {
 
         await user.clear(progress);
         await user.type(progress, '75');
-        await user.click(screen.getByRole('button', { name: 'Update Progress' }));
+        await user.click(screen.getByRole('button', { name: 'Update progress' }));
         await waitFor(() => expect(mockUpdateProgress).toHaveBeenCalledTimes(1));
         await user.click(screen.getByRole('tab', { name: 'Overview' }));
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
@@ -390,7 +390,7 @@ describe('Issue Workflow dirty-task protection', () => {
         }));
         const { queryClient, router } = renderWorkflow();
         const progress = await screen.findByDisplayValue('50');
-        const updateButton = screen.getByRole('button', { name: 'Update Progress' });
+        const updateButton = screen.getByRole('button', { name: 'Update progress' });
 
         await user.clear(progress);
         await user.type(progress, '75');

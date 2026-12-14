@@ -114,7 +114,7 @@ describe('KRI detail history outcomes', () => {
         expect(retrySignal).toBeInstanceOf(AbortSignal);
 
         getHistoryMock.mockRejectedValueOnce(new Error('history refresh failed'));
-        fireEvent.click(screen.getByRole('button', { name: 'Request Correction' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Request correction' }));
         fireEvent.click(screen.getByRole('button', { name: 'correction-failed' }));
         const stale = await screen.findByTestId('kri-history-load-state');
         expect(screen.getByText('91 %')).toBeInTheDocument();

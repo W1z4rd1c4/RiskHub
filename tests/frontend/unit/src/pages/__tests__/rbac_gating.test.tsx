@@ -391,7 +391,7 @@ describe('RBAC UI gating', () => {
         await renderWithRoute('/users');
 
         await screen.findByText('Employee One');
-        expect(screen.queryByTitle('Edit Access')).not.toBeInTheDocument();
+        expect(screen.queryByTitle('Edit access')).not.toBeInTheDocument();
     });
 
     it('UsersPage: admin sees edit access action', async () => {
@@ -420,10 +420,10 @@ describe('RBAC UI gating', () => {
         await renderWithRoute('/users');
 
         await screen.findByText('Employee One');
-        expect(await screen.findByTitle('Edit Access')).toBeInTheDocument();
+        expect(await screen.findByTitle('Edit access')).toBeInTheDocument();
     });
 
-    it('KRI: approvals:write only (not reporting owner) hides "Record Value"', async () => {
+    it('KRI: approvals:write only (not reporting owner) hides "Record value"', async () => {
         const user = makeUser({
             id: 10,
             effective_permissions: ['approvals:write'],
@@ -480,7 +480,7 @@ describe('RBAC UI gating', () => {
         expect(screen.queryByRole('button', { name: /record value/i })).not.toBeInTheDocument();
     });
 
-    it('KRI: user with kri:submit (non-privileged) shows "Record Value"', async () => {
+    it('KRI: user with kri:submit (non-privileged) shows "Record value"', async () => {
         const user = makeUser({
             id: 11,
             effective_permissions: ['kri:submit'],
@@ -537,7 +537,7 @@ describe('RBAC UI gating', () => {
         expect(await screen.findByRole('button', { name: /record value/i })).toBeInTheDocument();
     });
 
-    it('KRI: reporting owner without kri:submit shows "Record Value"', async () => {
+    it('KRI: reporting owner without kri:submit shows "Record value"', async () => {
         const user = makeUser({
             id: 55,
             effective_permissions: ['approvals:write'], // explicitly not kri:submit
@@ -708,7 +708,7 @@ describe('RBAC UI gating', () => {
         expect(screen.queryByRole('button', { name: /unarchive/i })).not.toBeInTheDocument();
     });
 
-    it('Controls: controls:write only hides "Log Execution"', async () => {
+    it('Controls: controls:write only hides "Log execution"', async () => {
         const user = makeUser({
             id: 20,
             effective_permissions: ['controls:write'],
@@ -747,7 +747,7 @@ describe('RBAC UI gating', () => {
         expect(screen.queryByRole('button', { name: /log execution/i })).not.toBeInTheDocument();
     });
 
-    it('Controls: controls:execute shows "Log Execution"', async () => {
+    it('Controls: controls:execute shows "Log execution"', async () => {
         const user = makeUser({
             id: 21,
             effective_permissions: ['controls:execute'],

@@ -116,7 +116,7 @@ describe('ApprovalList legacy pending changes', () => {
         // GAP-D-25: the change does not rely on strike-through and colour alone.
         const ownerChange = within(changes).getByText('Bob Owner').closest('ins');
         expect(ownerChange).not.toBeNull();
-        expect(ownerChange).toHaveTextContent(/^New Value: Bob Owner$/);
+        expect(ownerChange).toHaveTextContent(/^New value: Bob Owner$/);
         const oldOwner = ownerChange?.parentElement?.querySelector('del');
         expect(oldOwner).toHaveTextContent(/^Old Value: /);
         expect(oldOwner?.querySelector('.sr-only')).toHaveTextContent('Old Value');

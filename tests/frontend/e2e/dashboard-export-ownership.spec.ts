@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { renderedContrast } from './helpers/renderedContrast';
 
 // Real app/router/download pipeline, controlled network responses (no seed dependency).
-const exportName = 'Export Overview summary (CSV)';
+const exportName = 'Export overview summary (CSV)';
 const overview = {
     summary: {
         total_controls: 0, controls_by_status: {}, controls_by_form: {}, controls_by_frequency: {},
@@ -115,7 +115,7 @@ test('delayed failure and retry keep original normalized filters across filter/h
     await button.click();
     await expect.poll(() => exports.length).toBe(1);
     await expect(button).toBeDisabled();
-    await page.getByRole('button', { name: 'Clear All', exact: true }).click();
+    await page.getByRole('button', { name: 'Clear all', exact: true }).click();
     await expect(page).toHaveURL('/');
     await expect(button).toBeDisabled();
     await page.goBack();

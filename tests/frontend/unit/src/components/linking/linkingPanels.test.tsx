@@ -239,7 +239,7 @@ describe('LinkConfirmationPanel', () => {
 
         await user.click(screen.getByRole('button', { name: 'Change' }));
         expect(onSelectTarget).toHaveBeenCalledWith(null);
-        await user.click(screen.getByRole('button', { name: 'Create Link' }));
+        await user.click(screen.getByRole('button', { name: 'Create link' }));
         expect(onLink).toHaveBeenCalledTimes(1);
         await expectNoAxeViolations(container);
     });
@@ -256,7 +256,7 @@ describe('LinkConfirmationPanel', () => {
             />,
         );
 
-        const create = screen.getByRole('button', { name: 'Create Link' });
+        const create = screen.getByRole('button', { name: 'Create link' });
         expect(create).toBeDisabled();
         expect(create).toHaveAttribute('aria-busy', 'true');
     });

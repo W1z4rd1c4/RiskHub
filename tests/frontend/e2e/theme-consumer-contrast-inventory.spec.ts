@@ -183,12 +183,12 @@ async function inventoryAdmin(page: Page, theme: Theme, rows: InventoryRow[]): P
     await expect(auditTable).toBeVisible();
     await record(rows, 'Admin', 'populated', 'audit table header', auditTable.getByRole('columnheader').first());
     await record(rows, 'Admin', 'populated', 'audit table cell', auditTable.getByRole('row').nth(1).getByRole('cell').first());
-    // Disabled: an invalid (cleared) log setting disables Save Settings; nothing is submitted.
+    // Disabled: an invalid (cleared) log setting disables Save settings; nothing is submitted.
     const panel = page.getByRole('tabpanel');
     await panel.getByRole('spinbutton').first().fill('');
-    const save = panel.getByRole('button', { name: 'Save Settings' });
+    const save = panel.getByRole('button', { name: 'Save settings' });
     await expect(save).toBeDisabled();
-    await record(rows, 'Admin', 'disabled', 'disabled Save Settings', save);
+    await record(rows, 'Admin', 'disabled', 'disabled Save settings', save);
 }
 
 function expectTargets(rows: InventoryRow[], theme: Theme): void {

@@ -275,7 +275,7 @@ What it usually means:
 - the page loaded the user list, but the auth-mode-specific creation path is in a safe degraded state
 - the visible CTA depends on auth mode:
   - `Add from AD` in directory-first modes
-  - `Add User` in password mode
+  - `Add user` in password mode
 
 What to do:
 

@@ -117,7 +117,7 @@ describe('VendorDetailPage issue entry', () => {
         await screen.findByRole('heading', { level: 1, name: 'Atlas Cloud Services' });
         expect(screen.getByText('Overview tab')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'New Issue' }));
+        fireEvent.click(screen.getByRole('button', { name: 'New issue' }));
 
         expect(screen.getByTestId('issue-modal-context')).toHaveTextContent('Atlas Cloud Services');
         expect(screen.queryByText('#31')).not.toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('VendorDetailPage issue entry', () => {
         render(<VendorDetailPage />);
 
         await screen.findByRole('heading', { level: 1, name: 'Atlas Cloud Services' });
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('renders the non-leaky unavailable state when vendor detail is forbidden', async () => {
@@ -144,7 +144,7 @@ describe('VendorDetailPage issue entry', () => {
         await screen.findByRole('heading', { name: /record unavailable/i });
         expect(screen.queryByRole('heading', { name: /access denied/i })).not.toBeInTheDocument();
         expect(screen.queryByRole('heading', { level: 1, name: 'Atlas Cloud Services' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 
     it('shows unarchive instead of archive for inactive vendors', async () => {

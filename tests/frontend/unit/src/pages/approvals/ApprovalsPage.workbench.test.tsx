@@ -380,7 +380,7 @@ describe('ApprovalsPage workbench continuity', () => {
             await findLinkedRequestWithText('F-0007 · Payments');
 
             if (action === 'cancel') {
-                await user.click(screen.getByRole('button', { name: 'Cancel Request' }));
+                await user.click(screen.getByRole('button', { name: 'Cancel request' }));
                 await user.click(await screen.findByRole('button', { name: 'Confirm' }));
             } else {
                 const actionName = action === 'approve' ? 'Approve' : 'Reject';
@@ -456,7 +456,7 @@ describe('ApprovalsPage workbench continuity', () => {
         expect(within(dialog).getByText('Payments v2')).toBeInTheDocument();
         expect(within(dialog).getByText(proposedChangesLabel)).toBeInTheDocument();
         expect(within(dialog).getByRole('button', { name: closeLabel })).toBeInTheDocument();
-        expect(within(dialog).queryByRole('button', { name: 'Cancel Request' })).not.toBeInTheDocument();
+        expect(within(dialog).queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
     });
 
     it('reuses the readable legacy change projection at the decision seam', async () => {
@@ -658,7 +658,7 @@ describe('ApprovalsPage workbench continuity', () => {
         renderPage('/approvals?tab=pending&approvalId=84&source=governance');
         await screen.findByText('F-0007 · Payments');
 
-        await user.click(screen.getByRole('button', { name: 'Cancel Request' }));
+        await user.click(screen.getByRole('button', { name: 'Cancel request' }));
         const cancelDialog = await screen.findByRole('alertdialog');
         await user.click(within(cancelDialog).getByRole('button', { name: 'Confirm' }));
 

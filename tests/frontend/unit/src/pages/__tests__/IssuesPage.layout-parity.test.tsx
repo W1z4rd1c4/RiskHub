@@ -51,7 +51,7 @@ describe('IssuesPage layout parity', () => {
         await screen.findByText('Issues');
 
         expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'New Issue' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'New issue' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'By Category' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'By Department' })).toBeInTheDocument();
@@ -118,6 +118,6 @@ describe('IssuesPage layout parity', () => {
         // D7: the register title stays the route's one `h1` (and document title) when access is denied.
         expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'New Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'New issue' })).not.toBeInTheDocument();
     });
 });
