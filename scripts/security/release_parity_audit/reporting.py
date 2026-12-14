@@ -102,12 +102,83 @@ def _negative_network_summary_lines(details: dict[str, Any]) -> list[str]:
     ]
 
 
-def identity_lane_summary_lines(
-    identity_lanes: dict[str, Any] | None,
+_DECISION_SUMMARY_LIMIT = 25
+# Finding fields echoed into job logs: scalar ids, codes and harness messages only.
+# Nested payloads (child summaries, evidence paths, diffs) are never printed.
+_FINDING_DETAIL_FIELDS = (
+    "lane_status",
+    "startup_path_id",
+    "context_id",
+    "evidence_name",
+    "package",
+    "container",
+    "run_rc",
+    "command_rc",
+    "launch_rc",
+    "required_failures",
+    "open_high_critical_count",
+    "failed_required_commands",
+    "evidence_error",
+    "identity_error",
+    "blocking_checks",
+)
+
+
+def _finding_detail(finding: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in _FINDING_DETAIL_FIELDS:
+        value = finding.get(key)
+        if isinstance(value, list) and all(isinstance(item, str | int) for item in value):
+            value = "; ".join(str(item) for item in value)
+        if isinstance(value, str | int) and not isinstance(value, bool) and str(value) != "":
+            parts.append(f"{key}={value}")
+    return _one_line(" ".join(parts))
+
+
+def release_decision_summary_lines(
+    decision: object,
+    findings: object,
     *,
-    decision: dict[str, Any] | None = None,
-    findings: list[dict[str, Any]] | None = None,
+    limit: int = _DECISION_SUMMARY_LIMIT,
 ) -> list[str]:
+    """The decision, each P0/P1 finding id with a one-line reason, and lane statuses.
+
+    Secret-free by construction: only finding ids, summaries and the allowlisted
+    scalar fields above are printed (R1-CI-4).
+    """
+    payload = decision if isinstance(decision, dict) else {}
+    items = findings if isinstance(findings, list) else []
+    blocking = [item for item in items if isinstance(item, dict) and item.get("severity") in {"P0", "P1"}]
+    lines = [
+        f"Release parity decision: {_one_line(payload.get('decision', 'UNKNOWN'), 40)}",
+        f"Blocking findings (P0/P1): {len(blocking)}",
+    ]
+    for finding in blocking[:limit]:
+        reason = _one_line(finding.get("summary", ""))
+        lines.append(f"- {_one_line(finding.get('id'), 120)}" + (f": {reason}" if reason else ""))
+        detail = _finding_detail(finding)
+        if detail:
+            lines.append(f"    {detail}")
+    if len(blocking) > limit:
+        lines.append(f"- ... and {len(blocking) - limit} more P0/P1 findings (see findings.json)")
+    lanes = payload.get("identity_lanes")
+    statuses = lanes.get("statuses") if isinstance(lanes, dict) else None
+    if isinstance(statuses, dict) and statuses:
+        lines.append(
+            "Identity lanes: "
+            + _one_line(", ".join(f"{lane}={status}" for lane, status in statuses.items()), 400)
+        )
+    return lines
+
+
+def summary_markdown(lines: list[str], *, title: str) -> str:
+    """Lines as a GitHub step-summary section (fences in values are defused)."""
+    fence = "`" * 3
+    body = "\n".join(line.replace(fence, "` ` `") for line in lines)
+    return f"### {title}\n\n{fence}text\n{body}\n{fence}\n"
+
+
+def identity_lane_summary_lines(identity_lanes: dict[str, Any] | None) -> list[str]:
     """Concise, secret-free lane evidence for job logs: statuses, checks and native results.
 
     Only statuses, check ids, single-line reasons of non-passing checks and the
@@ -132,20 +203,12 @@ def identity_lane_summary_lines(
             lines.append(f"    {check.get('id')}: {status}{reason}")
             if check.get("id") == "negative_network" and check.get("details"):
                 lines.extend(_negative_network_summary_lines(dict(check["details"])))
-    if decision is not None:
-        blocking = [str(item.get("id")) for item in findings or [] if item.get("severity") in {"P0", "P1"}]
-        lines.append(
-            f"Release decision: {decision.get('decision', 'UNKNOWN')}; "
-            f"P0/P1 findings: {', '.join(blocking) or 'none'}"
-        )
     return lines
 
 
 def identity_lane_summary_markdown(lines: list[str]) -> str:
-    """The same summary as a GitHub step-summary section (fences in values are defused)."""
-    fence = "`" * 3
-    body = "\n".join(line.replace(fence, "` ` `") for line in lines)
-    return f"### Identity lane evidence\n\n{fence}text\n{body}\n{fence}\n"
+    """The lane summary as a GitHub step-summary section."""
+    return summary_markdown(lines, title="Identity lane evidence")
 
 
 def build_identity_lanes_report(

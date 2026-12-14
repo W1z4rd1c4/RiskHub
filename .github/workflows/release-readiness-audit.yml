@@ -211,26 +211,22 @@ jobs:
           RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          python3 scripts/security/run_release_parity_audit.py --run-id "${RUN_ID}"
+          # The audit prints its decision and P0/P1 findings itself; --lane-summary
+          # adds the per-lane evidence (stdout only: no step-summary path here).
+          python3 scripts/security/run_release_parity_audit.py --run-id "${RUN_ID}" --lane-summary
 
       - name: Enforce GO decision
+        # Runs even when the audit step failed, so the decision and blocking
+        # finding ids reach the log and step summary when artifacts cannot be
+        # downloaded. Only GO passes; missing or malformed evidence fails closed.
+        if: always()
         env:
           RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json
-          import pathlib
-          import os
-
-          run_id = os.environ["RUN_ID"]
-          decision_path = pathlib.Path(f"tests/results/release-parity-audit-{run_id}/decision.json")
-          payload = json.loads(decision_path.read_text(encoding="utf-8"))
-          decision = payload.get("decision")
-          if decision != "GO":
-              raise SystemExit(f"Release blocked: parity decision is {decision}")
-          print(f"Release parity decision: {decision}")
-          PY
+          PYTHONPATH=scripts/security python3 -m release_parity_audit.decision_gate \
+            --artifact-root "tests/results/release-parity-audit-${RUN_ID}" \
+            --step-summary "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload parity artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
