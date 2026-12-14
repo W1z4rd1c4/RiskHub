@@ -21,9 +21,9 @@ from .transitions import (
     _ensure_issue_transition,
     _ensure_remediation_transition,
     _get_or_init_remediation,
-    _is_remediation_complete,
     _normalized_note,
-    _status_value,
+    is_remediation_complete,
+    status_value,
 )
 
 
@@ -88,7 +88,7 @@ async def update_progress(
         _conflict(f"Issue must be in progress to update remediation (current={issue.status})")
 
     remediation_updates: dict[str, object] = {}
-    target_status = _status_value(remediation_status)
+    target_status = status_value(remediation_status)
     if progress_percent is not None:
         if progress_percent < 0 or progress_percent > 100:
             raise ValidationError("progress_percent must be between 0 and 100")
@@ -107,8 +107,8 @@ async def update_progress(
 
     if remediation_status is not None:
         reactivating_ready_issue = (
-            _status_value(issue.status) == IssueStatus.ready_for_validation.value
-            and _status_value(remediation.status) == IssueRemediationStatus.completed.value
+            status_value(issue.status) == IssueStatus.ready_for_validation.value
+            and status_value(remediation.status) == IssueRemediationStatus.completed.value
             and target_status in {IssueRemediationStatus.active.value, IssueRemediationStatus.blocked.value}
         )
         if not reactivating_ready_issue:
@@ -129,14 +129,14 @@ async def update_progress(
 
     issue_updates: dict[str, object] = {}
     if (
-        _is_remediation_complete(remediation)
-        and _status_value(issue.status) != IssueStatus.ready_for_validation.value
+        is_remediation_complete(remediation)
+        and status_value(issue.status) != IssueStatus.ready_for_validation.value
     ):
         _ensure_issue_transition(issue.status, IssueStatus.ready_for_validation.value)
         issue_updates["status"] = IssueStatus.ready_for_validation.value
     elif (
-        not _is_remediation_complete(remediation)
-        and _status_value(issue.status) == IssueStatus.ready_for_validation.value
+        not is_remediation_complete(remediation)
+        and status_value(issue.status) == IssueStatus.ready_for_validation.value
     ):
         _ensure_issue_transition(issue.status, IssueStatus.in_progress.value)
         issue_updates["status"] = IssueStatus.in_progress.value

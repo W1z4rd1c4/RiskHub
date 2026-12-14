@@ -16,7 +16,7 @@ from app.core.exceptions import AuthorizationError, ValidationError
 from app.models import Issue, IssueException, User
 from app.models.issue import IssueExceptionStatus, IssueStatus
 
-from .transitions import _conflict, _ensure_issue_not_closed, _is_remediation_complete, _status_value
+from .transitions import _conflict, ensure_issue_not_closed, is_remediation_complete, status_value
 
 
 async def request_exception(
@@ -26,7 +26,7 @@ async def request_exception(
     reason: str,
     actor: User,
 ) -> IssueException:
-    _ensure_issue_not_closed(issue, "request an exception for")
+    ensure_issue_not_closed(issue, "request an exception for")
 
     now = utc_now()
     for existing_exception in issue.exceptions:
@@ -67,7 +67,7 @@ async def approve_exception(
     expires_at: datetime,
     actor: User,
 ) -> IssueException:
-    _ensure_issue_not_closed(issue, "approve an exception for")
+    ensure_issue_not_closed(issue, "approve an exception for")
 
     if exception.status != IssueExceptionStatus.requested.value:
         _conflict(f"Only requested exceptions can be approved (current={exception.status})")
@@ -127,7 +127,7 @@ async def revoke_exception(
         description=f"Revoked exception for issue {issue.title}",
     )
 
-    if _status_value(issue.status) == IssueStatus.closed.value and not _is_remediation_complete(issue.remediation_plan):
+    if status_value(issue.status) == IssueStatus.closed.value and not is_remediation_complete(issue.remediation_plan):
         issue_updates = {
             "status": IssueStatus.in_progress.value,
             "closed_at": None,
