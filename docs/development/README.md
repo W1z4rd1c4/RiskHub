@@ -328,14 +328,19 @@ version updates allow minor/patch releases; the backend Docker lane allows only
 patch releases so a Python minor-version migration does not change the runtime
 implicitly. These `allow.update-types` filters do not restrict security updates
 ([GitHub option reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#update-types-allow)).
-A dependency, image or action release is adopted only once it is at least 7 days old,
-whether Dependabot proposes it or a maintainer pins it by hand. Every entry in
-`.github/dependabot.yml` enforces this for version updates with
-`cooldown.default-days: 7`; per the same option reference, GitHub does not apply
-`cooldown` to security updates.
+Version updates wait 7 days: a dependency, image or action release is adopted only
+once it is at least 7 days old. A release that its vendor marks as a security release,
+or one that fixes an advisory affecting a pinned component, may be adopted sooner; the
+commit body and the CHANGELOG entry then record that reason. This matches Dependabot,
+whose cooldown applies to version updates and, per the same option reference, not to
+security updates. For Dependabot version updates the cooldown enforces the wait: every
+entry in `.github/dependabot.yml` sets `cooldown.default-days: 7`, and
 `tests/backend/pytest/test_dependabot_cooldown.py` fails if an entry has no cooldown,
 holds any update for fewer than 7 days, or exempts dependencies with `include` or
-`exclude`.
+`exclude`. No check covers a release pinned by hand. For those, the release-age review
+is a named review step: the commit or pull request records the upstream release date
+(the release tag's date, or the `created` time in an image's config) and either holds
+a release younger than 7 days or records the security reason for adopting it sooner.
 SemVer classification is a first filter, not compatibility evidence: review
 pre-1.0 minor updates, peer dependencies and framework behavior individually.
 `lucide-react` has that review recorded once: it is still on 0.x, and the risk in
@@ -459,12 +464,12 @@ the action) touches every one of these places in the same change:
   `test_vulnerability_policy_names_the_pinned_trivy_scanner_version` requires
   both lines to name `TRIVY_VERSION`.
 
-A Syft or Grype release bump pins the Docker Hub index digest of the upstream release
-tag, after confirming that the image's `org.opencontainers.image.revision` label is the
-commit the tag names in the upstream repository and that the image's `linux/amd64`
-binary is byte-identical to the one in the release's `linux_amd64` archive, whose
-SHA-256 matches the release's checksums file. It touches every one of these places
-in the same change:
+A Syft or Grype release bump passes the release-age review above and pins the Docker
+Hub index digest of the upstream release tag, after confirming that the image's
+`org.opencontainers.image.revision` label is the commit the tag names in the upstream
+repository and that the image's `linux/amd64` binary is byte-identical to the one in
+the release's `linux_amd64` archive, whose SHA-256 matches the release's checksums
+file. It touches every one of these places in the same change:
 
 - the `anchore/syft` and `anchore/grype` refs of the backend and DB-tasks lanes in
   `.github/workflows/security.yml`;
