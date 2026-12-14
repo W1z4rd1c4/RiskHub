@@ -142,9 +142,13 @@ describe('RiskLinkedControlsSection contextual Control creation', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Create Control' }));
 
-        await waitFor(() => expect(onRefreshData).toHaveBeenCalledTimes(1));
+        // onSuccess closes the dialog and refetches in one step; React commits the close
+        // in a later task than the onRefreshData call, so wait for both.
+        await waitFor(() => {
+            expect(onRefreshData).toHaveBeenCalledTimes(1);
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
         expect(screen.getByText('No controls linked to this risk.')).toBeInTheDocument();
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         expect(screen.queryByText('Control created, but linking the selected risk failed.')).not.toBeInTheDocument();
     });
 });
