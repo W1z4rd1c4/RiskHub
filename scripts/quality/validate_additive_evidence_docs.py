@@ -29,7 +29,9 @@ commits in ``<base-ref>..HEAD`` count, so a declaration that is already part of
 the base cannot waive a later change, and uncommitted edits can never be
 waived. A declaration waives exactly the named file for the whole range; every
 other protected file is still checked. A malformed declaration fails the check
-rather than being ignored.
+rather than being ignored, and so does a line whose key only resembles the
+exact key (another letter case, indentation, a plural, ``_`` for ``-`` or a
+space before the colon).
 
 Exit status: 0 when every protected file is additive or waived, 1 on a
 violation or malformed declaration, 2 when git cannot resolve the base or its
@@ -53,6 +55,8 @@ PROTECTED_ROOTS = (
 TRAILER_KEY = "Evidence-Correction:"
 _TRAILER_RE = re.compile(r"^Evidence-Correction:(?P<value>.*)$")
 _DECLARATION_RE = re.compile(r"^ (?P<path>\S+)[ \t]+(?P<reason>\S.*)$")
+# Any spelling of the key that is not exactly TRAILER_KEY at the start of the line.
+_LOOKALIKE_RE = re.compile(r"^\s*evidence[-_ ]corrections?\s*:", re.IGNORECASE)
 _PREVIEW_LIMIT = 120
 
 
@@ -174,6 +178,11 @@ def correction_declarations(repo_root: Path, base_sha: str) -> tuple[dict[str, s
         for line in message.split("\n"):
             match = _TRAILER_RE.match(line)
             if match is None:
+                if _LOOKALIKE_RE.match(line):
+                    errors.append(
+                        f"malformed {TRAILER_KEY} line in {sha[:12]}: {line.strip()!r} "
+                        f"(the key must be exactly '{TRAILER_KEY}' at the start of the line)"
+                    )
                 continue
             declaration = _DECLARATION_RE.match(match.group("value").rstrip())
             if declaration is None:
