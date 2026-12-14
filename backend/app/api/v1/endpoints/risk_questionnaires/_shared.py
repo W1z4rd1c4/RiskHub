@@ -97,11 +97,6 @@ async def _serialize_read_for_user(
     return RiskQuestionnaireRead(**base, answers=q.answers, previous_submission=None)
 
 
-def _serialize_read(q: RiskQuestionnaire) -> RiskQuestionnaireRead:
-    base = _serialize_list_item(q).model_dump()
-    return RiskQuestionnaireRead(**base, answers=q.answers, previous_submission=None)
-
-
 def _serialize_previous_submission(q: RiskQuestionnaire | None) -> RiskQuestionnairePreviousSubmissionRead | None:
     if q is None or q.submitted_at is None:
         return None

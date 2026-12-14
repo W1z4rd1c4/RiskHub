@@ -7,23 +7,15 @@ from sqlalchemy import and_, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AuthorizationError, ValidationError
-from app.core.pagination import MAX_PAGE_SIZE
 from app.core.permissions import check_department_access, get_user_department_ids
 from app.models import Control, Department, KeyRiskIndicator, Risk, User
-from app.models.global_config import ConfigDefaults, build_risk_level_ranges, get_config_int
+from app.models.global_config import ConfigDefaults, get_config_int
 from app.services._access_workflow.policy import (
     build_department_access_roster_query,
     can_view_department_access_roster,
     resolve_department_access_roster_target,
 )
 from app.services.kri_populations import breaching_clause, live_clause
-
-# Risk level score ranges (uses ConfigDefaults for consistency)
-RISK_LEVEL_RANGES = build_risk_level_ranges(
-    ConfigDefaults.MEDIUM_RISK_MIN_NET_SCORE,
-    ConfigDefaults.HIGH_RISK_MIN_NET_SCORE,
-    ConfigDefaults.CRITICAL_RISK_MIN_NET_SCORE,
-)
 
 
 def _get_scoped_department_ids(current_user: User) -> Optional[list[int]]:
@@ -47,15 +39,6 @@ async def _assert_department_in_scope(department_id: int, db: AsyncSession, curr
         raise HTTPException(status_code=404, detail="Department not found")
     check_department_access(department_id, current_user)
     return dept
-
-
-def _clamp_pagination(skip: int, limit: int) -> tuple[int, int]:
-    """
-    Enforce pagination bounds.
-
-    Returns (skip, limit) where limit is clamped to MAX_PAGE_SIZE.
-    """
-    return max(0, skip), min(limit, MAX_PAGE_SIZE)
 
 
 def _counts_by_department(rows) -> dict[int, int]:
