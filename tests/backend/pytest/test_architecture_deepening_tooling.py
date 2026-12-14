@@ -37,9 +37,9 @@ def test_backend_service_modules_do_not_import_endpoint_adapters() -> None:
         relative = path.relative_to(services_root).with_suffix("")
         parts = relative.parts[:-1] if relative.name == "__init__" else relative.parts
         caller = ".".join(("app", "services", *parts))
-        offenders.extend(endpoint_dependency_violations(
-            path.read_text(), caller, is_package=path.name == "__init__.py"
-        ))
+        offenders.extend(
+            endpoint_dependency_violations(path.read_text(), caller, is_package=path.name == "__init__.py")
+        )
     assert offenders == [], "\n".join(offenders)
 
 
@@ -102,6 +102,8 @@ def test_release_parity_audit_facade_does_not_spawn_processes() -> None:
         "__import__('subprocess').run(['docker', 'info'])",
         "import importlib\nimportlib.import_module(name).run(['docker', 'info'])",
         "import os\nos.posix_spawn('/bin/sh', ['sh'], {})",
+        "from subprocess import *\nPopen(['docker', 'info'])",
+        "from release_parity_audit.baseline import *\nsubprocess.run(['docker', 'info'])",
     ],
 )
 def test_release_parity_facade_process_seed_is_caught(seed: str) -> None:
@@ -136,9 +138,7 @@ APPROVAL_QUEUED_CONSUMERS = (
 )
 
 _TS_COMMENT = re.compile(r"/\*[\s\S]*?\*/|(?<![:'\"])//[^\n]*")
-_TS_IMPORT = re.compile(
-    r"\bimport\s+(?:type\s+)?(?P<clause>[\w$\s,{}*]+?)\s+from\s+['\"](?P<spec>[^'\"]+)['\"]\s*;?"
-)
+_TS_IMPORT = re.compile(r"\bimport\s+(?:type\s+)?(?P<clause>[\w$\s,{}*]+?)\s+from\s+['\"](?P<spec>[^'\"]+)['\"]\s*;?")
 
 
 def _production_frontend_sources() -> dict[str, str]:
