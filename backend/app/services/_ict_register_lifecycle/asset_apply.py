@@ -18,6 +18,10 @@ class AssetOrphanCompletion:
     resolved_by_id: int
 
 
+def _accountability(asset: Asset) -> tuple[int | None, int | None, int | None]:
+    return asset.business_owner_user_id, asset.ict_owner_user_id, asset.owning_department_id
+
+
 def _advance_asset_versions(assets: Iterable[Asset], vendors: Iterable[Vendor]) -> None:
     for asset in {row.id: row for row in assets}.values():
         asset.governance_version += 1
@@ -54,7 +58,16 @@ def apply_asset_edit(
     department: Department | None = None,
     downstream_vendors: Iterable[Vendor] = (),
     orphan_completions: Iterable[AssetOrphanCompletion] = (),
+    version_rule: Literal["always", "accountability_changed"] = "always",
 ) -> None:
+    """Apply an accepted Asset edit; direct orphan repair advances only on change.
+
+    ``accountability_changed`` advances the version only when an owner or the
+    owning department actually changes; orphans complete either way.
+    """
+    if version_rule not in {"always", "accountability_changed"}:
+        raise ValueError("Unsupported Asset edit version rule")
+    previous_accountability = _accountability(asset)
     for field, value in updates.items():
         setattr(asset, field, value)
     if business_owner is not None:
@@ -63,7 +76,8 @@ def apply_asset_edit(
         asset.ict_owner = ict_owner
     if department is not None:
         asset.owning_department = department
-    _advance_asset_versions((asset,), downstream_vendors)
+    if version_rule == "always" or previous_accountability != _accountability(asset):
+        _advance_asset_versions((asset,), downstream_vendors)
     for completion in orphan_completions:
         orphan = completion.orphan
         orphan.status = "resolved"

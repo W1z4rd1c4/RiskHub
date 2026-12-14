@@ -63,8 +63,11 @@ the existing entry points.
 An accepted ordinary or approved Vendor edit advances the Vendor version once.
 Ordinary direct no-op edits return before application. Direct orphan ownership
 repair advances the version only when the owner changes, while a same-owner
-repair still completes the orphan. This distinction is intentional and is not
-a new no-op policy for other mutations.
+repair still completes the orphan. Every direct orphan repair follows the same
+rule: Process and Asset repairs advance only when an owner or the owning
+Department actually changes, and Threat repairs only when stewardship changes
+(#98, #103). This is the orphan-repair rule only, not a new no-op policy for
+other mutations.
 
 Vendor create/archive and Contract/Sub-outsourcing application also live in
 `_vendor_governance.apply`; Vendor Risk/Control/KRI relationship writes remain
@@ -82,7 +85,7 @@ audit, proposal terminal state, outbox or commit boundaries.
 | Vendor Risk/Control/KRI link or unlink | A direct or approved Vendor operation advances Vendor once. Raw KRI reconciliation adapters retain their existing absence of a Vendor increment. |
 | Asset edit/archive/restore | Asset advances once. Approved edit/archive also advances each captured downstream Vendor once; ordinary direct edit/archive/restore does not. |
 | Asset relationship | A direct Asset-to-Asset change advances both distinct Assets; Asset-to-Risk or Asset-to-Vendor advances Asset only. Approved replay advances the captured Asset and Vendor rows once. Existing dangling-unlink fallbacks retain their original supplied row set. |
-| Asset orphan repair | Asset advances once even for same-owner repair. Approved reassignment follows the edit cascade and completes every eligible captured or late owner orphan. |
+| Asset orphan repair | Direct repair advances Asset once only when the repaired owner or the owning Department changes; a same-owner, same-Department repair still completes the orphan. Approved reassignment follows the edit cascade and completes every eligible captured or late owner orphan. |
 | Threat edit | An accepted edit advances Threat once; ordinary no-op edits return before application. |
 | Threat orphan repair | Direct repair advances only when stewardship changes and always completes the orphan. Approved reassignment advances once and completes the orphan. |
 
@@ -104,7 +107,7 @@ lock and validate the affected rows before application.
 | Restore | Process and all linked Assets advance once; downstream Vendors retain their versions. | Restore remains direct. |
 | Risk or Vendor relationship | Process advances once. | Process and captured impacted Assets and Vendors advance once. |
 | Asset relationship, including primary swap | Process, any demoted Process and the linked Asset advance once. | Process, any demoted Process and captured impacted Assets and Vendors advance once. |
-| Direct orphan repair | Process advances once, including same-owner repair, and the orphan completes; no downstream rows advance. | Reassignment is an edit with the approved edit impact set and orphan completion. |
+| Direct orphan repair | Process advances once only when the owner or owning Department changes; a same-owner, same-Department repair does not advance. The orphan always completes; no downstream rows advance. | Reassignment is an edit with the approved edit impact set and orphan completion. |
 
 The downstream-Vendor difference between direct and approved Process edits
 is intentional existing behavior. Changing it requires an ADR-016 amendment.

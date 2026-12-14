@@ -17,6 +17,7 @@ from app.models import (
     Department,
     GovernedMutationImpactLock,
     GovernedMutationProposal,
+    OrphanedItem,
     Process,
     ProcessAssetLink,
     ProcessVendorLink,
@@ -25,6 +26,7 @@ from app.models import (
 )
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.outbox_event import OutboxEvent
+from app.services._orphaned_items import flag_orphaned_items
 
 
 @pytest.mark.asyncio
@@ -340,3 +342,130 @@ async def test_process_primary_swap_commit_failure_restores_complete_application
             )
         ).all()
         assert locks and all(lock.released_at is None for lock in locks)
+
+
+async def _orphaned_process_case(
+    db: AsyncSession,
+    *,
+    owner: User,
+    department: Department,
+) -> tuple[int, int]:
+    db.add(
+        ApprovalScenario(
+            key="accountability_reassignment",
+            display_name="Accountability reassignment",
+            description="Characterize direct Process orphan repair",
+            requires_approval=False,
+            approver_roles=["risk_manager", "cro"],
+        )
+    )
+    process = Process(
+        f_code="F-ORPHAN-REPAIR",
+        l0_area="Operations",
+        l1_process="Orphan repair versioning",
+        process_owner_user_id=owner.id,
+        owning_department_id=department.id,
+        governance_version=7,
+    )
+    db.add(process)
+    await db.flush()
+    owner.is_active = False
+    await db.flush()
+    created = await flag_orphaned_items(db, owner.id)
+    await db.commit()
+    orphan = next(item for item in created if item.item_type == "process" and item.item_id == process.id)
+    return process.id, orphan.id
+
+
+async def _repair_process_orphan(client_factory, *, resolver: User, orphan_id: int, json: dict[str, int]) -> None:
+    async with client_factory(user=resolver) as client:
+        response = await client.post(f"/api/v1/orphaned-items/{orphan_id}/resolve", json=json)
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_process_orphan_same_owner_repick_closes_evidence_without_version_advance(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_employee: User,
+    test_department: Department,
+) -> None:
+    process_id, orphan_id = await _orphaned_process_case(
+        db_session, owner=test_user_employee, department=test_department
+    )
+    # A recovered owner can resolve retained pending evidence to themselves.
+    test_user_employee.is_active = True
+    await db_session.commit()
+    owner_id = test_user_employee.id
+
+    await _repair_process_orphan(
+        client_factory, resolver=test_user_cro, orphan_id=orphan_id, json={"new_owner_id": owner_id}
+    )
+
+    db_session.expire_all()
+    persisted = await db_session.get(Process, process_id)
+    orphan = await db_session.get(OrphanedItem, orphan_id)
+    assert persisted is not None and persisted.governance_version == 7
+    assert persisted.process_owner_user_id == owner_id
+    assert orphan is not None and orphan.status == "resolved"
+    assert orphan.new_owner_id == owner_id
+
+
+@pytest.mark.asyncio
+async def test_process_orphan_owner_change_advances_version_once(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_employee: User,
+    test_user_risk_manager: User,
+    test_department: Department,
+) -> None:
+    process_id, orphan_id = await _orphaned_process_case(
+        db_session, owner=test_user_employee, department=test_department
+    )
+    replacement_id = test_user_risk_manager.id
+
+    await _repair_process_orphan(
+        client_factory, resolver=test_user_cro, orphan_id=orphan_id, json={"new_owner_id": replacement_id}
+    )
+
+    db_session.expire_all()
+    persisted = await db_session.get(Process, process_id)
+    orphan = await db_session.get(OrphanedItem, orphan_id)
+    assert persisted is not None and persisted.governance_version == 8
+    assert persisted.process_owner_user_id == replacement_id
+    assert orphan is not None and orphan.status == "resolved"
+    assert orphan.new_owner_id == replacement_id
+
+
+@pytest.mark.asyncio
+async def test_process_orphan_same_owner_department_change_advances_version_once(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_employee: User,
+    test_department: Department,
+) -> None:
+    process_id, orphan_id = await _orphaned_process_case(
+        db_session, owner=test_user_employee, department=test_department
+    )
+    replacement_department = Department(name="Orphan repair destination", code="ORP-PROC")
+    db_session.add(replacement_department)
+    test_user_employee.is_active = True
+    await db_session.commit()
+    owner_id = test_user_employee.id
+    replacement_department_id = replacement_department.id
+
+    await _repair_process_orphan(
+        client_factory,
+        resolver=test_user_cro,
+        orphan_id=orphan_id,
+        json={"new_owner_id": owner_id, "department_id": replacement_department_id},
+    )
+
+    db_session.expire_all()
+    persisted = await db_session.get(Process, process_id)
+    assert persisted is not None and persisted.governance_version == 8
+    assert persisted.process_owner_user_id == owner_id
+    assert persisted.owning_department_id == replacement_department_id
