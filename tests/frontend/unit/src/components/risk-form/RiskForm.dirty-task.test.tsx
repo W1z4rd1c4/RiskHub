@@ -280,6 +280,44 @@ describe('RiskForm dirty-task protection', () => {
         expect(router.state.location.pathname).toBe('/edit');
     });
 
+    it('announces a failed save once as an alert without moving focus or losing the draft (#181 criterion 5)', async () => {
+        server.use(
+            http.patch('*/api/v1/risks/17', () => HttpResponse.json({ detail: 'Save failed' }, { status: 500 })),
+        );
+        const user = userEvent.setup();
+        const router = renderRiskEdit();
+
+        await user.clear(screen.getByDisplayValue('Baseline risk'));
+        await user.type(screen.getByRole('textbox', { name: /risk name/i }), 'Changed risk');
+        await user.click(screen.getByRole('button', { name: 'Risk Assessment' }));
+        const submit = screen.getByTestId('risk-form-submit-button');
+        await user.click(submit);
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(/Server error/i);
+        // Exactly one live region carries the message: no second status/alert/aria-live copy.
+        const liveRegions = Array.from(document.querySelectorAll('[role="alert"], [role="status"], [aria-live]'))
+            .filter((region) => /Server error/i.test(region.textContent ?? ''));
+        expect(liveRegions).toHaveLength(1);
+        // The general error does not steal focus from the control the user pressed.
+        await waitFor(() => expect(submit).not.toHaveAttribute('aria-busy', 'true'));
+        expect(submit).toHaveFocus();
+        // Field validation stays quiet and the edit stays a dirty draft.
+        expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+        fireEvent.click(screen.getByRole('button', { name: 'Identity' }));
+        expect(screen.getByDisplayValue('Changed risk')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('link', { name: 'Leave route' }));
+        expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+        expect(router.state.location.pathname).toBe('/edit');
+        fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+
+        // A repeated failure re-inserts the alert (so it is announced again), still exactly once.
+        fireEvent.click(screen.getByRole('button', { name: 'Risk Assessment' }));
+        await user.click(screen.getByTestId('risk-form-submit-button'));
+        await waitFor(() => expect(screen.getByRole('alert')).not.toBe(alert));
+        expect(screen.getAllByRole('alert')).toHaveLength(1);
+    });
+
     it('moves focus to the first invalid field when a step check fails (§4.8, AX-04)', async () => {
         renderRiskForm({ ...initialRisk, name: '', description: '' });
         await screen.findByTestId('risk-name-input');
