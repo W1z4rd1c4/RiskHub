@@ -627,9 +627,14 @@ EVENT_GATED_JOBS = {
         "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'"
     ),
 }
-UNTRUSTED_RUN_EXPRESSION = re.compile(
-    r"\$\{\{[^}]*(?:\binputs\.|github\.event\.|github\.base_ref|github\.head_ref)"
+# Contexts whose values a dispatcher or pull-request author controls (review S6).
+# Steps of the hosted workflows whose `if:` depends on the event, with their exact
+# condition. Empty: under dispatch every step of a running job runs.
+EVENT_GATED_STEPS: dict[tuple[str, str, object], str] = {}
+UNTRUSTED_CONTEXT_RE = re.compile(
+    r"(?<![\w.])(?:inputs\b|github(?:\.(?:event|head_ref|base_ref)\b|(?![\w.])))"
 )
+_EXPRESSION_BRACKET_PROPERTY_RE = re.compile(r"\[\s*'([^']*)'\s*\]")
 
 
 def _load_workflow_yaml(path: Path) -> dict:
@@ -641,14 +646,91 @@ def _workflow_triggers(workflow: dict) -> dict:
     return workflow.get("on", workflow.get(True))
 
 
-def _run_steps_interpolating_untrusted_values(workflow: dict) -> list[str]:
-    offenders = []
-    for job_id, job in workflow.get("jobs", {}).items():
-        for index, step in enumerate(job.get("steps", [])):
-            run = step.get("run")
-            if isinstance(run, str) and UNTRUSTED_RUN_EXPRESSION.search(run):
-                offenders.append(f"{job_id}[{index}]")
-    return offenders
+def _expressions(text: str) -> list[str]:
+    """Every `${{ ... }}` body, up to the closing `}}` outside a '...' string literal."""
+    bodies = []
+    start = text.find("${{")
+    while start != -1:
+        index, in_string = start + 3, False
+        while index < len(text):
+            if in_string:
+                if text[index] == "'":
+                    if text[index + 1 : index + 2] == "'":
+                        index += 2
+                        continue
+                    in_string = False
+            elif text[index] == "'":
+                in_string = True
+            elif text.startswith("}}", index):
+                break
+            index += 1
+        bodies.append(text[start + 3 : index])
+        start = text.find("${{", index + 2)
+    return bodies
+
+
+def _normalize_expression(body: str) -> str:
+    """Contexts and properties are case-insensitive; `a['b']` is `a.b`."""
+    return re.sub(r"\s+", "", _EXPRESSION_BRACKET_PROPERTY_RE.sub(r".\1", body)).casefold()
+
+
+def _references_untrusted(value: str, tainted_env: set[str]) -> bool:
+    for body in map(_normalize_expression, _expressions(value)):
+        if UNTRUSTED_CONTEXT_RE.search(body):
+            return True
+        for match in re.finditer(r"(?<![\w.])env(?:\.(\w+))?(?![\w])", body):
+            name = match.group(1)
+            if (name is None and tainted_env) or (name is not None and name in tainted_env):
+                return True
+    return False
+
+
+def _untrusted_interpolations(text: str) -> list[str]:
+    """`run:` and `with: script:` values that interpolate untrusted data via `${{ }}`.
+
+    Parsed with the node composer the pin validator uses, so every mapping is seen
+    (anchors included). Env names set from untrusted data, at any level and through
+    relays, are untrusted too: only a shell read such as `"$NAME"` is safe.
+    """
+    validator = _load_validator_module()
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    mappings = [node for node in validator._walk(root) if isinstance(node, yaml.MappingNode)]
+
+    def entries(node: yaml.MappingNode, key: str) -> list[tuple[yaml.Node, yaml.Node]]:
+        return [
+            (k, v)
+            for k, v in node.value
+            if isinstance(k, yaml.ScalarNode) and k.value.casefold() == key
+        ]
+
+    env_values = [
+        (k.value.casefold(), v.value)
+        for node in mappings
+        for _, env in entries(node, "env")
+        if isinstance(env, yaml.MappingNode)
+        for k, v in env.value
+        if isinstance(k, yaml.ScalarNode) and isinstance(v, yaml.ScalarNode)
+    ]
+    tainted: set[str] = set()
+    while True:
+        grown = {name for name, value in env_values if _references_untrusted(value, tainted)}
+        if grown <= tainted:
+            break
+        tainted |= grown
+
+    sinks = [value for node in mappings for _, value in entries(node, "run")]
+    sinks += [
+        value
+        for node in mappings
+        for _, with_ in entries(node, "with")
+        if isinstance(with_, yaml.MappingNode)
+        for _, value in entries(with_, "script")
+    ]
+    return sorted(
+        f"line {value.start_mark.line + 1}"
+        for value in sinks
+        if isinstance(value, yaml.ScalarNode) and _references_untrusted(value.value, tainted)
+    )
 
 
 def test_hosted_workflows_offer_one_manual_dispatch_interface() -> None:
@@ -658,39 +740,87 @@ def test_hosted_workflows_offer_one_manual_dispatch_interface() -> None:
         assert set(triggers) >= {"push", "pull_request", "workflow_dispatch"}, path.name
 
 
+def _is_event_dependent_condition(condition: object) -> bool:
+    """Any `github` or `inputs` reference can make a step skip under one event."""
+    text = str(condition)
+    body = _normalize_expression(text.replace("${{", "").replace("}}", ""))
+    return re.search(r"(?<![\w.])(?:github|inputs)\b", body) is not None
+
+
+def _dispatch_gate_violations(name: str, workflow: dict) -> list[str]:
+    """Jobs and steps whose `if:` departs from the reviewed event gates (review S7)."""
+    violations = []
+    for job_id, job in workflow["jobs"].items():
+        if job.get("if") != EVENT_GATED_JOBS.get((name, job_id)):
+            violations.append(f"{name}:{job_id}: if: {job.get('if')!r}")
+        for index, step in enumerate(job.get("steps", [])):
+            reviewed = EVENT_GATED_STEPS.get((name, job_id, step.get("name", index)))
+            condition = step.get("if")
+            if condition != reviewed and (
+                reviewed is not None or _is_event_dependent_condition(condition)
+            ):
+                violations.append(f"{name}:{job_id}[{index}]: if: {condition!r}")
+    return violations
+
+
 def test_hosted_workflow_jobs_run_on_dispatch_unless_reviewed_event_gated() -> None:
     for path in HOSTED_DISPATCH_WORKFLOWS:
-        for job_id, job in _load_workflow_yaml(path)["jobs"].items():
-            expected = EVENT_GATED_JOBS.get((path.name, job_id))
-            assert job.get("if") == expected, f"{path.name}:{job_id}"
+        assert _dispatch_gate_violations(path.name, _load_workflow_yaml(path)) == []
+
+
+def _lint_workflow_with_typecheck_condition(condition: str) -> dict:
+    workflow = _load_workflow_yaml(LINT_WORKFLOW)
+    steps = workflow["jobs"]["lint"]["steps"]
+    step = next(step for step in steps if step.get("name") == "Frontend typecheck")
+    step["if"] = condition
+    return workflow
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "github.event_name != 'workflow_dispatch'",
+        "${{ github.event_name == 'pull_request' || github.event_name == 'push' }}",
+        "${{ GitHub.Event_Name != 'workflow_dispatch' }}",
+        "github.event.pull_request",
+        "github['event_name'] == 'push'",
+        "inputs.base_ref == ''",
+        "github.head_ref != ''",
+    ],
+)
+def test_dispatch_gate_check_rejects_seeded_event_dependent_step_conditions(
+    condition: str,
+) -> None:
+    # A step that silently skips under dispatch breaks "every job runs" (review S7).
+    workflow = _lint_workflow_with_typecheck_condition(condition)
+    assert _dispatch_gate_violations("lint.yml", workflow) != []
+
+
+@pytest.mark.parametrize(
+    "condition",
+    ["always()", "${{ !cancelled() && steps.frontend-install.outcome == 'success' }}"],
+)
+def test_dispatch_gate_check_accepts_event_independent_step_conditions(condition: str) -> None:
+    workflow = _lint_workflow_with_typecheck_condition(condition)
+    assert _dispatch_gate_violations("lint.yml", workflow) == []
 
 
 def test_hosted_workflows_pass_inputs_and_event_fields_only_through_env() -> None:
     for path in HOSTED_DISPATCH_WORKFLOWS:
-        assert _run_steps_interpolating_untrusted_values(_load_workflow_yaml(path)) == [], (
-            path.name
-        )
+        assert _untrusted_interpolations(path.read_text(encoding="utf-8")) == [], path.name
 
 
 def test_untrusted_run_interpolation_check_rejects_seeded_violations() -> None:
-    seeded = {
-        "jobs": {
-            "lint": {
-                "steps": [
-                    {"run": 'git fetch origin "${{ inputs.base_ref }}"'},
-                    {"run": 'echo "${{ github.event.pull_request.title }}"'},
-                    {"run": 'echo "${{github.head_ref}}"'},
-                    {"run": 'echo "$BASE"', "env": {"BASE": "${{ inputs.base_ref }}"}},
-                    {"run": 'test "$(git rev-parse HEAD)" = "${{ github.sha }}"'},
-                ]
-            }
-        }
-    }
-    assert _run_steps_interpolating_untrusted_values(seeded) == [
-        "lint[0]",
-        "lint[1]",
-        "lint[2]",
-    ]
+    seeded = (
+        "jobs:\n  lint:\n    steps:\n"
+        '      - run: git fetch origin "${{ inputs.base_ref }}"\n'
+        '      - run: echo "${{ github.event.pull_request.title }}"\n'
+        '      - run: echo "${{github.head_ref}}"\n'
+        '      - run: echo "$BASE"\n'
+        "        env:\n          BASE: ${{ inputs.base_ref }}\n"
+        '      - run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"\n'
+    )
+    assert _untrusted_interpolations(seeded) == ["line 4", "line 5", "line 6"]
 
 
 def test_frontend_repo_contracts_job_runs_the_i18n_gate_as_a_blocking_step() -> None:
@@ -704,6 +834,85 @@ def test_frontend_repo_contracts_job_runs_the_i18n_gate_as_a_blocking_step() -> 
     assert "continue-on-error" not in step
     assert step.get("working-directory") == "frontend"
     assert step["run"].startswith("set -euo pipefail\n")
+
+
+def _one_job(steps: str, *, job_env: str = "", workflow_env: str = "") -> str:
+    return (
+        "on: workflow_dispatch\n"
+        + workflow_env
+        + "jobs:\n  lint:\n    runs-on: ubuntu-latest\n"
+        + job_env
+        + "    steps:\n"
+        + steps
+    )
+
+
+GITHUB_SCRIPT = "actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea"
+
+# Each form reaches a shell or script through `${{ }}` and must be flagged (review S6).
+UNTRUSTED_INTERPOLATION_FORMS = {
+    "format() call": "      - run: echo \"${{ format('{0}', inputs.base_ref) }}\"\n",
+    "bracket property": "      - run: echo \"${{ inputs['base_ref'] }}\"\n",
+    "mixed case context": "      - run: echo \"${{ Inputs.base_ref }}\"\n",
+    "bracket github.event": "      - run: echo \"${{ github['event'].pull_request.title }}\"\n",
+    "spaced bracket": "      - run: echo \"${{ github[ 'event' ][ 'before' ] }}\"\n",
+    "upper-case head_ref": "      - run: echo \"${{ GITHUB.HEAD_REF }}\"\n",
+    "whole github context": "      - run: echo '${{ toJSON(github) }}'\n",
+    "whole inputs context": "      - run: echo '${{ toJSON(inputs) }}'\n",
+    "string holding braces": "      - run: echo \"${{ format('}}{0}', inputs.base_ref) }}\"\n",
+    "multi-line expression": "      - run: |\n          echo \"${{\n            inputs.base_ref\n          }}\"\n",
+    "event inputs": "      - run: echo \"${{ github.event.inputs.base_ref }}\"\n",
+    "step env relay": (
+        "      - env:\n          BASE: ${{ inputs.base_ref }}\n"
+        "        run: git fetch origin \"${{ env.BASE }}\"\n"
+    ),
+    "github-script": (
+        f"      - uses: {GITHUB_SCRIPT}\n"
+        "        with:\n          script: core.info('${{ github.event.pull_request.title }}')\n"
+    ),
+    "github-script key case": (
+        f"      - uses: {GITHUB_SCRIPT}\n"
+        "        with:\n          Script: core.info('${{ inputs.base_ref }}')\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("form", sorted(UNTRUSTED_INTERPOLATION_FORMS))
+def test_untrusted_interpolation_check_rejects_every_expression_form(form: str) -> None:
+    assert _untrusted_interpolations(_one_job(UNTRUSTED_INTERPOLATION_FORMS[form])) != []
+
+
+@pytest.mark.parametrize(
+    ("job_env", "workflow_env"),
+    [
+        ("    env:\n      BASE: ${{ github.head_ref }}\n", ""),
+        ("", "env:\n  BASE: ${{ inputs.base_ref }}\n"),
+        # A relay of a relay is still untrusted.
+        ("    env:\n      RELAY: ${{ env.ORIGIN }}\n", "env:\n  ORIGIN: ${{ inputs.base_ref }}\n"),
+    ],
+    ids=["job-env", "workflow-env", "relay-of-relay"],
+)
+def test_untrusted_interpolation_check_follows_job_and_workflow_env_relays(
+    job_env: str, workflow_env: str
+) -> None:
+    name = "RELAY" if "RELAY" in job_env else "BASE"
+    steps = f'      - run: echo "${{{{ env.{name} }}}}"\n'
+    text = _one_job(steps, job_env=job_env, workflow_env=workflow_env)
+    assert _untrusted_interpolations(text) != []
+
+
+def test_untrusted_interpolation_check_accepts_trusted_values_and_env_reads() -> None:
+    steps = (
+        '      - run: test "$(git rev-parse HEAD)" = "${{ github.sha }}"\n'
+        '      - run: echo "${{ github.event_name }} ${{ steps.meta.outputs.inputs }}"\n'
+        "      - env:\n          BASE: ${{ inputs.base_ref }}\n"
+        '        run: echo "$BASE"\n'
+        "      - env:\n          SHA: ${{ github.sha }}\n"
+        '        run: echo "${{ env.SHA }}"\n'
+        "      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5\n"
+        "        with:\n          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n"
+    )
+    assert _untrusted_interpolations(_one_job(steps)) == []
 
 
 def _repo_contract_step() -> dict:
