@@ -80,7 +80,7 @@ EXPECTED_BACKEND_RUN_STEP_SHA256 = {
         "aeb2a763e8b61ffe5a892c4cb960671af04fd95cd144e108df88080db96945ee"
     ),
     "Run Grype on Backend SBOM": (
-        "fc3dd5f9f20ebbb1b1df5127af50034128a6c8095fd19276c68e62d9d4044431"
+        "cf0de02ad896a7cc09efe88c5955e14ceca4ea445feeac508e207d8bb382d147"
     ),
     "Fail on unresolved Grype HIGH/CRITICAL": (
         "168646568c5ce6ce70ecab7051066616e1b1a6ea9f4a54e45e9250be11689edb"
@@ -90,7 +90,7 @@ EXPECTED_BACKEND_RUN_STEP_SHA256 = {
 # Grype table or the --fail-on high exit (redirects, wrappers, filters, attach flags).
 EXPECTED_DBTASKS_RUN_STEP_SHA256 = {
     "Generate and Scan Backend DB Tasks SBOM": (
-        "d6fc2d1848cd9b1c57320287f402d9e505aeccb152da3cb8b559907cb70cd47a"
+        "9e486d4f45ad30ff3f41375857546c5153d06d1db1f6f7d306a8cc129b914f92"
     ),
 }
 EXPECTED_STATUS_RECORD_COMMAND = (
