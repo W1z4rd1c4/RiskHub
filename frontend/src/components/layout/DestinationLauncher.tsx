@@ -293,6 +293,8 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
                                                     <span className="block font-medium text-foreground">
                                                         {destination.label}
                                                     </span>
+                                                    {/* WCAG 2.5.3: label and supporting term stay separate visible words. */}
+                                                    {' '}
                                                     {destination.supportingTerm ? (
                                                         <span className="block text-sm text-muted-foreground">
                                                             {destination.supportingTerm}
@@ -320,10 +322,12 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
                                             const statusLabel = statusKey
                                                 ? t(`go_to.record_statuses.${statusKey}`)
                                                 : t('go_to.record_statuses.unknown');
+                                            // WCAG 2.5.3: the name reads the visible text in visual order
+                                            // (display name, then entity · identifier · status).
                                             const accessibleName = [
+                                                record.display_name,
                                                 entityLabel,
                                                 record.business_identifier,
-                                                record.display_name,
                                                 statusLabel,
                                             ].filter(Boolean).join(' ');
 
@@ -344,6 +348,7 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
                                                         <span className="block truncate font-medium text-foreground">
                                                             {record.display_name}
                                                         </span>
+                                                        {' '}
                                                         <span className="block truncate text-sm text-muted-foreground">
                                                             {[entityLabel, record.business_identifier, statusLabel]
                                                                 .filter(Boolean)

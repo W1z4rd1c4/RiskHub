@@ -8,6 +8,7 @@ import { buildAuthz, type PermissionChecker } from '@/authz/policy';
 import { DestinationLauncher } from '@/components/layout/DestinationLauncher';
 import i18n from '@/i18n';
 import { getSidebarNavRoutes } from '@/routing';
+import { expectLabelInName } from '@test/labelInName';
 
 const FULL_PERMISSIONS = [
     'activity_log:read',
@@ -179,16 +180,18 @@ describe('DestinationLauncher', () => {
             name: language === 'en' ? 'Destinations' : 'Cíle navigace',
         })).toBeVisible();
         expect(await screen.findByRole('option', {
-            name: `${riskLabel} RSK-007 ${displayName} ${activeLabel}`,
+            name: `${displayName} ${riskLabel} RSK-007 ${activeLabel}`,
         })).toBeVisible();
         const records = within(listbox).getByRole('group', {
             name: language === 'en' ? 'Records' : 'Záznamy',
         });
         expect(within(records).getByRole('option', {
             name: language === 'en'
-                ? 'Control Access review Unknown status'
-                : 'Kontrola Kontrola přístupu Neznámý stav',
+                ? 'Access review Control Unknown status'
+                : 'Kontrola přístupu Kontrola Neznámý stav',
         })).toBeVisible();
+        // WCAG 2.5.3: each option's name reads its visible text in visual order.
+        for (const option of within(listbox).getAllByRole('option')) expectLabelInName(option);
 
         const dialog = screen.getByRole('dialog');
         expect(dialog).not.toHaveTextContent('future_backend_code');
@@ -224,10 +227,10 @@ describe('DestinationLauncher', () => {
         const search = screen.getByRole('combobox');
         await user.type(search, 'risk');
         const firstRecord = await screen.findByRole('option', {
-            name: 'Risk RSK-007 Vendor outage Active',
+            name: 'Vendor outage Risk RSK-007 Active',
         });
         const secondRecord = screen.getByRole('option', {
-            name: 'Control CTL-010 Access review Draft',
+            name: 'Access review Control CTL-010 Draft',
         });
         const risksDestination = screen.getByRole('option', { name: 'Risks' });
         expect(risksDestination).toHaveAttribute('aria-selected', 'true');
@@ -243,7 +246,7 @@ describe('DestinationLauncher', () => {
         await user.click(screen.getByRole('button', { name: 'Go to' }));
         await user.type(screen.getByRole('combobox'), 'risk');
         await user.click(await screen.findByRole('option', {
-            name: 'Risk RSK-007 Vendor outage Active',
+            name: 'Vendor outage Risk RSK-007 Active',
         }));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         expect(screen.getByTestId('location')).toHaveTextContent('/risks/84');
@@ -291,7 +294,7 @@ describe('DestinationLauncher', () => {
         await user.clear(search);
         await user.type(search, 'new');
         expect(await screen.findByRole('option', {
-            name: 'Risk RSK-NEW New result Active',
+            name: 'New result Risk RSK-NEW Active',
         })).toBeVisible();
 
         releaseOld?.();
@@ -337,7 +340,7 @@ describe('DestinationLauncher', () => {
 
         await user.click(screen.getByRole('button', { name: 'Retry record search' }));
         expect(await screen.findByRole('option', {
-            name: 'Issue ISS-014 Evidence gap Open',
+            name: 'Evidence gap Issue ISS-014 Open',
         })).toBeVisible();
         expect(requestedQueries).toEqual(['gap', 'gap']);
     });
@@ -368,7 +371,7 @@ describe('DestinationLauncher', () => {
         await user.type(screen.getByRole('combobox'), 'visible');
 
         expect(await screen.findByRole('option', {
-            name: 'Risk RSK-007 Visible risk Active',
+            name: 'Visible risk Risk RSK-007 Active',
         })).toBeVisible();
         expect(screen.queryByRole('option', { name: /Control/ })).not.toBeInTheDocument();
         expect(recordRequestCount).toBe(1);

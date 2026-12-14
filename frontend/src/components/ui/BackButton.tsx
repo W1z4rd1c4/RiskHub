@@ -1,4 +1,4 @@
-import * as React from 'react';
+import type * as React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, type To } from 'react-router-dom';
 

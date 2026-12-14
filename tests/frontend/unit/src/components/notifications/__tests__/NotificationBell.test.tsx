@@ -9,6 +9,7 @@ import { NotificationBell } from '@/components/notifications/NotificationBell';
 import i18n from '@/i18n';
 import type { Notification } from '@/types/notification';
 import { server } from '@test/mocks/server';
+import { expectLabelInName } from '@test/labelInName';
 
 const linkedUnread: Notification = {
     id: 202,
@@ -105,6 +106,19 @@ describe('NotificationBell read-state controls', () => {
 
         await user.click(screen.getByRole('button', { name: 'Close' }));
         expect(bell).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it.each([
+        ['en', 3, 'Notifications, 3 unread'],
+        ['en', 14, 'Notifications, more than 9 unread'],
+        ['cs', 14, 'Oznámení, více než 9 nepřečtených'],
+    ] as const)('in %s names a %d unread bell with the count its badge shows (WCAG 2.5.3)', async (language, unread, name) => {
+        await i18n.changeLanguage(language);
+        render(<MemoryRouter><NotificationBell unreadCount={unread} onUnreadCountChange={() => undefined} /></MemoryRouter>);
+
+        const bell = screen.getByTestId('notification-bell-button');
+        expect(bell).toHaveAccessibleName(name);
+        expectLabelInName(bell);
     });
 
     it('closes on Escape and returns focus to the bell (AX-10)', async () => {

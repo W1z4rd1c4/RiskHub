@@ -167,10 +167,12 @@ async function selectArrayFilter(page: Page, key: string): Promise<Response> {
     return completedRequest;
 }
 
-async function selectBooleanFilter(page: Page, key: string): Promise<Response> {
+async function selectBooleanFilter(page: Page, key: string, value: boolean): Promise<Response> {
     await page.getByTestId('vendors-add-filter').selectOption(key);
-    const request = waitForVendorList(page, (url) => requestFilters(url)[key] === true);
-    await page.getByTestId(`vendors-filter-${key}-select`).selectOption('true');
+    const request = waitForVendorList(page, (url) => requestFilters(url)[key] === value);
+    // Facet-disabled options (zero matches) are not selectable; Playwright 1.65
+    // enforces that for a <select> inside a <label>, so pick an enabled value.
+    await page.getByTestId(`vendors-filter-${key}-select`).selectOption(String(value));
     const completedRequest = await request;
     await expect(page.getByTestId(`vendors-filter-chip-${key}`)).toBeVisible();
     return completedRequest;
@@ -268,8 +270,9 @@ test.describe('ICT Register — shared Vendor register framework (#80)', () => {
         await selectArrayFilter(riskManagerPage, 'vendor_types');
         await selectArrayFilter(riskManagerPage, 'tiers');
         await selectArrayFilter(riskManagerPage, 'linked_risk_ids');
-        await selectBooleanFilter(riskManagerPage, 'dora_relevant');
-        const finalRequest = await selectBooleanFilter(riskManagerPage, 'has_roi_contract');
+        await selectBooleanFilter(riskManagerPage, 'dora_relevant', true);
+        // The composed scope holds one Vendor without an RoI contract: "Yes (0)" is disabled.
+        const finalRequest = await selectBooleanFilter(riskManagerPage, 'has_roi_contract', false);
         const finalUrl = new URL(finalRequest.url());
         const finalFilters = requestFilters(finalUrl);
         expect(finalUrl.searchParams.get('search')).toBe('E2E-VENDOR');
@@ -277,7 +280,7 @@ test.describe('ICT Register — shared Vendor register framework (#80)', () => {
         expect(finalFilters.vendor_types).toEqual(expect.arrayContaining([expect.any(String)]));
         expect(finalFilters.tiers).toEqual(expect.arrayContaining([expect.any(String)]));
         expect(finalFilters.dora_relevant).toBe(true);
-        expect(finalFilters.has_roi_contract).toBe(true);
+        expect(finalFilters.has_roi_contract).toBe(false);
         expect(finalFilters.linked_risk_ids).toEqual(expect.arrayContaining([expect.any(Number)]));
         expect(finalRequest.url()).toContain('filters=');
 

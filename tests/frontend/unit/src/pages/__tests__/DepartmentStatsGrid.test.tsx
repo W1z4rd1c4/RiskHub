@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DepartmentStatsGrid } from '@/pages/departments/DepartmentStatsGrid';
 import { departmentDetailSchema } from '@/services/api/schemas';
 import type { DepartmentDetail } from '@/services/departmentApi';
+import { expectLabelInName } from '@test/labelInName';
 
 const department = {
     id: 3,
@@ -95,6 +96,14 @@ describe('DepartmentStatsGrid', () => {
             await user.click(within(screen.getByTestId(`department-overview-card-${tab}`)).getByRole('button', { name }));
             expect(onSelectTab).toHaveBeenLastCalledWith(tab);
         }
+    });
+
+    it('keeps every action\'s visible label and count inside its accessible name (WCAG 2.5.3)', () => {
+        render(<DepartmentStatsGrid department={department} onSelectTab={vi.fn()} />);
+
+        const buttons = screen.getAllByRole('button');
+        expect(buttons.length).toBeGreaterThan(8);
+        for (const button of buttons) expectLabelInName(button);
     });
 
     it('exposes every health metric as a sibling action with the canonical register filter', async () => {

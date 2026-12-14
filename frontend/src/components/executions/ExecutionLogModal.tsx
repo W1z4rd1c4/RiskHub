@@ -1,4 +1,5 @@
-import React, { useId, useState } from 'react';
+import type React from 'react';
+import { useId, useState } from 'react';
 import { controlApi } from '@/services/controlApi';
 import { apiClient } from '@/services/apiClient';
 import { translateUiMessage, useTranslation } from '@/i18n/hooks';

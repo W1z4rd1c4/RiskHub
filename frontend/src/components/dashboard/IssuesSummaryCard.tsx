@@ -83,6 +83,8 @@ export function IssuesSummaryCard({ issueSummary, links }: IssuesSummaryCardProp
                                 <span className="flex items-center gap-3">
                                     <row.Icon className={`h-4 w-4 shrink-0 ${row.iconClassName}`} aria-hidden="true" />
                                     <span className="min-w-0 flex-1 text-left text-sm text-foreground">{row.label}</span>
+                                    {/* WCAG 2.5.3: keep label and count separate words of the visible text the aria-label repeats. */}
+                                    {' '}
                                     <span className="text-base font-bold tabular-nums text-foreground">{format.number(row.value)}</span>
                                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                 </span>

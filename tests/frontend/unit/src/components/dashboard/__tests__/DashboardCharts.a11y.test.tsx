@@ -9,6 +9,7 @@ import { RiskDistributionMatrix } from '@/components/dashboard/RiskDistributionM
 import { RiskTrendChart } from '@/components/dashboard/RiskTrendChart';
 import { DashboardFilterProvider } from '@/contexts/DashboardFilterContext';
 import i18n from '@/i18n';
+import { expectLabelInName } from '@test/labelInName';
 
 vi.mock('@/hooks/useRiskHubConfig', () => ({
     useRiskThresholds: () => ({ thresholds: { critical: 16, high: 10, medium: 5 } }),
@@ -149,6 +150,24 @@ describe('risk distribution matrix — Czech plurals and named cells', () => {
         const five = screen.getByRole('button', { name: /^Zobrazit 5 rizik při pravděpodobnosti 4, dopadu 4 \(Kritické\)$/ });
         expect(five).toHaveTextContent('Rizik');
         expect(screen.getByRole('list', { name: 'Úrovně rizika' })).toHaveTextContent('Kritické');
+    });
+
+    it.each(['en', 'cs'] as const)('keeps each cell\'s visible count and label inside its accessible name in %s (WCAG 2.5.3)', async (language) => {
+        if (language === 'cs') await useCzech();
+        render(
+            <RiskDistributionMatrix
+                distribution={[
+                    { probability: 1, impact: 1, count: 1 },
+                    { probability: 2, impact: 2, count: 2 },
+                    { probability: 4, impact: 4, count: 5 },
+                ]}
+                onCellClick={vi.fn()}
+            />,
+        );
+
+        const cells = screen.getAllByRole('button');
+        expect(cells).toHaveLength(3);
+        for (const cell of cells) expectLabelInName(cell);
     });
 });
 
