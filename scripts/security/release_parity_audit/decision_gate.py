@@ -3,7 +3,9 @@
 Workflows run this with ``if: always()`` after the audit step, so the decision,
 the P0/P1 finding ids and their one-line reasons reach the job log and step
 summary even when the audit failed or its artifact cannot be downloaded
-(R1-CI-4). Only GO exits 0; a missing or malformed decision fails closed.
+(R1-CI-4). Only GO exits 0, and only when ``findings.json`` holds no P0/P1
+finding; a missing or malformed decision, or a JSON object that repeats a key
+(the later value would otherwise silently win), fails closed.
 
 Standard library only: the gate runs with the runner's plain ``python3``.
 """
@@ -17,12 +19,31 @@ from pathlib import Path
 
 from release_parity_audit.reporting import release_decision_summary_lines, summary_markdown
 
+BLOCKING_SEVERITIES = frozenset({"P0", "P1"})
+
+
+class _DuplicateKey(ValueError):
+    def __init__(self, key: str) -> None:
+        super().__init__(key)
+        self.key = key
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateKey(key)
+        result[key] = value
+    return result
+
 
 def _read_json(path: Path) -> tuple[object | None, str | None]:
     try:
-        return json.loads(path.read_text(encoding="utf-8")), None
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_object), None
     except FileNotFoundError:
         return None, f"{path.name} was not written"
+    except _DuplicateKey as exc:
+        return None, f"{path.name} repeats key {exc.key!r}"
     except (OSError, UnicodeError, ValueError) as exc:
         return None, f"{path.name} is unreadable ({type(exc).__name__})"
 
@@ -38,6 +59,10 @@ def gate_lines(artifact_root: Path) -> tuple[list[str], bool]:
         errors.append("findings.json is not a JSON array")
     if errors:
         decision = {"decision": "MISSING" if decision_error else "INVALID"}
+    if not errors and isinstance(decision, dict) and decision.get("decision") == "GO" and isinstance(findings, list):
+        blocking = [item for item in findings if isinstance(item, dict) and item.get("severity") in BLOCKING_SEVERITIES]
+        if blocking:
+            errors.append(f"decision GO contradicts {len(blocking)} P0/P1 finding(s) in findings.json")
     lines = release_decision_summary_lines(decision, findings)
     lines.extend(f"Evidence error: {error}" for error in errors)
     is_go = not errors and isinstance(decision, dict) and decision.get("decision") == "GO"
