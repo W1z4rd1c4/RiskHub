@@ -131,5 +131,6 @@ Added after the review; the findings and evidence above are unchanged.
   rebuild both images, rerun Trivy and the Syft/Grype SBOM correlation under the
   unchanged HIGH/CRITICAL gates and exception policy, and retain their reports as
   the `container-security-reports` and `dbtasks-container-security-reports`
-  artifacts. The run identifiers and the disposition of each MEDIUM match are
+  artifacts. Both jobs also print every Grype match, with its severity, in the
+  job log. The run identifiers and the disposition of each MEDIUM match are
   recorded on #305, not in this report.
