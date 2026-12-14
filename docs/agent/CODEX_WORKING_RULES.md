@@ -19,7 +19,7 @@ Documentation and work-tracking authority is defined in
 
 ## Codex-Specific Deltas
 
-- Resolve repository skills using
+- Resolve skills using
   [`docs/agent/SKILLS_RESOLUTION.md`](./SKILLS_RESOLUTION.md).
 - Prefer repository-local instructions and commands over inferred defaults.
 - When Codex is operating from a referenced Issue or pull request, use that live
