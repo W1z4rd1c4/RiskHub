@@ -6,7 +6,6 @@ from app.schemas.access import (
 )
 from app.schemas.approval_request import (
     ApprovalActionTypeEnum,
-    ApprovalEditRequestCreate,
     ApprovalRequestCapabilities,
     ApprovalRequestCreate,
     ApprovalRequestListResponse,
@@ -65,7 +64,6 @@ from app.schemas.issue import (
 )
 from app.schemas.notification import (
     NotificationBase,
-    NotificationCreate,
     NotificationListResponse,
     NotificationPreferences,
     NotificationPreferencesUpdate,
@@ -83,7 +81,6 @@ from app.schemas.risk import (
     RiskRead,
     RiskStatusEnum,
     RiskSummary,
-    RiskTypeEnum,
     RiskUpdate,
 )
 from app.schemas.risk_questionnaire import (
@@ -95,8 +92,6 @@ from app.schemas.risk_questionnaire import (
 )
 from app.schemas.user import (
     AccessScopeEnum,
-    DepartmentBase,
-    DepartmentRead,
     RoleBase,
     RoleRead,
     UserBase,
@@ -137,8 +132,6 @@ __all__ = [
     "UserRead",
     "UserBrief",
     "AccessScopeEnum",
-    "DepartmentBase",
-    "DepartmentRead",
     "PermissionRead",
     "RoleWithPermissions",
     "AccessUserRead",
@@ -160,7 +153,6 @@ __all__ = [
     "ControlExecutionListResponse",
     "ControlExecutionRead",
     # Risk schemas
-    "RiskTypeEnum",
     "RiskStatusEnum",
     "ControlEffectivenessEnum",
     "RiskBase",
@@ -178,14 +170,12 @@ __all__ = [
     "ApprovalActionTypeEnum",
     "ApprovalRequestCreate",
     "ApprovalRequestCapabilities",
-    "ApprovalEditRequestCreate",
     "ApprovalRequestResolve",
     "ApprovalRequestRead",
     "ApprovalRequestListResponse",
     # Notification schemas
     "NotificationTypeEnum",
     "NotificationBase",
-    "NotificationCreate",
     "NotificationRead",
     "NotificationListResponse",
     "NotificationPreferences",

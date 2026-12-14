@@ -13,16 +13,6 @@ class DepartmentBase(BaseModel):
     description: Optional[str] = Field(None, max_length=500, description="Department description")
 
 
-class DepartmentRead(DepartmentBase):
-    """Schema for reading a Department."""
-
-    id: int
-    created_at: UtcAwareDatetime
-    updated_at: UtcAwareDatetime
-
-    model_config = {"from_attributes": True}
-
-
 class DepartmentSummary(BaseModel):
     """Minimal schema for department list views with counts."""
 

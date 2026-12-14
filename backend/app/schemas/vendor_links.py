@@ -4,7 +4,6 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from app.core.datetime_utils import UtcAwareDatetime
 from app.schemas.control import ControlMonitoringBundle, ControlStatusEnum
 from app.schemas.risk import RiskStatusEnum
 
@@ -80,16 +79,5 @@ class LinkedKRIRead(BaseModel):
     risk_process: str | None = None
     risk_department_name: str | None = None
     is_archived: bool = False
-
-    model_config = {"from_attributes": True}
-
-
-class LinkedVendorRiskFactorRead(BaseModel):
-    id: int
-    vendor_id: int
-    category_key: str
-    description: str
-    created_at: UtcAwareDatetime
-    updated_at: UtcAwareDatetime
 
     model_config = {"from_attributes": True}

@@ -46,7 +46,7 @@ from app.models.role import Permission, Role, RolePermission, RoleType
 from app.models.scheduler_job_run import SchedulerJobRun
 from app.models.threat import Threat
 from app.models.user import User
-from app.models.vendor import Vendor, VendorReplaceability, VendorType
+from app.models.vendor import Vendor, VendorType
 from app.models.vendor_contract import VendorContract
 from app.models.vendor_control_link import VendorControlLink
 from app.models.vendor_kri_link import VendorKRILink
@@ -113,7 +113,6 @@ __all__ = [
     "RiskQuestionnaireClarification",
     "Vendor",
     "VendorType",
-    "VendorReplaceability",
     "VendorContract",
     "VendorSubOutsourcing",
     "VendorRiskLink",
