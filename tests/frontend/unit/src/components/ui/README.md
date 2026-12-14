@@ -50,3 +50,9 @@ Feedback (roadmap 1.12, §4.16): `feedbackToast.test.tsx` covers
 tone icons, polite vs assertive announcements, `errorKeys` translation,
 translated en/cs default titles, 5 s / 8 s / action durations, the 3-toast cap,
 id replacement, `dismiss`, a stable API and the no-provider fallback.
+
+`motionPreferences.test.tsx` is the `MotionPreferences` contract (#191): it
+adds no element of its own, inside it `usePrefersReducedMotion` /
+`useMotionTransition` follow the OS `prefers-reduced-motion` setting (named
+transitions become `INSTANT_TRANSITION`; a consumer mounted after a change
+reads the new value), and without it the setting is not read.
