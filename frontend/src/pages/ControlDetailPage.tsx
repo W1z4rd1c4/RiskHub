@@ -3,7 +3,6 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
     Archive,
-    Edit,
     History,
     Plus,
     Target,
@@ -28,6 +27,7 @@ import { ControlDetailOverviewTab } from '@/pages/controls/ControlDetailOverview
 import { ContextualIssueAction } from '@/pages/detail/ContextualIssueAction';
 import { DetailActionBanner } from '@/pages/detail/DetailActionBanner';
 import { DetailLoadUnavailableState, DetailStaleWarning } from '@/pages/detail/DetailLoadState';
+import { DetailEditButton } from '@/pages/detail/DetailEditButton';
 import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 import { useDetailQuery } from '@/pages/detail/useDetailQuery';
 import { useControlDetailWorkflow } from '@/pages/controls/useControlDetailWorkflow';
@@ -136,14 +136,10 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
                     <>
                     {/* Edit button: show for controls:write OR control owner */}
                     {canUpdateControl && (
-                        <Button
-                            type="button"
-                            variant="accent"
+                        <DetailEditButton
+                            label={t('controls:edit_control')}
                             onClick={() => navigate(appendRegisterReturnTo(`/controls/${control.id}/edit`, returnTo))}
-                        >
-                            <Edit aria-hidden="true" />
-                            {t('controls:edit_control')}
-                        </Button>
+                        />
                     )}
                     <ContextualIssueAction
                         buttonLabel={tIssues('actions.new_issue')}

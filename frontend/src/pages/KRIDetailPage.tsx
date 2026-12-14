@@ -1,5 +1,5 @@
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { Archive, Edit2, Target, Plus, Clock, History, RotateCcw } from 'lucide-react';
+import { Archive, Target, Plus, Clock, History, RotateCcw } from 'lucide-react';
 import { KRIModal } from '@/components/kri/KRIModal';
 import { KRIValueModal } from '@/components/kri/KRIValueModal';
 import { KRIHistoryEditModal } from '@/components/kri/KRIHistoryEditModal';
@@ -18,6 +18,7 @@ import { canArchive, resolveCapabilityFlag } from '@/lib/capabilities';
 import { translateUiMessage, useFormat, useTranslation } from '@/i18n/hooks';
 import { DetailLoadUnavailableState, DetailStaleWarning } from '@/pages/detail/DetailLoadState';
 import { ContextualIssueAction } from '@/pages/detail/ContextualIssueAction';
+import { DetailEditButton } from '@/pages/detail/DetailEditButton';
 import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 import { kriDetailTabs, useKriDetailState } from '@/pages/detail/useKriDetailState';
 import { hasPendingKriApproval } from '@/pages/kris/kriColumns';
@@ -173,9 +174,7 @@ function KRIDetailRoute({ rawId }: { rawId: string | undefined }) {
                             onOpen={() => setIsIssueModalOpen(true)}
                         />
                         {canUpdateKri && (
-                            <Button variant="outline" onClick={() => setIsEditModalOpen(true)}>
-                                <Edit2 aria-hidden="true" /> {t('common:actions.edit')}
-                            </Button>
+                            <DetailEditButton label={t('kris:edit_kri')} onClick={() => setIsEditModalOpen(true)} />
                         )}
                         {kri.is_archived ? (
                             restoreState.canRestore && <Button

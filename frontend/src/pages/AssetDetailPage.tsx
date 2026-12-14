@@ -1,7 +1,7 @@
 import { governedReasonRequirement } from '@/lib/governedReasonRequirement';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, ArchiveRestore, Pencil } from 'lucide-react';
+import { Archive, ArchiveRestore } from 'lucide-react';
 
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
 import { PageContainer } from '@/components/layout/PageContainer';
@@ -17,6 +17,7 @@ import { useTranslation, useFormat } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { assetApi } from '@/services/assetApi';
 import type { Asset } from '@/types/asset';
+import { DetailEditButton } from '@/pages/detail/DetailEditButton';
 import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 
 import { DetailField, DetailFieldList } from './detail/DetailField';
@@ -251,14 +252,11 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
                             </Button>
                         )}
                         {canEdit && !resolveCapabilityFlag(asset.capabilities, 'business_edit_blocked') && asset.ownership_status !== 'pending_governance' && (
-                            <Button
-                                variant="outline"
+                            <DetailEditButton
+                                label={t('actions.edit')}
                                 onClick={() => navigate(appendRegisterReturnTo(`/assets/${asset.id}/edit`, returnTo))}
                                 data-testid="asset-detail-edit"
-                            >
-                                <Pencil aria-hidden="true" />
-                                {t('actions.edit')}
-                            </Button>
+                            />
                         )}
                         {canArchive && !resolveCapabilityFlag(asset.capabilities, 'business_edit_blocked') && (
                             <Button

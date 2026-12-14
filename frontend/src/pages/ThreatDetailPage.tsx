@@ -1,7 +1,7 @@
 import { useProtectedDetailShell } from './detail/useProtectedDetailShell';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, ArchiveRestore, Pencil } from 'lucide-react';
+import { Archive, ArchiveRestore } from 'lucide-react';
 
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
 import { PageContainer } from '@/components/layout/PageContainer';
@@ -19,6 +19,7 @@ import type { Threat } from '@/types/threat';
 import { DetailField, DetailFieldList } from './detail/DetailField';
 import { DetailSection } from './detail/DetailSection';
 import { EditBlockedState } from './detail/EditBlockedState';
+import { DetailEditButton } from './detail/DetailEditButton';
 import { EntityDetailHeader } from './detail/EntityDetailHeader';
 import { OwnershipGovernanceAlert } from './detail/OwnershipGovernanceAlert';
 import { FormCapabilityGateState } from './shared/FormCapabilityGateState';
@@ -253,14 +254,11 @@ export function ThreatDetailPage({ mode = 'view' }: ThreatDetailPageProps) {
                             </Button>
                         )}
                         {canEdit && !threat.pending_change && threat.stewardship_status !== 'pending_governance' && (
-                            <Button
-                                variant="outline"
+                            <DetailEditButton
+                                label={t('actions.edit')}
                                 onClick={() => navigate(appendRegisterReturnTo(`/threats/${threat.id}/edit`, returnTo))}
                                 data-testid="threat-detail-edit"
-                            >
-                                <Pencil aria-hidden="true" />
-                                {t('actions.edit')}
-                            </Button>
+                            />
                         )}
                         {canArchive && (
                             <Button

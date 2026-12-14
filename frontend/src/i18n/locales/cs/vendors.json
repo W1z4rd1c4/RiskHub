@@ -13,6 +13,7 @@
   "actions": {
     "new": "Nový dodavatel",
     "edit": "Upravit",
+    "edit_vendor": "Upravit dodavatele",
     "save": "Uložit",
     "submit_for_approval": "Odeslat ke schválení",
     "create": "Vytvořit",
