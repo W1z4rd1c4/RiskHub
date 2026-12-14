@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import { MotionConfig, useReducedMotionConfig, type Transition } from 'framer-motion';
+import { useReducedMotionConfig, type Transition } from 'framer-motion';
 
 /**
  * Motion vocabulary (#191, UIC-17). `components/ui/README.md` "Motion vocabulary" names
@@ -7,7 +6,7 @@ import { MotionConfig, useReducedMotionConfig, type Transition } from 'framer-mo
  *
  * The durations are the Tailwind `transitionDuration` tokens (`duration-fast` / `-base` /
  * `-slow` in `tailwind.config.js`), so a CSS transition and a Framer transition with the
- * same name take the same time; `motion.test.ts` keeps the two in step.
+ * same name take the same time; `tests/frontend/unit/src/lib/motion.test.tsx` keeps the two in step.
  */
 export const MOTION_DURATION_MS = {
     fast: 150,
@@ -53,12 +52,4 @@ export function useMotionTransition(name: MotionTransitionName): Transition {
  */
 export function usePrefersReducedMotion(): boolean {
     return useReducedMotionConfig() === true;
-}
-
-/**
- * The app-wide motion preference (mounted once in `App.tsx`): Framer follows the user's
- * `prefers-reduced-motion` setting, and `useMotionTransition` reads the same setting.
- */
-export function MotionPreferences({ children }: { children: ReactNode }) {
-    return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
 }

@@ -9,11 +9,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
     MOTION_DURATION_MS,
     MOTION_TRANSITIONS,
-    MotionPreferences,
     REDUCED_MOTION_TRANSITION,
     useMotionTransition,
     type MotionTransitionName,
 } from '@/lib/motion';
+import { MotionPreferences } from '@/components/ui/MotionPreferences';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const tailwindConfig = readFileSync(resolve(repoRoot, 'frontend/tailwind.config.js'), 'utf8');

@@ -167,7 +167,7 @@ async function tabTo(page: Page, target: Locator, maxTabs = 250): Promise<void> 
 }
 
 /** Rendering a state never moves focus: it is on the body or the route's own `h1` focus target. */
-async function expectFocusNotMovedInto(page: Page, region: Locator): Promise<void> {
+async function expectFocusNotMovedInto(region: Locator): Promise<void> {
     const focus = await region.evaluate((element) => {
         const active = document.activeElement;
         return {
@@ -224,7 +224,7 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
             await expect(state).toHaveAttribute('role', 'alert');
             await expect(state.getByRole('heading', { level: 1, name: COPY.en.unavailableTitle })).toBeVisible();
             await expect(page.locator('#main-content [role="alert"]')).toHaveCount(1);
-            await expectFocusNotMovedInto(page, state);
+            await expectFocusNotMovedInto(state);
             await expectNoHorizontalOverflow(page);
 
             const retry = state.getByRole('button', { name: COPY.en.retry });
@@ -256,7 +256,7 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
         // Retained data: the record stays on screen with its own title, no page replacement.
         await expect(title).toHaveText(/E2E-ISSUE-001/);
         await expect(page.getByTestId('detail-load-unavailable')).toHaveCount(0);
-        await expectFocusNotMovedInto(page, banner);
+        await expectFocusNotMovedInto(banner);
 
         const retry = banner.getByRole('button', { name: COPY.en.retry });
         await tabTo(page, retry);
@@ -284,7 +284,7 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
         await expect(page.getByRole('heading', { name: COPY.en.currentValue })).toBeVisible();
         await expect(page.getByTestId('detail-load-unavailable')).toHaveCount(0);
         await expectContained(alert, section);
-        await expectFocusNotMovedInto(page, section);
+        await expectFocusNotMovedInto(section);
 
         const retry = alert.getByRole('button', { name: COPY.en.retry });
         await tabTo(page, retry);
@@ -355,7 +355,7 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
         await expect(page.getByTestId('dashboard-control-trend-card')).toBeVisible();
         await expect(page.getByTestId('dashboard-gross-risk-matrix-card')).toBeVisible();
         await expectContained(alert, breachWidget);
-        await expectFocusNotMovedInto(page, breachWidget);
+        await expectFocusNotMovedInto(breachWidget);
 
         const retry = alert.getByRole('button', { name: COPY.en.retry });
         await tabTo(page, retry);
@@ -392,7 +392,7 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
                         await expect(sectionAlert.getByRole('button', { name: copy.retry })).toBeVisible();
                         await expect(page.getByRole('heading', { name: copy.currentValue })).toBeVisible();
                         await expectContained(sectionAlert, section);
-                        await expectFocusNotMovedInto(page, section);
+                        await expectFocusNotMovedInto(section);
                         await expectNoHorizontalOverflow(page);
 
                         await open(page, '/', presentation, width);
