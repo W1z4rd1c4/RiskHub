@@ -86,6 +86,13 @@ EXPECTED_BACKEND_RUN_STEP_SHA256 = {
         "168646568c5ce6ce70ecab7051066616e1b1a6ea9f4a54e45e9250be11689edb"
     ),
 }
+# The DB-task lane's Syft + Grype step: its exact run text, so nothing can hide the
+# Grype table or the --fail-on high exit (redirects, wrappers, filters, attach flags).
+EXPECTED_DBTASKS_RUN_STEP_SHA256 = {
+    "Generate and Scan Backend DB Tasks SBOM": (
+        "d6fc2d1848cd9b1c57320287f402d9e505aeccb152da3cb8b559907cb70cd47a"
+    ),
+}
 EXPECTED_STATUS_RECORD_COMMAND = (
     'python3 scripts/security/frontend_trivy_status.py record '
     '--outcome "$FRONTEND_TRIVY_OUTCOME" '
@@ -567,6 +574,32 @@ def _validate_injected_finding_workflow() -> list[str]:
     return errors
 
 
+def _validate_dbtasks_scan_steps(workflow: dict) -> list[str]:
+    errors: list[str] = []
+    try:
+        job = workflow["jobs"]["dbtasks-container-security"]
+        steps = job["steps"]
+    except (KeyError, TypeError) as exc:
+        return [f"unable to load dbtasks-container-security job: {exc}"]
+    _reject_run_defaults(errors, "DB-tasks container job", job)
+    _reject_continue_on_error(errors, "DB-tasks container job", job)
+    if "if" in job:
+        errors.append("DB-tasks container job must not be conditional")
+    for name, expected_digest in EXPECTED_DBTASKS_RUN_STEP_SHA256.items():
+        matches = [step for step in steps if step.get("name") == name]
+        subject = f"DB-tasks security step {name!r}"
+        if len(matches) != 1:
+            errors.append(f"{subject} must appear exactly once")
+            continue
+        (step,) = matches
+        _require_exact_keys(errors, subject, step, {"name", "if", "run"})
+        if step.get("if") != "always()":
+            errors.append(f"{subject} must run with if: always()")
+        if _script_sha256(step.get("run")) != expected_digest:
+            errors.append(f"{subject} script must match exactly")
+    return errors
+
+
 def validate() -> list[str]:
     errors = _validate_injected_finding_workflow()
 
@@ -608,6 +641,7 @@ def validate() -> list[str]:
         return [*errors, f"unable to load container-security workflow: {exc}"]
 
     errors.extend(_validate_production_triggers(workflow))
+    errors.extend(_validate_dbtasks_scan_steps(workflow))
     _validate_workflow_schema(
         errors,
         "production security workflow",
