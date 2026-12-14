@@ -17,7 +17,9 @@ from .constants import source_type_value
 
 @dataclass(frozen=True)
 class ResolvedIssueSource:
-    department_id: int
+    # None when the source record itself has no department (risk/control
+    # department columns are nullable); callers decide whether that is fatal.
+    department_id: int | None
     source_type: IssueSourceType
     source_id: int | None
     link_values: dict[str, int]
