@@ -318,6 +318,88 @@ describe.each(cases)('$entity protected detail network lifecycle', (testCase) =>
         },
     );
 
+    it('submits one archive for a double confirmation before the dialog re-renders', async () => {
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => { release = resolve; });
+        const archived: number[] = [];
+        const { user } = setup(testCase);
+        server.use(http.delete(`*/api/v1/${testCase.collection}/:id`, async ({ params }) => {
+            archived.push(Number(params.id));
+            await pending;
+            return new HttpResponse(null, { status: 204 });
+        }));
+        await screen.findByRole('heading', { name: 'Record 7' });
+        await user.click(screen.getByRole('button', { name: /^archive$/i }));
+        const form = screen.getByRole('alertdialog').querySelector('form')!;
+        act(() => { fireEvent.submit(form); fireEvent.submit(form); });
+        await waitFor(() => expect(archived).toEqual([7]));
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
+        expect(archived).toEqual([7]);
+        await act(async () => { release(); await pending; });
+    });
+
+    it('submits one restore for a double activation before the page re-renders', async () => {
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => { release = resolve; });
+        const restored: number[] = [];
+        setup(testCase, true);
+        server.use(http.post(`*/api/v1/${testCase.collection}/:id/restore`, async ({ params }) => {
+            restored.push(Number(params.id));
+            await pending;
+            return HttpResponse.json(record(testCase.entity, Number(params.id)));
+        }));
+        await screen.findByRole('heading', { name: 'Record 7' });
+        const restore = screen.getByRole('button', { name: /restore|unarchive/i });
+        act(() => { fireEvent.click(restore); fireEvent.click(restore); });
+        await waitFor(() => expect(restored).toEqual([7]));
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
+        expect(restored).toEqual([7]);
+        await act(async () => { release(); await pending; });
+    });
+
+    it('lets record B archive while record A archive is still in flight', async () => {
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => { release = resolve; });
+        const archived: number[] = [];
+        const { router, user } = setup(testCase);
+        server.use(http.delete(`*/api/v1/${testCase.collection}/:id`, async ({ params }) => {
+            archived.push(Number(params.id));
+            if (Number(params.id) === 7) await pending;
+            return new HttpResponse(null, { status: 204 });
+        }));
+        await screen.findByRole('heading', { name: 'Record 7' });
+        await user.click(screen.getByRole('button', { name: /^archive$/i }));
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /^archive$/i }));
+        await waitFor(() => expect(archived).toEqual([7]));
+        await act(() => router.navigate(`/${testCase.collection}/8`));
+        await screen.findByRole('heading', { name: 'Record 8' });
+        await user.click(screen.getByRole('button', { name: /^archive$/i }));
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /^archive$/i }));
+        await waitFor(() => expect(archived).toEqual([7, 8]));
+        await waitFor(() => expect(router.state.location.pathname).toBe(`/${testCase.collection}`));
+        await act(async () => { release(); await pending; });
+    });
+
+    it('lets record B restore while record A restore is still in flight', async () => {
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => { release = resolve; });
+        const restored: number[] = [];
+        const { router, user } = setup(testCase, true);
+        server.use(http.post(`*/api/v1/${testCase.collection}/:id/restore`, async ({ params }) => {
+            restored.push(Number(params.id));
+            if (Number(params.id) === 7) await pending;
+            return HttpResponse.json(record(testCase.entity, Number(params.id)));
+        }));
+        await screen.findByRole('heading', { name: 'Record 7' });
+        await user.click(screen.getByRole('button', { name: /restore|unarchive/i }));
+        await waitFor(() => expect(restored).toEqual([7]));
+        await act(() => router.navigate(`/${testCase.collection}/8`));
+        await screen.findByRole('heading', { name: 'Record 8' });
+        await user.click(screen.getByRole('button', { name: /restore|unarchive/i }));
+        await waitFor(() => expect(restored).toEqual([7, 8]));
+        await act(async () => { release(); await pending; });
+    });
+
     it('already reports restore rejection without removing the loaded record', async () => {
         const { user } = setup(testCase, true);
         server.use(http.post(`*/api/v1/${testCase.collection}/7/restore`, () =>
