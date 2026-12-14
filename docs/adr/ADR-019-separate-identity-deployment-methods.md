@@ -184,9 +184,15 @@ revive sessions to restore availability.
   complete secure profile and refuses each incomplete variant; foreign settings fail.
 - `tests/backend/pytest/test_production_contract_docs.py`: runtime startup admits the
   complete native profile and refuses incomplete or mixed configuration.
-- `tests/backend/pytest/test_native_deploy_contracts.py` and
-  `tests/backend/pytest/test_deploy_renderer_contracts.py`: each method renders only its
-  own keys; foreign keys and secret files fail before output.
+- `tests/backend/pytest/test_native_deploy_contracts.py`:
+  `test_each_method_renders_only_its_own_keys` renders both methods for both targets
+  and checks each runtime carries only its own keys;
+  `test_entra_method_refuses_native_configuration`,
+  `test_native_method_refuses_entra_configuration_by_name` and
+  `test_entra_method_refuses_native_secret_files` (plus the native `entra_client_secret`
+  refusal of `test_native_secret_scaffold_preserves_files_but_render_refuses_entra_secrets`)
+  prove foreign keys and secret files fail by name before output. The Entra
+  inputs reuse the `test_deploy_renderer_contracts.py` fixture writers.
 - `tests/backend/pytest/test_install_script_contracts.py`: fresh non-interactive
   installs require an explicit method.
 - `tests/backend/pytest/test_native_negative_network.py`: every native journey, in
