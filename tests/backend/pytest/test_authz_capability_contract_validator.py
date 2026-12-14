@@ -166,17 +166,30 @@ def test_directory_admin_lifecycle_contract_is_split_from_users_directory() -> N
 
 
 @pytest.mark.parametrize("contract_docs_touched", [False, True])
+@pytest.mark.parametrize(
+    "page_name",
+    [
+        "ExamplePage.tsx",
+        # Git C-quotes non-ASCII, quote, backslash and control characters in paths
+        # by default; such names must not slip past the doc-touch gate.
+        "\u00c9gal.tsx",
+        'Say "hi" \\ page.tsx',
+    ],
+)
 def test_doc_touch_gate_treats_new_broad_frontend_authz_page_as_sensitive(
-    tmp_path, contract_docs_touched
+    tmp_path, contract_docs_touched, page_name
 ) -> None:
     repo = build_cli_repo(tmp_path)
-    page = "frontend/src/pages/ExamplePage.tsx"
+    pages = "frontend/src/pages/"
+    page = pages + page_name
     manifest = json.loads((repo / MANIFEST).read_text())
-    manifest["actions"][0]["frontend_gate"] = page
-    manifest["sensitive_change_paths"].append("frontend/src/pages/")
+    # The gate references the page directory: contract path references cannot
+    # spell names outside [A-Za-z0-9_./-], but the doc-touch gate must still see them.
+    manifest["actions"][0]["frontend_gate"] = pages
+    manifest["sensitive_change_paths"].append(pages)
     (repo / MANIFEST).write_text(json.dumps(manifest))
     markdown = (repo / MD).read_text()
-    (repo / MD).write_text(markdown.replace("frontend/src/synthetic.ts", page))
+    (repo / MD).write_text(markdown.replace("frontend/src/synthetic.ts", pages))
     commit_all(repo)
 
     # A page that did not exist at the base ref has no prior diff context; its
