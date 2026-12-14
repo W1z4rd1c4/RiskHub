@@ -851,8 +851,22 @@ UNRESOLVED_DYNAMIC_IMPORT = "<unresolved dynamic import>"
 _MODULE_SEARCH_PATHS = ("backend", "scripts/security", "")
 
 
+_MODULE_FILE_CACHE: dict[tuple[str, Path], Path | None] = {}
+
+
 def _module_file(module: str, root: Path) -> Path | None:
-    """The source file of `module`: first-party from `root`, otherwise its installed spec."""
+    """The source file of `module`: first-party from `root`, otherwise its installed spec.
+
+    Cached per (module, root); a sandbox gets its own root, and file contents are
+    re-read by `_module_index` when they change.
+    """
+    key = (module, root)
+    if key not in _MODULE_FILE_CACHE:
+        _MODULE_FILE_CACHE[key] = _find_module_file(module, root)
+    return _MODULE_FILE_CACHE[key]
+
+
+def _find_module_file(module: str, root: Path) -> Path | None:
     parts = module.split(".")
     if not all(part.isidentifier() for part in parts):
         return None
@@ -882,7 +896,7 @@ def _module_index(module: str, root: Path) -> tuple[dict[str, str], tuple[str, .
     path = _module_file(module, root)
     if path is None:
         return {}, ()
-    key = (path.resolve(), path.stat().st_mtime_ns)
+    key = (path, path.stat().st_mtime_ns)
     if key in _BINDINGS_CACHE:
         return _BINDINGS_CACHE[key]
     try:
