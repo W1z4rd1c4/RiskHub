@@ -9,6 +9,28 @@ records the imported artifact and verification requirements. CI compares every
 generated input byte-for-byte with fresh native output. This README is the sole
 documentation exception to that directory comparison.
 
+## Compatible dependency refresh: 2026-12-14 (Refs #330)
+
+The compatible, non-framework part of the grouped Dependabot update moves these
+direct production pins: uvicorn[standard] 0.52.4 -> 0.54.0, alembic 1.19.2 ->
+1.20.1, cryptography 50.0.1 -> 50.0.2, email-validator 2.3.0 -> 2.4.0, msal
+1.38.0 -> 1.39.0 and, in the DB-task lane only, psycopg2-binary 2.9.12 ->
+2.9.13. The development/audit graph additionally moves Mypy 2.4.0 -> 2.4.1 and
+Setuptools 84.1.0 -> 84.2.1. Every locked wheel hash was compared with PyPI.
+FastAPI, Starlette, SQLAlchemy, SQLAlchemy-Utils, asyncpg, pwdlib, PyOTP,
+HTTPX, structlog, redis, bcrypt, argon2-cffi, the Prometheus instrumentator,
+protobuf, Ruff and pip stay pinned for the framework migration (#224);
+pydantic, pydantic-core and pydantic-settings are deferred with them because
+their new minor releases change validation, JSON-schema and settings-decoding
+behaviour. The development lock was regenerated with
+`refresh_python_dependency_lock.py --upgrade-package` for exactly the eight
+changed packages, and a full `--check` resolution agrees. uvicorn 0.54 also
+trusts `::1` alongside `127.0.0.1` in its default `FORWARDED_ALLOW_IPS`; the
+container entrypoints do not override it. The runtime graph still contains 63
+packages; DB tasks add only `psycopg2-binary` (64 packages).
+`requirements-pip.lock` is unchanged. Generation, verification and Dockerfile
+equality were repeated exactly as for the development lock refresh below.
+
 ## Development lock refresh: 2026-12-14 (supersedes #332)
 
 The canonical full development-lock refresh
