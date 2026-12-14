@@ -42,7 +42,10 @@ from release_parity_audit.env_preparation import (
     prepare_deploy_cli_prod_layout,
     prepare_prod_env_files,
 )
-from release_parity_audit.facade import release_parity_phases
+from release_parity_audit.facade import (
+    release_parity_identity_lane_phases,
+    release_parity_phases,
+)
 from release_parity_audit.fingerprints import (
     capture_backend_fingerprint,
     docker_container_identity,
@@ -52,12 +55,23 @@ from release_parity_audit.fingerprints import (
     start_background_service,
 )
 from release_parity_audit.http_probe import http_json, wait_http
+from release_parity_audit.identity_lanes import (
+    DEFAULT_NEGATIVE_NETWORK_RESULTS,
+    IdentityLaneContext,
+    add_identity_lane_arguments,
+    identity_lane_audit_options,
+    resolve_regression_python,
+    run_identity_lanes,
+    subprocess_lane_runner,
+    validate_identity_lane_arguments,
+)
 from release_parity_audit.launch_classifier import (
     build_launch_failure_fingerprint,
     classify_launch_failure,
 )
 from release_parity_audit.phase_runner import ReleaseParityPhaseRunner
 from release_parity_audit.reporting import (
+    build_identity_lanes_report,
     build_report,
     build_run_status,
     matrix_payload,
@@ -102,9 +116,24 @@ CORE_FRONTEND_PACKAGES = [
 
 
 class ReleaseParityAudit:
-    def __init__(self, run_id: str, run_prod_readiness: bool = True) -> None:
+    def __init__(
+        self,
+        run_id: str,
+        run_prod_readiness: bool = True,
+        *,
+        identity_lanes_only: bool = False,
+        identity_lane_ids: list[str] | None = None,
+        negative_network_results_dir: Path | None = None,
+    ) -> None:
         self.run_id = validate_run_id(run_id)
         self.run_prod_readiness = run_prod_readiness
+        if identity_lane_ids and not identity_lanes_only:
+            raise ValueError("a full release parity run covers every identity lane")
+        self.identity_lanes_only = identity_lanes_only
+        self.identity_lane_ids = list(identity_lane_ids) if identity_lane_ids else None
+        self.negative_network_results_dir = (
+            negative_network_results_dir or ROOT_DIR / DEFAULT_NEGATIVE_NETWORK_RESULTS
+        )
         results_root = (ROOT_DIR / "tests" / "results").resolve()
         self.artifact_root = (
             results_root / f"release-parity-audit-{self.run_id}"
@@ -134,6 +163,8 @@ class ReleaseParityAudit:
         self.findings: list[dict[str, Any]] = []
         self.decision: dict[str, Any] = {}
         self.run_status: dict[str, Any] = {}
+        # None until the identity_lanes phase runs; the full phase list always runs it.
+        self.identity_lanes: dict[str, Any] | None = None
 
         for path in [
             self.artifact_root,
@@ -464,6 +495,50 @@ class ReleaseParityAudit:
         self.ui_parity = evaluate_ui_parity(self.runtime_fingerprints)
         self._write_json(self.ui_dir / "parity.json", self.ui_parity)
 
+    def _run_identity_lanes(self) -> None:
+        lane_logs = self.logs_dir / "identity-lanes"
+        lane_logs.mkdir(parents=True, exist_ok=True)
+        context = IdentityLaneContext(
+            repo_root=ROOT_DIR,
+            work_root=self.tmp_dir / "identity-lanes",
+            candidate_git_sha=self.baseline.get("git_sha"),
+            negative_network_dir=self.negative_network_results_dir,
+            run=subprocess_lane_runner(
+                lane_logs, record=self.run_state.record_command_result
+            ),
+            regression_python=resolve_regression_python(ROOT_DIR, os.environ),
+        )
+        self.identity_lanes = run_identity_lanes(
+            context, lane_ids=self.identity_lane_ids
+        )
+        self._write_json(
+            self.fingerprints_dir / "identity-lanes.json", self.identity_lanes
+        )
+
+    def _write_identity_lanes_report(self) -> None:
+        matrix_path = self.artifact_root / "matrix.json"
+        self._write_json(matrix_path, matrix_payload(self.command_results))
+        self.run_status = build_run_status(
+            run_id=self.run_id,
+            generated_at_utc=self._iso(self._utc_now()),
+            decision={"decision": "NOT_EVALUATED"},
+            required_failures=self.required_failures,
+            artifact_root=self.artifact_root,
+            matrix_path=matrix_path,
+            identity_lanes=self.identity_lanes,
+            scope="identity_lanes_only",
+        )
+        self._write_json(self.artifact_root / "run_status.json", self.run_status)
+        self._write_text(
+            self.artifact_root / "report.md",
+            build_identity_lanes_report(
+                run_id=self.run_id,
+                baseline=self.baseline,
+                identity_lanes=self.identity_lanes or {},
+                evidence_path=self.fingerprints_dir / "identity-lanes.json",
+            ),
+        )
+
     def _evaluate_findings_and_decision(self) -> None:
         self.findings, self.decision = evaluate_findings_and_decision(
             run_id=self.run_id,
@@ -480,6 +555,7 @@ class ReleaseParityAudit:
             ui_dir=self.ui_dir,
             iso_now=lambda: self._iso(self._utc_now()),
             prod_readiness_required=self.run_prod_readiness,
+            identity_lanes=self.identity_lanes,
         )
         self._write_json(self.artifact_root / "findings.json", self.findings)
         self._write_json(
@@ -498,6 +574,7 @@ class ReleaseParityAudit:
             required_failures=self.required_failures,
             artifact_root=self.artifact_root,
             matrix_path=matrix_path,
+            identity_lanes=self.identity_lanes,
         )
         self._write_json(self.artifact_root / "run_status.json", self.run_status)
         report = build_report(
@@ -510,6 +587,7 @@ class ReleaseParityAudit:
             fingerprints_dir=self.fingerprints_dir,
             deps_dir=self.deps_dir,
             ui_dir=self.ui_dir,
+            identity_lanes=self.identity_lanes,
         )
         self._write_text(self.artifact_root / "report.md", report)
 
@@ -537,6 +615,12 @@ class ReleaseParityAudit:
     def evaluate_ui_parity(self) -> None:
         self._evaluate_ui_parity()
 
+    def run_identity_lanes(self) -> None:
+        self._run_identity_lanes()
+
+    def write_identity_lanes_report(self) -> None:
+        self._write_identity_lanes_report()
+
     def evaluate_findings_and_decision(self) -> None:
         self._evaluate_findings_and_decision()
 
@@ -544,6 +628,9 @@ class ReleaseParityAudit:
         self._write_report()
 
     def run(self) -> None:
+        if self.identity_lanes_only:
+            self.phase_runner.run(release_parity_identity_lane_phases(self))
+            return
         self.phase_runner.run(release_parity_phases(self))
 
 
@@ -563,16 +650,23 @@ def parse_args() -> argparse.Namespace:
             "artifact instead."
         ),
     )
-    return parser.parse_args()
+    add_identity_lane_arguments(parser)
+    args = parser.parse_args()
+    validate_identity_lane_arguments(parser, args)
+    return args
 
 
 def main() -> int:
     args = parse_args()
+    options = identity_lane_audit_options(args)
     audit = ReleaseParityAudit(
-        run_id=args.run_id, run_prod_readiness=not args.skip_prod_readiness
+        run_id=args.run_id, run_prod_readiness=not args.skip_prod_readiness, **options
     )
     audit.run()
     print(str(audit.artifact_root))
+    if options.get("identity_lanes_only"):
+        lanes = audit.identity_lanes or {}
+        return 0 if lanes.get("selected_lanes_acceptable") else 1
     return release_decision_exit_code(audit.decision)
 
 

@@ -26,6 +26,16 @@ def release_parity_phases(audit) -> list[ReleaseParityPhase]:
         ReleaseParityPhase("dynamic_paths", audit.run_dynamic_paths),
         ReleaseParityPhase("dependencies", audit.capture_dependencies),
         ReleaseParityPhase("ui_parity", audit.evaluate_ui_parity),
+        ReleaseParityPhase("identity_lanes", audit.run_identity_lanes),
         ReleaseParityPhase("decision", audit.evaluate_findings_and_decision),
         ReleaseParityPhase("report", audit.write_report),
+    ]
+
+
+def release_parity_identity_lane_phases(audit) -> list[ReleaseParityPhase]:
+    """ADR-019 lane matrix only: baseline identity, lanes and lane evidence (no GO decision)."""
+    return [
+        ReleaseParityPhase("capture_baseline", audit.capture_baseline),
+        ReleaseParityPhase("identity_lanes", audit.run_identity_lanes),
+        ReleaseParityPhase("report", audit.write_identity_lanes_report),
     ]

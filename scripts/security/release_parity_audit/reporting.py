@@ -14,16 +14,73 @@ def build_run_status(
     required_failures: int,
     artifact_root: Path,
     matrix_path: Path,
+    identity_lanes: dict[str, Any] | None = None,
+    scope: str = "full_release_parity",
 ) -> dict[str, Any]:
-    return {
+    status: dict[str, Any] = {
         "run_id": run_id,
         "generated_at_utc": generated_at_utc,
         "status": "complete",
+        "scope": scope,
         "decision": decision.get("decision", "UNKNOWN"),
         "required_failures": required_failures,
         "artifact_root": str(artifact_root),
         "matrix": str(matrix_path),
     }
+    if identity_lanes is not None:
+        status["identity_lanes"] = dict(identity_lanes.get("statuses", {}))
+        status["identity_lanes_blocking"] = list(identity_lanes.get("blocking_lanes", []))
+        status["identity_lanes_matrix_complete"] = identity_lanes.get("matrix_complete")
+    return status
+
+
+def identity_lane_report_lines(identity_lanes: dict[str, Any], evidence_path: Path) -> list[str]:
+    """Per-lane status table that release notes can cite verbatim."""
+    lines = [
+        "## Identity Deployment-Method Lanes",
+        "",
+        f"- Contract: {identity_lanes.get('contract')} (one method per installation, never mixed).",
+        f"- Owner omissions: {identity_lanes.get('owner_amendment')}: real Entra tenant journeys and "
+        "Linux runtime journeys are `SKIPPED_BY_OWNER`, which is not PASS and not verified support.",
+        f"- Matrix complete: `{identity_lanes.get('matrix_complete')}`; release acceptable: "
+        f"`{identity_lanes.get('release_acceptable')}`",
+        f"- Negative-network results: `{identity_lanes.get('negative_network_results_dir')}` "
+        f"(`{identity_lanes.get('negative_network_schema')}`)",
+        f"- Lane evidence: `{evidence_path}`",
+        "",
+        "| Lane | Status | Mandatory | Blocks release | Non-passing checks |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for lane in identity_lanes.get("lanes", []):
+        non_passing = [
+            f"{check['id']}={check['status']}"
+            for check in lane.get("checks", [])
+            if check.get("status") != "PASS"
+        ]
+        lines.append(
+            f"| `{lane['id']}` | {lane['status']} | {'yes' if lane.get('mandatory') else 'no'} | "
+            f"{'yes' if lane.get('blocks_release') else 'no'} | {', '.join(non_passing) or '-'} |"
+        )
+    return lines
+
+
+def build_identity_lanes_report(
+    *,
+    run_id: str,
+    baseline: dict[str, Any],
+    identity_lanes: dict[str, Any],
+    evidence_path: Path,
+) -> str:
+    lines = [
+        f"# Release Parity Identity Lanes ({run_id})",
+        "",
+        "- Scope: identity deployment-method lanes only; this run makes no release GO decision.",
+        f"- Baseline branch: `{baseline.get('git_branch')}`",
+        f"- Baseline git SHA: `{baseline.get('git_sha')}`",
+        "",
+        *identity_lane_report_lines(identity_lanes, evidence_path),
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def build_report(
@@ -37,6 +94,7 @@ def build_report(
     fingerprints_dir: Path,
     deps_dir: Path,
     ui_dir: Path,
+    identity_lanes: dict[str, Any] | None = None,
 ) -> str:
     report_lines = [
         f"# Release Parity Audit ({run_id})",
@@ -58,8 +116,13 @@ def build_report(
         f"- Command matrix: `{artifact_root / 'matrix.json'}`",
         f"- Run status: `{artifact_root / 'run_status.json'}`",
         "",
-        "## Findings",
     ]
+    if identity_lanes is not None:
+        report_lines.extend(
+            identity_lane_report_lines(identity_lanes, fingerprints_dir / "identity-lanes.json")
+        )
+        report_lines.append("")
+    report_lines.append("## Findings")
     if not findings:
         report_lines.append("- No unexpected parity mismatches were detected.")
     else:
@@ -109,6 +172,13 @@ def matrix_payload(command_results: list[CommandResult]) -> list[dict[str, Any]]
 
 
 def _remediation_lines(finding: dict[str, Any]) -> list[str]:
+    if str(finding["id"]).startswith("P1-identity-lane-"):
+        return [
+            "   - Fix: make the lane's own-method render/admission/regression checks pass, or supply the "
+            "missing per-lane evidence (for native Docker lanes: the negative-network result file).",
+            "   - Guard: a skipped or blocked lane is never PASS; only owner-authorized skips in "
+            "non-mandatory lanes may stand (ADR-019 section 5).",
+        ]
     if finding["id"] == "P2-dev-frontend-nonreproducible-install":
         return [
             (

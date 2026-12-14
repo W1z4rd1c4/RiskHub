@@ -55,5 +55,68 @@ jobs:
         if: always()
         with:
           name: release-parity-fast-${{ github.run_id }}-${{ github.run_attempt }}
-          path: tests/results/release-parity-audit-fast-${{ github.run_id }}-${{ github.run_attempt }}/
+          path: |
+            tests/results/release-parity-audit-fast-${{ github.run_id }}-${{ github.run_attempt }}/
+            !**/tmp/**
+            !**/secrets/**
+            !**/*.env
+          retention-days: 14
+
+  # ADR-019 section 5: one job per identity deployment-method lane. Each lane
+  # records exactly one of PASS / FAIL / INFRA_BLOCKED / SKIPPED_BY_OWNER.
+  identity-lanes:
+    name: Identity Lane ${{ matrix.lane }} (Non-Blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lane:
+          - entra-docker
+          - entra-linux
+          - custom-docker-required
+          - custom-docker-optional
+          - custom-linux-required
+          - custom-linux-optional
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-runtime.txt
+            backend/requirements-db.txt
+            backend/requirements-dev.txt
+
+      - name: Install lane regression interpreter
+        run: |
+          set -euo pipefail
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -r backend/requirements-dev.txt
+
+      - name: Run identity lane
+        env:
+          LANE: ${{ matrix.lane }}
+          RUN_ID: lanes-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          python3 scripts/security/run_release_parity_audit.py --run-id "${RUN_ID}" \
+            --identity-lanes-only --identity-lane "${LANE}"
+
+      - name: Upload identity lane evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-parity-lane-${{ matrix.lane }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            tests/results/release-parity-audit-lanes-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.lane }}/
+            !**/tmp/**
+            !**/secrets/**
+            !**/*.env
+          if-no-files-found: error
           retention-days: 14

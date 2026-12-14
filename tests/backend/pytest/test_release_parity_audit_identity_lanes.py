@@ -1,0 +1,695 @@
+"""ADR-019 section 5: release parity records one status per identity deployment-method lane."""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from app.core.production_contract import (
+    IDENTITY_METHOD_SECRET_FILES,
+    IDENTITY_PROFILE_CHOICES,
+    foreign_identity_method_inputs,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SECURITY_SCRIPTS = REPO_ROOT / "scripts" / "security"
+if str(SECURITY_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SECURITY_SCRIPTS))
+
+LANES = importlib.import_module("release_parity_audit.identity_lanes")
+DECISION = importlib.import_module("release_parity_audit.decision")
+REPORTING = importlib.import_module("release_parity_audit.reporting")
+CLI = importlib.import_module("release_parity_audit.cli")
+ENV_PREPARATION = importlib.import_module("release_parity_audit.env_preparation")
+
+CANDIDATE_SHA = "c" * 40
+ALL_LANE_IDS = (
+    "entra-docker",
+    "entra-linux",
+    "custom-docker-required",
+    "custom-docker-optional",
+    "custom-linux-required",
+    "custom-linux-optional",
+)
+SHARED_SECRET_FILES = {"database_url", "secret_key", "redis_password"}
+
+
+def _lane(lane_id: str):
+    return next(lane for lane in LANES.IDENTITY_LANES if lane.id == lane_id)
+
+
+def _parse_env(path: Path) -> dict[str, str]:
+    values = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip()
+    return values
+
+
+def _check(check_id: str, status: str):
+    return LANES.LaneCheckResult(check_id=check_id, status=status, reason=f"{check_id} {status}")
+
+
+def _all_checks(lane, status: str = "PASS"):
+    return [
+        _check(check_id, "SKIPPED_BY_OWNER" if check_id in LANES.OWNER_SKIPPED_CHECKS else status)
+        for check_id in LANES.lane_checks(lane)
+    ]
+
+
+def _negative_network_payload(lane, /, **overrides):
+    payload = {
+        "schema": LANES.NEGATIVE_NETWORK_SCHEMA,
+        "lane": lane.id,
+        "method": lane.method,
+        "target": lane.target,
+        "mfa_policy": lane.mfa_policy,
+        "candidate_git_sha": CANDIDATE_SHA,
+        "status": "PASS",
+        "microsoft_identity_connection_attempts": 0,
+        "blocked_hosts": ["login.microsoftonline.com", "graph.microsoft.com"],
+        "journeys": list(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS),
+        "exit_code": 0,
+        "command": "pytest tests/example_negative_network.py",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _write_negative_network(results_dir: Path, lane, /, **overrides) -> Path:
+    results_dir.mkdir(parents=True, exist_ok=True)
+    path = results_dir / f"{lane.id}.json"
+    path.write_text(json.dumps(_negative_network_payload(lane, **overrides)), encoding="utf-8")
+    return path
+
+
+# --- lane matrix and status semantics -------------------------------------------------
+
+
+def test_lane_matrix_is_exactly_the_adr_019_method_target_policy_lanes() -> None:
+    lanes = LANES.IDENTITY_LANES
+    assert tuple(lane.id for lane in lanes) == ALL_LANE_IDS
+    for lane in lanes:
+        assert lane.method in IDENTITY_PROFILE_CHOICES
+        assert lane.target in {"docker", "linux"}
+        assert (lane.mfa_policy is None) == (lane.method == "entra")
+    assert {lane.id for lane in lanes if lane.mandatory} == {
+        "custom-docker-required",
+        "custom-docker-optional",
+    }
+    assert LANES.LANE_STATUSES == ("PASS", "FAIL", "INFRA_BLOCKED", "SKIPPED_BY_OWNER")
+
+
+def test_owner_skips_cover_only_real_tenant_and_linux_runtime_journeys() -> None:
+    assert set(LANES.OWNER_SKIPPED_CHECKS) == {"entra_real_tenant", "linux_runtime"}
+    for lane in LANES.IDENTITY_LANES:
+        checks = LANES.lane_checks(lane)
+        # Still-applicable checks run in every lane, including skipped ones.
+        assert {"method_config", "mixed_method_refused", "runtime_render"} <= set(checks)
+        assert ("entra_real_tenant" in checks) == (lane.method == "entra")
+        assert ("entra_stubbed_graph_contracts" in checks) == (lane.method == "entra")
+        assert ("linux_runtime" in checks) == (lane.target == "linux")
+        assert ("linux_packaging_static" in checks) == (lane.target == "linux")
+        assert ("negative_network" in checks) == (lane.mandatory)
+        if lane.mandatory:
+            assert not set(checks) & set(LANES.OWNER_SKIPPED_CHECKS)
+
+
+@pytest.mark.parametrize("lane_id", ["entra-docker", "entra-linux", "custom-linux-required"])
+def test_skipped_by_owner_never_counts_as_pass(lane_id: str) -> None:
+    lane = _lane(lane_id)
+    status = LANES.aggregate_lane_status(lane, _all_checks(lane))
+    assert status == "SKIPPED_BY_OWNER"
+    assert status != "PASS"
+    payload = LANES.summarize_lanes(
+        [LANES.LaneRecord(lane=lane, checks=tuple(_all_checks(lane)))],
+        candidate_git_sha=CANDIDATE_SHA,
+        negative_network_dir=Path("/unused"),
+    )
+    assert payload["status_counts"]["PASS"] == 0
+    assert payload["status_counts"]["SKIPPED_BY_OWNER"] == 1
+    assert payload["owner_skipped_lanes"] == [lane_id]
+    assert payload["lanes"][0]["owner_amendment"] == LANES.OWNER_AMENDMENT
+
+
+def test_failed_still_applicable_check_in_skipped_lane_is_fail_not_skip() -> None:
+    lane = _lane("entra-docker")
+    checks = [
+        _check(c.check_id, "FAIL") if c.check_id == "entra_stubbed_graph_contracts" else c
+        for c in _all_checks(lane)
+    ]
+    assert LANES.aggregate_lane_status(lane, checks) == "FAIL"
+    assert LANES.lane_blocks_release(lane, "FAIL")
+
+
+def test_owner_skip_claimed_for_a_mandatory_or_unlisted_check_fails() -> None:
+    lane = _lane("custom-docker-required")
+    forged = [
+        _check(c.check_id, "SKIPPED_BY_OWNER") if c.check_id == "negative_network" else c
+        for c in _all_checks(lane)
+    ]
+    assert LANES.aggregate_lane_status(lane, forged) == "FAIL"
+    entra = _lane("entra-docker")
+    forged_entra = [
+        _check(c.check_id, "SKIPPED_BY_OWNER") if c.check_id == "method_config" else c
+        for c in _all_checks(entra)
+    ]
+    assert LANES.aggregate_lane_status(entra, forged_entra) == "FAIL"
+
+
+def test_missing_or_unknown_check_results_are_never_pass() -> None:
+    lane = _lane("custom-docker-optional")
+    assert LANES.aggregate_lane_status(lane, []) == "INFRA_BLOCKED"
+    partial = [c for c in _all_checks(lane) if c.check_id != "negative_network"]
+    assert LANES.aggregate_lane_status(lane, partial) == "INFRA_BLOCKED"
+    bogus = [*_all_checks(lane)[:-1], _check(_all_checks(lane)[-1].check_id, "GREEN")]
+    assert LANES.aggregate_lane_status(lane, bogus) == "FAIL"
+    assert LANES.aggregate_lane_status(lane, _all_checks(lane)) == "PASS"
+
+
+def test_release_blocks_unless_lane_passes_or_is_an_authorized_owner_skip() -> None:
+    mandatory = _lane("custom-docker-required")
+    optional_lane = _lane("custom-linux-optional")
+    assert not LANES.lane_blocks_release(mandatory, "PASS")
+    for status in ("FAIL", "INFRA_BLOCKED", "SKIPPED_BY_OWNER"):
+        assert LANES.lane_blocks_release(mandatory, status)
+    assert not LANES.lane_blocks_release(optional_lane, "SKIPPED_BY_OWNER")
+    assert LANES.lane_blocks_release(optional_lane, "INFRA_BLOCKED")
+
+
+# --- negative-network interface (agent-independent result file) ---------------------
+
+
+def test_missing_negative_network_result_blocks_the_mandatory_lane(tmp_path: Path) -> None:
+    lane = _lane("custom-docker-required")
+    result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
+    assert result.check_id == "negative_network"
+    assert result.status == "INFRA_BLOCKED"
+    assert str(tmp_path / "custom-docker-required.json") in result.reason
+    checks = [result if c.check_id == "negative_network" else c for c in _all_checks(lane)]
+    assert LANES.aggregate_lane_status(lane, checks) == "INFRA_BLOCKED"
+
+
+def test_passing_negative_network_result_for_this_lane_and_candidate_passes(tmp_path: Path) -> None:
+    lane = _lane("custom-docker-optional")
+    path = _write_negative_network(tmp_path, lane)
+    result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
+    assert result.status == "PASS", result.reason
+    assert result.details["microsoft_identity_connection_attempts"] == 0
+    assert str(path) in result.evidence
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected", "fragment"),
+    [
+        ({"microsoft_identity_connection_attempts": 1}, "FAIL", "attempt"),
+        ({"microsoft_identity_connection_attempts": True}, "FAIL", "attempt"),
+        ({"microsoft_identity_connection_attempts": None}, "FAIL", "attempt"),
+        ({"status": "FAIL"}, "FAIL", "FAIL"),
+        ({"status": "INFRA_BLOCKED", "reason": "no docker"}, "INFRA_BLOCKED", "no docker"),
+        ({"status": "SKIPPED_BY_OWNER"}, "FAIL", "status"),
+        ({"lane": "custom-docker-optional"}, "FAIL", "lane"),
+        ({"mfa_policy": "optional"}, "FAIL", "mfa_policy"),
+        ({"candidate_git_sha": "d" * 40}, "FAIL", "candidate"),
+        ({"schema": "something-else"}, "FAIL", "schema"),
+        ({"exit_code": 1}, "FAIL", "exit"),
+        ({"blocked_hosts": []}, "FAIL", "blocked_hosts"),
+        ({"journeys": ["startup", "login"]}, "FAIL", "journeys"),
+    ],
+)
+def test_negative_network_result_must_prove_zero_attempts_for_this_lane(
+    tmp_path: Path, overrides, expected: str, fragment: str
+) -> None:
+    lane = _lane("custom-docker-required")
+    _write_negative_network(tmp_path, lane, **overrides)
+    result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
+    assert result.status == expected
+    assert fragment in result.reason
+
+
+def test_malformed_negative_network_result_fails(tmp_path: Path) -> None:
+    lane = _lane("custom-docker-required")
+    (tmp_path / f"{lane.id}.json").write_text("{not json", encoding="utf-8")
+    assert LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA).status == "FAIL"
+    (tmp_path / f"{lane.id}.json").write_text("[]", encoding="utf-8")
+    assert LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA).status == "FAIL"
+
+
+# --- per-lane configuration: own template, own secrets, no foreign inputs ----------
+
+
+@pytest.mark.parametrize("lane_id", ALL_LANE_IDS)
+def test_each_lane_uses_only_its_own_template_and_secret_files(tmp_path: Path, lane_id: str) -> None:
+    lane = _lane(lane_id)
+    layout = LANES.prepare_lane_layout(lane, repo_root=REPO_ROOT, work_dir=tmp_path)
+    own_template = {
+        "entra": "scripts/deploy/templates/riskhub.env.example",
+        "custom": "scripts/deploy/templates/riskhub-native.env.example",
+    }[lane.method]
+    assert layout.template == own_template
+    template_values = _parse_env(REPO_ROOT / own_template)
+    config = _parse_env(layout.config_path)
+    expected_overrides = {"LOCAL_MFA_POLICY": lane.mfa_policy} if lane.mfa_policy else {}
+    assert config == {**template_values, **expected_overrides}
+    assert (config["AUTH_MODE"], config["DIRECTORY_PROVIDER"]) == IDENTITY_PROFILE_CHOICES[lane.method]
+
+    present = set(os.listdir(layout.secret_dir))
+    assert present == set(layout.secret_files)
+    assert present <= SHARED_SECRET_FILES | set(IDENTITY_METHOD_SECRET_FILES[lane.method])
+    assert SHARED_SECRET_FILES <= present
+    assert not foreign_identity_method_inputs(lane.method, config, present)
+    for name in present:
+        mode = (layout.secret_dir / name).stat().st_mode & 0o777
+        assert mode & 0o222 == 0 and mode & 0o007 == 0
+
+
+def test_lane_layouts_never_share_files_between_methods(tmp_path: Path) -> None:
+    entra = LANES.prepare_lane_layout(_lane("entra-docker"), repo_root=REPO_ROOT, work_dir=tmp_path / "e")
+    native = LANES.prepare_lane_layout(
+        _lane("custom-docker-required"), repo_root=REPO_ROOT, work_dir=tmp_path / "n"
+    )
+    assert entra.secret_dir != native.secret_dir and entra.config_path != native.config_path
+    assert not set(entra.secret_files) & set(IDENTITY_METHOD_SECRET_FILES["custom"])
+    assert not set(native.secret_files) & set(IDENTITY_METHOD_SECRET_FILES["entra"])
+
+
+# --- lane execution against the real renderer ----------------------------------------
+
+
+class _StubbedRegressionRunner:
+    """Real renderer/deploy commands; pytest regression runs are stubbed and counted."""
+
+    def __init__(self, logs_dir: Path, *, regression_rc: int = 0) -> None:
+        self.logs_dir = logs_dir
+        self.regression_rc = regression_rc
+        self.real = LANES.subprocess_lane_runner(logs_dir)
+        self.calls: list[tuple[str, tuple[str, ...]]] = []
+
+    def __call__(self, command_id, argv, *, cwd, env=None, timeout_sec=600):
+        self.calls.append((command_id, tuple(argv)))
+        if "pytest" in argv:
+            return LANES.CommandOutcome(
+                rc=self.regression_rc,
+                stdout="stubbed",
+                stderr="",
+                log_path=str(self.logs_dir / command_id),
+            )
+        return self.real(command_id, argv, cwd=cwd, env=env, timeout_sec=timeout_sec)
+
+
+def _runner_with_stubbed_regressions(logs_dir: Path, *, regression_rc: int = 0):
+    return _StubbedRegressionRunner(logs_dir, regression_rc=regression_rc)
+
+
+def _context(tmp_path: Path, runner, *, regression_python: str | None = sys.executable):
+    return LANES.IdentityLaneContext(
+        repo_root=REPO_ROOT,
+        work_root=tmp_path / "work",
+        candidate_git_sha=CANDIDATE_SHA,
+        negative_network_dir=tmp_path / "negative-network",
+        run=runner,
+        regression_python=regression_python,
+    )
+
+
+def test_lane_matrix_against_real_renderer_records_each_lane_status(tmp_path: Path) -> None:
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    runner = _runner_with_stubbed_regressions(logs)
+    context = _context(tmp_path, runner)
+    _write_negative_network(context.negative_network_dir, _lane("custom-docker-required"))
+
+    payload = LANES.run_identity_lanes(context)
+
+    statuses = {lane["id"]: lane["status"] for lane in payload["lanes"]}
+    assert set(statuses) == set(ALL_LANE_IDS)
+    assert statuses["custom-docker-required"] == "PASS"
+    assert statuses["custom-docker-optional"] == "INFRA_BLOCKED"  # no negative-network result
+    assert statuses["entra-docker"] == statuses["entra-linux"] == "SKIPPED_BY_OWNER"
+    assert statuses["custom-linux-required"] == statuses["custom-linux-optional"] == "SKIPPED_BY_OWNER"
+    assert payload["blocking_lanes"] == ["custom-docker-optional"]
+    assert payload["release_acceptable"] is False
+    assert payload["matrix_complete"] is True
+
+    for lane in payload["lanes"]:
+        checks = {check["id"]: check for check in lane["checks"]}
+        for check_id in ("method_config", "mixed_method_refused", "runtime_render"):
+            assert checks[check_id]["status"] == "PASS", (lane["id"], checks[check_id])
+        assert checks["method_config"]["details"]["profile"] == lane["method"]
+        assert checks["method_config"]["details"]["foreign_inputs"] == []
+        if lane["target"] == "linux":
+            assert checks["linux_packaging_static"]["status"] == "PASS", checks["linux_packaging_static"]
+            assert checks["linux_runtime"]["status"] == "SKIPPED_BY_OWNER"
+        else:
+            assert checks["docker_deploy_dry_run"]["status"] == "PASS", checks["docker_deploy_dry_run"]
+
+    # Secret material never reaches release evidence.
+    serialized = json.dumps(payload)
+    for lane_dir in (context.work_root).iterdir():
+        for secret in (lane_dir / "secrets").iterdir():
+            value = secret.read_text(encoding="utf-8").strip()
+            if len(value) >= 12:
+                assert value not in serialized
+
+    # The shared regression run is executed once per method, not once per lane.
+    pytest_runs = [command_id for command_id, argv in runner.calls if "pytest" in argv]
+    assert len(pytest_runs) == 2
+
+
+def test_selected_lane_subset_is_reported_as_incomplete_matrix(tmp_path: Path) -> None:
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    context = _context(tmp_path, _runner_with_stubbed_regressions(logs))
+    _write_negative_network(context.negative_network_dir, _lane("custom-docker-required"))
+    payload = LANES.run_identity_lanes(context, lane_ids=["custom-docker-required"])
+    assert [lane["id"] for lane in payload["lanes"]] == ["custom-docker-required"]
+    assert payload["selected_lanes_acceptable"] is True
+    assert payload["matrix_complete"] is False
+    assert payload["release_acceptable"] is False
+
+
+def test_regression_checks_are_infra_blocked_without_a_test_interpreter(tmp_path: Path) -> None:
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    context = _context(tmp_path, _runner_with_stubbed_regressions(logs), regression_python=None)
+    payload = LANES.run_identity_lanes(context, lane_ids=["entra-docker"])
+    checks = {check["id"]: check for check in payload["lanes"][0]["checks"]}
+    assert checks["entra_stubbed_graph_contracts"]["status"] == "INFRA_BLOCKED"
+    assert payload["lanes"][0]["status"] == "INFRA_BLOCKED"
+
+
+def test_failing_stubbed_graph_regressions_fail_the_entra_lanes(tmp_path: Path) -> None:
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    context = _context(tmp_path, _runner_with_stubbed_regressions(logs, regression_rc=1))
+    payload = LANES.run_identity_lanes(context, lane_ids=["entra-docker", "entra-linux"])
+    assert {lane["status"] for lane in payload["lanes"]} == {"FAIL"}
+
+
+@pytest.mark.parametrize("lane_id", ["entra-docker", "custom-docker-optional"])
+def test_mixed_method_check_fails_when_renderer_accepts_foreign_inputs(tmp_path: Path, lane_id: str) -> None:
+    def accepting_runner(command_id, argv, *, cwd, env=None, timeout_sec=600):
+        stdout = LANES.lane_by_id(lane_id).method + "\n" if "validate-profile" in argv else ""
+        return LANES.CommandOutcome(rc=0, stdout=stdout, stderr="", log_path=command_id)
+
+    lane = _lane(lane_id)
+    context = _context(tmp_path, accepting_runner)
+    layout = LANES.prepare_lane_layout(lane, repo_root=REPO_ROOT, work_dir=tmp_path / lane_id)
+    result = LANES.check_mixed_method_refused(lane, layout, context)
+    assert result.status == "FAIL"
+    assert "accepted" in result.reason
+
+
+def test_method_config_fails_when_the_profile_on_stdout_is_another_method(tmp_path: Path) -> None:
+    def wrong_profile_runner(command_id, argv, *, cwd, env=None, timeout_sec=600):
+        return LANES.CommandOutcome(rc=0, stdout="entra\n", stderr="", log_path=command_id)
+
+    lane = _lane("custom-docker-required")
+    context = _context(tmp_path, wrong_profile_runner)
+    layout = LANES.prepare_lane_layout(lane, repo_root=REPO_ROOT, work_dir=tmp_path / lane.id)
+    result = LANES.check_method_config(lane, layout, context)
+    assert result.status == "FAIL"
+    assert "entra" in result.reason
+
+
+def test_method_config_refuses_a_layout_carrying_foreign_inputs(tmp_path: Path) -> None:
+    lane = _lane("entra-docker")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    context = _context(tmp_path, LANES.subprocess_lane_runner(logs))
+    layout = LANES.prepare_lane_layout(lane, repo_root=REPO_ROOT, work_dir=tmp_path / lane.id)
+    with layout.config_path.open("a", encoding="utf-8") as handle:
+        handle.write("LOCAL_SMTP_HOST=smtp.example.com\n")
+    result = LANES.check_method_config(lane, layout, context)
+    assert result.status == "FAIL"
+    assert result.details["foreign_inputs"] == ["LOCAL_SMTP_HOST"]
+
+
+# --- release decision, manifest and report ----------------------------------------------
+
+
+def _lanes_payload(overrides: dict[str, str] | None = None):
+    records = []
+    for lane in LANES.IDENTITY_LANES:
+        checks = _all_checks(lane)
+        if overrides and lane.id in overrides:
+            checks = [
+                _check(c.check_id, overrides[lane.id]) if c.check_id not in LANES.OWNER_SKIPPED_CHECKS else c
+                for c in checks
+            ]
+        records.append(LANES.LaneRecord(lane=lane, checks=tuple(checks)))
+    return LANES.summarize_lanes(
+        records, candidate_git_sha=CANDIDATE_SHA, negative_network_dir=Path("/results")
+    )
+
+
+def _decision(tmp_path: Path, identity_lanes):
+    return DECISION.evaluate_findings_and_decision(
+        run_id="lanes",
+        baseline={"git_sha": CANDIDATE_SHA, "is_clean": True},
+        runtime_fingerprints=[],
+        static_resolution={"ci_runtime_policy": {}, "dev_startup": {}},
+        toolchain_fingerprint={},
+        dep_diffs={},
+        ui_parity={},
+        required_failures=0,
+        artifact_root=tmp_path,
+        deps_dir=tmp_path,
+        fingerprints_dir=tmp_path,
+        ui_dir=tmp_path,
+        iso_now=lambda: "2026-12-14T00:00:00+00:00",
+        prod_readiness_required=False,
+        identity_lanes=identity_lanes,
+    )
+
+
+def test_identity_lane_findings_block_go_for_non_passing_mandatory_lanes() -> None:
+    payload = _lanes_payload({"custom-docker-required": "INFRA_BLOCKED", "entra-linux": "FAIL"})
+    findings = LANES.identity_lane_findings(payload)
+    ids = {finding["id"] for finding in findings}
+    assert ids == {
+        "P1-identity-lane-custom-docker-required-infra-blocked",
+        "P1-identity-lane-entra-linux-fail",
+    }
+    assert all(finding["severity"] == "P1" for finding in findings)
+    assert not LANES.identity_lane_findings(_lanes_payload())
+
+
+def test_incomplete_lane_matrix_blocks_go() -> None:
+    payload = _lanes_payload()
+    payload["lanes"] = payload["lanes"][:2]
+    payload["matrix_complete"] = False
+    ids = {finding["id"] for finding in LANES.identity_lane_findings(payload)}
+    assert "P1-identity-lane-matrix-incomplete" in ids
+
+
+def test_decision_manifest_records_per_lane_status_and_owner_omissions(tmp_path: Path) -> None:
+    findings, decision = _decision(tmp_path, _lanes_payload())
+    lanes = decision["identity_lanes"]
+    assert lanes["statuses"] == {
+        "entra-docker": "SKIPPED_BY_OWNER",
+        "entra-linux": "SKIPPED_BY_OWNER",
+        "custom-docker-required": "PASS",
+        "custom-docker-optional": "PASS",
+        "custom-linux-required": "SKIPPED_BY_OWNER",
+        "custom-linux-optional": "SKIPPED_BY_OWNER",
+    }
+    assert lanes["owner_amendment"] == LANES.OWNER_AMENDMENT
+    assert lanes["blocking_lanes"] == []
+    assert not [f for f in findings if f["id"].startswith("P1-identity-lane")]
+
+    blocked_findings, blocked = _decision(
+        tmp_path, _lanes_payload({"custom-docker-optional": "INFRA_BLOCKED"})
+    )
+    assert blocked["decision"] == "NO-GO"
+    assert blocked["identity_lanes"]["blocking_lanes"] == ["custom-docker-optional"]
+    assert any(f["id"] == "P1-identity-lane-custom-docker-optional-infra-blocked" for f in blocked_findings)
+
+
+def test_full_release_run_evaluates_identity_lanes_before_the_decision() -> None:
+    facade = importlib.import_module("release_parity_audit.facade")
+    audit_module = importlib.import_module("release_parity_audit.audit")
+
+    class Recorder:
+        def __getattr__(self, name):
+            return lambda: None
+
+    names = [phase.name for phase in facade.release_parity_phases(Recorder())]
+    assert names.index("identity_lanes") < names.index("decision") < names.index("report")
+    lane_only = [phase.name for phase in facade.release_parity_identity_lane_phases(Recorder())]
+    assert lane_only == ["capture_baseline", "identity_lanes", "report"]
+    with pytest.raises(ValueError, match="every identity lane"):
+        audit_module.ReleaseParityAudit("subset", identity_lane_ids=["entra-docker"])
+
+
+def test_report_and_run_status_cite_every_lane_status(tmp_path: Path) -> None:
+    payload = _lanes_payload({"custom-docker-optional": "INFRA_BLOCKED"})
+    report = REPORTING.build_report(
+        run_id="lanes",
+        decision={"decision": "NO-GO"},
+        required_failures=0,
+        baseline={"git_branch": "b", "git_sha": CANDIDATE_SHA},
+        findings=[],
+        artifact_root=tmp_path,
+        fingerprints_dir=tmp_path,
+        deps_dir=tmp_path,
+        ui_dir=tmp_path,
+        identity_lanes=payload,
+    )
+    assert "## Identity Deployment-Method Lanes" in report
+    assert "| `custom-docker-optional` | INFRA_BLOCKED |" in report
+    assert "| `entra-docker` | SKIPPED_BY_OWNER |" in report
+    assert LANES.OWNER_AMENDMENT in report
+    status = REPORTING.build_run_status(
+        run_id="lanes",
+        generated_at_utc="now",
+        decision={"decision": "NO-GO"},
+        required_failures=0,
+        artifact_root=tmp_path,
+        matrix_path=tmp_path / "matrix.json",
+        identity_lanes=payload,
+    )
+    assert status["identity_lanes"]["custom-docker-optional"] == "INFRA_BLOCKED"
+
+
+# --- CLI, env preparation and exposure ------------------------------------------------
+
+
+def test_cli_accepts_lane_selection_only_for_lane_only_runs(monkeypatch) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["parity", "--identity-lanes-only", "--identity-lane", "custom-docker-required"],
+    )
+    args = CLI.parse_args()
+    assert args.identity_lanes_only is True
+    assert args.identity_lane == ["custom-docker-required"]
+
+    for argv in (
+        ["parity", "--identity-lane", "custom-docker-required"],
+        ["parity", "--identity-lanes-only", "--identity-lane", "hybrid-docker"],
+    ):
+        monkeypatch.setattr(sys, "argv", argv)
+        with pytest.raises(SystemExit) as exc_info:
+            CLI.parse_args()
+        assert exc_info.value.code == 2
+
+
+def test_lane_only_cli_exit_code_follows_selected_lane_statuses(monkeypatch, tmp_path: Path) -> None:
+    class LaneAudit:
+        def __init__(self, run_id, run_prod_readiness=True, **options):
+            self.options = options
+            self.artifact_root = tmp_path
+            self.decision = {}
+            self.identity_lanes = {"selected_lanes_acceptable": options["identity_lane_ids"] == ["ok"]}
+
+        def run(self):
+            return None
+
+    monkeypatch.setattr(CLI, "ReleaseParityAudit", LaneAudit)
+    for lanes, expected in ((["ok"], 0), (["blocked"], 1)):
+        args = argparse.Namespace(
+            run_id="lanes",
+            skip_prod_readiness=True,
+            identity_lanes_only=True,
+            identity_lane=lanes,
+            negative_network_results=None,
+        )
+        monkeypatch.setattr(CLI, "parse_args", lambda args=args: args)
+        assert CLI.main() == expected
+
+
+def test_prod_env_preparation_is_parameterized_by_method(tmp_path: Path) -> None:
+    secret_dir, runtime_dir = tmp_path / "s", tmp_path / "r"
+    entra_env, _ = ENV_PREPARATION.prepare_prod_env_files(
+        tmp_path / "entra", secret_dir=secret_dir, runtime_dir=runtime_dir
+    )
+    entra = _parse_env(entra_env)
+    assert (entra["AUTH_MODE"], entra["DIRECTORY_PROVIDER"]) == IDENTITY_PROFILE_CHOICES["entra"]
+    assert not foreign_identity_method_inputs("entra", entra)
+
+    native_env, _ = ENV_PREPARATION.prepare_prod_env_files(
+        tmp_path / "native",
+        secret_dir=secret_dir,
+        runtime_dir=runtime_dir,
+        method="custom",
+        mfa_policy="optional",
+    )
+    native = _parse_env(native_env)
+    assert (native["AUTH_MODE"], native["DIRECTORY_PROVIDER"]) == IDENTITY_PROFILE_CHOICES["custom"]
+    assert native["LOCAL_MFA_POLICY"] == "optional"
+    assert native["LOCAL_AUTH_KEYRING_FILE"] == str(secret_dir / "local_auth_keyring")
+    assert not foreign_identity_method_inputs("custom", native)
+    with pytest.raises(ValueError):
+        ENV_PREPARATION.prepare_prod_env_files(
+            tmp_path / "x", secret_dir=secret_dir, runtime_dir=runtime_dir, method="hybrid"
+        )
+
+
+def test_lane_only_audit_writes_lane_evidence_without_a_release_decision(
+    monkeypatch, tmp_path: Path
+) -> None:
+    audit_module = importlib.import_module("release_parity_audit.audit")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q",
+         "--allow-empty", "-m", "init"],
+        check=True,
+    )
+    monkeypatch.setattr(audit_module, "ROOT_DIR", tmp_path)
+
+    def fake_run_identity_lanes(context, lane_ids=None):
+        assert context.repo_root == tmp_path
+        assert context.negative_network_dir == tmp_path / "nn"
+        assert lane_ids == ["entra-docker"]
+        return _lanes_payload()
+
+    monkeypatch.setattr(audit_module, "run_identity_lanes", fake_run_identity_lanes)
+    audit = audit_module.ReleaseParityAudit(
+        run_id="lanes-only",
+        run_prod_readiness=False,
+        identity_lanes_only=True,
+        identity_lane_ids=["entra-docker"],
+        negative_network_results_dir=tmp_path / "nn",
+    )
+    audit.run()
+    root = audit.artifact_root
+    lanes = json.loads((root / "fingerprints" / "identity-lanes.json").read_text(encoding="utf-8"))
+    assert {lane["id"] for lane in lanes["lanes"]} == set(ALL_LANE_IDS)
+    run_status = json.loads((root / "run_status.json").read_text(encoding="utf-8"))
+    assert run_status["scope"] == "identity_lanes_only"
+    assert run_status["identity_lanes"]["custom-docker-required"] == "PASS"
+    assert not (root / "decision.json").exists()
+    assert "Identity Deployment-Method Lanes" in (root / "report.md").read_text(encoding="utf-8")
+
+
+def test_release_parity_lanes_are_exposed_through_make_and_workflows() -> None:
+    yaml = pytest.importorskip("yaml")
+    makefile = (REPO_ROOT / "scripts" / "Makefile").read_text(encoding="utf-8")
+    assert "release-parity-identity-lanes:" in makefile
+    assert "--identity-lanes-only" in makefile
+
+    fast = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "release-parity-fast.yml").read_text())
+    job = fast["jobs"]["identity-lanes"]
+    assert job["strategy"]["matrix"]["lane"] == list(ALL_LANE_IDS)
+    assert job["strategy"]["fail-fast"] is False
+    run_text = "\n".join(step.get("run", "") for step in job["steps"])
+    assert "--identity-lanes-only" in run_text and "--identity-lane" in run_text
+    for step in job["steps"]:
+        if "uses" in step:
+            assert "@" in step["uses"] and len(step["uses"].split("@", 1)[1].split()[0]) == 40
+
+    readiness = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "release-readiness-audit.yml").read_text()
+    )
+    for trigger in ("pull_request", "push"):
+        paths = readiness[True][trigger]["paths"]
+        assert "tests/backend/pytest/test_release_parity_audit*.py" in paths
