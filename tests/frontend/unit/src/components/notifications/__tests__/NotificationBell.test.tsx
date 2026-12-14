@@ -121,6 +121,22 @@ describe('NotificationBell read-state controls', () => {
         expectLabelInName(bell);
     });
 
+    // Every CLDR plural category resolves to its own suffixed form, with no bare-key fallback:
+    // cs one (1), few (2), other (5) and many (decimals, 1.5); en one (1) and other (1.5).
+    it.each([
+        ['cs', 1, 'Oznámení, 1 nepřečtené'],
+        ['cs', 2, 'Oznámení, 2 nepřečtená'],
+        ['cs', 5, 'Oznámení, 5 nepřečtených'],
+        ['cs', 1.5, 'Oznámení, 1.5 nepřečteného'],
+        ['en', 1, 'Notifications, 1 unread'],
+        ['en', 1.5, 'Notifications, 1.5 unread'],
+    ] as const)('in %s names a bell with %d unread in the matching plural form', async (language, unread, name) => {
+        await i18n.changeLanguage(language);
+        render(<MemoryRouter><NotificationBell unreadCount={unread} onUnreadCountChange={() => undefined} /></MemoryRouter>);
+
+        expect(screen.getByTestId('notification-bell-button')).toHaveAccessibleName(name);
+    });
+
     it.each([
         ['en', 14, '14 unread'],
         ['cs', 14, '14 nepřečtených'],
