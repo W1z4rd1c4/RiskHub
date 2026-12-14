@@ -47,7 +47,6 @@ export function VendorLinkedKRIsTab({ vendorId, canCreateKri, canEdit, protected
             i18nKeys={{ addAction: 'links.actions.add_kri', archived: 'links.archived_kris', dialogTitle: 'links.dialogs.link_kris_title', empty: 'links.kris.empty', subtitle: 'links.kris.subtitle', tabTitle: 'tabs.linked_kris' }}
             icon={Target}
             linkDialogMode="vendor-to-kri"
-            motionDelay={0.1}
             onAdd={onAddKri}
             onCollectionStateChange={onCollectionStateChange}
             onNavigate={onNavigateToKri}

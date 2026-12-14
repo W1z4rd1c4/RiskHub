@@ -42,6 +42,14 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('transition-all', 'transition-colors transition-[transform,opacity] transition-allow')).toBe(0);
   });
 
+  it('counts declared Framer entrance delays (#191) but not durations or other delay names', () => {
+    expect(count('motion-delay', 'transition={{ delay: 0.6 }} transition={{ delay: 0.3 + index * 0.1, duration: 0.5 }}')).toBe(2);
+    expect(count('motion-delay', 'const v = { show: { transition: { delayChildren: 0.2 } } };')).toBe(1);
+    expect(count('motion-delay', "transition={{ 'delay': 1 }} transition={{ delay : motionDelay }}")).toBe(2);
+    expect(count('motion-delay', 'transition={{ duration: 0.2 }} retryDelay: 3 debounceDelayMs: 300 setTimeout(go, delay)')).toBe(0);
+    expect(pattern('motion-delay').hardZero).toBe(true);
+  });
+
   it('counts sub-11px arbitrary font sizes and font-black only', () => {
     expect(count('micro-font', 'text-[9px] text-[10px] text-[10.5px] text-[11px] text-[12px]')).toBe(3);
     expect(count('font-black', 'font-black md:font-black font-bold')).toBe(2);

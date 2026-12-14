@@ -88,7 +88,6 @@ function CriticalRisksCard({
         <motion.div
             initial={{ opacity: 1, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
         >
             <Card as="section" className="h-full">
                 <CardHeader
@@ -165,7 +164,6 @@ function CriticalVendorsCard({
         <motion.div
             initial={{ opacity: 1, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
         >
             <Card as="section" className="h-full">
                 <CardHeader
@@ -221,7 +219,6 @@ function DepartmentExposureCard({ summary, t }: { summary: DashboardCommitteeSum
         <motion.div
             initial={{ opacity: 1, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.25 }}
         >
             <Card as="section" className="h-full">
                 <CardHeader title={t('sections.risk_exposure_by_dept')} icon={Building2} className="mb-6" />
@@ -230,7 +227,7 @@ function DepartmentExposureCard({ summary, t }: { summary: DashboardCommitteeSum
                     <EmptyState layout="section" title={t('risk_committee.no_department_exposure_data')} className="py-6" />
                 ) : (
                     <div className="space-y-3">
-                        {summary.department_exposure.map((dept, index) => {
+                        {summary.department_exposure.map((dept) => {
                             const maxExposure = summary.department_exposure[0]?.total_exposure || 1;
                             const barWidth = (dept.total_exposure / maxExposure) * 100;
                             const riskCountLabel = t('risk_committee.risk_count', {
@@ -258,7 +255,6 @@ function DepartmentExposureCard({ summary, t }: { summary: DashboardCommitteeSum
                                                 aria-valuenow={dept.total_exposure}
                                                 initial={{ width: 0 }}
                                                 animate={{ width: `${barWidth}%` }}
-                                                transition={{ delay: 0.3 + index * 0.1, duration: 0.5 }}
                                                 className="h-full bg-chart-2 rounded-full"
                                                 role="progressbar"
                                             />
@@ -284,7 +280,6 @@ function RecentActivityCard({ summary, t }: { summary: DashboardCommitteeSummary
         <motion.div
             initial={{ opacity: 1, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
         >
             <Card as="section" className="h-full">
                 <CardHeader title={t('sections.recent_activity')} icon={Activity} className="mb-6" />
