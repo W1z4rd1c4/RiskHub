@@ -103,7 +103,7 @@ def test_new_root_declarations_resolve_without_module_escape_hatches(package):
 def test_root_wrapper_mutants_do_not_replace_canonical_implementation(
     monkeypatch, package, name, lock
 ):
-    from tests.backend.pytest import test_architecture_deepening_contracts as locks
+    from tests.backend.pytest import test_architecture_deepening_read_models as locks
 
     root = import_module("app.services." + package)
     original = getattr(root, name)
@@ -220,7 +220,7 @@ def test_endpoint_owned_policy_fragments_still_fail_with_canonical_bindings(
 ):
     import inspect
 
-    from tests.backend.pytest import test_architecture_deepening_contracts as locks
+    from tests.backend.pytest import test_architecture_deepening_read_models as locks
 
     endpoint = import_module("app.api.v1.endpoints.dashboard." + module_name)
     original = inspect.getsource

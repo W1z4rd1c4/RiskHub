@@ -51,9 +51,10 @@ def _source(path: Path) -> str:
 
 
 def test_architecture_tests_are_marked_contract() -> None:
-    architecture_tests = sorted(ARCHITECTURE_TEST_ROOT.glob("test_*.py")) + [
-        BACKEND_TEST_ROOT / "test_architecture_deepening_contracts.py"
-    ]
+    deepening_tests = sorted(BACKEND_TEST_ROOT.glob("test_architecture_deepening_*.py"))
+    # A rename must not silently empty the per-family deepening lock set.
+    assert deepening_tests, "no test_architecture_deepening_*.py files found"
+    architecture_tests = sorted(ARCHITECTURE_TEST_ROOT.glob("test_*.py")) + deepening_tests
 
     unmarked = []
     for path in architecture_tests:

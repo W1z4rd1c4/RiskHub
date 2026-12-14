@@ -166,7 +166,7 @@ def test_declared_planner_wrapper_cannot_evade_implementation_ownership(
     monkeypatch, entity
 ):
     from app.services import _register_listings
-    from tests.backend.pytest import test_architecture_deepening_contracts as locks
+    from tests.backend.pytest import test_architecture_deepening_read_models as locks
 
     name = "plan_" + entity + "_listing"
     original = getattr(_register_listings, name)
