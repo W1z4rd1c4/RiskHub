@@ -400,25 +400,55 @@ journeys are skipped by owner decision ([ADR-019 §5](./adr/ADR-019-separate-ide
 `tests/backend/pytest/test_native_negative_network.py` boots every native process in
 non-debug mode with the complete secure profile, under each `LOCAL_MFA_POLICY`, and
 runs the startup, onboarding, login, refresh, admin, status, recovery and doctor
-journeys. Each process runs under `tests/backend/pytest/_native_egress_recorder.py`, a
-CPython audit hook on resolver lookups and socket connects that records and refuses
-Microsoft identity/Graph hosts and any non-internal destination (uvicorn runs with
-`--loop asyncio` so the hook sees its sockets). It writes
-`tests/results/identity-negative-network/<lane>.json`; the interface is documented in
-[native credentials](security/identity-local-credentials.md#negative-network-evidence).
+journeys.
+
+Two layers keep and count the zero-egress result:
+
+- **Enforcing (Docker lanes only):** `tests/backend/pytest/_native_network_boundary.py`
+  puts every container on a dedicated bridge network (no host networking, no IPv6),
+  points its embedded DNS at a sinkhole (`--dns 127.0.0.1`), and inserts one iptables
+  chain, jumped to from `DOCKER-USER` and `INPUT` for that bridge, that rejects every
+  packet except replies and the PostgreSQL/Redis relays on the bridge gateway. It is
+  removed in teardown even when the lane fails. Before the journeys a probe container
+  with no recorder must reach a relay but fail an external TCP connect, a Microsoft
+  identity lookup, a raw DNS query to a public resolver and a host listener outside
+  the relays, and the reject rule's packet counter must move. If iptables (root or
+  passwordless `sudo -n`) or Docker is unavailable the lane writes `INFRA_BLOCKED`
+  and fails; if the probe is not blocked it writes `FAIL`.
+- **Counting:** each application process runs under
+  `tests/backend/pytest/_native_egress_recorder.py`, a CPython audit hook on resolver
+  lookups and Python socket connects that records and refuses Microsoft identity/Graph
+  hosts and any non-internal destination (uvicorn runs with `--loop asyncio` so the
+  hook sees its sockets). It does not see `ctypes`, child processes or spawned
+  interpreters; the boundary blocks those.
+
+The result `tests/results/identity-negative-network/<lane>.json` is written only after
+every check ran: zero recorded attempts, recorded traffic to each internal dependency,
+every journey, exit status 0 from every lane process and, for Docker, image IDs and a
+proven boundary; otherwise it is `FAIL` with the reasons. The interface is documented
+in [native credentials](security/identity-local-credentials.md#negative-network-evidence).
 
 ```bash
-# Host interpreter (lane custom-process-<policy>; part of the native CI regression):
+# Host interpreter (lane custom-process-<policy>, recorder only, never Docker evidence;
+# part of the native CI regression):
 cd backend
 TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test \
 TEST_REDIS_URL=redis://localhost:6379/15 \
 pytest ../tests/backend/pytest/test_native_negative_network.py -q --no-cov
-# Built backend images (lanes custom-docker-<policy>, consumed by release parity):
+# Built backend images inside the network boundary (lanes custom-docker-<policy>,
+# consumed by release parity; needs Docker and root or passwordless `sudo -n iptables`):
 TEST_DATABASE_URL=... TEST_REDIS_URL=... make -f scripts/Makefile identity-negative-network
 ```
 
-Without PostgreSQL/Redis the lane writes `INFRA_BLOCKED` and skips. The recorder
-self-test injects Microsoft and external connections and requires them to be refused.
+PostgreSQL and Redis may listen on host loopback or behind another Docker network's
+published port: the boundary relays to the `TEST_DATABASE_URL`/`TEST_REDIS_URL`
+addresses from the bridge gateway. Without PostgreSQL/Redis the lane writes
+`INFRA_BLOCKED` and skips. The recorder self-test injects Microsoft and external
+connections and requires them to be refused; seeded-violation tests turn each broken
+invariant (flagged attempt, vacuous recording, missing dependency traffic, missing
+journey, non-zero exit, missing image ID, unblocked probe, removed rule) into a
+written `FAIL`; and, with `NATIVE_NEGATIVE_NETWORK_RUNTIME_IMAGE` set, a live test
+deletes the boundary's `INPUT` jump and requires its own probe to report the leak.
 In hosted CI the Docker lanes run in `release.yml` (Release Parity Gate), the audit-only
 readiness workflow and the dispatchable `release-parity-fast.yml`, whose
 `native-negative-network` job feeds each `custom-docker-*` identity lane its own result

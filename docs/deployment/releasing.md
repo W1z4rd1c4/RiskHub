@@ -19,7 +19,8 @@ This runbook documents the tagged release flow for RiskHub.
   `SKIPPED_BY_OWNER` lane as omitted, not verified.
 - Before the audit, the Release Parity Gate runs `make -f scripts/Makefile
   identity-negative-network` against disposable PostgreSQL/Redis services. It builds
-  the backend runtime and DB-task images and writes
+  the backend runtime and DB-task images, runs them inside an iptables-confined Docker
+  network (passwordless `sudo -n iptables` on the runner) and writes
   `tests/results/identity-negative-network/custom-docker-{required,optional}.json`
   for the candidate commit; without them the mandatory native Docker lanes are
   `INFRA_BLOCKED` and parity is not `GO`.

@@ -22,6 +22,10 @@ described below. Release evidence skips real Linux deployment/runtime journeys b
 owner decision ([ADR-019 §5](../adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)); Linux packaging and
 static/render checks still apply. Treat native Linux runtime behavior as unverified
 by release evidence and rehearse it in your own non-production environment first.
+The native Docker lanes prove zero Microsoft identity/Graph egress with the
+candidate images on an isolated network whose DNS and outbound traffic are blocked
+([TESTING](../TESTING.md#native-negative-network-lanes)); your own firewall policy
+remains yours to enforce.
 These documents do not authorize any production deployment; follow your normal
 change approval.
 

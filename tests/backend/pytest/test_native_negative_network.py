@@ -5,16 +5,29 @@ secure native profile and drives the journeys release parity requires: startup
 (migrations, installation binding, candidate preflight, a TLS API process with the
 full scheduler), onboarding (bootstrap and enrollment), login, refresh, admin,
 status, recovery (password reset, key-material verification) and doctor (operator
-diagnostics). Every process runs under ``_native_egress_recorder.py``: a CPython
-audit hook that records each resolver lookup and socket connection and refuses
-Microsoft identity/Graph names and any destination other than the internal
-PostgreSQL, Redis and SMTP dependencies.
+diagnostics).
 
 With ``NATIVE_NEGATIVE_NETWORK_RUNTIME_IMAGE`` and ``NATIVE_NEGATIVE_NETWORK_DBTASKS_IMAGE``
 the processes run inside those backend images (``target=docker``, lane
-``custom-docker-<policy>``); otherwise they run with this interpreter
-(``target=process``, lane ``custom-process-<policy>``, which release parity does not
-accept for its Docker lanes). Each run writes
+``custom-docker-<policy>``). Egress is then blocked at the environment boundary
+(``_native_network_boundary.py``): the containers join a dedicated bridge network
+whose DNS is sinkholed and whose packets an iptables chain rejects unless they are
+replies or go to the PostgreSQL/Redis relays on the bridge gateway, so no process
+in any language can reach Microsoft or any other host. A probe container proves
+the boundary before the journeys run; a lane whose boundary cannot be built or
+proven never reports PASS. Every application process also runs under
+``_native_egress_recorder.py``, a CPython audit hook that counts each resolver
+lookup and Python socket connection, flags Microsoft identity/Graph names and
+destinations other than the internal dependencies, and refuses them; that
+recorded count is the zero-attempts evidence, the boundary is what enforces it.
+
+Without the images the processes run with this interpreter (``target=process``,
+lane ``custom-process-<policy>``): recorder only, no boundary, never Docker
+evidence and not accepted by release parity for its Docker lanes. The result is
+written only after every non-vacuity check ran: PASS needs zero flagged attempts,
+recorded traffic to each internal dependency, every journey, exit status 0 from
+every lane process and, for Docker, image IDs and a proven boundary; anything
+else is written as FAIL with the reasons. Each run writes
 ``tests/results/identity-negative-network/<lane>.json`` in the interface that
 ``scripts/security/release_parity_audit/identity_lanes.py`` consumes; see
 docs/security/identity-local-credentials.md#negative-network-evidence. Without
@@ -33,19 +46,28 @@ import json
 import os
 import re
 import secrets
+import signal
 import socket
 import ssl
 import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 import httpx
 import pytest
 
 from tests.backend.pytest._native_egress_recorder import MICROSOFT_IDENTITY_SUFFIXES, is_microsoft_identity_host
+from tests.backend.pytest._native_network_boundary import (
+    BLOCKED,
+    REQUIRED_BLOCKED_PROBES,
+    BoundaryUnavailable,
+    DockerNetworkBoundary,
+    boundary_failures,
+    preflight,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 BACKEND = ROOT / "backend"
@@ -72,6 +94,7 @@ RUNTIME_IMAGE = os.environ.get("NATIVE_NEGATIVE_NETWORK_RUNTIME_IMAGE", "")
 DBTASKS_IMAGE = os.environ.get("NATIVE_NEGATIVE_NETWORK_DBTASKS_IMAGE", "")
 TARGET = "docker" if RUNTIME_IMAGE and DBTASKS_IMAGE else "process"
 CONTAINER_RECORDER = "/opt/riskhub-egress/recorder.py"
+IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 # Release parity requires exactly these journeys; keep the two lists identical.
 assert set(JOURNEYS) == set(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS)
 
@@ -115,7 +138,7 @@ def build_result(
     status: str,
     journeys: list[str],
     attempts: list[dict],
-    exit_code: int,
+    exit_code: int | None,
     reason: str | None = None,
     **extra: object,
 ) -> dict:
@@ -150,6 +173,74 @@ def write_result(policy: str, **fields) -> dict:
     return payload
 
 
+# The API exits with the SIGTERM the lane sends it once its graceful shutdown is done
+# (uvicorn re-raises the signal; as a container's PID 1 the re-raise is ignored and it
+# exits 0). Only that lane-initiated stop may end with these statuses; a kill is a failure.
+LANE_STOP_STATUSES = frozenset({0, -signal.SIGTERM, 128 + signal.SIGTERM})
+
+
+def exit_succeeded(item: dict) -> bool:
+    if item.get("stopped_by_lane"):
+        return item["exit_code"] in LANE_STOP_STATUSES
+    return item["exit_code"] == 0
+
+
+def overall_exit(exits: list[dict]) -> int | None:
+    """The lane's exit status: the first failing process status, 0 if all succeeded, None if none ran."""
+    if not exits:
+        return None
+    return next((item["exit_code"] for item in exits if not exit_succeeded(item)), 0)
+
+
+def destinations(records: list[dict]) -> list[str]:
+    return sorted({f"{entry['host']}:{entry['port']}" for entry in records if entry.get("event") == "connect"})
+
+
+LANE_FAILURE_INPUTS = ("target", "records", "attempts", "journeys", "exits", "internal", "image_ids", "boundary")
+
+
+def lane_failures(
+    *,
+    target: str,
+    records: list[dict],
+    attempts: list[dict],
+    journeys: list[str],
+    exits: list[dict],
+    internal: dict[str, tuple[str, int]],
+    image_ids: dict[str, str] | None,
+    boundary: dict | None,
+) -> list[str]:
+    """Every reason this lane run cannot be reported as PASS (empty when it can)."""
+    failures: list[str] = []
+    if attempts:
+        failures.append(f"{len(attempts)} egress attempt(s) outside the internal dependencies were recorded")
+    if not records:
+        failures.append("the recorder observed no events (vacuous run)")
+    seen_ports = {entry.get("port") for entry in records if entry.get("event") == "connect"}
+    unreached = [name for name, (_, port) in internal.items() if port not in seen_ports]
+    if unreached:
+        failures.append("no recorded connection to internal " + ", ".join(unreached))
+    if journeys != list(JOURNEYS):
+        failures.append(f"journeys {journeys} are not {list(JOURNEYS)}")
+    status = overall_exit(exits)
+    if status != 0:
+        failures.append(f"lane process exit status {status!r}")
+    if target == "docker":
+        for role in ("runtime", "dbtasks"):
+            if not IMAGE_ID.fullmatch(str((image_ids or {}).get(role, ""))):
+                failures.append(f"no {role} image ID recorded")
+        failures.extend(boundary_failures(boundary))
+    return failures
+
+
+def finalize_result(policy: str, failures: list[str], **fields) -> dict:
+    """Write PASS only when no check failed; otherwise write FAIL with the reasons and raise."""
+    payload = write_result(policy, status="FAIL" if failures else "PASS", reason="; ".join(failures) or None, **fields)
+    if failures:
+        raise AssertionError("negative-network lane failed: " + "; ".join(failures))
+    return payload
+
+
 def test_checked_hosts_cover_every_entra_endpoint():
     """The recorder's suffix policy matches every host the Entra code and MSAL can contact."""
     exact = entra_code_hosts() | set(MSAL_BROWSER_HOSTS)
@@ -159,17 +250,169 @@ def test_checked_hosts_cover_every_entra_endpoint():
     assert not is_microsoft_identity_host("notmicrosoft.com")
 
 
+def _proven_boundary(**overrides: object) -> dict:
+    boundary = {
+        "network": "riskhub-negnet-required-0123abcd",
+        "dns_sinkhole": True,
+        "forward_blocked": True,
+        "input_blocked": True,
+        "probe_results": dict.fromkeys(REQUIRED_BLOCKED_PROBES, BLOCKED),
+        "control": {"internal_tcp": "reachable"},
+        "reject_rule_hits": 4,
+        "rules_present_after_run": True,
+    }
+    return {**boundary, **overrides}
+
+
+def _completed_docker_run(**overrides: object) -> dict:
+    """Every field a completed docker-target lane records, all satisfied."""
+    internal = {"postgres": ("host.docker.internal", 41001), "redis": ("host.docker.internal", 41002),
+                "smtp": ("localhost", 41003)}
+    run = {
+        "target": "docker",
+        "records": [
+            {"event": "resolve", "host": "host.docker.internal", "port": 41001, "violation": False},
+            *({"event": "connect", "host": "172.18.0.1" if name != "smtp" else "127.0.0.1", "port": port,
+               "violation": False} for name, (_, port) in internal.items()),
+        ],
+        "attempts": [],
+        "journeys": list(JOURNEYS),
+        "exits": [{"process": "alembic upgrade", "exit_code": 0},
+                  {"process": "uvicorn app.main:app", "exit_code": -15, "stopped_by_lane": True}],
+        "internal": internal,
+        "image_ids": {"runtime": "sha256:" + "a" * 64, "dbtasks": "sha256:" + "b" * 64},
+        "boundary": _proven_boundary(),
+    }
+    return {**run, **overrides}
+
+
+def _result_fields(run: dict) -> dict:
+    return {
+        "journeys": run["journeys"],
+        "attempts": run["attempts"],
+        "exit_code": overall_exit(run["exits"]),
+        "process_exits": run["exits"],
+        "observed_events": len(run["records"]),
+        "internal_destinations": destinations(run["records"]),
+        "internal_dependencies": {name: f"{host}:{port}" for name, (host, port) in run["internal"].items()},
+        "images": {"runtime": "riskhub-negative-network-backend:runtime",
+                   "dbtasks": "riskhub-negative-network-backend:dbtasks"},
+        "image_ids": run["image_ids"],
+        "boundary": run["boundary"],
+    }
+
+
 @pytest.mark.parametrize("policy", POLICIES)
 def test_result_file_matches_the_release_parity_interface(tmp_path, monkeypatch, policy):
     """A completed docker-target run is accepted by the release-parity lane evaluator."""
     monkeypatch.setenv("NATIVE_NEGATIVE_NETWORK_RESULTS_DIR", str(tmp_path))
     monkeypatch.setattr(sys.modules[__name__], "TARGET", "docker")
-    write_result(policy, status="PASS", journeys=list(JOURNEYS), attempts=[], exit_code=0)
+    run = _completed_docker_run()
+    assert lane_failures(**{key: run[key] for key in LANE_FAILURE_INPUTS}) == []
+    write_result(policy, status="PASS", **_result_fields(run))
     lane = LANES.lane_by_id(f"custom-docker-{policy}")
     assert LANES.evaluate_negative_network_result(lane, tmp_path, git_sha()).status == "PASS"
     blocked = [{"violation": "microsoft", "host": "login.microsoftonline.com"}]
-    write_result(policy, status="FAIL", journeys=list(JOURNEYS), attempts=blocked, exit_code=0)
+    write_result(policy, status="FAIL", **{**_result_fields(run), "attempts": blocked})
     assert LANES.evaluate_negative_network_result(lane, tmp_path, git_sha()).status == "FAIL"
+
+
+SEEDED_LANE_FAILURES = {
+    "flagged attempt": ({"attempts": [{"violation": "microsoft", "host": "login.microsoftonline.com"}]},
+                        "egress attempt"),
+    "vacuous recording": ({"records": []}, "observed no events"),
+    "internal dependency never reached": (
+        {"records": [{"event": "connect", "host": "127.0.0.1", "port": 41003, "violation": False}]},
+        "postgres, redis"),
+    "journey missing": ({"journeys": [name for name in JOURNEYS if name != "doctor"]}, "journeys"),
+    "non-zero exit": ({"exits": [{"process": "alembic upgrade", "exit_code": 1}]}, "exit status 1"),
+    "API exited on its own": ({"exits": [{"process": "uvicorn app.main:app", "exit_code": -15,
+                                          "stopped_by_lane": False}]}, "exit status -15"),
+    "API killed after stop": ({"exits": [{"process": "uvicorn app.main:app", "exit_code": 137,
+                                          "stopped_by_lane": True}]}, "exit status 137"),
+    "no process ran": ({"exits": []}, "exit status None"),
+    "image id missing": ({"image_ids": {"runtime": "riskhub:runtime"}}, "image ID"),
+    "boundary missing": ({"boundary": None}, "no network boundary"),
+    "external connect not blocked": (
+        {"boundary": _proven_boundary(probe_results={**dict.fromkeys(REQUIRED_BLOCKED_PROBES, BLOCKED),
+                                                     "external_tcp": "reachable"})},
+        "external_tcp was not blocked"),
+    "Microsoft name resolved": (
+        {"boundary": _proven_boundary(probe_results={
+            **dict.fromkeys(REQUIRED_BLOCKED_PROBES, BLOCKED),
+            "microsoft_dns": 'reachable:[["login.microsoftonline.com", ["20.190.155.16"]]]'})},
+        "microsoft_dns was not blocked"),
+    "host service reachable": (
+        {"boundary": _proven_boundary(probe_results={**dict.fromkeys(REQUIRED_BLOCKED_PROBES, BLOCKED),
+                                                     "host_input": "reachable"})},
+        "host_input was not blocked"),
+    "control probe failed": ({"boundary": _proven_boundary(control={"internal_tcp": "blocked"})},
+                             "control probe"),
+    "reject rule never matched": ({"boundary": _proven_boundary(reject_rule_hits=0)}, "matched no probe packet"),
+    "rules removed mid-run": ({"boundary": _proven_boundary(rules_present_after_run=False)}, "not all present"),
+    "dns not sinkholed": ({"boundary": _proven_boundary(dns_sinkhole=False)}, "dns_sinkhole is not true"),
+}
+
+
+@pytest.mark.parametrize("seed", sorted(SEEDED_LANE_FAILURES))
+def test_lane_result_is_fail_for_every_seeded_violation(tmp_path, monkeypatch, seed):
+    """Seeded bypasses: each broken invariant turns a docker run into a written FAIL that raises."""
+    monkeypatch.setenv("NATIVE_NEGATIVE_NETWORK_RESULTS_DIR", str(tmp_path))
+    monkeypatch.setattr(sys.modules[__name__], "TARGET", "docker")
+    overrides, expected = SEEDED_LANE_FAILURES[seed]
+    run = _completed_docker_run(**overrides)
+    failures = lane_failures(**{key: run[key] for key in LANE_FAILURE_INPUTS})
+    assert any(expected in failure for failure in failures), failures
+    with pytest.raises(AssertionError, match="negative-network lane failed"):
+        finalize_result("required", failures, **_result_fields(run))
+    written = json.loads((tmp_path / "custom-docker-required.json").read_text())
+    assert written["status"] == "FAIL" and expected in written["reason"], written
+    lane = LANES.lane_by_id("custom-docker-required")
+    assert LANES.evaluate_negative_network_result(lane, tmp_path, git_sha()).status == "FAIL"
+
+
+def test_completed_run_writes_pass_only_after_every_check(tmp_path, monkeypatch):
+    monkeypatch.setenv("NATIVE_NEGATIVE_NETWORK_RESULTS_DIR", str(tmp_path))
+    monkeypatch.setattr(sys.modules[__name__], "TARGET", "docker")
+    run = _completed_docker_run()
+    payload = finalize_result("optional", lane_failures(**{key: run[key] for key in LANE_FAILURE_INPUTS}),
+                              **_result_fields(run))
+    assert payload["status"] == "PASS" and "reason" not in payload and payload["exit_code"] == 0
+    assert payload["image_ids"]["runtime"].startswith("sha256:") and payload["boundary"]["network"]
+    assert sorted(payload["internal_dependencies"]) == ["postgres", "redis", "smtp"]
+
+
+def test_process_target_is_never_docker_evidence(tmp_path, monkeypatch):
+    """A recorder-only process run is labelled as such and cannot stand in for a Docker lane."""
+    monkeypatch.setenv("NATIVE_NEGATIVE_NETWORK_RESULTS_DIR", str(tmp_path))
+    monkeypatch.setattr(sys.modules[__name__], "TARGET", "process")
+    run = _completed_docker_run(target="process", image_ids=None, boundary=None)
+    fields = {**_result_fields(run), "images": None, "image_ids": None, "boundary": None}
+    payload = finalize_result("required", lane_failures(**{key: run[key] for key in LANE_FAILURE_INPUTS}), **fields)
+    assert payload["lane"] == "custom-process-required" and payload["target"] == "process"
+    docker_lane = LANES.lane_by_id("custom-docker-required")
+    assert LANES.evaluate_negative_network_result(docker_lane, tmp_path, git_sha()).status == "INFRA_BLOCKED"
+    (tmp_path / "custom-docker-required.json").write_text((tmp_path / "custom-process-required.json").read_text())
+    assert LANES.evaluate_negative_network_result(docker_lane, tmp_path, git_sha()).status == "FAIL"
+
+
+def test_boundary_proves_itself_and_detects_a_removed_rule():
+    """Live seeded bypass: with its INPUT jump deleted, the boundary's own probe reports the leak."""
+    if not RUNTIME_IMAGE or preflight():
+        pytest.skip("needs NATIVE_NEGATIVE_NETWORK_RUNTIME_IMAGE, Docker and iptables (the Docker lane prerequisites)")
+    boundary = DockerNetworkBoundary("selftest")
+    with socket.create_server(("127.0.0.1", 0)) as internal:
+        try:
+            boundary.establish({"control": internal.getsockname()})
+            proven = dict(boundary.probe(RUNTIME_IMAGE), rules_present_after_run=boundary.rules_present())
+            assert boundary_failures(proven) == [], proven
+            boundary._ipt("-D", "INPUT", "-i", boundary.bridge, "-j", boundary.chain)  # seeded bypass
+            leaked = dict(boundary.probe(RUNTIME_IMAGE), rules_present_after_run=boundary.rules_present())
+        finally:
+            assert boundary.teardown() == []
+    assert leaked["probe_results"]["host_input"] != BLOCKED, leaked
+    assert any("host_input" in failure for failure in boundary_failures(leaked))
+    assert any("not all present" in failure for failure in boundary_failures(leaked))
 
 
 def _run_probe(tmp_path: Path, script: str) -> tuple[subprocess.CompletedProcess, list[dict]]:
@@ -210,6 +453,17 @@ def test_recorder_detects_and_blocks_microsoft_resolution_and_external_connectio
     assert ("login.microsoftonline.com", "microsoft") in violations
     assert ("graph.microsoft.com", "microsoft") in violations
     assert ("192.0.2.10", "external") in violations
+
+
+def test_recorder_allows_literal_internal_addresses_only(tmp_path):
+    from tests.backend.pytest._native_egress_recorder import EgressRecorder
+
+    recorder = EgressRecorder(str(tmp_path / "log.jsonl"), ["192.0.2.10", "db.internal"], "probe")
+    recorder.connect("connect", ("192.0.2.10", 5432))
+    with pytest.raises(ConnectionRefusedError):
+        recorder.connect("connect", ("192.0.2.11", 5432))
+    flagged = [json.loads(line)["violation"] for line in (tmp_path / "log.jsonl").read_text().splitlines()]
+    assert flagged == [False, "external"]
 
 
 # --- full native lane -------------------------------------------------------------------------
@@ -294,11 +548,41 @@ def _tls_files(directory: Path) -> tuple[str, str]:
     return key_path, str(cert_path)
 
 
-class NativeLane:
-    """One non-debug native installation whose processes all run under the egress recorder."""
+def dependency_endpoints(database_url: str, redis_url: str) -> dict[str, tuple[str, int]]:
+    """Host-side PostgreSQL and Redis addresses (the Docker boundary relays to these)."""
+    database, redis = urlsplit(database_url), urlsplit(redis_url)
+    return {
+        "postgres": (database.hostname or "localhost", database.port or 5432),
+        "redis": (redis.hostname or "localhost", redis.port or 6379),
+    }
 
-    def __init__(self, root: Path, policy: str, database_url: str, redis_url: str) -> None:
-        self.root, self.policy = root, policy
+
+def with_endpoint(url: str, endpoint: tuple[str, int]) -> str:
+    parts = urlsplit(url)
+    userinfo, _, _ = parts.netloc.rpartition("@")
+    address = f"{endpoint[0]}:{endpoint[1]}"
+    return urlunsplit(parts._replace(netloc=f"{userinfo}@{address}" if userinfo else address))
+
+
+def image_id(tag: str) -> str:
+    inspected = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True, text=True, timeout=60
+    )
+    return inspected.stdout.strip() if inspected.returncode == 0 else ""
+
+
+class NativeLane:
+    """One non-debug native installation whose processes all run under the egress recorder.
+
+    With a ``boundary`` (``target=docker``) every container joins the boundary network and
+    reaches PostgreSQL and Redis only through its gateway relays.
+    """
+
+    def __init__(
+        self, root: Path, policy: str, database_url: str, redis_url: str,
+        boundary: DockerNetworkBoundary | None = None,
+    ) -> None:
+        self.root, self.policy, self.boundary = root, policy, boundary
         self.log = root / "egress.jsonl"
         self.log.touch(mode=0o600)
         self.port = _free_port()
@@ -306,16 +590,20 @@ class NativeLane:
         files = _native_files(root / "secrets")
         self.tls_key, self.tls_cert = _tls_files(root)
         (root / "handoff").mkdir(mode=0o700)
-        database, redis = urlsplit(database_url), urlsplit(redis_url)
-        self.database_url = database_url
+        self.database_url = database_url  # host-side, for the test's own mailbox reads
+        if boundary is None:
+            dependencies = dependency_endpoints(database_url, redis_url)
+        else:
+            dependencies = {name: boundary.endpoint(name) for name in ("postgres", "redis")}
         self.internal = {
-            "postgres": (database.hostname or "localhost", database.port or 5432),
-            "redis": (redis.hostname or "localhost", redis.port or 6379),
+            **dependencies,
             "smtp": ("localhost", _free_port()),  # closed: delivery is attempted, never connected
         }
+        self.exits: list[dict] = []
+        self._server_process = ""
         self.settings = {
-            "DATABASE_URL": database_url,
-            "REDIS_URL": redis_url,
+            "DATABASE_URL": with_endpoint(database_url, self.internal["postgres"]),
+            "REDIS_URL": with_endpoint(redis_url, self.internal["redis"]),
             "SECRET_KEY": secrets.token_urlsafe(48),
             "DEBUG": "false",
             "MOCK_AUTH_ENABLED": "false",
@@ -341,7 +629,7 @@ class NativeLane:
             "API_WORKERS": "1",
         }
         self.server: subprocess.Popen | None = None
-        self.container = f"riskhub-negnet-{policy}-{uuid4().hex[:8]}"
+        self.container = ""
         self.journeys: list[str] = []
 
     def phase(self, name: str) -> None:
@@ -357,12 +645,14 @@ class NativeLane:
             env = {"PATH": os.environ.get("PATH", ""), "HOME": str(self.root), "LANG": "C.UTF-8",
                    "PYTHONDONTWRITEBYTECODE": "1", **self.settings}
             return [sys.executable, str(RECORDER), *recorded], env
-        docker = ["docker", "run", "--rm", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}",
+        assert self.boundary is not None, "docker target runs only inside the network boundary"
+        docker = ["docker", "run", "--rm", *self.boundary.docker_options(),
+                  "--user", f"{os.getuid()}:{os.getgid()}",
                   "--entrypoint", "python", "--tmpfs", "/app/logs:rw,mode=1777",
                   "-v", f"{RECORDER}:{CONTAINER_RECORDER}:ro", "-v", f"{self.root}:{self.root}",
                   "-e", "HOME=/tmp", "-e", "PYTHONUSERBASE=/home/riskhub/.local"]
         if detached_name:
-            docker += ["--name", detached_name]
+            docker += ["--name", detached_name, "-p", f"127.0.0.1:{self.port}:{self.port}"]
         for name in self.settings:
             docker += ["-e", name]
         env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp"), **self.settings}
@@ -371,18 +661,23 @@ class NativeLane:
     def run(self, image: str, *args: str) -> str:
         argv, env = self.command(image, *args)
         result = subprocess.run(argv, cwd=BACKEND, env=env, capture_output=True, text=True, timeout=300)
+        self.exits.append({"process": " ".join(args[:2]), "exit_code": result.returncode})
         assert result.returncode == 0, f"{args[0]} failed: {result.stderr[-2000:]}"
         return result.stdout
 
     def start(self) -> None:
+        self.container = f"riskhub-negnet-{self.policy}-{uuid4().hex[:8]}"
+        # Inside the boundary the API listens on the container interface behind a loopback-only publish.
+        bind = "0.0.0.0" if TARGET == "docker" else "127.0.0.1"
         argv, env = self.command(
             RUNTIME_IMAGE,
-            "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(self.port), "--loop", "asyncio",
+            "uvicorn", "app.main:app", "--host", bind, "--port", str(self.port), "--loop", "asyncio",
             "--ssl-keyfile", self.tls_key, "--ssl-certfile", self.tls_cert,
             detached_name=self.container,
         )
-        output = (self.root / "server.log").open("w")
-        self.server = subprocess.Popen(argv, cwd=BACKEND, env=env, stdout=output, stderr=subprocess.STDOUT)
+        self._server_process = "uvicorn app.main:app"
+        with (self.root / "server.log").open("a") as output:
+            self.server = subprocess.Popen(argv, cwd=BACKEND, env=env, stdout=output, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 120
         with self.client() as client:
             while time.monotonic() < deadline:
@@ -396,17 +691,25 @@ class NativeLane:
         raise AssertionError("native API did not become ready: " + (self.root / "server.log").read_text()[-3000:])
 
     def stop(self) -> None:
-        if self.server is None or self.server.poll() is not None:
+        """Stop the API (if running) and record its real exit status."""
+        if self.server is None:
             return
-        if TARGET == "docker":
-            subprocess.run(["docker", "stop", "-t", "30", self.container], capture_output=True, timeout=60)
-        else:
-            self.server.terminate()
-        try:
-            self.server.wait(timeout=45)
-        except subprocess.TimeoutExpired:
-            self.server.kill()
-            self.server.wait(timeout=10)
+        stopped_by_lane = self.server.poll() is None
+        if stopped_by_lane:
+            if TARGET == "docker":
+                subprocess.run(["docker", "stop", "-t", "30", self.container], capture_output=True, timeout=60)
+            else:
+                self.server.terminate()
+            try:
+                self.server.wait(timeout=45)
+            except subprocess.TimeoutExpired:
+                stopped_by_lane = False  # killed: not a graceful stop
+                self.server.kill()
+                self.server.wait(timeout=10)
+        self.exits.append(
+            {"process": self._server_process, "exit_code": self.server.returncode, "stopped_by_lane": stopped_by_lane}
+        )
+        self.server = None
 
     def client(self) -> httpx.Client:
         return httpx.Client(
@@ -616,13 +919,43 @@ async def _database(admin_url: str, name: str, *, drop: bool = False) -> None:
         await connection.close()
 
 
+def _establish_boundary(policy: str, database_url: str, redis_url: str) -> tuple[DockerNetworkBoundary, dict]:
+    """Build and prove the Docker lane's network boundary, or record why it cannot be.
+
+    Writes INFRA_BLOCKED (boundary impossible here) or FAIL (built but not proven) and
+    fails the test, so a Docker lane never runs, let alone passes, without it.
+    """
+    images = {"runtime": RUNTIME_IMAGE, "dbtasks": DBTASKS_IMAGE}
+    image_ids = {role: image_id(tag) for role, tag in images.items()}
+    boundary = DockerNetworkBoundary(policy)
+    fields = {"journeys": [], "attempts": [], "exit_code": None, "images": images, "image_ids": image_ids,
+              "boundary": boundary.record}
+    try:
+        boundary.establish(dependency_endpoints(database_url, redis_url))
+        boundary.probe(RUNTIME_IMAGE)
+        boundary.record["rules_present_after_run"] = boundary.rules_present()
+    except BoundaryUnavailable as exc:
+        leftovers = boundary.teardown()
+        reason = f"network boundary unavailable: {exc}" + (f"; not removed: {leftovers}" if leftovers else "")
+        write_result(policy, status="INFRA_BLOCKED", reason=reason, **fields)
+        pytest.fail(reason)
+    except BaseException:
+        boundary.teardown()
+        raise
+    failures = boundary_failures(boundary.record)
+    if failures:
+        boundary.teardown()
+        finalize_result(policy, ["network boundary not proven: " + "; ".join(failures)], **fields)
+    return boundary, image_ids
+
+
 @pytest.mark.postgres
 @pytest.mark.parametrize("policy", POLICIES)
 def test_native_lane_makes_zero_microsoft_identity_connection_attempts(tmp_path, policy):
     database_url, redis_url = os.environ.get("TEST_DATABASE_URL", ""), os.environ.get("TEST_REDIS_URL", "")
     if not database_url.startswith("postgresql") or not redis_url:
         reason = "TEST_DATABASE_URL (PostgreSQL) and TEST_REDIS_URL are required"
-        write_result(policy, status="INFRA_BLOCKED", journeys=[], attempts=[], exit_code=1, reason=reason)
+        write_result(policy, status="INFRA_BLOCKED", journeys=[], attempts=[], exit_code=None, reason=reason)
         pytest.skip(reason)
     from sqlalchemy.engine import make_url
 
@@ -632,35 +965,56 @@ def test_native_lane_makes_zero_microsoft_identity_connection_attempts(tmp_path,
     lane_url = seed.set(drivername="postgresql+asyncpg", database=name).render_as_string(hide_password=False)
     root = tmp_path.resolve() / "lane"
     root.mkdir(mode=0o700)
+    boundary, image_ids = _establish_boundary(policy, lane_url, redis_url) if TARGET == "docker" else (None, None)
+    summary: dict = {}
+    error: BaseException | None = None
+    leftovers: list[str] = []
     asyncio.run(_database(admin_url, name))
-    lane = NativeLane(root, policy, lane_url, redis_url)
     try:
-        summary = _drive_native_journey(lane)
-    except BaseException as exc:
-        lane.stop()
-        _, attempts = lane.events()
-        write_result(policy, status="FAIL", journeys=lane.journeys, attempts=attempts, exit_code=1,
-                     reason=f"journey did not complete: {type(exc).__name__}")
-        raise
+        lane = NativeLane(root, policy, lane_url, redis_url, boundary)
+        try:
+            summary = _drive_native_journey(lane)
+        except BaseException as exc:
+            error = exc
+        finally:
+            lane.stop()
     finally:
+        if boundary is not None:
+            boundary.record["rules_present_after_run"] = boundary.rules_present()
+            boundary.record["relay_connections"] = {key: relay.connections for key, relay in boundary.relays.items()}
+            leftovers = boundary.teardown()
         asyncio.run(_database(admin_url, name, drop=True))
     records, attempts = lane.events()
-    destinations = sorted({f"{entry['host']}:{entry['port']}" for entry in records if entry["event"] == "connect"})
-    payload = write_result(
-        policy,
-        status="FAIL" if attempts else "PASS",
-        journeys=lane.journeys,
-        attempts=attempts,
-        exit_code=0,
-        reason="egress outside the internal dependencies was attempted" if attempts else None,
-        internal_destinations=destinations,
-        observed_events=len(records),
-        recorder="CPython audit hook (resolver, connect, sendto); asyncio event loop",
-        images={"runtime": RUNTIME_IMAGE, "dbtasks": DBTASKS_IMAGE} if TARGET == "docker" else None,
-        **summary,
+    run = {"target": TARGET, "records": records, "attempts": attempts, "journeys": lane.journeys,
+           "exits": lane.exits, "internal": lane.internal, "image_ids": image_ids,
+           "boundary": boundary.record if boundary is not None else None}
+    failures = lane_failures(**{key: run[key] for key in LANE_FAILURE_INPUTS})
+    if error is not None:
+        failures.insert(0, f"journey did not complete: {type(error).__name__}")
+    if leftovers:
+        failures.append(f"boundary teardown left {leftovers}")
+    docker_fields = (
+        {"images": {"runtime": RUNTIME_IMAGE, "dbtasks": DBTASKS_IMAGE}, "image_ids": image_ids,
+         "boundary": run["boundary"]}
+        if TARGET == "docker" else {"images": None}
     )
-    # Non-vacuity: the recorder observed the internal PostgreSQL, Redis and SMTP traffic.
-    seen_ports = {entry["port"] for entry in records if entry["event"] == "connect"}
-    assert {lane.internal[key][1] for key in ("postgres", "redis", "smtp")} <= seen_ports, destinations
-    assert lane.journeys == list(JOURNEYS)
-    assert attempts == [], json.dumps(payload["attempts"], indent=2)
+    try:
+        finalize_result(
+            policy,
+            failures,
+            journeys=lane.journeys,
+            attempts=attempts,
+            exit_code=overall_exit(lane.exits),
+            process_exits=lane.exits,
+            internal_destinations=destinations(records),
+            internal_dependencies={key: f"{host}:{port}" for key, (host, port) in lane.internal.items()},
+            observed_events=len(records),
+            recorder="CPython audit hook (resolver, connect, sendto) counting Python-socket attempts; "
+            + ("enforced by the Docker network boundary" if TARGET == "docker" else "no network boundary"),
+            **docker_fields,
+            **summary,
+        )
+    except AssertionError:
+        if error is not None:
+            raise error from None
+        raise
