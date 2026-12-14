@@ -3,7 +3,9 @@
 Since pytest 9.2.0 ``monkeypatch.setattr`` restores from the instance
 ``__dict__``; ``State`` keeps attributes in a private mapping, so teardown
 deletes them from the module-global ``app.state`` (docs/agent/PYTEST_RUNTIME_NOTES.md).
-This AST scan rejects ``monkeypatch.setattr``/``delattr`` on a ``State`` target.
+This AST scan rejects ``monkeypatch.setattr``/``delattr`` on a ``State`` target,
+following plain, annotated and walrus name aliases of both. Fixtures that wrap
+``monkeypatch`` and other indirect forms are out of its reach.
 """
 
 from __future__ import annotations
@@ -38,27 +40,57 @@ def _is_monkeypatch_annotation(node: ast.expr | None) -> bool:
 
 
 def _is_state_expression(node: ast.expr) -> bool:
+    """``<x>.state``, ``getattr(<x>, "state")`` or ``State(...)``."""
     if isinstance(node, ast.Attribute):
         return node.attr == "state"
     if isinstance(node, ast.Call):
         func = node.func
         name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if name == "getattr" and len(node.args) >= 2:
+            attr = node.args[1]
+            return isinstance(attr, ast.Constant) and attr.value == "state"
         return name == "State"
     return False
 
 
+def _is_state_annotation(node: ast.expr | None) -> bool:
+    if isinstance(node, ast.Attribute):
+        return node.attr == "State"
+    if isinstance(node, ast.Name):
+        return node.id == "State"
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value.rsplit(".", 1)[-1] == "State"
+    return False
+
+
+def _name_bindings(tree: ast.AST) -> list[tuple[str, ast.expr, ast.expr | None]]:
+    """(name, value, annotation) for ``x = v``, ``x: T = v`` and ``(x := v)``."""
+    bindings: list[tuple[str, ast.expr, ast.expr | None]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            bindings.extend(
+                (target.id, node.value, None)
+                for target in node.targets
+                if isinstance(target, ast.Name)
+            )
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            if isinstance(node.target, ast.Name):
+                bindings.append((node.target.id, node.value, node.annotation))
+        elif isinstance(node, ast.NamedExpr):
+            bindings.append((node.target.id, node.value, None))
+    return bindings
+
+
 def _collect_bindings(tree: ast.AST) -> tuple[set[str], set[str]]:
-    """Return (monkeypatch receiver names, aliases bound to a ``State``)."""
+    """Return (monkeypatch receiver names, aliases bound to a ``State``).
+
+    Name aliases (``mp = monkeypatch``, ``current = state``) are followed to a
+    fixed point, so chains of plain or annotated assignments stay covered.
+    """
     receivers = {"monkeypatch"}
     state_aliases: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Assign):
-            names = [target.id for target in node.targets if isinstance(target, ast.Name)]
-            if _is_monkeypatch_factory(node.value):
-                receivers.update(names)
-            if _is_state_expression(node.value):
-                state_aliases.update(names)
-        elif isinstance(node, ast.With | ast.AsyncWith):
+        if isinstance(node, ast.With | ast.AsyncWith):
             for item in node.items:
                 if _is_monkeypatch_factory(item.context_expr) and isinstance(
                     item.optional_vars, ast.Name
@@ -66,7 +98,25 @@ def _collect_bindings(tree: ast.AST) -> tuple[set[str], set[str]]:
                     receivers.add(item.optional_vars.id)
         elif isinstance(node, ast.arg) and _is_monkeypatch_annotation(node.annotation):
             receivers.add(node.arg)
-    return receivers, state_aliases
+    bindings = _name_bindings(tree)
+    while True:
+        before = (len(receivers), len(state_aliases))
+        for name, value, annotation in bindings:
+            aliased = value.id if isinstance(value, ast.Name) else None
+            if (
+                _is_monkeypatch_factory(value)
+                or _is_monkeypatch_annotation(annotation)
+                or aliased in receivers
+            ):
+                receivers.add(name)
+            if (
+                _is_state_expression(value)
+                or _is_state_annotation(annotation)
+                or aliased in state_aliases
+            ):
+                state_aliases.add(name)
+        if (len(receivers), len(state_aliases)) == before:
+            return receivers, state_aliases
 
 
 def _targets_state(call: ast.Call, state_aliases: set[str]) -> bool:
@@ -142,6 +192,31 @@ def test_c():
 '''
     violations = find_monkeypatched_state(seeded)
     assert sorted(int(entry.split(":")[1]) for entry in violations) == [8, 9, 10, 15, 20, 22]
+
+
+def test_scan_follows_name_and_annotated_aliases() -> None:
+    # Realistic alias forms the first scan missed (review S8).
+    seeded = '''
+import pytest
+from starlette.datastructures import State
+from app.main import app
+
+
+def test_d(monkeypatch):
+    state: State = app.state
+    monkeypatch.setattr(state, "redis", None)
+    mp = monkeypatch
+    mp.setattr(app.state, "redis", None)
+    patcher: pytest.MonkeyPatch = monkeypatch
+    patcher.delattr(getattr(app, "state"), "redis")
+    again = mp
+    current = state
+    again.setattr(current, "settings", None)
+    if (walrus := monkeypatch):
+        walrus.setattr(app.state, "redis", None)
+'''
+    violations = find_monkeypatched_state(seeded)
+    assert sorted(int(entry.split(":")[1]) for entry in violations) == [9, 11, 13, 16, 18]
 
 
 def test_scan_allows_state_patch_and_unrelated_monkeypatches() -> None:
