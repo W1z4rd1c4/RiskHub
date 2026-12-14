@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from security.release_parity_audit.startup_preflight import engines_node_floor, parse_node_version
+
 from install_lib.common import (
     InstallPaths,
     SharedOptions,
@@ -18,7 +20,6 @@ from install_lib.runtime_state import (
     production_status_payload,
     resolve_production_target,
 )
-from security.release_parity_audit.startup_preflight import engines_node_floor, parse_node_version
 
 
 def resolved_dev_node_status() -> dict:
