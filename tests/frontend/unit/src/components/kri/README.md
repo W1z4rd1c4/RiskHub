@@ -9,3 +9,6 @@ dirty-task guard of the recording modals (they render in a data router because t
 
 `KRIVendorSelector.typography.test.tsx` pins the vendor search's "Linked vendors" caption to the
 form-label role (sentence case, not the 11px eyebrow; #181 criterion 3).
+
+`KRIGaugeCard.summary.test.tsx` covers the linked-KRI summary (#188): one named action, the monitoring
+status badge and the localized EN/CS archived status.

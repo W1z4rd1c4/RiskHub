@@ -10,7 +10,10 @@ Button contract tests: variants, sizes, loading and keyboard
 
 Phase 1.6/1.8/1.9 primitive contracts: `badge.test.tsx` (tones, variants,
 sizes, `srLabel`, `SeverityBadge` D1 bands with en/cs labels), `card.test.tsx`
-(glass/nested surfaces, padding, heading levels), `inlineMessage.test.tsx`
+(glass/nested surfaces, padding, heading levels),
+`relatedRecordSummary.test.tsx` (#188 compact/expanded related-record
+summary: names, metadata `dl`, static vs action, title or labelled link
+action, archived status that keeps the action enabled), `inlineMessage.test.tsx`
 (role by tone, `live` override, named dismiss), `tabs.test.tsx` (roles, ids,
 roving tabindex, Arrow/Home/End skipping disabled tabs, variants) and
 `tablePrimitives.test.tsx` (scroll region, header recipe, sortable `TH`,

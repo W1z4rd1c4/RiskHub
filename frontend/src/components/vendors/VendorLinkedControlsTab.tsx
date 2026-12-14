@@ -1,9 +1,9 @@
 import { CheckCircle2 } from 'lucide-react';
 
+import { ControlGaugeCard } from '@/components/controls/ControlGaugeCard';
 import { vendorLinkApi } from '@/services/vendorLinkApi';
 import type { LinkedControl } from '@/types/vendorLink';
 
-import { VendorLinkedControlCard } from './VendorLinkedControlCard';
 import {
     VendorLinkedEntitiesTab,
     type VendorLinkedRegionSummary,
@@ -49,7 +49,14 @@ export function VendorLinkedControlsTab({ vendorId, canCreateControl, canEdit, p
             onCollectionStateChange={onCollectionStateChange}
             onNavigate={onNavigateToControl}
             renderCard={(control, onClick, { archived }) => (
-                <VendorLinkedControlCard key={control.id} control={control} archived={archived} onClick={onClick} />
+                <ControlGaugeCard
+                    key={control.id}
+                    control={control}
+                    department={control.department_name ?? null}
+                    lifecycle={archived ? 'archived' : undefined}
+                    titleAs={archived ? 'h4' : 'h3'}
+                    onClick={onClick}
+                />
             )}
             vendorId={vendorId}
         />

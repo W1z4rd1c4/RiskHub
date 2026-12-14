@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { VendorLinkedControlCard } from '@/components/vendors/VendorLinkedControlCard';
+import { ControlGaugeCard } from '@/components/controls/ControlGaugeCard';
 import { VendorLinkedRiskCard } from '@/components/vendors/VendorLinkedRiskCard';
 
 vi.mock('@/i18n/hooks', () => ({
@@ -30,9 +30,9 @@ describe('vendor linked cards', () => {
 
         render(
             <>
-                <VendorLinkedControlCard
+                <ControlGaugeCard
+                    department="Operations"
                     control={{
-                        id: 11,
                         name: 'Access review',
                         frequency: 'monthly',
                         risk_level: 3,
@@ -55,8 +55,11 @@ describe('vendor linked cards', () => {
             </>,
         );
 
-        const controlCard = screen.getByRole('button', { name: /Access review/i });
-        const riskCard = screen.getByRole('button', { name: /Identity compromise/i });
+        const controlCard = screen.getByRole('button', { name: 'Access review' });
+        // The business identifier is part of the action's name (#188 identity rule).
+        // D1: the risk code is the action's description, never part of its name.
+        const riskCard = screen.getByRole('button', { name: 'Identity compromise' });
+        expect(riskCard).toHaveAccessibleDescription('R-0012');
 
         await user.tab();
         expect(controlCard).toHaveFocus();
@@ -68,13 +71,14 @@ describe('vendor linked cards', () => {
         expect(onRiskClick).toHaveBeenCalledOnce();
     });
 
-    it('renders each card as a titled article with D1 score badges and an archived badge when archived (D13, GAP-D-14)', () => {
+    it('renders each card as a titled article with D1 score badges and an archived status when archived (D13, GAP-D-14)', () => {
         render(
             <>
-                <VendorLinkedControlCard
-                    archived
+                <ControlGaugeCard
+                    lifecycle="archived"
+                    titleAs="h4"
+                    department={null}
                     control={{
-                        id: 21,
                         name: 'Backup test',
                         frequency: 'monthly',
                         risk_level: 2,
@@ -98,13 +102,16 @@ describe('vendor linked cards', () => {
 
         const articles = screen.getAllByRole('article');
         expect(articles).toHaveLength(2);
-        expect(screen.getByRole('heading', { level: 3, name: 'Backup test' })).toBeInTheDocument();
-        // #185: the risk code is its own element, never concatenated into the card title.
-        const riskHeading = screen.getByRole('heading', { level: 3, name: 'Ransomware' });
+        expect(screen.getByRole('article', { name: 'Backup test' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 4, name: 'Backup test' })).toBeInTheDocument();
+        // D1 (#185/#188): the risk code is its own element, never concatenated into the card title.
+        expect(screen.getByRole('article', { name: 'Ransomware' })).toBeInTheDocument();
+        const riskHeading = screen.getByRole('heading', { level: 4, name: 'Ransomware' });
         const riskCode = screen.getByText('R-0022');
         expect(riskHeading).not.toHaveTextContent('R-0022');
         expect(riskHeading.contains(riskCode)).toBe(false);
-        expect(screen.getByRole('button', { name: 'Ransomware' })).toHaveAccessibleDescription('R-0022');
+        // A missing department is stated, not dropped (control and risk card alike).
+        expect(within(screen.getByRole('article', { name: 'Backup test' })).getByText('common:fallbacks.not_available')).toBeInTheDocument();
         expect(screen.getByText('controls:status.archived')).toHaveAttribute('data-tone', 'neutral');
         expect(screen.getByText('risks:status.archived')).toHaveAttribute('data-tone', 'neutral');
         expect(screen.getByText('common:labels.gross: 12')).toHaveAttribute('data-severity', 'high');

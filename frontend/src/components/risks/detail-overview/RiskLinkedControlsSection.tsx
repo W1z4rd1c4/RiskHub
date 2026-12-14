@@ -1,12 +1,10 @@
 import type { LinkMutationContinuation } from '@/lib/governedMutationOutcome';
-import type * as React from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Link as LinkIcon, Plus } from 'lucide-react';
 
 import { ControlCreateDialog } from '@/components/ControlCreateDialog';
 import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { ControlGaugeCard } from '@/components/controls/ControlGaugeCard';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CardHeader, CardTitle } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
@@ -114,7 +112,7 @@ export function RiskLinkedControlsSection({
                                 links={draftControls}
                                 onNavigateToControl={onNavigateToControl}
                                 gapClassName="gap-4"
-                                statusBadge={<Badge size="sm" tone="warning">{t('controls:status.draft')}</Badge>}
+                                lifecycle="draft"
                             />
                             <p className="text-xs text-muted-foreground italic mt-3">{t('overview.draft_controls_help', { ns: 'risks' })}</p>
                         </div>
@@ -129,7 +127,7 @@ export function RiskLinkedControlsSection({
                                 links={archivedControls}
                                 onNavigateToControl={onNavigateToControl}
                                 gapClassName="gap-4"
-                                statusBadge={<Badge size="sm" tone="neutral">{t('controls:status.archived')}</Badge>}
+                                lifecycle="archived"
                             />
                         </div>
                     )}
@@ -178,12 +176,13 @@ function ControlGroup({
     links,
     onNavigateToControl,
     gapClassName,
-    statusBadge,
+    lifecycle,
 }: {
     links: RiskControlLink[];
     onNavigateToControl: (controlId: number) => void;
     gapClassName: string;
-    statusBadge?: React.ReactNode;
+    /** Draft / archived groups sit under their own `h3`, so their card titles are `h4`. */
+    lifecycle?: 'draft' | 'archived';
 }) {
     if (links.length === 0) {
         return null;
@@ -194,8 +193,11 @@ function ControlGroup({
             {links.map((link) => (
                 <ControlGaugeCard
                     key={link.id}
-                    link={link}
-                    statusBadge={statusBadge}
+                    control={link.control}
+                    effectiveness={link.effectiveness}
+                    notes={link.notes}
+                    lifecycle={lifecycle}
+                    titleAs={lifecycle ? 'h4' : 'h3'}
                     onClick={() => link.control && onNavigateToControl(link.control.id)}
                 />
             ))}

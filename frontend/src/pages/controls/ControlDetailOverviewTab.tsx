@@ -5,14 +5,16 @@ import { BarChart3, BookOpen, Building2, Calendar, ShieldAlert, User } from 'luc
 import { UserAvatar } from '@/components/access/UserAvatar';
 import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { RiskQuickViewModal } from '@/components/RiskQuickViewModal';
-import { Badge } from '@/components/ui/badge';
+import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CardHeader, CardTitle } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { RelatedRecordSummary, type RelatedRecordMetadataItem } from '@/components/ui/related-record-summary';
 import { AccessDeniedState, EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { translateUiMessage } from '@/i18n/hooks';
 import { getControlEffectivenessMeta } from '@/lib/monitoringStatus';
-import { formatControlForm, formatControlFrequency, getControlRiskLevelColor } from '@/pages/controls/controlsPagePresentation';
+import { ordinalSeverityBand } from '@/lib/severity';
+import { formatControlForm, formatControlFrequency } from '@/pages/controls/controlsPagePresentation';
 import { DetailSectionStack } from '@/pages/detail/DetailSection';
 import type { Control, ControlRiskLink } from '@/types/control';
 import type { ControlEffectiveness, Risk } from '@/types/risk';
@@ -42,17 +44,12 @@ type ControlDetailOverviewTabProps = {
     onRetryLinkedRisks: () => void;
 };
 
-/** Link effectiveness: three distinct status tones and a translated label (PG-19). */
-function EffectivenessBadge({ level, t }: { level: ControlEffectiveness; t: TranslateFn }) {
-    const meta = getControlEffectivenessMeta(level);
-    return (
-        <Badge tone={meta.tone} size="sm" className="shrink-0">
-            {meta.labelKey ? t(meta.labelKey) : level}
-        </Badge>
-    );
-}
-
-/** One linked risk; a `Button` card that opens the risk quick view (archived ones carry a badge, GAP-D-14). */
+/**
+ * One linked risk as a compact `RelatedRecordSummary` (#188): the risk code and
+ * name open the risk quick view; an archived risk states its status instead of
+ * being dimmed (GAP-D-14), and the link effectiveness keeps its three status
+ * tones and translated label (PG-19).
+ */
 function LinkedRiskCard({
     link,
     isArchived = false,
@@ -64,25 +61,33 @@ function LinkedRiskCard({
     onRiskClick: (riskId: number, event: MouseEvent) => void | Promise<void>;
     t: TranslateFn;
 }) {
+    const effectiveness = getControlEffectivenessMeta(link.effectiveness);
+    const metadata: RelatedRecordMetadataItem[] = [];
+    if (link.risk?.process) {
+        metadata.push({ id: 'process', label: t('common:labels.process'), value: link.risk.process });
+    }
+    metadata.push({
+        id: 'effectiveness',
+        label: t('controls:form.labels.effectiveness'),
+        value: <Badge tone={effectiveness.tone}>{effectiveness.labelKey ? t(effectiveness.labelKey) : link.effectiveness}</Badge>,
+    });
     return (
-        <Button
-            variant="ghost"
-            onClick={(e) => onRiskClick(link.risk_id, e)}
-            className="h-auto w-full flex-col items-stretch justify-start gap-1 whitespace-normal rounded-2xl border border-border bg-nested p-4 text-left font-normal hover:border-accent/30"
+        <RelatedRecordSummary
+            kind={t('common:labels.risk')}
+            identifier={link.risk?.risk_id_code}
+            title={link.risk?.name || t('controls:detail.unnamed_risk')}
+            titleAs={isArchived ? 'h4' : 'h3'}
+            archivedLabel={isArchived ? t('risks:status.archived') : undefined}
+            description={link.risk?.description}
+            metadata={metadata}
+            action={{ onActivate: (event) => { void onRiskClick(link.risk_id, event); } }}
         >
-            <span className="mb-1 flex items-start justify-between gap-2">
-                <span className="min-w-0">
-                    <span className="block text-xs font-bold text-foreground line-clamp-1">{link.risk?.name || t('controls:detail.unnamed_risk')}</span>
-                    {link.risk?.process && <span className="text-xs text-muted-foreground block mt-0.5">{link.risk.process}</span>}
-                </span>
-                <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                    {isArchived ? <Badge size="sm" tone="neutral">{t('risks:status.archived')}</Badge> : null}
-                    <EffectivenessBadge level={link.effectiveness} t={t} />
-                </span>
-            </span>
-            {link.risk?.description && <span className="block text-xs text-muted-foreground line-clamp-2">{link.risk.description}</span>}
-            {link.notes && <span className="mt-1 block text-xs text-muted-foreground font-medium italic">{t('common:labels.quoted', { text: link.notes })}</span>}
-        </Button>
+            {link.notes ? (
+                <p className="text-xs font-medium italic text-muted-foreground [overflow-wrap:anywhere]">
+                    {t('common:labels.quoted', { text: link.notes })}
+                </p>
+            ) : null}
+        </RelatedRecordSummary>
     );
 }
 
@@ -133,9 +138,11 @@ export function ControlDetailOverviewTab({
                     <div className="space-y-4">
                         <div className="flex justify-between items-center group">
                             <span className="text-eyebrow">{t('controls:columns.risk_level')}</span>
-                            <span className={`rounded-full border px-3 py-1 text-xs font-bold tabular-nums ${getControlRiskLevelColor(control.risk_level)}`}>
-                                {t('controls:columns.risk_level_value', { level: control.risk_level })}
-                            </span>
+                            <SeverityBadge
+                                band={ordinalSeverityBand(control.risk_level)}
+                                label={t('controls:columns.risk_level_value', { level: control.risk_level })}
+                                className="tabular-nums"
+                            />
                         </div>
                         <div className="flex justify-between items-center">
                             <span className="text-eyebrow">{t('common:labels.frequency')}</span>
@@ -209,7 +216,7 @@ export function ControlDetailOverviewTab({
                     title={t('controls:detail.mitigated_risks')}
                     divider
                     actions={(
-                        <Badge data-testid="control-linked-risk-count" tone="success" size="sm">
+                        <Badge data-testid="control-linked-risk-count" tone="success">
                             {linkedRisksOutcome === 'content'
                             || linkedRisksOutcome === 'empty'
                             || linkedRisksOutcome === 'stale-with-error'

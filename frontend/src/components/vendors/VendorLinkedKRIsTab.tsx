@@ -50,7 +50,9 @@ export function VendorLinkedKRIsTab({ vendorId, canCreateKri, canEdit, protected
             onAdd={onAddKri}
             onCollectionStateChange={onCollectionStateChange}
             onNavigate={onNavigateToKri}
-            renderCard={(kri, onClick) => <KRIGaugeCard key={kri.id} kri={kri} onClick={onClick} />}
+            renderCard={(kri, onClick, { archived }) => (
+                <KRIGaugeCard key={kri.id} kri={kri} archived={archived} titleAs={archived ? 'h4' : 'h3'} onClick={onClick} />
+            )}
             vendorId={vendorId}
         />
     );

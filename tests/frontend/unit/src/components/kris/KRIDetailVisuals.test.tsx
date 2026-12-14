@@ -218,7 +218,10 @@ describe('KRI detail visuals', () => {
 
         const riskLink = screen.getByRole('link', { name: /Cloud concentration risk/i });
         expect(riskLink).toHaveAttribute('href', '/risks/42');
-        expect(riskLink.className).toContain('focus-visible:ring-2');
+        // The shared keyboard-focus recipe; the rendered ring is measured in the browser specs.
+        expect(riskLink).toHaveClass('focus-ring');
+        riskLink.focus();
+        expect(riskLink).toHaveFocus();
         expect(screen.queryByRole('button', { name: /Cloud concentration risk/i })).not.toBeInTheDocument();
     });
 });

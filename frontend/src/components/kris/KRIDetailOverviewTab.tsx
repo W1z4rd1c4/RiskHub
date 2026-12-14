@@ -1,7 +1,7 @@
-import { Target, Calendar, User, Shield, ExternalLink } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { Target, Calendar, User, Shield } from 'lucide-react';
+import { Card, CardHeader } from '@/components/ui/card';
 import { MetricGaugeSvg } from '@/components/ui/MetricGaugeSvg';
+import { RelatedRecordSummary } from '@/components/ui/related-record-summary';
 import type { KeyRiskIndicator } from '@/types/kri';
 import type { Risk } from '@/types/risk';
 import { useFormat, useTranslation } from '@/i18n/hooks';
@@ -136,67 +136,34 @@ export function KRIDetailOverviewTab({
                             className="mb-4"
                         />
                     ) : null}
-                    <Link
-                        to={`/risks/${linkedRisk.id}`}
-                        className="relative block w-full overflow-hidden cursor-pointer rounded-2xl border border-border bg-tint/[0.03] p-8 text-left hover:bg-tint/5 hover:border-accent/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-base group"
-                    >
-                        {/* Decorative glow; it brightens with the card's own hover colour feedback. */}
-                        <div aria-hidden="true" className="absolute top-0 right-0 w-64 h-64 bg-accent/5 blur-3xl rounded-full -mr-32 -mt-32 pointer-events-none group-hover:bg-accent/10 transition-colors duration-base" />
-
-                        <div className="relative grid gap-12 lg:grid-cols-[1.5fr_1fr]">
-                            <div className="space-y-8">
-                                <div>
-                                    <span className="text-eyebrow block mb-3">{t('common:labels.risk_name')}</span>
-                                    <CardTitle as="h3" className="group-hover:text-accent-text transition-colors duration-base">
-                                        {linkedRisk.name}
-                                    </CardTitle>
-                                    <p className="text-sm text-muted-foreground mt-1">{linkedRisk.process}</p>
-                                </div>
-
-                                <div>
-                                    <span className="text-eyebrow block mb-3">{t('common:labels.description')}</span>
-                                    <p className="text-sm text-muted-foreground font-medium leading-relaxed max-w-2xl">
-                                        {linkedRisk.description}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="space-y-8 lg:border-l lg:border-border lg:pl-12">
-                                <div className="grid grid-cols-2 lg:grid-cols-1 gap-8">
-                                    <div>
-                                        <span className="text-eyebrow block mb-3">{t('common:labels.department')}</span>
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-8 h-8 rounded-lg bg-tint/5 border border-border flex items-center justify-center">
-                                                <Target aria-hidden="true" className="h-4 w-4 text-success-text" />
-                                            </div>
-                                            <span className="text-sm font-bold text-foreground">{linkedRisk.department?.name || t('overview.central_systems', { ns: 'kris' })}</span>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <span className="text-eyebrow block mb-3">{t('risks:fields.owner')}</span>
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-8 h-8 rounded-lg bg-tint/5 border border-border flex items-center justify-center">
-                                                <User aria-hidden="true" className="h-4 w-4 text-accent-text" />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-bold text-foreground leading-none">{linkedRisk.owner?.name || t('common:fallbacks.unassigned')}</p>
-                                                {linkedRisk.owner?.email && <p className="text-xs text-muted-foreground mt-1">{linkedRisk.owner.email}</p>}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="pt-8 border-t border-border">
-                                    {/* #191: essential action copy is always visible; hover/focus only underline it. */}
-                                    <div data-testid="kri-linked-risk-action" className="flex items-center gap-2 text-sm font-semibold text-accent-text group-hover:underline group-focus-visible:underline">
-                                        {t('overview.view_complete_risk_analysis', { ns: 'kris' })}
-                                        <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </Link>
+                    <RelatedRecordSummary
+                        variant="expanded"
+                        kind={t('common:labels.risk')}
+                        identifier={linkedRisk.risk_id_code}
+                        title={linkedRisk.name}
+                        archivedLabel={linkedRisk.is_archived ? t('risks:status.archived') : undefined}
+                        description={linkedRisk.description}
+                        metadata={[
+                            { id: 'process', label: t('common:labels.process'), value: linkedRisk.process || '—' },
+                            {
+                                id: 'department',
+                                label: t('common:labels.department'),
+                                value: linkedRisk.department?.name || t('overview.central_systems', { ns: 'kris' }),
+                            },
+                            {
+                                id: 'owner',
+                                label: t('risks:fields.owner'),
+                                value: linkedRisk.owner?.name || t('common:fallbacks.unassigned'),
+                                detail: linkedRisk.owner?.email || undefined,
+                            },
+                        ]}
+                        action={{
+                            href: `/risks/${linkedRisk.id}`,
+                            // #191: essential action copy is always visible; hover/focus only underline it.
+                            label: t('overview.view_complete_risk_analysis', { ns: 'kris' }),
+                            labelTestId: 'kri-linked-risk-action',
+                        }}
+                    />
                     </>
                 ) : (
                     <EmptyState title={t('common:empty.no_risk_info')} testId="kri-linked-risk-load-state" />
