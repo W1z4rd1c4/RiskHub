@@ -24,8 +24,11 @@ import { waitForDataLoad } from './helpers/wait';
  *
  * The eight business detail families (Risk, Control, KRI, Issue, Process, Asset, Vendor, Threat) and
  * the Admin workbench header load with long intercepted titles, identifiers, metadata and
- * descriptions, at 1024/1280/1440/1920 × RiskHub/light/dark × English/Czech. Measured from the
- * rendered DOM (computed styles and layout boxes), per page and viewport:
+ * descriptions, at the #182 viewports (1024×600, 1280×720, 1440×900, 1920×1080) × RiskHub/light/dark
+ * × English/Czech, as the CRO and as the risk manager (each role's own capability-allowed header
+ * actions; the administrator has no business-register access and is measured on the Admin
+ * workbench). Measured from the rendered DOM (computed styles and layout boxes), per page and
+ * viewport:
  *  (a) exactly one visible `h1`, the first heading of the main region, and no heading level is
  *      skipped on the way down (heading order follows the outline);
  *  (b) every title role computes one type recipe across all pages: page title `h1`, section title
@@ -39,9 +42,10 @@ import { waitForDataLoad } from './helpers/wait';
  *      same actions render at every width (none hidden to make the header fit).
  */
 
+/** #182 desktop viewports: the 1024px floor at a short height, then the common desktop sizes. */
 const VIEWPORTS = [
-    { width: 1024, height: 768 },
-    { width: 1280, height: 800 },
+    { width: 1024, height: 600 },
+    { width: 1280, height: 720 },
     { width: 1440, height: 900 },
     { width: 1920, height: 1080 },
 ] as const;
@@ -389,21 +393,32 @@ async function openPage(page: Page, route: string): Promise<void> {
     await expect(page.locator('#main-content h1').first(), `${route}: page title`).toBeVisible({ timeout: 20_000 });
 }
 
-async function runComparison(croPage: Page, adminPage: Page, testInfo: TestInfo, presentation: Presentation): Promise<void> {
+async function runComparison(
+    croPage: Page,
+    riskManagerPage: Page,
+    adminPage: Page,
+    testInfo: TestInfo,
+    presentation: Presentation,
+): Promise<void> {
     await withPresentation(croPage, presentation);
+    await withPresentation(riskManagerPage, presentation);
     await withPresentation(adminPage, presentation);
     const ids = await resolveIds();
     const copy = LONG_COPY[presentation.locale];
     const results: PageResult[] = [];
     const failures: string[] = [];
 
-    for (const [index, family] of FAMILIES.entries()) {
-        await interceptLongRecord(croPage, family, ids[family.family], presentation.locale);
-        await croPage.setViewportSize(VIEWPORTS[0]);
-        await openPage(croPage, family.route(ids[family.family]));
-        if (index === 0) await expectPresentation(croPage, presentation);
-        await expect(croPage.locator('#main-content h1')).toHaveText(copy.title);
-        await measure(croPage, family.family, { title: copy.title, identifier: family.identifierField ? LONG_IDENTIFIER : null }, results, failures);
+    // C3-P1: each business role renders its own capability-allowed header actions; all must fit at
+    // every width.
+    for (const [role, page] of [['cro', croPage], ['risk-manager', riskManagerPage]] as const) {
+        for (const [index, family] of FAMILIES.entries()) {
+            await interceptLongRecord(page, family, ids[family.family], presentation.locale);
+            await page.setViewportSize(VIEWPORTS[0]);
+            await openPage(page, family.route(ids[family.family]));
+            if (index === 0) await expectPresentation(page, presentation);
+            await expect(page.locator('#main-content h1')).toHaveText(copy.title);
+            await measure(page, `${role} ${family.family}`, { title: copy.title, identifier: family.identifierField ? LONG_IDENTIFIER : null }, results, failures);
+        }
     }
 
     // The Admin workbench renders the standard PageHeader and its panels use the same title roles
@@ -436,9 +451,9 @@ test.describe('Entity headers and section typography (#185)', { tag: '@ui-entity
 
     for (const theme of THEMES) {
         for (const locale of LOCALES) {
-            test(`eight detail families and the Admin header share one header contract: ${theme} ${locale}`, async ({ croPage, adminPage }, testInfo) => {
-                test.setTimeout(300_000);
-                await runComparison(croPage, adminPage, testInfo, { theme, locale });
+            test(`eight detail families and the Admin header share one header contract: ${theme} ${locale}`, async ({ croPage, riskManagerPage, adminPage }, testInfo) => {
+                test.setTimeout(540_000);
+                await runComparison(croPage, riskManagerPage, adminPage, testInfo, { theme, locale });
             });
         }
     }
