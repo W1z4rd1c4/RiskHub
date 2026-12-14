@@ -128,7 +128,22 @@ only one packaged entry is 15+ code points long, so length plus operator additio
 carry most of the practical protection for policy-length passphrases.
 MIT license and pinned source/checksum are beside the data. Missing/corrupt required
 policy data prevents credential setting. Composition rules and periodic expiry are
-not imposed. Legacy bcrypt hashes verify only within the 72-byte input limit and
+not imposed.
+
+**The packaged list is kept unchanged but contributes almost nothing at the 15-character
+minimum:** exactly 1 of its 10,000 entries (`films+pic+galeries`) is 15 or more code
+points long, so every other entry is already refused by the length rule. Operator
+additions in `LOCAL_PASSWORD_BLOCKLIST_FILE` are the primary blocklist control for a
+native deployment. The file is UTF-8 text with one blocked password per line (at most
+4,000,000 bytes); matching is exact and case-sensitive with no normalization, so list
+each variant you want refused and omit entries shorter than 15 code points, which can
+never match. Useful additions are organization, product and location names in
+passphrase form, predictable seasonal/year passphrases, and any 15+ character entries
+filtered from a breach corpus you maintain offline. The list is read on every password
+set or reset; it never invalidates existing passwords. See the
+[native operator guide](../deployment/identity-native.md#password-blocklist) for
+installation steps. Missing or unreadable operator data fails closed (503, and startup
+refuses a configured file that is not a readable regular file). Legacy bcrypt hashes verify only within the 72-byte input limit and
 are upgraded after valid, policy-compliant verification; a concurrent authority
 change prevents stale rehash persistence. Noncompliant legacy credentials require
 controlled reset/enrollment, not implicit adoption into native production.
@@ -196,6 +211,11 @@ API/scheduler process. Changing optional to required forces password-only users
 through enrollment at their next login. Changing required to optional does not remove
 existing factors or bypass them. Changing credentials
 or completing reset invalidates old sessions; resetting a password does not reset MFA.
+Administrator session revocation and suspension end every session of the account.
+Browser verification under both policies: `tests/frontend/e2e/native-sessions.spec.ts`
+(old bearer refused and refresh cookie dead after change, reset, admin revocation and
+suspension) and `native-policy-transition.spec.ts` (restart with the other policy);
+see [testing](../TESTING.md#both-mfa-policies-in-one-command).
 
 ## Abuse and availability policy
 
@@ -248,6 +268,48 @@ suspension and all revocations, or disable native authentication and roll forwar
 under maintenance. Migration downgrade intentionally refuses destructive credential
 loss. Production admission follows ADR-019: Entra is unchanged and native requires the
 complete secure profile; there is no override.
+
+## Negative-network evidence
+
+ADR-019 section 5 requires zero Microsoft identity/Graph connection attempts from a
+native deployment. Two named targets produce the evidence:
+
+- Backend: `tests/backend/pytest/test_native_negative_network.py` (Docker images via
+  `make -f scripts/Makefile identity-negative-network`). Every process (migrations,
+  binding, preflight, bootstrap, the TLS API with the full scheduler, key verification
+  and `python -m app.services.identity_diagnostics`) runs non-debug with the complete
+  secure profile under a CPython audit hook on `socket.getaddrinfo`,
+  `gethostbyname*`, `connect` and `sendto`. A Microsoft identity/Graph name, or a
+  connection to anything but loopback or the configured PostgreSQL/Redis/SMTP hosts,
+  is recorded and refused. The checked hosts are derived from the Entra code
+  (`sso_token_service`, `_graph_directory`, auth config) plus MSAL's known authority
+  and B2C hosts and their registrable suffixes. Doctor must report
+  `release_admission=available`.
+- Browser: the native Playwright specs record every request; any non-loopback host,
+  Microsoft identity host or MSAL/Entra module load fails the spec.
+
+Result files (directory `tests/results/identity-negative-network/`, overridable with
+`NATIVE_NEGATIVE_NETWORK_RESULTS_DIR`; release parity reads it via
+`--negative-network-results`):
+
+| File | Written by | Consumed by |
+|---|---|---|
+| `custom-docker-<policy>.json` | backend target with `NATIVE_NEGATIVE_NETWORK_RUNTIME_IMAGE`/`_DBTASKS_IMAGE` | release parity lanes `custom-docker-required`/`-optional` |
+| `custom-process-<policy>.json` | backend target with the host interpreter (native CI regression) | evidence only; never accepted for a Docker lane |
+| `native-browser-<policy>.json` | `setup/native_acceptance.py` / native specs | evidence only |
+
+Backend result fields (`schema` = `riskhub.identity-negative-network.v1`, validated by
+`scripts/security/release_parity_audit/identity_lanes.py`): `lane`, `method`
+(`custom`), `target` (`docker` or `process`), `mfa_policy`, `candidate_git_sha`,
+`status` (`PASS`, `FAIL` or `INFRA_BLOCKED`, with `reason`),
+`microsoft_identity_connection_attempts`, `exit_code`, `blocked_hosts`, `journeys`
+(`startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `recovery`, `doctor`),
+`command`, plus `attempts` (each refused lookup/connection with phase and process),
+`internal_destinations`, `release_admission` and `scheduler_jobs`. Without
+`TEST_DATABASE_URL`/`TEST_REDIS_URL` the file says `INFRA_BLOCKED`; a run that did not
+finish is `FAIL`. The browser file shares `lane`, `mfa_policy`, `status`, `attempts`
+and `generated_at`, with per-spec `specs` entries. Release workflows run the backend
+target before the parity audit.
 
 ## Native browser experience (#205)
 

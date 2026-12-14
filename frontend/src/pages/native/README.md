@@ -21,4 +21,6 @@ protected application data remains inside the existing principal query boundary.
 Contracts: [native credentials](../../../../docs/security/identity-local-credentials.md).
 Verification: [testing guide](../../../../docs/TESTING.md),
 `tests/frontend/unit/src/pages/__tests__/LoginPage.native.test.tsx`, and
-`tests/frontend/e2e/native-account.spec.ts`. Production admission remains gated by #208.
+`tests/frontend/e2e/native-account.spec.ts`, `native-admin.spec.ts`, `native-sessions.spec.ts` and
+`native-policy-transition.spec.ts` (both MFA policies via `setup/native_acceptance.py`).
+Production admission requires the complete secure native profile ([ADR-019](../../../../docs/adr/ADR-019-separate-identity-deployment-methods.md)).

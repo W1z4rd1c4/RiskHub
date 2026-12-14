@@ -157,8 +157,8 @@ the setup link. Users can change their own password or recover it through a rese
 link; administrators can initiate a reset link. Sensitive changes require the current
 password and, for accounts using MFA, their factor. Password changes/reset revoke old
 sessions and do not remove a configured factor. These backend contracts are delivered
-in #209/#210; installer and UI delivery remain in the subsequent identity groups,
-with production admission subject to #208.
+in #209/#210 and the installer/UI in the subsequent identity groups; native production
+admission requires the complete secure profile (ADR-019, #208).
 
 ### 1.5 Documentation Library Visibility
 
@@ -1338,8 +1338,8 @@ the same backend capabilities as `/auth/me`; partial challenges carry no princip
 An optional-MFA account can change/reset its password without a factor until it
 voluntarily enables one. Thereafter the factor remains enforced under either policy.
 Public credential pages retain display-once codes through their own session clearing;
-protected principal caches are still disposed on ownership changes. Final native
-production release remains gated by #208.
+protected principal caches are still disposed on ownership changes. Native production
+admission requires the complete secure profile (ADR-019, #208).
 
 ### Native account administration
 

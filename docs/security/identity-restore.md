@@ -4,7 +4,7 @@ Owner: RiskHub Maintainer / Security and Operations
 
 This procedure extends the installed DB-task maintenance tools and ordinary
 PostgreSQL custom-format backups. It creates no separate backup service. Native
-production admission remains gated by #208; these operations are independently
+production admission requires the complete secure profile ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)); these operations are independently
 rehearsed against disposable PostgreSQL and Redis. Cross-provider or cross-tenant
 conversion is not a restore operation.
 

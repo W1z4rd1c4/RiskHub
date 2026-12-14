@@ -78,7 +78,29 @@ Native files (created once by `init`/`secrets-init`, never replaced on resume):
 | `local_password_blocklist`, `local_smtp_ca` | Optional; referenced by `LOCAL_PASSWORD_BLOCKLIST_FILE` / `LOCAL_SMTP_CA_FILE` |
 
 Keep native files owner-only (normally `0400`), owned by service UID 10001 (Docker)
-or the configured Linux service user. Private approver keys never belong on this
+or the configured Linux service user.
+
+### Password blocklist
+
+RiskHub keeps its packaged, provenance-reviewed common-password list unchanged, but
+at the 15-character minimum it blocks almost nothing: only 1 of its 10,000 entries is
+long enough to be a valid password. **Your additions are the primary blocklist
+control.** To add them:
+
+1. Create `local_password_blocklist` in the protected secret directory: UTF-8, one
+   blocked password per line, at most 4 MB. Matching is exact and case-sensitive, so
+   list each variant; entries shorter than 15 characters can never match. Good
+   candidates: your organization, product and site names as passphrases, predictable
+   season/year phrases, and 15+ character entries filtered offline from a breach
+   corpus you maintain. Keep the file owner-only like the other native files.
+2. Uncomment `LOCAL_PASSWORD_BLOCKLIST_FILE` in the operator config (the template
+   shows the path) and apply it through the normal `deploy.sh preflight` and
+   `deploy`/`upgrade`; preflight and startup refuse a file that is not a readable
+   regular file.
+3. Later edits to the same file apply to the next password set or reset (the list is
+   read each time); existing passwords are never invalidated by a new entry.
+
+Details: [native credentials](../security/identity-local-credentials.md#passwords-and-admission). Private approver keys never belong on this
 server. The directory must not contain `entra_client_secret` or
 `entra_client_certificate_private_key`; move any such file out of the protected
 directory before rendering.

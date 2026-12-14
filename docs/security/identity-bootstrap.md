@@ -1,8 +1,8 @@
 # Native initial Admin and CRO bootstrap
 
-This is the backend/operator contract for #203. The native production web startup
-guard remains closed until #208. The shared Docker/Linux installer now selects the
-native bootstrap command; see [installation preparation](../deployment/production.md#native-installation-preparation-and-release-boundary). These commands do not bypass that guard or deploy an application. Entra
+This is the backend/operator contract for #203. Native production startup admits only
+the complete secure native profile ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)). The shared Docker/Linux installer selects the
+native bootstrap command; see the [native operator guide](../deployment/identity-native.md). These commands do not bypass that admission check or deploy an application. Entra
 bootstrap continues through its trusted directory-linked command.
 
 ## Prerequisites and recovery registration
@@ -172,9 +172,9 @@ assignments. PostgreSQL tests verify that dry-run does not block those unrelated
 writers and rechecks changes made by a concurrent target writer. Run native
 identity/session/recovery, Entra bootstrap, canonical seeding, architecture and
 production-packaging contracts alongside it. Docker UID/musl publication is
-verified in the DB-task image. Actual managed target installation evidence and
-production admission belong to #204/#208; backup retention/recovery drills belong
-to #207. No simulated component result substitutes for those release checks.
+verified in the DB-task image. Managed target installation evidence belongs to #204
+and production admission to the ADR-019 secure-profile check delivered by #208;
+backup retention/recovery drills belong to #207. No simulated component result substitutes for those release checks.
 
 ## Managed installer invocation
 

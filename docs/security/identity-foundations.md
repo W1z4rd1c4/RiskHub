@@ -1,7 +1,8 @@
 # Identity foundations — group 1 developer and operator handoff
 
 Scope: #193–#196 in PR #209, under #192. Follow-up groups are #197–#200,
-#201–#204, and #205–#208. This is not native production enablement.
+#201–#204, and #205–#208. This is not native production enablement by itself:
+since 2026-12-14 native admission follows the secure-profile check of [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md).
 
 ## Before adopting this schema
 
@@ -84,7 +85,7 @@ its secret files. Never copy secret values into command history.
 Managed identity bootstrap selects distinct Entra accounts or protected native invitations. The native
 [bootstrap service/CLI](identity-bootstrap.md) now supports protected one-time handoffs
 for distinct initial accounts; managed installer selection shares the canonical profile contract. `LOCAL_MFA_POLICY` alone
-does not enable native production; #208 owns that admission change.
+does not enable native production; admission requires the complete secure profile (ADR-019, #208).
 
 ## Writer and lock inventory
 
@@ -179,7 +180,7 @@ an implicit transfer of its authority.
 | Key loss or unsafe retirement | Key backup/recovery and checked rotation | #201 |
 | Restore revives revoked authority | Signing cutover and current-security-state reconciliation | #207 |
 | Browser retains prior principal state | Native frontend principal isolation and challenge handling | #205 |
-| Incomplete native production release | Non-configurable admission guard and final release acceptance | #208 |
+| Incomplete native production release | Non-configurable secure-profile admission (ADR-019) and per-lane release acceptance | #208 |
 
 Trust assumptions: protected host/root administration and secrets, reviewed Entra
 configuration, TLS at the public boundary, and independently accountable human recovery
@@ -196,7 +197,8 @@ locks, frontend schema/type checks and applicable hosted gates must all be revie
 This handoff records requirements and commands, not an assertion that every gate or
 independent security review has already passed. The PR description is the candidate-
 specific evidence ledger. Do not close the four issues solely because a draft exists.
-Preserve native admission denial until #208. Use the normal protected-branch review
+Preserve the ADR-019 secure-profile admission check; never add an override (the
+unconditional denial was replaced under #208 on 2026-12-14). Use the normal protected-branch review
 and release process; this guide is not candidate-specific approval evidence.
 
 See [native directory isolation](identity-directory-isolation.md) for external service admission, local-directory continuity, capabilities and diagnostics.

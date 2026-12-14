@@ -154,9 +154,11 @@ Production installation identity is established explicitly and startup validatio
 read-only; see [identity foundations](../security/identity-foundations.md). Keep the
 usual hybrid demo defaults for browser verification. The native profile pairs
 `AUTH_MODE=password` with `DIRECTORY_PROVIDER=none` and defines
-`LOCAL_MFA_POLICY=required|optional` (required by default). It is staged backend work;
-complete native UI/installer delivery and production admission remain later gates.
-Do not treat disabling the demo picker as a supported native production install.
+`LOCAL_MFA_POLICY=required|optional` (required by default). Entra and native are
+separate deployment methods ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md));
+native production requires the complete secure profile and is installed through the
+[native operator guide](../deployment/identity-native.md). Do not treat disabling the
+demo picker as a supported native production install.
 
 ## E2E and Testing Notes
 
