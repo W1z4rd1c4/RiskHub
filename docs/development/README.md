@@ -241,14 +241,22 @@ diff-scoped checks vacuously), and runs the authorization-capability contract ag
 `origin/<base_ref>`. `scripts/Makefile` hands `AUTHZ_CONTRACT_BASE_REF` (and the
 `docker-lan` `IP`) to its recipes through the environment as `"$$NAME"`, so the shell never
 parses a caller-supplied value as code. `Backend Tests` and `Security Scanning` accept the
-same input so all three share one dispatch interface; none of their jobs diffs. In these three workflows,
-inputs and event fields (`inputs.*`, `github.event.*`, `github.base_ref`,
-`github.head_ref`) reach a shell step only through `env:`, never as `${{ }}` inside
-`run:`; `test_hosted_workflows_pass_inputs_and_event_fields_only_through_env` enforces it.
+same input so all three share one dispatch interface; none of their jobs diffs.
+
+In these three workflows no `run:` or `with: script:` value contains a `${{ }}` expression
+that references `inputs`, `github.event`, `github.base_ref`, `github.head_ref` or the whole
+`github` context, in any letter case, in dot or bracket form, inside a function call, or
+through `env.NAME` where any `env:` level sets `NAME` from such a value (relays included).
+That data reaches a shell only as an environment variable read as `"$NAME"`.
+`test_hosted_workflows_pass_inputs_and_event_fields_only_through_env` enforces it, reading
+the workflows with the same PyYAML node composer the pin validator uses.
 
 Under dispatch every job of the three workflows runs except two: `PR Merge Result Build`
 stays pull-request only because it builds GitHub's synthetic merge commit, and
-`Redis Resilience Integration (non-blocking)` stays schedule only. `Security Headers
+`Redis Resilience Integration (non-blocking)` stays schedule only. No step of a running job
+has an event-dependent `if:`: `test_hosted_workflow_jobs_run_on_dispatch_unless_reviewed_event_gated`
+fails on any job `if:` outside the reviewed list and on any step `if:` that references
+`github` or `inputs`. `Security Headers
 Verification` runs on pull requests and dispatches. Gitleaks scans the full history on a
 dispatch, as on the schedule. A dispatched run is evidence for that commit, and it posts
 the same check names on the same SHA as a pull-request run. Required status checks match by
