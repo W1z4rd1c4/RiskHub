@@ -45,6 +45,14 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install pinned workflow parser
+        run: python3 -m pip install 'PyYAML==6.0.3'
+
       - name: Validate workflow action and image pins
         run: python3 scripts/security/validate_workflow_pins.py
 

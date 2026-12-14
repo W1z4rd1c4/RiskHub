@@ -269,6 +269,156 @@ def test_validator_accepts_safe_pr_checkouts(tmp_path: Path, text: str) -> None:
     assert _errors_for(tmp_path, "safe.yml", text) == []
 
 
+@pytest.mark.parametrize(
+    "with_block",
+    [
+        '        with:\n          "allow-unsafe-pr-checkout": true\n',
+        "        with: { allow-unsafe-pr-checkout: true }\n",
+        "        with:\n          Allow-Unsafe-PR-Checkout: true\n",
+        "        env:\n          INPUT_ALLOW-UNSAFE-PR-CHECKOUT: 'true'\n",
+    ],
+    ids=["quoted-key", "flow-mapping", "input-name-case", "input-env"],
+)
+def test_validator_rejects_every_spelling_of_allow_unsafe_pr_checkout(
+    tmp_path: Path, with_block: str
+) -> None:
+    text = (
+        "on: pull_request\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
+        f"    steps:\n      - uses: {CHECKOUT}\n" + with_block
+    )
+
+    errors = _errors_for(tmp_path, "ci.yml", text)
+
+    assert any("allow-unsafe-pr-checkout" in error for error in errors), errors
+
+
+@pytest.mark.parametrize(
+    "trigger",
+    [
+        "on: [\n  push,\n  pull_request_target,\n]\n",
+        "on: {pull_request_target: {types: [opened]}}\n",
+        '"on":\n  pull_request_target:\n',
+        "on:\n  issue_comment:\n    types: [created]\n",
+        "on: issues\n",
+        "on: [discussion_comment]\n",
+    ],
+    ids=[
+        "multi-line-flow-list",
+        "flow-mapping",
+        "quoted-on",
+        "issue-comment",
+        "issues",
+        "discussion-comment",
+    ],
+)
+def test_validator_finds_privileged_triggers_in_any_yaml_form(
+    tmp_path: Path, trigger: str
+) -> None:
+    errors = _errors_for(tmp_path, "privileged.yml", trigger + PR_HEAD_CHECKOUT_STEPS)
+
+    assert any("untrusted pull-request head" in error for error in errors), errors
+
+
+@pytest.mark.parametrize(
+    "untrusted_step",
+    [
+        f"      - uses: {CHECKOUT}\n        with:\n"
+        "          ref: ${{ github.event.pull_request.merge_commit_sha }}\n",
+        "      - run: gh pr checkout ${{ github.event.pull_request.number }}\n",
+        "      - run: gh pr checkout ${{ github.event.issue.number }}\n",
+        "      - run: git fetch origin pull/${{ github.event.issue.number }}/head\n",
+        f"      - uses: {CHECKOUT}\n        with:\n"
+        "          ref: ${{ github.event['pull_request']['head']['sha'] }}\n",
+        f"      - uses: {CHECKOUT}\n        with:\n"
+        "          ref: ${{ github.Event.Pull_Request.Head.SHA }}\n",
+        f"      - uses: {CHECKOUT}\n        with:\n"
+        "          ref: refs/pull/${{ github.event.issue.number }}/head\n",
+        "      - name: Checkout\n        uses: actions/github-script@"
+        + "a" * 40
+        + "\n        env:\n          SHA: ${{ github.event.pull_request.head.sha }}\n",
+    ],
+    ids=[
+        "merge-commit-sha",
+        "gh-pr-checkout",
+        "gh-pr-checkout-issue",
+        "git-fetch-pull-head",
+        "bracket-notation",
+        "context-case",
+        "refs-pull-head",
+        "env-indirection",
+    ],
+)
+@pytest.mark.parametrize(
+    "trigger",
+    ["on: pull_request_target\n", "on:\n  issue_comment:\n"],
+    ids=["pull-request-target", "issue-comment"],
+)
+def test_validator_rejects_every_untrusted_pr_ref_under_privileged_triggers(
+    tmp_path: Path, trigger: str, untrusted_step: str
+) -> None:
+    text = trigger + "jobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n"
+    errors = _errors_for(tmp_path, "privileged.yml", text + untrusted_step)
+
+    assert any("untrusted pull-request head" in error for error in errors), errors
+
+
+def test_validator_accepts_issue_comment_workflow_that_stays_on_the_base_ref(
+    tmp_path: Path,
+) -> None:
+    # Asking whether the comment is on a pull request does not check it out.
+    text = (
+        "on:\n  issue_comment:\n    types: [created]\njobs:\n  triage:\n"
+        "    if: ${{ github.event.issue.pull_request }}\n"
+        f"    runs-on: ubuntu-latest\n    steps:\n      - uses: {CHECKOUT}\n"
+        "      - run: gh pr comment ${{ github.event.issue.number }} --body ok\n"
+    )
+
+    assert _errors_for(tmp_path, "triage.yml", text) == []
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "      - name: Checkout\n        uses: actions/checkout@v4\n",
+        "      - {name: Checkout, uses: actions/checkout@v4}\n",
+    ],
+    ids=["uses-after-name", "flow-step"],
+)
+def test_validator_pins_uses_wherever_the_key_appears(tmp_path: Path, step: str) -> None:
+    text = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n"
+
+    errors = _errors_for(tmp_path, "ci.yml", text + step)
+
+    assert any("full commit SHA" in error for error in errors), errors
+
+
+def test_validator_rejects_unpinned_job_container_and_reusable_workflow(
+    tmp_path: Path,
+) -> None:
+    text = (
+        "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n"
+        "    container: node:24\n    steps:\n      - run: true\n"
+        "  reuse:\n    uses: octo/repo/.github/workflows/ci.yml@main\n"
+    )
+
+    errors = _errors_for(tmp_path, "ci.yml", text)
+
+    assert any("node:24" in error for error in errors), errors
+    assert any("ci.yml@main" in error for error in errors), errors
+
+
+def test_validator_rejects_unparseable_workflow_yaml(tmp_path: Path) -> None:
+    errors = _errors_for(tmp_path, "broken.yml", "on: [push\njobs: {\n")
+
+    assert any("cannot be parsed" in error for error in errors), errors
+
+
+def test_repository_workflows_and_actions_pass_the_validator(monkeypatch) -> None:
+    monkeypatch.chdir(REPO_ROOT)
+
+    assert _load_validator_module().main([]) == 0
+
+
 def test_validator_scans_python_shell_makefile_and_workflow_scanner_refs(
     tmp_path: Path,
 ) -> None:
