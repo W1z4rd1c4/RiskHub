@@ -145,7 +145,11 @@ def build_cli_repo(root):
 
 
 def run_cli(root, *args):
-    """Run the copied public CLI inside a synthetic repository."""
+    """Run the public authz CLI found under ``root``, with ``root`` as cwd.
+
+    ``root`` is usually a synthetic repository from ``build_cli_repo``; the real
+    catalog check passes the repository root itself.
+    """
     return subprocess.run(
         [sys.executable, str(root / SCRIPT), *args],
         cwd=root,
