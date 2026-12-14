@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack
 
 import pyotp
 import pytest
@@ -99,19 +100,24 @@ async def test_overlapping_email_confirmations_preserve_loser_and_case_insensiti
             session.execute = execute_with_overlap
             yield session
 
-    async with client_factory(
-        settings=native_context, headers={"Origin": "http://test"}, db_override=independent_db
-    ) as client:
+    async with AsyncExitStack() as stack:
+        # One client (cookie jar) per account, like two browsers confirming at once.
+        clients = []
+        for _, _, cookies, _, _ in accounts:
+            account_client = await stack.enter_async_context(
+                client_factory(settings=native_context, headers={"Origin": "http://test"}, db_override=independent_db)
+            )
+            account_client.cookies.update(cookies)
+            clients.append(account_client)
         results = await asyncio.wait_for(
             asyncio.gather(
                 *[
                     client.post(
                         BASE + "/email/confirm",
                         json=body,
-                        cookies=cookies,
                         headers={"Authorization": "Bearer " + access, "X-CSRF-Token": cookies["riskhub_csrf_token"]},
                     )
-                    for _, access, cookies, body, _ in accounts
+                    for client, (_, access, cookies, body, _) in zip(clients, accounts, strict=True)
                 ]
             ),
             timeout=20,

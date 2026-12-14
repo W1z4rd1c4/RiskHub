@@ -262,9 +262,15 @@ async def test_real_enrollment_mfa_refresh_and_reset(
         factor = await db_session.get(LocalAuthFactor, user_id, populate_existing=True)
         assert factor.generation == generation and factor.confirmed_at is not None
         await csrf(client)
-        response = await client.post(
-            "/api/v1/auth/refresh", cookies={"riskhub_refresh_token": old_refresh}
+        # Reset cleared the refresh cookie; replay the pre-reset token the way
+        # the browser would hold it (the server's cookie domain and path).
+        client.cookies.set(
+            "riskhub_refresh_token",
+            old_refresh,
+            domain="test.local",
+            path="/api/v1/auth",
         )
+        response = await client.post("/api/v1/auth/refresh")
         assert response.status_code == 401
         client.headers.pop("Authorization", None)
         await login_native(
