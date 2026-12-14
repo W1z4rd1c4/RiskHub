@@ -380,6 +380,13 @@ def test_hosted_postgres_runs_opted_in_tooling_probes_with_exact_source_evidence
     assert artifact["with"]["if-no-files-found"] == "error"
 
 
+def _locked_pip_pin() -> str:
+    lock_content = _dependency_lock_module().LOCK.read_text(encoding="utf-8")
+    match = re.search(r"^pip==[^\n]+\n", lock_content, flags=re.MULTILINE)
+    assert match is not None
+    return match.group(0)
+
+
 @pytest.mark.parametrize("unsafe_version", ["26.1.1", "26.2.1"])
 def test_dependency_lock_rejects_unsafe_pip(
     tmp_path: Path,
@@ -389,7 +396,7 @@ def test_dependency_lock_rejects_unsafe_pip(
     module = _temporary_dependency_lock(
         tmp_path,
         monkeypatch,
-        replacements={"pip==26.2.2\n": f"pip=={unsafe_version}\n"},
+        replacements={_locked_pip_pin(): f"pip=={unsafe_version}\n"},
     )
 
     assert f"unsafe pip lock: pip=={unsafe_version} is below fixed version 26.2.2" in module.validate()
@@ -402,7 +409,7 @@ def test_dependency_lock_requires_a_pip_pin(
     module = _temporary_dependency_lock(
         tmp_path,
         monkeypatch,
-        replacements={"pip==26.2.2\n": ""},
+        replacements={_locked_pip_pin(): ""},
     )
 
     assert "unsafe pip lock: pip must be pinned at or above 26.2.2" in module.validate()
@@ -467,7 +474,7 @@ def test_dependency_lock_rejects_refresher_pip_version_regression(
     monkeypatch.setattr(module, "REFRESH_SCRIPT", mutated_refresher)
 
     assert (
-        "dependency lock refresher must install pip==26.2.2"
+        "dependency lock refresher must install pip==26.3.1"
         in module.validate()
     )
 
@@ -521,9 +528,10 @@ def test_dependency_lock_rejects_pip_regression_in_either_mirror(
     )
     mirror = getattr(module, mirror_name)
     content = mirror.read_text(encoding="utf-8")
-    assert "pip==26.2.2\n" in content
+    locked_pip = _locked_pip_pin()
+    assert locked_pip in content
     mirror.write_text(
-        content.replace("pip==26.2.2\n", "pip==26.1.1\n"),
+        content.replace(locked_pip, "pip==26.1.1\n"),
         encoding="utf-8",
     )
 

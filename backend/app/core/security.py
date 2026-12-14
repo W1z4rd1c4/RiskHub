@@ -7,7 +7,7 @@ import jwt
 from fastapi import Depends, Header
 from jwt import InvalidTokenError
 from pwdlib import PasswordHash
-from pwdlib.exceptions import UnknownHashError
+from pwdlib.exceptions import HashVerificationError, UnknownHashError
 from pwdlib.hashers.argon2 import Argon2Hasher
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlalchemy import select
@@ -55,7 +55,8 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         if hashed_password.startswith("$2") and len(plain_password.encode("utf-8")) > 72:
             return False
         return password_hasher.verify(plain_password, hashed_password)
-    except (UnknownHashError, ValueError, UnicodeError):
+    # pwdlib >= 0.4.1 raises HashVerificationError when the backend rejects a stored hash.
+    except (UnknownHashError, HashVerificationError, ValueError, UnicodeError):
         return False
 
 

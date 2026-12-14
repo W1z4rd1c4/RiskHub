@@ -472,6 +472,13 @@ unmaintained passlib[bcrypt] to pwdlib (bcrypt hashes verify unchanged). The
 scheduler compat facade and four service re-export shims were collapsed into
 their runtime/package homes with registry-driven tombstones; authorization
 policy and capability field shapes are otherwise unchanged.
+On 2026-12-14 (#224), password hashing moved to pwdlib 0.4.2 with bcrypt
+5.1.0 and TOTP to PyOTP 2.12.5. pwdlib now raises `HashVerificationError` when
+its backend rejects a stored hash; `verify_password` treats that as a failed
+verification, so a corrupt but bounded stored hash still yields the generic 401,
+never a 500. Legacy bcrypt inputs over 72 bytes are still rejected before
+bcrypt 5 is called. Existing hashes and 160-bit TOTP seeds verify unchanged;
+guards, capability values and field shapes are unchanged.
 
 Strict capabilities rollout note: `STRICT_CAPABILITIES` is a frontend runtime
 configuration flag and remains off by default until operational telemetry

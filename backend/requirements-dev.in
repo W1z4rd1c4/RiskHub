@@ -18,7 +18,7 @@ testcontainers[redis]>=4.8.0
 filelock==4.3.3
 # GHSA-xmj3-9gf7-h52w: reject namespace paths escaping legacy wheel installs.
 setuptools==84.2.1
-ruff==0.16.10
+ruff==0.17.7
 bandit>=1.7.8
 mypy==2.4.1
 pre-commit>=3.7.0

@@ -22,7 +22,7 @@ ENTRYPOINT = BACKEND_ROOT / "requirements-dev.txt"
 BOOTSTRAP = BACKEND_ROOT / "requirements-lock-bootstrap.txt"
 
 PYTHON_MAJOR_MINOR = (3, 13)
-PIP_VERSION = "26.2.2"
+PIP_VERSION = "26.3.1"
 PIN_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)==([^\s;]+)$")
 LOCK_HEADER = (
     "# Exact Python 3.13 resolver output for backend development/test and the\n"

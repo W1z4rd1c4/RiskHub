@@ -46,8 +46,8 @@ class RuntimeLockTests(unittest.TestCase):
                         lock.verify_pip_trust_bundle(sys.executable)
 
     def test_real_repository_baseline_and_pinned_image(self):
-        self.assertEqual(lock.baseline()["protobuf"], "6.33.6")
-        self.assertEqual(lock.baseline()["bcrypt"], "4.1.3")
+        self.assertEqual(lock.baseline()["protobuf"], "7.37.0")
+        self.assertEqual(lock.baseline()["bcrypt"], "5.1.0")
         self.assertIn("@sha256:", lock.base_image())
 
     def test_extras_activate_recursive_transitive_dependency(self):
