@@ -60,7 +60,7 @@ function DialogHarness({ role, withInitialFocus = false, onClose }: HarnessProps
                 descriptionIds={['dh-desc']}
                 role={role}
                 initialFocusRef={withInitialFocus ? secondRef : undefined}
-                size="md"
+                size="confirm"
             >
                 <h2 id="dh-title">Confirm action</h2>
                 <p id="dh-desc">This needs your attention.</p>

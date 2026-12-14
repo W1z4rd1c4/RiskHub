@@ -59,8 +59,7 @@ export function ResolveOrphanModal({
             titleId={titleId}
             descriptionIds={[descriptionId]}
             isBusy={workflow.isSubmitting}
-            size="xl"
-            className="max-w-3xl"
+            size="workspace"
         >
             <DialogHeader
                 title={isKri

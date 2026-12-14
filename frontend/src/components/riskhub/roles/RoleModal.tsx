@@ -111,7 +111,7 @@ export function RoleModal({
     }
 
     return (
-        <DialogShell isOpen={isOpen} onClose={onClose} titleId={titleId} size="lg" isBusy={saving}>
+        <DialogShell isOpen={isOpen} onClose={onClose} titleId={titleId} size="wide" isBusy={saving}>
             <DialogHeader title={role ? t('admin:roles_panel.modal.edit_title') : t('admin:roles_panel.modal.new_title')} />
             <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
                 <DialogBody className="custom-scrollbar space-y-6">

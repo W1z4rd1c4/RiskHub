@@ -43,7 +43,7 @@ export function RiskQuickViewModal({ risk, isOpen, onClose }: RiskQuickViewModal
     };
 
     return (
-        <DialogShell isOpen={isOpen} onClose={onClose} titleId={titleId} size="lg">
+        <DialogShell isOpen={isOpen} onClose={onClose} titleId={titleId} size="wide">
             <DialogHeader
                 title={risk.name || risk.process}
                 description={risk.process || undefined}

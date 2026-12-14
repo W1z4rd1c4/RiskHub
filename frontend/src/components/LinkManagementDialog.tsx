@@ -85,7 +85,7 @@ export function LinkManagementDialog({
                 onClose={onClose}
                 titleId={titleId}
                 dataTestId="link-management-dialog"
-                size="lg"
+                size="wide"
             >
                 <DialogHeader title={getLinkDialogTitle(mode, t, { title, showSearch })} icon={LinkIcon} />
 

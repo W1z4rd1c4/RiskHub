@@ -122,8 +122,7 @@ export function AccessEditModal({ isOpen, onClose, user, onSaved, nativeLifecycl
             onClose={close}
             isBusy={busy}
             titleId={titleId}
-            size="md"
-            className="max-w-lg"
+            size="standard"
         >
             <DialogHeader
                 title={t('access.modal.title', { ns: 'admin' })}
