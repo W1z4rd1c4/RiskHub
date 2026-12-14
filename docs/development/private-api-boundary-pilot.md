@@ -195,7 +195,13 @@ caller outside the package, and declared them for service callers. They were
 already the package's public names; removing one is a surface change judged per
 name, not a side effect of declaring. A name nothing calls at all, inside its
 package or out, is different: `_governed_mutations.is_governed_approval` had no
-caller, test, script or doc anywhere, so it was deleted rather than declared.
+caller, test, script or doc anywhere, so it was deleted rather than declared. The
+same rule later removed `_dashboard_metrics.load_control_dashboard_metrics`,
+`load_kri_dashboard_metrics` and `load_risk_dashboard_metrics`,
+`_directory_identity.normalize_directory_user_record`,
+`_orphaned_items.get_pending_orphans` and
+`_riskhub_config.ConfigEntityDefinition`, together with their declarations and
+bindings. Names that callers inside the package still use stay declared.
 
 ### Registries and pinned lists
 
@@ -369,7 +375,7 @@ risk requirement that resolution enforces, the dry-run acceptance fails.
 
 ### Family C tranche
 
-Declared: `_riskhub_config` (31 names), `_issue_workflow` (15), `_issue_register`
+Declared: `_riskhub_config` (30 names), `_issue_workflow` (15), `_issue_register`
 (30), `_vendor_governance` (46), `_vendor_links` (15), `_deadline_execution` (8),
 `_notification_inbox` (8), `_activity_log_query` (6), `_admin_telemetry` (6).
 Their pending entries are deleted. Each root holds a literal lazy `_BINDINGS` map

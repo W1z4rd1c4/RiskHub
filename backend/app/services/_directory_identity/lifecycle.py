@@ -113,9 +113,6 @@ def normalize_directory_user_read(
     )
 
 
-normalize_directory_user_record = normalize_directory_user_read
-
-
 def has_auto_deprovision_reason(user: User) -> bool:
     from app.services.ad_deprovision_service import ADDeprovisionService
 

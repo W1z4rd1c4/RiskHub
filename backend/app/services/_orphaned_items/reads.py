@@ -13,31 +13,6 @@ from .governance import project_orphan_request_reason_requirements
 from .workflow import can_view_orphan, orphan_capabilities
 
 
-async def get_pending_orphans(
-    db: AsyncSession,
-    item_type: Optional[str] = None,
-) -> list[OrphanedItem]:
-    """
-    Get all pending orphaned items.
-
-    Args:
-        db: Database session
-        item_type: Optional filter by "risk" or "control"
-
-    Returns:
-        List of pending OrphanedItem records
-    """
-    query = select(OrphanedItem).where(OrphanedItem.status == "pending")
-
-    if item_type:
-        query = query.where(OrphanedItem.item_type == item_type)
-
-    query = query.order_by(OrphanedItem.orphaned_at.desc())
-
-    result = await db.execute(query)
-    return list(result.scalars().all())
-
-
 async def get_pending_orphans_with_details(
     db: AsyncSession,
     item_type: Optional[str] = None,

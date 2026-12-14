@@ -52,20 +52,3 @@ async def load_control_trends(
     except Exception as exc:
         logger.exception("Error fetching control trends: %s", str(exc))
         return []
-
-
-async def load_control_dashboard_metrics(
-    *,
-    db: AsyncSession,
-    current_user: User,
-    department_id: int | None,
-    control_status: str | None,
-) -> dict[str, object]:
-    return {
-        "control_trends": await load_control_trends(
-            db=db,
-            current_user=current_user,
-            department_id=department_id,
-            control_status=control_status,
-        )
-    }

@@ -17,12 +17,6 @@ ConfigLogActivity = Callable[..., Awaitable[Any]]
 
 
 @dataclass(frozen=True)
-class ConfigEntityDefinition:
-    entity_name: str
-    activity_entity_type: ActivityEntityType
-
-
-@dataclass(frozen=True)
 class ConfigAuditPlan:
     action: ActivityAction
     entity_type: ActivityEntityType
