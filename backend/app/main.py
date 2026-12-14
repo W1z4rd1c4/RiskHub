@@ -298,9 +298,9 @@ async def bootstrap_runtime_services(app: FastAPI) -> None:
     if not settings.debug or native_identity_selected(settings):
         if not settings.redis_url:
             raise RuntimeError("FATAL: REDIS_URL is required in production mode or native identity mode.")
-        from redis.asyncio import Redis
+        from app.core.redis_client import create_redis_client
 
-        redis = Redis.from_url(settings.redis_url, decode_responses=True)
+        redis = create_redis_client(settings)
         try:
             ping_result = redis.ping()
             if inspect.isawaitable(ping_result):
