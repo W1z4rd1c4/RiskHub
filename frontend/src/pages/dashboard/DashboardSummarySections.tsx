@@ -32,6 +32,8 @@ interface DashboardSummarySectionsProps {
 
 /** RS-01: KPI cards wrap by a minimum width instead of a fixed 6-column grid at `lg`. */
 const STAT_GRID_CLASS = 'grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]';
+/** #183.7: the Issues summary side column (17–20rem) beside the issue chart pair from `xl`. */
+const ISSUES_ROW_CLASS = 'grid gap-6 xl:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)]';
 
 function StatCard({ stat }: { stat: DashboardStat }) {
     const format = useFormat();
@@ -79,24 +81,29 @@ export function DashboardSummarySections({
             </div>
 
             {canReadIssues && issueSummary && issueAging && issueSeverity ? (
-                <div className="grid gap-6 lg:grid-cols-3">
-                    <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full">
+                // #183.7: the summary is the side column beside the two issue charts from `xl`; at
+                // 1024–1279px three `lg` thirds (~13rem) clipped the EN/CS labels, so the summary
+                // stacks above one deliberate two-up chart row instead.
+                <div className={ISSUES_ROW_CLASS} data-testid="dashboard-issues-row">
+                    <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full min-w-0" data-testid="dashboard-issues-summary">
                         <IssuesSummaryCard issueSummary={issueSummary} links={issueLinks} />
                     </motion.div>
 
-                    <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full">
-                        <Card as="section" className="h-full">
-                            <CardHeader title={issueAgingTitle} />
-                            <IssueAgingChart buckets={issueAging.buckets} />
-                        </Card>
-                    </motion.div>
+                    <div className="grid min-w-0 grid-cols-2 gap-6">
+                        <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full min-w-0" data-testid="dashboard-issue-aging-card">
+                            <Card as="section" className="h-full">
+                                <CardHeader title={issueAgingTitle} />
+                                <IssueAgingChart buckets={issueAging.buckets} />
+                            </Card>
+                        </motion.div>
 
-                    <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full">
-                        <Card as="section" className="h-full">
-                            <CardHeader title={issueSeverityTitle} />
-                            <OpenIssuesBySeverityChart items={issueSeverity.items} />
-                        </Card>
-                    </motion.div>
+                        <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full min-w-0" data-testid="dashboard-issue-severity-card">
+                            <Card as="section" className="h-full">
+                                <CardHeader title={issueSeverityTitle} />
+                                <OpenIssuesBySeverityChart items={issueSeverity.items} />
+                            </Card>
+                        </motion.div>
+                    </div>
                 </div>
             ) : null}
 
