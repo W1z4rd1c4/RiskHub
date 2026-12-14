@@ -5,6 +5,10 @@ This began as the implementation- and ticket-ready specification for the 15 lock
 Its closeout section now distinguishes the landed automation from the still-pending human
 manual/assistive-technology and merge gates. It does not re-open the product decisions._
 
+_Status note — 2026-12-14 (additive): the human manual/assistive-technology pass was not performed.
+The owner skipped it (**SKIPPED_BY_OWNER**, not passed), and the merge gate was decided by PR #114 on
+2026-08-10. See the 2026-12-14 addendum to the closeout reconciliation below._
+
 _Baseline: `dora` @ `db0826e0` (audit) / plan committed at `99e4ed0e`. Author date: 2026-07-12._
 
 ## Traceability — authoritative sources
@@ -487,11 +491,19 @@ loopholes with production-grounded enforcement:
 - Unrelated documentation-topology housekeeping remains a separate `main` change. No published
   `dora` history is rewritten; integrating that housekeeping requires the separately authorized,
   non-rewriting merge described in the implementation plan.
-- **Human gates are not satisfied by automation.** The manual/AT pass and C6 reproduction are
-  **SKIPPED_BY_OWNER** by the owner's 2026-12-14 decision, not passed. The user-triggered ultrareview
-  was not run. The owner made the merge decision on 2026-08-10 (PR #114). No WCAG 2.2 AA
-  conformance is claimed.
-  See [`FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md`](./FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md) §5 and §8.
+- **Human gates remain PENDING.** The manual/AT pass, C6 reproduction, user-triggered ultrareview,
+  and merge decision are not satisfied by automation. No WCAG 2.2 AA conformance is claimed.
+  See [`FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md`](./FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md).
+
+**Addendum — 2026-12-14 (additive; the 2026-07-13 record above is preserved unchanged).** The
+human gates listed as PENDING above did not pass. The repository owner decided on 2026-12-14 to
+skip the manual/AT pass required by #69
+([owner decision on #69](https://github.com/W1z4rd1c4/RiskHub/issues/69#issuecomment-7698233233)),
+so the manual/AT pass and the C6 reproduction are **SKIPPED_BY_OWNER**, not passed. The
+user-triggered ultrareview was not run. The merge decision was made outside the checklist: PR #114
+merged `dora` into `main` on 2026-08-10. No WCAG 2.2 AA conformance is claimed. §8 of
+[`FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md`](./FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md#8-owner-decision-and-automated-evidence-refresh-2026-12-14-additive)
+records how each item stands and the same-day refresh of the automated evidence.
 
 ---
 
