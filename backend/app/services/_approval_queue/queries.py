@@ -13,14 +13,10 @@ from app.models import (
     User,
 )
 from app.schemas.approval_request import ApprovalRequestListResponse, ApprovalResourceTypeEnum, ApprovalStatusEnum
-from app.services._governed_mutations.asset_identity import (
+from app.services._governed_mutations import (
+    any_governed_mutation_proposal_exists_clause,
     live_asset_resolver_approval_ids,
     valid_asset_approval_ids,
-)
-from app.services._governed_mutations.process_identity import (
-    any_governed_mutation_proposal_exists_clause,
-)
-from app.services._governed_mutations.process_mutations import (
     valid_extended_process_approval_ids,
 )
 from app.services._ict_register_lifecycle.policy import can_use_process_assignment_lookup

@@ -11,7 +11,7 @@ from app.core.audit.labels import safe_entity_label
 from app.core.audit.types import AuditLogActivity
 from app.models import KeyRiskIndicator, KRIValueHistory, User
 from app.models.activity_log import ActivityAction, ActivityEntityType
-from app.services._kri_history.governance import build_kri_value_history_activity_changes
+from app.services._kri_history import build_kri_value_history_activity_changes
 
 
 def kri_display_name(kri: KeyRiskIndicator) -> str:

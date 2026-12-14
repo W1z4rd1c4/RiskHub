@@ -301,7 +301,7 @@ async def _archive_detail(
     )
 
     primary_approver_id, requires_privileged = await descriptor.approval_metadata(db, entity, current_user.id)
-    from app.services._approval_queue.delete_context import (
+    from app.services._approval_queue import (
         capture_delete_approval_context,
         serialize_delete_approval_context,
     )

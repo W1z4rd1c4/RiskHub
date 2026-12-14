@@ -30,7 +30,7 @@ async def create_vendor_detail(
     payload: VendorCreate,
     current_user: User,
 ) -> VendorRead | JSONResponse:
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         acquire_vendor_creation_name_lock,
         submit_vendor_creation_if_required,
     )
@@ -108,7 +108,7 @@ async def update_vendor_detail(
         additional_owner_user_ids=(proposed_owner_id,),
     )
     await assert_vendor_governance_update_allowed(db, current_user=current_user, vendor=vendor, updates=updates)
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_edit_if_required,
     )
 
@@ -148,7 +148,7 @@ async def archive_vendor_detail(
     request_reason: str | None = None,
 ) -> JSONResponse | None:
     vendor = await assert_vendor_archive_allowed(db, vendor_id=vendor_id, current_user=current_user)
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         submit_vendor_archive_if_required,
     )
 

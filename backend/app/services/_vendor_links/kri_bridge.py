@@ -77,7 +77,7 @@ async def assert_no_direct_protected_vendor_links(
     (``submit_vendor_relationship_mutation_if_required``); linking or unlinking
     a protected Vendor must go through the governed workflow instead.
     """
-    from app.services._governed_mutations.vendor_mutations import (
+    from app.services._governed_mutations import (
         protected_vendor_ids_requiring_approval,
     )
 

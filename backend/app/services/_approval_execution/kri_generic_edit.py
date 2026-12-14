@@ -9,7 +9,7 @@ from app.core.audit.kri import kri_updated
 from app.core.exceptions import ValidationError
 from app.core.owner_reference_validation import validate_active_owner_reference
 from app.models import ApprovalRequest, KeyRiskIndicator, User
-from app.services._kri_history.approval_execution import record_approved_kri_current_value_edit
+from app.services._kri_history import record_approved_kri_current_value_edit
 from app.services._vendor_links import apply_kri_vendor_assignment_change, normalize_vendor_ids
 
 from .constants import EDITABLE_FIELDS

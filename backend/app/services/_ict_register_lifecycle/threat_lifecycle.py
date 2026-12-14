@@ -176,13 +176,13 @@ async def update_threat_detail(
     if not updates:
         return serialize_threat_detail(threat, current_user=current_user)
 
-    from app.services._governed_mutations.threat_mutations import (
+    from app.services._governed_mutations import (
         assert_no_pending_threat_mutation,
     )
 
     await assert_no_pending_threat_mutation(db, threat_id=threat.id)
     if new_steward is not None:
-        from app.services._governed_mutations.threat_mutations import (
+        from app.services._governed_mutations import (
             submit_threat_steward_edit_if_required,
         )
 
@@ -216,7 +216,7 @@ async def archive_threat_detail(
     current_user: User,
 ) -> None:
     threat = await assert_threat_archive_allowed(db, threat_id=threat_id, current_user=current_user)
-    from app.services._governed_mutations.threat_mutations import (
+    from app.services._governed_mutations import (
         assert_no_pending_threat_mutation,
     )
 
@@ -241,7 +241,7 @@ async def restore_threat_detail(
     current_user: User,
 ) -> ThreatRead:
     threat = await assert_threat_restore_allowed(db, threat_id=threat_id, current_user=current_user)
-    from app.services._governed_mutations.threat_mutations import (
+    from app.services._governed_mutations import (
         assert_no_pending_threat_mutation,
     )
 

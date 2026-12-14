@@ -11,12 +11,10 @@ from app.models._archivable import archived_clause
 from app.schemas.process import ProcessCreate, ProcessListResponse, ProcessRead, ProcessUpdate
 from app.services._governed_mutations import (
     assert_no_pending_process_mutation,
+    load_process_downstream_assets_for_update,
     submit_process_archive_if_required,
     submit_process_creation_if_required,
     submit_process_mutation_if_required,
-)
-from app.services._governed_mutations.process_updates import (
-    load_process_downstream_assets_for_update,
 )
 from app.services._ict_register_reference.parameters import load_ict_workbook_parameter_set
 from app.services.transaction_boundary import commit_service_boundary

@@ -31,16 +31,12 @@ from app.services._authorization_capabilities import (
     asset_vendor_link_capabilities,
     process_vendor_link_capabilities,
 )
-from app.services._governed_mutations.process_mutations import (
-    submit_process_relationship_mutation,
-)
-from app.services._governed_mutations.process_relationships import (
-    apply_process_relationship_state,
-    process_impact_resource,
-)
-from app.services._governed_mutations.process_updates import (
+from app.services._governed_mutations import (
     active_governed_process_mutation_ids,
+    apply_process_relationship_state,
     assert_no_pending_process_mutation,
+    process_impact_resource,
+    submit_process_relationship_mutation,
 )
 from app.services._vendor_governance import lock_vendor_ordinary_mutation
 from app.services.transaction_boundary import commit_service_boundary
@@ -262,7 +258,7 @@ async def add_asset_vendor_link(
     if existing.scalar_one_or_none():
         raise ValidationError("Link already exists")
 
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         submit_asset_link_mutation_if_required,
     )
 
@@ -331,7 +327,7 @@ async def remove_asset_vendor_link(
     vendor = await lock_vendor_ordinary_mutation(db, vendor_id=vendor.id)
 
     vendor_id = link.vendor_id
-    from app.services._governed_mutations.asset_mutations import (
+    from app.services._governed_mutations import (
         submit_asset_link_mutation_if_required,
     )
 

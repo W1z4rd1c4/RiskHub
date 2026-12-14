@@ -19,7 +19,7 @@ from app.models.global_config import ConfigDefaults
 from app.models.key_risk_indicator import KeyRiskIndicator, KRIFrequency
 from app.models.risk import Risk
 from app.models.user import User
-from app.services._kri_history.periods import (
+from app.services._kri_history import (
     latest_closed_period_for_date,
     never_reported_is_overdue,
     overdue_required_period_end,

@@ -9,16 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import ApprovalRequest, ApprovalStatus, GovernedMutationProposal, User
-from app.services._governed_mutations.fixed_vendor_policy import (
-    is_live_eligible_vendor_resolver,
-    load_vendor_visibility_scenarios,
-)
-from app.services._governed_mutations.vendor_identity import (
+from app.services._governed_mutations import (
     VENDOR_ARCHIVE_KIND,
     VENDOR_CHILD_KINDS,
     VENDOR_CREATE_KIND,
     VENDOR_EDIT_KIND,
     VENDOR_RELATIONSHIP_KINDS,
+    is_live_eligible_vendor_resolver,
+    load_vendor_visibility_scenarios,
     strict_vendor_mutation_kind,
 )
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from app.models import ApprovalRequest, ApprovalStatus, User
 from app.schemas.approval_request import ApprovalRequestCapabilities
-from app.services._governed_mutations.process_identity import GovernedProcessIdentity
+from app.services._governed_mutations import GovernedProcessIdentity
 from app.services.approval_scenario_policy import approval_privilege_tier
 
 from .common import PENDING_APPROVAL_STATUSES
