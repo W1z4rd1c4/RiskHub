@@ -135,6 +135,33 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('segmented-adhoc', "<Button aria-pressed={on} variant={on ? 'accent' : 'ghost'} />", 'src/components/ui/segmented-control.tsx')).toBe(0);
   });
 
+  it('counts segmented-option bypasses: inverted ternaries, && / object classes and `>` inside attributes (#187)', () => {
+    // Seeded bypasses of the first version of the pattern.
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} variant={!on ? 'ghost' : 'accent'} onClick={pick}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('px-3', on && 'bg-accent text-accent-foreground')}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('px-3', { 'bg-accent text-accent-foreground': on })}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={count > 0} variant={count > 0 ? 'accent' : 'ghost'} onClick={pick}>")).toBe(1);
+    expect(
+      count(
+        'segmented-adhoc',
+        [
+          '<Button',
+          '    onClick={() => setView(option.value)}',
+          '    aria-pressed={view === option.value && items.length > 0}',
+          "    className={cn('px-4', { 'bg-foreground text-background': view === option.value })}",
+          '>',
+        ].join('\n'),
+      ),
+    ).toBe(1);
+  });
+
+  it('does not count a selected tint or a conditional fill outside the pressed Button tag (#187)', () => {
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('px-3', on ? 'bg-accent/10 text-accent-text' : '')}>")).toBe(0);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn(on && 'bg-accent-foreground/5')}>")).toBe(0);
+    expect(count('segmented-adhoc', "<Button aria-pressed={n > 0} onClick={pick}>Go</Button> <div className={on ? 'bg-accent' : ''} />")).toBe(0);
+    expect(count('segmented-adhoc', "<Button variant=\"ghost\" aria-pressed={isPressed} className={cn('border', isPressed ? level.color : 'bg-tint/5')}>")).toBe(0);
+  });
+
   it('does not count non-text inputs as raw text inputs', () => {
     expect(count('raw-text-input', '<input type="checkbox" /> <input type="hidden" /> <input type="text" />')).toBe(1);
     expect(count('raw-text-input', "<input onChange={(e) => set(e.target.checked)} type={'checkbox'} />")).toBe(0);
