@@ -1193,14 +1193,16 @@ test.describe('UX-24 audited theme matrix', () => {
     expect(await executionIssueAction.evaluate((element) => getComputedStyle(element).color))
       .toBe(lightForeground);
     await executionDisclosure.click();
-    for (const readableDetail of [
-      page.getByRole('heading', { name: 'Findings & evidence' }),
-      page.getByText('UX-24-EVIDENCE', { exact: true }),
-      page.getByRole('heading', { name: 'Additional notes' }),
-    ]) {
+    // #185: the expanded execution's subsection headings take the card / subsection title role
+    // (foreground), never the muted eyebrow; the evidence reference stays muted supporting text.
+    for (const [readableDetail, color] of [
+      [page.getByRole('heading', { name: 'Findings & evidence' }), lightForeground],
+      [page.getByText('UX-24-EVIDENCE', { exact: true }), lightMutedForeground],
+      [page.getByRole('heading', { name: 'Additional notes' }), lightForeground],
+    ] as const) {
       await expectReadableTypography(readableDetail, 'Execution expanded detail');
       expect(await readableDetail.evaluate((element) => getComputedStyle(element).color))
-        .toBe(lightMutedForeground);
+        .toBe(color);
     }
 
     const archivedControl = await getControlByName(E2E_CONTROLS.ARCHIVE_RESTORE_TARGET.name);
