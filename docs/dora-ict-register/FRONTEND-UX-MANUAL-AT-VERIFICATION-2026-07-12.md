@@ -7,8 +7,10 @@ Back to tree: [`../DOCUMENTATION_TREE.md`](../DOCUMENTATION_TREE.md)
 
 Closeout record for the DORA frontend design/UX remediation. It separates what is
 **automated and complete** (machine-checkable gates, enforced on CI) from what is
-**human-owned and still pending** (manual keyboard / assistive-technology evaluation,
-the user-triggered ultrareview, and the merge decision). This document does **not**
+**human-owned** (manual keyboard / assistive-technology evaluation, the C6 reproduction,
+the user-triggered ultrareview, and the merge decision). The manual / assistive-technology
+pass and the C6 reproduction are **SKIPPED_BY_OWNER** (2026-12-14, see the owner decision
+below and §8); they were not performed and are not recorded as passing. This document does **not**
 assert WCAG 2.2 AA conformance: AA is a **target** (ADR-013 §N1), and a formal
 conformance statement additionally requires the human passes below **and** closure of
 the SC 1.4.4 / 1.4.10 exceptions (finding **C6**, ADR-014) — none of which is done here.
@@ -16,6 +18,20 @@ the SC 1.4.4 / 1.4.10 exceptions (finding **C6**, ADR-014) — none of which is 
 Nothing in the "Manual / AT" or "C6" sections may be checked off by an automated agent.
 Those boxes are for a human operating real assistive technology on the commit selected
 for final human certification.
+
+> **Owner decision — December 14, 2026 (SKIPPED_BY_OWNER).** The repository owner
+> explicitly decided to skip the manual assistive-technology pass required by #69 and
+> to close the DORA frontend UX workstream without it. The manual / AT matrix (§2) and
+> the C6 reproduction (§3) are therefore **SKIPPED_BY_OWNER**, not PASS and not evidence
+> of verified accessibility. Their boxes stay unchecked: no keyboard, focus-order,
+> screen-reader, zoom or reflow result exists for them, and none may be inferred from the
+> automated gates. This decision supersedes, for this workstream only, the requirement
+> that a human completes §2–§3 before #69, #54 and #98 close. It does not establish WCAG
+> 2.2 AA conformance. C6 stays an **accepted limitation** (ADR-014), and its expected
+> SC 1.4.4 / 1.4.10 failures were not reproduced. Release evidence and any accessibility
+> statement must disclose the omission. The decision covers the manual / AT pass only;
+> §5 records the status of the other human-owned items. The automated part of the exit
+> gate was rechecked against current `main` on the same day (§8).
 
 > **Historical context only - not current acceptance evidence.** Sections 1 and 4
 > retain the July 2026 closeout narrative, including its then-recorded commands,
@@ -117,59 +133,60 @@ verified for merge (§4).
 
 ---
 
-## 2. Manual / assistive-technology matrix (HUMAN-OWNED — UNCHECKED)
+## 2. Manual / assistive-technology matrix (HUMAN-OWNED — SKIPPED_BY_OWNER 2026-12-14)
 
-Every row below is **pending** and must be completed by a human operating real
-assistive technology against the commit selected for final human certification. An automated agent **cannot** run screen
-readers or judge focus order, so no agent may check these boxes or backdate them.
-Record the tester, date, OS/browser/AT versions, and pass/fail + notes per row.
+Every row below is **SKIPPED_BY_OWNER (2026-12-14)**: the owner decided not to run this
+pass (see the owner decision above). No row was performed, so none passed or failed. An
+automated agent **cannot** run screen readers or judge focus order, so no agent may check
+these boxes or backdate them. If the pass is run later, a human records the tester, date,
+OS/browser/AT versions, and pass/fail + notes per row, against a named commit.
 
 ### 2.1 Keyboard-only operation & focus order
 
-- [ ] pending (human) — **ICT Register** (data-quality page): full keyboard traversal, visible focus, logical order, no traps.
-- [ ] pending (human) — **ICT Committee** (`/?view=ict-committee`): keyboard traversal + focus order; committee tables reachable and operable.
-- [ ] pending (human) — **Data-Quality (DQ)** readiness page incl. `?check=` deep-links: keyboard operation of checks/filters.
-- [ ] pending (human) — **Entity forms** (risk / control / vendor / KRI): tab order, `Field` errors announced, focus moves to first invalid field on submit.
-- [ ] pending (human) — **Dialogs / overlays**: focus trap on open, `Escape` closes, focus restores to the opener; stacked dialogs peel off one at a time.
-- [ ] pending (human) — **Sidebar / IA**: grouped nav operable by keyboard; group headings and intra-group order sensible to keyboard users.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — **ICT Register** (data-quality page): full keyboard traversal, visible focus, logical order, no traps.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — **ICT Committee** (`/?view=ict-committee`): keyboard traversal + focus order; committee tables reachable and operable.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — **Data-Quality (DQ)** readiness page incl. `?check=` deep-links: keyboard operation of checks/filters.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — **Entity forms** (risk / control / vendor / KRI): tab order, `Field` errors announced, focus moves to first invalid field on submit.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — **Dialogs / overlays**: focus trap on open, `Escape` closes, focus restores to the opener; stacked dialogs peel off one at a time.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — **Sidebar / IA**: grouped nav operable by keyboard; group headings and intra-group order sensible to keyboard users.
 
 ### 2.2 Screen-reader walkthrough (VoiceOver + Safari)
 
-- [ ] pending (human) — Register / Committee / DQ: headings, landmarks, table semantics (`<th scope>`, `aria-sort`) announced correctly.
-- [ ] pending (human) — Dialogs: accessible name announced on open; `alertdialog` surfaces announce label + description before any destructive control.
-- [ ] pending (human) — Forms: `aria-required` / `aria-invalid` / `aria-describedby` and the `role="alert"` error summary announced.
-- [ ] pending (human) — Status pills / semantic tokens: state conveyed by more than colour (text/icon), announced meaningfully.
-- [ ] pending (human) — `ThemedSelect`: visible label associated via `aria-labelledby`; options announced; no `aria-label` overriding the real label.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — Register / Committee / DQ: headings, landmarks, table semantics (`<th scope>`, `aria-sort`) announced correctly.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — Dialogs: accessible name announced on open; `alertdialog` surfaces announce label + description before any destructive control.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — Forms: `aria-required` / `aria-invalid` / `aria-describedby` and the `role="alert"` error summary announced.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — Status pills / semantic tokens: state conveyed by more than colour (text/icon), announced meaningfully.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — `ThemedSelect`: visible label associated via `aria-labelledby`; options announced; no `aria-label` overriding the real label.
 
 ### 2.3 Zoom (200% and 400%)
 
-- [ ] pending (human) — **200% zoom**: reproduce and record behaviour across register / committee / DQ / forms (see **C6**, §3 — expected failure, not a pass).
-- [ ] pending (human) — **400% zoom**: reproduce and record behaviour (see **C6**, §3 — expected failure, not a pass).
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — **200% zoom**: reproduce and record behaviour across register / committee / DQ / forms (see **C6**, §3 — expected failure, not a pass).
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — **400% zoom**: reproduce and record behaviour (see **C6**, §3 — expected failure, not a pass).
 
 ### 2.4 Reflow / narrow viewport
 
-- [ ] pending (human) — Below `lg` (~1024px): confirm the desktop-only advisory notice renders with the neutral copy + path to an accessible alternative (ADR-014); it must **not** instruct users to reduce zoom.
-- [ ] pending (human) — Confirm no dense table/heatmap is clipped by `overflow-hidden` at `≥ lg` (horizontal-scroll containers present).
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — Below `lg` (~1024px): confirm the desktop-only advisory notice renders with the neutral copy + path to an accessible alternative (ADR-014); it must **not** instruct users to reduce zoom.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — Confirm no dense table/heatmap is clipped by `overflow-hidden` at `≥ lg` (horizontal-scroll containers present).
 
 ---
 
 ## 3. C6 — SC 1.4.4 (Resize Text) / SC 1.4.10 (Reflow)
 
-**Disposition: accepted limitation (desktop-only; ADR-014). Reproduction pending (human).**
+**Disposition: accepted limitation (desktop-only; ADR-014). Reproduction SKIPPED_BY_OWNER (2026-12-14).**
 
 RiskHub is desktop-only (ADR-014), so **SC 1.4.4 Resize Text (AA)** and **SC 1.4.10
 Reflow (AA)** are known, documented, **accepted exceptions** — not defects to fix in this
 round and not to be marked green. The reflow shell that would close them is explicitly
 out of scope (SPEC §1.3).
 
-The human tester must **reproduce and record** the two expected failures at 200% and
-400% zoom (§2.3) and leave this disposition as **"accepted limitation — reproduction
-pending (human)."** Do **not** assert these criteria pass, and do **not** derive a WCAG
-2.2 AA conformance claim from the rest of the gate while these exceptions stand
-(ADR-013 §N2).
+The plan was for a human tester to **reproduce and record** the two expected failures at
+200% and 400% zoom (§2.3). The owner skipped that reproduction on 2026-12-14, so the
+disposition reads **"accepted limitation — reproduction SKIPPED_BY_OWNER."** Do **not**
+assert these criteria pass, and do **not** derive a WCAG 2.2 AA conformance claim from the
+rest of the gate while these exceptions stand (ADR-013 §N2).
 
-- [ ] pending (human) — SC 1.4.4 failure reproduced and recorded at 200% / 400% zoom.
-- [ ] pending (human) — SC 1.4.10 failure reproduced and recorded at 200% / 400% zoom.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — SC 1.4.4 failure reproduced and recorded at 200% / 400% zoom.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — SC 1.4.10 failure reproduced and recorded at 200% / 400% zoom.
 
 ---
 
@@ -196,14 +213,15 @@ human pass for the missing **per-phase** gates; it does not retroactively satisf
 
 ---
 
-## 5. Remaining human-owned items (all PENDING)
+## 5. Remaining human-owned items
 
-- [ ] pending (human) — Complete the manual / AT matrix in §2 and the C6 reproduction in §3.
-- [ ] pending (human) — Run the user-triggered **`/code-review ultra`** (ultrareview) against the commit selected for final human certification.
-- [ ] pending (human) — Make the **merge decision** for `dora` once §2–§3 pass (with C6 recorded as an accepted limitation) and §5 ultrareview is clean.
+- [ ] **SKIPPED_BY_OWNER (2026-12-14)** — not performed — Complete the manual / AT matrix in §2 and the C6 reproduction in §3.
+- [ ] **NOT RUN** — Run the user-triggered **`/code-review ultra`** (ultrareview) against the commit selected for final human certification. The 2026-12-14 owner decision names the manual / AT pass only; no ultrareview result is recorded or inferred here.
+- **Made by the owner on 2026-08-10, outside this checklist** — the **merge decision**. The release owner gave explicit merge sign-off and PR #114 merged the certified `dora` tree into `main` on 2026-08-10 (recorded on #69). The merge preceded §2–§3 and the ultrareview, so it does not satisfy them.
 
-Until every box above is checked by a human, `dora` is **not** established as
-merge-ready by this record, regardless of the green automated gate in §1.
+This record does **not** establish that `dora` was merge-ready on the conditions first
+written here (§2–§3 passing and a clean ultrareview), regardless of the green automated
+gates in §1 and §8.
 
 ---
 
@@ -256,3 +274,30 @@ acceptances (CVE-2026-15308, CVE-2026-11940, and CVE-2026-11972, expiring
 executed, the external release ledger MUST cite that record for the resolved npm
 acceptance and three remaining Grype acceptances. This addendum does not check,
 satisfy, or modify any §2, §3, or §5 item.
+
+---
+
+## 8. Owner decision and current-`main` automated refresh (2026-12-14)
+
+**Owner decision.** On 2026-12-14 the repository owner decided to skip the manual
+assistive-technology pass required by #69. §2 and §3 are recorded as
+**SKIPPED_BY_OWNER (2026-12-14)**, not PASS; see the decision note at the top of this
+record. This section does not check, satisfy or modify any §2, §3 or §5 item.
+
+**Automated exit-gate items rechecked on current `main`** (`1a9024f`, 2026-12-14). Each row
+cites the current file and line:
+
+| #69 automated item | Current evidence |
+|---|---|
+| FR-P5-8: readiness screens link to the register export | `frontend/src/components/dashboard/IctCommitteeSection.tsx:102` and `frontend/src/pages/IctRegisterDqPage.tsx:366` render `RegisterExportLink`, which links to `/vendor-reports` (`frontend/src/components/ict-register/RegisterExportLink.tsx:12`). |
+| N21: the link is gated on `can_download_dora_register`, not `ict_committee:read` / `vendors:read` | `RegisterExportLink.tsx:42` sets visibility from `resolveCapabilityFlag(capabilities, 'can_download_dora_register')`. It renders nothing while the flag is false or the probe fails (`:45-49`, `:56-58`). The backend flag is `can_access_vendor_reports`, that is `reports:read` plus a vendor-report role (`backend/app/services/vendor_report_policy.py:15-26`). |
+| Allowed and denied tests | `tests/frontend/unit/src/components/dashboard/__tests__/IctCommitteeSection.exportLink.test.tsx:154` (granted), `:164` (denied), `:175` (probe error); `tests/frontend/unit/src/pages/__tests__/IctRegisterDqPage.exportLink.test.tsx:73`, `:83`, `:94`. |
+| FR-P5-9: residual `aria-label` sweep | Pagination page buttons: `aria-label={t('pagination.go_to_page', ...)}` and `aria-current` (`frontend/src/components/tables/Pagination.tsx:190-191`); previous/next (`:94`, `:108`). `SearchableEntitySelect` search input (`frontend/src/components/ui/SearchableEntitySelect.tsx:61`). Tests: `tests/frontend/unit/src/a11y/ariaLabelSweep.test.tsx:31` (P5), `:49` (P7), `:64` and `:105` (S8 icon actions). |
+| Every ledger finding has a disposition | All 31 findings have a disposition in `FRONTEND-UX-REMEDIATION-SPEC.md:419-449`: 30 resolved (S2 re-scoped and resolved by FR-P5-8) and C6 an accepted limitation (`:424`). None is deferred or untriaged. |
+| Both a11y baselines empty | `frontend/scripts/a11y/jsx-a11y-baseline.json:3-4` holds `"count": 0` and `"entries": []`, and `frontend/eslint-suppressions.json` is `{}`. `tests/frontend/e2e/accessibility-axe-baseline.json` has only the `ci` project, three themes and 27 routes per theme, with every cell an empty array. The route set has grown since the July record's 11 routes, and no finding has been added. |
+
+**Gates run on 2026-12-14 against that tree.** `npm run lint` (ESLint, `lint:tests`,
+`lint:a11y` strict-zero and `lint:dialog-inventory`) passed. Vitest passed for the two
+export-link suites, `Pagination.test.tsx`, `ariaLabelSweep.test.tsx` and
+`ux157NamedControls.test.tsx`. These are automated checks only. They do not replace the
+skipped manual / AT pass, and they do not establish WCAG 2.2 AA conformance.
