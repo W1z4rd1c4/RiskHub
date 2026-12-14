@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { motion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -27,6 +28,22 @@ const CARD_TONE = {
 export type CardPadding = keyof typeof CARD_PADDING;
 export type CardTone = keyof typeof CARD_TONE;
 
+export interface CardSurfaceOptions {
+    padding?: CardPadding;
+    tone?: CardTone;
+    interactive?: boolean;
+}
+
+/**
+ * The card surface classes `Card` renders, for a host element that cannot be a
+ * `Card` itself: a router `Link`, a `TabPanel`, the root of a `state.tsx` state, a
+ * `form`, or a surface applied conditionally (#188). There is no `glass-card`
+ * class: the UI ratchet holds `raw-glass-card` at zero.
+ */
+export function cardClassName({ padding = 'default', tone = 'default', interactive = false }: CardSurfaceOptions = {}): string {
+    return cn(CARD_TONE[tone], CARD_PADDING[padding], interactive && 'interactive-card');
+}
+
 export interface CardProps extends React.HTMLAttributes<HTMLElement> {
     /**
      * Rendered element. `button` makes the whole card one native action (group
@@ -52,9 +69,7 @@ export const Card = React.forwardRef<HTMLElement, CardProps>(
                 {...(isButton ? { type: 'button' as const } : null)}
                 {...props}
                 className={cn(
-                    CARD_TONE[tone],
-                    CARD_PADDING[padding],
-                    interactive && 'interactive-card',
+                    cardClassName({ padding, tone, interactive }),
                     isButton && 'block w-full text-left focus-ring',
                     className,
                 )}
@@ -63,6 +78,13 @@ export const Card = React.forwardRef<HTMLElement, CardProps>(
     },
 );
 Card.displayName = 'Card';
+
+/**
+ * `Card` driven by Framer Motion (`initial` / `animate` / `variants` / `exit`), for
+ * a card that is itself the animated element, so the motion wrapper never adds
+ * a second box around the surface.
+ */
+export const MotionCard = motion.create(Card);
 
 /**
  * Title roles (§4.5, ui README "Typography roles"). The recipe follows the role, the element follows

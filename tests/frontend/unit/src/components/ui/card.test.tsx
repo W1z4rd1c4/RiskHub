@@ -9,7 +9,9 @@ import {
     CardFooter,
     CardHeader,
     CardTitle,
+    MotionCard,
     SECTION_TITLE_CLASS,
+    cardClassName,
 } from '@/components/ui/card';
 import { renderWithoutProviders, screen } from '@test/render';
 
@@ -75,6 +77,34 @@ describe('Card', () => {
         const inner = screen.getByTestId('inner');
         expect(inner).toHaveClass('bg-nested', 'border-border', 'rounded-xl', 'text-nested-foreground');
         expect(inner).not.toHaveClass('glass');
+    });
+
+    it('gives hosts that cannot be a Card the exact surface Card renders (#188, one source)', () => {
+        renderWithoutProviders(
+            <>
+                <Card data-testid="default" />
+                <Card data-testid="compact-interactive" padding="compact" interactive />
+                <Card data-testid="nested-none" tone="nested" padding="none" />
+            </>,
+        );
+        expect(screen.getByTestId('default').className).toBe(cardClassName());
+        expect(screen.getByTestId('compact-interactive').className).toBe(cardClassName({ padding: 'compact', interactive: true }));
+        expect(screen.getByTestId('nested-none').className).toBe(cardClassName({ tone: 'nested', padding: 'none' }));
+        expect(cardClassName().split(/\s+/)).not.toContain('glass-card');
+    });
+
+    it('renders MotionCard as the Card element itself, consuming the motion props', () => {
+        renderWithoutProviders(
+            <MotionCard as="section" aria-label="Animated section" padding="compact" initial={{ opacity: 1, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+                Body
+            </MotionCard>,
+        );
+        const section = screen.getByRole('region', { name: 'Animated section' });
+        expect(section).toHaveTextContent('Body');
+        expect(section).toHaveClass('glass', 'p-4');
+        expect(section).not.toHaveAttribute('initial');
+        expect(section).not.toHaveAttribute('animate');
+        expect(section.parentElement?.tagName).not.toBe('SECTION');
     });
 });
 
