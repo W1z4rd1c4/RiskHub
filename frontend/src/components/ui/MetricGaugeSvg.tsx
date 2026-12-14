@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { useMotionTransition } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 interface GaugeZone {
@@ -35,6 +36,8 @@ export function MetricGaugeSvg({
     markers = [],
 }: MetricGaugeSvgProps) {
     const clampedValue = clampPercent(valuePct);
+    // #191: the pointer glides to a new reading (`valueChange`); instant under reduced motion.
+    const pointerTransition = useMotionTransition('valueChange');
 
     return (
         <svg viewBox="0 0 100 16" aria-hidden="true" className={cn('h-8 w-full overflow-visible', className)}>
@@ -75,7 +78,7 @@ export function MetricGaugeSvg({
                 r="2.5"
                 className={cn('fill-current stroke-background', pointerClassName)}
                 strokeWidth="1.5"
-                transition={{ type: 'spring', stiffness: 100 }}
+                transition={pointerTransition}
             />
         </svg>
     );

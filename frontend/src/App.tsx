@@ -7,7 +7,6 @@ import {
   createBrowserRouter,
   useLocation,
 } from 'react-router-dom';
-import { MotionConfig } from 'framer-motion';
 import { useTranslation } from '@/i18n/hooks';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
@@ -18,6 +17,7 @@ import { PrincipalQueryBoundary } from '@/contexts/PrincipalQueryBoundary';
 import { resolvePublicRoute, publicRoutes } from '@/routing/public';
 import type { AppRouteDef } from '@/routing/types';
 import { LoadingState } from '@/components/ui/state';
+import { MotionPreferences } from '@/lib/motion';
 
 const ProtectedApplication = lazy(() => import('@/ProtectedApplication'));
 
@@ -103,9 +103,9 @@ export function RouteScope({ children }: { children: ReactNode }) {
   const presentation = (
     <LanguageProvider>
       <ThemeProvider>
-        <MotionConfig reducedMotion="user">
+        <MotionPreferences>
           <FeedbackProvider>{children}</FeedbackProvider>
-        </MotionConfig>
+        </MotionPreferences>
       </ThemeProvider>
     </LanguageProvider>
   );
