@@ -115,6 +115,29 @@ def test_makefile_lint_frontend_typechecks_the_project_references() -> None:
     ]
 
 
+# Living contributor docs (dated evidence under docs/audits, docs/quality and
+# docs/dora-ict-register keeps the commands it recorded).
+TYPECHECK_DOCS = (
+    "README.md",
+    "frontend/README.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/TESTING.md",
+    "docs/development/README.md",
+)
+
+
+def bare_tsc_docs(files: dict[str, str]) -> list[str]:
+    return [name for name, text in files.items() if "npx tsc --noEmit" in text]
+
+
+def test_contributor_docs_typecheck_with_npm_run_typecheck() -> None:
+    files = {name: (REPO_ROOT / name).read_text(encoding="utf-8") for name in TYPECHECK_DOCS}
+    assert bare_tsc_docs(files) == []
+    files["frontend/README.md"] = files["frontend/README.md"].replace("npm run typecheck", "npx tsc --noEmit", 1)
+    assert bare_tsc_docs(files) == ["frontend/README.md"]
+
+
 def node_floor_drift(engines_node: str, files: dict[str, str]) -> list[str]:
     """Return every Node version declaration that disagrees with engines.node."""
     floor = ENGINES_FLOOR.fullmatch(engines_node)
