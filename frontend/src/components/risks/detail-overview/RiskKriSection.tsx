@@ -26,11 +26,11 @@ export function RiskKriSection({
     const { t } = useTranslation(['risks', 'common']);
 
     return (
-        <motion.div variants={item} initial="hidden" animate="show" className="glass-card flex flex-col gap-6">
+        <motion.div variants={item} initial="hidden" animate="show" className="glass-card flex flex-col">
             <CardHeader
                 icon={FileText}
                 title={t('overview.risk_appetite_indicators', { ns: 'risks' })}
-                className="mb-0 border-b border-border pb-4"
+                divider
                 actions={canCreateKri ? (
                     <Button variant="outline" size="compact" onClick={onNavigateToNewKri}>
                         <Plus aria-hidden="true" />

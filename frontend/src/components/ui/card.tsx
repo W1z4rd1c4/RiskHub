@@ -64,10 +64,18 @@ export const Card = React.forwardRef<HTMLElement, CardProps>(
 );
 Card.displayName = 'Card';
 
+/**
+ * Title roles (§4.5, ui README "Typography roles"). The recipe follows the role, the element follows
+ * the document outline, so each recipe is also usable on a non-heading element: a card title inside
+ * a whole-card `button` (where a heading is not allowed) or a stretched-link title.
+ */
+export const SECTION_TITLE_CLASS = 'font-heading text-xl font-semibold text-foreground';
+export const CARD_TITLE_ROLE_CLASS = 'font-heading text-base font-semibold text-foreground';
+
 /** Heading roles (§4.5): section title `h2`, card / subsection title `h3`. */
 const CARD_TITLE_CLASS = {
-    h2: 'font-heading text-xl font-semibold text-foreground',
-    h3: 'font-heading text-base font-semibold text-foreground',
+    h2: SECTION_TITLE_CLASS,
+    h3: CARD_TITLE_ROLE_CLASS,
 } as const;
 
 export type CardTitleLevel = keyof typeof CARD_TITLE_CLASS;
@@ -96,7 +104,19 @@ export interface CardHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElemen
     description?: React.ReactNode;
     /** Trailing actions (buttons, links). */
     actions?: React.ReactNode;
+    /**
+     * Separates the header from the card body with a rule (`border-b`, 16px under the title row)
+     * and a 24px gap: the overview summary-card header. Without it the header keeps a 16px gap.
+     * The header owns this spacing; callers do not add `mb-*` / `pb-*` / `border-b` classes.
+     */
+    divider?: boolean;
 }
+
+/** The one gap between a card header and the card body (with and without a divider rule). */
+const CARD_HEADER_SPACING = {
+    plain: 'mb-4',
+    divider: 'mb-6 border-b border-border pb-4',
+} as const;
 
 export function CardHeader({
     title,
@@ -106,11 +126,20 @@ export function CardHeader({
     eyebrow,
     description,
     actions,
+    divider = false,
     className,
     ...props
 }: CardHeaderProps) {
     return (
-        <div {...props} className={cn('mb-4 flex flex-wrap items-start justify-between gap-4', className)}>
+        <div
+            data-slot="card-header"
+            {...props}
+            className={cn(
+                'flex flex-wrap items-start justify-between gap-4',
+                CARD_HEADER_SPACING[divider ? 'divider' : 'plain'],
+                className,
+            )}
+        >
             <div className="min-w-0 space-y-1">
                 {eyebrow ? <p className="text-eyebrow">{eyebrow}</p> : null}
                 <CardTitle as={titleAs} id={titleId} className={cn(Icon && 'flex items-center gap-2')}>

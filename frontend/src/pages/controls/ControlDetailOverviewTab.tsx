@@ -7,7 +7,7 @@ import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { RiskQuickViewModal } from '@/components/RiskQuickViewModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CardHeader } from '@/components/ui/card';
+import { CardHeader, CardTitle } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { AccessDeniedState, EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { translateUiMessage } from '@/i18n/hooks';
@@ -127,8 +127,8 @@ export function ControlDetailOverviewTab({
                 animate="show"
                 className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
             >
-                <motion.div variants={item} className="glass-card flex flex-col gap-6">
-                    <CardHeader icon={BarChart3} title={t('controls:detail.standard_configuration')} className="mb-0 border-b border-border pb-4" />
+                <motion.div variants={item} className="glass-card flex flex-col">
+                    <CardHeader icon={BarChart3} title={t('controls:detail.standard_configuration')} divider />
 
                     <div className="space-y-4">
                         <div className="flex justify-between items-center group">
@@ -151,8 +151,8 @@ export function ControlDetailOverviewTab({
                     </div>
                 </motion.div>
 
-                <motion.div variants={item} className="glass-card flex flex-col gap-6">
-                    <CardHeader icon={User} title={t('controls:detail.ownership_responsibility')} className="mb-0 border-b border-border pb-4" />
+                <motion.div variants={item} className="glass-card flex flex-col">
+                    <CardHeader icon={User} title={t('controls:detail.ownership_responsibility')} divider />
 
                     <div className="space-y-5">
                         <div className="flex gap-3 items-start">
@@ -179,8 +179,8 @@ export function ControlDetailOverviewTab({
                     </div>
                 </motion.div>
 
-                <motion.div variants={item} className="glass-card flex flex-col gap-6">
-                    <CardHeader icon={BookOpen} title={t('controls:detail.methodology_source')} className="mb-0 border-b border-border pb-4" />
+                <motion.div variants={item} className="glass-card flex flex-col">
+                    <CardHeader icon={BookOpen} title={t('controls:detail.methodology_source')} divider />
 
                     <div className="space-y-4">
                         <div>
@@ -207,7 +207,7 @@ export function ControlDetailOverviewTab({
                 <CardHeader
                     icon={ShieldAlert}
                     title={t('controls:detail.mitigated_risks')}
-                    className="mb-6"
+                    divider
                     actions={(
                         <Badge data-testid="control-linked-risk-count" tone="success" size="sm">
                             {linkedRisksOutcome === 'content'
@@ -266,9 +266,9 @@ export function ControlDetailOverviewTab({
                                 )}
                                 {archivedLinkedRisks.length > 0 && (
                                     <div>
-                                        <h3 className="text-eyebrow mb-3">
+                                        <CardTitle as="h3" className="mb-3">
                                             {t('controls:detail.archived_risks', { count: archivedLinkedRisks.length })}
-                                        </h3>
+                                        </CardTitle>
                                         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
                                             {archivedLinkedRisks.map((link) => (
                                                 <LinkedRiskCard key={link.id} link={link} isArchived onRiskClick={onRiskClick} t={t} />

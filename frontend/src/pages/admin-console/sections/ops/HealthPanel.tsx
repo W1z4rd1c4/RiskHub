@@ -3,7 +3,7 @@ import { Clock, Database, MemoryStick, RefreshCw, Users } from 'lucide-react';
 
 import { useAdaptivePollingQuery } from '@/hooks/useAdaptivePollingQuery';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CardTitle } from '@/components/ui/card';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { adminKeys } from '@/lib/queryKeys';
 import { cn } from '@/lib/utils';
@@ -73,7 +73,7 @@ export function HealthPanel() {
     return (
         <div className="space-y-6">
             <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-foreground">{t('health.title')}</h2>
+                <CardTitle as="h2">{t('health.title')}</CardTitle>
                 <Button
                     type="button"
                     variant="secondary"

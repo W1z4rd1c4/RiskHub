@@ -1,6 +1,6 @@
 import type { KeyRiskIndicator, KRIMonitoringFields } from '@/types/kri';
 import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
+import { CARD_TITLE_ROLE_CLASS, Card } from '@/components/ui/card';
 import { MetricGaugeSvg } from '@/components/ui/MetricGaugeSvg';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { formatKriUnit } from '@/lib/kriUnits';
@@ -70,7 +70,7 @@ export function KRIGaugeCard({ kri, onClick, isOverdue, daysOverdue }: KRIGaugeC
         >
             <div className="flex justify-between items-start mb-4">
                 <div className="flex-1">
-                    <span className="block text-foreground font-bold text-sm leading-tight mb-1 group-hover:text-accent-text transition-colors">
+                    <span className={cn(CARD_TITLE_ROLE_CLASS, 'mb-1 block leading-tight transition-colors group-hover:text-accent-text')}>
                         {metric_name}
                     </span>
                     <span className="text-eyebrow">

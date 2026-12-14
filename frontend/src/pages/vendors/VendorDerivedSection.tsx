@@ -9,6 +9,7 @@ import type { VendorDerived } from '@/types/vendor';
 
 import { DetailField, DetailFieldList } from '../detail/DetailField';
 import { DetailSection } from '../detail/DetailSection';
+import { CardTitle } from '@/components/ui/card';
 
 /**
  * The Vendor's engine-derived ICT Register block (issue #49), read-only:
@@ -88,7 +89,7 @@ export function VendorDerivedSection({ derived }: { derived: VendorDerived }) {
             </DetailFieldList>
 
             <div className="space-y-3 border-t border-border pt-4" data-testid="vendor-derived-transitive">
-                <h3 className="text-eyebrow">{t('derived.transitive.title')}</h3>
+                <CardTitle as="h3">{t('derived.transitive.title')}</CardTitle>
                 {derived.transitive_process_links.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t('derived.transitive.empty')}</p>
                 ) : (
@@ -125,7 +126,7 @@ export function VendorDerivedSection({ derived }: { derived: VendorDerived }) {
             </div>
 
             <div className="space-y-4 border-t border-border pt-4">
-                <h3 className="text-eyebrow">{t('derived.inputs.title')}</h3>
+                <CardTitle as="h3">{t('derived.inputs.title')}</CardTitle>
                 <DetailFieldList className="grid-cols-2 md:grid-cols-3">
                     <DetailField
                         label={t('derived.inputs.cif_asset_link_count')}

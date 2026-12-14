@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Settings2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Card, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { Input } from '@/components/ui/input';
@@ -175,12 +175,12 @@ export function LogSettingsPanel({ canUpdateLogConfig }: LogSettingsPanelProps) 
         <Card tone="nested" padding="compact" className="mb-6">
             <div className="flex items-center gap-2 mb-4">
                 <Settings2 aria-hidden="true" className="h-5 w-5 text-accent-text" />
-                <h2 className="font-medium text-foreground">{t('audit.title')}</h2>
+                <CardTitle as="h2">{t('audit.title')}</CardTitle>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-4 rounded-xl border border-border bg-tint/5 p-4">
-                    <h3 className="text-sm font-semibold text-foreground">{t('tabs.application_logs')}</h3>
+                    <CardTitle as="h3">{t('tabs.application_logs')}</CardTitle>
                     <LogConfigNumberInput
                         label={t('audit.max_file_size')}
                         hint={t('audit.max_file_size_hint')}
@@ -198,7 +198,7 @@ export function LogSettingsPanel({ canUpdateLogConfig }: LogSettingsPanelProps) 
                 </div>
 
                 <div className="space-y-4 rounded-xl border border-border bg-tint/5 p-4">
-                    <h3 className="text-sm font-semibold text-foreground">{t('tabs.audit_logs')}</h3>
+                    <CardTitle as="h3">{t('tabs.audit_logs')}</CardTitle>
                     <LogConfigNumberInput
                         label={t('audit.max_file_size')}
                         hint={t('audit.max_file_size_hint')}

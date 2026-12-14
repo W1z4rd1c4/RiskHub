@@ -14,7 +14,7 @@ import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotic
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { ErrorState, LoadingState } from '@/components/ui/state';
 import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
+import { Card, CardTitle } from '@/components/ui/card';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -356,7 +356,7 @@ function GovernancePageInner() {
             >
                 <div className="flex items-center gap-3 mb-6">
                     <div className="h-px flex-1 bg-gradient-to-r from-transparent via-tint/10 to-transparent" />
-                    <h2 className="text-eyebrow">{t(SECTION_TITLE_KEYS[activeTab])}</h2>
+                    <CardTitle as="h2" className="shrink-0">{t(SECTION_TITLE_KEYS[activeTab])}</CardTitle>
                     <div className="h-px flex-1 bg-gradient-to-r from-transparent via-tint/10 to-transparent" />
                 </div>
                 <OrphanedItemsTable

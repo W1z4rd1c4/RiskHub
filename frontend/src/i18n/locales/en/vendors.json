@@ -494,9 +494,9 @@
   },
   "register_links": {
     "title": "ICT Register links",
-    "assets_title": "Linked Assets",
+    "assets_title": "Linked assets",
     "assets_empty": "No Assets depend on this Vendor yet.",
-    "processes_title": "Linked Processes (direct)",
+    "processes_title": "Linked processes (direct)",
     "processes_empty": "No Processes are linked to this Vendor yet.",
     "select_asset_placeholder": "Select an asset...",
     "select_process_placeholder": "Select a process...",

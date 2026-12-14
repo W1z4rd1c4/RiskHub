@@ -364,7 +364,6 @@ export function VendorSubOutsourcingSection({
             <CardHeader
                 icon={Network}
                 title={t('sub_outsourcing.title')}
-                className="mb-0"
                 actions={canManageSubOutsourcing && !formOpen ? (
                     <Button variant="accent" data-testid="vendor-sub-outsourcing-add" onClick={openCreateForm}>
                         <Plus aria-hidden="true" />

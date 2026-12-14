@@ -157,13 +157,13 @@ describe('ui-consistency-ratchet patterns', () => {
       'arbitrary-color', 'hex-literal', 'text-accent-as-text', 'dark-variant', 'inline-style', 'raw-button',
       'raw-text-input', 'raw-table', 'btn-classes', 'z-arbitrary', 'transition-all', 'motion-delay',
       'style-delay', 'css-delay', 'radius-offscale', 'pill-inline', 'spinner-adhoc', 'segmented-adhoc',
-      'time-eyebrow', 'dialog-width-override', 'important-css',
+      'time-eyebrow', 'heading-eyebrow', 'dialog-width-override', 'important-css',
     ]);
   });
 
   it('marks every pattern hard zero except the allowlisted ones, each with a reason', () => {
     const allowlisted = PATTERNS.filter((entry: Pattern) => !entry.hardZero).map((entry: Pattern) => entry.id).sort();
-    expect(allowlisted).toEqual(['hex-literal', 'important-css']);
+    expect(allowlisted).toEqual(['heading-eyebrow', 'hex-literal', 'important-css']);
     for (const entry of PATTERNS.filter((candidate: Pattern) => !candidate.hardZero)) {
       for (const reason of Object.values(entry.allowlist ?? {})) {
         expect(String(reason).length).toBeGreaterThan(20);
@@ -289,6 +289,26 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('time-eyebrow', '<time dateTime={at}>{t}</time> <p className="text-eyebrow">Due</p>')).toBe(0);
     expect(count('time-eyebrow', '<time dateTime={n > 0 ? a : b}>{t}</time><dt className="text-eyebrow" />')).toBe(0);
     expect(count('time-eyebrow', '<timeline className="text-eyebrow" />')).toBe(0);
+  });
+
+  it('counts a heading drawn as an eyebrow (#185), including motion, CardTitle and multi-line tags', () => {
+    expect(pattern('heading-eyebrow').hardZero).toBe(false);
+    expect(count('heading-eyebrow', '<h3 className="text-eyebrow">Archived risks</h3>')).toBe(1);
+    expect(count('heading-eyebrow', '<h2 className="text-eyebrow mb-4 flex items-center gap-2">Link risk</h2>')).toBe(1);
+    // Bypasses: a computed class, a template literal, a motion heading, the CardTitle primitive and a
+    // multi-line tag whose attributes contain `>` before the class.
+    expect(count('heading-eyebrow', "<h4 id={id} className={cn('mb-3', 'text-eyebrow')}>Notes</h4>")).toBe(1);
+    expect(count('heading-eyebrow', '<h2 className={`text-eyebrow ${scoreColor(score)}`}>Gross score</h2>')).toBe(1);
+    expect(count('heading-eyebrow', '<motion.h3 layout className="text-eyebrow">Drafts</motion.h3>')).toBe(1);
+    expect(count('heading-eyebrow', '<CardTitle as="h3" className="text-eyebrow">Inputs</CardTitle>')).toBe(1);
+    expect(count('heading-eyebrow', '<h5\n  id={`${testId ?? \'x\'}-context`}\n  hidden={rows.length > 0}\n  className="mb-3 text-eyebrow"\n>')).toBe(1);
+    // Not counted: the eyebrow roles (caption, dt, CardHeader eyebrow), an eyebrow on a sibling after
+    // the heading closes, the card-title recipe and other heading-like tags.
+    expect(count('heading-eyebrow', '<p className="text-eyebrow">Kicker</p><dt className="text-eyebrow">Owner</dt>')).toBe(0);
+    expect(count('heading-eyebrow', '<CardHeader eyebrow="Overview" title="Recent activity" />')).toBe(0);
+    expect(count('heading-eyebrow', '<h3 className="font-heading text-base font-semibold">Drafts</h3><span className="text-eyebrow">3</span>')).toBe(0);
+    expect(count('heading-eyebrow', '<CardTitle as="h3">Inputs</CardTitle>')).toBe(0);
+    expect(count('heading-eyebrow', '<header className="text-eyebrow" /><h3x className="text-eyebrow" />')).toBe(0);
   });
 
   it('counts any className on DialogShell as a width override (#189) but not purpose sizes', () => {

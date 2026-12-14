@@ -8,7 +8,7 @@ import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { ControlGaugeCard } from '@/components/controls/ControlGaugeCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CardHeader } from '@/components/ui/card';
+import { CardHeader, CardTitle } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks';
 import type { ControlEffectiveness, RiskControlLink } from '@/types/risk';
 
@@ -67,7 +67,7 @@ export function RiskLinkedControlsSection({
             <CardHeader
                 icon={CheckCircle2}
                 title={t('overview.mitigating_controls', { ns: 'risks' })}
-                className="mb-6 border-b border-border pb-4"
+                divider
                 actions={canLinkControls ? (
                     <>
                         <Button
@@ -105,10 +105,10 @@ export function RiskLinkedControlsSection({
                     <ControlGroup links={activeControls} onNavigateToControl={onNavigateToControl} gapClassName="gap-6" />
                     {draftControls.length > 0 && (
                         <div className="mt-8">
-                            <h3 className="text-eyebrow mb-4 flex items-center gap-2">
+                            <CardTitle as="h3" className="mb-4 flex items-center gap-2">
                                 <span aria-hidden="true" className="w-2 h-2 rounded-full bg-warning" />
                                 {t('overview.draft_controls', { ns: 'risks', count: draftControls.length })}
-                            </h3>
+                            </CardTitle>
                             {/* GAP-D-14: no whole-group opacity; each card carries its own status badge. */}
                             <ControlGroup
                                 links={draftControls}
@@ -121,10 +121,10 @@ export function RiskLinkedControlsSection({
                     )}
                     {archivedControls.length > 0 && (
                         <div className="mt-8">
-                            <h3 className="text-eyebrow mb-4 flex items-center gap-2">
+                            <CardTitle as="h3" className="mb-4 flex items-center gap-2">
                                 <span aria-hidden="true" className="w-2 h-2 rounded-full bg-muted-foreground" />
                                 {t('overview.archived_controls', { ns: 'risks', count: archivedControls.length })}
-                            </h3>
+                            </CardTitle>
                             <ControlGroup
                                 links={archivedControls}
                                 onNavigateToControl={onNavigateToControl}

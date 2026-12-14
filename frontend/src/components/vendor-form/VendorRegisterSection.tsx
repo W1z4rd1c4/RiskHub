@@ -1,6 +1,6 @@
 import { useTranslation } from '@/i18n/hooks';
 import { vendorValueOptions, type VendorControlledField } from '@/lib/vendorValues';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -169,7 +169,7 @@ export function VendorRegisterSection({ formData, onChange }: VendorRegisterSect
             <div className="space-y-6">
                 {REGISTER_BLOCKS.map((block) => (
                     <div className="space-y-3" key={block.titleKey}>
-                        <h3 className="text-eyebrow">{t(block.titleKey)}</h3>
+                        <CardTitle as="h3">{t(block.titleKey)}</CardTitle>
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{block.fields.map(renderField)}</div>
                     </div>
                 ))}

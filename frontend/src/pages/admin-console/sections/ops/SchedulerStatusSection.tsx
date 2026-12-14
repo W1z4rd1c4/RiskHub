@@ -1,4 +1,4 @@
-import { Card } from '@/components/ui/card';
+import { Card, CardTitle } from '@/components/ui/card';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { translateCode } from '@/lib/humanizeCode';
 import { cn } from '@/lib/utils';
@@ -17,7 +17,7 @@ export function SchedulerStatusSection({ schedulerStatus }: SchedulerStatusSecti
         <div className="rounded-2xl border border-border bg-tint/5 p-5">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div>
-                    <h3 className="text-base font-semibold text-foreground">{t('health.scheduler.title')}</h3>
+                    <CardTitle as="h3">{t('health.scheduler.title')}</CardTitle>
                     <p className="text-muted-foreground mt-1 text-sm">{t('health.scheduler.subtitle')}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-sm lg:min-w-[360px]">

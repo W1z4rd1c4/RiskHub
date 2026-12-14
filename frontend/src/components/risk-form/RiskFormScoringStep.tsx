@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { IMPACT_DESCRIPTIONS, PROBABILITY_DESCRIPTIONS, formatFinancialRange } from '@/constants/riskScoreDescriptions';
 import type { Risk } from '@/types/risk';
+import { CardTitle } from '@/components/ui/card';
 
 type TranslateFn = (
   key: string,
@@ -36,7 +37,7 @@ export function RiskFormScoringStep({
     <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
       <div className="grid md:grid-cols-2 gap-12">
         <section className="space-y-6">
-          <h2 className={`text-eyebrow ${getScoreTextColor((formData.gross_probability || 1) * (formData.gross_impact || 1))}`}>{t('risks:fields.gross_score')} ({t('risks:scoring.inherent_risk')})</h2>
+          <CardTitle as="h2">{t('risks:fields.gross_score')} ({t('risks:scoring.inherent_risk')})</CardTitle>
           <div className="space-y-4">
             <Field
               label={(
@@ -115,7 +116,7 @@ export function RiskFormScoringStep({
         </section>
 
         <section className="space-y-6">
-          <h2 className={`text-eyebrow ${getScoreTextColor((formData.net_probability || 1) * (formData.net_impact || 1))}`}>{t('risks:fields.net_score')} ({t('risks:scoring.residual_risk')})</h2>
+          <CardTitle as="h2">{t('risks:fields.net_score')} ({t('risks:scoring.residual_risk')})</CardTitle>
           <div className="space-y-4">
             <Field
               label={(
@@ -198,9 +199,9 @@ export function RiskFormScoringStep({
           required-together rule above tolerance is a DQ finding, never a
           client-side block. */}
       <section className="space-y-4 border-t border-border pt-6" data-testid="risk-acceptance-section">
-        <h2 className="text-eyebrow">
+        <CardTitle as="h2">
           {t('risks:acceptance.title')}
-        </h2>
+        </CardTitle>
         <div className="grid md:grid-cols-3 gap-6">
           <Field label={t('risks:acceptance.approver')}>
             {(field) => (
