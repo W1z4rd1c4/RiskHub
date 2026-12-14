@@ -286,7 +286,14 @@ def test_identity_stack_gates_preserve_push_and_blocking_semantics():
         check for check in payload["checks"]
         if Path(check["workflow"]).name.startswith("identity-")
     ]
-    assert len(identity_checks) == 4
+    # Exact set, so a silently dropped or added identity gate fails here.
+    assert sorted((Path(check["workflow"]).name, check["job_id"]) for check in identity_checks) == [
+        ("identity-foundations.yml", "foundation-regression"),
+        ("identity-foundations.yml", "source-evidence"),
+        ("identity-local.yml", "frontend-contract"),
+        ("identity-local.yml", "native-browser"),
+        ("identity-local.yml", "native-regression"),
+    ]
     for check in identity_checks:
         assert check["continue_on_error"] is False
         assert check["required_on_protected_main"] is False
