@@ -23,9 +23,8 @@ interface DashboardViewTabsProps {
 }
 
 /**
- * Page-level dashboard views on the shared `pill` tabs (D8, DS-12): arrow keys,
- * Home / End and a roving tab stop come from `TabList`. The retired uppercase
- * pill style is gone.
+ * Page-level dashboard views on the shared content-tab recipe (D8, DS-12, #187):
+ * arrow keys, Home / End and a roving tab stop come from `TabList`.
  */
 export function DashboardViewTabs({
     activeView,
