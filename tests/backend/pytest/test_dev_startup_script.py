@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -17,10 +18,12 @@ FRONTEND_RUNTIME_SCRIPTS = (
 )
 NODE_GUARD_SCRIPTS = (DEV_SCRIPT, *FRONTEND_RUNTIME_SCRIPTS)
 STARTUP_PREFLIGHT = REPO_ROOT / "scripts" / "security" / "release_parity_audit" / "startup_preflight.py"
+INSTALL_STATUS = REPO_ROOT / "scripts" / "install_lib" / "status.py"
 ENGINES_FLOOR = re.compile(r"\^(\d+)\.(\d+)\.0")
 # A Node major or floor written as a literal instead of read from engines.node:
-# node@24, "v24*", required_major: int = 24, NodeFloor(24, 15, 0).
-HARDCODED_NODE_FLOOR = re.compile(r'node@\d|["/]v\d|\b\w*major\w*\b[^=\n]*=\s*\d|NodeFloor\(\s*\d')
+# node@24, "v24*", "/v24.15.0/", required_major: int = 24, "required_major": 24, major == 24,
+# NodeFloor(24, 15, 0).
+HARDCODED_NODE_FLOOR = re.compile(r'node@\d|["/]v\d+[.*]|\b\w*major\w*\b[^=\n]*[=:]=?\s*\d|NodeFloor\(\s*\d')
 
 
 def test_dev_script_runs_schema_preflight_before_local_backend_startup() -> None:
@@ -127,7 +130,8 @@ def _node_declaration_files() -> dict[str, str]:
     paths = (*NODE_GUARD_SCRIPTS, *(REPO_ROOT / name for name in (".nvmrc", ".node-version", ".tool-versions")))
     files = {path.relative_to(REPO_ROOT).as_posix(): path.read_text(encoding="utf-8") for path in paths}
     files["frontend/Dockerfile"] = (REPO_ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
-    files[STARTUP_PREFLIGHT.relative_to(REPO_ROOT).as_posix()] = STARTUP_PREFLIGHT.read_text(encoding="utf-8")
+    for module in (STARTUP_PREFLIGHT, INSTALL_STATUS):
+        files[module.relative_to(REPO_ROOT).as_posix()] = module.read_text(encoding="utf-8")
     for doc in ("docs/development/README.md", ".planning/codebase/STACK.md"):
         files[doc] = (REPO_ROOT / doc).read_text(encoding="utf-8")
     return files
@@ -172,6 +176,21 @@ def test_node_version_declarations_match_frontend_engines_floor() -> None:
             "scripts/security/release_parity_audit/startup_preflight.py",
             'brew_formula = f"node@{node_floor.major}"',
             'brew_formula = "node@24"',
+        ),
+        (
+            "scripts/install_lib/status.py",
+            "floor = engines_node_floor()",
+            "floor = NodeFloor(24, 15, 0)",
+        ),
+        (
+            "scripts/install_lib/status.py",
+            '"required_major": floor.major,',
+            '"required_major": 24,',
+        ),
+        (
+            "scripts/install_lib/status.py",
+            '"valid": floor.accepts(version)',
+            '"valid": major == 24',
         ),
     ),
 )
@@ -241,6 +260,56 @@ def test_frontend_runtime_scripts_enforce_engines_node_floor(
         assert result.returncode == 1
         assert f"(found v{version})" in result.stderr
         assert "fake-npm" not in result.stdout
+
+
+def _engines_floor() -> tuple[int, str]:
+    floor = _engines_node().removeprefix("^")
+    return int(floor.split(".")[0]), floor
+
+
+@pytest.mark.parametrize(
+    ("version", "valid"),
+    (
+        ("24.15.0", True),
+        ("24.24.1", True),
+        ("24.14.9", False),
+        ("24.9.0", False),
+        ("22.22.2", False),
+        ("26.0.0", False),
+    ),
+)
+def test_install_dev_status_holds_path_node_to_engines_floor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str, valid: bool
+) -> None:
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
+    status = importlib.import_module("install_lib.status")
+    monkeypatch.setenv("PATH", f"{_fake_node_bin(tmp_path, version)}:/usr/bin:/bin")
+    required_major, required_floor = _engines_floor()
+
+    assert status.resolved_dev_node_status() == {
+        "present": True,
+        "version": version,
+        "major": int(version.split(".")[0]),
+        "required_major": required_major,
+        "required_floor": required_floor,
+        "valid": valid,
+    }
+
+
+def test_install_dev_status_reports_engines_floor_without_node(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
+    status = importlib.import_module("install_lib.status")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    required_major, required_floor = _engines_floor()
+
+    assert status.resolved_dev_node_status() == {
+        "present": False,
+        "version": None,
+        "major": None,
+        "required_major": required_major,
+        "required_floor": required_floor,
+        "valid": False,
+    }
 
 
 def _dev_script_function(name: str) -> str:

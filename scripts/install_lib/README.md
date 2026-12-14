@@ -16,6 +16,8 @@ Stdlib-only Python control plane behind the public `./scripts/install.sh` wrappe
   - Demo/dev/production/upgrade/verify orchestration.
 - `status.py`
   - Status payload builders and human output.
+  - The dev payload's `node` entry checks the PATH Node against the `engines.node`
+    floor, read through `scripts/security/release_parity_audit/startup_preflight.py`.
 - `doctor.py`
   - Doctor payloads and safe repair orchestration.
 - `runtime_state.py`
