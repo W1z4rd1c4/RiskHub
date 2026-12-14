@@ -1088,6 +1088,7 @@ async def _resolve_process_orphan(
         owner=new_process_owner,
         department=owning_department,
         orphan_completion=ProcessOrphanCompletion(orphan, resolved_by_id),
+        version_rule="accountability_changed",
     )
     resolving_user = await db.get(User, resolved_by_id)
     await log_activity(
@@ -1340,6 +1341,7 @@ async def _resolve_asset_orphan(
         ict_owner=new_owner if orphan.responsibility_role == "ict_owner" else None,
         department=owning_department,
         orphan_completions=(AssetOrphanCompletion(orphan, resolved_by_id),),
+        version_rule="accountability_changed",
     )
 
     resolving_user = await db.get(User, resolved_by_id)

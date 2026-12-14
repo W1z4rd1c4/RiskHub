@@ -13,12 +13,14 @@ from app.models import (
     Asset,
     AssetVendorLink,
     Department,
+    OrphanedItem,
     Process,
     ProcessAssetLink,
     User,
     Vendor,
 )
 from app.models.activity_log import ActivityAction, ActivityEntityType
+from app.services._orphaned_items import flag_orphaned_items
 
 
 @pytest.mark.asyncio
@@ -177,3 +179,133 @@ async def test_asset_denied_actor_preserves_state_and_versions(
     await db_session.refresh(vendor)
     assert asset.name == "Asset apply cascade" and asset.governance_version == 7
     assert vendor.governance_version == 13
+
+
+async def _orphaned_asset_case(
+    db: AsyncSession,
+    *,
+    business_owner: User,
+    ict_owner: User,
+    department: Department,
+) -> tuple[int, int]:
+    db.add(
+        ApprovalScenario(
+            key="accountability_reassignment",
+            display_name="Accountability reassignments",
+            description="Characterize direct Asset orphan repair",
+            requires_approval=False,
+            approver_roles=["risk_manager", "cro"],
+        )
+    )
+    asset = Asset(
+        name="Asset orphan repair versioning",
+        business_owner_user_id=business_owner.id,
+        ict_owner_user_id=ict_owner.id,
+        owning_department_id=department.id,
+        governance_version=7,
+    )
+    db.add(asset)
+    await db.flush()
+    business_owner.is_active = False
+    await db.flush()
+    created = await flag_orphaned_items(db, business_owner.id)
+    await db.commit()
+    orphan = next(item for item in created if item.item_type == "asset" and item.item_id == asset.id)
+    assert orphan.responsibility_role == "business_owner"
+    return asset.id, orphan.id
+
+
+async def _repair_asset_orphan(client_factory, *, resolver: User, orphan_id: int, json: dict[str, int]) -> None:
+    async with client_factory(user=resolver) as client:
+        response = await client.post(f"/api/v1/orphaned-items/{orphan_id}/resolve", json=json)
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+async def test_asset_orphan_same_owner_repick_closes_evidence_without_version_advance(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_employee: User,
+    test_department: Department,
+) -> None:
+    asset_id, orphan_id = await _orphaned_asset_case(
+        db_session, business_owner=test_user_employee, ict_owner=test_user_cro, department=test_department
+    )
+    # A recovered owner can resolve retained pending evidence to themselves.
+    test_user_employee.is_active = True
+    await db_session.commit()
+    owner_id = test_user_employee.id
+
+    await _repair_asset_orphan(
+        client_factory, resolver=test_user_cro, orphan_id=orphan_id, json={"new_owner_id": owner_id}
+    )
+
+    db_session.expire_all()
+    persisted = await db_session.get(Asset, asset_id)
+    orphan = await db_session.get(OrphanedItem, orphan_id)
+    assert persisted is not None and persisted.governance_version == 7
+    assert persisted.business_owner_user_id == owner_id
+    assert orphan is not None and orphan.status == "resolved"
+    assert orphan.new_owner_id == owner_id
+
+
+@pytest.mark.asyncio
+async def test_asset_orphan_owner_change_advances_version_once(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_employee: User,
+    test_user_risk_manager: User,
+    test_department: Department,
+) -> None:
+    asset_id, orphan_id = await _orphaned_asset_case(
+        db_session, business_owner=test_user_employee, ict_owner=test_user_cro, department=test_department
+    )
+    replacement_id = test_user_risk_manager.id
+    ict_owner_id = test_user_cro.id
+
+    await _repair_asset_orphan(
+        client_factory, resolver=test_user_cro, orphan_id=orphan_id, json={"new_owner_id": replacement_id}
+    )
+
+    db_session.expire_all()
+    persisted = await db_session.get(Asset, asset_id)
+    orphan = await db_session.get(OrphanedItem, orphan_id)
+    assert persisted is not None and persisted.governance_version == 8
+    assert persisted.business_owner_user_id == replacement_id
+    assert persisted.ict_owner_user_id == ict_owner_id
+    assert orphan is not None and orphan.status == "resolved"
+    assert orphan.new_owner_id == replacement_id
+
+
+@pytest.mark.asyncio
+async def test_asset_orphan_same_owner_department_change_advances_version_once(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_employee: User,
+    test_department: Department,
+) -> None:
+    asset_id, orphan_id = await _orphaned_asset_case(
+        db_session, business_owner=test_user_employee, ict_owner=test_user_cro, department=test_department
+    )
+    replacement_department = Department(name="Asset orphan destination", code="ORP-AST")
+    db_session.add(replacement_department)
+    test_user_employee.is_active = True
+    await db_session.commit()
+    owner_id = test_user_employee.id
+    replacement_department_id = replacement_department.id
+
+    await _repair_asset_orphan(
+        client_factory,
+        resolver=test_user_cro,
+        orphan_id=orphan_id,
+        json={"new_owner_id": owner_id, "department_id": replacement_department_id},
+    )
+
+    db_session.expire_all()
+    persisted = await db_session.get(Asset, asset_id)
+    assert persisted is not None and persisted.governance_version == 8
+    assert persisted.business_owner_user_id == owner_id
+    assert persisted.owning_department_id == replacement_department_id
