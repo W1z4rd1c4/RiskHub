@@ -41,6 +41,7 @@ RUNTIME_COMMANDS_MODULE = importlib.import_module(
 )
 ENV_PREPARATION_MODULE = importlib.import_module("release_parity_audit.env_preparation")
 FINGERPRINTS_MODULE = importlib.import_module("release_parity_audit.fingerprints")
+STARTUP_PREFLIGHT_MODULE = importlib.import_module("release_parity_audit.startup_preflight")
 evaluate_findings_and_decision = DECISION_MODULE.evaluate_findings_and_decision
 build_report = REPORTING_MODULE.build_report
 build_run_status = REPORTING_MODULE.build_run_status
@@ -5723,3 +5724,126 @@ def test_failed_paired_backend_keeps_frontend_missing_evidence_blocking(
     ids = {item["id"] for item in findings}
     for mode in ("dev", "test"):
         assert f"P1-startup-path-not-ready-frontend_runtime_{mode}" in ids
+
+
+def _fake_node_bin_dir(bin_dir: Path, version: str) -> Path:
+    """A node/npm pair that answers like scripts/dev.sh and the audit query them."""
+    bin_dir.mkdir(parents=True)
+    node = bin_dir / "node"
+    node.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "--version" ]; then echo "v' + version + '"; exit 0; fi\n'
+        'case "$2" in *process.versions.node*) echo "' + version + '"; exit 0;; esac\n'
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    npm = bin_dir / "npm"
+    npm.write_text('#!/bin/sh\necho "11.0.0"\n', encoding="utf-8")
+    node.chmod(0o755)
+    npm.chmod(0o755)
+    return bin_dir
+
+
+def _isolate_node_candidates(monkeypatch, tmp_path: Path, *, path_version: str | None, nvm: tuple[str, ...]) -> Path:
+    home = tmp_path / "home"
+    home.mkdir()
+    for version in nvm:
+        _fake_node_bin_dir(home / ".nvm" / "versions" / "node" / f"v{version}" / "bin", version)
+    path_dir = (
+        _fake_node_bin_dir(tmp_path / "path-bin", path_version) if path_version else tmp_path / "empty-path"
+    )
+    path_dir.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", str(path_dir))
+    monkeypatch.delenv("NODE24_BIN", raising=False)
+    monkeypatch.setattr(
+        STARTUP_PREFLIGHT_MODULE,
+        "HOMEBREW_OPT_ROOTS",
+        ((tmp_path / "no-homebrew", "homebrew_default"),),
+    )
+    return path_dir
+
+
+def test_dev_sh_effective_node_floor_comes_from_frontend_engines() -> None:
+    engines_node = json.loads((REPO_ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))["engines"]["node"]
+
+    assert f"^{STARTUP_PREFLIGHT_MODULE.engines_node_floor()}" == engines_node
+
+
+# Mirrors test_dev_script_node_candidates_enforce_engines_node_floor in test_dev_startup_script.py.
+@pytest.mark.parametrize(
+    ("version", "accepted"),
+    (
+        ("24.15.0", True),
+        ("24.24.1", True),
+        ("24.14.9", False),
+        ("24.9.0", False),
+        ("22.22.2", False),
+        ("26.0.0", False),
+    ),
+)
+def test_dev_sh_effective_node_enforces_engines_floor_on_path_node(
+    monkeypatch, tmp_path: Path, version: str, accepted: bool
+) -> None:
+    path_dir = _isolate_node_candidates(monkeypatch, tmp_path, path_version=version, nvm=())
+
+    effective = STARTUP_PREFLIGHT_MODULE.detect_dev_sh_effective_node(
+        {}, floor=STARTUP_PREFLIGHT_MODULE.NodeFloor(24, 15, 0)
+    )
+
+    assert effective["selected"] is accepted
+    assert effective["required_floor"] == "24.15.0"
+    assert effective["node_path"] == str(path_dir / "node")
+    if accepted:
+        assert effective["source"] == "PATH"
+        assert effective["node_version"] == f"v{version}"
+
+
+# Mirrors test_dev_script_prefers_newest_nvm_node_at_or_above_floor in test_dev_startup_script.py.
+@pytest.mark.parametrize(
+    ("installed", "expected"),
+    (
+        (("24.9.0", "24.14.9", "24.21.0"), "24.21.0"),
+        (("24.15.9", "24.15.10"), "24.15.10"),
+        (("24.14.9", "22.22.2"), None),
+    ),
+)
+def test_dev_sh_effective_node_prefers_newest_nvm_node_at_or_above_floor(
+    monkeypatch, tmp_path: Path, installed: tuple[str, ...], expected: str | None
+) -> None:
+    _isolate_node_candidates(monkeypatch, tmp_path, path_version="24.14.9", nvm=installed)
+
+    effective = STARTUP_PREFLIGHT_MODULE.detect_dev_sh_effective_node(
+        {}, floor=STARTUP_PREFLIGHT_MODULE.NodeFloor(24, 15, 0)
+    )
+
+    if expected is None:
+        assert effective["selected"] is False
+    else:
+        assert effective["selected"] is True
+        assert effective["source"] == "nvm"
+        assert effective["node_version"] == f"v{expected}"
+        assert effective["node_path"] == str(
+            tmp_path / "home" / ".nvm" / "versions" / "node" / f"v{expected}" / "bin" / "node"
+        )
+
+
+def test_below_floor_host_node_is_reported_as_unavailable_runtime(monkeypatch, tmp_path: Path) -> None:
+    _isolate_node_candidates(monkeypatch, tmp_path, path_version="24.14.9", nvm=("24.14.9",))
+    audit = ReleaseParityAudit("test-below-floor-node", run_prod_readiness=False)
+    audit.baseline = {"git_sha": "abc123", "git_branch": "main"}
+    audit.runtime_fingerprints = []
+    audit.static_resolution = {"ci_runtime_policy": {"node_versions": ["24"]}, "dev_startup": {}}
+    audit.toolchain_fingerprint = {
+        "dev_sh_effective_node": STARTUP_PREFLIGHT_MODULE.detect_dev_sh_effective_node(
+            {}, floor=STARTUP_PREFLIGHT_MODULE.NodeFloor(24, 15, 0)
+        ),
+    }
+    audit.dep_diffs = _valid_dependency_diffs()
+    audit.ui_parity = {"mismatches_same_auth_mode_same_commit": []}
+
+    audit._evaluate_findings_and_decision()
+
+    finding_ids = {str(item["id"]) for item in audit.findings}
+    assert "ENV-dev-sh-node-runtime-unavailable" in finding_ids
+    assert "P2-node-major-mismatch" not in finding_ids
