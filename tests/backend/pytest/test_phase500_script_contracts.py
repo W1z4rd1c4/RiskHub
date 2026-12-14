@@ -467,15 +467,16 @@ def test_frontend_dockerfile_pins_runtime_base_digests() -> None:
     assert (
         text.count(
             "FROM nginx:alpine@sha256:"
-            "df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2"
+            "7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
             " AS runtime"
         )
         == 1
     )
-    assert (
-        "54f2a904c251d5a34adf545a72d32515a15e08418dae0266e23be2e18c66fefa"
-        not in text
-    )
+    for superseded_digest in (
+        "54f2a904c251d5a34adf545a72d32515a15e08418dae0266e23be2e18c66fefa",
+        "df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2",
+    ):
+        assert superseded_digest not in text
     assert "FROM node:24-alpine AS" not in text
     assert "FROM nginx:alpine AS" not in text
     assert "apk del --no-cache" in text
