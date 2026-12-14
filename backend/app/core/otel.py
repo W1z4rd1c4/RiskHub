@@ -3,10 +3,23 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from fastapi.telemetry import TelemetryConfig
+
 if TYPE_CHECKING:
     from app.core.config import Settings
 
 OTLP_HTTP_TRACES_PATH = "/v1/traces"
+
+# FastAPI's native telemetry would trace every request (raw query strings included)
+# once an exporter installs a global provider. Request tracing stays opt-in, so the
+# exporter only carries explicitly emitted spans.
+NATIVE_TELEMETRY_DISABLED: TelemetryConfig = {
+    "tracing": False,
+    "metrics": False,
+    "logs": False,
+    "operation_spans": False,
+    "auto_configure": False,
+}
 
 
 def normalize_otlp_traces_endpoint(endpoint: str) -> str:

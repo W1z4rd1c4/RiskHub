@@ -5,19 +5,18 @@ import inspect
 from textwrap import dedent
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import RouteContext
 
 from app.api import deps
 from app.api.v1.router import api_router
+from tests.backend.pytest._route_inventory import find_api_route, iter_api_routes
 
 pytestmark = pytest.mark.contract
 
 
 def _route_capability_map() -> dict[tuple[str, str], str]:
     route_map: dict[tuple[str, str], str] = {}
-    for route in api_router.routes:
-        if not isinstance(route, APIRoute):
-            continue
+    for route in iter_api_routes(api_router.routes):
         for dependency in route.dependant.dependencies:
             capability = getattr(dependency.call, "required_capability", None)
             if capability is None:
@@ -28,17 +27,11 @@ def _route_capability_map() -> dict[tuple[str, str], str]:
     return route_map
 
 
-def _route(*, method: str, path: str) -> APIRoute:
-    return next(
-        route
-        for route in api_router.routes
-        if isinstance(route, APIRoute)
-        and route.path == path
-        and method in (route.methods or set())
-    )
+def _route(*, method: str, path: str) -> RouteContext:
+    return find_api_route(api_router.routes, path=path, method=method)
 
 
-def _awaited_calls(route: APIRoute) -> set[str]:
+def _awaited_calls(route: RouteContext) -> set[str]:
     tree = ast.parse(dedent(inspect.getsource(route.endpoint)))
     return {
         node.value.func.id

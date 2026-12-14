@@ -1485,6 +1485,11 @@ def test_security_workflow_audits_runtime_python_requirements() -> None:
     assert "pip-audit -r requirements-runtime.txt" not in text
 
 
+# Reviewed FastAPI pin (#224): MAL-2026-4750 named only the 0.136.3 release, whose
+# `standard` extra added `fastar`. Moving this pin needs a fresh upstream review.
+REVIEWED_FASTAPI_PIN = "fastapi==0.168.0"
+
+
 def test_backend_runtime_fastapi_pin_avoids_mal_2026_4750() -> None:
     runtime_lines = [
         raw_line.split("#", 1)[0].strip()
@@ -1493,14 +1498,21 @@ def test_backend_runtime_fastapi_pin_avoids_mal_2026_4750() -> None:
     active_runtime_lines = [line for line in runtime_lines if line]
     allowlist_text = PIP_AUDIT_ALLOWLIST.read_text(encoding="utf-8")
 
-    assert "fastapi==0.135.4" in active_runtime_lines
+    fastapi_lines = [
+        line for line in active_runtime_lines if re.match(r"fastapi\b", line, re.I)
+    ]
+    assert fastapi_lines == [REVIEWED_FASTAPI_PIN]
     assert "fastapi==0.136.3" not in active_runtime_lines
     assert "MAL-2026-4750" not in allowlist_text
 
-    for manifest_path in sorted((REPO_ROOT / "backend").glob("requirements*.txt")):
+    manifests = sorted((REPO_ROOT / "backend").glob("requirements*.txt"))
+    manifests += sorted((REPO_ROOT / "backend" / "locks").glob("*/*.lock"))
+    assert any(path.suffix == ".lock" for path in manifests)
+    for manifest_path in manifests:
         manifest_text = manifest_path.read_text(encoding="utf-8").lower()
         assert "fastapi[standard]" not in manifest_text
         assert "fastar" not in manifest_text
+        assert "fastapi==0.136.3" not in manifest_text
 
 
 def test_ci_health_python_audit_manifest_interface_covers_runtime_requirements() -> (

@@ -23,7 +23,7 @@ from app.core.logging import (
     get_logger,
     reconfigure_log_rotation,
 )
-from app.core.otel import configure_opentelemetry
+from app.core.otel import NATIVE_TELEMETRY_DISABLED, configure_opentelemetry
 from app.core.production_contract import (
     KNOWN_WEAK_SECRET_KEYS,
     PRODUCTION_INVARIANTS,
@@ -270,7 +270,8 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
         Instrumentator(
             should_group_status_codes=True,
             should_group_untemplated=True,
-            excluded_handlers=["/metrics", "/"],
+            # Regex patterns matched with search(): anchor them, or "/" excludes every handler.
+            excluded_handlers=["^/metrics$", "^/$"],
         ).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 
 
@@ -402,6 +403,7 @@ def create_app(settings: Settings) -> FastAPI:
         redoc_url="/redoc" if settings.debug else None,
         openapi_url="/openapi.json" if settings.debug else None,
         lifespan=lifespan,
+        telemetry=NATIVE_TELEMETRY_DISABLED,
     )
     configure_default_runtime_state(app, settings)
     configure_app_dependencies(app, settings)

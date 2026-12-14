@@ -367,9 +367,17 @@ changed input requirements. Keep intentional major-version bounds in the inputs;
 protobuf 6 remains retained pending #224. The reviewed test/tooling baseline pins
 Ruff 0.16.10, Mypy 2.4.1, Syrupy 6.1.1, pytest-postgresql 9.1.1 and Filelock 4.3.3;
 Setuptools 84.2.1 retains the 84.1.0 fix for the legacy wheel namespace path escape;
-these changes retain every unselected development/audit pin. The existing
-known-safe FastAPI pin and dependency-audit exceptions remain governed by the
-security contracts.
+these changes retain every unselected development/audit pin. The reviewed
+web-framework family (#224) pins FastAPI 0.168.0, Starlette 1.10.0, HTTPX 0.29.0,
+Pydantic 2.14.4, pydantic-settings 2.16.4 and the Prometheus instrumentator
+8.1.1. `test_backend_runtime_fastapi_pin_avoids_mal_2026_4750` pins that exact
+FastAPI release and rejects 0.136.3 (MAL-2026-4750), a `MAL-2026-4750` audit
+exception, `fastapi[standard]` and `fastar` in every requirement file and hashed
+lock; move the pin only after a fresh upstream review. FastAPI keeps included
+routers as a route tree, so tests inspect mounted routes through
+`tests/backend/pytest/_route_inventory.py`, not `router.routes`.
+FastAPI's native OpenTelemetry instrumentation stays disabled in `create_app`.
+Dependency-audit exceptions remain governed by the security contracts.
 
 Action updates must retain verified immutable upstream SHAs and their version
 comments. When the reviewed checkout, setup-python, Trivy or SARIF upload action

@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._route_inventory import iter_api_routes
+
 pytestmark = pytest.mark.contract
 
 REPO = Path(__file__).resolve().parents[4]
@@ -52,7 +54,7 @@ def test_registry_covers_mounted_route_prefixes() -> None:
             getattr(route, "path", ""),
             list(getattr(route, "tags", []) or []),
         )
-        for route in api_router.routes
+        for route in iter_api_routes(api_router.routes)
     }
     declared = _declared_prefix_tags(registry)
     missing_in_registry = actual - declared

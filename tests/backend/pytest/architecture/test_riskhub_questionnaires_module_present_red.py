@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._route_inventory import iter_api_routes
+
 pytestmark = pytest.mark.contract
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -31,7 +33,7 @@ def test_module_exposes_router_with_batch_send_route() -> None:
     assert any(
         route.path == "/api/v1/riskhub/questionnaires/batch-send"
         and "POST" in route.methods and route.endpoint is endpoint
-        for route in app.routes
+        for route in iter_api_routes(app.routes)
     ), "mounted POST batch-send route lost"
 
 
