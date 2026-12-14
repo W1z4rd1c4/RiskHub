@@ -8,6 +8,7 @@ through ``set_main_option`` broke ``alembic upgrade head`` for such passwords.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -35,7 +36,7 @@ def _capture_engine_url(url: str | URL, **_kwargs: object) -> None:
 
 
 @pytest.fixture
-def online_migration_config(monkeypatch: pytest.MonkeyPatch) -> Config:
+def online_migration_config(monkeypatch: pytest.MonkeyPatch) -> Iterator[Config]:
     monkeypatch.setenv("DATABASE_URL", ENCODED_PASSWORD_URL)
     monkeypatch.delenv("DATABASE_URL_FILE", raising=False)
     get_settings.cache_clear()
