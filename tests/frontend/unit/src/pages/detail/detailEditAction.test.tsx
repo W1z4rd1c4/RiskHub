@@ -157,5 +157,7 @@ describe.each(CASES)('$entity detail header without the update capability', (tes
         // The presentation component never replaces the page's backend capability gate.
         expect(within(header as HTMLElement).queryByRole('button', { name: testCase.label })).toBeNull();
         expect(screen.queryByRole('button', { name: testCase.label })).toBeNull();
+        // Not vacuous if the label is renamed: no Edit-like action in either locale either.
+        expect(screen.queryAllByRole('button', { name: /^(edit|upravit)\b/i }).map((button) => button.textContent)).toEqual([]);
     });
 });
