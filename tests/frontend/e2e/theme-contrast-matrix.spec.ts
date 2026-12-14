@@ -622,15 +622,25 @@ test.describe('UX-24 audited theme matrix', () => {
     await page.getByTestId('settings-tab-appearance').click();
     await page.getByTestId('theme-dark').click();
     await expect(page.locator('html')).toHaveClass(/theme-dark/);
-    await page.getByTestId('settings-tab-profile').click();
+    const profileTab = page.getByTestId('settings-tab-profile');
+    await profileTab.click();
+    await expect(profileTab).toHaveAttribute('aria-selected', 'true');
 
     // #187: the Settings panel surface is the shared `Card` inside the tab panel.
-    const surface = page.getByRole('tabpanel').locator(':scope > .glass').first();
+    // Resolve it inside the Profile panel only: the Appearance panel's Card unmounts on the tab switch.
+    const profilePanel = page.locator(`[role="tabpanel"][aria-labelledby="${await profileTab.getAttribute('id')}"]`);
+    await expect(profilePanel).toBeVisible();
+    const surface = profilePanel.locator(':scope > .glass');
+    await expect(surface).toHaveCount(1);
+    await expect(surface).toBeVisible();
     const glassColor = await resolveThemeColor(page, 'backgroundColor', 'hsl(var(--glass))');
-    expect(await surface.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(glassColor);
+    await expect.poll(
+      () => surface.evaluate((element) => getComputedStyle(element).backgroundColor),
+      { message: 'Settings Profile panel Card uses the theme glass surface' },
+    ).toBe(glassColor);
 
     // #187: a selected content tab is the accent underline with the accent text role.
-    const activeSettingsTab = page.getByTestId('settings-tab-profile');
+    const activeSettingsTab = profileTab;
     const accentText = await resolveThemeColor(page, 'color', 'hsl(var(--accent-text))');
     const accentBorder = await resolveThemeColor(page, 'color', 'hsl(var(--accent))');
     await expect.poll(
@@ -802,6 +812,19 @@ test.describe('UX-24 audited theme matrix', () => {
       () => overdueTab.evaluate((element) => getComputedStyle(element).color),
       { message: 'selected overdue tab reaches the accent text role' },
     ).toBe(lightAccentText);
+    // The selected tab keeps the accent underline and accent text under hover (README "Tabs").
+    await overdueTab.hover();
+    await expect.poll(
+      () => overdueTab.evaluate((element) => element.matches(':hover')),
+    ).toBe(true);
+    // Read only after any hover transition has run, so a transient start colour cannot pass.
+    const hoveredSelected = await overdueTab.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+      const style = getComputedStyle(element);
+      return { color: style.color, underline: style.borderBottomColor };
+    });
+    expect(hoveredSelected.color, 'hovered selected overdue tab keeps the accent text role').toBe(lightAccentText);
+    expect(hoveredSelected.underline, 'hovered selected overdue tab keeps the accent underline').toBe(lightAccent);
     await upcomingTab.click();
     // The KPI card navigates, so it is one link (W9); its value is the last text line.
     const dashboardStatCard = page.getByRole('link', { name: /Total Controls/i });

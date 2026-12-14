@@ -11,7 +11,8 @@ import { waitForDataLoad } from './helpers/wait';
  *   the selected tab follows the URL through Back/Forward.
  * - Segmented view controls (`role="group"` of `aria-pressed` buttons): the Dashboard risk-level
  *   filter uses the shared segmented treatment of the Activity Log view switch.
- * - In both families hover never looks selected and keyboard focus is distinct from both.
+ * - In both families hover never looks selected, the selected option keeps its look under hover,
+ *   and keyboard focus is distinct from both.
  */
 
 interface Look {
@@ -50,26 +51,42 @@ async function look(element: Locator): Promise<Look> {
     });
 }
 
-/** Wait for colour transitions (`duration-base`) to finish before reading a state. */
-async function settledLook(page: Page, element: Locator): Promise<Look> {
-    await page.waitForTimeout(250);
-    return look(element);
+/**
+ * Read a state once its colour/shadow transitions (`duration-base`) have finished:
+ * wait for the element's running animations, then poll until two consecutive
+ * samples agree.
+ */
+async function settledLook(element: Locator): Promise<Look> {
+    let previous = '';
+    let stable = 0;
+    await expect.poll(async () => {
+        await element.evaluate((node) => Promise.all(
+            node.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+        ));
+        const current = JSON.stringify(await look(element));
+        stable = current === previous ? stable + 1 : 0;
+        previous = current;
+        return stable;
+    }, { intervals: [50, 50, 100, 100], message: 'state look settles', timeout: 5_000 }).toBeGreaterThanOrEqual(1);
+    return JSON.parse(previous) as Look;
 }
 
-/** Resting, hovered, keyboard-focused and selected looks of one family's options. */
+/** Resting, hovered, keyboard-focused, selected and selected-while-hovered looks of one family's options. */
 async function stateLooks(page: Page, selected: Locator, other: Locator) {
     await page.mouse.move(0, 0);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    const rest = await settledLook(page, other);
-    const picked = await settledLook(page, selected);
+    const rest = await settledLook(other);
+    const picked = await settledLook(selected);
     await other.hover();
-    const hover = await settledLook(page, other);
+    const hover = await settledLook(other);
+    await selected.hover();
+    const pickedHover = await settledLook(selected);
     await page.mouse.move(0, 0);
     await page.keyboard.press('Shift');
     await other.focus();
-    const focus = await settledLook(page, other);
+    const focus = await settledLook(other);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    return { rest, picked, hover, focus };
+    return { rest, picked, hover, pickedHover, focus };
 }
 
 function expectDistinctStates(states: Awaited<ReturnType<typeof stateLooks>>, label: string): void {
@@ -78,6 +95,9 @@ function expectDistinctStates(states: Awaited<ReturnType<typeof stateLooks>>, la
     expect(states.focus.shadow, `${label}: keyboard focus draws a ring`).not.toBe('none');
     expect(states.focus.shadow, `${label}: focus is distinct from hover`).not.toBe(states.hover.shadow);
     expect(states.focus.shadow, `${label}: focus is distinct from selected`).not.toBe(states.picked.shadow);
+    // Hovering the selected option never trades the selected treatment for the hover tint.
+    expect(states.pickedHover.color, `${label}: selected text survives hover`).toBe(states.picked.color);
+    expect(states.pickedHover.underline, `${label}: selected underline survives hover`).toBe(states.picked.underline);
 }
 
 async function openIssueId(): Promise<number> {
