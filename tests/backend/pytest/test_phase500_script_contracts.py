@@ -475,7 +475,15 @@ def test_frontend_dockerfile_uses_legacy_peer_resolution_for_container_builds() 
 def test_frontend_dockerfile_pins_runtime_base_digests() -> None:
     text = _read(FRONTEND_DOCKERFILE)
 
-    assert "FROM node:24-alpine@sha256:" in text
+    # Official node:24-alpine (Node 24.24.0, Alpine 3.25, built 2026-12-09) (#305).
+    assert (
+        text.count(
+            "FROM node:24-alpine@sha256:"
+            "0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4"
+            " AS builder"
+        )
+        == 1
+    )
     assert (
         text.count(
             "FROM nginx:alpine@sha256:"
@@ -488,6 +496,8 @@ def test_frontend_dockerfile_pins_runtime_base_digests() -> None:
         "54f2a904c251d5a34adf545a72d32515a15e08418dae0266e23be2e18c66fefa",
         "df221db836e1754089190208cee7eeda94f233197056426eda74a43ab1abeac2",
         "7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae",
+        # node:24-alpine, Node 24.21.0 (2026-09-17).
+        "ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1",
     ):
         assert superseded_digest not in text
     assert "FROM node:24-alpine AS" not in text
