@@ -194,9 +194,10 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
                     ensure_parent_risk_vendor_ids: undefined,
                 }),
             );
+            // Navigation follows the create's resolution, not the call.
+            expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
         });
         // D9 / FB-01: the vendor-context outcome is a toast raised before returning.
-        expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
         const outcomeToast = (await screen.findByText(i18n.t('vendors:links.kris.created_and_linked'))).closest('li');
         expect(outcomeToast).toHaveAttribute('data-tone', 'success');
         expect(within(outcomeToast as HTMLElement).getByRole('button', { name: i18n.t('vendors:links.actions.open_kri') })).toBeInTheDocument();
@@ -286,9 +287,10 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
         });
         await waitFor(() => {
             expect(mockLinkKRI).toHaveBeenCalledWith(12, 55, 'Monitor this protected vendor');
+            // Navigation follows the link's resolution, not the call.
+            expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
         });
         // D9 / FB-01: the vendor-context outcome is a toast raised before returning.
-        expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
         const outcomeToast = (await screen.findByText(i18n.t('vendors:links.kris.created_but_not_linked'))).closest('li');
         expect(outcomeToast).toHaveAttribute('data-tone', 'warning');
         expect(within(outcomeToast as HTMLElement).getByRole('button', { name: i18n.t('vendors:links.actions.open_kri') })).toBeInTheDocument();
@@ -335,8 +337,9 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
 
         await waitFor(() => {
             expect(mockLinkKRI).toHaveBeenCalledWith(12, 55, 'Monitor this critical vendor signal');
+            // Navigation follows the link's resolution, not the call.
+            expect(mockNavigate).toHaveBeenCalledWith('/vendors/12', { state: { approvalQueued: { approvalId: 900 } } });
         });
-        expect(mockNavigate).toHaveBeenCalledWith('/vendors/12', { state: { approvalQueued: { approvalId: 900 } } });
     });
 
     it('queues only the protected parent Risk link before creating the KRI', async () => {

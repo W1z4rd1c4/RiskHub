@@ -87,12 +87,15 @@ describe('RiskNewPage vendor context', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'submit' }));
 
+        // linkRisk is called synchronously on submit; navigation follows its
+        // resolution, and React commits the toast in a later task than that. Wait
+        // for the outcome itself, not only for the call.
         await waitFor(() => {
             expect(mockLinkRisk).toHaveBeenCalledWith(12, 77);
+            expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
+            // D9 / FB-01: the vendor-context outcome is a toast, not router state.
+            expect(document.querySelector('li[data-tone="success"]')).not.toBeNull();
         });
-        expect(mockNavigate).toHaveBeenCalledWith('/vendors/12');
-        // D9 / FB-01: the vendor-context outcome is a toast, not router state.
-        expect(document.querySelector('li[data-tone="success"]')).not.toBeNull();
     });
 
     it('returns to the vendor with a warning when linking fails after create', async () => {
@@ -137,6 +140,8 @@ describe('RiskNewPage vendor context', () => {
         render(<RiskNewPage />, { wrapper: FeedbackProvider });
 
         await waitFor(() => expect(mockGetVendor).toHaveBeenCalledWith(12));
+        // The label is also absent while the capability check is pending: wait for the denial.
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
         expect(screen.queryByTestId('risk-back-label')).not.toBeInTheDocument();
     });
 
