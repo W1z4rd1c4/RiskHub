@@ -31,6 +31,9 @@ Package-backed release parity audit harness.
 - `negative_network_boundary.py`
   - Standard-library rule set for a closed negative-network Docker boundary, shared by
     the lane producer and the `identity_lanes.py` evaluator.
+- `strict_json.py`
+  - Standard-library JSON parsing that refuses repeated object keys, for the decision
+    gate and the negative-network results.
 
 ## Notes
 
@@ -71,14 +74,20 @@ only the matrix and writes no `decision.json`.
 - `custom-docker-*` lanes are mandatory and consume the negative-network result
   `tests/results/identity-negative-network/<lane-id>.json` (override with
   `--negative-network-results DIR`). A missing file is `INFRA_BLOCKED`; a malformed,
-  stale (other candidate SHA), mismatched or incomplete file is `FAIL`. Required
+  stale (other candidate SHA), mismatched or incomplete file is `FAIL`, and so is a file
+  in which any JSON object repeats a key (`strict_json.py`). Required
   fields: `schema` = `riskhub.identity-negative-network.v1`, `lane`, `method`,
   `target`, `mfa_policy`, `candidate_git_sha`, `status` (`PASS`/`FAIL`/`INFRA_BLOCKED`,
   optional `reason`), integer `microsoft_identity_connection_attempts` (must be 0),
-  `exit_code` (must be 0), non-empty `blocked_hosts`, and `journeys` covering
+  `exit_code` (the integer 0; not `false` or `0.0`), `blocked_hosts` containing
+  `*.<suffix>` for every Microsoft identity suffix the egress recorder refuses, and
+  `journeys` covering
   `startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `doctor`, `recovery`.
-  A `PASS` must also be non-vacuous: an `attempts` list whose `microsoft` violations
-  recount to the attempt field and which records no violation at all,
+  A `PASS` must also be non-vacuous: an `attempts` list whose Microsoft attempts
+  recount to the attempt field and which is empty (every `host` is reclassified with
+  the recorder's own `is_microsoft_identity_host` from
+  `tests/backend/pytest/_native_egress_recorder.py`, whatever its `violation` label),
+  no Microsoft identity host among `internal_destinations`,
   `observed_events` > 0, and `internal_dependencies` (`postgres`, `redis`, `smtp` as
   `host:port`) whose ports all appear in `internal_destinations`. A Docker-target result
   also needs `images` (`runtime`/`dbtasks` tags), `image_ids` (`sha256:<64 hex>` each)

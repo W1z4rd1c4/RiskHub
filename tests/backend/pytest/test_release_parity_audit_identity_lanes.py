@@ -30,6 +30,9 @@ CLI = importlib.import_module("release_parity_audit.cli")
 ENV_PREPARATION = importlib.import_module("release_parity_audit.env_preparation")
 
 CANDIDATE_SHA = "c" * 40
+# The recorder's suffix policy is the one source of Microsoft identity hosts.
+RECORDER = importlib.import_module("tests.backend.pytest._native_egress_recorder")
+REQUIRED_BLOCKED_WILDCARDS = [f"*.{suffix}" for suffix in RECORDER.MICROSOFT_IDENTITY_SUFFIXES]
 ALL_LANE_IDS = (
     "entra-docker",
     "entra-linux",
@@ -78,7 +81,7 @@ def _negative_network_payload(lane, /, **overrides):
         "candidate_git_sha": CANDIDATE_SHA,
         "status": "PASS",
         "microsoft_identity_connection_attempts": 0,
-        "blocked_hosts": ["login.microsoftonline.com", "graph.microsoft.com"],
+        "blocked_hosts": ["login.microsoftonline.com", "graph.microsoft.com", *REQUIRED_BLOCKED_WILDCARDS],
         "journeys": list(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS),
         "exit_code": 0,
         "command": "pytest tests/example_negative_network.py",
@@ -254,6 +257,12 @@ def test_passing_negative_network_result_for_this_lane_and_candidate_passes(tmp_
         ({"candidate_git_sha": "d" * 40}, "FAIL", "candidate"),
         ({"schema": "something-else"}, "FAIL", "schema"),
         ({"exit_code": 1}, "FAIL", "exit"),
+        ({"exit_code": False}, "FAIL", "exit"),
+        ({"exit_code": 0.0}, "FAIL", "exit"),
+        ({"exit_code": "0"}, "FAIL", "exit"),
+        ({"blocked_hosts": ["example.com"]}, "FAIL", "*.microsoftonline.com"),
+        ({"blocked_hosts": ["login.microsoftonline.com", *REQUIRED_BLOCKED_WILDCARDS[1:]]}, "FAIL",
+         "*.microsoftonline.com"),
         ({"blocked_hosts": []}, "FAIL", "blocked_hosts"),
         ({"journeys": ["startup", "login"]}, "FAIL", "journeys"),
     ],
@@ -323,6 +332,13 @@ _BOUNDARY = _negative_network_payload(_lane("custom-docker-required"))["boundary
         ({"attempts": [_MICROSOFT_ATTEMPT]}, "attempts list records 1"),
         ({"attempts": [_EXTERNAL_ATTEMPT]}, "egress violation"),
         ({"attempts": ["login.microsoftonline.com"]}, "attempts list"),
+        # A Microsoft destination fails whatever the producer labelled it (R2P-5).
+        ({"attempts": [{**_MICROSOFT_ATTEMPT, "violation": None}]}, "attempts list records 1"),
+        ({"attempts": [{**_MICROSOFT_ATTEMPT, "host": "GRAPH.microsoft.com.", "violation": False}]},
+         "attempts list records 1"),
+        ({"attempts": [{**_EXTERNAL_ATTEMPT, "violation": None}]}, "attempt(s) recorded"),
+        ({"internal_destinations": ["127.0.0.1:5432", "127.0.0.1:6379", "127.0.0.1:41025",
+                                    "login.microsoftonline.com:443"]}, "Microsoft identity destination"),
     ],
 )
 def test_vacuous_or_inconsistent_negative_network_result_fails(tmp_path: Path, overrides, fragment: str) -> None:
@@ -341,6 +357,21 @@ def test_negative_network_details_carry_the_reviewed_evidence(tmp_path: Path) ->
     for key in ("schema", "candidate_git_sha", "mfa_policy", "exit_code", "observed_events",
                 "blocked_hosts", "journeys", "image_ids", "boundary"):
         assert details[key] == expected[key]
+
+
+@pytest.mark.parametrize(
+    ("duplicate", "fragment"),
+    [('"status": "FAIL", "status": "PASS"', "'status'"), ('"attempts": [{"violation": "microsoft"}], "attempts": []',
+                                                         "'attempts'")],
+)
+def test_negative_network_result_with_a_repeated_key_fails(tmp_path: Path, duplicate: str, fragment: str) -> None:
+    """Seeded bypass (R2P-5): a later duplicate key must not silently override an earlier one."""
+    lane = _lane("custom-docker-required")
+    text = json.dumps(_negative_network_payload(lane))
+    (tmp_path / f"{lane.id}.json").write_text(text[:-1] + ", " + duplicate + "}", encoding="utf-8")
+    result = LANES.evaluate_negative_network_result(lane, tmp_path, CANDIDATE_SHA)
+    assert result.status == "FAIL"
+    assert fragment in result.reason
 
 
 def test_malformed_negative_network_result_fails(tmp_path: Path) -> None:
@@ -497,7 +528,7 @@ def test_lane_summary_shows_every_lane_check_and_the_native_result_without_secre
         f"      result: schema={LANES.NEGATIVE_NETWORK_SCHEMA} status=PASS candidate_git_sha={CANDIDATE_SHA} "
         "mfa_policy=required microsoft_attempts=0 exit_code=0 observed_events=412"
     ) in lines
-    assert "      blocked_hosts: login.microsoftonline.com, graph.microsoft.com" in lines
+    assert "      blocked_hosts: " + ", ".join(expected["blocked_hosts"]) in lines
     assert "      journeys: " + ", ".join(LANES.NEGATIVE_NETWORK_REQUIRED_JOURNEYS) in lines
     image_ids = expected["image_ids"]
     assert f"      image_ids: runtime={image_ids['runtime']}, dbtasks={image_ids['dbtasks']}" in lines
