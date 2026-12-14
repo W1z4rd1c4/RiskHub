@@ -1208,12 +1208,17 @@ async def test_mark_as_read_returns_visible_unread_count(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("dialect", ["sqlite", pytest.param("postgresql", marks=pytest.mark.postgres)])
 async def test_approval_notifications_follow_detail_visibility(
     db_session: AsyncSession,
+    async_engine,
+    dialect: str,
     client: AsyncClient,
     test_user_cro,
     test_user_employee,
 ):
+    if async_engine.dialect.name != dialect:
+        pytest.skip(f"{dialect} case runs only against a {dialect} test database")
     hidden_risk = await _create_hidden_risk_for_employee(
         db_session,
         owner_id=test_user_cro.id,
@@ -1228,12 +1233,14 @@ async def test_approval_notifications_follow_detail_visibility(
         reason="Requester should still see their approval notification",
         status=ApprovalStatus.PENDING,
     )
+    # Same hidden risk, but a different action: the ux_approval_pending index allows only one
+    # pending approval per (resource_type, resource_id, action_type). SQLite tables are built
+    # from model metadata, which does not declare that migration-only index.
     hidden_approval = ApprovalRequest(
         resource_type=ApprovalResourceType.RISK,
         resource_id=hidden_risk.id,
         resource_name=hidden_risk.name,
-        action_type=ApprovalActionType.EDIT,
-        pending_changes={"description": {"old": "", "new": "Updated"}},
+        action_type=ApprovalActionType.DELETE,
         requested_by_id=test_user_cro.id,
         reason="Out-of-scope approval should be hidden",
         status=ApprovalStatus.PENDING,
