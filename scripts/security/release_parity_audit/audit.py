@@ -33,10 +33,7 @@ from release_parity_audit.artifact_writer import (
 from release_parity_audit.baseline import capture_release_baseline
 from release_parity_audit.cleanup import compose_down, stop_local_dev_processes
 from release_parity_audit.command_runner import run_command
-from release_parity_audit.decision import (
-    evaluate_findings_and_decision,
-    release_decision_exit_code,
-)
+from release_parity_audit.decision import evaluate_findings_and_decision
 from release_parity_audit.dependencies import capture_dependencies
 from release_parity_audit.env_preparation import (
     prepare_deploy_cli_prod_layout,
@@ -58,12 +55,9 @@ from release_parity_audit.http_probe import http_json, wait_http
 from release_parity_audit.identity_lanes import (
     DEFAULT_NEGATIVE_NETWORK_RESULTS,
     IdentityLaneContext,
-    add_identity_lane_arguments,
-    identity_lane_audit_options,
     resolve_regression_python,
     run_identity_lanes,
     subprocess_lane_runner,
-    validate_identity_lane_arguments,
 )
 from release_parity_audit.launch_classifier import (
     build_launch_failure_fingerprint,
@@ -637,39 +631,16 @@ class ReleaseParityAudit:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run release parity audit")
-    parser.add_argument(
-        "--run-id",
-        type=validate_run_id,
-        default=datetime.now(UTC).strftime("%Y%m%d-%H%M%S"),
-        help="Run identifier suffix (default: UTC timestamp)",
-    )
-    parser.add_argument(
-        "--skip-prod-readiness",
-        action="store_true",
-        help=(
-            "Skip executing run_prod_readiness_audit_local.sh in isolated worktree and ingest latest existing "
-            "artifact instead."
-        ),
-    )
-    add_identity_lane_arguments(parser)
-    args = parser.parse_args()
-    validate_identity_lane_arguments(parser, args)
-    return args
+    # cli.py owns argument parsing; imported here because cli.py imports this module.
+    from release_parity_audit import cli
+
+    return cli.parse_args()
 
 
 def main() -> int:
-    args = parse_args()
-    options = identity_lane_audit_options(args)
-    audit = ReleaseParityAudit(
-        run_id=args.run_id, run_prod_readiness=not args.skip_prod_readiness, **options
-    )
-    audit.run()
-    print(str(audit.artifact_root))
-    if options.get("identity_lanes_only"):
-        lanes = audit.identity_lanes or {}
-        return 0 if lanes.get("selected_lanes_acceptable") else 1
-    return release_decision_exit_code(audit.decision)
+    from release_parity_audit import cli
+
+    return cli.run_audit(parse_args(), ReleaseParityAudit)
 
 
 if __name__ == "__main__":

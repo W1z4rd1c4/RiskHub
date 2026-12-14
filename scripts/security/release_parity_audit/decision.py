@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -10,8 +10,9 @@ from prod_readiness_audit.phases import build_prod_readiness_phases
 from prod_readiness_audit.run_state import build_plan_state
 
 from release_parity_audit.identity_lanes import (
-    decision_lane_summary,
-    identity_lane_findings,
+    IDENTITY_LANE_IDS,
+    PASS,
+    SKIPPED_BY_OWNER,
 )
 
 
@@ -56,6 +57,54 @@ _PYTHON_HOST_FAILURE_MARKERS = {
     "python313_unavailable": "riskhub_python313_unavailable",
     "python_version_unsupported": "riskhub_python313_version_unsupported",
 }
+
+
+def identity_lane_findings(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """P1 findings for every lane that blocks release, and for an incomplete matrix."""
+    findings: list[dict[str, Any]] = []
+    if not payload.get("matrix_complete"):
+        missing = sorted(set(IDENTITY_LANE_IDS) - set(payload.get("selected_lanes", [])))
+        findings.append(
+            {
+                "id": "P1-identity-lane-matrix-incomplete",
+                "severity": "P1",
+                "classification": "unexpected",
+                "summary": "The identity deployment-method lane matrix is incomplete: " + ", ".join(missing),
+                "missing_lanes": missing,
+            }
+        )
+    for lane in payload.get("lanes", []):
+        if not lane.get("blocks_release"):
+            continue
+        status = str(lane.get("status"))
+        blocking_checks = [
+            f"{check['id']}={check['status']}: {check['reason']}"
+            for check in lane.get("checks", [])
+            if check.get("status") not in (PASS, SKIPPED_BY_OWNER)
+        ]
+        findings.append(
+            {
+                "id": f"P1-identity-lane-{lane['id']}-{status.lower().replace('_', '-')}",
+                "severity": "P1",
+                "classification": "unexpected",
+                "summary": f"Identity lane {lane['id']} is {status}; it is not release evidence.",
+                "lane": lane["id"],
+                "lane_status": status,
+                "blocking_checks": blocking_checks,
+            }
+        )
+    return findings
+
+
+def decision_lane_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "statuses": dict(payload.get("statuses", {})),
+        "blocking_lanes": list(payload.get("blocking_lanes", [])),
+        "owner_skipped_lanes": list(payload.get("owner_skipped_lanes", [])),
+        "owner_amendment": payload.get("owner_amendment"),
+        "matrix_complete": payload.get("matrix_complete"),
+        "release_acceptable": payload.get("release_acceptable"),
+    }
 
 
 def _prod_readiness_environment_contract(

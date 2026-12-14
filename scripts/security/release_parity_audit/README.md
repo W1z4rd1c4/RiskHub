@@ -9,13 +9,18 @@ Package-backed release parity audit harness.
 - `audit.py`
   - Main `ReleaseParityAudit` implementation.
 - `cli.py`
-  - Argument parsing and command-line entrypoint.
+  - Argument parsing (including the identity-lane flags) and command-line entrypoint;
+    `audit.py`'s own `parse_args`/`main` delegate here.
+- `decision.py`
+  - Findings and the GO/NO-GO decision, including the identity-lane `P1` findings and
+    the lane summary recorded in `decision.json`.
 - `types.py`
   - Shared result dataclasses.
 - `identity_lanes.py`
   - ADR-019 identity deployment-method lane matrix (`entra-docker`, `entra-linux`,
     `custom-docker-required`, `custom-docker-optional`, `custom-linux-required`,
-    `custom-linux-optional`) and its per-lane status semantics.
+    `custom-linux-optional`), its per-lane status semantics and the negative-network
+    result evaluator.
 
 ## Notes
 
