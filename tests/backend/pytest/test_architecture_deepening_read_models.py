@@ -20,7 +20,6 @@ import ast
 import inspect
 from dataclasses import is_dataclass
 from importlib import import_module
-from importlib.util import resolve_name
 
 import pytest
 
@@ -28,6 +27,7 @@ from tests.backend.pytest._architecture_deepening_support import (
     REPO_ROOT,
     _declared_read_model_implementation,
 )
+from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets, import_targets
 
 pytestmark = pytest.mark.contract
 
@@ -77,16 +77,28 @@ CANONICAL_READ_MODELS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 QUARTERLY_RESULT_TYPES = ("QuarterMetricComposition", "SnapshotSourceDecision")
 
 
+def adapter_calls_declared_name(source: str, adapter: str, package: str, name: str) -> bool:
+    """The adapter calls the declared name itself (by whatever import path), not a local copy."""
+    return f"{package}.{name}" in {target for _, target in import_targets(source, adapter, calls_only=True)}
+
+
 def test_declared_read_models_bind_one_canonical_implementation() -> None:
     """Root, facade and adapter bindings are the package's single, non-forwarding implementation.
 
     Identity, not text: a forwarder or an equivalent copy in a root, facade or
-    adapter is a different object even when every behaviour test still passes.
+    adapter is a different object even when every behaviour test still passes. HTTP
+    adapters must also call the bound name, so an unused canonical import beside a
+    local copy fails; a service facade only re-exports it.
     """
     for package, name, consumers in CANONICAL_READ_MODELS:
         canonical = _declared_read_model_implementation(package, name)
         for consumer in consumers:
-            assert getattr(import_module(consumer), name) is canonical, f"{consumer}.{name}"
+            module = import_module(consumer)
+            assert getattr(module, name) is canonical, f"{consumer}.{name}"
+            if consumer.startswith("app.api."):
+                assert adapter_calls_declared_name(inspect.getsource(module), consumer, package, name), (
+                    f"{consumer} does not call {package}.{name}"
+                )
 
     quarterly = _declared_read_model_implementation("app.services._quarterly_comparison", "build_quarterly_comparison")
     owner = REPO_ROOT / "backend/app/services/_quarterly_comparison"
@@ -142,25 +154,26 @@ DASHBOARD_METRIC_ADAPTERS = ("summary", "quarterly", "committee", "issues_metric
 _METRIC_POLICY_NAMES = frozenset({"get_issue_scope_clause", "issue_has_active_approved_exception"})
 
 
+# The actor model and the async session type are the only ORM/SQLAlchemy names an adapter needs.
+_METRIC_ADAPTER_ALLOWED = ("app.models.User", "app.models.user.User", "sqlalchemy.ext.asyncio")
+
+
 def _metric_policy_imports(source: str, caller: str) -> list[str]:
-    """Imports that would let a dashboard adapter compute its own metric population."""
-    offenders: list[str] = []
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.split(".")[0] == "sqlalchemy" or alias.name.startswith("app.models"):
-                    offenders.append(f"import {alias.name}")
-            continue
-        if not isinstance(node, ast.ImportFrom):
-            continue
-        module = node.module or ""
-        if node.level:
-            module = resolve_name("." * node.level + module, caller.rpartition(".")[0])
-        for alias in node.names:
-            orm_model = module.split(".")[:2] == ["app", "models"] and alias.name != "User"
-            query_builder = module.split(".")[0] == "sqlalchemy" and module != "sqlalchemy.ext.asyncio"
-            if orm_model or query_builder or alias.name in _METRIC_POLICY_NAMES:
-                offenders.append(f"from {module} import {alias.name}")
+    """What would let a dashboard adapter compute its own metric population: an ORM model but the
+    actor, a SQLAlchemy query construct or the issue scope/exception policy, by any import form
+    (re-exports through a service or package root, module attributes, dynamic imports)."""
+    offenders = forbidden_import_targets(source, caller, ("app.models", "sqlalchemy"), allowed=_METRIC_ADAPTER_ALLOWED)
+    offenders += [
+        f"{caller}:{line} reaches {target}"
+        for line, target in import_targets(source, caller)
+        if target.rpartition(".")[2] in _METRIC_POLICY_NAMES
+    ]
+    offenders += [
+        f"{caller}:{node.lineno} names {node.id if isinstance(node, ast.Name) else node.attr}"
+        for node in ast.walk(ast.parse(source))
+        if (isinstance(node, ast.Name) and node.id in _METRIC_POLICY_NAMES)
+        or (isinstance(node, ast.Attribute) and node.attr in _METRIC_POLICY_NAMES)
+    ]
     return offenders
 
 

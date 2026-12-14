@@ -301,6 +301,12 @@ def test_real_read_model_move_preserves_unchanged_public_journeys(
         ("issues_metrics", "from app.core.permissions import get_issue_scope_clause"),
         ("issues_metrics", "from app.services.issue_visibility_service import issue_has_active_approved_exception"),
         ("risks", "from app.models import Risk"),
+        # The same dependencies by module attribute, dynamic import or a service re-export.
+        ("issues_metrics", "from app.core import permissions\npermissions.get_issue_scope_clause(user)"),
+        ("issues_metrics", "from app import models\nmodels.Issue"),
+        ("issues_metrics", "import importlib\nimportlib.import_module('sqlalchemy').select"),
+        ("issues_metrics", "from app.services.issue_deadline_service import Issue"),
+        ("issues_metrics", "import app.models.issue as orm\norm.Issue"),
     ],
 )
 def test_endpoint_owned_policy_fragments_still_fail_with_canonical_bindings(
@@ -318,3 +324,28 @@ def test_endpoint_owned_policy_fragments_still_fail_with_canonical_bindings(
                         if obj is endpoint else original(obj))
     with pytest.raises(AssertionError):
         locks.test_dashboard_metric_adapters_do_not_import_metric_policy()
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        # A local copy is called; the canonical import stays (unused).
+        "\nasync def _local_summary(*args, **kwargs):\n    return None\n",
+        # A local definition shadows the canonical name.
+        "\nasync def build_dashboard_summary_metrics(*args, **kwargs):\n    return None\n",
+    ],
+    ids=["unused-canonical-import", "shadowing-copy"],
+)
+def test_seeded_adapter_calling_a_local_copy_fails(mutation):
+    import inspect
+
+    from tests.backend.pytest import test_architecture_deepening_read_models as locks
+
+    adapter = "app.api.v1.endpoints.dashboard.summary"
+    package, name = "app.services._dashboard_metrics", "build_dashboard_summary_metrics"
+    source = inspect.getsource(import_module(adapter))
+    assert locks.adapter_calls_declared_name(source, adapter, package, name)
+    if "_local_summary" in mutation:
+        assert source.count(name + "(") >= 1
+        source = source.replace(name + "(", "_local_summary(")
+    assert not locks.adapter_calls_declared_name(source + mutation, adapter, package, name)

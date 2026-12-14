@@ -14,13 +14,12 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
-from importlib.util import resolve_name
 from types import ModuleType, SimpleNamespace
 
 import pytest
 
 from tests.backend.pytest._architecture_deepening_support import REPO_ROOT
-from tests.backend.pytest.architecture._private_api_boundary import load_surfaces, violations
+from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets, load_surfaces, violations
 
 pytestmark = pytest.mark.contract
 
@@ -116,30 +115,12 @@ def test_seeded_dependency_rule_violations_fail(rule: str) -> None:
     assert _dependency_rule_errors(caller, package, names, source=without_import)
 
 
-def _module_imports(source: str, caller: str) -> set[str]:
-    """Every module a source imports from, with relative imports resolved for `caller`."""
-    targets = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            targets.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            module = node.module or ""
-            if node.level:
-                module = resolve_name("." * node.level + module, caller.rpartition(".")[0])
-            targets.add(module)
-            targets.update(f"{module}.{alias.name}" for alias in node.names)
-    return targets
-
-
 ISSUE_SERIALIZATION = "app.services._issue_workflow.serialization"
 ISSUE_LIFECYCLE = "app.services._issue_workflow.lifecycle"
 
 
 def _serialization_depends_on_lifecycle(source: str) -> bool:
-    return any(
-        target == ISSUE_LIFECYCLE or target.startswith(ISSUE_LIFECYCLE + ".")
-        for target in _module_imports(source, ISSUE_SERIALIZATION)
-    )
+    return bool(forbidden_import_targets(source, ISSUE_SERIALIZATION, (ISSUE_LIFECYCLE,)))
 
 
 def test_issue_serialization_does_not_depend_on_workflow_lifecycle() -> None:
@@ -155,8 +136,52 @@ def test_issue_serialization_does_not_depend_on_workflow_lifecycle() -> None:
         "from .lifecycle import IssueWorkflowOutcome",
         "import app.services._issue_workflow.lifecycle as lifecycle",
         "from app.services._issue_workflow import lifecycle",
+        "import importlib\nimportlib.import_module('app.services._issue_workflow.lifecycle')",
+        "__import__('app.services._issue_workflow.lifecycle')",
+        "from .. import _issue_workflow\n_issue_workflow.lifecycle.IssueWorkflowOutcome",
+        "import app.services._issue_workflow as workflow\nworkflow.lifecycle",
+        "import sys\nsys.modules['app.services._issue_workflow.lifecycle']",
+        "def later():\n    from . import lifecycle",
     ],
 )
 def test_seeded_serialization_to_lifecycle_dependency_fails(seeded: str) -> None:
     source = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
     assert _serialization_depends_on_lifecycle(source + "\n" + seeded + "\n")
+
+
+def test_seeded_lifecycle_name_through_the_package_root_fails(tmp_path) -> None:
+    """A root name bound (lazily) to the lifecycle module reaches it too."""
+    import shutil
+
+    sandbox = tmp_path / "repo"
+    shutil.copytree(
+        REPO_ROOT / "backend/app/services/_issue_workflow",
+        sandbox / "backend/app/services/_issue_workflow",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    initializer = sandbox / "backend/app/services/_issue_workflow/__init__.py"
+    source = initializer.read_text()
+    seeded_binding = '"status_value": ("app.services._issue_workflow.transitions", "status_value"),'
+    assert seeded_binding in source
+    initializer.write_text(
+        source.replace(
+            seeded_binding,
+            seeded_binding + '\n    "probe": ("app.services._issue_workflow.lifecycle", "IssueWorkflowOutcome"),',
+        )
+    )
+    serialization = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
+    seeded = serialization + "\nfrom app.services._issue_workflow import probe\n"
+    assert not forbidden_import_targets(seeded, ISSUE_SERIALIZATION, (ISSUE_LIFECYCLE,))
+    assert forbidden_import_targets(seeded, ISSUE_SERIALIZATION, (ISSUE_LIFECYCLE,), root=sandbox)
+
+
+@pytest.mark.parametrize(
+    "seeded",
+    [
+        "from .contracts import IssueWorkflowOutcome",
+        "from app.services._issue_workflow import status_value",
+    ],
+)
+def test_serialization_may_import_lower_workflow_modules(seeded: str) -> None:
+    source = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
+    assert not _serialization_depends_on_lifecycle(source + "\n" + seeded + "\n")

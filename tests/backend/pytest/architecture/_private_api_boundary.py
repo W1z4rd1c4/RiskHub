@@ -692,6 +692,254 @@ def endpoint_dependency_violations(source: str, caller: str, *, is_package: bool
     return sorted(set(errors))
 
 
+# --- Dependency-direction import rules -------------------------------------------------
+#
+# `violations` above answers "may this caller use that declared name". Dependency
+# rules ask a different question: "does this module reach that module at all", by
+# any import form. `import_targets` resolves every dotted target a module reaches;
+# each rule then matches the targets against the modules it forbids.
+
+UNRESOLVED_DYNAMIC_IMPORT = "<unresolved dynamic import>"
+# Where first-party modules live, so re-exports are read from source, not imported.
+_MODULE_SEARCH_PATHS = ("backend", "scripts/security", "")
+
+
+def _module_file(module: str, root: Path) -> Path | None:
+    """The source file of `module`: first-party from `root`, otherwise its installed spec."""
+    parts = module.split(".")
+    if not all(part.isidentifier() for part in parts):
+        return None
+    for search in _MODULE_SEARCH_PATHS:
+        base = root / search / Path(*parts)
+        for candidate in (base / "__init__.py", base.with_suffix(".py")):
+            if candidate.is_file():
+                return candidate
+    if parts[0] in {"app", "release_parity_audit", "scripts", "tests"}:
+        return None
+    from importlib.util import find_spec
+
+    try:
+        spec = find_spec(module)
+    except (ImportError, ValueError, AttributeError):
+        return None
+    origin = getattr(spec, "origin", None)
+    return Path(origin) if origin and origin.endswith(".py") else None
+
+
+_BINDINGS_CACHE: dict[Path, dict[str, str]] = {}
+
+
+def module_bindings(module: str, root: Path = _REPO_ROOT) -> dict[str, str]:
+    """Names a module binds to another module's object: imports (eager, deferred or
+    type-checking) and a literal lazy `_BINDINGS = {name: (module, attribute)}` map."""
+    path = _module_file(module, root)
+    if path is None:
+        return {}
+    if path in _BINDINGS_CACHE:
+        return _BINDINGS_CACHE[path]
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError):
+        return {}
+    package = module if path.name == "__init__.py" else module.rpartition(".")[0]
+    bindings: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                bindings[alias.asname or alias.name.split(".")[0]] = (
+                    alias.name if alias.asname else alias.name.split(".")[0]
+                )
+        elif isinstance(node, ast.ImportFrom) and not any(alias.name == "*" for alias in node.names):
+            try:
+                source = resolve_name("." * node.level + (node.module or ""), package) if node.level else node.module
+            except (ImportError, ValueError):
+                continue
+            for alias in node.names:
+                bindings[alias.asname or alias.name] = f"{source}.{alias.name}"
+        elif (
+            isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "_BINDINGS" for target in node.targets)
+            and isinstance(node.value, ast.Dict)
+        ):
+            try:
+                lazy = ast.literal_eval(node.value)
+            except ValueError:
+                continue
+            for name, target in lazy.items():
+                if isinstance(name, str) and isinstance(target, tuple) and len(target) == 2:
+                    bindings[name] = f"{target[0]}.{target[1]}"
+    _BINDINGS_CACHE[path] = bindings
+    return bindings
+
+
+def resolve_reexports(target: str, root: Path = _REPO_ROOT) -> list[str]:
+    """`target` and every module it is re-exported from, following package roots and modules.
+
+    `app.services._auth_session.resolve_sso_exchange` also yields
+    `app.services._auth_session.outcomes.resolve_sso_exchange` and the module that
+    defines it, so a rule on the defining module also sees an import through a root.
+    """
+    found = [target]
+    pending = [target]
+    while pending and len(found) < 64:
+        current = pending.pop()
+        parts = current.split(".")
+        for split in range(len(parts) - 1, 0, -1):
+            module, name, rest = ".".join(parts[:split]), parts[split], parts[split + 1 :]
+            bound = module_bindings(module, root).get(name)
+            if bound is None:
+                continue
+            resolved = ".".join([bound, *rest])
+            if resolved not in found:
+                found.append(resolved)
+                pending.append(resolved)
+            break
+    return found
+
+
+def import_targets(
+    source: str, module: str, *, is_package: bool = False, root: Path = _REPO_ROOT, calls_only: bool = False
+) -> list[tuple[int, str]]:
+    """Every dotted target `module` reaches, with its line (with `calls_only`, every target it calls).
+
+    Covers absolute and relative `import`/`from` (also deferred ones),
+    `importlib.import_module`/`__import__`/`sys.modules[...]` with string
+    literals, `getattr(namespace, "name")`, dotted attribute chains on imported
+    names and their simple aliases, and names re-exported through a package root
+    (eagerly or by a literal `_BINDINGS` map) or another module. A dynamic import
+    without a literal target yields `UNRESOLVED_DYNAMIC_IMPORT`, so rules fail closed.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return [(0, UNRESOLVED_DYNAMIC_IMPORT)]
+    package = module if is_package else module.rpartition(".")[0]
+    names: dict[str, set[str]] = {"__import__": {"builtins.__import__"}, "getattr": {"builtins.getattr"}}
+    found: list[tuple[int, str]] = []
+
+    def add(line: int, target: str) -> None:
+        found.extend((line, resolved) for resolved in resolve_reexports(target, root))
+
+    def relative(target: str, base: str) -> str | None:
+        try:
+            return resolve_name(target, base) if target.startswith(".") else target
+        except (ImportError, ValueError):
+            return None
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                add(node.lineno, alias.name)
+                local = alias.asname or alias.name.split(".")[0]
+                names.setdefault(local, set()).add(alias.name if alias.asname else local)
+        elif isinstance(node, ast.ImportFrom):
+            base = relative("." * node.level + (node.module or ""), package)
+            if base is None:
+                found.append((node.lineno, UNRESOLVED_DYNAMIC_IMPORT))
+                continue
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                add(node.lineno, f"{base}.{alias.name}")
+                names.setdefault(alias.asname or alias.name, set()).add(f"{base}.{alias.name}")
+
+    def chains(node: ast.AST) -> set[str]:
+        if isinstance(node, ast.Name):
+            return set(names.get(node.id, ()))
+        if isinstance(node, ast.Attribute):
+            return {f"{prefix}.{node.attr}" for prefix in chains(node.value)}
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+            # sys.modules["package.module"]
+            if "sys.modules" in chains(node.value) and isinstance(node.slice.value, str):
+                return {node.slice.value}
+        if isinstance(node, ast.Call):
+            functions = chains(node.func)
+            literal = node.args[0] if node.args else None
+            if functions & {"importlib.import_module", "builtins.__import__"}:
+                if isinstance(literal, ast.Constant) and isinstance(literal.value, str):
+                    anchor = node.args[1] if len(node.args) > 1 else None
+                    anchor = anchor or next((k.value for k in node.keywords if k.arg == "package"), None)
+                    base = anchor.value if isinstance(anchor, ast.Constant) else package
+                    target = relative(literal.value, str(base))
+                    return {target} if target else set()
+            if "builtins.getattr" in functions and len(node.args) >= 2:
+                attribute = node.args[1]
+                if isinstance(attribute, ast.Constant) and isinstance(attribute.value, str):
+                    return {f"{prefix}.{attribute.value}" for prefix in chains(node.args[0])}
+        return set()
+
+    # Simple aliases (`alias = module.attribute`) until no new binding appears.
+    for _ in range(8):
+        changed = False
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                values = chains(node.value)
+                for target in targets:
+                    if isinstance(target, ast.Name) and not values <= names.get(target.id, set()):
+                        names.setdefault(target.id, set()).update(values)
+                        changed = True
+        if not changed:
+            break
+
+    # A name also bound locally (def, class, parameter, other assignment) is not
+    # trusted to call the imported object.
+    shadowed = {
+        bound
+        for node in ast.walk(tree)
+        for bound in (
+            [node.name]
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            else [node.arg]
+            if isinstance(node, ast.arg)
+            else [target.id for target in node.targets if isinstance(target, ast.Name)]
+            if isinstance(node, ast.Assign) and not chains(node.value)
+            else []
+        )
+    }
+    calls: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
+            for target in chains(node):
+                add(node.lineno, target)
+        if isinstance(node, ast.Call):
+            functions = chains(node.func)
+            dynamic = functions & {"importlib.import_module", "builtins.__import__"}
+            literal = node.args[0] if node.args else None
+            if dynamic and not (isinstance(literal, ast.Constant) and isinstance(literal.value, str)):
+                found.append((node.lineno, UNRESOLVED_DYNAMIC_IMPORT))
+            base = node.func
+            while isinstance(base, ast.Attribute):
+                base = base.value
+            if not (isinstance(base, ast.Name) and base.id in shadowed):
+                calls.extend(
+                    (node.lineno, resolved) for function in functions for resolved in resolve_reexports(function, root)
+                )
+    return sorted(set(calls if calls_only else found))
+
+
+def forbidden_import_targets(
+    source: str,
+    module: str,
+    forbidden: tuple[str, ...],
+    *,
+    allowed: tuple[str, ...] = (),
+    is_package: bool = False,
+    root: Path = _REPO_ROOT,
+) -> list[str]:
+    """Import-rule violations: targets inside a `forbidden` module (or unresolved dynamic imports),
+    except targets inside an `allowed` module."""
+
+    def within(target: str, prefixes: tuple[str, ...]) -> bool:
+        return any(target == prefix or target.startswith(prefix + ".") for prefix in prefixes)
+
+    return [
+        f"{module}:{line} reaches {target}"
+        for line, target in import_targets(source, module, is_package=is_package, root=root)
+        if (target == UNRESOLVED_DYNAMIC_IMPORT or within(target, forbidden)) and not within(target, allowed)
+    ]
+
+
 def load_exceptions(path: Path, *, root: Path = _REPO_ROOT, today=None) -> frozenset[tuple[str, str]]:
     import tomllib
     from datetime import UTC, date, datetime
