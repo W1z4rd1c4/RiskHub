@@ -129,7 +129,6 @@ if TYPE_CHECKING:
     from app.services._governed_mutations.process_identity import (
         InvalidGovernedProcessIdentity as InvalidGovernedProcessIdentity,
     )
-    from app.services._governed_mutations.process_identity import JsonArrayLength as JsonArrayLength
     from app.services._governed_mutations.process_identity import JsonFieldArrayLength as JsonFieldArrayLength
     from app.services._governed_mutations.process_identity import JsonFieldArrayText as JsonFieldArrayText
     from app.services._governed_mutations.process_identity import JsonFieldBoolean as JsonFieldBoolean
@@ -289,7 +288,6 @@ CALLER_EXPORTS = {
     "IdentityTrim": ("service",),
     "InvalidGovernedProcessIdentity": ("service",),
     "InvalidGovernedProcessNotificationIdentity": ("service",),
-    "JsonArrayLength": ("service",),
     "JsonFieldArrayLength": ("service",),
     "JsonFieldArrayText": ("service",),
     "JsonFieldBoolean": ("service",),
@@ -442,7 +440,6 @@ _BINDINGS = {
         "app.services._governed_mutations.notification_identity",
         "InvalidGovernedProcessNotificationIdentity",
     ),
-    "JsonArrayLength": ("app.services._governed_mutations.process_identity", "JsonArrayLength"),
     "JsonFieldArrayLength": ("app.services._governed_mutations.process_identity", "JsonFieldArrayLength"),
     "JsonFieldArrayText": ("app.services._governed_mutations.process_identity", "JsonFieldArrayText"),
     "JsonFieldBoolean": ("app.services._governed_mutations.process_identity", "JsonFieldBoolean"),
