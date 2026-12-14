@@ -32,7 +32,9 @@ The exact Markdown `> Last reviewed:` declaration and top-level JSON
 Duplicate equal declarations are errors. Prose dates and the separate architecture
 review date do not replace these fields. Markdown remains canonical and JSON remains
 its mirror; matrix, actor scope, findings, attestation and expiry ratchets remain
-hand-maintained. No #269 authority reversal is included.
+hand-maintained. The owner declined #269 (generating the Markdown matrix from the
+JSON) on 2026-12-14, so this authority stays as it is and the doc-touch gate keeps
+requiring both files.
 
 ## Catalog coverage (RID-08 criterion reconciliation)
 

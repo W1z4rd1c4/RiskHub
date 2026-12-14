@@ -147,4 +147,5 @@ not claim general detection of arbitrary computed Python imports. This tranche
 added no manual exceptions; the two original exceptions were later retired
 (2026-12-14, see above). Remaining #254/#255 families,
 ADR016 lock-order obligations and later replay/refusal/frontend assertions remain
-outside this tranche; #269 documentation-authority changes are also separate.
+outside this tranche. The #269 documentation-authority change was declined by the
+owner on 2026-12-14; the authorization contract Markdown stays canonical.
