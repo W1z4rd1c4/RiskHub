@@ -314,6 +314,21 @@ export const PATTERNS = [
     covers: 'UIC-13 (#189)',
   },
   {
+    id: 'raw-glass-card',
+    kind: 'source',
+    // #188 / §4.10 D5: the card surface comes from `Card` (or `MotionCard` / `cardClassName()` for a
+    // host that cannot be a Card), never from a hand-written `glass-card` class token in a className
+    // string, `cn(...)` argument, ternary branch, constant or template literal. Lines are matched one
+    // at a time: the token counts between quotes, backticks, whitespace or a line edge (so
+    // `my-glass-card` and `glass-cards` do not), on any line that is not a comment line (`//`, `/*`,
+    // `*`, `{/*`). Known limit: a trailing comment after code on the same line is counted (strict).
+    // The `.glass-card` CSS rule is gone, so the token would also render unstyled.
+    regex: /(?<=^|["'`\s])glass-card(?=["'`\s]|$)/g,
+    lineFilter: /^(?!\s*(?:\/\/|\/\*|\*|\{\/\*))/,
+    exclude: UI_PRIMITIVES_RE,
+    covers: 'UIC-11 (#188)',
+  },
+  {
     id: 'important-css',
     kind: 'css',
     regex: /!important\b/g,

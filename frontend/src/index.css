@@ -264,11 +264,6 @@
 }
 
 @layer components {
-  .glass-card {
-    @apply glass rounded-2xl p-6;
-    transition-property: none;
-  }
-
   .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;

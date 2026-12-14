@@ -92,8 +92,10 @@ describe('Tailwind 4 security migration compatibility', () => {
     expect(siblings['border-color']).toBe('hsl(var(--border))');
   });
 
-  it('compiles custom glass cards and accessible focus recipes', () => {
-    expect(declarations('.glass-card')['background-color']).toBe('hsl(var(--glass))');
+  it('compiles the glass card surface and accessible focus recipes', () => {
+    expect(declarations('.glass')['background-color']).toBe('hsl(var(--glass))');
+    // #188: Card / cardClassName own the surface; the hand-written `.glass-card` class is gone.
+    expect(css).not.toMatch(/\.glass-card\b/);
     expect(css).toContain('outline: 2px solid transparent');
     expect(css).toContain('outline-offset: 2px');
     expect(css).toContain('hsl(var(--ring))');
@@ -119,7 +121,8 @@ describe('Tailwind 4 security migration compatibility', () => {
     expect(layers).toEqual({ glass: 'utilities', hover: 'utilities' });
     expect(hoverBackground).toBe('hsl(var(--glass-hover))');
     expect(declarations('.interactive-card')['transition-property']).not.toContain('all');
-    expect(declarations('.glass-card')['transition-property']).toBe('none');
+    // A static card surface (`glass` without `interactive-card`) transitions nothing.
+    expect(declarations('.glass')['transition-property']).toBeUndefined();
   });
 
   it('removes the unpatched braces dependency and keeps the selector parser fixed', () => {

@@ -157,7 +157,7 @@ describe('ui-consistency-ratchet patterns', () => {
       'arbitrary-color', 'hex-literal', 'text-accent-as-text', 'dark-variant', 'inline-style', 'raw-button',
       'raw-text-input', 'raw-table', 'btn-classes', 'z-arbitrary', 'transition-all', 'motion-delay',
       'style-delay', 'css-delay', 'radius-offscale', 'pill-inline', 'spinner-adhoc', 'segmented-adhoc',
-      'time-eyebrow', 'heading-eyebrow', 'dialog-width-override', 'important-css',
+      'time-eyebrow', 'heading-eyebrow', 'dialog-width-override', 'raw-glass-card', 'important-css',
     ]);
   });
 
@@ -328,6 +328,30 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('dialog-width-override', '<DialogShell isOpen size="wide"><DialogBody className="space-y-4" /></DialogShell>')).toBe(0);
     expect(count('dialog-width-override', '<DialogShell isOpen={n > 0} size="wide"><DialogBody className="space-y-4" /></DialogShell>')).toBe(0);
     expect(count('dialog-width-override', '<DialogShell className="max-w-lg">', 'src/components/ui/dialog.tsx')).toBe(0);
+  });
+
+  it('counts a hand-written glass-card class token at hard zero (#188) in every string position', () => {
+    expect(pattern('raw-glass-card').hardZero).toBe(true);
+    // Seeded bypasses: a className string, a cn() argument, a ternary branch, a constant, a
+    // template literal (inline and on its own line) and a motion element's className.
+    expect(count('raw-glass-card', '<div className="glass-card p-4">')).toBe(1);
+    expect(count('raw-glass-card', "<section className={cn('glass-card', isOpen && 'ring-2')}>")).toBe(1);
+    expect(count('raw-glass-card', "const surface = variant === 'card' ? 'glass-card !p-0' : undefined;")).toBe(1);
+    expect(count('raw-glass-card', "const CARD = 'flex glass-card';")).toBe(1);
+    expect(count('raw-glass-card', '<div className={`glass-card ${tone}`} />')).toBe(1);
+    expect(count('raw-glass-card', ['<div className={`', '    glass-card', '    ${tone}', '`} />'].join('\n'))).toBe(1);
+    expect(count('raw-glass-card', '<motion.div initial={false} className="relative glass-card">')).toBe(1);
+    expect(count('raw-glass-card', "<Link to={href} className={cn('block', 'glass-card')}>")).toBe(1);
+  });
+
+  it('leaves the Card API, look-alike classes, comments and the primitive uncounted (#188)', () => {
+    expect(count('raw-glass-card', '<Card padding="compact" className="flex gap-4">')).toBe(0);
+    expect(count('raw-glass-card', "<Link className={cn(cardClassName({ interactive: true }), 'block')} />")).toBe(0);
+    expect(count('raw-glass-card', '<div className="my-glass-card glass-cards glass" />')).toBe(0);
+    expect(count('raw-glass-card', '// The retired glass-card class is gone.')).toBe(0);
+    expect(count('raw-glass-card', ['/**', ' * Replaces the old glass-card recipe.', ' */'].join('\n'))).toBe(0);
+    expect(count('raw-glass-card', '{/* was glass-card */}')).toBe(0);
+    expect(count('raw-glass-card', '<div className="glass-card" />', 'src/components/ui/card.tsx')).toBe(0);
   });
 
   it('does not count non-text inputs as raw text inputs', () => {
