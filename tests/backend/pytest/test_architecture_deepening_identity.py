@@ -1,215 +1,133 @@
-"""Architecture deepening locks for family B: identity, access and auth sessions."""
+"""Architecture deepening locks for family B: identity, access and auth sessions.
+
+Name-location pins moved to the package declarations (#254): each family B package
+declares its caller names in `CALLER_EXPORTS`, and the table-driven checker in
+`architecture/test_private_api_boundaries.py` rejects every other import. Source-text
+pins were replaced by behaviour tests or removed with a pointer to the behaviour test
+that asserts the same decision (#255); the table in
+`docs/development/private-api-boundary-pilot.md` ("Family B tranche") records each one.
+The dependency-direction rules below remain, expressed as import rules.
+"""
 
 from __future__ import annotations
 
-import inspect
+import ast
+from importlib.util import resolve_name
 
 import pytest
 
-from tests.backend.pytest._architecture_deepening_support import (
-    _defined_function_names,
-    _has_varargs_forwarder,
-    _imports_module,
-    _imports_relative_module,
-    _source,
-)
+from tests.backend.pytest._architecture_deepening_support import REPO_ROOT
 
 pytestmark = pytest.mark.contract
 
-
-def test_directory_identity_package_uses_lifecycle_module() -> None:
-    from app.services import _directory_identity as directory_identity
-    from app.services._directory_identity import lifecycle
-
-    assert hasattr(lifecycle, "DirectoryProfileUpdateOutcome")
-    assert hasattr(lifecycle, "DirectoryReenableOutcome")
-
-    assert directory_identity.apply_directory_profile is lifecycle.apply_directory_profile
-    assert directory_identity.requires_break_glass_for_reenable is lifecycle.requires_break_glass_for_reenable
-
-    package_source = inspect.getsource(directory_identity)
-    assert "async def apply_directory_profile" not in package_source
-    assert "async def resolve_or_create_department" not in package_source
+AUTH_SESSION = "app.services._auth_session"
+# The route-facing outcome module re-exports these split modules, so they must not
+# import it back (that would be a cycle and a facade back-wrapper).
+SPLIT_MODULES_BELOW_OUTCOMES = ("refresh", "sso_challenges", "jit")
+# Session services return transport-neutral failures; the routes build the HTTP
+# response. Only the cookie applier touches the route-owned response object.
+HTTP_RESPONSE_MODULES = ("fastapi.responses", "starlette.responses")
+COOKIE_APPLIER = "cookies"
 
 
-def test_identity_access_routes_use_lifecycle_module() -> None:
-    from app.api.v1.endpoints import access, directory
-    from app.api.v1.endpoints.users import detail as users_detail
-    from app.services._identity_access_lifecycle import lifecycle
-
-    assert hasattr(lifecycle, "IdentityImportOutcome")
-    assert hasattr(lifecycle, "AccessProfileUpdateOutcome")
-    assert hasattr(lifecycle, "AccessScopePlan")
-
-    route_source = (
-        inspect.getsource(users_detail)
-        + inspect.getsource(directory)
-        + inspect.getsource(access)
-    )
-
-    for lifecycle_function in (
-        "update_user_profile",
-        "import_directory_identity",
-        "update_access_profile",
-    ):
-        assert lifecycle_function in route_source
-
-    for leaked_rule in (
-        "requires_break_glass_for_reenable(",
-        "flag_orphaned_items(",
-        "_resolve_role_for_import(",
-    ):
-        assert leaked_rule not in route_source
+def _import_targets(source: str, module: str) -> list[tuple[int, str]]:
+    """Absolute dotted targets of every import statement in `module`'s source."""
+    package = module.rpartition(".")[0]
+    targets = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            targets.extend((node.lineno, alias.name) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = resolve_name("." * node.level + (node.module or ""), package) if node.level else node.module or ""
+            targets.extend((node.lineno, f"{base}.{alias.name}") for alias in node.names)
+    return targets
 
 
-def test_identity_access_lifecycle_split_modules_own_decisions() -> None:
-    assert {
-        "ensure_identity_field_update_allowed",
-        "ensure_directory_reenable_allowed",
-        "ensure_remaining_global_privileged_user",
-        "is_global_privileged_user",
-    } <= _defined_function_names("backend/app/services/_identity_access_lifecycle/policy.py")
-    assert {
-        "import_directory_identity",
-        "resolve_role_for_directory_import",
-    } <= _defined_function_names("backend/app/services/_identity_access_lifecycle/directory_import.py")
-    assert "update_user_profile" in _defined_function_names(
-        "backend/app/services/_identity_access_lifecycle/profile_updates.py"
-    )
-    assert {
-        "flag_orphaned_items_for_deactivation",
-        "flag_orphaned_threats_for_ciso_role_loss",
-        "role_change_removes_ciso_stewardship",
-    } <= _defined_function_names(
-        "backend/app/services/_identity_access_lifecycle/ciso_stewardship.py"
-    )
-    assert {
-        "update_access_profile",
-        "normalize_access_scope_update",
-    } <= _defined_function_names("backend/app/services/_identity_access_lifecycle/access_scope.py")
-    assert {
-        "log_user_update_and_commit",
-        "commit_directory_import",
-    } <= _defined_function_names("backend/app/services/_identity_access_lifecycle/execution.py")
-    assert "build_directory_import_response" in _defined_function_names(
-        "backend/app/services/_identity_access_lifecycle/projection.py"
-    )
-
-    lifecycle_source = _source("backend/app/services/_identity_access_lifecycle/lifecycle.py")
-    for leaked_implementation_detail in (
-        "await db.commit()",
-        "flag_orphaned_items(",
-        "def _ensure_identity_field_update_allowed",
-        "def _resolve_role_for_directory_import",
-    ):
-        assert leaked_implementation_detail not in lifecycle_source
+def _back_import_violations(source: str, module: str) -> list[str]:
+    outcomes = f"{AUTH_SESSION}.outcomes"
+    return [
+        f"{module}:{line} imports {target}"
+        for line, target in _import_targets(source, module)
+        if target == outcomes or target.startswith(outcomes + ".")
+    ]
 
 
-def test_orphan_services_use_governance_definitions() -> None:
-    from app.services._orphaned_items import core, governance, resolution, workflow
-
-    assert hasattr(governance, "OrphanItemDefinition")
-    assert hasattr(governance, "OrphanDetectionPlan")
-    assert hasattr(governance, "OrphanResolutionRequirements")
-    assert hasattr(governance, "OrphanDisplayProjection")
-    assert set(governance.ORPHAN_ITEM_DEFINITIONS) >= {"risk", "control", "kri"}
-
-    core_source = inspect.getsource(core)
-    workflow_source = inspect.getsource(workflow)
-    resolution_source = inspect.getsource(resolution)
-
-    assert "load_orphan_display_projection" in core_source
-    assert "orphan_capability_flags" in workflow_source
-    assert "orphan_item_definition" in resolution_source
+def _http_response_violations(source: str, module: str) -> list[str]:
+    return [
+        f"{module}:{line} imports {target}"
+        for line, target in _import_targets(source, module)
+        if target.endswith(".JSONResponse")
+        or any(target == prefix or target.startswith(prefix + ".") for prefix in HTTP_RESPONSE_MODULES)
+    ]
 
 
-def test_orphan_resolution_requirements_come_from_governance() -> None:
-    from app.services._orphaned_items import governance, resolution_plan
-
-    assert hasattr(governance, "orphan_resolution_requirements")
-
-    plan_source = inspect.getsource(resolution_plan)
-    assert "orphan_resolution_requirements" in plan_source
-    assert 'item_type in {"risk", "control"}' not in plan_source
-    assert 'item_type == "kri"' not in plan_source
+def _auth_session_modules() -> dict[str, str]:
+    package = REPO_ROOT / "backend/app/services/_auth_session"
+    return {
+        f"{AUTH_SESSION}.{path.stem}": path.read_text(encoding="utf-8")
+        for path in sorted(package.glob("*.py"))
+        if path.stem != "__init__"
+    }
 
 
-def test_auth_routes_use_session_outcome_module() -> None:
-    from app.api.v1.endpoints.auth import refresh, sso
-    from app.services._auth_session import outcomes
-
-    assert hasattr(outcomes, "RefreshSessionOutcome")
-    assert hasattr(outcomes, "SsoSessionOutcome")
-    assert hasattr(outcomes, "SessionCookiePlan")
-    assert hasattr(outcomes, "SessionAuditPlan")
-    assert hasattr(outcomes, "resolve_refresh_session")
-    assert hasattr(outcomes, "resolve_sso_start")
-    assert hasattr(outcomes, "resolve_sso_exchange")
-    assert hasattr(outcomes, "apply_session_cookie_plan")
-    assert hasattr(outcomes, "record_session_audit_plan")
-
-    refresh_source = inspect.getsource(refresh)
-    sso_source = inspect.getsource(sso)
-
-    assert "resolve_refresh_session" in refresh_source
-    assert "resolve_sso_start" in sso_source
-    assert "resolve_sso_exchange" in sso_source
-    assert "_revoke_rotated_refresh_descendants" not in refresh_source
-    assert "_jit_provision_user" not in sso_source
+def test_auth_session_split_modules_do_not_import_the_outcome_module() -> None:
+    modules = _auth_session_modules()
+    errors = [
+        error
+        for name in SPLIT_MODULES_BELOW_OUTCOMES
+        for error in _back_import_violations(modules[f"{AUTH_SESSION}.{name}"], f"{AUTH_SESSION}.{name}")
+    ]
+    assert errors == []
 
 
-def test_auth_session_outcomes_delegate_to_split_modules() -> None:
-    from app.services._auth_session import audit, cookies, jit, outcomes, refresh, sso_challenges, sso_identity
-
-    assert hasattr(refresh, "resolve_refresh_session")
-    assert hasattr(sso_challenges, "resolve_sso_start")
-    assert hasattr(sso_challenges, "resolve_sso_exchange")
-    assert hasattr(sso_identity, "verify_sso_identity")
-    assert hasattr(jit, "resolve_jit_user")
-    assert hasattr(cookies, "apply_session_cookie_plan")
-    assert hasattr(audit, "record_session_audit_plan")
-
-    for module_name in (
-        "audit",
-        "cookies",
-        "jit",
-        "refresh",
-        "sso_challenges",
-        "sso_identity",
-    ):
-        assert _imports_relative_module("backend/app/services/_auth_session/outcomes.py", module_name)
-
-    outcome_source = inspect.getsource(outcomes)
-    assert "app.api.v1.endpoints.auth" not in outcome_source
+@pytest.mark.parametrize(
+    "seeded",
+    [
+        "from . import outcomes\n",
+        "from .outcomes import resolve_refresh_session\n",
+        "from app.services._auth_session.outcomes import record_session_audit_plan as audit\n",
+        "import app.services._auth_session.outcomes\n",
+    ],
+)
+def test_seeded_outcome_back_import_is_rejected(seeded: str) -> None:
+    module = f"{AUTH_SESSION}.refresh"
+    source = _auth_session_modules()[module]
+    assert _back_import_violations(source + seeded, module)
 
 
-def test_auth_session_split_modules_are_not_facade_back_wrappers() -> None:
-    for relative_path in (
-        "backend/app/services/_auth_session/refresh.py",
-        "backend/app/services/_auth_session/sso_challenges.py",
-        "backend/app/services/_auth_session/jit.py",
-    ):
-        assert not _imports_module(relative_path, "app.services._auth_session.outcomes")
-        assert "from . import outcomes" not in _source(relative_path)
-        assert not _has_varargs_forwarder(relative_path)
-
-    outcome_source = _source("backend/app/services/_auth_session/outcomes.py")
-    for implementation_detail in (
-        "descendant_stmt =",
-        "select(RefreshToken).where",
-        "SsoChallenge(",
-        "normalize_business_role(",
-    ):
-        assert implementation_detail not in outcome_source
+def test_split_module_may_import_sibling_contracts() -> None:
+    # The rule targets the outcome module only; moving shared types between
+    # split modules (for example into contracts) stays allowed.
+    module = f"{AUTH_SESSION}.jit"
+    seeded = "from .contracts import SsoFailure\nfrom .audit import record_session_audit_plan\n"
+    assert _back_import_violations(_auth_session_modules()[module] + seeded, module) == []
 
 
-def test_corrective_architecture_gate_rejects_shallow_split_modules_identity() -> None:
-    for relative_path in (
-        "backend/app/services/_auth_session/contracts.py",
-        "backend/app/services/_auth_session/sso_challenges.py",
-        "backend/app/services/_auth_session/jit.py",
-    ):
-        source = _source(relative_path)
-        assert "JSONResponse" not in source
-        assert "fastapi.responses" not in source
-    assert "error_response" not in _source("backend/app/services/_auth_session/contracts.py")
+def test_auth_session_services_do_not_build_http_responses() -> None:
+    errors = [
+        error
+        for module, source in _auth_session_modules().items()
+        if module != f"{AUTH_SESSION}.{COOKIE_APPLIER}"
+        for error in _http_response_violations(source, module)
+    ]
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    "seeded",
+    [
+        "from fastapi.responses import JSONResponse\n",
+        "from fastapi import JSONResponse as Reply\n",
+        "import starlette.responses\n",
+        "from starlette.responses import Response\n",
+    ],
+)
+def test_seeded_http_response_dependency_is_rejected(seeded: str) -> None:
+    module = f"{AUTH_SESSION}.contracts"
+    assert _http_response_violations(_auth_session_modules()[module] + seeded, module)
+
+
+def test_session_services_may_read_the_request_and_schemas() -> None:
+    module = f"{AUTH_SESSION}.sso_challenges"
+    seeded = "from starlette.requests import Request\nfrom app.schemas.auth import SsoStartResponse\n"
+    assert _http_response_violations(_auth_session_modules()[module] + seeded, module) == []
