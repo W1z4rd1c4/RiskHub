@@ -14,14 +14,21 @@ from app.schemas.riskhub import (
     ApprovalScenarioUpdate,
 )
 from app.services._authorization_capabilities import approval_scenario_capabilities
+from app.services._governed_mutations import (
+    ACCOUNTABILITY_ALLOWED_APPROVER_ROLES,
+    FIXED_PROCESS_POLICY,
+    SCENARIO_KEY,
+    FixedProcessPolicyDefinition,
+    load_fixed_process_scenario_for_update,
+)
+from app.services._governed_mutations import (
+    PROCESS_ALLOWED_APPROVER_ROLES as ALLOWED_APPROVER_ROLES,
+)
 from app.services._governed_mutations.fixed_accountability_policy import (
     ACCOUNTABILITY_SCENARIO_KEY,
     FIXED_ACCOUNTABILITY_POLICY,
     FixedAccountabilityPolicyDefinition,
     load_fixed_accountability_scenario_for_update,
-)
-from app.services._governed_mutations.fixed_accountability_policy import (
-    ALLOWED_APPROVER_ROLES as ACCOUNTABILITY_ALLOWED_APPROVER_ROLES,
 )
 from app.services._governed_mutations.fixed_asset_policy import (
     ASSET_ALLOWED_APPROVER_ROLES,
@@ -29,13 +36,6 @@ from app.services._governed_mutations.fixed_asset_policy import (
     FIXED_ASSET_POLICY,
     FixedAssetPolicyDefinition,
     load_fixed_asset_scenario_for_update,
-)
-from app.services._governed_mutations.fixed_policy import (
-    ALLOWED_APPROVER_ROLES,
-    FIXED_PROCESS_POLICY,
-    SCENARIO_KEY,
-    FixedProcessPolicyDefinition,
-    load_fixed_process_scenario_for_update,
 )
 from app.services._governed_mutations.fixed_vendor_policy import (
     FIXED_VENDOR_POLICY,

@@ -40,6 +40,18 @@ from app.services._approval_queue.vendor import (
     live_vendor_resolver_approval_ids,
     valid_vendor_approvals,
 )
+from app.services._governed_mutations import (
+    IdentityTrim,
+    JsonArrayLength,
+    JsonFieldArrayLength,
+    JsonFieldArrayText,
+    JsonFieldBoolean,
+    JsonFieldText,
+    JsonFieldType,
+    JsonObjectLength,
+    JsonType,
+    any_governed_mutation_proposal_exists_clause,
+)
 from app.services._governed_mutations.asset_identity import (
     ASSET_ARCHIVE_KIND,
     ASSET_EDIT_KIND,
@@ -49,18 +61,6 @@ from app.services._governed_mutations.asset_identity import (
 )
 from app.services._governed_mutations.fixed_asset_policy import ASSET_SCENARIO_KEY
 from app.services._governed_mutations.fixed_vendor_policy import VENDOR_SCENARIO_KEY
-from app.services._governed_mutations.process_identity import (
-    _IdentityTrim,
-    _JsonArrayLength,
-    _JsonFieldArrayLength,
-    _JsonFieldArrayText,
-    _JsonFieldBoolean,
-    _JsonFieldText,
-    _JsonFieldType,
-    _JsonObjectLength,
-    _JsonType,
-    any_governed_mutation_proposal_exists_clause,
-)
 from app.services._governed_mutations.process_mutations import (
     valid_extended_process_approval_ids,
 )
@@ -1347,30 +1347,30 @@ def _vendor_approval_visibility_clause(
                     ApprovalRequest.action_type == ApprovalActionType.CREATE,
                     GovernedMutationProposal.primary_resource_id.is_(None),
                     ApprovalRequest.resource_id.is_(None),
-                    _JsonObjectLength(
+                    JsonObjectLength(
                         GovernedMutationProposal.base_versions
                     )
                     == 0,
-                    _JsonObjectLength(
+                    JsonObjectLength(
                         GovernedMutationProposal.before_snapshot
                     )
                     == 0,
-                    _JsonFieldType(
+                    JsonFieldType(
                         GovernedMutationProposal.proposed_changes,
                         literal("after"),
                     )
                     == "object",
-                    _JsonFieldType(
+                    JsonFieldType(
                         GovernedMutationProposal.derived_impact_snapshot,
                         literal("before"),
                     )
                     == "null",
-                    _JsonFieldType(
+                    JsonFieldType(
                         GovernedMutationProposal.derived_impact_snapshot,
                         literal("after"),
                     )
                     == "object",
-                    _JsonArrayLength(
+                    JsonArrayLength(
                         GovernedMutationProposal.impacted_resources_snapshot
                     )
                     == 0,
@@ -1435,25 +1435,25 @@ def _vendor_approval_visibility_clause(
 
 def _strict_vendor_proposal_shape_clause() -> ColumnElement[bool]:
     scenario = GovernedMutationProposal.scenario_snapshot
-    roles_length = _JsonFieldArrayLength(scenario, literal("approver_roles"))
-    first_role = _JsonFieldArrayText(
+    roles_length = JsonFieldArrayLength(scenario, literal("approver_roles"))
+    first_role = JsonFieldArrayText(
         scenario,
         literal("approver_roles"),
         literal(0),
     )
-    second_role = _JsonFieldArrayText(
+    second_role = JsonFieldArrayText(
         scenario,
         literal("approver_roles"),
         literal(1),
     )
     return and_(
         CanonicalUuid4(GovernedMutationProposal.proposal_id),
-        _IdentityTrim(GovernedMutationProposal.primary_resource_name) != "",
-        _JsonType(scenario) == "object",
-        _JsonObjectLength(scenario) == 3,
-        _JsonFieldText(scenario, literal("key")) == VENDOR_SCENARIO_KEY,
-        _JsonFieldBoolean(scenario, literal("requires_approval")) == "true",
-        _JsonFieldType(scenario, literal("approver_roles")) == "array",
+        IdentityTrim(GovernedMutationProposal.primary_resource_name) != "",
+        JsonType(scenario) == "object",
+        JsonObjectLength(scenario) == 3,
+        JsonFieldText(scenario, literal("key")) == VENDOR_SCENARIO_KEY,
+        JsonFieldBoolean(scenario, literal("requires_approval")) == "true",
+        JsonFieldType(scenario, literal("approver_roles")) == "array",
         roles_length.in_((1, 2)),
         first_role.in_(("risk_manager", "cro")),
         or_(roles_length == 1, second_role.in_(("risk_manager", "cro"))),
@@ -1463,12 +1463,12 @@ def _strict_vendor_proposal_shape_clause() -> ColumnElement[bool]:
             literal("approver_roles"),
             ApprovalRequest.scenario_approver_roles,
         ),
-        _JsonType(GovernedMutationProposal.base_versions) == "object",
-        _JsonType(GovernedMutationProposal.before_snapshot) == "object",
-        _JsonType(GovernedMutationProposal.after_snapshot) == "object",
-        _JsonType(GovernedMutationProposal.derived_impact_snapshot) == "object",
-        _JsonType(GovernedMutationProposal.proposed_changes) == "object",
-        _JsonType(GovernedMutationProposal.impacted_resources_snapshot)
+        JsonType(GovernedMutationProposal.base_versions) == "object",
+        JsonType(GovernedMutationProposal.before_snapshot) == "object",
+        JsonType(GovernedMutationProposal.after_snapshot) == "object",
+        JsonType(GovernedMutationProposal.derived_impact_snapshot) == "object",
+        JsonType(GovernedMutationProposal.proposed_changes) == "object",
+        JsonType(GovernedMutationProposal.impacted_resources_snapshot)
         == "array",
         _JsonBoundedShape(GovernedMutationProposal.scenario_snapshot),
         _JsonBoundedShape(GovernedMutationProposal.base_versions),
@@ -1485,24 +1485,24 @@ def _strict_vendor_proposal_shape_clause() -> ColumnElement[bool]:
 def _strict_asset_proposal_shape_clause() -> ColumnElement[bool]:
     """SQL-side fail-closed envelope checks for correlated notification reads."""
     scenario = GovernedMutationProposal.scenario_snapshot
-    roles_length = _JsonFieldArrayLength(scenario, literal("approver_roles"))
-    first_role = _JsonFieldArrayText(
+    roles_length = JsonFieldArrayLength(scenario, literal("approver_roles"))
+    first_role = JsonFieldArrayText(
         scenario,
         literal("approver_roles"),
         literal(0),
     )
-    second_role = _JsonFieldArrayText(
+    second_role = JsonFieldArrayText(
         scenario,
         literal("approver_roles"),
         literal(1),
     )
     return and_(
         CanonicalUuid4(GovernedMutationProposal.proposal_id),
-        _JsonType(scenario) == "object",
-        _JsonObjectLength(scenario) == 3,
-        _JsonFieldText(scenario, literal("key")) == ASSET_SCENARIO_KEY,
-        _JsonFieldBoolean(scenario, literal("requires_approval")) == "true",
-        _JsonFieldType(scenario, literal("approver_roles")) == "array",
+        JsonType(scenario) == "object",
+        JsonObjectLength(scenario) == 3,
+        JsonFieldText(scenario, literal("key")) == ASSET_SCENARIO_KEY,
+        JsonFieldBoolean(scenario, literal("requires_approval")) == "true",
+        JsonFieldType(scenario, literal("approver_roles")) == "array",
         roles_length.in_((1, 2)),
         first_role.in_(("risk_manager", "cro")),
         or_(roles_length == 1, second_role.in_(("risk_manager", "cro"))),
@@ -1512,12 +1512,12 @@ def _strict_asset_proposal_shape_clause() -> ColumnElement[bool]:
             literal("approver_roles"),
             ApprovalRequest.scenario_approver_roles,
         ),
-        _JsonType(GovernedMutationProposal.base_versions) == "object",
-        _JsonType(GovernedMutationProposal.before_snapshot) == "object",
-        _JsonType(GovernedMutationProposal.after_snapshot) == "object",
-        _JsonType(GovernedMutationProposal.derived_impact_snapshot) == "object",
-        _JsonType(GovernedMutationProposal.proposed_changes) == "object",
-        _JsonType(GovernedMutationProposal.impacted_resources_snapshot) == "array",
+        JsonType(GovernedMutationProposal.base_versions) == "object",
+        JsonType(GovernedMutationProposal.before_snapshot) == "object",
+        JsonType(GovernedMutationProposal.after_snapshot) == "object",
+        JsonType(GovernedMutationProposal.derived_impact_snapshot) == "object",
+        JsonType(GovernedMutationProposal.proposed_changes) == "object",
+        JsonType(GovernedMutationProposal.impacted_resources_snapshot) == "array",
         _JsonBoundedShape(GovernedMutationProposal.scenario_snapshot),
         _JsonBoundedShape(GovernedMutationProposal.base_versions),
         _JsonBoundedShape(GovernedMutationProposal.before_snapshot),

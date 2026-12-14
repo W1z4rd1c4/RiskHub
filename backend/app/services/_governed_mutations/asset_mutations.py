@@ -1017,32 +1017,3 @@ async def _lock_impacted_assets_for_submission(
         raise ValidationError("An impacted Asset is no longer available")
     return {item.id: item for item in locked}
 
-
-async def approve_asset_mutation(
-    db: AsyncSession,
-    *,
-    approval_id: int,
-    current_user: User,
-    resolution_notes: str,
-) -> ApprovalRequest:
-    from .asset_resolution import approve_asset_mutation as resolve
-
-    return await resolve(db, approval_id=approval_id, current_user=current_user, resolution_notes=resolution_notes)
-
-
-async def cancel_asset_mutation(db: AsyncSession, *, approval_id: int, current_user: User) -> ApprovalRequest:
-    from .asset_resolution import cancel_asset_mutation as cancel
-
-    return await cancel(db, approval_id=approval_id, current_user=current_user)
-
-
-async def reject_asset_mutation(
-    db: AsyncSession,
-    *,
-    approval_id: int,
-    current_user: User,
-    resolution_notes: str,
-) -> ApprovalRequest:
-    from .asset_resolution import reject_asset_mutation as reject
-
-    return await reject(db, approval_id=approval_id, current_user=current_user, resolution_notes=resolution_notes)

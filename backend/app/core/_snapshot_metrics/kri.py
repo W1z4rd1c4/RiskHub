@@ -3,8 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.risk import Risk, RiskStatus
-from app.services._kri_history import clock
-from app.services.kri_populations import kri_breach_condition, live_clause, overdue_clause, overdue_period_end
+from app.services.kri_populations import kri_breach_condition, live_clause, overdue_clause
 
 
 def _live_kri_count_query(department_ids: list[int] | None) -> Select:
@@ -38,14 +37,13 @@ async def calculate_kri_health(db: AsyncSession, department_ids: list[int] | Non
     return round((kris_within or 0) / total_kris * 100)
 
 
-def _is_overdue(frequency: str, last_period_end: clock.date, *, today: clock.date) -> bool:
-    return overdue_period_end(frequency=frequency, last_period_end=last_period_end, today=today) is not None
-
-
 async def count_overdue_kris(db: AsyncSession, department_ids: list[int] | None) -> int:
     # Live observations include never-reported KRIs per ADR-012; stored snapshots
-    # remain immutable and are read without reclassification.
-    query = _live_kri_count_query(department_ids).where(overdue_clause(today=clock.today()))
+    # remain immutable and are read without reclassification. Deferred so each call
+    # reads the KRI-history clock that the rest of the KRI surfaces read.
+    from app.services._kri_history import today
+
+    query = _live_kri_count_query(department_ids).where(overdue_clause(today=today()))
     return await db.scalar(query) or 0
 
 

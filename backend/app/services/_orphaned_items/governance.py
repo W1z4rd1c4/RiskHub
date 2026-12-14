@@ -14,11 +14,12 @@ from app.models.process import Process
 from app.models.risk import Risk
 from app.models.threat import Threat
 from app.models.vendor import Vendor
-from app.services._governed_mutations.asset_impact import (
-    asset_impact_is_protected,
+from app.services._governed_mutations import (
+    asset_impact_from_derived,
+    vendor_impact_from_derived,
 )
 from app.services._governed_mutations.asset_impact import (
-    impact_from_derived as asset_impact_from_derived,
+    asset_impact_is_protected,
 )
 from app.services._governed_mutations.fixed_accountability_policy import (
     load_fixed_accountability_scenario,
@@ -31,9 +32,6 @@ from app.services._governed_mutations.fixed_policy import (
 )
 from app.services._governed_mutations.fixed_vendor_policy import (
     load_fixed_vendor_scenario,
-)
-from app.services._governed_mutations.vendor_impact import (
-    impact_from_derived as vendor_impact_from_derived,
 )
 from app.services._governed_mutations.vendor_impact import (
     vendor_impact_is_protected,
