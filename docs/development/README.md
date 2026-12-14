@@ -495,7 +495,10 @@ check. Preserve workflow permissions, conditions and negative security cases.
 drift from `ci-gate-contract.json` or a shortened Dependabot cooldown fails the required
 `Frontend + Repo Contracts` check, not only the backend suite.
 `test_required_repo_contracts_target_runs_the_ci_contract_tests` fails if either file
-leaves that target.
+leaves that target, if the target's pytest line holds anything besides
+`cd backend && $(BACKEND_PYTHON) -m pytest -q` and test files (such as `-k`,
+`--deselect`, `|| true`, a pipe or `;`), or if any recipe line of the target starts with
+make's ignore-errors prefix `-`.
 
 Before merging a maintenance batch, require clean dependency installs, security
 audits, frontend unit/lint/type/build checks, full backend regression, applicable
