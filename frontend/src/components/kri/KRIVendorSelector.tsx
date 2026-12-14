@@ -4,8 +4,10 @@ import { Building2, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { labelTextClassName } from '@/components/ui/label';
 import { useTranslation } from '@/i18n/hooks';
 import { EmptyState, LoadingState } from '@/components/ui/state';
+import { cn } from '@/lib/utils';
 
 export interface KRIVendorOption {
     id: number;
@@ -68,7 +70,7 @@ export function KRIVendorSelector({
     return (
         <div className="space-y-4">
             <div>
-                <p id={labelId} className="mb-2 text-eyebrow">
+                <p id={labelId} className={cn('mb-2', labelTextClassName)}>
                     {t('kris:vendor_assignment.label')}
                 </p>
                 <p className="text-xs text-muted-foreground leading-relaxed">
