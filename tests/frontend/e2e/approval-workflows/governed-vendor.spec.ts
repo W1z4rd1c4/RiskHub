@@ -1,5 +1,6 @@
 /** Issue #87 — protected Vendor pending state and requester cancellation. */
 import AxeBuilder from '@axe-core/playwright';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from '../fixtures/auth.fixture';
 import { E2E_ICT_VENDOR } from '../fixtures/e2e-data';
@@ -19,6 +20,14 @@ import {
 } from '../helpers/ict-register';
 import { waitForDataLoad } from '../helpers/wait';
 import { ApprovalsPage } from '../pages/ApprovalsPage';
+
+const ARCHIVE_ACTION = /^(Archive|Archivovat)$/;
+const RESTORE_ACTION = /^(Unarchive|Obnovit z archivu)$/;
+
+/** A Vendor header action, by its visible label, inside the entity header. */
+function vendorHeaderAction(page: Page, name: RegExp): Locator {
+    return page.locator('[data-slot="entity-actions"]').getByRole('button', { name });
+}
 
 test.describe('Governed protected Vendor workflow (#87)', () => {
     test('accountability delta queues once, preserves truth, and rejection keeps the original owner', async ({
@@ -214,7 +223,9 @@ test.describe('Governed protected Vendor workflow (#87)', () => {
             await ensureVendorArchived(E2E_ICT_VENDOR.registration_id, false);
             await riskManagerPage.goto(`/vendors/${vendorId}`);
             await waitForDataLoad(riskManagerPage);
-            await riskManagerPage.locator('button[title="Archive"], button[title="Archivovat"]').click();
+            // The header actions are labelled buttons (#185): locate them by
+            // accessible name inside the entity header, not by a title tooltip.
+            await vendorHeaderAction(riskManagerPage, ARCHIVE_ACTION).click();
             const dialog = riskManagerPage.getByRole('alertdialog');
             await dialog.getByRole('textbox', { name: /Request reason|Důvod žádosti/ }).fill(reason);
             const queued = riskManagerPage.waitForResponse((response) => (
@@ -246,10 +257,9 @@ test.describe('Governed protected Vendor workflow (#87)', () => {
 
             await riskManagerPage.goto(`/vendors/${vendorId}`);
             await waitForDataLoad(riskManagerPage);
-            await expect(riskManagerPage.locator(
-                'button[title="Unarchive"], button[title="Obnovit z archivu"]',
-            ))
-                .toHaveCount(0);
+            // Anchor the absence check on the rendered header so it cannot pass vacuously.
+            await expect(riskManagerPage.locator('[data-slot="entity-header"]')).toBeVisible();
+            await expect(vendorHeaderAction(riskManagerPage, RESTORE_ACTION)).toHaveCount(0);
 
             const resolverApprovals = new ApprovalsPage(croPage);
             await resolverApprovals.navigate();
@@ -266,13 +276,12 @@ test.describe('Governed protected Vendor workflow (#87)', () => {
                 response.request().method() === 'POST'
                 && new URL(response.url()).pathname === `/api/v1/vendors/${vendorId}/restore`
             ));
-            await riskManagerPage.locator(
-                'button[title="Unarchive"], button[title="Obnovit z archivu"]',
-            ).click();
+            await expect(vendorHeaderAction(riskManagerPage, ARCHIVE_ACTION)).toHaveCount(0);
+            await vendorHeaderAction(riskManagerPage, RESTORE_ACTION).click();
             expect((await restored).status()).toBe(200);
-            await expect(riskManagerPage.locator(
-                'button[title="Archive"], button[title="Archivovat"]',
-            )).toBeVisible();
+            // Anchor the absence check on the rendered header so it cannot pass vacuously.
+            await expect(riskManagerPage.locator('[data-slot="entity-header"]')).toBeVisible();
+            await expect(vendorHeaderAction(riskManagerPage, RESTORE_ACTION)).toHaveCount(0);
             const restoredVendor = await getVendorByRegistration(E2E_ICT_VENDOR.registration_id);
             expect(restoredVendor).not.toBeNull();
             expect(restoredVendor!.is_archived).toBe(false);
