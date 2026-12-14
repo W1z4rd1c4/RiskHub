@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Fail CI when security-sensitive workflows use mutable action or image refs."""
+"""Fail CI when security-sensitive workflows use mutable action or image refs.
+
+It also rejects unsafe pull-request checkouts: any `allow-unsafe-pr-checkout`
+input, and a `pull_request_target` or `workflow_run` trigger in a workflow that
+references the untrusted pull-request head (those triggers run with the base
+repository's secrets and write token).
+"""
 
 from __future__ import annotations
 
@@ -28,6 +34,22 @@ PINNED_SCANNER_IMAGE_RE = re.compile(
     r"^(?:docker\.io/)?(?:"
     + "|".join(re.escape(name) for name in SCANNER_IMAGE_NAMES)
     + r"):[^@\s'\"]+@sha256:[0-9a-f]{64}$"
+)
+UNSAFE_PR_CHECKOUT_INPUT_RE = re.compile(r"^\s*allow-unsafe-pr-checkout\s*:")
+PRIVILEGED_PR_TRIGGERS = ("pull_request_target", "workflow_run")
+_TRIGGER_NAMES = "|".join(PRIVILEGED_PR_TRIGGERS)
+PRIVILEGED_PR_TRIGGER_RES = (
+    # on:\n  pull_request_target:   /   on:\n  - workflow_run
+    re.compile(rf"^\s*(?:-\s+)?['\"]?(?:{_TRIGGER_NAMES})['\"]?\s*(?::|$)"),
+    # on: pull_request_target   /   on: [push, workflow_run]
+    re.compile(rf"^\s*['\"]?on['\"]?\s*:.*\b(?:{_TRIGGER_NAMES})\b"),
+)
+UNTRUSTED_PR_HEAD_RE = re.compile(
+    r"github\.event\.pull_request\.head\b"
+    r"|github\.head_ref\b"
+    r"|github\.event\.workflow_run\.head_"
+    r"|github\.event\.workflow_run\.pull_requests\b"
+    r"|refs/pull/"
 )
 DEFAULT_SECURITY_SCAN_PATHS = (
     Path("scripts/security/prod_readiness_audit/phases.py"),
@@ -62,11 +84,25 @@ def _validate_scanner_images(path: Path, lineno: int, line: str) -> list[str]:
 
 def validate_workflow(path: Path) -> list[str]:
     errors: list[str] = []
+    privileged_trigger_line: int | None = None
+    untrusted_head_lines: list[int] = []
 
     for lineno, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         line = raw_line.split("#", 1)[0].rstrip()
         if not line:
             continue
+
+        if UNTRUSTED_PR_HEAD_RE.search(line):
+            untrusted_head_lines.append(lineno)
+        if privileged_trigger_line is None and any(
+            pattern.match(line) for pattern in PRIVILEGED_PR_TRIGGER_RES
+        ):
+            privileged_trigger_line = lineno
+        if UNSAFE_PR_CHECKOUT_INPUT_RE.match(line):
+            errors.append(
+                f"{path}:{lineno}: 'allow-unsafe-pr-checkout' must not be set; "
+                "it re-enables checking out untrusted pull-request code",
+            )
 
         uses_match = USES_RE.match(line)
         if uses_match:
@@ -102,6 +138,13 @@ def validate_workflow(path: Path) -> list[str]:
                 errors.append(
                     f"{path}:{lineno}: workflow service image must include an explicit version tag and digest, found {target}",
                 )
+
+    if privileged_trigger_line is not None:
+        for lineno in untrusted_head_lines:
+            errors.append(
+                f"{path}:{lineno}: workflow triggered by {' or '.join(PRIVILEGED_PR_TRIGGERS)} "
+                f"(line {privileged_trigger_line}) must not reference the untrusted pull-request head",
+            )
 
     return errors
 
