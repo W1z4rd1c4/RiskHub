@@ -17,6 +17,12 @@ This runbook documents the tagged release flow for RiskHub.
   ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md) section 5). Release
   notes cite the lane table from the parity report and disclose every
   `SKIPPED_BY_OWNER` lane as omitted, not verified.
+- Before the audit, the Release Parity Gate runs `make -f scripts/Makefile
+  identity-negative-network` against disposable PostgreSQL/Redis services. It builds
+  the backend runtime and DB-task images and writes
+  `tests/results/identity-negative-network/custom-docker-{required,optional}.json`
+  for the candidate commit; without them the mandatory native Docker lanes are
+  `INFRA_BLOCKED` and parity is not `GO`.
 
 ## Required Inputs Before Tagging
 
@@ -35,7 +41,7 @@ This runbook documents the tagged release flow for RiskHub.
 2. Create and push the tag
    - Example: `git tag v1.2.3 && git push origin v1.2.3`
 3. GitHub Actions `release.yml` runs
-   - validates parity
+   - runs the native negative-network lanes, then validates parity
    - builds and pushes versioned GHCR images
    - builds and verifies the linux bundle
    - publishes the GitHub Release using the matching changelog section

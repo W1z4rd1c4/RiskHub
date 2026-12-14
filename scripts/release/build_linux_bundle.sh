@@ -117,6 +117,7 @@ cp -R "${REPO_ROOT}/frontend/dist" "${FRONTEND_STAGE}/dist"
 cp "${REPO_ROOT}/scripts/deploy/lib/render.py" "${DEPLOY_STAGE}/lib/render.py"
 cp -R "${REPO_ROOT}/scripts/deploy/templates/linux" "${DEPLOY_STAGE}/templates/linux"
 cp "${REPO_ROOT}/scripts/deploy/templates/riskhub.env.example" "${DEPLOY_STAGE}/templates/riskhub.env.example"
+cp "${REPO_ROOT}/scripts/deploy/templates/riskhub-native.env.example" "${DEPLOY_STAGE}/templates/riskhub-native.env.example"
 
 python3 - <<'PY' "${STAGE_ROOT}/manifest.json" "${VERSION}" "${REPO_ROOT}" "${STAGE_ROOT}"
 import hashlib

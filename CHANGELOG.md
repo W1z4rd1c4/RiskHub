@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `scripts/deploy.sh init` and `secrets-init` no longer default a new installation to Entra: pass `--user-management entra|custom` (ADR-019). The Linux release bundle now ships the native operator template `riskhub-native.env.example` beside the Entra template.
 - Past 9 unread notifications the bell is announced as "Notifications, more than 9 unread", matching its "9+" badge, with the exact unread count as its description.
 - Fixed `alembic upgrade head` failing with `invalid interpolation syntax` when the database URL password contains percent-encoded characters such as `%40`.
 - Corrected Dashboard summary export parity, quarterly comparison evidence, Dashboard freshness/cue semantics, department aggregation labels, Risk detail headings, and Issue evaluation-date export wording.
