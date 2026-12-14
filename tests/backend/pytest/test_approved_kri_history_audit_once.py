@@ -155,10 +155,14 @@ async def test_approved_kri_history_correction_is_audited_once(
     test_role_employee,
     test_user_cro: User,
 ) -> None:
-    import app.services._kri_history.clock as kri_clock
-    from app.services._kri_history.periods import latest_closed_period_for_date
+    from importlib import import_module
 
-    monkeypatch.setattr(kri_clock, "today", lambda: _SUBMISSION_DAY)
+    from app.services import _kri_history
+    from app.services._kri_history import latest_closed_period_for_date
+
+    # Patch the clock where the declared `today` lives, not at a pinned leaf path.
+    monkeypatch.setattr(import_module(_kri_history.today.__module__), "today", lambda: _SUBMISSION_DAY)
+    assert _kri_history.today() == _SUBMISSION_DAY
     await _grant(db_session, test_role_employee.id, "risks", "write")
     employee, kri = await _employee_kri(db_session, test_role_employee.id, code="CORRECT1")
     period_start, period_end = latest_closed_period_for_date(_SUBMISSION_DAY, kri.frequency)
