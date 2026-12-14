@@ -278,7 +278,7 @@ async def _load_visible_link_context(
     if asset_clause is not None:
         asset_query = asset_query.where(asset_clause)
     asset_labels: dict[int, str] = (
-        dict((await db.execute(asset_query)).tuples().all()) if candidate_asset_ids else {}
+        dict((await db.execute(asset_query)).all()) if candidate_asset_ids else {}
     )
     readable_asset_ids = set(asset_labels)
     for dependent_id, supporting_id in asset_link_rows:
@@ -295,7 +295,7 @@ async def _load_visible_link_context(
     candidate_vendor_ids = {vendor_id for _, vendor_id in vendor_rows}
     readable_vendor_ids = await visible_vendor_ids(db, current_user, candidate_vendor_ids)
     vendor_labels = dict(
-        (await db.execute(select(Vendor.id, Vendor.name).where(Vendor.id.in_(readable_vendor_ids)))).tuples().all()
+        (await db.execute(select(Vendor.id, Vendor.name).where(Vendor.id.in_(readable_vendor_ids)))).all()
     )
     for asset_id, vendor_id in vendor_rows:
         if vendor_id in readable_vendor_ids:
@@ -309,7 +309,7 @@ async def _load_visible_link_context(
     candidate_risk_ids = {risk_id for _, risk_id in risk_rows}
     readable_risk_ids = await visible_risk_ids(db, current_user, candidate_risk_ids)
     risk_labels = dict(
-        (await db.execute(select(Risk.id, Risk.risk_id_code).where(Risk.id.in_(readable_risk_ids)))).tuples().all()
+        (await db.execute(select(Risk.id, Risk.risk_id_code).where(Risk.id.in_(readable_risk_ids)))).all()
     )
     for asset_id, risk_id in risk_rows:
         if risk_id in readable_risk_ids:

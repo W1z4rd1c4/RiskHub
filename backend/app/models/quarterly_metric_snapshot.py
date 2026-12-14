@@ -6,9 +6,11 @@ represent point-in-time state rather than period-based events.
 """
 
 import enum
+from datetime import datetime
 
-from sqlalchemy import JSON, Column, DateTime, Index, Integer, String
+from sqlalchemy import JSON, DateTime, Index, Integer, String
 from sqlalchemy import Enum as SQLAEnum
+from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.db.base import Base
@@ -31,17 +33,17 @@ class QuarterlyMetricSnapshot(Base):
 
     __tablename__ = "quarterly_metric_snapshots"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
 
     # Quarter identifier (e.g., "2026-Q1")
-    quarter = Column(String(10), nullable=False, index=True)
+    quarter: Mapped[str] = mapped_column(String(10), nullable=False, index=True)
 
     # Year and quarter number for easier queries
-    year = Column(Integer, nullable=False)
-    quarter_number = Column(Integer, nullable=False)  # 1-4
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    quarter_number: Mapped[int] = mapped_column(Integer, nullable=False)  # 1-4
 
     # Snapshot type (quarter_end or manual)
-    snapshot_type: Column[SnapshotType] = Column(
+    snapshot_type: Mapped[SnapshotType] = mapped_column(
         SQLAEnum(
             SnapshotType,
             name="snapshottype",
@@ -53,18 +55,18 @@ class QuarterlyMetricSnapshot(Base):
     )
 
     # Timestamp when snapshot was captured
-    captured_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     # Department scope (null = global, otherwise specific department)
-    department_id = Column(Integer, nullable=True, index=True)
+    department_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
 
     # All metric values as JSON for flexibility
     # Structure: { "metric_name": value, ... }
-    metrics = Column(JSON, nullable=False)
+    metrics: Mapped[dict] = mapped_column(JSON, nullable=False)
 
     # Additional metadata
-    captured_by_user_id = Column(Integer, nullable=True)  # User who triggered manual capture
-    notes = Column(String(500), nullable=True)  # Optional notes for manual snapshots
+    captured_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # User who triggered manual capture
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)  # Optional notes for manual snapshots
 
     __table_args__ = (
         # Unique constraint: one snapshot per quarter per department (or global)

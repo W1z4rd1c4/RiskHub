@@ -21,7 +21,7 @@ React is the world standard for building interactive interfaces. By using **Vite
 ## The Memory: PostgreSQL and SQLAlchemy
 For our database, we chose **PostgreSQL**—the gold standard for open-source relational data. It is ACID-compliant, which is a fancy way of saying your data is safe even if the power cuts out mid-save.
 
-To talk to the database, we use **SQLAlchemy 2.0**. It allows our Python code to treat database rows like Python objects, making the code cleaner and the relationship between data easier to visualize.
+To talk to the database, we use **SQLAlchemy 2.1**. It allows our Python code to treat database rows like Python objects, making the code cleaner and the relationship between data easier to visualize.
 
 ## The Supporting Cast
 - **Lucide Icons**: For that crisp, modern visual language.

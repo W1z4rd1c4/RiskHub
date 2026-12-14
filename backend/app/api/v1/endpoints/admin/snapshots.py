@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, cast
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -14,16 +13,19 @@ from app.services.transaction_boundary import commit_service_transaction
 
 from ._deps import require_platform_admin
 
+if TYPE_CHECKING:
+    from app.models.quarterly_metric_snapshot import QuarterlyMetricSnapshot
+
 router = APIRouter()
 
 
-def _snapshot_response(snapshot, *, message: str) -> SnapshotResponse:
+def _snapshot_response(snapshot: QuarterlyMetricSnapshot, *, message: str) -> SnapshotResponse:
     return SnapshotResponse(
-        quarter=cast(str, snapshot.quarter),
-        year=cast(int, snapshot.year),
-        quarter_number=cast(int, snapshot.quarter_number),
-        captured_at=cast(datetime, snapshot.captured_at).isoformat(),
-        metrics=cast(dict[Any, Any], snapshot.metrics),
+        quarter=snapshot.quarter,
+        year=snapshot.year,
+        quarter_number=snapshot.quarter_number,
+        captured_at=snapshot.captured_at.isoformat(),
+        metrics=snapshot.metrics,
         message=message,
     )
 
@@ -78,11 +80,11 @@ async def list_quarterly_snapshots(
 
     return [
         SnapshotListItem(
-            id=cast(int, s.id),
-            quarter=cast(str, s.quarter),
-            year=cast(int, s.year),
-            quarter_number=cast(int, s.quarter_number),
-            captured_at=cast(datetime, s.captured_at).isoformat(),
+            id=s.id,
+            quarter=s.quarter,
+            year=s.year,
+            quarter_number=s.quarter_number,
+            captured_at=s.captured_at.isoformat(),
             snapshot_type=s.snapshot_type.value,
             has_metrics=bool(s.metrics),
         )

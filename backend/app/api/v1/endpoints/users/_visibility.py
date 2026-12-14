@@ -10,7 +10,7 @@ def build_visible_users_query(
     current_user: User,
     *,
     department_id: int | None = None,
-) -> Select[tuple[User]]:
+) -> Select[User]:
     """Build a user query scoped to the caller's visible users."""
     query = select(User)
 

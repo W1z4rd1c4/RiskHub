@@ -257,7 +257,6 @@ async def _load_visible_link_context(
                     )
                 )
             )
-            .tuples()
             .all()
         )
     candidate_vendor_ids = {row[1] for row in (*direct_vendor_rows, *transitive_vendor_rows)}
@@ -266,7 +265,7 @@ async def _load_visible_link_context(
             select(Vendor.id, Vendor.name).where(Vendor.id.in_(candidate_vendor_ids)),
             current_user,
         )
-        vendor_labels = dict((await db.execute(vendor_query)).tuples().all())
+        vendor_labels = dict((await db.execute(vendor_query)).all())
         readable_vendor_ids = set(vendor_labels)
         for process_id, vendor_id in (*direct_vendor_rows, *transitive_vendor_rows):
             if vendor_id in readable_vendor_ids:
@@ -284,7 +283,6 @@ async def _load_visible_link_context(
     if readable_risk_ids:
         risk_labels = dict(
             (await db.execute(select(Risk.id, Risk.risk_id_code).where(Risk.id.in_(readable_risk_ids))))
-            .tuples()
             .all()
         )
         for process_id, risk_id in risk_rows:
