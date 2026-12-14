@@ -11,7 +11,7 @@ from authz_contract_manifest import (  # type: ignore[import-not-found]
     FrontendLocalGateClassification,
 )
 
-from .contract_manifest import FRONTEND_SOURCE_SUFFIXES
+from .contract_manifest import FRONTEND_SOURCE_SUFFIXES, changed_diff_lines
 from .models import Finding
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -19,13 +19,11 @@ FRONTEND_LOCAL_GATE_PATTERN = re.compile(r"\b(PermissionGate|usePermissions|hasP
 
 
 def frontend_local_gate_lines_from_diff(diff_text: str) -> list[str]:
-    lines: list[str] = []
-    for line in diff_text.splitlines():
-        if line.startswith(("+++", "---")):
-            continue
-        if line.startswith("+") and FRONTEND_LOCAL_GATE_PATTERN.search(line[1:]):
-            lines.append(line[1:].strip())
-    return lines
+    return [
+        text.strip()
+        for marker, text in changed_diff_lines(diff_text)
+        if marker == "+" and FRONTEND_LOCAL_GATE_PATTERN.search(text)
+    ]
 
 
 def diff_has_frontend_local_gate_tokens(diff_text: str) -> bool:

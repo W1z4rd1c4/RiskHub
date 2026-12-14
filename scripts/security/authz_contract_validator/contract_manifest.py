@@ -94,13 +94,29 @@ def extract_contract_paths(actions: list[dict[str, Any]], repo_root: Path = REPO
     return paths
 
 
+def changed_diff_lines(diff_text: str) -> list[tuple[str, str]]:
+    """Return ``(marker, text)`` for every added/removed line of a patch.
+
+    Lines split on ``\\n`` only: a CR or other separator inside file content
+    must not move content onto a line without its ``+``/``-`` marker. The
+    ``---``/``+++`` file lines are skipped only in a section header (between
+    ``diff --git`` and the first ``@@``); in a hunk, ``+++x`` is the added
+    content line ``++x`` and still counts.
+    """
+    changes: list[tuple[str, str]] = []
+    in_header = False
+    for line in diff_text.split("\n"):
+        if line.startswith("diff --git "):
+            in_header = True
+        elif line.startswith("@@"):
+            in_header = False
+        elif not in_header and line.startswith(("+", "-")):
+            changes.append((line[0], line[1:]))
+    return changes
+
+
 def diff_has_frontend_authz_tokens(diff_text: str) -> bool:
-    for line in diff_text.splitlines():
-        if line.startswith(("+++", "---")):
-            continue
-        if line.startswith(("+", "-")) and FRONTEND_AUTHZ_TOKEN_PATTERN.search(line[1:]):
-            return True
-    return False
+    return any(FRONTEND_AUTHZ_TOKEN_PATTERN.search(text) for _, text in changed_diff_lines(diff_text))
 
 
 def is_exact_manifest_path(path_posix: str, raw_prefix: str) -> bool:
@@ -257,6 +273,7 @@ __all__ = [
     "CONTRACT_MD",
     "ContractPathReference",
     "Finding",
+    "changed_diff_lines",
     "diff_has_frontend_authz_tokens",
     "extract_contract_path_references",
     "extract_contract_paths",

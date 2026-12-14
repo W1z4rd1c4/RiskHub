@@ -84,6 +84,21 @@ C-quoted patch headers, so files whose names git would quote (non-ASCII, quotes,
 backslashes, control characters) stay subject to the doc-touch gate; a patch
 section that cannot be attributed to a changed path fails validation.
 
+`git_inputs.py` reads git output as bytes, decodes each record as UTF-8 with
+`surrogateescape` and splits patches on `\n` only, so a lone `\r` in file
+content can neither forge a `diff --git` header nor move an authorization token
+off its `+`/`-` line. Every `git diff` runs with `--no-renames --text
+--no-textconv --no-ext-diff`: a file moved out of a sensitive directory is
+classified under its old path too, and `.gitattributes` (`-diff`, `binary`,
+`diff=<driver>`) cannot replace a patch with "Binary files differ" or a
+textconv rendering. A patch header must name the same path on both sides
+(`a/X b/X`), several sections for one path (a type change) are merged, and a
+changed path without a section fails validation. Untracked files are checked
+against their full content. `contract_manifest.changed_diff_lines` skips
+`---`/`+++` only in a section header, so a content line such as `++i` still
+counts. `tests/backend/pytest/test_authz_contract_git_inputs.py` reproduces
+each bypass through the public CLI.
+
 ## Documented exception to the "public interface only" criterion (#268)
 
 #268 asks that validator tests use synthetic fixtures and call only the public
