@@ -29,6 +29,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -108,60 +109,63 @@ def main() -> int:
     results.mkdir(parents=True, exist_ok=True)
     (results / f"native-browser-{args.mfa_policy}.json").unlink(missing_ok=True)
     environment = os.environ | {"NO_PROXY": "localhost,127.0.0.1", "no_proxy": "localhost,127.0.0.1"}
-    vite = subprocess.Popen(
-        ["npm", "run", "dev", "--", "--host", "127.0.0.1", "--port", str(args.frontend_port), "--strictPort"],
-        cwd=FRONTEND,
-        env=environment | {"VITE_DEV_API_TARGET": backend_url},
-        stdout=(work / "vite.log").open("w"),
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
     outcomes: dict[str, int] = {}
     databases: list[str] = []
-    try:
-        wait_for(public_url + "/", 120, vite)
-        for spec in args.spec or SPECS:
-            name = f"riskhub_native_e2e_{run_id}_{re.sub(r'[^a-z0-9]', '_', spec)}"
-            database_url = urlunsplit(urlsplit(args.database_url)._replace(path=f"/{name}"))
-            fixture = work / spec
-            databases.append(name)
-            subprocess.run(
-                [sys.executable, str(SETUP / "native_fixture.py"), "prepare", "--root", str(fixture),
-                 "--database-url", database_url, "--redis-url", args.redis_url,
-                 "--public-url", public_url, "--mfa-policy", args.mfa_policy],
-                check=True,
-            )
-            backend = None
-            ensure_free(args.backend_port)
-            if spec not in SPEC_OWNED_BACKEND:
-                backend = subprocess.Popen(
-                    [sys.executable, str(SETUP / "native_fixture.py"), "serve", "--root", str(fixture),
-                     "--port", str(args.backend_port)],
-                    stdout=(work / f"{spec}-api.log").open("w"),
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
+    # Log handles stay open while their process runs and close once it is stopped.
+    with (work / "vite.log").open("w") as vite_log:
+        vite = subprocess.Popen(
+            ["npm", "run", "dev", "--", "--host", "127.0.0.1", "--port", str(args.frontend_port), "--strictPort"],
+            cwd=FRONTEND,
+            env=environment | {"VITE_DEV_API_TARGET": backend_url},
+            stdout=vite_log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            wait_for(public_url + "/", 120, vite)
+            for spec in args.spec or SPECS:
+                name = f"riskhub_native_e2e_{run_id}_{re.sub(r'[^a-z0-9]', '_', spec)}"
+                database_url = urlunsplit(urlsplit(args.database_url)._replace(path=f"/{name}"))
+                fixture = work / spec
+                databases.append(name)
+                subprocess.run(
+                    [sys.executable, str(SETUP / "native_fixture.py"), "prepare", "--root", str(fixture),
+                     "--database-url", database_url, "--redis-url", args.redis_url,
+                     "--public-url", public_url, "--mfa-policy", args.mfa_policy],
+                    check=True,
                 )
-                wait_for(backend_url + "/api/v1/auth/config", 90, backend)
-            try:
-                outcomes[spec] = subprocess.run(
-                    ["npx", "playwright", "test", "-c", "playwright.native.config.ts",
-                     f"../tests/frontend/e2e/{spec}.spec.ts", "--project=ci", "--workers=1", "--retries=0",
-                     f"--output={work / 'playwright' / spec}"],
-                    cwd=FRONTEND,
-                    env=environment | {
-                        "FRONTEND_URL": public_url,
-                        "BACKEND_URL": backend_url,
-                        "NATIVE_E2E_ROOT": str(fixture),
-                        "NATIVE_E2E_PYTHON": sys.executable,
-                        "NATIVE_E2E_HANDOFF": str(fixture / "handoff/admin.json"),
-                        "NATIVE_E2E_SERVE_PORT": str(args.backend_port),
-                        "NATIVE_E2E_RESULTS_DIR": str(results),
-                    },
-                ).returncode
-            finally:
-                stop(backend)
-    finally:
-        stop(vite)
+                with ExitStack() as spec_logs:
+                    backend = None
+                    ensure_free(args.backend_port)
+                    if spec not in SPEC_OWNED_BACKEND:
+                        backend = subprocess.Popen(
+                            [sys.executable, str(SETUP / "native_fixture.py"), "serve", "--root", str(fixture),
+                             "--port", str(args.backend_port)],
+                            stdout=spec_logs.enter_context((work / f"{spec}-api.log").open("w")),
+                            stderr=subprocess.STDOUT,
+                            start_new_session=True,
+                        )
+                        wait_for(backend_url + "/api/v1/auth/config", 90, backend)
+                    try:
+                        outcomes[spec] = subprocess.run(
+                            ["npx", "playwright", "test", "-c", "playwright.native.config.ts",
+                             f"../tests/frontend/e2e/{spec}.spec.ts", "--project=ci", "--workers=1", "--retries=0",
+                             f"--output={work / 'playwright' / spec}"],
+                            cwd=FRONTEND,
+                            env=environment | {
+                                "FRONTEND_URL": public_url,
+                                "BACKEND_URL": backend_url,
+                                "NATIVE_E2E_ROOT": str(fixture),
+                                "NATIVE_E2E_PYTHON": sys.executable,
+                                "NATIVE_E2E_HANDOFF": str(fixture / "handoff/admin.json"),
+                                "NATIVE_E2E_SERVE_PORT": str(args.backend_port),
+                                "NATIVE_E2E_RESULTS_DIR": str(results),
+                            },
+                        ).returncode
+                    finally:
+                        stop(backend)
+        finally:
+            stop(vite)
     specs = {spec: "PASS" if rc == 0 else "FAIL" for spec, rc in outcomes.items()}
     summary = {"mfa_policy": args.mfa_policy, "specs": specs}
     print(json.dumps(summary, sort_keys=True))
