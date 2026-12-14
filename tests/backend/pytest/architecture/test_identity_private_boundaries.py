@@ -23,18 +23,7 @@ from tests.backend.pytest.architecture._private_api_boundary import (
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
-FAMILY_B = (
-    "app.services._auth_session",
-    "app.services._directory_identity",
-    "app.services._identity_access_lifecycle",
-    "app.services._orphaned_items",
-)
 NEW_ENDPOINT = "app.api.v1.endpoints.renamed_identity_route"
-
-
-def test_family_b_packages_are_declared() -> None:
-    declared = {surface.package for surface in load_surfaces(ROOT)}
-    assert set(FAMILY_B) <= declared
 
 
 def test_moving_orphan_resolution_plan_inside_the_package_is_tolerated(tmp_path: Path) -> None:

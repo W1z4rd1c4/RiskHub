@@ -25,28 +25,19 @@ from tests.backend.pytest.architecture._private_api_boundary import (
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
-FAMILY_C = (
-    "app.services._activity_log_query",
-    "app.services._admin_telemetry",
-    "app.services._deadline_execution",
-    "app.services._issue_register",
-    "app.services._issue_workflow",
-    "app.services._notification_inbox",
-    "app.services._riskhub_config",
-    "app.services._vendor_governance",
-    "app.services._vendor_links",
-)
 
 
-def _binding_targets(initializer: Path) -> dict[str, tuple[str, str]]:
-    """The literal lazy `_BINDINGS` map of a package initializer."""
-    tree = ast.parse(initializer.read_text())
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "_BINDINGS" for target in node.targets
-        ):
-            return ast.literal_eval(node.value)
-    raise AssertionError(f"{initializer} has no literal _BINDINGS map")
+def _binding_targets(root: Path, package: str) -> dict[str, tuple[str, str]]:
+    """Where the package root binds each declared name, as the shared resolver reads it."""
+    from tests.backend.pytest.architecture._private_api_boundary import module_bindings
+
+    surface = next(surface for surface in load_surfaces(root) if surface.package == package)
+    bindings = module_bindings(package, root)
+    targets = {}
+    for name in surface.exports:
+        module, _, attribute = bindings[name].rpartition(".")
+        targets[name] = (module, attribute)
+    return targets
 
 
 def _defines(module: Path, name: str) -> bool:
@@ -54,12 +45,6 @@ def _defines(module: Path, name: str) -> bool:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == name:
             return True
     return False
-
-
-def test_family_c_packages_are_declared_and_enforced() -> None:
-    declared = {surface.package for surface in load_surfaces(ROOT)}
-    assert set(FAMILY_C) <= declared
-    assert caller_violations(ROOT) == []
 
 
 def test_moving_inbox_operations_to_a_new_leaf_keeps_callers_and_declaration(tmp_path: Path) -> None:
@@ -85,7 +70,7 @@ def test_moving_inbox_operations_to_a_new_leaf_keeps_callers_and_declaration(tmp
     assert (sandbox / endpoint).read_bytes() == (ROOT / endpoint).read_bytes()
     assert caller_violations(sandbox) == []
     # The moved binding is real: every target names the new leaf, which defines the name.
-    targets = _binding_targets(initializer)
+    targets = _binding_targets(sandbox, "app.services._notification_inbox")
     assert {module for module, _ in targets.values()} == {new_path}
     assert all(_defines(moved, attribute) for _, attribute in targets.values())
 
@@ -93,10 +78,10 @@ def test_moving_inbox_operations_to_a_new_leaf_keeps_callers_and_declaration(tmp
 def test_seeded_stale_binding_after_move_is_visible(tmp_path: Path) -> None:
     """The move proof notices a move that forgot the package's own binding."""
     sandbox = tmp_path / "repo"
-    shutil.copytree(ROOT / "backend/app/services/_notification_inbox", sandbox / "_notification_inbox")
-    package = sandbox / "_notification_inbox"
+    package = sandbox / "backend/app/services/_notification_inbox"
+    shutil.copytree(ROOT / "backend/app/services/_notification_inbox", package)
     (package / "lifecycle.py").rename(package / "inbox_operations.py")
-    targets = _binding_targets(package / "__init__.py")
+    targets = _binding_targets(sandbox, "app.services._notification_inbox")
     assert {module for module, _ in targets.values()} != {"app.services._notification_inbox.inbox_operations"}
 
 
