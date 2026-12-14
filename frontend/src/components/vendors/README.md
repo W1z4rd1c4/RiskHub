@@ -27,7 +27,7 @@ deliberately aligned with the individual risk page:
 - card-grid rendering for active linked entities
 - archived groups rendered separately under their own heading, each card with
   an Archived badge instead of whole-group opacity (audit 2026-09-30 GAP-D-14)
-- full-width dashed `Manage Existing Links` button
+- full-width dashed `Manage existing links` button
 
 `VendorLinkedRiskCard.tsx` is the vendor-side risk summary card used by the
 linked-risks grid (gross/net scores as D1 `SeverityBadge`s).
