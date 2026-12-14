@@ -653,11 +653,6 @@ class JsonType(FunctionElement):
     inherit_cache = True
 
 
-class JsonArrayLength(FunctionElement):
-    type = Integer()
-    inherit_cache = True
-
-
 class JsonObjectLength(FunctionElement):
     type = Integer()
     inherit_cache = True
@@ -766,16 +761,6 @@ def _compile_json_type_sqlite(element, compiler, **kw):
 @compiles(JsonType, "postgresql")
 def _compile_json_type_postgresql(element, compiler, **kw):
     return f"jsonb_typeof({compiler.process(element.clauses, **kw)})"
-
-
-@compiles(JsonArrayLength, "sqlite")
-def _compile_json_array_length_sqlite(element, compiler, **kw):
-    return f"json_array_length({compiler.process(element.clauses, **kw)})"
-
-
-@compiles(JsonArrayLength, "postgresql")
-def _compile_json_array_length_postgresql(element, compiler, **kw):
-    return f"jsonb_array_length({compiler.process(element.clauses, **kw)})"
 
 
 def _compiled_arguments(element, compiler, **kw) -> list[str]:
@@ -1560,7 +1545,6 @@ __all__ = [
     "GovernedProcessIdentity",
     "IdentityTrim",
     "InvalidGovernedProcessIdentity",
-    "JsonArrayLength",
     "JsonFieldArrayLength",
     "JsonFieldArrayText",
     "JsonFieldBoolean",
