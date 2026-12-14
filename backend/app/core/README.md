@@ -16,6 +16,8 @@ Shared backend runtime primitives: settings, logging, security, scheduling, pagi
   - Runtime hardening, request attribution, and production-safety helpers.
 - `datetime_utils.py`, `pagination.py`, `query_filters.py`, `snapshot_service.py`, `ttl_cache.py`
   - Cross-cutting utility modules used by multiple endpoint/service packages.
+- `redis_client.py`
+  - The API process's shared Redis client with a bounded, blocking connection pool sized by the Redis settings.
 - `sql_uuid.py`
   - Dialect-native canonical UUID4 SQL validation; callers retain their own domain envelopes and JSON rules.
 - `scheduler.py`
