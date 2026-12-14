@@ -26,8 +26,10 @@ Ratcheted by `npm run quality:ui-ratchet` (G-RATCHET, `frontend/scripts/quality/
 1. Design-system debt patterns from the 2026-09-30 UI-consistency audit (§4.1): `text-white`,
    raw palette colours, white/black alpha utilities, sub-11px fonts, `font-black`, raw
    `<button>`/text inputs/`<table>` outside the primitives, `dark:` variants, `style=` props,
-   `btn-primary`/`btn-secondary`, arbitrary colours/z-index/radii, ad-hoc spinners, `transition-all`, and
-   `!important` in `src/**/*.css`.
+   `btn-primary`/`btn-secondary`, arbitrary colours/z-index/radii, ad-hoc spinners, `transition-all`,
+   inline pill recipes (`pill-inline`), Framer transition `delay`/`delayChildren`/`staggerChildren`
+   keys (`motion-delay`, #191), hand-styled pressed `<Button>` view options instead of the shared
+   `SegmentedControl` (`segmented-adhoc`, #187), and `!important` in `src/**/*.css`.
 2. Since Phase 4 (audit §5.6 item 4.5) every pattern is a hard zero — any match fails, with no
    baseline tolerance — except the allowlisted ones: `hex-literal` (stored risk-type colour data
    in `src/hooks/useRiskHubConfig.ts`) and `important-css` (the reduced-motion override in
