@@ -1,5 +1,5 @@
 import { buildKriBreachRiskDestination } from '@/pages/dashboard/dashboardStats';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, ArrowRight, Activity } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { WidgetShell } from '@/components/dashboard/WidgetShell';
@@ -30,11 +30,17 @@ function KRIBreachPopulation({ departmentId, canUseDepartmentFilter, canReadDepa
     // #191: a section-scoped Retry re-runs this widget's own request; the error (and its focused
     // Retry button) stays on screen, marked busy, until the retry settles.
     const [attempt, setAttempt] = useState(0);
+    const isRetryRef = useRef(false);
 
     useEffect(() => {
         let cancelled = false;
         const fetchBreaches = async () => {
             setIsLoading(true);
+            // A department change is a new first load (the old failure no longer applies); a Retry
+            // keeps it. The `key` above also remounts per department; this keeps the population
+            // correct on its own, matching KRIStatusWidget.
+            if (!isRetryRef.current) setError(null);
+            isRetryRef.current = false;
             try {
                 const params = departmentId ? { department_id: departmentId } : undefined;
                 const data = await kriApi.getBreaches(params);
@@ -82,7 +88,10 @@ function KRIBreachPopulation({ departmentId, canUseDepartmentFilter, canReadDepa
         <Card className="h-full">
             <ErrorState
                 title={t('kri.breaches_load_failed')}
-                onRetry={() => setAttempt((value) => value + 1)}
+                onRetry={() => {
+                    isRetryRef.current = true;
+                    setAttempt((value) => value + 1);
+                }}
                 isRetrying={isLoading}
                 className="h-full"
                 testId="widget-error"

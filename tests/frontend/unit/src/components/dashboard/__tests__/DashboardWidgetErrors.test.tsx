@@ -135,6 +135,33 @@ describe('dashboard widget error states', () => {
         expect(await screen.findByTestId('widget-empty')).toBeInTheDocument();
     });
 
+    it.each([
+        ['breach', 'kri.breaches_load_failed', () => [getBreachesMock], () => [getOverdueMock, getDueSoonMock]],
+        ['status', 'kri.status_load_failed', () => [getOverdueMock, getDueSoonMock], () => [getBreachesMock]],
+    ] as const)('scopes the %s widget Retry to its own requests: the sibling widget is not refetched (#191, C2-P3)', async (_name, failedTitle, own, sibling) => {
+        const user = userEvent.setup();
+        own()[0].mockRejectedValueOnce(new Error('unavailable'));
+
+        render(
+            <MemoryRouter>
+                <KRIBreachWidget />
+                <KRIStatusWidget />
+            </MemoryRouter>,
+        );
+
+        const error = await screen.findByRole('alert');
+        expect(error).toHaveTextContent(failedTitle);
+        await waitFor(() => expect(screen.getAllByTestId('widget-empty')).toHaveLength(1));
+        for (const mock of [...own(), ...sibling()]) expect(mock).toHaveBeenCalledTimes(1);
+
+        await user.click(within(error).getByRole('button', { name: 'actions.retry' }));
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.getAllByTestId('widget-empty')).toHaveLength(2));
+
+        for (const mock of own()) expect(mock).toHaveBeenCalledTimes(2);
+        for (const mock of sibling()) expect(mock).toHaveBeenCalledTimes(1);
+    });
+
     it('shows a non-blocking department filter error when departments cannot load', async () => {
         getDepartmentsMock.mockRejectedValue(new Error('department api unavailable'));
 

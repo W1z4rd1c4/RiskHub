@@ -125,4 +125,27 @@ describe('KRIBreachWidget population count', () => {
         expect(screen.getByText('destinations.department_unavailable')).toBeVisible();
     });
 
+    it('drops a failure once the department changes: the new population is a fresh first load (#191, C2-P2)', async () => {
+        let resolveB!: (value: unknown[]) => void;
+        getBreachesMock.mockImplementation((params?: { department_id: number }) => (
+            params?.department_id === 2
+                ? new Promise((resolve) => { resolveB = resolve; })
+                : Promise.reject(new Error('department 1 unavailable'))
+        ));
+        selectedDepartment = 1;
+        const { rerender } = render(<MemoryRouter><KRIBreachWidget canReadDepartments canUseDepartmentFilter /></MemoryRouter>);
+        expect(await screen.findByTestId('widget-error')).toBeInTheDocument();
+
+        selectedDepartment = 2;
+        rerender(<MemoryRouter><KRIBreachWidget canReadDepartments canUseDepartmentFilter /></MemoryRouter>);
+        // The old department's failure no longer applies: the new request shows loading, not the stale alert.
+        expect(screen.getByTestId('widget-loading')).toBeInTheDocument();
+        expect(screen.queryByTestId('widget-error')).not.toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        await act(() => Promise.resolve(resolveB([{ id: 2, risk_id: 20, metric_name: 'B breach', current_value: 120, upper_limit: 100, unit: '%' }])));
+        expect(await screen.findByText('B breach')).toBeVisible();
+        expect(screen.queryByTestId('widget-error')).not.toBeInTheDocument();
+    });
+
 });
