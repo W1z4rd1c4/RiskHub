@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { Target, Calendar, User, Shield, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { CardHeader } from '@/components/ui/card';
+import { CardHeader, CardTitle } from '@/components/ui/card';
 import { MetricGaugeSvg } from '@/components/ui/MetricGaugeSvg';
 import type { KeyRiskIndicator } from '@/types/kri';
 import type { Risk } from '@/types/risk';
@@ -10,6 +10,7 @@ import { LoadingState } from '@/components/ui/state';
 import { formatKriUnit, formatKriUnitName } from '@/lib/kriUnits';
 import { getKriMonitoringMeta } from '@/lib/monitoringStatus';
 import { TableErrorState } from '@/components/tables/tableError/TableErrorState';
+import { DetailField, DetailFieldList } from '@/pages/detail/DetailField';
 import { DetailSectionStack } from '@/pages/detail/DetailSection';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 
@@ -51,7 +52,7 @@ export function KRIDetailOverviewTab({
                     animate={{ opacity: 1, y: 0 }}
                     className="glass-card lg:col-span-2"
                 >
-                    <CardHeader icon={Target} title={t('fields.current_value', { ns: 'kris' })} className="mb-6" />
+                    <CardHeader icon={Target} title={t('fields.current_value', { ns: 'kris' })} divider />
                     <div className="text-center py-8">
                         {/* GAP-D-03: translated unit suffix that agrees with the value. */}
                         <p className={`font-heading text-5xl font-bold tabular-nums mb-2 ${monitoring.textClassName}`}>
@@ -83,25 +84,25 @@ export function KRIDetailOverviewTab({
                     animate={{ opacity: 1, y: 0 }}
                     className="glass-card"
                 >
-                    <CardHeader icon={Calendar} title={t('overview.reporting', { ns: 'kris' })} />
+                    <CardHeader icon={Calendar} title={t('overview.reporting', { ns: 'kris' })} divider />
                     <div className="space-y-3">
                         <div className="flex items-center justify-between py-2 border-b border-border">
-                            <span className="text-xs text-muted-foreground">{t('common:labels.frequency')}</span>
+                            <span className="text-eyebrow">{t('common:labels.frequency')}</span>
                             <span className="text-sm font-bold text-foreground">{kri.frequency ? t(`frequencies.${kri.frequency}`, { ns: 'kris' }) : t('frequencies.quarterly', { ns: 'kris' })}</span>
                         </div>
                         <div className="flex items-center justify-between py-2 border-b border-border">
-                            <span className="text-xs text-muted-foreground flex items-center gap-1"><User aria-hidden="true" className="h-3 w-3" /> {t('common:labels.owner')}</span>
+                            <span className="text-eyebrow flex items-center gap-1"><User aria-hidden="true" className="h-3 w-3" /> {t('common:labels.owner')}</span>
                             <span className="text-sm font-bold text-foreground">{kri.reporting_owner_name || linkedRisk?.owner?.name || '—'}</span>
                         </div>
                         {kri.last_period_end && (
                             <div className="flex items-center justify-between py-2 border-b border-border">
-                                <span className="text-xs text-muted-foreground">{t('overview.last_period_end', { ns: 'kris' })}</span>
+                                <span className="text-eyebrow">{t('overview.last_period_end', { ns: 'kris' })}</span>
                                 <span className="text-sm font-bold text-foreground">{format.date(kri.last_period_end)}</span>
                             </div>
                         )}
                         {dueDate && (
                             <div className="flex items-center justify-between py-2">
-                                <span className="text-xs text-muted-foreground">{t('overview.due_date', { ns: 'kris' })}</span>
+                                <span className="text-eyebrow">{t('overview.due_date', { ns: 'kris' })}</span>
                                 <span className={`text-sm font-bold ${kri.monitoring_status === 'not_submitted' ? 'text-warning-text' : 'text-foreground'}`}>
                                     {format.date(dueDate)}
                                 </span>
@@ -117,7 +118,7 @@ export function KRIDetailOverviewTab({
                 animate={{ opacity: 1, y: 0 }}
                 className="glass-card"
             >
-                <CardHeader icon={Shield} title={t('fields.linked_risk', { ns: 'kris' })} className="mb-8" />
+                <CardHeader icon={Shield} title={t('fields.linked_risk', { ns: 'kris' })} divider />
 
                 {linkedRiskOutcome.kind === 'initial-loading' ? (
                     <LoadingState />
@@ -151,9 +152,9 @@ export function KRIDetailOverviewTab({
                             <div className="space-y-8">
                                 <div>
                                     <span className="text-eyebrow block mb-3">{t('common:labels.risk_name')}</span>
-                                    <h3 className="text-xl font-bold text-foreground group-hover:text-accent-text transition-colors duration-500 leading-tight">
+                                    <CardTitle as="h3" className="group-hover:text-accent-text transition-colors duration-500">
                                         {linkedRisk.name}
-                                    </h3>
+                                    </CardTitle>
                                     <p className="text-sm text-muted-foreground mt-1">{linkedRisk.process}</p>
                                 </div>
 
@@ -215,21 +216,18 @@ export function KRIDetailOverviewTab({
                 animate={{ opacity: 1, y: 0 }}
                 className="glass-card"
             >
-                <CardHeader title={t('overview.metadata', { ns: 'kris' })} />
-                <dl className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                    <div>
-                        <dt className="text-eyebrow">{t('fields.unit', { ns: 'kris' })}</dt>
-                        <dd className="text-sm font-bold text-foreground">{formatKriUnitName(kri.unit, t) || '—'}</dd>
-                    </div>
-                    <div>
-                        <dt className="text-eyebrow">{t('overview.last_updated', { ns: 'kris' })}</dt>
-                        <dd className="text-sm font-bold text-foreground">{kri.last_updated ? format.date(kri.last_updated) : '—'}</dd>
-                    </div>
-                    <div>
-                        <dt className="text-eyebrow">{t('common:labels.status')}</dt>
-                        <dd className={`text-sm font-bold ${monitoring.textClassName}`}>{t(monitoring.labelKey)}</dd>
-                    </div>
-                </dl>
+                <CardHeader title={t('overview.metadata', { ns: 'kris' })} divider />
+                <DetailFieldList className="grid-cols-2 md:grid-cols-3">
+                    <DetailField label={t('fields.unit', { ns: 'kris' })} value={formatKriUnitName(kri.unit, t)} />
+                    <DetailField
+                        label={t('overview.last_updated', { ns: 'kris' })}
+                        value={kri.last_updated ? format.date(kri.last_updated) : null}
+                    />
+                    <DetailField
+                        label={t('common:labels.status')}
+                        value={<span className={`font-semibold ${monitoring.textClassName}`}>{t(monitoring.labelKey)}</span>}
+                    />
+                </DetailFieldList>
             </motion.div>
         </DetailSectionStack>
     );

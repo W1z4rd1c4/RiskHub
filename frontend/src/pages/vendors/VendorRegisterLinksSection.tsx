@@ -8,7 +8,7 @@ import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { GovernedMutationReasonDialog } from '@/components/approvals/GovernedMutationReasonDialog';
 import { LinkedItemList, LinkedItemRow, LinkRemoveButton } from '@/components/linking/LinkedItemList';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
@@ -274,7 +274,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
 
     return (
         <Card as="section" className="space-y-6" data-testid="vendor-register-links-section">
-            <CardHeader icon={Workflow} title={t('register_links.title')} className="mb-0" />
+            <CardHeader icon={Workflow} title={t('register_links.title')} />
 
             {sectionError && pendingProcessAction === null && pendingAssetAction === null ? (
                 <InlineMessage tone="danger">{sectionError}</InlineMessage>
@@ -282,10 +282,10 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
 
             {canReadAssetLinks ? (
                 <div className="space-y-4" data-testid="vendor-asset-links-block">
-                    <h3 className="text-eyebrow flex items-center gap-2">
+                    <CardTitle as="h3" className="flex items-center gap-2">
                         <Boxes className="h-4 w-4 text-accent-text" aria-hidden="true" />
                         {t('register_links.assets_title')}
-                    </h3>
+                    </CardTitle>
                     {assetLinksQuery.isLoading ? (
                         <LoadingState layout="inline" />
                     ) : assetLinksQuery.isError && !assetLinksQuery.data ? (
@@ -373,10 +373,10 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
 
             {canReadProcessLinks ? (
                 <div className="space-y-4" data-testid="vendor-process-links-block">
-                    <h3 className="text-eyebrow flex items-center gap-2">
+                    <CardTitle as="h3" className="flex items-center gap-2">
                         <Workflow className="h-4 w-4 text-success-text" aria-hidden="true" />
                         {t('register_links.processes_title')}
-                    </h3>
+                    </CardTitle>
                     {processLinksQuery.isLoading ? (
                         <LoadingState layout="inline" />
                     ) : processLinksQuery.isError && !processLinksQuery.data ? (

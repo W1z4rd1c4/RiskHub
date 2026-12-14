@@ -9,7 +9,7 @@ import { GovernedMutationReasonDialog } from '@/components/approvals/GovernedMut
 import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import type { LinkMode } from '@/components/linking/linkTypes';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { AccessDeniedState, EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
@@ -156,10 +156,10 @@ function VendorLinkedEntitiesTabContent<T extends { id: number }>({
                 ) : null}
                 {entities.archived.length > 0 ? (
                     <div className="mt-8">
-                        <h3 className="text-eyebrow mb-4 flex items-center gap-2">
+                        <CardTitle as="h3" className="mb-4 flex items-center gap-2">
                             <span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground" />
                             {t(i18nKeys.archived, { count: entities.archived.length })}
-                        </h3>
+                        </CardTitle>
                         {/* GAP-D-14: no whole-group opacity; the heading and each card state the status. */}
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                             {entities.archived.map((item) => renderCard(item, () => onNavigate(item.id), { archived: true }))}
@@ -238,7 +238,6 @@ function VendorLinkedEntitiesTabContent<T extends { id: number }>({
                     icon={icon}
                     title={t(i18nKeys.tabTitle)}
                     description={t(i18nKeys.subtitle)}
-                    className="mb-6"
                     actions={canEdit && !isDenied ? (
                         <>
                             <Button

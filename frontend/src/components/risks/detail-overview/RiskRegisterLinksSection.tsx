@@ -13,7 +13,7 @@ import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFeedback } from '@/hooks/useFeedback';
 import { Button } from '@/components/ui/button';
-import { CardHeader } from '@/components/ui/card';
+import { CardHeader, CardTitle } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { useTranslation } from '@/i18n/hooks';
 import { LoadingState } from '@/components/ui/state';
@@ -189,7 +189,7 @@ function LinkBlock({
         <div className="space-y-4" data-testid={`${testIdPrefix}-block`}>
             <div className="flex items-center gap-2">
                 <Icon aria-hidden="true" className={`h-4 w-4 ${iconClass}`} />
-                <h3 className="text-eyebrow">{title}</h3>
+                <CardTitle as="h3">{title}</CardTitle>
             </div>
             {rows.length === 0 ? (
                 <p className="text-xs text-muted-foreground">{emptyLabel}</p>
@@ -484,7 +484,7 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
 
     return (
         <div className="glass-card space-y-6" data-testid="risk-register-links-section">
-            <CardHeader title={t('register_links.title')} className="mb-0 border-b border-border pb-4" />
+            <CardHeader title={t('register_links.title')} divider />
 
             {linkError && pendingProcessAction === null && pendingAssetAction === null ? (
                 <InlineMessage tone="danger">{linkError}</InlineMessage>

@@ -7,6 +7,7 @@ import { useTranslation } from '@/i18n/hooks';
 import { KRIFrequencies, type KRICreate, type KRIFrequency } from '@/types/kri';
 
 import type { KRIFormVendorContext, KriVisibleUser } from './kriForm.types';
+import { CardTitle } from '@/components/ui/card';
 
 /** Per-field validation messages (AX-04), already translated. */
 export type KriDetailFieldErrors = Partial<Record<'metric_name' | 'description', string>>;
@@ -44,9 +45,9 @@ export function KriDetailsStep({
 
     return (
         <section className="animate-in fade-in slide-in-from-right-4 duration-300">
-            <h2 className="text-eyebrow mb-4">
+            <CardTitle as="h2" className="mb-4">
                 {t('kris:form.details_heading')}
-            </h2>
+            </CardTitle>
 
             <div className="space-y-6">
                 <Field label={t('kris:fields.name')} required error={fieldErrors.metric_name}>

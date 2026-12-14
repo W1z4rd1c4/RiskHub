@@ -2,11 +2,12 @@ import { Clock, RotateCcw } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import type { ProcessPendingCreationRead } from '@/types/process';
 import type { ApprovalQueueTab } from '@/pages/approvals/approvalNavigation';
+import { DetailField, DetailFieldList } from '@/pages/detail/DetailField';
 
 interface ProcessPendingCreationsPanelProps {
     items: ProcessPendingCreationRead[];
@@ -66,19 +67,19 @@ export function ProcessPendingCreationsPanel({
                                 </div>
                                 {canViewDiff ? (
                                     <>
-                                        <h3 id={headingId} className="text-base font-bold text-foreground">
+                                        <CardTitle as="h3" id={headingId}>
                                             {itemName}
-                                        </h3>
-                                        <dl className="grid grid-cols-1 gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-                                            <div>
-                                                <dt className="font-bold uppercase tracking-wider text-muted-foreground">{t('form.owner')}</dt>
-                                                <dd>{safeLabel(item.proposed.process_owner, t('ownership_display.unknown_user'))}</dd>
-                                            </div>
-                                            <div>
-                                                <dt className="font-bold uppercase tracking-wider text-muted-foreground">{t('form.owner_department')}</dt>
-                                                <dd>{safeLabel(item.proposed.owning_department, t('ownership_display.unknown_department'))}</dd>
-                                            </div>
-                                        </dl>
+                                        </CardTitle>
+                                        <DetailFieldList className="gap-2 sm:grid-cols-2">
+                                            <DetailField
+                                                label={t('form.owner')}
+                                                value={safeLabel(item.proposed.process_owner, t('ownership_display.unknown_user'))}
+                                            />
+                                            <DetailField
+                                                label={t('form.owner_department')}
+                                                value={safeLabel(item.proposed.owning_department, t('ownership_display.unknown_department'))}
+                                            />
+                                        </DetailFieldList>
                                         <p className="text-sm text-muted-foreground">{item.reason}</p>
                                         <p className="flex items-center gap-1 text-xs text-muted-foreground">
                                             <Clock className="h-3 w-3" aria-hidden="true" />

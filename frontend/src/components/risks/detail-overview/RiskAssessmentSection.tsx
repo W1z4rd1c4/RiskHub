@@ -19,7 +19,7 @@ export function RiskAssessmentSection({ risk }: RiskAssessmentSectionProps) {
             animate={{ opacity: 1, y: 0 }}
             className="glass-card"
         >
-            <CardHeader icon={ShieldAlert} title={t('scores_heading', { ns: 'risks' })} className="mb-6 border-b border-border pb-4" />
+            <CardHeader icon={ShieldAlert} title={t('scores_heading', { ns: 'risks' })} divider />
 
             <div className="flex flex-col md:flex-row items-center justify-center gap-12 md:gap-24 py-4">
                 <RiskScoreMatrix

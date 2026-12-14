@@ -9,6 +9,7 @@ import { adminKeys } from '@/lib/queryKeys';
 import type { Tone } from '@/lib/tones';
 import { adminApi } from '@/services/adminApi';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
+import { CardTitle } from '@/components/ui/card';
 
 const LOG_LEVEL_TONES: Readonly<Record<string, Tone>> = {
     INFO: 'info',
@@ -65,7 +66,7 @@ export function LogsPanel() {
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-foreground">{t('application_logs.title')}</h2>
+                <CardTitle as="h2">{t('application_logs.title')}</CardTitle>
                 <ThemedSelect
                     triggerAriaLabel={t('application_logs.columns.event')}
                     value={eventFilter}

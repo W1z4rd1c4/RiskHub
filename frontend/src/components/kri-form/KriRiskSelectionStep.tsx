@@ -11,6 +11,7 @@ import type { RiskSummary } from '@/types/risk';
 
 import type { KRIFormVendorContext } from './kriForm.types';
 import { LoadingState } from '@/components/ui/state';
+import { CardTitle } from '@/components/ui/card';
 
 interface KriRiskSelectionStepProps {
     filteredRisks: RiskSummary[];
@@ -62,10 +63,10 @@ export function KriRiskSelectionStep({
     return (
         <section className="animate-in fade-in slide-in-from-right-4 duration-300">
             <div className="mb-4 flex items-center justify-between gap-4">
-                <h2 className="text-eyebrow flex items-center gap-2">
+                <CardTitle as="h2" className="flex items-center gap-2">
                     <Target className="h-4 w-4 text-accent-text" aria-hidden="true" />
                     {t('kris:actions.link_risk')}
-                </h2>
+                </CardTitle>
                 {vendorContext ? (
                     // #187: a view setting of the risk list below, so the shared segmented control.
                     <SegmentedControl

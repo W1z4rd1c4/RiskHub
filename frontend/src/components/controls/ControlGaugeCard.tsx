@@ -1,7 +1,7 @@
 import type * as React from 'react';
 import type { RiskControlLink } from '@/types/risk';
 import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
+import { CARD_TITLE_ROLE_CLASS, Card } from '@/components/ui/card';
 import { MetricGaugeSvg } from '@/components/ui/MetricGaugeSvg';
 import { useTranslation } from '@/i18n/hooks';
 import { getControlMonitoringMeta } from '@/lib/monitoringStatus';
@@ -50,9 +50,10 @@ export function ControlGaugeCard({ link, onClick, statusBadge }: ControlGaugeCar
         >
             <div className="flex justify-between items-start mb-4 gap-4">
                 <div className="flex-1 min-w-0">
-                    <h4 className="text-foreground font-bold text-sm leading-tight mb-1 group-hover:text-accent-text transition-colors truncate" title={controlName}>
+                    {/* A whole-card button cannot hold a heading; the name takes the card-title role recipe. */}
+                    <span className={cn(CARD_TITLE_ROLE_CLASS, 'mb-1 block truncate leading-tight transition-colors group-hover:text-accent-text')} title={controlName}>
                         {controlName}
-                    </h4>
+                    </span>
                     <span className="flex flex-wrap items-center gap-2">
                         {/* D6: metadata is body text (12px); `text-eyebrow` (11px) is for eyebrow labels only. */}
                         <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

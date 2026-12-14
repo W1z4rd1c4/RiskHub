@@ -45,8 +45,8 @@ export function RiskSummaryCards({
             animate="show"
             className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
         >
-            <motion.div variants={item} className="glass-card flex flex-col gap-6">
-                <CardHeader icon={Tag} title={t('overview.classification', { ns: 'risks' })} className="mb-0 border-b border-border pb-4" />
+            <motion.div variants={item} className="glass-card flex flex-col">
+                <CardHeader icon={Tag} title={t('overview.classification', { ns: 'risks' })} divider />
 
                 <div className="space-y-4">
                     <div className="flex justify-between items-center">
@@ -76,8 +76,8 @@ export function RiskSummaryCards({
                 </div>
             </motion.div>
 
-            <motion.div variants={item} className="glass-card flex flex-col gap-6">
-                <CardHeader icon={User} title={t('overview.ownership', { ns: 'risks' })} className="mb-0 border-b border-border pb-4" />
+            <motion.div variants={item} className="glass-card flex flex-col">
+                <CardHeader icon={User} title={t('overview.ownership', { ns: 'risks' })} divider />
 
                 <div className="space-y-5">
                     <div className="flex gap-3 items-start">
@@ -102,8 +102,8 @@ export function RiskSummaryCards({
                 </div>
             </motion.div>
 
-            <motion.div variants={item} className="glass-card flex flex-col gap-6">
-                <CardHeader icon={LinkIcon} title={t('overview.connections', { ns: 'risks' })} className="mb-0 border-b border-border pb-4" />
+            <motion.div variants={item} className="glass-card flex flex-col">
+                <CardHeader icon={LinkIcon} title={t('overview.connections', { ns: 'risks' })} divider />
 
                 <div className="space-y-4">
                     <div className="flex justify-between items-center gap-4">

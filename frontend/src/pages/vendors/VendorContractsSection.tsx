@@ -7,7 +7,7 @@ import { SortableTable } from '@/components/tables';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { TableErrorState, resolveTableErrorContract } from '@/components/tables/tableError';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { Input } from '@/components/ui/input';
@@ -308,7 +308,6 @@ export function VendorContractsSection({
             <CardHeader
                 icon={FileText}
                 title={t('contracts.title')}
-                className="mb-0"
                 actions={canManageContracts && !formOpen ? (
                     <Button variant="accent" data-testid="vendor-contract-add" onClick={openCreateForm}>
                         <Plus aria-hidden="true" />
@@ -551,10 +550,10 @@ export function VendorContractsSection({
                     aria-label={t('contracts.archived_heading', { count: archivedContracts.length })}
                     className="space-y-3"
                 >
-                    <h3 className="text-eyebrow flex items-center gap-2">
+                    <CardTitle as="h3" className="flex items-center gap-2">
                         <span className="h-2 w-2 rounded-full bg-muted-foreground" aria-hidden="true" />
                         {t('contracts.archived_heading', { count: archivedContracts.length })}
-                    </h3>
+                    </CardTitle>
                     {/* GAP-D-14: no group opacity; each row carries its own Archived status badge. */}
                     <SortableTable
                         data={archivedContracts}

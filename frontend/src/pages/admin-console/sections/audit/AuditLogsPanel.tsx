@@ -19,6 +19,7 @@ import { AuditLogsTable } from './AuditLogsTable';
 import { exportAuditLogsToCsv, exportAuditLogsToJson } from './auditExport';
 import { formatAuditEvent, getAuditEventTypes } from './auditPresentation';
 import { LogSettingsPanel } from './LogSettingsPanel';
+import { CardTitle } from '@/components/ui/card';
 
 const AUDIT_USER_LOOKUP_CHUNK_SIZE = 200;
 
@@ -109,7 +110,7 @@ export function AuditLogsPanel() {
 
             <div className="flex flex-wrap items-center justify-between gap-4 py-2">
                 <div className="flex items-center gap-4">
-                    <h2 className="text-lg font-semibold text-foreground">{t('audit.event_feed')}</h2>
+                    <CardTitle as="h2">{t('audit.event_feed')}</CardTitle>
                     <div className="flex items-center gap-2 rounded-full border border-border bg-tint/5 px-3 py-1">
                         <div aria-hidden="true" className={cn('w-2 h-2 rounded-full', autoRefresh ? 'bg-success animate-pulse' : 'bg-muted-foreground')} />
                         <Field layout="inline" label={t('audit.live')} className="items-center gap-2" labelClassName="text-xs text-muted-foreground">

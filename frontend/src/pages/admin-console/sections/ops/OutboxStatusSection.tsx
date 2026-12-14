@@ -1,4 +1,4 @@
-import { Card } from '@/components/ui/card';
+import { Card, CardTitle } from '@/components/ui/card';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { translateCode } from '@/lib/humanizeCode';
 import { cn } from '@/lib/utils';
@@ -17,7 +17,7 @@ export function OutboxStatusSection({ outboxStatus }: OutboxStatusSectionProps) 
         <Card tone="nested" padding="compact">
             <div className="flex items-center justify-between">
                 <div>
-                    <h3 className="text-sm font-semibold text-foreground">{t('health.outbox.title')}</h3>
+                    <CardTitle as="h3">{t('health.outbox.title')}</CardTitle>
                     <p className="text-muted-foreground mt-1 text-xs">{t('health.outbox.subtitle')}</p>
                 </div>
                 <span className={cn(

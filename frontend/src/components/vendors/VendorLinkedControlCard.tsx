@@ -1,9 +1,10 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { CARD_TITLE_ROLE_CLASS, Card, CardTitle } from '@/components/ui/card';
 import { MetricGaugeSvg } from '@/components/ui/MetricGaugeSvg';
 import { useTranslation } from '@/i18n/hooks';
 import { getControlMonitoringMeta } from '@/lib/monitoringStatus';
+import { cn } from '@/lib/utils';
 import type { LinkedControl } from '@/types/vendorLink';
 
 interface VendorLinkedControlCardProps {
@@ -35,16 +36,19 @@ export function VendorLinkedControlCard({ control, archived = false, onClick }: 
         <Card as="article" padding="compact" interactive className="group relative flex h-full flex-col p-5">
             <div className="mb-4 flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                    <h3 className="mb-1 truncate text-sm font-bold leading-tight text-foreground" title={controlName}>
+                    <CardTitle as="h3" className="mb-1 truncate leading-tight" title={controlName}>
                         <Button
                             variant={null}
                             size={null}
                             onClick={onClick}
-                            className="block h-auto max-w-full truncate p-0 text-left text-sm font-bold text-foreground after:absolute after:inset-0 after:rounded-2xl after:content-[''] group-hover:text-accent-text"
+                            className={cn(
+                                CARD_TITLE_ROLE_CLASS,
+                                "block h-auto max-w-full truncate p-0 text-left leading-tight after:absolute after:inset-0 after:rounded-2xl after:content-[''] group-hover:text-accent-text",
+                            )}
                         >
                             {controlName}
                         </Button>
-                    </h3>
+                    </CardTitle>
                     <span className="flex flex-wrap items-center gap-2">
                         <span className="text-eyebrow">{t('detail.control_badge', { ns: 'controls' })}</span>
                         {archived ? <Badge size="sm" tone="neutral">{t('controls:status.archived')}</Badge> : null}

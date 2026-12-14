@@ -2,7 +2,15 @@ import { forwardRef } from 'react';
 import type { SVGProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { Card, CardBody, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    CARD_TITLE_ROLE_CLASS,
+    Card,
+    CardBody,
+    CardFooter,
+    CardHeader,
+    CardTitle,
+    SECTION_TITLE_CLASS,
+} from '@/components/ui/card';
 import { renderWithoutProviders, screen } from '@test/render';
 
 // lucide-react is not resolvable from the external test root; stub icons with
@@ -107,5 +115,31 @@ describe('CardHeader / CardTitle', () => {
         );
         expect(screen.getByRole('heading', { level: 3, name: 'Details' })).toHaveClass('text-base', 'font-semibold');
         expect(screen.getByRole('heading', { level: 3, name: 'Standalone' })).toHaveClass('font-heading');
+    });
+
+    it('exposes the title role recipes for non-heading titles (#185)', () => {
+        renderWithoutProviders(
+            <>
+                <CardTitle as="h2">Section</CardTitle>
+                <CardTitle as="h3">Card</CardTitle>
+            </>,
+        );
+        expect(screen.getByRole('heading', { level: 2, name: 'Section' })).toHaveClass(...SECTION_TITLE_CLASS.split(' '));
+        expect(screen.getByRole('heading', { level: 3, name: 'Card' })).toHaveClass(...CARD_TITLE_ROLE_CLASS.split(' '));
+    });
+
+    it('owns the header-to-body spacing: one gap by default, a rule and a wider gap with divider (#185)', () => {
+        renderWithoutProviders(
+            <>
+                <CardHeader title="Plain" />
+                <CardHeader title="Summary" divider />
+            </>,
+        );
+        const plain = screen.getByRole('heading', { name: 'Plain' }).closest('[data-slot="card-header"]');
+        const divided = screen.getByRole('heading', { name: 'Summary' }).closest('[data-slot="card-header"]');
+        expect(plain).toHaveClass('mb-4');
+        expect(plain).not.toHaveClass('border-b');
+        expect(divided).toHaveClass('mb-6', 'border-b', 'border-border', 'pb-4');
+        expect(divided).not.toHaveClass('mb-4');
     });
 });

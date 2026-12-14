@@ -13,6 +13,7 @@ import { logError } from '@/services/logger';
 
 import { SessionsTable } from './SessionsTable';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
+import { CardTitle } from '@/components/ui/card';
 
 type DirectoryOutcome = {
     kind: 'status' | 'alert';
@@ -107,7 +108,7 @@ export function SessionsPanel() {
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-foreground">{t('sessions.title')}</h2>
+                <CardTitle as="h2">{t('sessions.title')}</CardTitle>
                 <div className="flex items-center gap-3">
                     <p className="text-sm text-muted-foreground">
                         {t('sessions.description')}

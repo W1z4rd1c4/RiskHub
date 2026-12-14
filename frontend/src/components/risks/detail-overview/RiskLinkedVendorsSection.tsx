@@ -25,7 +25,7 @@ export function RiskLinkedVendorsSection({
             animate={{ opacity: 1, x: 0 }}
             className="glass-card"
         >
-            <CardHeader icon={Handshake} title={t('overview.linked_vendors', { ns: 'risks' })} className="mb-6 border-b border-border pb-4" />
+            <CardHeader icon={Handshake} title={t('overview.linked_vendors', { ns: 'risks' })} divider />
 
             {linkedVendors.length === 0 ? (
                 <div className="py-10 text-center border-2 border-dashed border-border rounded-2xl">
