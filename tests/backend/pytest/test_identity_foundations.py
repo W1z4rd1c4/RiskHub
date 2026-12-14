@@ -257,12 +257,44 @@ def _entra_text_keys() -> list[str]:
     return keys
 
 
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
 @pytest.mark.parametrize("key", _entra_text_keys())
-def test_native_runtime_treats_empty_entra_text_settings_as_unset(tmp_path, monkeypatch, key):
-    monkeypatch.setenv(key, "")
+def test_native_runtime_treats_empty_entra_text_settings_as_unset(tmp_path, monkeypatch, key, blank):
+    monkeypatch.setenv(key, blank)
     settings = secure_native_settings(tmp_path)
     profile = production_contract.resolve_identity_profile(settings)
     production_contract.enforce_identity_release_admission(profile, settings, api_workers=4)
+
+
+# R2P-6: "An empty value is treated as unset" (ADR-019 section 3) holds in both
+# directions; an Entra runtime ignores blank native text settings.
+def _native_text_fields() -> list[str]:
+    return [
+        name
+        for name in production_contract._NATIVE_SETTING_FIELDS
+        if Settings.model_fields[name].annotation == str | None
+    ]
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t"])
+@pytest.mark.parametrize("field", _native_text_fields())
+def test_entra_runtime_treats_empty_native_text_settings_as_unset(field, blank):
+    settings = identity_settings(**{field: blank})
+    assert field in settings.model_fields_set
+    assert production_contract.resolve_identity_profile(settings).auth_mode == "microsoft_sso"
+
+
+@pytest.mark.parametrize("field", _native_text_fields())
+def test_entra_runtime_still_refuses_populated_native_text_settings(field):
+    with pytest.raises(ValueError, match=field.upper()):
+        production_contract.resolve_identity_profile(identity_settings(**{field: _FOREIGN_SENTINEL}))
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_render_and_startup_share_the_blank_is_unset_rule(blank):
+    for method, other in (("entra", "custom"), ("custom", "entra")):
+        config = {key: blank for key in production_contract.IDENTITY_METHOD_CONFIG_KEYS[other]}
+        assert production_contract.foreign_identity_method_inputs(method, config) == ()
 
 
 # R1-P2: blank or malformed required values are unset (ADR-019 section 3); the
