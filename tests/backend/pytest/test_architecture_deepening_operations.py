@@ -144,6 +144,8 @@ def test_issue_serialization_does_not_depend_on_workflow_lifecycle() -> None:
         "import app.services._issue_workflow as workflow\nworkflow.lifecycle",
         "import sys\nsys.modules['app.services._issue_workflow.lifecycle']",
         "def later():\n    from . import lifecycle",
+        "from .lifecycle import *",
+        "from app.services._issue_workflow.lifecycle import *",
     ],
 )
 def test_seeded_serialization_to_lifecycle_dependency_fails(seeded: str) -> None:

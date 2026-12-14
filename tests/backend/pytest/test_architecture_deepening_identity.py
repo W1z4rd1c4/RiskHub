@@ -83,6 +83,9 @@ def test_auth_session_split_modules_do_not_import_the_outcome_module() -> None:
         "import app.services._auth_session as session\nsession.resolve_sso_exchange\n",
         "def later():\n    from . import outcomes\n",
         "import importlib\nimportlib.import_module(computed_name)\n",
+        # Star imports reach the module, and through the root its bound names.
+        "from .outcomes import *\n",
+        "from app.services._auth_session import *\n",
     ],
 )
 def test_seeded_outcome_back_import_is_rejected(seeded: str) -> None:
@@ -122,6 +125,7 @@ def test_auth_session_services_do_not_build_http_responses() -> None:
         "from fastapi import responses as web\nweb.JSONResponse\n",
         "import importlib\nimportlib.import_module('fastapi.responses')\n",
         "__import__('starlette.responses')\n",
+        "from fastapi.responses import *\nJSONResponse({})\n",
     ],
 )
 def test_seeded_http_response_dependency_is_rejected(seeded: str) -> None:

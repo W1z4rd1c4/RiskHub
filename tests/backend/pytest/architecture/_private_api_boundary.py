@@ -787,36 +787,41 @@ def _module_file(module: str, root: Path) -> Path | None:
     return Path(origin) if origin and origin.endswith(".py") else None
 
 
-_BINDINGS_CACHE: dict[Path, dict[str, str]] = {}
+# Keyed by file and modification time, so a sandbox copy or an edited file is re-read.
+_BINDINGS_CACHE: dict[tuple[Path, int], tuple[dict[str, str], tuple[str, ...]]] = {}
 
 
-def module_bindings(module: str, root: Path = _REPO_ROOT) -> dict[str, str]:
-    """Names a module binds to another module's object: imports (eager, deferred or
-    type-checking) and a literal lazy `_BINDINGS = {name: (module, attribute)}` map."""
+def _module_index(module: str, root: Path) -> tuple[dict[str, str], tuple[str, ...]]:
+    """(names `module` binds to other modules' objects, modules it star-imports)."""
     path = _module_file(module, root)
     if path is None:
-        return {}
-    if path in _BINDINGS_CACHE:
-        return _BINDINGS_CACHE[path]
+        return {}, ()
+    key = (path.resolve(), path.stat().st_mtime_ns)
+    if key in _BINDINGS_CACHE:
+        return _BINDINGS_CACHE[key]
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (SyntaxError, UnicodeDecodeError):
-        return {}
+        return {}, ()
     package = module if path.name == "__init__.py" else module.rpartition(".")[0]
     bindings: dict[str, str] = {}
+    stars: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 bindings[alias.asname or alias.name.split(".")[0]] = (
                     alias.name if alias.asname else alias.name.split(".")[0]
                 )
-        elif isinstance(node, ast.ImportFrom) and not any(alias.name == "*" for alias in node.names):
+        elif isinstance(node, ast.ImportFrom):
             try:
                 source = resolve_name("." * node.level + (node.module or ""), package) if node.level else node.module
             except (ImportError, ValueError):
                 continue
             for alias in node.names:
-                bindings[alias.asname or alias.name] = f"{source}.{alias.name}"
+                if alias.name == "*":
+                    stars.append(source or "")
+                else:
+                    bindings[alias.asname or alias.name] = f"{source}.{alias.name}"
         elif (
             isinstance(node, ast.Assign)
             and any(isinstance(target, ast.Name) and target.id == "_BINDINGS" for target in node.targets)
@@ -829,8 +834,39 @@ def module_bindings(module: str, root: Path = _REPO_ROOT) -> dict[str, str]:
             for name, target in lazy.items():
                 if isinstance(name, str) and isinstance(target, tuple) and len(target) == 2:
                     bindings[name] = f"{target[0]}.{target[1]}"
-    _BINDINGS_CACHE[path] = bindings
-    return bindings
+
+    def chain(node: ast.AST) -> str | None:
+        if isinstance(node, ast.Name):
+            return bindings.get(node.id)
+        if isinstance(node, ast.Attribute):
+            prefix = chain(node.value)
+            return None if prefix is None else f"{prefix}.{node.attr}"
+        return None
+
+    # Module-level re-export assignments: `name = imported` or `name = imported.attribute`.
+    for _ in range(4):
+        for statement in tree.body:
+            if isinstance(statement, (ast.Assign, ast.AnnAssign)) and statement.value is not None:
+                value = chain(statement.value)
+                targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+                for target in targets:
+                    if value is not None and isinstance(target, ast.Name):
+                        bindings[target.id] = value
+    _BINDINGS_CACHE[key] = (bindings, tuple(stars))
+    return _BINDINGS_CACHE[key]
+
+
+def module_bindings(module: str, root: Path = _REPO_ROOT) -> dict[str, str]:
+    """Names a module binds to another module's object: imports (eager, deferred or
+    type-checking), module-level re-export assignments (`name = module.attribute`) and a
+    literal lazy `_BINDINGS = {name: (module, attribute)}` map. A lazy root that resolves
+    names any other way is rejected by `lazy_root_violations`, so this map is complete."""
+    return _module_index(module, root)[0]
+
+
+def star_sources(module: str, root: Path = _REPO_ROOT) -> tuple[str, ...]:
+    """Modules that `module` star-imports, so any name it does not bind may come from them."""
+    return _module_index(module, root)[1]
 
 
 def resolve_reexports(target: str, root: Path = _REPO_ROOT) -> list[str]:
@@ -848,12 +884,14 @@ def resolve_reexports(target: str, root: Path = _REPO_ROOT) -> list[str]:
         for split in range(len(parts) - 1, 0, -1):
             module, name, rest = ".".join(parts[:split]), parts[split], parts[split + 1 :]
             bound = module_bindings(module, root).get(name)
-            if bound is None:
+            candidates = [bound] if bound is not None else [f"{star}.{name}" for star in star_sources(module, root)]
+            if not candidates:
                 continue
-            resolved = ".".join([bound, *rest])
-            if resolved not in found:
-                found.append(resolved)
-                pending.append(resolved)
+            for candidate in candidates:
+                resolved = ".".join([candidate, *rest])
+                if resolved not in found:
+                    found.append(resolved)
+                    pending.append(resolved)
             break
     return found
 
@@ -863,7 +901,8 @@ def import_targets(
 ) -> list[tuple[int, str]]:
     """Every dotted target `module` reaches, with its line (with `calls_only`, every target it calls).
 
-    Covers absolute and relative `import`/`from` (also deferred ones),
+    Covers absolute and relative `import`/`from` (also deferred ones, and star
+    imports, which reach the module and every public name it binds),
     `importlib.import_module`/`__import__`/`sys.modules[...]` with string
     literals, `getattr(namespace, "name")`, dotted attribute chains on imported
     names and their simple aliases, and names re-exported through a package root
@@ -900,6 +939,19 @@ def import_targets(
                 continue
             for alias in node.names:
                 if alias.name == "*":
+                    # A star import runs `base` and binds its public names, including
+                    # the ones it binds to other modules (eagerly or lazily) or star-imports.
+                    starred, pending_stars = [base], [base]
+                    while pending_stars and len(starred) < 16:
+                        current = pending_stars.pop()
+                        add(node.lineno, current)
+                        for name in module_bindings(current, root):
+                            if not name.startswith("_"):
+                                add(node.lineno, f"{current}.{name}")
+                        for star in star_sources(current, root):
+                            if star not in starred:
+                                starred.append(star)
+                                pending_stars.append(star)
                     continue
                 add(node.lineno, f"{base}.{alias.name}")
                 names.setdefault(alias.asname or alias.name, set()).add(f"{base}.{alias.name}")

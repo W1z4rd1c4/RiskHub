@@ -839,3 +839,43 @@ def test_seeded_object_laundered_past_its_role_is_caught(caller: str, source: st
 )
 def test_object_held_within_its_role_is_allowed(caller: str, source: str) -> None:
     assert bound_object_violations(_loaded_caller(caller, source), load_surfaces(ROOT)) == []
+
+
+def _reexport_sandbox(root: Path) -> Path:
+    """A private `_pkgx` whose `forbidden` leaf is re-exported by public modules in each supported form."""
+    services = root / "backend/app/services"
+    (services / "_pkgx").mkdir(parents=True)
+    (root / "backend/app/__init__.py").write_text("")
+    (services / "__init__.py").write_text("")
+    (services / "_pkgx/forbidden.py").write_text("def f(): ...\n")
+    (services / "_pkgx/__init__.py").write_text("from .forbidden import f as f\n")
+    (services / "pub_root.py").write_text("from app.services._pkgx import f\n")
+    (services / "pub_chain.py").write_text("from app.services.pub_root import f\n")
+    (services / "pub_attribute.py").write_text("import app.services._pkgx.forbidden as _impl\nf = _impl.f\n")
+    (services / "pub_star.py").write_text("from app.services._pkgx.forbidden import *\n")
+    return root
+
+
+@pytest.mark.parametrize(
+    "seeded",
+    [
+        "from app.services.pub_chain import f",
+        "from app.services.pub_attribute import f",
+        "from app.services.pub_star import f",
+        "from app.services.pub_star import *",
+        "from app.services._pkgx import *",
+    ],
+    ids=["public-chain", "attribute-reexport", "star-reexport", "star-of-star-reexport", "star-of-root"],
+)
+def test_dependency_rule_follows_public_reexports(tmp_path: Path, seeded: str) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets
+
+    root = _reexport_sandbox(tmp_path)
+    forbidden = ("app.services._pkgx.forbidden",)
+    assert forbidden_import_targets(seeded, "app.services._pkgx.other", forbidden, root=root)
+    assert (
+        forbidden_import_targets(
+            "from app.services.pub_root import g", "app.services._pkgx.other", forbidden, root=root
+        )
+        == []
+    )
