@@ -262,7 +262,7 @@ describe('KRI create dirty-task protection', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Create KRI' }));
         const mismatchDialog = await screen.findByRole('alertdialog');
         fireEvent.click(within(mismatchDialog).getByRole('button', {
-            name: /Request parent Risk link approval/i,
+            name: /Request parent risk link approval/i,
         }));
         const reasonDialog = await screen.findByRole('alertdialog');
         fireEvent.change(within(reasonDialog).getByRole('textbox', { name: /Request reason/i }), {

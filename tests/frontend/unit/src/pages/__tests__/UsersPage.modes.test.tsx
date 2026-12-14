@@ -537,7 +537,7 @@ describe('UsersPage mode selection', () => {
         await screen.findByText('Visible Colleague');
         expect(screen.queryByText('Privileged')).not.toBeInTheDocument();
         expect(screen.queryByText('Sys Admins')).not.toBeInTheDocument();
-        expect(screen.queryByTitle('Edit Access')).not.toBeInTheDocument();
+        expect(screen.queryByTitle('Edit access')).not.toBeInTheDocument();
         expect(accessHandler).not.toHaveBeenCalled();
         expect(deptAccessHandler).not.toHaveBeenCalled();
         expect(directoryHandler).toHaveBeenCalledTimes(1);

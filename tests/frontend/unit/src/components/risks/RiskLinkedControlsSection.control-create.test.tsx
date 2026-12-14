@@ -127,7 +127,7 @@ describe('RiskLinkedControlsSection contextual Control creation', () => {
         await screen.findByTestId('control-form-lookups-ready');
         await fillValidControl(true);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Create Control' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create control' }));
 
         const toast = (await screen.findByText('Control created, but linking the selected risk failed.')).closest('li');
         expect(toast).toHaveAttribute('data-tone', 'warning');
@@ -140,7 +140,7 @@ describe('RiskLinkedControlsSection contextual Control creation', () => {
         await screen.findByTestId('control-form-lookups-ready');
         await fillValidControl(false);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Create Control' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Create control' }));
 
         await waitFor(() => expect(onRefreshData).toHaveBeenCalledTimes(1));
         expect(screen.getByText('No controls linked to this risk.')).toBeInTheDocument();

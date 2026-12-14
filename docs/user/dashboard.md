@@ -116,7 +116,7 @@ If you receive a stale or rejected approval, do not immediately resubmit the sam
 
 ## Finding, Filtering, and Evidence
 
-The **Export Overview summary (CSV)** button is available only in Overview when your access permits export. It downloads a CSV using the filters selected when you activate it. Changing filters or switching to a committee view does not retarget an export already in progress. If it fails, return to Overview to retry with those original filters; start a new export to use your current filters. Each attempt calculates current authorized data and records its own generation time, rather than reproducing a historical snapshot.
+The **Export overview summary (CSV)** button is available only in Overview when your access permits export. It downloads a CSV using the filters selected when you activate it. Changing filters or switching to a committee view does not retarget an export already in progress. If it fails, return to Overview to retry with those original filters; start a new export to use your current filters. Each attempt calculates current authorized data and records its own generation time, rather than reproducing a historical snapshot.
 
 Use filters first, then export. The summary export uses the same actor-visible population, filters, and configured Risk thresholds as the screen, and records its own generation time. Its metadata states that Risk Level applies only to Risk metrics, Control Status and Control Form apply only to Control metrics, and Vendor metrics are unaffected by those Risk and Control filters. Hidden metrics are not quantified.
 

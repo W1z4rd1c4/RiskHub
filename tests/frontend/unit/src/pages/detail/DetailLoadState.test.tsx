@@ -28,11 +28,11 @@ describe('DetailLoadUnavailableState', () => {
         const user = userEvent.setup();
         const onRetry = vi.fn();
         renderWithoutProviders(
-            <DetailLoadUnavailableState backLabel="Back to Risks" onBack={vi.fn()} onRetry={onRetry} />,
+            <DetailLoadUnavailableState backLabel="Back to risks" onBack={vi.fn()} onRetry={onRetry} />,
         );
 
         await user.click(screen.getByRole('button', { name: 'Retry' }));
         expect(onRetry).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole('button', { name: 'Back to Risks' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Back to risks' })).toBeEnabled();
     });
 });

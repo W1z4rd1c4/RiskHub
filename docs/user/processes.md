@@ -32,7 +32,7 @@ Actions are controlled by backend capabilities. A missing action can mean that t
 
 ## Where To Find It
 
-Open **Processes** from the sidebar. With no saved state in the URL, the register opens in **All** view with active records and the server's deterministic F-code order. Search by F-code, L0/L1/L2 name, Process Owner, or Owning Department. Select a row to open its detail. Authorized users see **New Process**, **Edit Process**, archive, restore, or export actions according to the capabilities returned by the server.
+Open **Processes** from the sidebar. With no saved state in the URL, the register opens in **All** view with active records and the server's deterministic F-code order. Search by F-code, L0/L1/L2 name, Process Owner, or Owning Department. Select a row to open its detail. Authorized users see **New process**, **Edit process**, archive, restore, or export actions according to the capabilities returned by the server.
 
 ## What You Can See and Change
 
@@ -46,13 +46,13 @@ The F-code is assigned once by the server and survives edits, archive, and resto
 
 ### Create a Process
 
-Select **New Process** and enter L0 and L1. Search the owner picker by name or email. Results include the owner’s email, home Department, and role so that you can distinguish people with similar names. Selecting an owner fills the Owning Department only when that field is empty. Review the proposed Department and change it if organizational ownership differs. The owner selection must not overwrite a Department you already chose.
+Select **New process** and enter L0 and L1. Search the owner picker by name or email. Results include the owner’s email, home Department, and role so that you can distinguish people with similar names. Selecting an owner fills the Owning Department only when that field is empty. Review the proposed Department and change it if organizational ownership differs. The owner selection must not overwrite a Department you already chose.
 
 Complete the available impact, criticality, continuity, and assessment inputs, then save. The server verifies that the owner and Department are active. After creation, confirm the safe owner summary, Department, stable F-code, localized values, and derived result.
 
 ### Edit accountability
 
-Open **Edit Process** and select an active replacement owner or Department. Ordinary field updates are available to Risk Manager/CRO users and, for the assigned record, the Process Owner or the manager of the Owning Department when backend capabilities permit them. Ownership does not grant general Process-register administration or access to linked objects.
+Open **Edit process** and select an active replacement owner or Department. Ordinary field updates are available to Risk Manager/CRO users and, for the assigned record, the Process Owner or the manager of the Owning Department when backend capabilities permit them. Ownership does not grant general Process-register administration or access to linked objects.
 
 Changing the owner never silently changes a populated Owning Department. Review both fields before saving. If the current owner is inactive and an orphan warning is present, ordinary business edits are locked. An authorized Governance user must resolve the pending item explicitly so the former relationship remains auditable until reassignment succeeds.
 

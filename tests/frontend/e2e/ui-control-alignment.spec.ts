@@ -94,13 +94,13 @@ test.describe('Activity Log filter row geometry (#186)', () => {
 });
 
 const DETAIL_CASES = [
-    { collection: 'risks', edit: 'Edit Risk' },
-    { collection: 'controls', edit: 'Edit Control' },
+    { collection: 'risks', edit: 'Edit risk' },
+    { collection: 'controls', edit: 'Edit control' },
     { collection: 'kris', edit: 'Edit KRI' },
-    { collection: 'assets', edit: 'Edit Asset' },
-    { collection: 'processes', edit: 'Edit Process' },
-    { collection: 'threats', edit: 'Edit Threat' },
-    { collection: 'vendors', edit: 'Edit Vendor' },
+    { collection: 'assets', edit: 'Edit asset' },
+    { collection: 'processes', edit: 'Edit process' },
+    { collection: 'threats', edit: 'Edit threat' },
+    { collection: 'vendors', edit: 'Edit vendor' },
 ] as const;
 
 interface EditableRecord {

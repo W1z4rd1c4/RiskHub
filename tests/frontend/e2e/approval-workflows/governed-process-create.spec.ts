@@ -49,7 +49,7 @@ async function approveRequest(page: Page, reason: string): Promise<void> {
     await waitForDataLoad(page);
     const card = await requestCard(page, reason);
     await card.getByRole('button', { name: /Approve|Schválit/ }).click();
-    const dialog = page.getByRole('dialog', { name: /Approve Request|Schválit žádost/ });
+    const dialog = page.getByRole('dialog', { name: /Approve request|Schválit žádost/ });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('textbox', {
         name: /Please provide a reason for this decision|Uveďte prosím důvod tohoto rozhodnutí/,
@@ -110,7 +110,7 @@ test.describe('Governed protected Process creation (#85)', () => {
             const ownCard = await requestCard(riskManagerPage, reason);
             await expect(ownCard.getByRole('button', { name: /Approve|Schválit/ })).toHaveCount(0);
             await expect(ownCard.getByRole('button', { name: /Reject|Zamítnout/ })).toHaveCount(0);
-            await expect(ownCard.getByRole('button', { name: /Cancel Request|Zrušit žádost/ })).toBeVisible();
+            await expect(ownCard.getByRole('button', { name: /Cancel request|Zrušit žádost/ })).toBeVisible();
 
             await riskManagerPage.goto('/processes');
             await waitForDataLoad(riskManagerPage);

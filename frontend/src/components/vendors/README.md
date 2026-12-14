@@ -23,7 +23,7 @@ Vendor detail now uses a single core page that embeds `VendorLinkedRisksTab`,
 deliberately aligned with the individual risk page:
 
 - a `Card` section with a `CardHeader` (`h2` title, decorative Lucide `icon`)
-  and `Button` actions for `Link Existing` plus `Add Risk` / `Add Control`
+  and `Button` actions for `Link existing` plus `Add risk` / `Add control`
 - card-grid rendering for active linked entities
 - archived groups rendered separately under their own heading, each card with
   an Archived badge instead of whole-group opacity (audit 2026-09-30 GAP-D-14)
@@ -41,7 +41,7 @@ control.
 entrypoint. It consumes the
 same backend-derived monitoring fields used by the KRI register/detail views so
 vendor-linked KRIs stay visually and semantically consistent with KRI pages.
-Its action bar now mirrors linked controls: `Link Existing` + `Add KRI`.
+Its action bar now mirrors linked controls: `Link existing` + `Add KRI`.
 
 `Add KRI` no longer relies on a best-effort follow-up vendor-link step. The
 vendor-context KRI form persists vendor assignment in the same save transaction,

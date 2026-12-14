@@ -59,7 +59,7 @@ describe('RoleModal permission presentation', () => {
         await user.type(screen.getByRole('textbox', { name: 'Role Identifier' }), 'risk_editor');
         await user.type(screen.getByRole('textbox', { name: 'Display Name' }), 'Risk Editor');
         await user.click(screen.getByRole('checkbox', { name: 'Can manage risks' }));
-        await user.click(screen.getByRole('button', { name: 'Save Role' }));
+        await user.click(screen.getByRole('button', { name: 'Save role' }));
 
         expect(onSave).toHaveBeenCalledWith({
             name: 'risk_editor',

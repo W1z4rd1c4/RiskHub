@@ -193,9 +193,9 @@ describe('ErrorState', () => {
     });
 
     it('renders extra actions next to retry', () => {
-        renderWithoutProviders(<ErrorState onRetry={vi.fn()} actions={<a href="/departments">Back to Departments</a>} layout="page" />);
+        renderWithoutProviders(<ErrorState onRetry={vi.fn()} actions={<a href="/departments">Back to departments</a>} layout="page" />);
         expect(screen.getByRole('alert')).toHaveClass('min-h-[60vh]');
-        expect(screen.getByRole('link', { name: 'Back to Departments' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Back to departments' })).toBeInTheDocument();
     });
 });
 

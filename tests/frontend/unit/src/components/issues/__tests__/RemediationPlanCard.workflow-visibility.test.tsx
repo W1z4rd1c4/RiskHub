@@ -122,11 +122,11 @@ describe('RemediationPlanCard workflow visibility', () => {
         expect(mockListAssignableOwners).not.toHaveBeenCalled();
 
         expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Start Remediation' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Update Progress' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Request Exception' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Approve Exception' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Close Issue' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Start remediation' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Update progress' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Request exception' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Approve exception' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Close issue' })).not.toBeInTheDocument();
     });
 
     it('shows workflow actions for non-closed issue and hides approve exception when no request exists', async () => {
@@ -142,12 +142,12 @@ describe('RemediationPlanCard workflow visibility', () => {
         expect(screen.getByTestId('workflow-closure-card')).toBeInTheDocument();
 
         expect(screen.getByRole('button', { name: 'Assign' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Start Remediation' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Update Progress' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Request Exception' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Close Issue' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Start remediation' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Update progress' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Request exception' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Close issue' })).toBeInTheDocument();
 
-        expect(screen.queryByRole('button', { name: 'Approve Exception' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Approve exception' })).not.toBeInTheDocument();
     });
 
     it('shows approve exception action only when a requested exception exists', async () => {
@@ -176,6 +176,6 @@ describe('RemediationPlanCard workflow visibility', () => {
 
         await waitFor(() => expect(mockListAssignableOwners).toHaveBeenCalled());
 
-        expect(screen.getByRole('button', { name: 'Approve Exception' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Approve exception' })).toBeInTheDocument();
     });
 });

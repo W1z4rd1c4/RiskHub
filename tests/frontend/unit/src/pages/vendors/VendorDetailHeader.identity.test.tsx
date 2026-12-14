@@ -54,7 +54,7 @@ describe('VendorDetailHeader identity', () => {
         expect(screen.getByRole('separator', { name: 'Identifier separator' })).toBeVisible();
         expect(screen.queryByText(`E2E-VREG-001${vendor.name}`)).not.toBeInTheDocument();
         // D14 / AX-06: a labelled back control and a breadcrumb trail ending at the record.
-        expect(screen.getByRole('button', { name: 'Back to Vendors' })).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Back to vendors' })).toBeVisible();
         const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
         expect(trail).toHaveTextContent(vendor.name);
     });

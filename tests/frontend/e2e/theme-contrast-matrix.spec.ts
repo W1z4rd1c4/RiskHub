@@ -954,7 +954,7 @@ test.describe('UX-24 audited theme matrix', () => {
       });
     });
     await visit(page, riskRoute);
-    const riskBackButton = page.getByRole('button', { name: 'Back to Risks' });
+    const riskBackButton = page.getByRole('button', { name: 'Back to risks' });
     await riskBackButton.hover();
     await expect.poll(
       () => riskBackButton.evaluate((element) => getComputedStyle(element).color),
@@ -1033,7 +1033,7 @@ test.describe('UX-24 audited theme matrix', () => {
     const addKriButton = page.getByRole('button', { name: /Add KRI/i });
     expect(await addKriButton.evaluate((element) => getComputedStyle(element).color))
       .toBe(lightForeground);
-    await page.getByRole('button', { name: /Link Existing/i }).first().click();
+    await page.getByRole('button', { name: /Link existing/i }).first().click();
     const linkDialog = page.getByTestId('link-management-dialog');
     await expect(linkDialog).toBeVisible();
     await expectReadableTypography(
@@ -1076,10 +1076,10 @@ test.describe('UX-24 audited theme matrix', () => {
     await expectReadableTypography(linkDialog.getByRole('button', { name: 'Clear' }), 'Link Search clear action');
     await expect(linkSearchResult).toBeVisible();
     await suggestions.getByRole('button').first().click();
-    await expectReadableTypography(linkDialog.getByText('Confirm Linkage'), 'link confirmation heading');
+    await expectReadableTypography(linkDialog.getByText('Confirm linkage'), 'link confirmation heading');
     await expectReadableTypography(linkDialog.getByText('Owner Information'), 'link owner heading');
     await expectReadableTypography(linkDialog.getByRole('button', { name: 'Change' }), 'link change action');
-    await expectReadableTypography(linkDialog.getByRole('button', { name: 'Create Link' }), 'create-link action');
+    await expectReadableTypography(linkDialog.getByRole('button', { name: 'Create link' }), 'create-link action');
     await linkDialog.getByRole('button', { name: /^close$/i }).first().click();
     const manageExistingLinksButton = page.getByRole('button', { name: /Manage existing links/i });
     await manageExistingLinksButton.click();
@@ -1115,7 +1115,7 @@ test.describe('UX-24 audited theme matrix', () => {
       hasText: 'E2E test: Sensitive field change on non-priority risk',
     });
     await expect(legacyEditCard).toBeVisible();
-    await legacyEditCard.getByRole('button', { name: 'View Changes' }).click();
+    await legacyEditCard.getByRole('button', { name: 'View changes' }).click();
     const legacyChangeField = legacyEditCard
       .getByTestId(/^approval-legacy-changes-/)
       .getByText('Accountable owner', { exact: true });
@@ -1168,7 +1168,7 @@ test.describe('UX-24 audited theme matrix', () => {
       });
     });
     await visit(page, controlRoute);
-    const controlBackButton = page.getByRole('button', { name: 'Back to Catalog' });
+    const controlBackButton = page.getByRole('button', { name: 'Back to catalog' });
     await controlBackButton.hover();
     await expect.poll(
       () => controlBackButton.evaluate((element) => getComputedStyle(element).color),
@@ -1180,7 +1180,7 @@ test.describe('UX-24 audited theme matrix', () => {
     ).toBe(lightSecondaryHover);
     await page.getByRole('tab', { name: 'Execution History' }).click();
     await expect(page.getByRole('heading', { name: 'Execution Audit Trail' })).toBeVisible();
-    const logExecutionButton = page.getByRole('button', { name: 'Log Execution' });
+    const logExecutionButton = page.getByRole('button', { name: 'Log execution' });
     await expect(logExecutionButton).toBeVisible();
     await expectReadableTypography(logExecutionButton, 'control log-execution action');
     const executionDisclosure = page.getByRole('button', { name: /UX-24 Executor/i });
@@ -1194,8 +1194,8 @@ test.describe('UX-24 audited theme matrix', () => {
     expect(await nextExecution.evaluate((element) => getComputedStyle(element).color))
       .toBe(lightAccentText);
     const executionRow = executionDisclosure.locator('..');
-    const executionIssueAction = executionRow.getByRole('button', { name: 'New Issue' });
-    await expectReadableTypography(executionIssueAction, 'Execution New Issue action');
+    const executionIssueAction = executionRow.getByRole('button', { name: 'New issue' });
+    await expectReadableTypography(executionIssueAction, 'Execution New issue action');
     expect(await executionIssueAction.evaluate((element) => getComputedStyle(element).color))
       .toBe(lightForeground);
     await executionDisclosure.click();
@@ -1307,7 +1307,7 @@ test.describe('UX-24 audited theme matrix', () => {
     await logout(page);
     await loginAsDemoUser(page, DEMO_ACCOUNTS.ADMIN);
     await visit(page, ADMIN_AUDIT_ROUTE);
-    const addUserButton = page.getByRole('button', { name: /Add User|Add from AD/ });
+    const addUserButton = page.getByRole('button', { name: /Add user|Add from AD/ });
     await expect(addUserButton).toBeVisible();
     const accentFill = await resolveThemeColor(page, 'backgroundColor', 'hsl(var(--accent))');
     const accentHover = await resolveThemeColor(page, 'backgroundColor', 'hsl(var(--accent-hover))');
@@ -1322,9 +1322,9 @@ test.describe('UX-24 audited theme matrix', () => {
       { message: 'filled accent action reaches its opaque hover token' },
     ).toBe(accentHover);
 
-    const editAccessButton = page.getByRole('button', { name: /Edit Access/i }).first();
+    const editAccessButton = page.getByRole('button', { name: /Edit access/i }).first();
     await editAccessButton.click();
-    const accessDialog = page.getByRole('dialog', { name: /Edit Access Settings/i });
+    const accessDialog = page.getByRole('dialog', { name: /Edit access settings/i });
     await expect(accessDialog.getByTestId('access-edit-ready')).toBeVisible();
     // Save stays disabled until the access selection changes. The Button primitive fades a
     // disabled control and takes it out of pointer interaction (no hover token; the accent
@@ -1585,7 +1585,7 @@ test.describe('UX-24 audited theme matrix', () => {
       });
     });
     await visit(page, vendorRoute);
-    const vendorBackButton = page.getByRole('button', { name: 'Back to Vendors' });
+    const vendorBackButton = page.getByRole('button', { name: 'Back to vendors' });
     await vendorBackButton.hover();
     await expect.poll(
       () => vendorBackButton.evaluate((element) => getComputedStyle(element).color),
@@ -1893,7 +1893,7 @@ test.describe('UX-24 audited theme matrix', () => {
     await resolveButton.click();
     const resolveDialog = page.getByRole('dialog');
     await expect(resolveDialog).toBeVisible();
-    const resolveSubmitButton = resolveDialog.getByRole('button', { name: /Resolve Item|Link Risk|Submit for Approval/i });
+    const resolveSubmitButton = resolveDialog.getByRole('button', { name: /Resolve item|Link risk|Submit for Approval/i });
     // The fixture orphan has no owner candidates for this user, so the primary action stays
     // disabled until an owner is chosen: the Button primitive fades it on the accent fill (the
     // accent hover is asserted on the enabled Vendor Create action below).

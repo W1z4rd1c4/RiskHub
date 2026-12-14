@@ -5,23 +5,23 @@
     "title": "Create Issue"
   },
   "actions": {
-    "new_issue": "New Issue",
-    "create_issue": "Create Issue",
+    "new_issue": "New issue",
+    "create_issue": "Create issue",
     "creating": "Creating...",
     "refresh": "Refresh",
     "try_again": "Try again",
-    "back_to_issues": "Back to Issues",
+    "back_to_issues": "Back to issues",
     "cancel": "Cancel",
     "assign": "Assign",
-    "start_remediation": "Start Remediation",
-    "update_progress": "Update Progress",
-    "request_exception": "Request Exception",
-    "approve_exception": "Approve Exception",
-    "close_issue": "Close Issue"
+    "start_remediation": "Start remediation",
+    "update_progress": "Update progress",
+    "request_exception": "Request exception",
+    "approve_exception": "Approve exception",
+    "close_issue": "Close issue"
   },
   "quick_create": {
     "title": "Create Issue",
-    "submit": "Create Issue",
+    "submit": "Create issue",
     "creating": "Creating...",
     "close": "Close quick create modal",
     "context_label": "Source",

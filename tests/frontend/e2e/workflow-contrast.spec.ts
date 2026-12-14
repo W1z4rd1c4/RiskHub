@@ -188,7 +188,7 @@ for (const theme of ['light', 'riskhub', 'dark']) {
           },
         }));
         await page.goto('/dialog-contract.html?site=link.risk-linked-controls');
-        await page.getByRole('button', { name: locale === 'en' ? 'Link Existing' : 'Propojit existující', exact: true }).click();
+        await page.getByRole('button', { name: locale === 'en' ? 'Link existing' : 'Propojit existující', exact: true }).click();
         const dialog = page.getByTestId('link-management-dialog');
         const owner = dialog.getByText('Archived Control Owner', { exact: true });
         await expect(owner).toBeVisible();

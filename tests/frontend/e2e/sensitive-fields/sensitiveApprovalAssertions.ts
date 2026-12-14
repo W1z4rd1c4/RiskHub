@@ -30,5 +30,5 @@ export async function expectSensitiveApproval(page: Page, fixture: SensitiveAppr
     const field = changes.getByText(fixture.fieldLabel, { exact: true }).locator('..');
     await expect(field).toBeVisible();
     await expect(field.getByRole('deletion')).toHaveText(`Old Value: ${fixture.oldDisplayValue}`);
-    await expect(field.getByRole('insertion')).toHaveText(`New Value: ${fixture.newDisplayValue}`);
+    await expect(field.getByRole('insertion')).toHaveText(`New value: ${fixture.newDisplayValue}`);
 }

@@ -261,17 +261,17 @@ test.describe('Governed protected Process edit (#84)', () => {
             }).locator('..');
             await expect(processImpact).toHaveCount(1);
             await expect(processImpact.getByRole('deletion').filter({ hasText: /^Old Value: No$/ })).toBeVisible();
-            await expect(processImpact.getByRole('insertion').filter({ hasText: /^New Value: Yes$/ })).toBeVisible();
+            await expect(processImpact.getByRole('insertion').filter({ hasText: /^New value: Yes$/ })).toBeVisible();
             await expect(processImpact.getByRole('deletion').filter({ hasText: /^Old Value: Low$/ })).toBeVisible();
-            await expect(processImpact.getByRole('insertion').filter({ hasText: /^New Value: Critical$/ })).toBeVisible();
+            await expect(processImpact.getByRole('insertion').filter({ hasText: /^New value: Critical$/ })).toBeVisible();
             await expect(assetImpact).toHaveCount(1);
             await expect(assetImpact.getByRole('deletion').filter({ hasText: /^Old Value: No$/ })).toBeVisible();
-            await expect(assetImpact.getByRole('insertion').filter({ hasText: /^New Value: Yes$/ })).toBeVisible();
+            await expect(assetImpact.getByRole('insertion').filter({ hasText: /^New value: Yes$/ })).toBeVisible();
             await expect(assetImpact.getByRole('deletion').filter({ hasText: /^Old Value: Low$/ })).toBeVisible();
-            await expect(assetImpact.getByRole('insertion').filter({ hasText: /^New Value: Critical$/ })).toBeVisible();
+            await expect(assetImpact.getByRole('insertion').filter({ hasText: /^New value: Critical$/ })).toBeVisible();
             await expect(vendorImpact).toHaveCount(1);
             await expect(vendorImpact.getByRole('deletion').filter({ hasText: /^Old Value: Standard provider$/ })).toBeVisible();
-            await expect(vendorImpact.getByRole('insertion').filter({ hasText: /^New Value: Critical provider$/ })).toBeVisible();
+            await expect(vendorImpact.getByRole('insertion').filter({ hasText: /^New value: Critical provider$/ })).toBeVisible();
 
             expect((await getCompositeState('processes', process.id)).cif).toBe('no');
             expect((await getCompositeState('assets', asset.id)).cif).toBe('no');

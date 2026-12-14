@@ -33,7 +33,7 @@ Your visible actions come from server-provided capabilities. If the create, edit
 
 ## Where To Find It
 
-Open **Threats** from the sidebar. Select a row for detail, use **New Threat** to create a record, or open **Edit Threat** to reassign its steward.
+Open **Threats** from the sidebar. Select a row for detail, use **New threat** to create a record, or open **Edit threat** to reassign its steward.
 
 The register opens in **All** view with active records and no user-selected sort. The other views are **By Category**, **By Threat Steward**, **By Relevant Subject**, and **By Linked Risk**. A grouped view first shows group cards; select one to drill down to its Threat rows, then use the back control to return to the groups. Browser Back and Forward, a reload, and a copied URL restore the same search, filters, view, sort, and selected group. Page numbers are deliberately not persistent; changing the working set starts again on page 1.
 
@@ -51,11 +51,11 @@ The steward panel shows business-safe identity context such as name, email, role
 
 ### Create a governed Threat
 
-Select **New Threat**, enter a concise unique name, and choose an active CISO in the searchable **Threat Steward** picker. Select the controlled category, then add enough description and typical-weakness context for another reviewer to understand the scenario without private background knowledge. Save the form and verify that the detail shows the intended steward and localized category. Missing or ineligible stewardship is rejected by the server even if a stale browser once displayed that User as an option.
+Select **New threat**, enter a concise unique name, and choose an active CISO in the searchable **Threat Steward** picker. Select the controlled category, then add enough description and typical-weakness context for another reviewer to understand the scenario without private background knowledge. Save the form and verify that the detail shows the intended steward and localized category. Missing or ineligible stewardship is rejected by the server even if a stale browser once displayed that User as an option.
 
 ### Reassign stewardship
 
-For an eligible current steward, open **Edit Threat**, search for the replacement CISO by name or email, select the person, and save. If the amber orphan warning is present, do not use ordinary editing: a CRO opens the Threat queue in **Governance**, selects **Resolve**, chooses an active CISO, and submits the explicit resolution. Deactivating the former steward never silently transfers ownership. After either path succeeds, confirm the new name in the detail and use the Activity Log when evidence of the change is required.
+For an eligible current steward, open **Edit threat**, search for the replacement CISO by name or email, select the person, and save. If the amber orphan warning is present, do not use ordinary editing: a CRO opens the Threat queue in **Governance**, selects **Resolve**, chooses an active CISO, and submits the explicit resolution. Deactivating the former steward never silently transfers ownership. After either path succeeds, confirm the new name in the detail and use the Activity Log when evidence of the change is required.
 
 ### Link or unlink a Risk
 
@@ -95,7 +95,7 @@ Use the detail and Activity Log as evidence of stewardship, lifecycle changes, a
 
 For an evidence review, capture the Threat’s name, category, current eligible steward, archive state, and linked Risk business identifiers. Then inspect the Activity Log for who created, edited, archived, restored, linked, or unlinked the record and when. A filtered list or standard export is a register snapshot, not a complete audit trail. Use the Activity Log or an authorized audit report when the evidence must show who changed a relationship or field and when.
 
-An amber orphan warning means the relationship was preserved after the former steward became inactive or lost the CISO role. This is intentional evidence preservation. The Threat remains readable, and the prior foreign-key relationship is not overwritten with an invented replacement. The detail suppresses **Edit Threat** and directs an authorized CRO to the Threat queue in Governance; a CISO without Governance access is told to ask a CRO. Governance statistics count the gap until that operator explicitly resolves it to an active CISO.
+An amber orphan warning means the relationship was preserved after the former steward became inactive or lost the CISO role. This is intentional evidence preservation. The Threat remains readable, and the prior foreign-key relationship is not overwritten with an invented replacement. The detail suppresses **Edit threat** and directs an authorized CRO to the Threat queue in Governance; a CISO without Governance access is told to ask a CRO. Governance statistics count the gap until that operator explicitly resolves it to an active CISO.
 
 ## Tips and Common Mistakes
 

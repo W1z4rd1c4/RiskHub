@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
  * Labelled back navigation (audit §4.7 / §4.14, D14, AX-06).
  *
  * The visible text and the accessible name are the same `label`, and the
- * label must name the destination ("Back to Risks", "Back to {{name}}"),
+ * label must name the destination ("Back to risks", "Back to {{name}}"),
  * never a bare "Back". Pass `to` for route navigation (renders a link) or
  * `onClick` when the destination is computed at click time (renders a button).
  */

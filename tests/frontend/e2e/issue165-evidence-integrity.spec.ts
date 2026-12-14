@@ -21,7 +21,7 @@ const JOURNEYS = [
             controlFormChip: 'Form: Manual',
             controlStatusChip: 'Status: Active',
             departmentExposure: 'Sum of net Risk scores',
-            exportSummary: 'Export Overview summary (CSV)',
+            exportSummary: 'Export overview summary (CSV)',
             generatedTime: 'Sep 1, 2026, 05:45 PM',
             ictCommittee: 'ICT Committee',
             ictControlled: ['High', 'Above tolerance', 'Accepted', 'Critical vendor'],

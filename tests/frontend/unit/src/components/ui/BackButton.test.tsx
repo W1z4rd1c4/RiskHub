@@ -24,10 +24,10 @@ function renderAtDetail(ui: ReactNode) {
 
 describe('BackButton (to)', () => {
     it('renders a link whose visible text and accessible name are the destination label', () => {
-        renderAtDetail(<BackButton to="/risks" label="Back to Risks" />);
-        const link = screen.getByRole('link', { name: 'Back to Risks' });
+        renderAtDetail(<BackButton to="/risks" label="Back to risks" />);
+        const link = screen.getByRole('link', { name: 'Back to risks' });
         expect(link).toHaveAttribute('href', '/risks');
-        expect(link).toHaveTextContent('Back to Risks');
+        expect(link).toHaveTextContent('Back to risks');
         const icon = link.querySelector('svg');
         expect(icon).toHaveAttribute('aria-hidden', 'true');
         // Styled through the shared Button recipe (secondary by default).
@@ -36,16 +36,16 @@ describe('BackButton (to)', () => {
 
     it('navigates to the destination with the keyboard (Enter)', async () => {
         const user = userEvent.setup();
-        renderAtDetail(<BackButton to="/risks" label="Back to Risks" />);
+        renderAtDetail(<BackButton to="/risks" label="Back to risks" />);
         await user.tab();
-        expect(screen.getByRole('link', { name: 'Back to Risks' })).toHaveFocus();
+        expect(screen.getByRole('link', { name: 'Back to risks' })).toHaveFocus();
         await user.keyboard('{Enter}');
         expect(await screen.findByRole('heading', { name: 'Risk register' })).toBeInTheDocument();
     });
 
     it('honours variant and size overrides', () => {
-        renderAtDetail(<BackButton to="/risks" label="Back to Risks" variant="ghost" size="compact" />);
-        const cls = screen.getByRole('link', { name: 'Back to Risks' }).className.split(/\s+/);
+        renderAtDetail(<BackButton to="/risks" label="Back to risks" variant="ghost" size="compact" />);
+        const cls = screen.getByRole('link', { name: 'Back to risks' }).className.split(/\s+/);
         expect(cls).toContain('h-8');
         expect(cls).not.toContain('bg-secondary');
     });
