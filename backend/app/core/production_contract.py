@@ -224,7 +224,7 @@ def resolve_identity_profile(settings: Settings | IdentityProfileInputs) -> Iden
                 ("ENTRA_BUSINESS_ROLE_ATTRIBUTE_NAME", settings.entra_business_role_attribute_name),
                 ("ENTRA_ALLOWED_EMAIL_DOMAINS", settings.entra_allowed_email_domains),
             )
-            if value
+            if value and not _unset(value)
         ]
         configured_entra = list(dict.fromkeys([*configured_entra, *_configured_entra_settings(settings)]))
         if configured_entra:
@@ -497,6 +497,19 @@ _NATIVE_SETTING_FIELDS: tuple[str, ...] = tuple(
 )
 
 
+def _unset(value: object) -> bool:
+    """ADR-019 section 3: None, empty or whitespace-only text and empty lists are unset.
+
+    The one rule for render (``foreign_identity_method_inputs``) and startup
+    (``_configured_entra_settings`` / ``_configured_native_settings``).
+    """
+    if isinstance(value, str):
+        return not value.strip()
+    if isinstance(value, (list, tuple)):
+        return not value
+    return value is None
+
+
 def identity_method_for(auth_mode: str, directory_provider: str) -> str | None:
     """Map the canonical tuple to its deployment method name, if it is one."""
     return next(
@@ -512,7 +525,7 @@ def foreign_identity_method_inputs(
     other = next(name for name in IDENTITY_PROFILE_CHOICES if name != method)
     present = set(secret_files)
     return (
-        *(key for key in IDENTITY_METHOD_CONFIG_KEYS[other] if (config.get(key) or "").strip()),
+        *(key for key in IDENTITY_METHOD_CONFIG_KEYS[other] if not _unset(config.get(key))),
         *(name for name in IDENTITY_METHOD_SECRET_FILES[other] if name in present),
     )
 
@@ -542,8 +555,7 @@ def _configured_entra_settings(settings: Settings | IdentityProfileInputs) -> tu
         field_name = identity_setting_field(declared, key)
         if field_name is None:
             continue
-        value = getattr(settings, field_name, None)
-        if value is None or value == "" or value == []:
+        if _unset(getattr(settings, field_name, None)):
             continue
         if field_name in explicitly_set or declared[field_name].default is None:
             configured.append(key)
@@ -551,14 +563,16 @@ def _configured_entra_settings(settings: Settings | IdentityProfileInputs) -> tu
 
 
 def _configured_native_settings(settings: Settings | IdentityProfileInputs) -> tuple[str, ...]:
-    """Native fields set explicitly, or populated where the default is unset."""
+    """Native fields set explicitly, or populated where the default is unset.
+
+    An empty or whitespace-only value is unset (ADR-019 section 3).
+    """
     explicitly_set: set[str] = getattr(settings, "model_fields_set", set())
     declared = getattr(type(settings), "model_fields", {})
     configured = []
     for field_name in _NATIVE_SETTING_FIELDS:
-        value = getattr(settings, field_name, None)
         info = declared.get(field_name)
-        if value is None or info is None:
+        if info is None or _unset(getattr(settings, field_name, None)):
             continue
         if field_name in explicitly_set or info.default is None:
             configured.append(field_name.upper())
