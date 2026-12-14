@@ -133,7 +133,7 @@ export function RiskQuestionnairesPanel() {
             )}
 
             <Card tone="nested" padding="none" className="overflow-hidden">
-                <div className="grid grid-cols-1 items-end gap-3 border-b border-border p-4 md:grid-cols-5">
+                <div className="grid grid-cols-1 items-end gap-3 border-b border-border p-4 md:grid-cols-3 2xl:grid-cols-5">
                     <Field label={t('riskhub.questionnaires.department')}>
                         {(field) => (
                             <ThemedSelect
