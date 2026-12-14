@@ -141,6 +141,26 @@ def _render_template(path: Path, replacements: dict[str, str]) -> str:
     return text
 
 
+# Paths and unit names substituted into the Linux templates (systemd units and the
+# nginx site). systemd expands '%' specifiers and splits on whitespace, the redis
+# unit's ExecStartPre shell reads __REDIS_PASSWORD_FILE__ unquoted (so quotes, '$',
+# backslash, backtick, ';', '|', '<', globs and control characters are live there),
+# and nginx ends a directive at ';' or whitespace. Only this conservative set is
+# substituted (R3-4).
+_TEMPLATE_SAFE_VALUE = re.compile(r"[A-Za-z0-9._/+@:-]+")
+
+
+def _template_value(option: str, value: str) -> str:
+    """``value`` for a Linux template placeholder, or a RenderError naming ``option``."""
+    if not _TEMPLATE_SAFE_VALUE.fullmatch(value):
+        raise RenderError(
+            f"{option} may only contain letters, digits and . _ / + @ : - when rendered "
+            "into a systemd unit or nginx site (systemd expands %, splits on whitespace, "
+            "and the unit shell reinterprets quotes, $, backslash, backtick and control characters)"
+        )
+    return value
+
+
 def _render_shell_assignments(values: dict[str, str]) -> str:
     return "".join(
         f"{key}={shlex.quote(str(value))}\n" for key, value in values.items()
@@ -890,7 +910,7 @@ def _render_linux_site(config_path: Path, release_root: str) -> str:
         {
             "SERVER_NAME": config.hostname,
             "FRONTEND_BIND_PORT": str(config.frontend_bind_port),
-            "FRONTEND_ROOT": f"{release_root}/frontend/dist",
+            "FRONTEND_ROOT": _template_value("--release-root", f"{release_root}/frontend/dist"),
             "BACKEND_UPSTREAM": "127.0.0.1:8000",
         },
     )
@@ -913,12 +933,18 @@ def _render_backend_unit(
     return _render_template(
         TEMPLATES_DIR / "linux" / "riskhub-backend.service.tmpl",
         {
-            "CURRENT_LINK": current_link,
-            "RUNTIME_ENV": str(runtime_dir / "backend.env"),
+            **_unit_runtime_values(current_link, runtime_dir, redis_service),
             "API_WORKERS": str(config.api_workers),
-            "REDIS_SERVICE": redis_service,
         },
     )
+
+
+def _unit_runtime_values(current_link: str, runtime_dir: Path, redis_service: str) -> dict[str, str]:
+    return {
+        "CURRENT_LINK": _template_value("--current-link", current_link),
+        "RUNTIME_ENV": _template_value("--runtime-dir", str(runtime_dir / "backend.env")),
+        "REDIS_SERVICE": _template_value("--redis-service", redis_service),
+    }
 
 
 def _render_scheduler_unit(
@@ -926,11 +952,7 @@ def _render_scheduler_unit(
 ) -> str:
     return _render_template(
         TEMPLATES_DIR / "linux" / "riskhub-scheduler.service.tmpl",
-        {
-            "CURRENT_LINK": current_link,
-            "RUNTIME_ENV": str(runtime_dir / "backend.env"),
-            "REDIS_SERVICE": redis_service,
-        },
+        _unit_runtime_values(current_link, runtime_dir, redis_service),
     )
 
 
@@ -938,7 +960,7 @@ def _render_redis_unit(secret_dir: Path) -> str:
     return _render_template(
         TEMPLATES_DIR / "linux" / "riskhub-redis.service.tmpl",
         {
-            "REDIS_PASSWORD_FILE": str(secret_dir / "redis_password"),
+            "REDIS_PASSWORD_FILE": _template_value("--secret-dir", str(secret_dir / "redis_password")),
         },
     )
 
