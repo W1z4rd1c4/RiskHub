@@ -32,6 +32,9 @@ Canonical runtime notes for RiskHub backend tests.
   etc. on teardown, breaking every later test that uses the module-global app.
 - `state_patch` (`tests/backend/pytest/_app_state_test_support.py`) records and restores
   through the public attribute protocol; `test_app_state_patch.py` pins its semantics.
+- `test_no_monkeypatch_app_state.py` enforces the rule: an AST scan of
+  `tests/backend/pytest` rejects `monkeypatch.setattr`/`delattr` on a `.state` target, a
+  `State()` alias or a `"....state...."` import path.
 
 Verification date:
 - 2026-03-29 (State patching: 2026-12-14)
