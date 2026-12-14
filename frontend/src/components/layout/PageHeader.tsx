@@ -15,6 +15,12 @@ import { Breadcrumbs, type BreadcrumbItem } from './Breadcrumbs';
  */
 export const PAGE_TITLE_CLASS = 'font-heading text-3xl font-bold tracking-tight text-foreground';
 
+/**
+ * Business identifier role (ui README "Typography roles"): its own element beside the record name,
+ * never concatenated into it, and never a numeric database id. `break-all` wraps long codes.
+ */
+export const ENTITY_IDENTIFIER_CLASS = 'break-all text-sm font-bold text-muted-foreground';
+
 /** Labelled back navigation; `label` names the destination (D14, AX-06). */
 export type PageBackTarget =
     | { label: string; to: To; state?: unknown; testId?: string }

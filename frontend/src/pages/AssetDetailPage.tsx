@@ -222,22 +222,15 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
             <EntityDetailHeader
                 back={{ ...backToRegister, testId: 'asset-detail-back' }}
                 breadcrumbs={[{ label: t('title'), to: returnTo }, { label: asset.name }]}
-                identifierSeparatorLabel={tCommon('detail_header.identifier_separator')}
                 title={asset.name}
-                statuses={(
+                statuses={<Badge tone={getAssetStatusTone(status)}>{t(`status.${status}`)}</Badge>}
+                metadata={asset.asset_type || asset.asset_level || asset.deployment_model ? (
                     <>
-                        <Badge tone={getAssetStatusTone(status)}>{t(`status.${status}`)}</Badge>
-                        {asset.asset_type ? (
-                            <span className="text-xs font-bold text-muted-foreground">{t(`values.asset_type.${asset.asset_type}`)}</span>
-                        ) : null}
+                        {asset.asset_type ? <span>{t(`values.asset_type.${asset.asset_type}`)}</span> : null}
+                        {asset.asset_level ? <span>{t(`values.asset_level.${asset.asset_level}`)}</span> : null}
+                        {asset.deployment_model ? <span>{t(`values.deployment_model.${asset.deployment_model}`)}</span> : null}
                     </>
-                )}
-                metadata={(
-                    <span>
-                        {asset.asset_level ? t(`values.asset_level.${asset.asset_level}`) : ''}
-                        {asset.deployment_model ? `${asset.asset_level ? ' · ' : ''}${t(`values.deployment_model.${asset.deployment_model}`)}` : ''}
-                    </span>
-                )}
+                ) : undefined}
                 description={asset.description}
                 actions={(
                     <>

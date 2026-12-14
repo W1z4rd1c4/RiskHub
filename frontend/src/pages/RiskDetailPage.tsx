@@ -143,7 +143,6 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
                 back={{ label: t('risks:actions.back_to_register'), onClick: () => void navigate(returnTo) }}
                 breadcrumbs={[{ label: t('navigation:sidebar.risks'), to: returnTo }, { label: risk.name }]}
                 identifier={risk.risk_id_code}
-                identifierSeparatorLabel={t('detail_header.identifier_separator')}
                 title={risk.name}
                 titleAdornment={risk.is_priority ? <RiskPriorityBadge /> : undefined}
                 statuses={<RiskStatusBadge status={displayStatus} />}

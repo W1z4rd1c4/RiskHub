@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import type { BreadcrumbItem } from '@/components/layout/Breadcrumbs';
-import { PAGE_TITLE_CLASS, PageHeaderNavigation, type PageBackTarget } from '@/components/layout/PageHeader';
+import { ENTITY_IDENTIFIER_CLASS, PAGE_TITLE_CLASS, PageHeaderNavigation, type PageBackTarget } from '@/components/layout/PageHeader';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTranslation } from '@/i18n/hooks';
 import { cn } from '@/lib/utils';
@@ -15,9 +15,12 @@ interface EntityDetailHeaderProps {
     description?: ReactNode;
     /** `document.title` page name; defaults to `title` when it is a string (NAV-01). */
     documentTitle?: string;
+    /**
+     * Business identifier (risk code, F-code, registration id, department code), rendered as its own
+     * element before the title with a named separator. Omit it when the record has none; never pass a
+     * numeric database id.
+     */
     identifier?: ReactNode;
-    /** Defaults to `common:detail_header.identifier_separator`. */
-    identifierSeparatorLabel?: string;
     metadata?: ReactNode;
     statuses?: ReactNode;
     supplementary?: ReactNode;
@@ -37,7 +40,6 @@ export function EntityDetailHeader({
     description,
     documentTitle,
     identifier,
-    identifierSeparatorLabel,
     metadata,
     statuses,
     supplementary,
@@ -49,7 +51,7 @@ export function EntityDetailHeader({
     const hasIdentifier = identifier !== null && identifier !== undefined && identifier !== '';
 
     return (
-        <header className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <header data-slot="entity-header" className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
             <div className="min-w-0 flex-1 space-y-2">
                 {back || breadcrumbs?.length ? (
                     <div className="mb-4">
@@ -59,12 +61,12 @@ export function EntityDetailHeader({
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                     {hasIdentifier ? (
                         <>
-                            <span className="max-w-full break-all text-sm font-bold text-muted-foreground">
+                            <span data-slot="entity-identifier" className={cn('max-w-full', ENTITY_IDENTIFIER_CLASS)}>
                                 {identifier}
                             </span>
                             <span
                                 role="separator"
-                                aria-label={identifierSeparatorLabel ?? t('detail_header.identifier_separator')}
+                                aria-label={t('detail_header.identifier_separator')}
                                 className="text-muted-foreground"
                             >
                                 ·
@@ -80,29 +82,29 @@ export function EntityDetailHeader({
                     </h1>
                     {titleAdornment}
                     {statuses ? (
-                        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>*]:max-w-full [&>*]:whitespace-normal [&>*]:[overflow-wrap:anywhere]">
+                        <div data-slot="entity-statuses" className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>*]:max-w-full [&>*]:whitespace-normal [&>*]:[overflow-wrap:anywhere]">
                             {statuses}
                         </div>
                     ) : null}
                 </div>
                 {metadata ? (
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-muted-foreground [overflow-wrap:anywhere]">
+                    <div data-slot="entity-metadata" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-muted-foreground [overflow-wrap:anywhere]">
                         {metadata}
                     </div>
                 ) : null}
                 {description ? (
-                    <div className="max-w-3xl whitespace-pre-wrap font-medium text-muted-foreground [overflow-wrap:anywhere]">
+                    <div data-slot="entity-description" className="max-w-3xl whitespace-pre-wrap font-medium text-muted-foreground [overflow-wrap:anywhere]">
                         {description}
                     </div>
                 ) : null}
                 {supplementary ? (
-                    <div className="flex min-w-0 max-w-full flex-wrap gap-2 pt-1 [&>*]:max-w-full [&>*]:whitespace-normal [&>*]:[overflow-wrap:anywhere]">
+                    <div data-slot="entity-supplementary" className="flex min-w-0 max-w-full flex-wrap gap-2 pt-1 [&>*]:max-w-full [&>*]:whitespace-normal [&>*]:[overflow-wrap:anywhere]">
                         {supplementary}
                     </div>
                 ) : null}
             </div>
             {actions ? (
-                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 [&>*]:max-w-full [&>*]:whitespace-normal [&>*]:[overflow-wrap:anywhere] [&>button]:h-auto [&>button]:min-h-10">
+                <div data-slot="entity-actions" className="flex min-w-0 max-w-full flex-wrap items-center gap-3 [&>*]:max-w-full [&>*]:whitespace-normal [&>*]:[overflow-wrap:anywhere] [&>button]:h-auto [&>button]:min-h-10">
                     {actions}
                 </div>
             ) : null}

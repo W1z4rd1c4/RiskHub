@@ -267,13 +267,17 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
             <EntityDetailHeader
                 back={{ ...backToRegister, testId: 'process-detail-back' }}
                 breadcrumbs={[{ label: t('title'), to: returnTo }, { label: process.l1_process }]}
-                identifier={<span className="font-mono text-accent-text">{process.f_code}</span>}
+                identifier={process.f_code}
                 title={process.l1_process}
-                documentTitle={process.l1_process}
                 statuses={(
                     <Badge tone={getProcessStatusTone(status)}>{t(`status.${status}`)}</Badge>
                 )}
-                description={`${process.l0_area}${process.l2_subprocess ? ` · ${process.l2_subprocess}` : ''}`}
+                metadata={(
+                    <>
+                        <span>{process.l0_area}</span>
+                        {process.l2_subprocess ? <span>{process.l2_subprocess}</span> : null}
+                    </>
+                )}
                 actions={(
                     <>
                         {canRestore && (
