@@ -76,7 +76,9 @@ def _backend_commands(workflow_text: str) -> list[str]:
                 if line.startswith("cd "):
                     cwd = line[3:].strip()
                 elif line and cwd == "backend":
-                    commands.append(line.split("|", 1)[0].strip())
+                    # A " | tee" pipe keeps the exit status under pipefail; "||" would
+                    # swallow it, so such a line is kept whole and never matches.
+                    commands.append(line if "||" in line else line.split(" | ", 1)[0].strip())
     return commands
 
 
@@ -117,6 +119,8 @@ WORKING_DIRECTORY_SAMPLE = WORKFLOW_SAMPLE.replace("          cd backend\n", "")
         (WORKFLOW_SAMPLE.replace("          cd backend\n", ""), False),
         (WORKFLOW_SAMPLE.replace("cd backend", "cd frontend"), False),
         (WORKFLOW_SAMPLE.replace("app ../tests/backend/pytest scripts", "app"), False),
+        (WORKFLOW_SAMPLE.replace(" | tee ../lint.log", " || true"), False),
+        (WORKFLOW_SAMPLE.replace(" | tee ../lint.log", " | tee ../lint.log || true"), False),
     ],
 )
 def test_backend_ruff_command_is_found_only_when_run_from_backend(workflow: str, found: bool):
