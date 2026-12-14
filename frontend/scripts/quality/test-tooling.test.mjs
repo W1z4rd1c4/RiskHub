@@ -229,3 +229,20 @@ test('engines.node fits the engines.node of every locked package and the running
   assert.ok(semver.satisfies(process.versions.node, supported),
     `Node ${process.versions.node} does not satisfy engines.node ${supported}`);
 });
+
+test('frontend scripts import only packages that package.json declares', () => {
+  const declared = new Set(Object.keys({ ...packageJson.dependencies, ...packageJson.devDependencies }));
+  const scriptsRoot = path.join(frontendRoot, 'scripts');
+  const files = fs.readdirSync(scriptsRoot, { recursive: true }).filter(file => /\.[cm]?js$/.test(file));
+  assert.ok(files.length > 0);
+  const undeclared = files.flatMap(file => [
+    ...fs.readFileSync(path.join(scriptsRoot, file), 'utf8')
+      .matchAll(/(?:\bfrom|\bimport\s*\(?|\brequire\()\s*['"]([^'"./][^'"]*)['"]/g),
+  ]
+    .map(([, specifier]) => specifier)
+    .filter(specifier => !specifier.startsWith('node:'))
+    .map(specifier => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/'))
+    .filter(name => !declared.has(name))
+    .map(name => `scripts/${file}: ${name}`));
+  assert.deepEqual(undeclared, [], 'hoisted transitive packages can disappear on any upgrade; declare them');
+});
