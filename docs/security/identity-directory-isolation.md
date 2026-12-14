@@ -88,7 +88,9 @@ SSO, scheduler, health, access and authorization tests. The new suite records th
 initial six failed constructor/scheduler assertions, then checks wrong-profile
 HTTP/direct calls, zero external HTTP attempts, retained local directory access,
 operator-only diagnostics and literal actor/target capability expectations.
-`test_native_negative_network.py` adds the non-debug process/Docker lane: every native
-journey runs under a resolver/socket audit hook that refuses Microsoft hosts. Real
+`test_native_negative_network.py` adds the non-debug process/Docker lane: in Docker
+every native journey runs on a network whose DNS and outbound traffic are blocked
+at the environment boundary, and every process runs under a resolver/socket audit
+hook that counts and refuses Microsoft hosts. Real
 tenant and Linux runtime journeys are skipped by owner decision
 ([ADR-019 §5](../adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)).

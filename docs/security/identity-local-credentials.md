@@ -275,13 +275,19 @@ ADR-019 section 5 requires zero Microsoft identity/Graph connection attempts fro
 native deployment. Two named targets produce the evidence:
 
 - Backend: `tests/backend/pytest/test_native_negative_network.py` (Docker images via
-  `make -f scripts/Makefile identity-negative-network`). Every process (migrations,
-  binding, preflight, bootstrap, the TLS API with the full scheduler, key verification
-  and `python -m app.services.identity_diagnostics`) runs non-debug with the complete
-  secure profile under a CPython audit hook on `socket.getaddrinfo`,
-  `gethostbyname*`, `connect` and `sendto`. A Microsoft identity/Graph name, or a
-  connection to anything but loopback or the configured PostgreSQL/Redis/SMTP hosts,
-  is recorded and refused. The checked hosts are derived from the Entra code
+  `make -f scripts/Makefile identity-negative-network`). In the Docker lanes egress is
+  blocked at the environment boundary: every container joins a dedicated bridge
+  network with a DNS sinkhole, and an iptables chain (from `DOCKER-USER` and `INPUT`)
+  rejects everything but replies and the PostgreSQL/Redis relays on the bridge
+  gateway, whatever language or process tries. A probe container proves the boundary
+  before the journeys run (see [TESTING](../TESTING.md#native-negative-network-lanes)).
+  Every process (migrations, binding, preflight, bootstrap, the TLS API with the full
+  scheduler, key verification and `python -m app.services.identity_diagnostics`) also runs non-debug with the complete secure profile under a
+  CPython audit hook on `socket.getaddrinfo`, `gethostbyname*`, `connect` and
+  `sendto`, which counts the attempts: a Microsoft identity/Graph name, or a
+  connection to anything but loopback or the internal PostgreSQL/Redis/SMTP
+  endpoints, is recorded and refused. The hook only sees Python sockets; the
+  boundary is the enforcing layer. The checked hosts are derived from the Entra code
   (`sso_token_service`, `_graph_directory`, auth config) plus MSAL's known authority
   and B2C hosts and their registrable suffixes. Doctor must report
   `release_admission=available`.
@@ -302,12 +308,25 @@ Backend result fields (`schema` = `riskhub.identity-negative-network.v1`, valida
 `scripts/security/release_parity_audit/identity_lanes.py`): `lane`, `method`
 (`custom`), `target` (`docker` or `process`), `mfa_policy`, `candidate_git_sha`,
 `status` (`PASS`, `FAIL` or `INFRA_BLOCKED`, with `reason`),
-`microsoft_identity_connection_attempts`, `exit_code`, `blocked_hosts`, `journeys`
-(`startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `recovery`, `doctor`),
-`command`, plus `attempts` (each refused lookup/connection with phase and process),
-`internal_destinations`, `release_admission` and `scheduler_jobs`. Without
-`TEST_DATABASE_URL`/`TEST_REDIS_URL` the file says `INFRA_BLOCKED`; a run that did not
-finish is `FAIL`. The browser file shares `lane`, `mfa_policy`, `status`, `attempts`
+`microsoft_identity_connection_attempts` (the count of `attempts` whose `violation`
+is `microsoft`), `exit_code` (first failing exit status of the lane's processes, `0`
+when all succeeded, `null` when none ran; each is listed in `process_exits`, and the
+API's own exit on the SIGTERM the lane sends, marked `stopped_by_lane`, counts as
+success),
+`blocked_hosts`, `journeys` (`startup`, `onboarding`, `login`, `refresh`, `admin`,
+`status`, `recovery`, `doctor`), `command`, plus `attempts` (each refused
+lookup/connection with phase, process and `violation` `microsoft` or `external`),
+`observed_events`, `internal_destinations` (`host:port` of every recorded connect),
+`internal_dependencies` (`postgres`/`redis`/`smtp` as seen by the processes, each
+port also in `internal_destinations`), `release_admission` and `scheduler_jobs`. Docker results add `images` (`runtime`/`dbtasks` tags), `image_ids`
+(`sha256:` image IDs from `docker image inspect`) and `boundary` (`network`,
+`bridge`, `iptables_chain`, `rules`, `dns_sinkhole`, `forward_blocked`,
+`input_blocked`, `probe_results` with `external_tcp`, `microsoft_dns`,
+`external_dns_udp` and `host_input` each `blocked`, `control.internal_tcp`
+`reachable`, `reject_rule_hits`, `rules_present_after_run`, `relay_connections`).
+The file is written after every check: `PASS` only when all hold, otherwise `FAIL`
+with the reasons. Without `TEST_DATABASE_URL`/`TEST_REDIS_URL`, or for Docker without
+a buildable boundary, the file says `INFRA_BLOCKED`. The browser file shares `lane`, `mfa_policy`, `status`, `attempts`
 and `generated_at`, with per-spec `specs` entries. Release workflows run the backend
 target before the parity audit.
 

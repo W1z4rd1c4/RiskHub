@@ -64,7 +64,7 @@ help:
 	@echo "  make prod-readiness-audit-local - Run local production-readiness deep audit runner"
 	@echo "  make release-parity-audit - Run startup/dependency release parity audit"
 	@echo "  make release-parity-identity-lanes [PARITY_LANES='lane ...'] - Run only the ADR-019 identity lane matrix (no GO decision)"
-	@echo "  make identity-negative-network - Native Docker lanes: zero Microsoft identity egress (needs TEST_DATABASE_URL, TEST_REDIS_URL)"
+	@echo "  make identity-negative-network - Native Docker lanes: zero Microsoft identity egress (needs Docker, root/sudo iptables, TEST_DATABASE_URL, TEST_REDIS_URL)"
 
 # =============================================================================
 # Development
@@ -279,11 +279,15 @@ release-parity-identity-lanes:
 
 # ADR-019 section 5 negative-network evidence for custom-docker-{required,optional}:
 # builds the backend runtime and DB-task images, then runs every native journey in
-# them under the egress recorder. Writes tests/results/identity-negative-network/.
-# Needs Docker plus disposable TEST_DATABASE_URL (PostgreSQL) and TEST_REDIS_URL.
+# them inside a network boundary (dedicated bridge network, DNS sinkhole, iptables
+# reject; tests/backend/pytest/_native_network_boundary.py) and under the egress
+# recorder. Writes tests/results/identity-negative-network/.
+# Needs Docker, iptables as root or through passwordless `sudo -n` (the boundary
+# fails closed otherwise), and disposable TEST_DATABASE_URL (PostgreSQL) and TEST_REDIS_URL.
 NEGATIVE_NETWORK_IMAGE ?= riskhub-negative-network-backend
 identity-negative-network:
 	@test -n "$$TEST_DATABASE_URL" -a -n "$$TEST_REDIS_URL" || { echo "Set TEST_DATABASE_URL and TEST_REDIS_URL to disposable services" >&2; exit 2; }
+	cd backend && $(BACKEND_PYTHON) ../tests/backend/pytest/_native_network_boundary.py preflight
 	docker build --platform linux/amd64 --target runtime -t $(NEGATIVE_NETWORK_IMAGE):runtime backend
 	docker build --platform linux/amd64 --target dbtasks -t $(NEGATIVE_NETWORK_IMAGE):dbtasks backend
 	cd backend && NATIVE_NEGATIVE_NETWORK_RUNTIME_IMAGE=$(NEGATIVE_NETWORK_IMAGE):runtime \

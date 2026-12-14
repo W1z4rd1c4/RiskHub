@@ -1,4 +1,4 @@
-"""Record and block identity-provider egress from a native RiskHub process (#208, ADR-019).
+"""Count (and refuse) identity-provider egress attempts from a native RiskHub process (#208, ADR-019).
 
 Usage (from ``backend/``)::
 
@@ -8,14 +8,23 @@ The launcher installs a CPython audit hook before importing anything from the
 application, then runs ``MODULE`` as ``__main__``. Audit events are emitted by the
 interpreter's own socket implementation, so every resolver lookup
 (``socket.getaddrinfo``/``gethostbyname*``) and every socket ``connect``/``sendto``
-is observed even when a library rebinds Python-level helpers. Run asyncio servers
-with ``--loop asyncio``: uvloop resolves and connects inside libuv, outside the hook.
+made *through Python's socket module in this interpreter* is observed, even when a
+library rebinds Python-level helpers. Run asyncio servers with ``--loop asyncio``:
+uvloop resolves and connects inside libuv, outside the hook.
+
+This is a counting layer, not the enforcing one. It does not see a native
+extension or ``ctypes`` calling libc ``connect`` directly, a child process
+(``subprocess``/``os.system``/``curl``), or a ``multiprocessing`` spawn child that
+does not install the hook. The environment boundary is what blocks those: the
+Docker lanes run inside ``_native_network_boundary.py`` (dedicated bridge network,
+DNS sinkhole, iptables reject of everything but replies and the internal relays).
 
 Each lookup or connection is appended to ``FILE`` as one JSON line. A lookup of a
 Microsoft identity/Graph name, or a connection to an address that is neither
-loopback nor resolved from an ``--allow``-listed internal dependency (database,
-Redis, SMTP), is a *violation*: it is recorded and then refused with the same
-exception a blocked network boundary would raise, so nothing leaves the host.
+loopback nor an ``--allow``-listed internal dependency (database, Redis, SMTP;
+given as a name and learned from its resolution, or as a literal address), is a
+*violation*: it is recorded and then refused with the error a blocked network
+would raise, so the in-process attempt fails fast and is counted.
 """
 
 from __future__ import annotations
@@ -76,13 +85,21 @@ def _is_loopback(address: str) -> bool:
         return address == "localhost"
 
 
+def _is_address(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
 class EgressRecorder:
     def __init__(self, log_path: str, allowed_hosts: Iterable[str], process: str) -> None:
         self._fd = os.open(log_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         self._lock = threading.Lock()
         self._local = threading.local()
         self._allowed_names = {host.lower() for host in allowed_hosts} | {"localhost"}
-        self._allowed_addresses: set[str] = set()
+        self._allowed_addresses: set[str] = {host for host in self._allowed_names if _is_address(host)}
         self._process = process
 
     def _write(self, record: dict) -> None:
