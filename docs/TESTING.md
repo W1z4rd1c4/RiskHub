@@ -408,7 +408,8 @@ again; no previous-release image is involved). The restore journey follows the p
 empty database, `verify-cutover`, `review-status`, preflight with the restore
 contract) after a post-backup change; the restarted API signs the same administrator
 in again with a fresh factor proof, rejects the pre-restore access token, refresh
-token and recovery codes, and no longer lists the post-backup invitation.
+token and recovery codes, and no longer lists the post-backup invitation. Release
+parity requires every one of these journeys, `upgrade` and `restore` included.
 
 Two layers keep and count the zero-egress result:
 

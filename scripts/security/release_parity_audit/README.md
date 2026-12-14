@@ -82,7 +82,8 @@ only the matrix and writes no `decision.json`.
   `exit_code` (the integer 0; not `false` or `0.0`), `blocked_hosts` containing
   `*.<suffix>` for every Microsoft identity suffix the egress recorder refuses, and
   `journeys` covering
-  `startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `doctor`, `recovery`.
+  `startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `doctor`, `recovery`,
+  `upgrade`, `restore` (#208 items 9, 17 and 24).
   A `PASS` must also be non-vacuous: an `attempts` list whose Microsoft attempts
   recount to the attempt field and which is empty (every `host` is reclassified with
   the recorder's own `is_microsoft_identity_host` from
