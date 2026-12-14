@@ -31,26 +31,38 @@ _CAN_RESOLVE_ALLOWED = frozenset(
         "backend/app/core/permissions.py",
     }
 )
+# The permission and where it is defined; the shared resolver maps one to the other.
+_CAN_RESOLVE = ("app.core.permissions.can_resolve_approvals", "app.core._permissions.evaluation.can_resolve_approvals")
+_PRIVILEGE_TIER = "app.services.approval_scenario_policy.approval_privilege_tier"
+
+
+def _can_resolve_approvals_reach(source: str, module: str) -> list[int]:
+    """Lines where `module` reaches can_resolve_approvals: by any import, alias, attribute,
+    getattr, dynamic import or re-export the shared resolver follows (so also as a value
+    passed to `functools.partial` or `map`), or by naming it at all."""
+    reached = [line for line, target in import_targets(source, module) if target in _CAN_RESOLVE]
+    named = [
+        node.lineno
+        for node in ast.walk(ast.parse(source))
+        if (isinstance(node, ast.Name) and node.id == "can_resolve_approvals")
+        or (isinstance(node, ast.Attribute) and node.attr == "can_resolve_approvals")
+        or (isinstance(node, ast.Constant) and node.value == "can_resolve_approvals")
+    ]
+    return sorted(set(reached + named))
 
 
 def _can_resolve_approvals_call_sites(root: Path) -> list[str]:
-    """Every call of can_resolve_approvals outside the canonical tier helper and core permissions."""
+    """Every use of can_resolve_approvals outside the canonical tier helper and core permissions."""
     offenders: list[str] = []
     for py in sorted((root / "backend" / "app").rglob("*.py")):
         rel = py.relative_to(root).as_posix()
-        if rel in _CAN_RESOLVE_ALLOWED:
+        if rel in _CAN_RESOLVE_ALLOWED or "__pycache__" in py.parts:
             continue
-        try:
-            tree = ast.parse(py.read_text(encoding="utf-8"))
-        except SyntaxError:
-            continue
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            fn = node.func
-            name = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else None
-            if name == "can_resolve_approvals":
-                offenders.append(f"{rel}:{node.lineno}")
+        parts = py.relative_to(root / "backend").with_suffix("").parts
+        module = ".".join(parts[:-1] if py.name == "__init__.py" else parts)
+        offenders.extend(
+            f"{rel}:{line}" for line in _can_resolve_approvals_reach(py.read_text(encoding="utf-8"), module)
+        )
     return offenders
 
 
@@ -68,8 +80,38 @@ def test_can_resolve_approvals_only_in_policy_or_permissions() -> None:
     [
         ("backend/app/services/seeded.py", "def f(user):\n    return can_resolve_approvals(user)\n", True),
         ("backend/app/services/seeded.py", "def f(p, user):\n    return p.can_resolve_approvals(user)\n", True),
+        (
+            "backend/app/services/seeded.py",
+            "from app.core.permissions import can_resolve_approvals as cra\ndef f(u):\n    return cra(u)\n",
+            True,
+        ),
+        (
+            "backend/app/services/seeded.py",
+            "import app.core.permissions as p\ndef f(u):\n    return getattr(p, 'can_resolve_' + 'approvals')(u)\n"
+            "def g(u):\n    return getattr(p, 'can_resolve_approvals')(u)\n",
+            True,
+        ),
+        (
+            "backend/app/services/seeded.py",
+            "import functools\nfrom app.core import permissions as p\nF = functools.partial(p.can_resolve_approvals)\n",
+            True,
+        ),
+        (
+            "backend/app/services/seeded.py",
+            "from app.core._permissions import evaluation as e\n"
+            "def f(us):\n    return list(map(e.can_resolve_approvals, us))\n",
+            True,
+        ),
+        (
+            "backend/app/services/seeded.py",
+            "import importlib\nP = importlib.import_module('app.core.permissions')\n"
+            "vars(P)['can_resolve_' 'approvals']\n",
+            True,
+        ),
+        ("backend/app/services/seeded.py", "from app.core.permissions import can_manage_users\n", False),
         ("backend/app/core/permissions.py", "def f(user):\n    return can_resolve_approvals(user)\n", False),
     ],
+    ids=["call", "attribute-call", "alias", "getattr", "partial", "map", "dynamic", "other-permission", "allowed"],
 )
 def test_can_resolve_approvals_call_site_rule_rejects_seeded_calls(
     tmp_path: Path, relative: str, source: str, offending: bool
@@ -80,32 +122,53 @@ def test_can_resolve_approvals_call_site_rule_rejects_seeded_calls(
     assert bool(_can_resolve_approvals_call_sites(tmp_path)) is offending
 
 
-def _vendor_policy_authority_violations(source: str) -> list[str]:
-    referenced = {node.id for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Name)}
-    found = []
-    if "can_resolve_approvals" in referenced:
-        found.append("second direct permission seam: can_resolve_approvals")
-    if "approval_privilege_tier" not in referenced:
-        found.append("canonical approval_privilege_tier not used")
+def _vendor_policy_authority_violations(source: str, module: str) -> list[str]:
+    """The fixed Vendor policy decides authority by calling the canonical privilege tier,
+    and reaches no second permission seam."""
+    found = [f"second direct permission seam at line {line}" for line in _can_resolve_approvals_reach(source, module)]
+    if _PRIVILEGE_TIER not in {target for _, target in import_targets(source, module, calls_only=True)}:
+        found.append("canonical approval_privilege_tier is not called")
     return found
+
+
+def _fixed_vendor_policy() -> tuple[str, str]:
+    """The module behind the declared fixed-Vendor resolver, wherever the package keeps it."""
+    from importlib import import_module
+
+    from app.services import _governed_mutations
+
+    module = _governed_mutations.is_live_eligible_vendor_resolver.__module__
+    return inspect.getsource(import_module(module)), module
 
 
 def test_fixed_vendor_policy_uses_canonical_approval_authority() -> None:
     """Vendor governance must not create a second direct permission seam."""
-    path = REPO_ROOT / "backend/app/services/_governed_mutations/fixed_vendor_policy.py"
-    assert _vendor_policy_authority_violations(path.read_text(encoding="utf-8")) == []
+    assert _vendor_policy_authority_violations(*_fixed_vendor_policy()) == []
 
 
 @pytest.mark.parametrize(
-    "source",
+    "seeded",
     [
         "def resolve(user):\n    return approval_privilege_tier(user) and can_resolve_approvals(user)\n",
         "def resolve(user):\n    return user.is_active\n",
+        # The tier is imported (mentioned) but the decision uses an aliased permission.
+        "from app.core.permissions import approval_privilege_tier, can_resolve_approvals as c\n"
+        "def resolve(u):\n    return c(u)\n",
+        # Mention only: the name exists, nothing calls the canonical tier.
+        "approval_privilege_tier = None\ndef resolve(u):\n    return u.role == 'admin'\n",
     ],
-    ids=["direct-permission-seam", "no-canonical-tier"],
+    ids=["direct-permission-seam", "no-canonical-tier", "aliased-permission", "mention-only"],
 )
-def test_fixed_vendor_policy_authority_rule_rejects_seeded_sources(source: str) -> None:
-    assert _vendor_policy_authority_violations(source)
+def test_fixed_vendor_policy_authority_rule_rejects_seeded_sources(seeded: str) -> None:
+    _, module = _fixed_vendor_policy()
+    assert _vendor_policy_authority_violations(seeded, module)
+
+
+def test_fixed_vendor_policy_rule_rejects_a_mention_only_bypass_of_the_real_module() -> None:
+    source, module = _fixed_vendor_policy()
+    call = "approval_privilege_tier(user).is_privileged"
+    assert source.count(call) == 1
+    assert _vendor_policy_authority_violations(source.replace(call, "getattr(user, 'is_superuser', False)"), module)
 
 
 _APPROVAL_PLANS = "app.services._entity_mutation_lifecycle.approval_plans"
