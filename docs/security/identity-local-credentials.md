@@ -128,7 +128,12 @@ only one packaged entry is 15+ code points long, so length plus operator additio
 carry most of the practical protection for policy-length passphrases.
 MIT license and pinned source/checksum are beside the data. Missing/corrupt required
 policy data prevents credential setting. Composition rules and periodic expiry are
-not imposed.
+not imposed. Legacy bcrypt hashes verify only within the 72-byte input limit and
+are upgraded after valid, policy-compliant verification; a concurrent authority
+change prevents stale rehash persistence. Noncompliant legacy credentials require
+controlled reset/enrollment, not implicit adoption into native production.
+
+### Operator password blocklist
 
 **The packaged list is kept unchanged but contributes almost nothing at the 15-character
 minimum:** exactly 1 of its 10,000 entries (`films+pic+galeries`) is 15 or more code
@@ -143,10 +148,7 @@ filtered from a breach corpus you maintain offline. The list is read on every pa
 set or reset; it never invalidates existing passwords. See the
 [native operator guide](../deployment/identity-native.md#password-blocklist) for
 installation steps. Missing or unreadable operator data fails closed (503, and startup
-refuses a configured file that is not a readable regular file). Legacy bcrypt hashes verify only within the 72-byte input limit and
-are upgraded after valid, policy-compliant verification; a concurrent authority
-change prevents stale rehash persistence. Noncompliant legacy credentials require
-controlled reset/enrollment, not implicit adoption into native production.
+refuses a configured file that is not a readable regular file).
 
 ## HTTP state machine and transaction boundaries
 
