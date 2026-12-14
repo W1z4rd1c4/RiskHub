@@ -900,10 +900,6 @@ async def _reload(db: AsyncSession, approval_id: int) -> ApprovalRequest:
     return await reload_resolution_approval(db, approval_id)
 
 
-async def is_governed_approval(db: AsyncSession, approval_id: int) -> bool:
-    return (await governed_proposal_dispatch_kind(db, approval_id)).startswith("fixed_")
-
-
 async def governed_proposal_dispatch_kind(
     db: AsyncSession,
     approval_id: int,
