@@ -33,9 +33,9 @@
         "annotated-doc": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "117bac03a25ede5df5440e855b32d556049ca169ead221505badf432fed4b101",
-          "version": "0.0.5",
-          "wheel": "annotated_doc-0.0.5-py3-none-any.whl"
+          "sha256": "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6",
+          "version": "0.0.7",
+          "wheel": "annotated_doc-0.0.7-py3-none-any.whl"
         },
         "annotated-types": {
           "provides_extra": [],
@@ -54,9 +54,9 @@
             "trio>=0.32.0; extra == \"trio\"",
             "typing_extensions>=4.16.0; python_version < \"3.15\""
           ],
-          "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
-          "version": "4.15.1",
-          "wheel": "anyio-4.15.1-py3-none-any.whl"
+          "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+          "version": "4.16.0",
+          "wheel": "anyio-4.16.0-py3-none-any.whl"
         },
         "apscheduler": {
           "provides_extra": [
@@ -149,9 +149,9 @@
         "certifi": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "42d35340cc5b9ba78e818ddbff0c5b1c2b779de448a340fd1b989f5fa8670e1b",
-          "version": "2026.10.19",
-          "wheel": "certifi-2026.10.19-py3-none-any.whl"
+          "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+          "version": "2026.11.20",
+          "wheel": "certifi-2026.11.20-py3-none-any.whl"
         },
         "cffi": {
           "provides_extra": [],
@@ -167,16 +167,16 @@
             "unicode-backport"
           ],
           "requires_dist": [],
-          "sha256": "e243bd13217235fc7290c621941c3f5cc8b66e4872495be821d7436ba2fb838d",
-          "version": "3.5.2",
-          "wheel": "charset_normalizer-3.5.2-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "8baddc6349faf49edae4d1322f12b681b9e86acacd01874457c997437ef4ccaa",
+          "version": "3.5.3",
+          "wheel": "charset_normalizer-3.5.3-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "click": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
-          "version": "8.5.0",
-          "wheel": "click-8.5.0-py3-none-any.whl"
+          "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+          "version": "8.5.1",
+          "wheel": "click-8.5.1-py3-none-any.whl"
         },
         "cryptography": {
           "provides_extra": [
@@ -288,9 +288,9 @@
             "grpcio<2.0.0,>=1.59.0; extra == \"grpc\"",
             "protobuf<8.0.0,>=6.33.5"
           ],
-          "sha256": "d7285525c23039db98f2463e6d5a4f9b958b94d497f03a844ece3259c4e72d5d",
-          "version": "1.75.5",
-          "wheel": "googleapis_common_protos-1.75.5-py3-none-any.whl"
+          "sha256": "59e13344a9f3651aa201a03e2bee815a3bf43a4baf1f9ff8a9b62a840ce25fac",
+          "version": "1.76.0",
+          "wheel": "googleapis_common_protos-1.76.0-py3-none-any.whl"
         },
         "greenlet": {
           "provides_extra": [
@@ -337,9 +337,9 @@
         "httptools": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "0770728beb05094c809b98e814edff5fef69d26ad7d21185f2f6d5884a0ba683",
-          "version": "0.8.0",
-          "wheel": "httptools-0.8.0-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "1a7f1df31829c258158be01bb04eb668c4fba7df1ddf2262131a972962e651b6",
+          "version": "0.9.0",
+          "wheel": "httptools-0.9.0-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "httpx": {
           "provides_extra": [
@@ -379,9 +379,9 @@
             "ruff >= 0.16.0 ; extra == \"all\"",
             "ty >= 0.0.37 ; extra == \"all\""
           ],
-          "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
-          "version": "3.20",
-          "wheel": "idna-3.20-py3-none-any.whl"
+          "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+          "version": "3.22",
+          "wheel": "idna-3.22-py3-none-any.whl"
         },
         "mako": {
           "provides_extra": [
@@ -402,9 +402,9 @@
         "markupsafe": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "8485f406a96febb5140bfeca44a73e3ce5116b2501ac54fe953e488fb1d03b12",
-          "version": "3.0.3",
-          "wheel": "markupsafe-3.0.3-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "2628d3a8cb648ecebb3c5d6b0a1052d400e4d8b7ac0fb786be8d285b50040d17",
+          "version": "3.0.4",
+          "wheel": "markupsafe-3.0.4-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "msal": {
           "provides_extra": [
@@ -627,9 +627,9 @@
         "pycparser": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
-          "version": "3.0",
-          "wheel": "pycparser-3.0-py3-none-any.whl"
+          "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+          "version": "3.12",
+          "wheel": "pycparser-3.12-py3-none-any.whl"
         },
         "pydantic": {
           "provides_extra": [
@@ -729,9 +729,9 @@
         "pyyaml": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "eda16858a3cab07b80edaf74336ece1f986ba330fdb8ee0d6c0d68fe82bc96be",
-          "version": "6.0.3",
-          "wheel": "pyyaml-6.0.3-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "a56491babf0d976625807953bd192dd9de973fccb3270e77b1a795b152a26175",
+          "version": "6.0.4",
+          "wheel": "pyyaml-6.0.4-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "redis": {
           "provides_extra": [
@@ -887,9 +887,9 @@
           "requires_dist": [
             "typing-extensions>=4.15.0"
           ],
-          "sha256": "65b8397ba37ccbce054456aaccddfc91e6e3083c92824df348d96ca832f3f147",
-          "version": "0.4.4",
-          "wheel": "typing_inspection-0.4.4-py3-none-any.whl"
+          "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+          "version": "0.4.5",
+          "wheel": "typing_inspection-0.4.5-py3-none-any.whl"
         },
         "tzlocal": {
           "provides_extra": [
@@ -906,9 +906,9 @@
             "tzdata; platform_system == \"Windows\"",
             "zest.releaser; extra == \"devenv\""
           ],
-          "sha256": "aae09f0126a8a86fa736be266eb4a471380d26a0de3bc14844e7821fee3e2a15",
-          "version": "5.4.4",
-          "wheel": "tzlocal-5.4.4-py3-none-any.whl"
+          "sha256": "ecab534f6d65d9deb4c4ea52c121ab6dd5958e9b878e71dcb102578269752454",
+          "version": "5.4.5",
+          "wheel": "tzlocal-5.4.5-py3-none-any.whl"
         },
         "urllib3": {
           "provides_extra": [
@@ -961,16 +961,15 @@
             "mypy>=0.800; extra == \"test\"",
             "packaging>=20; extra == \"dev\"",
             "psutil; extra == \"test\"",
-            "pyOpenSSL~=25.3.0; python_version < \"3.9\" and extra == \"test\"",
-            "pyOpenSSL~=26.4.0; python_version >= \"3.9\" and extra == \"test\"",
+            "pyOpenSSL~=26.4.0; extra == \"test\"",
             "pycodestyle~=2.11.0; extra == \"test\"",
             "setuptools>=60; extra == \"dev\"",
             "sphinx_rtd_theme~=0.5.2; extra == \"docs\"",
             "sphinxcontrib-asyncio~=0.3.0; extra == \"docs\""
           ],
-          "sha256": "7337b06a9f9ed9ea3049f04b76f65819db9b19bb832ee598e97b388eadf25e5f",
-          "version": "0.23.0",
-          "wheel": "uvloop-0.23.0-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "89db2d9d035597d18d246f80d67fb0d492231bfa60101623297d02f8d8cd9559",
+          "version": "0.24.0",
+          "wheel": "uvloop-0.24.0-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "watchfiles": {
           "provides_extra": [],
@@ -984,9 +983,9 @@
         "websockets": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "073c5c3f7e127041fa9d34a9e29ceefee8c3cafbd267ed2927318f425144380d",
-          "version": "17.1",
-          "wheel": "websockets-17.1-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "de29795f23833cdfb68ba45c8a5cc0ec49778ea5deb670188f4465bba5930d25",
+          "version": "17.4",
+          "wheel": "websockets-17.4-cp313-cp313-musllinux_1_2_x86_64.whl"
         }
       }
     },
@@ -1043,9 +1042,9 @@
         "annotated-doc": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "117bac03a25ede5df5440e855b32d556049ca169ead221505badf432fed4b101",
-          "version": "0.0.5",
-          "wheel": "annotated_doc-0.0.5-py3-none-any.whl"
+          "sha256": "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6",
+          "version": "0.0.7",
+          "wheel": "annotated_doc-0.0.7-py3-none-any.whl"
         },
         "annotated-types": {
           "provides_extra": [],
@@ -1064,9 +1063,9 @@
             "trio>=0.32.0; extra == \"trio\"",
             "typing_extensions>=4.16.0; python_version < \"3.15\""
           ],
-          "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
-          "version": "4.15.1",
-          "wheel": "anyio-4.15.1-py3-none-any.whl"
+          "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+          "version": "4.16.0",
+          "wheel": "anyio-4.16.0-py3-none-any.whl"
         },
         "apscheduler": {
           "provides_extra": [
@@ -1159,9 +1158,9 @@
         "certifi": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "42d35340cc5b9ba78e818ddbff0c5b1c2b779de448a340fd1b989f5fa8670e1b",
-          "version": "2026.10.19",
-          "wheel": "certifi-2026.10.19-py3-none-any.whl"
+          "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+          "version": "2026.11.20",
+          "wheel": "certifi-2026.11.20-py3-none-any.whl"
         },
         "cffi": {
           "provides_extra": [],
@@ -1177,16 +1176,16 @@
             "unicode-backport"
           ],
           "requires_dist": [],
-          "sha256": "e243bd13217235fc7290c621941c3f5cc8b66e4872495be821d7436ba2fb838d",
-          "version": "3.5.2",
-          "wheel": "charset_normalizer-3.5.2-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "8baddc6349faf49edae4d1322f12b681b9e86acacd01874457c997437ef4ccaa",
+          "version": "3.5.3",
+          "wheel": "charset_normalizer-3.5.3-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "click": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
-          "version": "8.5.0",
-          "wheel": "click-8.5.0-py3-none-any.whl"
+          "sha256": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+          "version": "8.5.1",
+          "wheel": "click-8.5.1-py3-none-any.whl"
         },
         "cryptography": {
           "provides_extra": [
@@ -1298,9 +1297,9 @@
             "grpcio<2.0.0,>=1.59.0; extra == \"grpc\"",
             "protobuf<8.0.0,>=6.33.5"
           ],
-          "sha256": "d7285525c23039db98f2463e6d5a4f9b958b94d497f03a844ece3259c4e72d5d",
-          "version": "1.75.5",
-          "wheel": "googleapis_common_protos-1.75.5-py3-none-any.whl"
+          "sha256": "59e13344a9f3651aa201a03e2bee815a3bf43a4baf1f9ff8a9b62a840ce25fac",
+          "version": "1.76.0",
+          "wheel": "googleapis_common_protos-1.76.0-py3-none-any.whl"
         },
         "greenlet": {
           "provides_extra": [
@@ -1347,9 +1346,9 @@
         "httptools": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "0770728beb05094c809b98e814edff5fef69d26ad7d21185f2f6d5884a0ba683",
-          "version": "0.8.0",
-          "wheel": "httptools-0.8.0-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "1a7f1df31829c258158be01bb04eb668c4fba7df1ddf2262131a972962e651b6",
+          "version": "0.9.0",
+          "wheel": "httptools-0.9.0-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "httpx": {
           "provides_extra": [
@@ -1389,9 +1388,9 @@
             "ruff >= 0.16.0 ; extra == \"all\"",
             "ty >= 0.0.37 ; extra == \"all\""
           ],
-          "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
-          "version": "3.20",
-          "wheel": "idna-3.20-py3-none-any.whl"
+          "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+          "version": "3.22",
+          "wheel": "idna-3.22-py3-none-any.whl"
         },
         "mako": {
           "provides_extra": [
@@ -1412,9 +1411,9 @@
         "markupsafe": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "8485f406a96febb5140bfeca44a73e3ce5116b2501ac54fe953e488fb1d03b12",
-          "version": "3.0.3",
-          "wheel": "markupsafe-3.0.3-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "2628d3a8cb648ecebb3c5d6b0a1052d400e4d8b7ac0fb786be8d285b50040d17",
+          "version": "3.0.4",
+          "wheel": "markupsafe-3.0.4-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "msal": {
           "provides_extra": [
@@ -1630,9 +1629,9 @@
         "pycparser": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
-          "version": "3.0",
-          "wheel": "pycparser-3.0-py3-none-any.whl"
+          "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+          "version": "3.12",
+          "wheel": "pycparser-3.12-py3-none-any.whl"
         },
         "pydantic": {
           "provides_extra": [
@@ -1732,9 +1731,9 @@
         "pyyaml": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "eda16858a3cab07b80edaf74336ece1f986ba330fdb8ee0d6c0d68fe82bc96be",
-          "version": "6.0.3",
-          "wheel": "pyyaml-6.0.3-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "a56491babf0d976625807953bd192dd9de973fccb3270e77b1a795b152a26175",
+          "version": "6.0.4",
+          "wheel": "pyyaml-6.0.4-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "redis": {
           "provides_extra": [
@@ -1890,9 +1889,9 @@
           "requires_dist": [
             "typing-extensions>=4.15.0"
           ],
-          "sha256": "65b8397ba37ccbce054456aaccddfc91e6e3083c92824df348d96ca832f3f147",
-          "version": "0.4.4",
-          "wheel": "typing_inspection-0.4.4-py3-none-any.whl"
+          "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+          "version": "0.4.5",
+          "wheel": "typing_inspection-0.4.5-py3-none-any.whl"
         },
         "tzlocal": {
           "provides_extra": [
@@ -1909,9 +1908,9 @@
             "tzdata; platform_system == \"Windows\"",
             "zest.releaser; extra == \"devenv\""
           ],
-          "sha256": "aae09f0126a8a86fa736be266eb4a471380d26a0de3bc14844e7821fee3e2a15",
-          "version": "5.4.4",
-          "wheel": "tzlocal-5.4.4-py3-none-any.whl"
+          "sha256": "ecab534f6d65d9deb4c4ea52c121ab6dd5958e9b878e71dcb102578269752454",
+          "version": "5.4.5",
+          "wheel": "tzlocal-5.4.5-py3-none-any.whl"
         },
         "urllib3": {
           "provides_extra": [
@@ -1964,16 +1963,15 @@
             "mypy>=0.800; extra == \"test\"",
             "packaging>=20; extra == \"dev\"",
             "psutil; extra == \"test\"",
-            "pyOpenSSL~=25.3.0; python_version < \"3.9\" and extra == \"test\"",
-            "pyOpenSSL~=26.4.0; python_version >= \"3.9\" and extra == \"test\"",
+            "pyOpenSSL~=26.4.0; extra == \"test\"",
             "pycodestyle~=2.11.0; extra == \"test\"",
             "setuptools>=60; extra == \"dev\"",
             "sphinx_rtd_theme~=0.5.2; extra == \"docs\"",
             "sphinxcontrib-asyncio~=0.3.0; extra == \"docs\""
           ],
-          "sha256": "7337b06a9f9ed9ea3049f04b76f65819db9b19bb832ee598e97b388eadf25e5f",
-          "version": "0.23.0",
-          "wheel": "uvloop-0.23.0-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "89db2d9d035597d18d246f80d67fb0d492231bfa60101623297d02f8d8cd9559",
+          "version": "0.24.0",
+          "wheel": "uvloop-0.24.0-cp313-cp313-musllinux_1_2_x86_64.whl"
         },
         "watchfiles": {
           "provides_extra": [],
@@ -1987,9 +1985,9 @@
         "websockets": {
           "provides_extra": [],
           "requires_dist": [],
-          "sha256": "073c5c3f7e127041fa9d34a9e29ceefee8c3cafbd267ed2927318f425144380d",
-          "version": "17.1",
-          "wheel": "websockets-17.1-cp313-cp313-musllinux_1_2_x86_64.whl"
+          "sha256": "de29795f23833cdfb68ba45c8a5cc0ec49778ea5deb670188f4465bba5930d25",
+          "version": "17.4",
+          "wheel": "websockets-17.4-cp313-cp313-musllinux_1_2_x86_64.whl"
         }
       }
     }
@@ -1998,7 +1996,7 @@
   "schema": 1,
   "sources": {
     "requirements-db.txt": "79e52ec98d642c3b33efee0fe3076b958c656cd047a07c72dd69386dcd257cab",
-    "requirements-dev-constraints.txt": "f02b88275feef20a10f1c40ca820b4a3f05b816ca5963bfd726b2b969d0dbdca",
+    "requirements-dev-constraints.txt": "7000eed2d7acd8916b8b97c8a4e55f5d628c8f704ba6bf75fa83f9a770f7a216",
     "requirements-lock-bootstrap.txt": "0fd96c8f6641c5af6bf5dccd945202d0844042e36a6d9f76ba6f8f1114661b37",
     "requirements-runtime.txt": "09d2feb39a61d9fe0f1b81344a0744488ca58a54854f6aa8d7526791c5524258"
   },

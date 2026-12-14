@@ -525,7 +525,7 @@ async def test_wrong_browser_wrong_purpose_expiry_and_enrollment_replay(
 
 @pytest.mark.asyncio
 async def test_native_security_dependencies_and_csrf_fail_closed(
-    native_context, client_factory, monkeypatch
+    native_context, client_factory, state_patch
 ):
     from app.main import app
 
@@ -544,7 +544,7 @@ async def test_native_security_dependencies_and_csrf_fail_closed(
                 headers={"Origin": "http://evil.invalid"},
             )
         ).status_code == 403
-        monkeypatch.setattr(app.state, "redis", None)
+        state_patch.setattr(app.state, "redis", None)
         result = await client.post(path, json={"email": "unknown@example.com"})
         assert result.status_code == 503
         assert "access_token" not in result.json()
