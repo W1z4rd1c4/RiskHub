@@ -20,10 +20,12 @@ Stdlib-only Python control plane behind the public `./scripts/install.sh` wrappe
     floor, read through `scripts/security/release_parity_audit/startup_preflight.py`.
 - `doctor.py`
   - Doctor payloads and safe repair orchestration.
-  - The dev doctor reports `node_major_invalid` when the PATH Node is missing or
-    outside the `engines.node` range (`^24.15.0`: below 24.15 or another major,
-    such as 26), using the same `status.py` resolver as the status payload's
-    `node` entry.
+  - The dev doctor reports `node_major_invalid` when the active `node` on `PATH`
+    is missing or outside the `engines.node` range (`^24.15.0`: below 24.15 or
+    another major, such as 26), using the same `status.py` resolver as the status
+    payload's `node` entry. It checks only that active Node: `scripts/dev.sh` can
+    still start with an in-range fallback (`NODE24_BIN`, Homebrew `node@24`, or an
+    nvm v24 install) when the active one is out of range.
 - `runtime_state.py`
   - `install-state.json` lifecycle metadata helpers.
 
