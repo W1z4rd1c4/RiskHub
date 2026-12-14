@@ -87,7 +87,7 @@ Literal `white` remains literal white. Use `accent-foreground` on an accent fill
 cd frontend
 npm run dev
 npm run lint
-npx tsc --noEmit
+npm run typecheck
 npm run test:run
 npm run e2e
 npm run e2e:business-logic
@@ -102,7 +102,7 @@ npx playwright test -c playwright.config.ts ../tests/frontend/e2e/polish-audit.s
 
 ## Quality Gates
 
-- Type safety: `npx tsc --noEmit`
+- Type safety: `npm run typecheck` (`tsc -b --noEmit` over the project references)
 - ESLint: `npm run lint`
 - Debt budget JSON: `npm run quality:debt -- --report-json`
   - Alternate root: `npm run quality:debt -- --root /abs/path/to/frontend --report-json`
