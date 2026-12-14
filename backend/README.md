@@ -22,9 +22,10 @@ TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_dev@localhost:5432/riskhu
 ## Development Dependency Contract
 
 The repository-root `.tool-versions` file is the canonical development
-baseline: Python 3.13 and Node 24. Backend local setup and CI install development,
-test, lint, type-check, and Python security tooling through one stable
-entrypoint:
+baseline: Python 3.13 and Node major 24. The Node floor is
+Node 24.15 or a later 24.x, set by `engines.node` (`^24.15.0`) in
+`frontend/package.json`. Backend local setup and CI install development, test,
+lint, type-check, and Python security tooling through one stable entrypoint:
 
 ```bash
 cd backend
