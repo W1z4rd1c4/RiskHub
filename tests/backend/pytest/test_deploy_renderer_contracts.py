@@ -1072,3 +1072,66 @@ def test_validate_refuses_a_rendered_redis_url_that_startup_would_refuse(tmp_pat
     assert "redis_password does not render a valid REDIS_URL" in err
     assert "a#b" not in out + err
 
+
+# R3-4: paths and unit names substituted into the Linux systemd units and nginx site.
+# systemd expands '%' specifiers and splits on whitespace, and the redis unit's
+# ExecStartPre shell reads __REDIS_PASSWORD_FILE__ unquoted, so such a value is refused.
+_TEMPLATE_UNSAFE_CHARACTERS = (
+    "%", " ", "\t", "\n", "\r", "'", '"', "$", "\\", "`", "\x00", "\x01", "\x1b", "\x7f", "\x85",
+    ";", "|", "&", "<", ">", "(", "*", "?", "[", "#", "~", " ", " ",
+)
+
+
+def _template_render_argv(tmp: Path, option: str, value: str) -> list[str]:
+    config = str(tmp / "riskhub.env")
+    defaults = {"--current-link": "/opt/riskhub/current", "--runtime-dir": "/etc/riskhub/runtime",
+                "--redis-service": "riskhub-redis", "--release-root": "/opt/riskhub/current",
+                "--secret-dir": "/etc/riskhub/secrets"}
+    values = {**defaults, option: value}
+    commands = {
+        "--secret-dir": ["render-linux-redis-unit", "--secret-dir", values["--secret-dir"]],
+        "--release-root": ["render-linux-site", "--config", config, "--release-root", values["--release-root"]],
+    }
+    unit_options = [opt for key in ("--current-link", "--runtime-dir", "--redis-service")
+                    for opt in (key, values[key])]
+    return commands.get(option) or ["render-linux-backend-unit", "--config", config, *unit_options]
+
+
+_TEMPLATE_OPTIONS = ("--secret-dir", "--current-link", "--runtime-dir", "--redis-service", "--release-root")
+
+
+@pytest.mark.parametrize("character", _TEMPLATE_UNSAFE_CHARACTERS, ids=lambda c: f"U+{ord(c):04X}")
+@pytest.mark.parametrize("option", _TEMPLATE_OPTIONS)
+def test_linux_templates_refuse_a_path_systemd_or_the_unit_shell_would_reinterpret(
+    tmp_path, capsys, option: str, character: str
+) -> None:
+    render = _render_module()
+    _write_config(tmp_path / "riskhub.env")
+    value = f"/srv/riskhub/sec{character}dir" if option != "--redis-service" else f"riskhub{character}redis"
+    rc, out, err = _render_in_process(render, _template_render_argv(tmp_path, option, value), capsys)
+    assert rc == 1
+    assert f"ERROR: {option} " in err
+    assert value not in err and out == ""
+
+
+@pytest.mark.parametrize("command", ["render-linux-scheduler-unit", "render-linux-nginx-full"])
+def test_linux_scheduler_unit_and_full_nginx_refuse_an_unsafe_path_too(tmp_path, capsys, command: str) -> None:
+    render = _render_module()
+    _write_config(tmp_path / "riskhub.env")
+    argv = (
+        [command, "--current-link", "/opt/risk%nhub"]
+        if command == "render-linux-scheduler-unit"
+        else [command, "--config", str(tmp_path / "riskhub.env"), "--release-root", "/opt/risk hub"]
+    )
+    rc, _, err = _render_in_process(render, argv, capsys)
+    assert rc == 1 and "ERROR: --" in err
+
+
+@pytest.mark.parametrize("option", _TEMPLATE_OPTIONS)
+def test_linux_templates_accept_an_ordinary_path(tmp_path, capsys, option: str) -> None:
+    render = _render_module()
+    _write_config(tmp_path / "riskhub.env")
+    value = "/srv/riskhub-2.1/sec_dir+v1@site:a" if option != "--redis-service" else "riskhub-redis@blue"
+    rc, out, err = _render_in_process(render, _template_render_argv(tmp_path, option, value), capsys)
+    assert rc == 0, err
+    assert value in out
