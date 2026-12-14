@@ -59,6 +59,15 @@ describe('ActivityLogFilterBar', () => {
         expect(screen.getByLabelText('To date')).toHaveAttribute('type', 'date');
     });
 
+    it('draws the view modes with the shared segmented control (#187)', () => {
+        renderBar({ viewMode: 'by_risk' });
+
+        const group = screen.getByRole('group', { name: 'Activity view' });
+        expect(group).toHaveClass('bg-nested/60');
+        expect(screen.getByRole('button', { name: 'By Risk' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: 'By Department' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
     it('names the entity picker of the active view mode', () => {
         renderBar({ viewMode: 'by_person' });
 

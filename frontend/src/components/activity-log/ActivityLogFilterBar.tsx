@@ -1,8 +1,8 @@
 import { Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { translateCode } from '@/lib/humanizeCode';
 import type { ViewMode } from '@/hooks/useActivityLogPageState';
@@ -88,19 +88,13 @@ export function ActivityLogFilterBar({
             {/* View Mode Selector */}
             <Card padding="compact" className="flex flex-wrap items-center gap-4">
                 <span className="text-sm font-medium text-muted-foreground">{t('activity_log.view_label', { ns: 'admin' })}</span>
-                <div role="group" aria-label={t('activity_log.view_modes_label')} className="flex flex-wrap items-center gap-1">
-                    {viewModes.map(mode => (
-                        <Button
-                            key={mode.id}
-                            size="compact"
-                            variant={viewMode === mode.id ? 'accent' : 'ghost'}
-                            aria-pressed={viewMode === mode.id}
-                            onClick={() => onViewModeChange(mode.id)}
-                        >
-                            {mode.label}
-                        </Button>
-                    ))}
-                </div>
+                {/* #187: a view setting of the listed entries, so the shared segmented control. */}
+                <SegmentedControl
+                    aria-label={t('activity_log.view_modes_label')}
+                    options={viewModes.map((mode) => ({ value: mode.id, label: mode.label }))}
+                    value={viewMode}
+                    onValueChange={onViewModeChange}
+                />
 
                 {/* Conditional pickers based on view mode */}
                 {viewMode === 'by_person' && (

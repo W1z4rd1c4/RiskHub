@@ -11,7 +11,8 @@ import { TableErrorState } from '@/components/tables/tableError';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useTranslation } from '@/i18n/hooks';
 import type { CollectionGroup } from '@/types/collection';
 import type { RegisterListWorkingSet } from '@/pages/shared/useRegisterUrlWorkingSet';
 
@@ -108,6 +109,7 @@ export function RegisterListShell<TItem extends object, TView extends string>({
     workingSet,
     views,
 }: RegisterListShellProps<TItem, TView>) {
+    const { t } = useTranslation('common');
     const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
     const { currentPage, viewMode: view, setCurrentPage: onPageChange, updateViewMode: onViewChange } = workingSet;
 
@@ -237,26 +239,18 @@ export function RegisterListShell<TItem extends object, TView extends string>({
                     ) : undefined}
                 />
 
-                <div className="flex flex-wrap gap-1 p-1 glass rounded-xl">
-                    {views.map((option) => (
-                        <Button
-                            key={option.value}
-                            variant="secondary"
-                            size="compact"
-                            aria-pressed={view === option.value}
-                            data-testid={`${testIdPrefix}-view-${option.value}`}
-                            onClick={() => onViewChange(option.value)}
-                            className={cn(
-                                'px-4 text-sm font-medium duration-200',
-                                view === option.value
-                                    ? 'bg-accent text-accent-foreground shadow-lg shadow-accent/20 hover:bg-accent hover:text-accent-foreground'
-                                    : '',
-                            )}
-                        >
-                            {option.label}
-                        </Button>
-                    ))}
-                </div>
+                {/* #187: the register view is a view setting, so the shared segmented control. */}
+                <SegmentedControl
+                    aria-label={t('views.label')}
+                    options={views.map((option) => ({
+                        value: option.value,
+                        label: option.label,
+                        testId: `${testIdPrefix}-view-${option.value}`,
+                    }))}
+                    value={view}
+                    onValueChange={onViewChange}
+                    className="flex w-fit"
+                />
 
                 {toolbar}
                 {content}
