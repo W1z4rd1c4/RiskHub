@@ -423,6 +423,18 @@ def test_linux_bundle_builder_stages_only_bootstrap_scripts_and_prunes_dotfiles(
     assert 'find "${STAGE_ROOT}" -name ".DS_Store" -delete' in text
 
 
+def test_linux_bundle_ships_both_identity_method_templates() -> None:
+    """ADR-019: the Linux bundle supports Entra and native installs, each from its own template."""
+    builder = _read(LINUX_BUNDLE_BUILDER)
+    workflow = _read(RELEASE_WORKFLOW)
+    for template in ("riskhub.env.example", "riskhub-native.env.example"):
+        assert (
+            f'cp "${{REPO_ROOT}}/scripts/deploy/templates/{template}" "${{DEPLOY_STAGE}}/templates/{template}"'
+            in builder
+        )
+        assert f'test -f "${{release_dir}}/deploy/templates/{template}"' in workflow
+
+
 def test_prod_install_and_release_gates_assert_minimal_backend_artifact_contract() -> (
     None
 ):

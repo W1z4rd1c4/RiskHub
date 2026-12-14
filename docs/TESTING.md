@@ -341,7 +341,7 @@ PostgreSQL/Redis skips are missing acceptance evidence. Run architecture locks a
 authorization, generated-schema and deployment-packaging validators for this surface.
 The [recovery runbook](security/identity-recovery.md) owns the operator commands.
 
-Native directory isolation coverage lives in `tests/backend/pytest/test_identity_directory_isolation.py`. Run it with the provider, directory import/lookup, deprovision, SSO, scheduler, health, admin telemetry and access-capability suites; network-denial assertions concern component composition and runtime seams, not the final #208 production matrix.
+Native directory isolation coverage lives in `tests/backend/pytest/test_identity_directory_isolation.py`. Run it with the provider, directory import/lookup, deprovision, SSO, scheduler, health, admin telemetry and access-capability suites; network-denial assertions concern component composition and runtime seams; the non-debug process/Docker lanes are `test_native_negative_network.py` (see "Native negative-network lanes" below).
 
 Native bootstrap coverage lives in `tests/backend/pytest/test_local_bootstrap.py`:
 
@@ -355,8 +355,8 @@ pytest ../tests/backend/pytest/test_local_bootstrap.py -q --no-cov
 Use disposable PostgreSQL/Redis for the real CLI races and interrupted handoffs.
 Run the existing enrollment, session, recovery, Entra bootstrap, canonical seed,
 architecture and production packaging contracts as well. Verify the DB-task image
-as UID 10001 and the Linux package contents; successful backend component checks
-do not open the #208 native production admission boundary. Operator commands and
+as UID 10001 and the Linux package contents. Native production admission is the
+ADR-019 secure-profile check; component checks do not substitute for it. Operator commands and
 exit/status contracts live in [native bootstrap](security/identity-bootstrap.md).
 
 ### Managed native installer and candidate compatibility
@@ -370,7 +370,7 @@ pytest ../tests/backend/pytest/test_native_deploy_contracts.py ../tests/backend/
 
 `test_native_deploy_contracts.py` covers both targets/policies, profile preservation,
 secret mounting, candidate refusal before replacement, interrupted-install retry,
-non-destructive secret initialization and the closed production admission guard.
+non-destructive secret initialization and the secure-profile production admission (ADR-019).
 The privileged-wrapper test uses the local image named by
 `RISKHUB_PRIVILEGE_TEST_IMAGE` in a disposable Linux container; it never changes the host's service state or ownership.
 
@@ -389,9 +389,35 @@ The native CI PostgreSQL/Redis lane includes candidate preflight. Run
 `make -f scripts/Makefile verify-prod-install-scripts` from the repository root to
 check shell syntax, ShellCheck, the exact runtime/DB-task artifact inventories and
 the privilege-wrapper regression with a pinned Debian Python test image.
-Component tests and Docker bootstrap replays establish installer behavior; they
-do not satisfy #208's non-debug Docker/Linux, native/Entra, real delivery and
-operator acceptance requirements or permit removing the admission guard.
+Component tests and Docker bootstrap replays establish installer behavior. Release
+evidence is the ADR-019 lane matrix (`make -f scripts/Makefile release-parity-identity-lanes`)
+plus the native negative-network lanes below; real Entra tenant and Linux runtime
+journeys are `SKIPPED_BY_OWNER` (#208 amendment 2026-09-26), never PASS.
+
+### Native negative-network lanes
+
+`tests/backend/pytest/test_native_negative_network.py` boots every native process in
+non-debug mode with the complete secure profile, under each `LOCAL_MFA_POLICY`, and
+runs the startup, onboarding, login, refresh, admin, status, recovery and doctor
+journeys. Each process runs under `tests/backend/pytest/_native_egress_recorder.py`, a
+CPython audit hook on resolver lookups and socket connects that records and refuses
+Microsoft identity/Graph hosts and any non-internal destination (uvicorn runs with
+`--loop asyncio` so the hook sees its sockets). It writes
+`tests/results/identity-negative-network/<lane>.json`; the interface is documented in
+[native credentials](security/identity-local-credentials.md#negative-network-evidence).
+
+```bash
+# Host interpreter (lane custom-process-<policy>; part of the native CI regression):
+cd backend
+TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test \
+TEST_REDIS_URL=redis://localhost:6379/15 \
+pytest ../tests/backend/pytest/test_native_negative_network.py -q --no-cov
+# Built backend images (lanes custom-docker-<policy>, consumed by release parity):
+TEST_DATABASE_URL=... TEST_REDIS_URL=... make -f scripts/Makefile identity-negative-network
+```
+
+Without PostgreSQL/Redis the lane writes `INFRA_BLOCKED` and skips. The recorder
+self-test injects Microsoft and external connections and requires them to be refused.
 
 ### Native login and account-security browser coverage
 
@@ -439,11 +465,41 @@ Set `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` only when using an installed Chrome ins
 of Playwright Chromium. Stop the owned API/Vite processes after the run and remove
 only the disposable databases and protected fixture directories you created.
 
+#### Both MFA policies in one command
+
+`tests/frontend/e2e/setup/native_acceptance.py` runs `native-account`, `native-admin`,
+`native-sessions` and `native-policy-transition` for one policy: a fresh fixture per
+spec, one Vite server proxied to the fixture API, and Playwright with
+`playwright.native.config.ts` (which never starts the demo dev server). CI runs it
+once per policy in `identity-local.yml` (`native-browser`).
+
+```bash
+python tests/frontend/e2e/setup/native_acceptance.py --mfa-policy required \
+  --database-url postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/postgres \
+  --redis-url redis://localhost:6379/14 --work-root /tmp/riskhub-native-acceptance-required
+# repeat with --mfa-policy optional and a new --work-root
+```
+
+`native-sessions.spec.ts` covers policy-dependent login and MFA enrollment/challenge
+(a correct password alone is never a session under required policy), and revocation
+of other sessions after a password change, a password reset (which keeps an enrolled
+factor), an Admin Console session revocation and a suspension. Each revoked session's
+old bearer must return 401 and a reload must return to sign-in.
+`native-policy-transition.spec.ts` owns the API process: it restarts the fixture with
+the other `LOCAL_MFA_POLICY` (`native_fixture.py serve --mfa-policy`). Optional to
+required rejects the existing password-only access/refresh session and sends the next
+login through factor enrollment; required to optional keeps the confirmed factor
+mandatory. Every spec records browser requests; any non-loopback request, Microsoft
+identity host or MSAL/Entra module load fails it, and the merged evidence is
+`tests/results/identity-negative-network/native-browser-<policy>.json`. Passing runs
+drop their `riskhub_native_e2e_*` databases and fixture directories; failing runs keep them.
+
 Traces, videos and automatic failure screenshots are disabled for credential
 journeys. Explicit screenshots are taken before entering secrets. Handoffs and
 fixture configuration stay mode 0600 and must not be uploaded. This is component
-verification with a debug server; it does not open native production admission or
-replace #208's real Entra, managed-target, verified delivery and restore matrix.
+verification with a debug server; native production admission is the ADR-019
+secure-profile check, and the non-debug evidence is the negative-network and
+release-parity lanes above.
 
 ### Native administration browser fixture
 
@@ -468,8 +524,8 @@ The fixture mailbox helper decrypts only an active invitation from the owned,
 loopback `riskhub_native_e2e_*` database into an exclusive 0600 handoff. It does not
 send mail, change grants, print credentials or substitute fake auth. The recipient
 redeems that invitation through the real API. SMTP delivery remains separately
-covered by the backend TLS/outbox suite; final managed deployment/tenant acceptance
-remains #208. Use a fresh database/root per complete run. Traces, video and automatic
+covered by the backend TLS/outbox suite. `--kind reset` reads a password-reset link
+the same way for `native-sessions.spec.ts`. Use a fresh database/root per complete run. Traces, video and automatic
 screenshots are disabled; explicit screenshots precede credential entry.
 
 ## Identity restore rehearsal (#207)

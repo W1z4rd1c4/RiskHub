@@ -3,7 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { nativeEnroll, nativeLogin, nativeAuthConfigSchema, nativeHandoffSchema } from './setup/native_browser_helpers';
+import {
+    NativeEgressLog,
+    nativeEnroll,
+    nativeLogin,
+    nativeAuthConfigSchema,
+    nativeHandoffSchema,
+    writeNativeEgressEvidence,
+} from './setup/native_browser_helpers';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 const root = process.env.NATIVE_E2E_ROOT;
@@ -31,6 +38,8 @@ test('native administrator onboarding, lifecycle, recovery and EN/CS desktop acc
     test.setTimeout(180_000);
     const config = nativeAuthConfigSchema.parse(await (await request.get('/api/v1/auth/config')).json());
     const required = config.local_mfa_policy === 'required';
+    const egress = new NativeEgressLog('native-admin');
+    egress.track(page.context());
     const handoff = nativeHandoffSchema.parse(JSON.parse(readFileSync(resolve(root!, 'handoff/admin.json'), 'utf8')));
     const password = 'Admin browser acceptance passphrase 83!';
     const codes = await nativeEnroll(page, handoff.credential, password, required);
@@ -56,7 +65,7 @@ test('native administrator onboarding, lifecycle, recovery and EN/CS desktop acc
     execFileSync(python!, [resolve('../tests/frontend/e2e/setup/native_mail_handoff.py'), '--root', root!,
         '--email', 'native-colleague@example.com', '--output-name', 'colleague.json'], { stdio: 'pipe' });
     const invitation = nativeHandoffSchema.parse(JSON.parse(readFileSync(resolve(root!, 'handoff/colleague.json'), 'utf8')));
-    const recipient = await browser.newContext({ baseURL: process.env.FRONTEND_URL });
+    const recipient = egress.track(await browser.newContext({ baseURL: process.env.FRONTEND_URL }));
     try {
         await nativeEnroll(await recipient.newPage(), invitation.credential, 'Recipient-only password 63!', required);
     } finally { await recipient.close(); }
@@ -110,4 +119,6 @@ test('native administrator onboarding, lifecycle, recovery and EN/CS desktop acc
         return JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage }, state });
     });
     expect([handoff.credential, invitation.credential, password, ...codes].some((secret) => stored.includes(secret))).toBe(false);
+    expect(egress.attempts).toEqual([]);
+    writeNativeEgressEvidence(egress, config.local_mfa_policy ?? 'required', true);
 });
