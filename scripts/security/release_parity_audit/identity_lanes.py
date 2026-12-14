@@ -284,6 +284,8 @@ class IdentityLaneContext:
     run: LaneCommandRunner
     render_python: str = sys.executable
     regression_python: str | None = None
+    # Why each considered interpreter was refused; cited when the regressions are INFRA_BLOCKED.
+    regression_python_rejected: tuple[str, ...] = ()
     regression_cache: dict[str, LaneCheckResult] = field(default_factory=dict)
 
 
@@ -691,12 +693,14 @@ def check_regression_suite(
         return cached
     suite = REGRESSION_SUITES[check_id]
     if context.regression_python is None:
+        rejected = list(context.regression_python_rejected)
         result = LaneCheckResult(
             check_id,
             INFRA_BLOCKED,
             "no backend interpreter with pytest is available "
-            "(set RISKHUB_IDENTITY_LANE_PYTHON or BACKEND_PYTHON, or create backend/.venv)",
-            details={"tests": list(suite)},
+            "(set RISKHUB_IDENTITY_LANE_PYTHON or BACKEND_PYTHON, or create backend/.venv)"
+            + (f"; rejected: {'; '.join(rejected)}" if rejected else ""),
+            details={"tests": list(suite), "rejected_interpreters": rejected},
         )
     else:
         outcome = context.run(
@@ -946,27 +950,52 @@ def decision_lane_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def resolve_regression_python(repo_root: Path, environ: Mapping[str, str]) -> str | None:
-    """First interpreter that can run the backend regressions (pytest + app deps)."""
-    candidates = [
-        environ.get("RISKHUB_IDENTITY_LANE_PYTHON", ""),
-        environ.get("BACKEND_PYTHON", ""),
-        str(repo_root / "backend" / ".venv" / "bin" / "python"),
-        str(repo_root / "backend" / "venv" / "bin" / "python"),
-    ]
-    for candidate in candidates:
-        if not candidate or not Path(candidate).is_file():
+@dataclass(frozen=True)
+class RegressionInterpreter:
+    """The interpreter chosen for the lane regressions, and why the others were refused."""
+
+    python: str | None
+    rejected: tuple[str, ...] = ()
+
+
+_REGRESSION_PROBE_TIMEOUT_SEC = 60
+
+
+def resolve_regression_python(repo_root: Path, environ: Mapping[str, str]) -> RegressionInterpreter:
+    """First interpreter that can run the backend regressions (pytest + app deps).
+
+    Never raises: a missing backend directory or an interpreter whose probe cannot run
+    is recorded as a rejection, so the regression checks are INFRA_BLOCKED with a reason
+    instead of the probe aborting the whole audit.
+    """
+    backend_dir = repo_root / "backend"
+    if not backend_dir.is_dir():
+        return RegressionInterpreter(None, (f"{backend_dir}: no backend directory to run regressions from",))
+    explicit = [environ.get(name, "") for name in ("RISKHUB_IDENTITY_LANE_PYTHON", "BACKEND_PYTHON")]
+    defaults = [str(backend_dir / ".venv" / "bin" / "python"), str(backend_dir / "venv" / "bin" / "python")]
+    rejected: list[str] = []
+    for candidate in [*explicit, *defaults]:
+        if not candidate:
             continue
-        probe = subprocess.run(
-            [candidate, "-c", "import pytest, fastapi, sqlalchemy"],
-            cwd=str(repo_root / "backend"),
-            capture_output=True,
-            check=False,
-            timeout=60,
-        )
+        if not Path(candidate).is_file():
+            if candidate in explicit:
+                rejected.append(f"{candidate}: not a file")
+            continue
+        try:
+            probe = subprocess.run(
+                [candidate, "-c", "import pytest, fastapi, sqlalchemy"],
+                cwd=str(backend_dir),
+                capture_output=True,
+                check=False,
+                timeout=_REGRESSION_PROBE_TIMEOUT_SEC,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            rejected.append(f"{candidate}: probe could not run ({type(exc).__name__})")
+            continue
         if probe.returncode == 0:
-            return candidate
-    return None
+            return RegressionInterpreter(candidate, tuple(rejected))
+        rejected.append(f"{candidate}: cannot import pytest, fastapi and sqlalchemy")
+    return RegressionInterpreter(None, tuple(rejected))
 
 
 def add_identity_lane_arguments(parser: argparse.ArgumentParser) -> None:

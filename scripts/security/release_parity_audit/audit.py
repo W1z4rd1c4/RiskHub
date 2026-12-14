@@ -498,6 +498,7 @@ class ReleaseParityAudit:
     def _run_identity_lanes(self) -> None:
         lane_logs = self.logs_dir / "identity-lanes"
         lane_logs.mkdir(parents=True, exist_ok=True)
+        interpreter = resolve_regression_python(ROOT_DIR, os.environ)
         context = IdentityLaneContext(
             repo_root=ROOT_DIR,
             work_root=self.tmp_dir / "identity-lanes",
@@ -506,7 +507,8 @@ class ReleaseParityAudit:
             run=subprocess_lane_runner(
                 lane_logs, record=self.run_state.record_command_result
             ),
-            regression_python=resolve_regression_python(ROOT_DIR, os.environ),
+            regression_python=interpreter.python,
+            regression_python_rejected=interpreter.rejected,
         )
         self.identity_lanes = run_identity_lanes(
             context, lane_ids=self.identity_lane_ids
