@@ -341,6 +341,22 @@ def _single_unconditional_targets(tree: ast.Module, parents: dict[ast.AST, ast.A
     return allowed
 
 
+# Calls that import a module named by their first (or `name=`) argument.
+_DYNAMIC_IMPORTS = frozenset(
+    {
+        "importlib.import_module",
+        "importlib.__import__",
+        "builtins.__import__",
+        "importlib.util.find_spec",
+        "pkgutil.resolve_name",
+    }
+)
+
+
+def _keyword(node: ast.Call, name: str) -> ast.expr | None:
+    return next((keyword.value for keyword in node.keywords if keyword.arg == name), None)
+
+
 def violations(
     source: str,
     caller: str,
@@ -363,7 +379,7 @@ def violations(
         def __init__(self) -> None:
             self.string_targets: dict[str, set[str]] = {}
             self.bindings: dict[str, str] = {
-                name: "builtins." + name for name in ("__import__", "getattr", "setattr", "delattr")
+                name: "builtins." + name for name in ("__import__", "getattr", "setattr", "delattr", "exec", "eval")
             }
 
         def controlled(self, name: str | None) -> bool:
@@ -485,10 +501,55 @@ def violations(
                 else:
                     self.visit(target)
 
+        def boundary_target(self, imported: str, node: ast.AST) -> None:
+            for surface in surfaces:
+                if not surface.internal(caller) and any(
+                    imported == prefix or imported.startswith(prefix + ".")
+                    for prefix in (surface.package, *surface.facades)
+                ):
+                    found.append(f"private API {caller}:{node.lineno}: dynamic boundary import")
+
+        def visit_Subscript(self, node: ast.Subscript) -> None:
+            if isinstance(node.ctx, ast.Load) and self.full(node.value) == "sys.modules":
+                key = node.slice
+                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    self.boundary_target(key.value, node)
+                elif not (isinstance(key, ast.Name) and key.id == "__name__"):
+                    found.append(f"private API {caller}:{node.lineno}: unresolved dynamic import")
+            self.generic_visit(node)
+
         def visit_Call(self, node: ast.Call) -> None:
             function = self.full(node.func)
-            if function in {"importlib.import_module", "builtins.__import__"}:
-                target = node.args[0] if node.args else None
+            if function is None and isinstance(node.func, ast.Call):
+                # getattr(importlib, "import_module")(...)
+                inner = node.func
+                if (
+                    self.full(inner.func) == "builtins.getattr"
+                    and len(inner.args) >= 2
+                    and isinstance(inner.args[1], ast.Constant)
+                    and isinstance(inner.args[1].value, str)
+                ):
+                    namespace = self.full(inner.args[0])
+                    function = None if namespace is None else f"{namespace}.{inner.args[1].value}"
+            if function in {"builtins.exec", "builtins.eval"}:
+                code = node.args[0] if node.args else None
+                if not (isinstance(code, ast.Constant) and isinstance(code.value, str)):
+                    found.append(f"private API {caller}:{node.lineno}: unresolved dynamic code")
+                elif any(
+                    prefix in code.value
+                    for surface in surfaces
+                    if not surface.internal(caller)
+                    for prefix in (surface.package, *surface.facades)
+                ):
+                    found.append(f"private API {caller}:{node.lineno}: dynamic code reaches a boundary")
+            if function in _DYNAMIC_IMPORTS:
+                target = node.args[0] if node.args else _keyword(node, "name")
+                if (
+                    function == "pkgutil.resolve_name"
+                    and isinstance(target, ast.Constant)
+                    and isinstance(target.value, str)
+                ):
+                    target = ast.Constant(target.value.replace(":", "."))
                 targets = (
                     {target.value}
                     if isinstance(target, ast.Constant) and isinstance(target.value, str)
@@ -516,14 +577,12 @@ def violations(
                             except (ImportError, ValueError):
                                 found.append(f"private API {caller}:{node.lineno}: invalid dynamic relative import")
                                 continue
-                        for surface in surfaces:
-                            if not surface.internal(caller) and any(
-                                imported == prefix or imported.startswith(prefix + ".")
-                                for prefix in (surface.package, *surface.facades)
-                            ):
-                                found.append(f"private API {caller}:{node.lineno}: dynamic boundary import")
+                        self.boundary_target(imported, node)
                 else:
-                    found.append(f"private API {caller}:{node.lineno}: unresolved dynamic import")
+                    found.append(
+                        f"private API {caller}:{node.lineno}: unresolved dynamic import"
+                        " (pass a string literal, or a name bound once from a literal target map)"
+                    )
             if function in {"builtins.getattr", "builtins.setattr", "builtins.delattr"} and node.args:
                 namespace = self.full(node.args[0])
                 if namespace:
@@ -671,31 +730,11 @@ def assert_sources(root: Path, sources: dict[str, str]) -> None:
 
 
 def endpoint_dependency_violations(source: str, caller: str, *, is_package: bool = False) -> list[str]:
-    """Service dependencies may not target HTTP adapters, including aliases and relatives."""
-    prefix = "app.api.v1.endpoints"
-    surface = Surface(prefix, {}, {}, ())
-    errors = violations(source, caller, (surface,), is_package=is_package)
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return errors
-    for node in ast.walk(tree):
-        targets: list[str] = []
-        if isinstance(node, ast.Import):
-            targets = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            module = node.module or ""
-            if node.level:
-                package = caller if is_package else caller.rpartition(".")[0]
-                try:
-                    module = resolve_name("." * node.level + module, package)
-                except (ImportError, ValueError):
-                    continue  # The shared checker already reports invalid relative syntax.
-            targets = [module + "." + alias.name for alias in node.names]
-        for target in targets:
-            if target == prefix or target.startswith(prefix + "."):
-                errors.append(f"private API {caller}:{node.lineno}: endpoint dependency {target}")
-    return sorted(set(errors))
+    """Service dependencies may not target HTTP adapters, by any form the shared resolver follows (#33)."""
+    return [
+        f"private API {error}"
+        for error in forbidden_import_targets(source, caller, ("app.api.v1.endpoints",), is_package=is_package)
+    ]
 
 
 # --- Bound objects: what a loaded caller actually holds -----------------------------------
@@ -1029,18 +1068,25 @@ def import_targets(
 
     Covers absolute and relative `import`/`from` (also deferred ones, and star
     imports, which reach the module and every public name it binds),
-    `importlib.import_module`/`__import__`/`sys.modules[...]` with string
-    literals, `getattr(namespace, "name")`, dotted attribute chains on imported
-    names and their simple aliases, and names re-exported through a package root
-    (eagerly or by a literal `_BINDINGS` map) or another module. A dynamic import
-    without a literal target yields `UNRESOLVED_DYNAMIC_IMPORT`, so rules fail closed.
+    `importlib.import_module`/`__import__` (with `fromlist`)/`importlib.util.find_spec`/
+    `pkgutil.resolve_name`/`sys.modules[...]` with string literals (positional or
+    `name=`), `getattr(namespace, "name")`, `exec`/`eval` of literal code, dotted
+    attribute chains on imported names and their simple aliases, names re-exported
+    through a package root (eagerly or by a literal `_BINDINGS` map, whose own
+    targets a lazy root reaches) or through another module (imports, star imports,
+    `name = module.attribute`). A dynamic import, `sys.modules` lookup or
+    `exec`/`eval` without a literal yields `UNRESOLVED_DYNAMIC_IMPORT`, so rules fail
+    closed. Not covered: imports by file path (`spec_from_file_location`) and
+    namespace mutation (`globals().update(...)`); no production module uses them.
     """
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return [(0, UNRESOLVED_DYNAMIC_IMPORT)]
     package = module if is_package else module.rpartition(".")[0]
-    names: dict[str, set[str]] = {"__import__": {"builtins.__import__"}, "getattr": {"builtins.getattr"}}
+    names: dict[str, set[str]] = {
+        name: {f"builtins.{name}"} for name in ("__import__", "getattr", "exec", "eval", "vars")
+    }
     found: list[tuple[int, str]] = []
 
     def add(line: int, target: str) -> None:
@@ -1091,16 +1137,31 @@ def import_targets(
             # sys.modules["package.module"]
             if "sys.modules" in chains(node.value) and isinstance(node.slice.value, str):
                 return {node.slice.value}
+            # vars(namespace)["name"] and namespace.__dict__["name"]
+            namespace = node.value
+            if isinstance(namespace, ast.Call) and "builtins.vars" in chains(namespace.func) and namespace.args:
+                return {f"{prefix}.{node.slice.value}" for prefix in chains(namespace.args[0])}
+            if isinstance(namespace, ast.Attribute) and namespace.attr == "__dict__":
+                return {f"{prefix}.{node.slice.value}" for prefix in chains(namespace.value)}
         if isinstance(node, ast.Call):
             functions = chains(node.func)
-            literal = node.args[0] if node.args else None
-            if functions & {"importlib.import_module", "builtins.__import__"}:
+            literal = node.args[0] if node.args else _keyword(node, "name")
+            if functions & _DYNAMIC_IMPORTS:
                 if isinstance(literal, ast.Constant) and isinstance(literal.value, str):
-                    anchor = node.args[1] if len(node.args) > 1 else None
-                    anchor = anchor or next((k.value for k in node.keywords if k.arg == "package"), None)
+                    if "pkgutil.resolve_name" in functions:
+                        return {literal.value.replace(":", ".")}
+                    anchor = node.args[1] if len(node.args) > 1 and "importlib.import_module" in functions else None
+                    anchor = anchor or _keyword(node, "package")
                     base = anchor.value if isinstance(anchor, ast.Constant) else package
                     target = relative(literal.value, str(base))
-                    return {target} if target else set()
+                    if not target:
+                        return set()
+                    fromlist = node.args[3] if len(node.args) > 3 else _keyword(node, "fromlist")
+                    try:
+                        members = ast.literal_eval(fromlist) if fromlist is not None else ()
+                    except ValueError:
+                        members = ()
+                    return {target, *(f"{target}.{member}" for member in members if isinstance(member, str))}
             if "builtins.getattr" in functions and len(node.args) >= 2:
                 attribute = node.args[1]
                 if isinstance(attribute, ast.Constant) and isinstance(attribute.value, str):
@@ -1136,17 +1197,50 @@ def import_targets(
             else []
         )
     }
+    # A lazy root that passes `lazy_root_violations` reaches exactly its literal
+    # `_BINDINGS` targets through the canonical `__getattr__`.
+    lazy_lookup: set[ast.AST] = set()
+    lazy_getattr = next(
+        (node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "__getattr__"), None
+    )
+    if lazy_getattr is not None and not lazy_root_violations(source, module):
+        lazy_lookup = set(ast.walk(lazy_getattr))
+        lazy_map = next(
+            node
+            for node in tree.body
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "_BINDINGS"
+        )
+        for target_module, attribute in ast.literal_eval(lazy_map.value).values():
+            add(lazy_map.lineno, f"{target_module}.{attribute}")
+
     calls: list[tuple[int, str]] = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
             for target in chains(node):
                 add(node.lineno, target)
+        if (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.ctx, ast.Load)
+            and "sys.modules" in chains(node.value)
+            and not (isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str))
+            and not (isinstance(node.slice, ast.Name) and node.slice.id == "__name__")
+        ):
+            found.append((node.lineno, UNRESOLVED_DYNAMIC_IMPORT))
         if isinstance(node, ast.Call):
             functions = chains(node.func)
-            dynamic = functions & {"importlib.import_module", "builtins.__import__"}
-            literal = node.args[0] if node.args else None
-            if dynamic and not (isinstance(literal, ast.Constant) and isinstance(literal.value, str)):
+            literal = node.args[0] if node.args else _keyword(node, "name")
+            is_literal = isinstance(literal, ast.Constant) and isinstance(literal.value, str)
+            if functions & _DYNAMIC_IMPORTS and not is_literal and node not in lazy_lookup:
                 found.append((node.lineno, UNRESOLVED_DYNAMIC_IMPORT))
+            if functions & {"builtins.exec", "builtins.eval"}:
+                # Literal code is analysed as code in this module; anything else fails closed.
+                if is_literal:
+                    found.extend(
+                        (node.lineno, target)
+                        for _, target in import_targets(literal.value, module, is_package=is_package, root=root)
+                    )
+                else:
+                    found.append((node.lineno, UNRESOLVED_DYNAMIC_IMPORT))
             base = node.func
             while isinstance(base, ast.Attribute):
                 base = base.value
