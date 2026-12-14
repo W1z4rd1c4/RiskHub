@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import SplitResult, urlsplit, urlunsplit
 
 from fastapi.telemetry import TelemetryConfig
 
@@ -11,6 +11,7 @@ if TYPE_CHECKING:
 
 OTLP_ENDPOINT_ENV = "OTEL_EXPORTER_OTLP_ENDPOINT"
 OTLP_HTTP_TRACES_PATH = "/v1/traces"
+_VALUE_NOT_SHOWN = "The value is not shown because it may contain credentials."
 
 # FastAPI's native telemetry would trace every request (raw query strings included)
 # once an exporter installs a global provider. Request tracing stays opt-in, so the
@@ -24,23 +25,44 @@ NATIVE_TELEMETRY_DISABLED: TelemetryConfig = {
 }
 
 
+def _parse_collector_url(endpoint: str) -> SplitResult | None:
+    try:
+        parts = urlsplit(endpoint)
+        if parts.port == 0:
+            return None
+    except ValueError:  # an unclosed IPv6 bracket, or a non-numeric or out-of-range port
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    return parts
+
+
 def normalize_otlp_traces_endpoint(endpoint: str) -> str:
     """Return the OTLP/HTTP traces URL for a collector base URL or traces endpoint.
+
+    The value must be an absolute http:// or https:// URL with a host; credentials in it
+    (http://user:password@host) are allowed. Anything else could never be exported to,
+    and the exporter would log it on every batch, so startup refuses it.
 
     Only the URL path changes: trailing slashes are dropped and /v1/traces is appended
     unless the path already ends with it. The query string is kept. OTLP paths are
     case-sensitive, so a path ending in another spelling of /v1/traces (/V1/TRACES) is
     neither the traces path nor a plausible base path; it is refused rather than doubled.
-    Errors name the variable, never its value, which may carry credentials.
+
+    Errors name the variable, never its value. Nothing here logs the endpoint.
     """
-    parts = urlsplit(endpoint.strip())
+    parts = _parse_collector_url(endpoint.strip())
+    if parts is None:
+        raise RuntimeError(
+            f"{OTLP_ENDPOINT_ENV} must be an absolute http:// or https:// URL with a host, "
+            f"such as http://otel-collector:4318. {_VALUE_NOT_SHOWN}"
+        )
     path = parts.path.rstrip("/")
     if not path.endswith(OTLP_HTTP_TRACES_PATH):
         if path.lower().endswith(OTLP_HTTP_TRACES_PATH):
             raise RuntimeError(
                 f"{OTLP_ENDPOINT_ENV} must end in {OTLP_HTTP_TRACES_PATH} in lower case when it names the "
-                "traces endpoint (OTLP paths are case-sensitive). The value is not shown because it may "
-                "contain credentials."
+                f"traces endpoint (OTLP paths are case-sensitive). {_VALUE_NOT_SHOWN}"
             )
         path = f"{path}{OTLP_HTTP_TRACES_PATH}"
     return urlunsplit(parts._replace(path=path))
@@ -55,8 +77,7 @@ def _configure_otlp_exporter(endpoint: str, service_name: str) -> None:
         from opentelemetry.sdk.trace.export import BatchSpanProcessor
     except ModuleNotFoundError as exc:
         raise RuntimeError(
-            "OpenTelemetry export requires opentelemetry SDK/exporter dependencies when "
-            "OTEL_EXPORTER_OTLP_ENDPOINT is set."
+            f"OpenTelemetry export requires opentelemetry SDK/exporter dependencies when {OTLP_ENDPOINT_ENV} is set."
         ) from exc
 
     provider = TracerProvider(resource=Resource.create({"service.name": service_name}))

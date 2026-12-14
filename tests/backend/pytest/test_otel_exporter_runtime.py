@@ -10,6 +10,7 @@ endpoint. Nothing leaves 127.0.0.1.
 
 from __future__ import annotations
 
+import base64
 import gzip
 import logging
 import os
@@ -54,6 +55,7 @@ class CollectorRequest:
     path: str
     query: str
     content_type: str | None
+    authorization: str | None
     body: bytes
 
 
@@ -85,6 +87,7 @@ class OtlpCollectorStub:
                         path=target.path,
                         query=target.query,
                         content_type=self.headers.get("Content-Type"),
+                        authorization=self.headers.get("Authorization"),
                         body=body,
                     )
                 )
@@ -337,6 +340,69 @@ def test_startup_refuses_a_case_variant_of_the_traces_path(
 
     message = _assert_refused_without_echo(excinfo, endpoint, capsys, caplog)
     assert "case-sensitive" in message
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        pytest.param(f"{URL_USERINFO}@{LOOPBACK}:1", id="no-scheme-with-userinfo"),
+        pytest.param(f"{LOOPBACK}:4318", id="no-scheme-ip"),
+        pytest.param("collector.internal:4318", id="no-scheme-host-parsed-as-scheme"),
+        pytest.param(f"ftp://{URL_USERINFO}@{LOOPBACK}:4318", id="unsupported-scheme"),
+        pytest.param("http:///v1/traces", id="no-host"),
+        pytest.param(f"http://{URL_USERINFO}@:4318/v1/traces", id="userinfo-without-host"),
+        pytest.param(f"http://{URL_USERINFO}@{LOOPBACK}:port", id="non-numeric-port"),
+        pytest.param(f"http://{URL_USERINFO}@{LOOPBACK}:0", id="port-zero"),
+        pytest.param(f"https://{URL_USERINFO}@[::1", id="unclosed-ipv6-host"),
+    ],
+)
+def test_startup_refuses_a_malformed_endpoint_without_echoing_it(
+    isolated_global_tracing: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    endpoint: str,
+) -> None:
+    """A value the exporter can never reach fails at startup, not in an export log line.
+
+    The exporter would otherwise log the unusable URL, credentials included, at ERROR
+    on every batch.
+    """
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv(ENDPOINT_ENV, endpoint)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        create_app(_settings_from_environment())
+
+    message = _assert_refused_without_echo(excinfo, endpoint, capsys, caplog)
+    assert "http:// or https://" in message
+
+
+def test_endpoint_with_userinfo_sends_basic_auth_and_is_never_logged(
+    collector: OtlpCollectorStub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Credentials in a well-formed URL stay usable: they reach the collector as Basic auth only."""
+    caplog.set_level(logging.DEBUG)
+    authenticated_url = collector.base_url.replace("http://", f"http://{URL_USERINFO}@", 1)
+    monkeypatch.setenv(ENDPOINT_ENV, authenticated_url)
+
+    create_app(_settings_from_environment(otel_service_name=SERVICE_NAME))
+    provider = _installed_sdk_provider()
+    with trace.get_tracer("riskhub.tests.otel_wire").start_as_current_span("userinfo-probe"):
+        pass
+    assert provider.force_flush(timeout_millis=FLUSH_TIMEOUT_MILLIS)
+
+    [request] = collector.requests
+    assert request.path == OTLP_TRACES_PATH
+    assert request.authorization == "Basic " + base64.b64encode(URL_USERINFO.encode()).decode()
+    assert [span.name for span in _spans([_decode(request)])] == ["userinfo-probe"]
+    captured = capsys.readouterr()
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    for output in (captured.out, captured.err, logged):
+        assert URL_SECRET not in output
 
 
 def test_request_query_strings_and_tokens_never_reach_the_collector(
