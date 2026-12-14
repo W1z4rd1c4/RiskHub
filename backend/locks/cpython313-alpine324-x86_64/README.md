@@ -9,9 +9,34 @@ records the imported artifact and verification requirements. CI compares every
 generated input byte-for-byte with fresh native output. This README is the sole
 documentation exception to that directory comparison.
 
-## Security refresh: 2026-11-13
+## Security refresh: 2026-12-14
 
-The current target is the official CPython 3.13.18 image, fixing
+dnspython is updated from 2.9.0 to 2.9.2 for CVE-2026-128089
+(GHSA-vvf4-9x63-8xvv, unbounded WKS service numbers in zone text). This is the
+only production package change: the wheel is
+`dnspython-2.9.2-py3-none-any.whl`, SHA256
+`af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8`, matching
+PyPI. The development/audit graph also updates Filelock from 4.2.1 to 4.3.3 for
+the advisories fixed in 4.3.0; Filelock is not part of either production lane.
+The development lock was regenerated with
+`refresh_python_dependency_lock.py --upgrade-package dnspython --upgrade-package filelock`,
+which retains every other pin. The runtime graph still contains 63 packages; DB
+tasks add only `psycopg2-binary` (64 packages). `requirements-pip.lock` is
+unchanged.
+
+The generator ran twice in the digest-pinned
+`python:3.13.18-alpine3.24@sha256:9ef1a599…b960e` image with byte-identical
+outputs, and `verify` passed two clean, wheel-only, hash-enforced installs,
+`pip check` and exact inventories for both lanes. The rendered candidate
+Dockerfile equals `backend/Dockerfile`. That local run used the base image
+rather than the `builder-base` stage, whose OS packages could not be fetched;
+the same procedure on the previous inputs reproduced the committed CI-generated
+locks byte-for-byte. Hosted CI must still repeat the native comparison, image
+builds and container scans against the PR commit before merge.
+
+## Previous security refresh: 2026-11-13
+
+The November refresh moved to the official CPython 3.13.18 image, fixing
 CVE-2026-115557. dnspython is updated from 2.8.0 to 2.9.0 for CVE-2026-114605.
 The OpenTelemetry SDK/exporter family is updated to 1.45.2 to consume the
 patched API for CVE-2026-126360. The development/audit graph also updates
