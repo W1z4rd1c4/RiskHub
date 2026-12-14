@@ -26,7 +26,7 @@ FIXED_PROCESS_POLICY = FixedProcessPolicyDefinition(
     covered_actions=("edit",),
     allow_self_approval=False,
 )
-ALLOWED_APPROVER_ROLES = frozenset({"risk_manager", "cro"})
+PROCESS_ALLOWED_APPROVER_ROLES = frozenset({"risk_manager", "cro"})
 
 
 async def load_fixed_process_scenario_for_update(
@@ -63,7 +63,7 @@ def validated_fixed_process_roles(scenario: ApprovalScenario) -> list[str]:
     if scenario.requires_approval and (
         not roles
         or len(roles) != len(set(roles))
-        or not set(roles).issubset(ALLOWED_APPROVER_ROLES)
+        or not set(roles).issubset(PROCESS_ALLOWED_APPROVER_ROLES)
     ):
         raise ApprovalScenarioConfigurationError(
             "The protected Process scenario requires one or more Risk Manager/CRO roles"
@@ -72,7 +72,7 @@ def validated_fixed_process_roles(scenario: ApprovalScenario) -> list[str]:
 
 
 __all__ = [
-    "ALLOWED_APPROVER_ROLES",
+    "PROCESS_ALLOWED_APPROVER_ROLES",
     "FIXED_PROCESS_POLICY",
     "FixedProcessPolicyDefinition",
     "SCENARIO_KEY",

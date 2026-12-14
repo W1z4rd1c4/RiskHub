@@ -42,26 +42,32 @@ if TYPE_CHECKING:
     )
     from app.services._approval_queue.vendor import valid_vendor_approvals as valid_vendor_approvals
 
-__all__ = [
-    "ApprovalQueuePage",
-    "ApprovalQueueProjection",
-    "ApprovalRequestIntakePlan",
-    "build_approval_read",
-    "build_malformed_governed_terminal_read",
-    "capture_delete_approval_context",
-    "compare_delete_approval_context",
-    "count_pending_approval_queue",
-    "create_delete_approval_request",
-    "governed_process_actor_safe_labels",
-    "legacy_pending_change_actor_safe_labels",
-    "list_approval_queue_page",
-    "list_my_approval_queue_page",
-    "live_threat_resolver_approval_ids",
-    "live_vendor_resolver_approval_ids",
-    "serialize_delete_approval_context",
-    "valid_threat_approvals",
-    "valid_vendor_approvals",
-]
+CALLER_EXPORTS = {
+    "ApprovalQueuePage": ("service",),
+    "ApprovalQueueProjection": ("service",),
+    "ApprovalRequestIntakePlan": ("service",),
+    "build_approval_read": ("approval_read_adapter", "service"),
+    "build_malformed_governed_terminal_read": ("approval_read_adapter", "service"),
+    "capture_delete_approval_context": ("service",),
+    "compare_delete_approval_context": ("service",),
+    "count_pending_approval_queue": ("approval_read_adapter", "endpoint", "service"),
+    "create_delete_approval_request": ("endpoint", "service"),
+    "governed_process_actor_safe_labels": ("approval_read_adapter", "service"),
+    "legacy_pending_change_actor_safe_labels": ("approval_read_adapter", "service"),
+    "list_approval_queue_page": ("endpoint", "service"),
+    "list_my_approval_queue_page": ("approval_read_adapter", "endpoint", "service"),
+    "live_threat_resolver_approval_ids": ("service",),
+    "live_vendor_resolver_approval_ids": ("service",),
+    "serialize_delete_approval_context": ("service",),
+    "valid_threat_approvals": ("service",),
+    "valid_vendor_approvals": ("service",),
+}
+CALLER_ROLES = {
+    "app.api.v1.endpoints.approvals.detail": "approval_read_adapter",
+    "app.api.v1.endpoints.approvals.resolve": "approval_read_adapter",
+}
+CALLER_FACADES = ()
+__all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
     "ApprovalQueuePage": ("app.services._approval_queue.contracts", "ApprovalQueuePage"),

@@ -33,7 +33,7 @@ _TIER_CODES: dict[str | None, str] = {
 }
 
 
-def impact_from_derived(derived: object) -> dict[str, object]:
+def vendor_impact_from_derived(derived: object) -> dict[str, object]:
     tier = getattr(derived, "tier", None)
     return {"tier": _TIER_CODES.get(tier, tier)}
 
@@ -72,7 +72,7 @@ async def existing_vendor_impacts(
         ),
         parameters,
     ).vendors[vendor.id]
-    return impact_from_derived(current), impact_from_derived(proposed)
+    return vendor_impact_from_derived(current), vendor_impact_from_derived(proposed)
 
 
 async def process_point_vendor_impacts(
@@ -171,8 +171,8 @@ async def process_point_vendor_impacts(
     rows = [
         {
             "resource_id": vendor.id,
-            "before": impact_from_derived(before.vendors[vendor.id]),
-            "after": impact_from_derived(after.vendors[vendor.id]),
+            "before": vendor_impact_from_derived(before.vendors[vendor.id]),
+            "after": vendor_impact_from_derived(after.vendors[vendor.id]),
         }
         for vendor in vendors
     ]
@@ -264,8 +264,8 @@ async def process_relationship_vendor_impacts(
     rows = [
         {
             "resource_id": vendor.id,
-            "before": impact_from_derived(before.vendors[vendor.id]),
-            "after": impact_from_derived(after.vendors[vendor.id]),
+            "before": vendor_impact_from_derived(before.vendors[vendor.id]),
+            "after": vendor_impact_from_derived(after.vendors[vendor.id]),
         }
         for vendor in vendors
     ]
@@ -345,8 +345,8 @@ async def asset_point_vendor_impacts(
     rows = [
         {
             "resource_id": vendor.id,
-            "before": impact_from_derived(before.vendors[vendor.id]),
-            "after": impact_from_derived(after.vendors[vendor.id]),
+            "before": vendor_impact_from_derived(before.vendors[vendor.id]),
+            "after": vendor_impact_from_derived(after.vendors[vendor.id]),
         }
         for vendor in vendors
     ]
@@ -405,8 +405,8 @@ async def asset_relationship_vendor_impacts(
     rows = [
         {
             "resource_id": vendor.id,
-            "before": impact_from_derived(before.vendors[vendor.id]),
-            "after": impact_from_derived(after.vendors[vendor.id]),
+            "before": vendor_impact_from_derived(before.vendors[vendor.id]),
+            "after": vendor_impact_from_derived(after.vendors[vendor.id]),
         }
         for vendor in vendors
     ]
@@ -421,7 +421,7 @@ __all__ = [
     "existing_vendor_impacts",
     "asset_point_vendor_impacts",
     "asset_relationship_vendor_impacts",
-    "impact_from_derived",
+    "vendor_impact_from_derived",
     "process_point_vendor_impacts",
     "process_relationship_vendor_impacts",
     "vendor_impact_is_protected",

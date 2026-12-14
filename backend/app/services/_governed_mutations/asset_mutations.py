@@ -56,10 +56,10 @@ from .asset_identity import (
     valid_asset_governed_envelope as valid_asset_governed_envelope,
 )
 from .asset_impact import (
-    existing_asset_impacts as _existing_asset_impacts,
+    asset_impact_from_derived,
 )
 from .asset_impact import (
-    impact_from_derived,
+    existing_asset_impacts as _existing_asset_impacts,
 )
 from .asset_impact import (
     process_asset_composite_impact as process_asset_composite_impact,
@@ -146,7 +146,7 @@ async def _creation_impact(db: AsyncSession, payload: AssetCreate) -> dict[str, 
         IctRegisterGraph(assets=(_asset_derivation_input(payload),)),
         parameters,
     ).assets[0]
-    return impact_from_derived(derived)
+    return asset_impact_from_derived(derived)
 
 
 async def _has_independent_approver(db: AsyncSession, *, requester_id: int, roles: list[str]) -> bool:

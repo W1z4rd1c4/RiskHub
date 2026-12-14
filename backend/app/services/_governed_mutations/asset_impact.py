@@ -25,7 +25,7 @@ from app.services._ict_register_reference.parameters import (
 from ._payload_types import RelationshipOperation
 
 
-def impact_from_derived(derived) -> dict[str, object]:
+def asset_impact_from_derived(derived) -> dict[str, object]:
     return {
         "cif": "yes" if derived.cif == "Ano" else "no",
         "resulting_criticality": {
@@ -97,8 +97,8 @@ async def process_point_asset_impacts(
     rows = [
         {
             "resource_id": asset.id,
-            "before": impact_from_derived(before_derivation.assets[asset.id]),
-            "after": impact_from_derived(after_derivation.assets[asset.id]),
+            "before": asset_impact_from_derived(before_derivation.assets[asset.id]),
+            "after": asset_impact_from_derived(after_derivation.assets[asset.id]),
         }
         for asset in assets
     ]
@@ -176,8 +176,8 @@ async def process_asset_composite_impact(
     else:
         raise ValidationError("Unsupported Process-to-Asset relationship action")
     after = derive_ict_register(replace(graph, process_asset_links=tuple(links)), parameters).assets[asset.id]
-    before_impact = impact_from_derived(before)
-    after_impact = impact_from_derived(after)
+    before_impact = asset_impact_from_derived(before)
+    after_impact = asset_impact_from_derived(after)
     protected = any(
         impact["cif"] == "yes" or impact["resulting_criticality"] == "critical"
         for impact in (before_impact, after_impact)
@@ -203,13 +203,13 @@ async def existing_asset_impacts(
         assets=tuple(proposed_input if item.id == asset.id else item for item in graph.assets),
     )
     proposed = derive_ict_register(proposed_graph, parameters).assets[asset.id]
-    return impact_from_derived(current), impact_from_derived(proposed)
+    return asset_impact_from_derived(current), asset_impact_from_derived(proposed)
 
 
 __all__ = [
     "asset_impact_is_protected",
     "existing_asset_impacts",
-    "impact_from_derived",
+    "asset_impact_from_derived",
     "process_asset_composite_impact",
     "process_point_asset_impacts",
 ]
