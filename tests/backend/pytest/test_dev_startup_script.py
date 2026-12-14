@@ -138,6 +138,7 @@ def _node_declaration_files() -> dict[str, str]:
         "AGENTS.md",
         "scripts/security/README.md",
         "backend/README.md",
+        "docs/TESTING.md",
     ):
         files[doc] = (REPO_ROOT / doc).read_text(encoding="utf-8")
     return files
@@ -166,6 +167,7 @@ def test_node_version_declarations_match_frontend_engines_floor() -> None:
         ("AGENTS.md", "Node 24.15 or a later 24.x", "Node major `24`"),
         ("scripts/security/README.md", "`^24.15.0`", "`24`"),
         ("backend/README.md", "Node 24.15 or a later 24.x", "Node 24"),
+        ("docs/TESTING.md", "(`engines.node` `^24.15.0`)", ""),
         (
             "scripts/security/release_parity_audit/startup_preflight.py",
             "node_floor = floor or engines_node_floor()",
