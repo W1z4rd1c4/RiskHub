@@ -181,7 +181,6 @@ export function KRIDetailHistoryTab({
                 <motion.div
                     initial={{ opacity: 1, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.1 }}
                     className="glass-card"
                 >
                     <CardHeader
@@ -207,7 +206,6 @@ export function KRIDetailHistoryTab({
                 <motion.div
                     initial={{ opacity: 1, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2 }}
                     className="glass-card"
                 >
                     <CardHeader icon={TrendingUp} title={t('history_tab.compare_periods', { ns: 'kris' })} />

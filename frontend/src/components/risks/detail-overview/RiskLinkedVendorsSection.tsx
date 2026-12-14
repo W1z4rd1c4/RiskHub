@@ -23,7 +23,6 @@ export function RiskLinkedVendorsSection({
         <motion.div
             initial={{ opacity: 1, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.55 }}
             className="glass-card"
         >
             <CardHeader icon={Handshake} title={t('overview.linked_vendors', { ns: 'risks' })} className="mb-6 border-b border-border pb-4" />

@@ -104,7 +104,6 @@ export function DashboardSummarySections({
                 <motion.div
                     initial={{ opacity: 1, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 }}
                 >
                     <Card as="section">
                         <CardHeader title={categoryAnalyticsTitle} icon={ClipboardList} className="mb-6" />
