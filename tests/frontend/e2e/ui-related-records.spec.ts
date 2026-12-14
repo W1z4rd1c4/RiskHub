@@ -9,7 +9,8 @@ import { waitForDataLoad } from './helpers/wait';
 /**
  * #188 evidence: the same linked Risk rendered as a compact RelatedRecordSummary (Control →
  * mitigated risks) and as the expanded summary (KRI → linked risk), active and archived, in
- * RiskHub/light/dark × EN/CS at the 1024px floor and 1440px. Per context, state and viewport:
+ * RiskHub/light/dark × EN/CS at the #182 desktop viewports (1024×600, 1280×720, 1440×900 and
+ * 1920×1080). Per context, state and viewport:
  *
  *  - content: the business identifier, the full title, the metadata and the description render
  *    in both contexts, untruncated (no clamp or ellipsis on the identity);
@@ -23,13 +24,20 @@ import { waitForDataLoad } from './helpers/wait';
  *    is not dimmed (every ancestor renders at opacity 1) and keeps its enabled action, while the
  *    link effectiveness keeps its own success tone;
  *  - keyboard: Tab reaches the card's one action with a visible focus ring; Enter opens the risk
- *    quick view (compact) or the risk (expanded).
+ *    quick view (compact) or the risk (expanded);
+ *  - hover (C1-P2): only a summary with an action takes the interactive hover surface (the
+ *    `--glass-hover` token); the static section card that hosts it keeps its background.
  */
 
+/** #182 desktop viewports: the 1024px floor at a short height, then the common desktop sizes. */
 const VIEWPORTS = [
-    { width: 1024, height: 768 },
+    { width: 1024, height: 600 },
+    { width: 1280, height: 720 },
     { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
 ] as const;
+/** The viewport each page is first rendered and read at, before the viewport sweep. */
+const INITIAL_VIEWPORT = VIEWPORTS[2];
 
 const FIXTURE_CONTROL = 'E2E-CTRL-001 Motor UW Pricing Validation';
 const FIXTURE_KRI = 'E2E-KRI-004 Fraud Detection Rate';
@@ -135,6 +143,40 @@ async function settle(page: Page): Promise<void> {
 
 function summaryOf(page: Page): Locator {
     return page.getByRole('article').filter({ has: page.getByRole('heading', { name: new RegExp(RECORD.name) }) });
+}
+
+async function resolveToken(page: Page, value: string): Promise<string> {
+    return page.evaluate((cssValue) => {
+        const probe = document.createElement('div');
+        probe.style.backgroundColor = cssValue;
+        document.body.append(probe);
+        const resolved = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return resolved;
+    }, value);
+}
+
+const backgroundOf = (element: Locator) => element.evaluate((node) => getComputedStyle(node).backgroundColor);
+
+/**
+ * C1-P2: an action summary takes the interactive hover surface; a static card does not. The pointer
+ * rests inside the card's own padding, clear of its rounded corner, so it never lands on a nested control.
+ */
+async function expectHoverAffordance(page: Page, card: Locator, interactive: boolean, label: string): Promise<void> {
+    await page.mouse.move(0, 0);
+    await expect.poll(() => card.evaluate((node) => node.matches(':hover'))).toBe(false);
+    const resting = await backgroundOf(card);
+    await card.hover({ position: { x: 10, y: 10 } });
+    await expect.poll(() => card.evaluate((node) => node.matches(':hover')), { message: `${label}: hovered` }).toBe(true);
+    if (interactive) {
+        const hoverSurface = await resolveToken(page, 'hsl(var(--glass-hover))');
+        expect(hoverSurface, `${label}: the hover token differs from the resting surface`).not.toBe(resting);
+        await expect.poll(() => backgroundOf(card), { message: `${label}: hover surface` }).toBe(hoverSurface);
+    } else {
+        await settle(page);
+        expect(await backgroundOf(card), `${label}: no hover surface`).toBe(resting);
+    }
+    await page.mouse.move(0, 0);
 }
 
 /** D1 (#185/#188): the business identifier is its own element, outside the title heading. */
@@ -304,7 +346,7 @@ test.describe('Related-record summaries (#188)', { tag: '@ui-related-records' },
                     await serveRecord(page, fixture, archived);
                     const state = archived ? 'archived' : 'active';
 
-                    await page.setViewportSize(VIEWPORTS[1]);
+                    await page.setViewportSize(INITIAL_VIEWPORT);
                     await visit(page, `/controls/${fixture.controlId}`, presentation);
                     const compact = summaryOf(page);
                     await expect(compact).toHaveAttribute('data-related-record', 'compact');
@@ -318,6 +360,11 @@ test.describe('Related-record summaries (#188)', { tag: '@ui-related-records' },
                         await expectGeometry(compact, label);
                         await expectTextContrast(compact, label);
                     }
+                    if (!archived) {
+                        await expectHoverAffordance(page, compact, true, `compact action summary ${theme}/${locale}`);
+                        const hostCard = compact.locator('xpath=ancestor::*[@data-slot="card"][1]');
+                        await expectHoverAffordance(page, hostCard, false, `static section card ${theme}/${locale}`);
+                    }
                     const quickViewAction = compact.getByRole('button', { name: RECORD.name, exact: true });
                     await expect(quickViewAction).toHaveAccessibleDescription(RECORD.code);
                     await tabTo(page, quickViewAction, `compact ${state}`);
@@ -329,7 +376,7 @@ test.describe('Related-record summaries (#188)', { tag: '@ui-related-records' },
                     await expect(quickView).toBeHidden();
                     await expect(quickViewAction).toBeFocused();
 
-                    await page.setViewportSize(VIEWPORTS[1]);
+                    await page.setViewportSize(INITIAL_VIEWPORT);
                     await visit(page, `/kris/${fixture.kriId}`, presentation);
                     const expanded = summaryOf(page);
                     await expect(expanded).toHaveAttribute('data-related-record', 'expanded');
