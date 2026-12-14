@@ -42,31 +42,71 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(count('transition-all', 'transition-colors transition-[transform,opacity] transition-allow')).toBe(0);
   });
 
+  // motion-delay only reads files that import Framer Motion (its `fileFilter`).
+  const FRAMER_IMPORT = "import { motion } from 'framer-motion';\n";
+  const framer = (body: string) => `${FRAMER_IMPORT}${body}`;
+
   it('counts Framer transition delays and staggers (#191), including shorthand and nested keys', () => {
     expect(pattern('motion-delay').hardZero).toBe(true);
-    expect(count('motion-delay', 'transition={{ delay: 0.6 }} transition={{ delay: 0.3 + index * 0.1, duration: 0.5 }}')).toBe(2);
-    expect(count('motion-delay', 'const v = { show: { transition: { delayChildren: 0.2 } } };')).toBe(1);
-    expect(count('motion-delay', "transition={{ 'delay': 1 }} transition={{ delay : motionDelay }}")).toBe(2);
-    // Seeded bypasses: a variant stagger, a shorthand key, a multi-line variant transition,
-    // a per-property transition, a spread transition and a transition object kept in a variable.
-    expect(count('motion-delay', 'const container = { show: { opacity: 1, transition: { staggerChildren: 0.1 } } };')).toBe(1);
-    expect(count('motion-delay', '<motion.div transition={{ duration: 0.2, delay }} />')).toBe(1);
-    expect(count('motion-delay', ['show: {', '    transition: {', '        duration: 0.3,', '        staggerChildren: 0.05,', '    },', '},'].join('\n'))).toBe(1);
-    expect(count('motion-delay', '<motion.div transition={{ opacity: { duration: 0.2, delay: 0.1 } }} />')).toBe(1);
-    expect(count('motion-delay', '<motion.ul transition={{ ...spring, delayChildren: stagger(0.1) }} />')).toBe(1);
-    expect(count('motion-delay', 'const fadeTransition: Transition = { duration: 0.2, delay: 0.4 };')).toBe(1);
+    expect(count('motion-delay', framer('transition={{ delay: 0.6 }} transition={{ delay: 0.3 + index * 0.1, duration: 0.5 }}'))).toBe(2);
+    expect(count('motion-delay', framer('const v = { show: { transition: { delayChildren: 0.2 } } };'))).toBe(1);
+    expect(count('motion-delay', framer("transition={{ 'delay': 1 }} transition={{ delay : motionDelay }}"))).toBe(2);
+    expect(count('motion-delay', framer('const container = { show: { opacity: 1, transition: { staggerChildren: 0.1 } } };'))).toBe(1);
+    expect(count('motion-delay', framer('<motion.div transition={{ duration: 0.2, delay }} />'))).toBe(1);
+    expect(count('motion-delay', framer(['show: {', '    transition: {', '        duration: 0.3,', '        staggerChildren: 0.05,', '    },', '},'].join('\n')))).toBe(1);
+    expect(count('motion-delay', framer('<motion.div transition={{ opacity: { duration: 0.2, delay: 0.1 } }} />'))).toBe(1);
+    expect(count('motion-delay', framer('<motion.ul transition={{ ...spring, delayChildren: stagger(0.1) }} />'))).toBe(1);
+    expect(count('motion-delay', framer('const fadeTransition: Transition = { duration: 0.2, delay: 0.4 };'))).toBe(1);
   });
 
-  it('does not count delay names outside Framer transition objects', () => {
-    expect(count('motion-delay', 'function wait(delay: number) { return sleep(delay); }')).toBe(0);
-    expect(count('motion-delay', 'interface Opts { delay: number; staggerChildren?: number }')).toBe(0);
-    expect(count('motion-delay', 'const ms = fast ? delay : 0;')).toBe(0);
+  it('counts timing keys wherever a Framer file builds an object, not only in transition props (R2-P2)', () => {
+    // Seeded bypasses of the transition-scoped look-behind (each counted 0 by it).
+    expect(count('motion-delay', framer('const t = { delay: 0.3 };\n<motion.div transition={t} />'))).toBe(1);
+    expect(count('motion-delay', framer('const entrance = { opacity: 1, y: 0, delay: 0.6 };'))).toBe(1);
+    expect(count('motion-delay', framer('const ENTRANCE_TRANSITION = { delay: 0.3 };'))).toBe(1);
+    expect(count('motion-delay', framer('<motion.div transition={reduce ? { duration: 0 } : { delay: 0.3 }} />'))).toBe(1);
+    expect(count('motion-delay', framer('transition={{ duration: 0.2, /* staged */ delay: 0.3 }}'))).toBe(1);
+    expect(count('motion-delay', framer('transition={{ duration: 0.2, // staged\n  delay: 0.3 }}'))).toBe(1);
+    expect(count('motion-delay', framer('transition={{ x: { y: { opacity: { delay: 0.1 } } } }}'))).toBe(1);
+    expect(count('motion-delay', framer('const t = useMemo(() => ({ delay: 0.3 }), []);'))).toBe(1);
+    expect(count('motion-delay', framer('animate(el, { opacity: 1 }, { delay });'))).toBe(1);
+    expect(count('motion-delay', framer('animate(el, { opacity: 1 }, { "staggerChildren": 0.1 });'))).toBe(1);
+    // `motion/react` (the renamed package) and type-only imports enable the filter too.
+    expect(count('motion-delay', "import { motion } from 'motion/react';\nconst t = { delay: 0.3 };")).toBe(1);
+    expect(count('motion-delay', "import * as m from 'motion/react-client';\nconst t = { delay: 0.3 };")).toBe(1);
+    expect(count('motion-delay', "import type { Transition } from 'framer-motion';\nconst t: Transition = { delay: 0.3 };")).toBe(1);
+  });
+
+  it('does not count delay names that are not object keys, nor any key outside Framer files', () => {
+    // In a Framer file: parameters, ternaries, member reads, call arguments and other names.
+    expect(count('motion-delay', framer('function wait(delay: number) { return sleep(delay); }'))).toBe(0);
+    expect(count('motion-delay', framer('const ms = fast ? delay : 0;'))).toBe(0);
+    expect(count('motion-delay', framer('transition={{ duration: 0.2 }} retryDelay: 3 debounceDelayMs: 300 setTimeout(go, delay)'))).toBe(0);
+    expect(count('motion-delay', framer('<motion.div transition={{ duration: fast ? delay : 0 }} />'))).toBe(0);
+    expect(count('motion-delay', framer('const x = { ms: options.delay, list: [delay, 1] };'))).toBe(0);
+    // Cheap type-position exclusions: optional fields and primitive-typed fields.
+    expect(count('motion-delay', framer('interface Opts { delay: number; staggerChildren?: number }'))).toBe(0);
+    expect(count('motion-delay', framer('type Props = { delayChildren: number, label: string }'))).toBe(0);
+    // Outside Framer files a delay option is ordinary code (debounce, retry, tooltips).
     expect(count('motion-delay', 'const debounced = useDebounce(value, { delay: 300 });')).toBe(0);
-    expect(count('motion-delay', 'transition={{ duration: 0.2 }} retryDelay: 3 debounceDelayMs: 300 setTimeout(go, delay)')).toBe(0);
-    expect(count('motion-delay', '<motion.div transition={{ duration: fast ? delay : 0 }} />')).toBe(0);
-    // The transition object ends at its closing brace; a later options object is not inside it.
-    expect(count('motion-delay', '<motion.div transition={{ duration: 0.2 }} />\n<Tooltip options={{ delay: 300 }} />')).toBe(0);
-    expect(count('motion-delay', '<div className="transition-colors" data-x={{ delay: 1 }} />')).toBe(0);
+    expect(count('motion-delay', 'function wait(delay: number) { return sleep(delay); }')).toBe(0);
+    expect(count('motion-delay', '<Tooltip options={{ delay: 300 }} />')).toBe(0);
+    // A comment that merely mentions the package does not enable the filter.
+    expect(count('motion-delay', "// unlike framer-motion\nconst retry = { delay: 300 };")).toBe(0);
+  });
+
+  it('counts CSS and Tailwind delays at hard zero (R2-P2)', () => {
+    expect(pattern('style-delay').hardZero).toBe(true);
+    expect(pattern('css-delay').hardZero).toBe(true);
+    expect(count('style-delay', 'className="transition-opacity delay-300 hover:delay-150 group-hover:delay-[250ms]"')).toBe(3);
+    expect(count('style-delay', 'className="[transition-delay:200ms] [animation-delay:1s]"')).toBe(2);
+    expect(count('style-delay', 'style={{ transitionDelay: "200ms", animationDelay: `${i * 50}ms` }}')).toBe(2);
+    expect(count('style-delay', "const s = { 'transitionDelay': '1s' }; el.style.animationDelay = '2s';")).toBe(2);
+    expect(count('style-delay', 'className="duration-300 ease-out" data-retry-delay-3 retry-delay-2 delayMs={300}')).toBe(0);
+    expect(countPattern(pattern('css-delay'), 'src/index.css', '.a { transition-delay: 0.2s; animation-delay : 1s; }')).toBe(2);
+    expect(countPattern(pattern('css-delay'), 'src/index.css', '.a { @apply opacity-0 delay-300; }')).toBe(1);
+    expect(countPattern(pattern('css-delay'), 'src/index.css', '.a { transition-duration: 0.2s; --retry-delay: 1; }')).toBe(0);
+    expect(countPattern(pattern('css-delay'), 'src/pages/Probe.tsx', 'transition-delay: 1s')).toBe(0);
   });
 
   it('counts sub-11px arbitrary font sizes and font-black only', () => {
@@ -155,11 +195,47 @@ describe('ui-consistency-ratchet patterns', () => {
     ).toBe(1);
   });
 
+  it('counts any selected-look variant swap and bg-primary fills on a pressed Button (R2-P4)', () => {
+    // Seeded bypasses of the accent-only variant ternary.
+    expect(count('segmented-adhoc', "<Button aria-pressed={sel} variant={sel ? 'secondary' : 'ghost'} onClick={pick}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={sel} variant={sel ? 'default' : 'outline'} onClick={pick}>")).toBe(1);
+    expect(count('segmented-adhoc', '<Button aria-pressed={sel} variant={sel ? SELECTED_VARIANT : IDLE_VARIANT} onClick={pick}>')).toBe(1);
+    expect(count('segmented-adhoc', '<Button aria-pressed={sel} variant={variantFor(sel)} onClick={pick}>')).toBe(1);
+    expect(count('segmented-adhoc', '<Button aria-pressed={sel} variant={styles.variantFor(sel)} onClick={pick}>')).toBe(1);
+    expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('px-3', on ? 'bg-primary text-primary-foreground' : '')}>")).toBe(1);
+    // aria-pressed passed through an object spread.
+    expect(count('segmented-adhoc', "<Button {...{ 'aria-pressed': sel }} variant={sel ? 'accent' : 'ghost'} onClick={pick}>")).toBe(1);
+    expect(count('segmented-adhoc', "<Button {...{ \"aria-pressed\": sel }} className={cn(sel && 'bg-accent')}>")).toBe(1);
+  });
+
+  it('leaves the deferred and unrelated variant shapes uncounted (R2-P4)', () => {
+    // Deferred until the Push 7 migration: a ternary between two literal variants outside the
+    // selected-look set (ResolveOrphanOwnerSelection's department filter).
+    expect(count('segmented-adhoc', "<Button aria-pressed={active} variant={active ? 'success' : 'outline'} onClick={toggle}>")).toBe(0);
+    // A fixed variant, a variant chosen without aria-pressed, a pressed Button tinted by attribute.
+    expect(count('segmented-adhoc', '<Button aria-pressed={on} variant="outline" className="aria-pressed:bg-primary/15">')).toBe(0);
+    expect(count('segmented-adhoc', '<Button variant={variantFor(on)} onClick={pick}>')).toBe(0);
+    expect(count('segmented-adhoc', "<Button {...{ 'data-x': on }} variant={on ? 'accent' : 'ghost'}>")).toBe(0);
+  });
+
   it('does not count a selected tint or a conditional fill outside the pressed Button tag (#187)', () => {
     expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn('px-3', on ? 'bg-accent/10 text-accent-text' : '')}>")).toBe(0);
     expect(count('segmented-adhoc', "<Button aria-pressed={on} className={cn(on && 'bg-accent-foreground/5')}>")).toBe(0);
     expect(count('segmented-adhoc', "<Button aria-pressed={n > 0} onClick={pick}>Go</Button> <div className={on ? 'bg-accent' : ''} />")).toBe(0);
     expect(count('segmented-adhoc', "<Button variant=\"ghost\" aria-pressed={isPressed} className={cn('border', isPressed ? level.color : 'bg-tint/5')}>")).toBe(0);
+  });
+
+  it('counts a timestamp drawn as an eyebrow at hard zero (R2-S2)', () => {
+    expect(pattern('time-eyebrow').hardZero).toBe(true);
+    expect(count('time-eyebrow', '<time className="text-eyebrow">{t}</time>')).toBe(1);
+    expect(count('time-eyebrow', "<time dateTime={at} className={cn('shrink-0', 'text-eyebrow')}>{t}</time>")).toBe(1);
+    expect(count('time-eyebrow', "<time\n  dateTime={items.length > 0 ? at : undefined}\n  className={cn(compact && 'text-eyebrow')}\n>")).toBe(1);
+    expect(count('time-eyebrow', '<motion.time className="mt-1 text-eyebrow" />')).toBe(1);
+    expect(count('time-eyebrow', '<time className="text-xs font-medium text-muted-foreground">{t}</time>')).toBe(0);
+    // The eyebrow on a sibling after the time element closes is not the time's recipe.
+    expect(count('time-eyebrow', '<time dateTime={at}>{t}</time> <p className="text-eyebrow">Due</p>')).toBe(0);
+    expect(count('time-eyebrow', '<time dateTime={n > 0 ? a : b}>{t}</time><dt className="text-eyebrow" />')).toBe(0);
+    expect(count('time-eyebrow', '<timeline className="text-eyebrow" />')).toBe(0);
   });
 
   it('does not count non-text inputs as raw text inputs', () => {
@@ -193,6 +269,35 @@ describe('ui-consistency-ratchet patterns', () => {
     expect(isScannedPath('src/pages/Probe.test.tsx')).toBe(false);
     expect(isScannedPath('src/pages/__tests__/Probe.tsx')).toBe(false);
     expect(isScannedPath('src/pages/data.json')).toBe(false);
+  });
+});
+
+describe('ui-consistency-ratchet fileFilter', () => {
+  const probe = { id: 'probe', kind: 'source', regex: /\bTODO\b/g, fileFilter: /^\/\/ @probe$/m, hardZero: true };
+
+  it('counts a pattern only in files whose whole content matches its fileFilter', () => {
+    expect(countPattern(probe, 'src/pages/Probe.tsx', '// @probe\nTODO TODO')).toBe(2);
+    expect(countPattern(probe, 'src/pages/Probe.tsx', 'TODO TODO')).toBe(0);
+    expect(countPattern(probe, 'src/pages/Probe.tsx', 'TODO // @probe inline')).toBe(0);
+  });
+
+  it('combines a fileFilter with kind and exclude, and feeds buildCounts', () => {
+    expect(countPattern(probe, 'src/index.css', '// @probe\nTODO')).toBe(0);
+    expect(countPattern({ ...probe, exclude: /^src\/components\/ui\// }, 'src/components/ui/x.tsx', '// @probe\nTODO')).toBe(0);
+    const counts = buildCounts(
+      [
+        { path: 'src/a.tsx', source: '// @probe\nTODO' },
+        { path: 'src/b.tsx', source: 'TODO' },
+      ],
+      [probe],
+    );
+    expect(counts).toEqual({ probe: { 'src/a.tsx': 1 } });
+  });
+
+  it('is stateless across files even when the filter regex is global', () => {
+    const globalFilter = { ...probe, fileFilter: /@probe/g };
+    expect(countPattern(globalFilter, 'src/a.tsx', '@probe TODO')).toBe(1);
+    expect(countPattern(globalFilter, 'src/b.tsx', '@probe TODO')).toBe(1);
   });
 });
 
