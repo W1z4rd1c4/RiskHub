@@ -201,7 +201,7 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
                 titleId={titleId}
                 descriptionIds={[descriptionId]}
                 initialFocusRef={searchRef}
-                size="lg"
+                size="wide"
             >
                 <DialogHeader
                     title={t('go_to.title')}

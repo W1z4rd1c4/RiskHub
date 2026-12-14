@@ -147,7 +147,7 @@ describe('MultiSelect', () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithoutProviders(
-            <DialogShell isOpen onClose={onClose} titleId="dlg-title">
+            <DialogShell isOpen onClose={onClose} titleId="dlg-title" size="confirm">
                 <h2 id="dlg-title">Configure</h2>
                 <Harness />
             </DialogShell>,
@@ -172,7 +172,7 @@ describe('MultiSelect', () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
         renderWithoutProviders(
-            <DialogShell isOpen onClose={onClose} titleId="dlg-tab-title">
+            <DialogShell isOpen onClose={onClose} titleId="dlg-tab-title" size="confirm">
                 <h2 id="dlg-tab-title">Configure</h2>
                 <Harness searchable />
                 <button type="button">After</button>

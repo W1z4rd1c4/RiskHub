@@ -78,8 +78,7 @@ export function ExecutionLogModal({ isOpen, onClose, controlId, controlName, onS
             descriptionIds={[descriptionId]}
             isBusy={isSubmitting}
             dirtyGuard={{ requestLocalLeave, confirmationDialog }}
-            size="md"
-            className="max-w-lg"
+            size="standard"
         >
             <DialogHeader
                 title={t('executions.log_execution')}

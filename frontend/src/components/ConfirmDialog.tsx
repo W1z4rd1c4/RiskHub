@@ -167,7 +167,7 @@ export function ConfirmDialog({
             initialFocusRef={reasonPolicy === 'none' ? confirmRef : reasonRef}
             isBusy={busy}
             role="alertdialog"
-            size="md"
+            size="confirm"
         >
             <DialogHeader title={title ?? copy.title} icon={presentation.icon} tone={presentation.tone} />
             <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">

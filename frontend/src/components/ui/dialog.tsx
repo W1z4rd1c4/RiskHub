@@ -36,11 +36,21 @@ import { cn } from '@/lib/utils';
  *   `dirtyGuard` routes every close request through `useDirtyTaskGuard`.
  *
  * The v1 raw class props (`containerClassName`, `backdropClassName`,
- * `contentClassName`) were removed in Phase 4 (roadmap 4.3): the shell owns
- * every layer; callers pick a `size` and add layout-only `className`.
+ * `contentClassName`) were removed in Phase 4 (roadmap 4.3), and the surface
+ * `className` in #189: the shell owns every layer and its width. Callers pick
+ * a purpose `size` from the closed set below and put layout on `DialogBody` /
+ * `DialogFooter`.
  */
 
-export type DialogSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+/**
+ * Purpose-based widths (#189 criterion 5), a closed set:
+ * - `confirm` (28rem): a short confirmation or a single decision;
+ * - `standard` (32rem): a standard decision or short edit form;
+ * - `wide` (42rem): a long edit form, a record summary or a search-and-pick list;
+ * - `workspace` (48rem): a multi-section task with its own layout (questionnaire
+ *   review, orphan resolution, an embedded wizard).
+ */
+export type DialogSize = 'confirm' | 'standard' | 'wide' | 'workspace';
 export type DialogTone = 'default' | 'danger' | 'warning' | 'info';
 export type DialogFooterIntent = 'accent' | 'destructive' | 'warning';
 
@@ -70,10 +80,8 @@ export interface DialogShellProps {
      * announced) rather than on the first, often destructive, control.
      */
     role?: 'dialog' | 'alertdialog';
-    /** Surface width: sm 24rem · md 28rem · lg 42rem · xl 56rem · 2xl 72rem. */
+    /** Purpose width: confirm 28rem (default) · standard 32rem · wide 42rem · workspace 48rem. */
     size?: DialogSize;
-    /** Layout-only additions merged onto the v2 surface with `cn` (never colours). */
-    className?: string;
     /** Blocks every close path. Wire it to the submitting state (PG-22). */
     closeDisabled?: boolean;
     /** Marks the surface `aria-busy` and blocks every close path while true. */
@@ -87,11 +95,10 @@ const DIALOG_CONTAINER = 'fixed inset-0 z-modal flex items-center justify-center
 const DIALOG_BACKDROP = 'absolute inset-0 bg-overlay backdrop-blur-sm';
 const DIALOG_SURFACE = 'relative flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-popover';
 const DIALOG_SIZES: Readonly<Record<DialogSize, string>> = {
-    sm: 'max-w-sm',
-    md: 'max-w-md',
-    lg: 'max-w-2xl',
-    xl: 'max-w-4xl',
-    '2xl': 'max-w-6xl',
+    confirm: 'max-w-md',
+    standard: 'max-w-lg',
+    wide: 'max-w-2xl',
+    workspace: 'max-w-3xl',
 };
 
 interface DialogContextValue {
@@ -142,8 +149,7 @@ function DialogShellRoot({
     isBusy = false,
     dirtyGuard,
     role = 'dialog',
-    size,
-    className,
+    size = 'confirm',
     dataTestId,
 }: DialogShellProps) {
     const dialogRef = useRef<HTMLDivElement>(null);
@@ -371,7 +377,7 @@ function DialogShellRoot({
 
     if (!isOpen || typeof document === 'undefined') return null;
 
-    const surfaceClassName = cn(DIALOG_SURFACE, DIALOG_SIZES[size ?? 'md'], className);
+    const surfaceClassName = cn(DIALOG_SURFACE, DIALOG_SIZES[size]);
 
     return (
         <>
@@ -508,9 +514,12 @@ export function DialogHeader({
     );
 }
 
-/** Scrollable content region between header and footer. */
+/**
+ * The dialog's one scroll region, between the pinned header and footer: a long
+ * body scrolls here so the close control and the footer actions stay on screen.
+ */
 export function DialogBody({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-    return <div {...props} className={cn('min-h-0 flex-1 space-y-4 overflow-y-auto p-6', className)} />;
+    return <div {...props} data-dialog-body="true" className={cn('min-h-0 flex-1 space-y-4 overflow-y-auto p-6', className)} />;
 }
 
 export interface DialogFooterProps {

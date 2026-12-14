@@ -144,7 +144,7 @@ export function OrphanQuickViewModal({ isOpen, onClose, orphan }: OrphanQuickVie
             onClose={handleClose}
             titleId={titleId}
             descriptionIds={[descriptionId]}
-            size="lg"
+            size="wide"
         >
             <DialogHeader
                 title={t('governance.quick_view.title')}

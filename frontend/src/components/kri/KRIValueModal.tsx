@@ -94,7 +94,7 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
             initialFocusRef={valueInputRef}
             isBusy={isSaving}
             dirtyGuard={{ requestLocalLeave, confirmationDialog }}
-            size="md"
+            size="standard"
         >
             <DialogHeader
                 title={t('value_modal.title', { ns: 'kris' })}

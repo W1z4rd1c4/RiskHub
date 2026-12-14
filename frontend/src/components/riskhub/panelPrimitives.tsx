@@ -22,7 +22,7 @@ interface RiskHubModalFrameProps {
 export function RiskHubModalFrame({ children, title, onClose, isBusy = false }: RiskHubModalFrameProps) {
     const titleId = useId();
     return (
-        <DialogShell isOpen onClose={onClose} titleId={titleId} size="md" isBusy={isBusy}>
+        <DialogShell isOpen onClose={onClose} titleId={titleId} size="standard" isBusy={isBusy}>
             <DialogHeader title={title} />
             {children}
         </DialogShell>
