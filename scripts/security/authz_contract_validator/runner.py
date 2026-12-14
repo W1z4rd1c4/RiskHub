@@ -31,6 +31,7 @@ def run_validation(
     validate_markdown: Callable[[str, list[dict[str, Any]]], list[Finding]],
     changed_file_diffs: Callable[[str], dict[Path, str]],
     changed_files: Callable[[str], list[Path]],
+    resolve_base_commit: Callable[[str], str],
 ) -> list[Finding]:
     findings: list[Finding] = []
     if not path_exists(contract_md_path):
@@ -56,8 +57,10 @@ def run_validation(
     findings.extend(validate_business_route_nav_context())
 
     if not skip_doc_touch:
-        changed_paths = changed_files(base_ref)
-        changed_diffs = changed_file_diffs(base_ref)
+        # Resolve once, so both collectors compare against the same commit.
+        base_commit = resolve_base_commit(base_ref)
+        changed_paths = changed_files(base_commit)
+        changed_diffs = changed_file_diffs(base_commit)
         findings.extend(validate_doc_touch(changed_paths, sensitive_paths, changed_diffs))
         findings.extend(validate_frontend_local_gate_classifications(changed_paths, changed_diffs))
 
