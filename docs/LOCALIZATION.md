@@ -1,7 +1,7 @@
 # RiskHub Localization Guide
 
-> **Version**: 1.4
-> **Last Updated**: 2026-10-01
+> **Version**: 1.5
+> **Last Updated**: 2026-12-14
 > **Audience**: Engineering, QA, Documentation Owners
 > **Source of Truth**: `frontend/src/i18n/`, `backend/app/i18n/`, `backend/app/api/v1/endpoints/admin/docs.py`
 
@@ -86,11 +86,18 @@ Source of truth: `frontend/src/i18n/formatters.ts` (pure functions) and `fronten
   digits strip every separator before saving (see `SystemSettingsPanel`).
 - **Plurals:** any string with `{{count}}` is a plural family rendered with `t(key, { count })`
   or `format.count(count, 'ns:key')`; i18next picks the form (`cs`: 1 → `_one`, 2–4 → `_few`,
-  0 and 5+ → `_other`; `en`: `_one` / `_other`). Czech fractions (`1.5`) select `_many`; a
-  family without `_many` falls back to its plain key when it has one, else to its `_other` form
-  (i18next 27 CLDR lateral inheritance), which reads wrong for a fraction ("1.5 položek"), so
-  counts must be whole numbers (round first) or the family must add `_many`. Never choose the form
-  in code (`count === 1 ? … : …`) and never build the phrase by concatenation.
+  0 and 5+ → `_other`; `en`: `_one` / `_other`). Czech fractions (`1.5`) select `_many`.
+  **Missing forms fail silently.** Since i18next 27 (CLDR lateral inheritance), any missing
+  Czech form, `_few` as well as `_many`, resolves to the family's plain key when it has one,
+  else to its own `_other` form. It no longer falls back to the English text, and i18next does
+  not report it as a missing key (no missing-key handler call, no debug log). A family with only
+  `_one` / `_other` therefore renders "3 položek" instead of "3 položky" without any runtime
+  signal. The guard is `npm run i18n:validate:plurals` (`frontend/scripts/i18n/validate-plurals.mjs`,
+  `REQUIRED_FORMS` `cs`: `one`, `few`, `other`): it fails any `{{count}}` family that lacks one,
+  and it runs in the required `Frontend + Repo Contracts` check through `npm run i18n:test`.
+  `_many` is not required, so counts must be whole numbers (round first) or the family must add
+  `_many`; otherwise a fraction reads wrong ("1.5 položek"). Never choose the form in code
+  (`count === 1 ? … : …`) and never build the phrase by concatenation.
 - **Empty values:** i18next 27 treats an empty translation (`""`) like a missing key (it falls
   back instead of rendering nothing), so never ship `""` as a translation.
 - **Calendar dates:** a date-only value (`YYYY-MM-DD`) formats as that calendar day in every
