@@ -3,9 +3,9 @@
 Owner: RiskHub Maintainer / Security and Operations
 
 This is the operator contract for the native recovery backend. Native production
-admission remains closed until the release verification in #208. These commands
-support component verification and the subsequent installer; their presence does
-not enable native production. See [native credentials](identity-local-credentials.md)
+admission requires the complete secure profile of [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)
+(including two registered recovery approvers); these commands alone do not enable
+native production. See [native credentials](identity-local-credentials.md)
 for configuration, session policy, SMTP and Redis requirements.
 
 ## Factor replacement and recovery codes
@@ -209,8 +209,8 @@ commands and outcomes in the delivery PR; test existence is not verification evi
 Rollback must retain recovery-pending denial, decrypt/verification capability and all
 revocations. Disable initiation when a compatible recovery runtime is unavailable,
 then roll forward under maintenance. Never replay bootstrap, drop the pending flag,
-restore consumed codes, bypass approvals or remove the production admission guard to
-recover availability.
+restore consumed codes, bypass approvals or weaken the secure-profile production
+admission check to recover availability.
 
 ## Restore continuity
 

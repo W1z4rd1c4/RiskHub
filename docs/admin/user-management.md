@@ -103,7 +103,8 @@ If creation actions are missing or disabled, first confirm that the current sess
 ### Native local account invitations and passwords
 
 In a native installation, **Add user** opens the invitation form in `/users/new`.
-Native production admission remains gated by #208. The form works for an Admin with
+Native production installations are admitted only with the complete secure profile
+(ADR-019, see `docs/adr/`). The form works for an Admin with
 a password-only session under optional policy or an MFA session under required policy.
 
 Admins choose the account's name, email, role and organization assignments and send

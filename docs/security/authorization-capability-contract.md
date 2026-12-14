@@ -172,8 +172,9 @@ Production bearer/refresh version authority excludes absent and boolean values.
 they never replace mutation checks. Entra identity fields remain upstream-owned,
 while RiskHub department and business access remain local. Binding admission and
 migration/rollback limits are specified in [ADR-018](../adr/ADR-018-identity-foundations.md)
-and [identity foundations](./identity-foundations.md). Native production remains
-unavailable until #208; this is not a second authentication or authorization system.
+and [identity foundations](./identity-foundations.md). Native production requires the
+complete secure profile of [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)
+(#208); this is not a second authentication or authorization system.
 
 ## Native recovery — 2026-09-12
 
@@ -198,7 +199,7 @@ policies. Recovery cannot clear local suspension. Completion verifies current lo
 authority, the approved password/address changes and a new factor, then revokes all
 old sessions and artifacts atomically. Browser proof binding covers `/api/v1` so the
 admin recovery adapter can verify the same protected cookie. Native production
-admission remains closed until #208. See [the operator contract](identity-recovery.md).
+admission requires the ADR-019 secure profile. See [the operator contract](identity-recovery.md).
 
 ## Native credentials — 2026-09-12
 
@@ -220,7 +221,7 @@ password proof plus a factor when enabled or required, bound to the exact operat
 not remove MFA. All completed changes invalidate old sessions and outstanding grants
 transactionally through the existing auth workflow. No new business role, permission,
 or frontend action gate is introduced. Group 3 capability publication and assisted
-recovery use the dedicated [recovery contract](identity-recovery.md); native production admission stays closed until #208.
+recovery use the dedicated [recovery contract](identity-recovery.md); native production admission requires the ADR-019 secure profile.
 
 See [native credential implementation](./identity-local-credentials.md), the generated
 [wire contract](./identity-local-auth.openapi.json), and public regression tests in

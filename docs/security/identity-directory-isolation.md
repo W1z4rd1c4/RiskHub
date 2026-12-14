@@ -2,8 +2,10 @@
 
 `AUTH_MODE=password` with `DIRECTORY_PROVIDER=none` disables external identity work.
 It preserves RiskHub's local user directory, account assignments, access management,
-ordinary scheduled jobs and transactional outbox. This backend delivery does not open
-native production admission; #208 owns the final release matrix and admission change.
+ordinary scheduled jobs and transactional outbox. Native production admission requires
+the complete secure profile of [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md); the native Docker release lanes also require
+zero Microsoft identity/Graph connection attempts (see
+[negative-network evidence](identity-local-credentials.md#negative-network-evidence)).
 
 ## Runtime contract
 
@@ -85,5 +87,7 @@ Run `test_identity_directory_isolation.py` with provider/directory/deprovision,
 SSO, scheduler, health, access and authorization tests. The new suite records the
 initial six failed constructor/scheduler assertions, then checks wrong-profile
 HTTP/direct calls, zero external HTTP attempts, retained local directory access,
-operator-only diagnostics and literal actor/target capability expectations. Final
-non-debug Docker/Linux installation and real-tenant evidence remains #208.
+operator-only diagnostics and literal actor/target capability expectations.
+`test_native_negative_network.py` adds the non-debug process/Docker lane: every native
+journey runs under a resolver/socket audit hook that refuses Microsoft hosts. Real
+tenant and Linux runtime journeys are `SKIPPED_BY_OWNER` (#208 amendment 2026-09-26).

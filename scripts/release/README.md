@@ -23,7 +23,7 @@ Fresh bootstrap initializes/verifies an empty installation before Entra users ar
 created. Populated unbound installations require explicit maintenance adoption;
 managed upgrades stop API/scheduler writers before migrations. Follow
 [identity foundations](../../docs/security/identity-foundations.md) for adoption, failure recovery and replica draining.
-The shared renderer resolves `entra`/`custom` selection without importing web Settings. Native selection and both MFA policies are implemented for component verification; preserve the #208 production admission guard.
+The shared renderer resolves `entra`/`custom` selection without importing web Settings. Entra and native are separate deployment methods (ADR-019): the renderer refuses another method's keys or secret files, and native production admission requires the complete secure profile (`render.py admit-release`). The Linux bundle ships both `riskhub.env.example` and `riskhub-native.env.example`; `deploy.sh init` requires `--user-management entra|custom` for a new installation.
 
 Candidate DB artifacts include `scripts.identity_preflight` for read-only installed
 schema/profile/hash/key compatibility before replacing services. Runtime artifacts

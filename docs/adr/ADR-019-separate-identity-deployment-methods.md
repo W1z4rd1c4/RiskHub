@@ -189,3 +189,10 @@ revive sessions to restore availability.
   own keys; foreign keys and secret files fail before output.
 - `tests/backend/pytest/test_install_script_contracts.py`: fresh non-interactive
   installs require an explicit method.
+- `tests/backend/pytest/test_native_negative_network.py`: every native journey, in
+  the backend images for the `custom-docker-*` lanes, makes zero Microsoft
+  identity/Graph connection attempts; `tests/frontend/e2e/native-sessions.spec.ts`
+  and `native-policy-transition.spec.ts` verify login, MFA, policy change and session
+  revocation under both MFA policies.
+- `tests/backend/pytest/test_deploy_cli_contracts.py`: `deploy.sh init` and
+  `secrets-init` refuse a new installation without `--user-management`.

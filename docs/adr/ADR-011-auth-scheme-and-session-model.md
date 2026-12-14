@@ -78,3 +78,5 @@ reauthenticate. Issuance rechecks current User authority under a row lock.
 [ADR-018](./ADR-018-identity-foundations.md) adds installation binding, independent
 local suspension and the last-effective-platform-admin guard. Native production
 admission remains closed until #208; no alternate session authority is introduced.
+Amended 2026-12-14 (#208): [ADR-019](./ADR-019-separate-identity-deployment-methods.md) admits native production only with the
+complete secure profile; the session model in this ADR is unchanged.
