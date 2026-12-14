@@ -33,8 +33,9 @@ Duplicate equal declarations are errors. Prose dates and the separate architectu
 review date do not replace these fields. Markdown remains canonical and JSON remains
 its mirror; matrix, actor scope, findings, attestation and expiry ratchets remain
 hand-maintained. The owner declined #269 (generating the Markdown matrix from the
-JSON) on 2026-12-14, so this authority stays as it is and the doc-touch gate keeps
-requiring both files.
+JSON) on 2026-12-14
+([decision](https://github.com/W1z4rd1c4/RiskHub/issues/269#issuecomment-7698232385)),
+so this authority stays as it is and the doc-touch gate keeps requiring both files.
 
 ## Catalog coverage (RID-08 criterion reconciliation)
 
@@ -48,12 +49,14 @@ class/method presence. The catalog is not an exhaustive validator of every respo
 field, every unregistered surface or runtime authorization. This companion changes
 none of those supported types or opt-in boundaries.
 
-New review-date tests invoke the real public CLI against synthetic git repositories,
+Historical note, written for the first #268 companion: new review-date tests invoke
+the real public CLI against synthetic git repositories,
 including both modes, paired updates, duplicate/malformed dates and typed-array
 negative controls. Only shim aliases with no repository references were retired;
 existing supported/test-used compatibility exports remain. Broader legacy test
 interface migration, catalog-lock restatement removal and structure-count tooling
-remain separate #268 criteria, so this companion does not close the whole issue.
+remained separate #268 criteria, so that companion did not close the whole issue
+on its own; the sections below record the later cleanup.
 
 
 ## Subsequent compatibility cleanup and retained evidence (#268)
@@ -71,15 +74,24 @@ Public CLI tests now cover synthetic base-ref findings, paired dates, typed cata
 failures, the broad frontend doc-touch scope for a newly added page, and the
 supported entrypoints after retirement. They share the synthetic repository and its
 `run_cli`/`commit_all` helpers in `tests/backend/pytest/_authz_cli_test_support.py`.
-No test calls the adapter's private `_validate_doc_touch` any more.
+No test calls the adapter's private `_validate_doc_touch` any more. The real
+catalog check in `test_w3_authz_validator_documents_capabilities_red.py` also runs
+through the public CLI (`--skip-doc-touch`) instead of importing
+`validate_capability_catalog`.
+
+The authz contract gate reads changed paths NUL-terminated from git and decodes
+C-quoted patch headers, so files whose names git would quote (non-ASCII, quotes,
+backslashes, control characters) stay subject to the doc-touch gate; a patch
+section that cannot be attributed to a changed path fails validation.
 
 ## Documented exception to the "public interface only" criterion (#268)
 
 #268 asks that validator tests use synthetic fixtures and call only the public
-interface (a base reference in, findings out). The tests below in
-`tests/backend/pytest/test_authz_capability_contract_validator.py` are the
+interface (a base reference in, findings out). The tests below are the
 deliberate, reviewed exception. Each checks a fact that a synthetic public fixture
-cannot establish, so moving it onto the CLI would remove the control:
+cannot establish, so moving it onto the CLI would remove the control.
+
+In `tests/backend/pytest/test_authz_capability_contract_validator.py`:
 
 - actual policy and sensitive-path registration: the real manifest's
   `sensitive_change_paths`, frontend local-gate classifications and business-route
@@ -95,9 +107,24 @@ cannot establish, so moving it onto the CLI would remove the control:
   this fallback is reachable only through the owning module;
 - installed hook and CI wiring: pre-commit, Makefile and workflow inputs.
 
+In `tests/backend/pytest/test_authz_contract_public_dates.py`:
+
+- retirement inventory: the retired shim and bridge names are absent from the
+  adapter's namespace (loaded with `runpy`) and from tracked sources. Absence of a
+  name is a fact about module namespaces that no CLI output can show;
+- deep-owner availability: `capability_catalog._extract_frontend_capability_fields`,
+  `capability_catalog._extract_backend_capability_fields`,
+  `discovery.BACKEND_ENDPOINT_AUTHZ_PATTERN` and
+  `contract_manifest.FRONTEND_AUTHZ_TOKEN_PATTERN` stay defined after the adapter
+  bridges were retired. The frontend parser test
+  (`tests/frontend/unit/src/services/api/schemas/__tests__/crudCapabilitySchema.parser.test.ts`)
+  imports `_extract_frontend_capability_fields` by name, which is itself a
+  lower-level consumer outside the CLI.
+
 Structure inventory markers retain strict coverage, date and malformed/duplicate
 checks, and any retained numeric claims must match measured Git-index facts. These
 markers are observed inventory declarations, not acceptance budgets. Whole-issue
-acceptance acknowledges these retained implementation-only controls and the
-explicit opt-in string-array criterion correction; it does not claim all tests are
-public-only or change Markdown's documentation authority.
+acceptance must acknowledge these retained implementation-only controls and the
+explicit opt-in string-array criterion correction; it must not claim all tests are
+public-only or change Markdown's documentation authority. Acceptance status itself
+is recorded on #268, not here.
