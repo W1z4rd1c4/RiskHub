@@ -10,7 +10,7 @@ import pytest
 import pytest_asyncio
 
 from app.models import OrphanedItem
-from app.services._orphaned_items.resolution_plan import resolution_requirements_for_item_type
+from app.services._orphaned_items import OrphanResolutionRequest, build_resolution_plan
 from tests.backend.pytest.factories import create_test_control, create_test_kri, create_test_risk
 
 REQUIREMENT_FLAGS = ("requires_owner", "requires_risk", "requires_department")
@@ -52,12 +52,26 @@ async def _dry_run_repair(client_factory, admin, resolution: dict) -> int:
 
 
 @pytest.mark.asyncio
-async def test_orphan_list_advertises_the_resolution_plan_requirements(client_factory, test_user_cro, pending_orphans):
+async def test_orphan_list_advertises_the_resolution_plan_requirements(
+    client_factory, db_session, test_user_cro, pending_orphans
+):
     advertised = await _advertised_requirements(client_factory, test_user_cro)
+    # A request each item type accepts; the plan built for it carries the
+    # requirements that resolution enforces, read through the declared surface.
+    valid_requests = {
+        "risk": {"new_owner_id": test_user_cro.id},
+        "control": {"new_owner_id": test_user_cro.id},
+        "kri": {"target_risk_id": pending_orphans["target_risk"].id},
+    }
 
     assert set(advertised) == {"risk", "control", "kri"}
     for item_type, flags in advertised.items():
-        assert flags == resolution_requirements_for_item_type(item_type), item_type
+        orphan = pending_orphans["orphans"][item_type]
+        plan = await build_resolution_plan(
+            db_session, OrphanResolutionRequest(orphan_id=orphan.id, **valid_requests[item_type])
+        )
+        assert plan.item_type == item_type
+        assert flags == plan.requirements, item_type
 
 
 @pytest.mark.asyncio

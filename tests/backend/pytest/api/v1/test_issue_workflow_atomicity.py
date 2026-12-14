@@ -6,7 +6,9 @@ the mounted HTTP routes and a fresh database session, so it holds however the
 workflow is split across modules:
 
 - when a transition's outbox event cannot be stored, nothing of the transition
-  (Issue row, remediation plan, exception, audit entry, event) persists;
+  (Issue row, remediation plan, exception, audit entry, event) persists; this is
+  checked for every route that stores an outbox event (assign, request-exception,
+  approve-exception);
 - when an Issue update's audit entry cannot be stored, the update does not persist.
 """
 
@@ -71,17 +73,44 @@ async def _create_issue(client_factory, actor_id: int, department_id: int) -> in
     return int(response.json()["id"])
 
 
-def _workflow_requests(owner_user_id: int) -> dict[str, tuple[str, dict[str, object], int, str]]:
+WORKFLOW_ACTIONS = ["assign", "request-exception", "approve-exception"]
+
+
+async def _requested_exception(
+    client_factory, db_session: AsyncSession, actor_id: int, issue_id: int, requester_id: int
+) -> int:
+    """A committed exception request that `actor_id` may approve."""
+    async with client_factory(headers=_as(actor_id)) as client:
+        response = await client.post(
+            f"/api/v1/issues/{issue_id}/request-exception", json={"reason": "Awaiting approval"}
+        )
+    assert response.status_code == 201, response.text
+    exception_id = int(response.json()["id"])
+    # The self-approval guard refuses an approver who requested the exception.
+    exception = await db_session.get(IssueException, exception_id)
+    assert exception is not None
+    exception.requested_by_id = requester_id
+    await db_session.commit()
+    return exception_id
+
+
+async def _workflow_request(
+    action: str, *, client_factory, db_session: AsyncSession, actor_id: int, owner_user_id: int, issue_id: int
+) -> tuple[str, dict[str, object], int, str]:
+    """(path, body, success status, outbox event type) for one workflow route, with its preconditions stored."""
     due_at = (datetime.now(UTC) + timedelta(days=7)).replace(microsecond=0).isoformat()
-    return {
-        "assign": ("assign", {"owner_user_id": owner_user_id, "due_at": due_at}, 200, "issue.assigned"),
-        "request-exception": (
-            "request-exception",
-            {"reason": "Compensating control in place"},
-            201,
-            "issue.exception_requested",
-        ),
-    }
+    if action == "assign":
+        return "assign", {"owner_user_id": owner_user_id, "due_at": due_at}, 200, "issue.assigned"
+    if action == "request-exception":
+        return "request-exception", {"reason": "Compensating control in place"}, 201, "issue.exception_requested"
+    assert action == "approve-exception", action
+    exception_id = await _requested_exception(client_factory, db_session, actor_id, issue_id, owner_user_id)
+    return (
+        "approve-exception",
+        {"exception_id": exception_id, "expires_at": (datetime.now(UTC) + timedelta(days=30)).isoformat()},
+        200,
+        "issue.exception_approved",
+    )
 
 
 async def _request_with_unavailable_outbox(
@@ -95,10 +124,17 @@ async def _request_with_unavailable_outbox(
     owner_id: int,
     department_id: int,
     before_failure,
-) -> tuple[int, dict[str, object], dict[str, object], int, list[str]]:
+) -> tuple[int, dict[str, object], dict[str, object], int, tuple[str, dict[str, object], int, str]]:
     """Run one workflow request whose outbox event cannot be stored; report committed state."""
-    path, body, _, event_type = _workflow_requests(owner_id)[action]
     issue_id = await _create_issue(client_factory, actor_id, department_id)
+    path, body, success_status, event_type = await _workflow_request(
+        action,
+        client_factory=client_factory,
+        db_session=db_session,
+        actor_id=actor_id,
+        owner_user_id=owner_id,
+        issue_id=issue_id,
+    )
     before = await _observe(async_engine, issue_id)
     attempted: list[str] = []
 
@@ -113,7 +149,8 @@ async def _request_with_unavailable_outbox(
             failed = await client.post(f"/api/v1/issues/{issue_id}/{path}", json=body)
     await db_session.rollback()
     assert attempted == [event_type], "the request must reach the outbox for this oracle to mean anything"
-    return issue_id, before, await _observe(async_engine, issue_id), failed.status_code, attempted
+    retry = (path, body, success_status, event_type)
+    return issue_id, before, await _observe(async_engine, issue_id), failed.status_code, retry
 
 
 async def _store_nothing(db: AsyncSession) -> None:
@@ -125,7 +162,7 @@ async def _commit_transition_early(db: AsyncSession) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("action", ["assign", "request-exception"])
+@pytest.mark.parametrize("action", WORKFLOW_ACTIONS)
 async def test_issue_workflow_transition_is_rolled_back_when_its_outbox_event_fails(
     action: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -137,7 +174,7 @@ async def test_issue_workflow_transition_is_rolled_back_when_its_outbox_event_fa
     test_user_employee: User,
 ) -> None:
     actor_id, owner_id = test_user_cro.id, test_user_employee.id
-    issue_id, before, after_failure, status_code, _ = await _request_with_unavailable_outbox(
+    issue_id, before, after_failure, status_code, retry = await _request_with_unavailable_outbox(
         action=action,
         monkeypatch=monkeypatch,
         db_session=db_session,
@@ -154,7 +191,7 @@ async def test_issue_workflow_transition_is_rolled_back_when_its_outbox_event_fa
 
     # The same request succeeds once the outbox accepts the event, and then the
     # transition and its event are committed together.
-    path, body, success_status, event_type = _workflow_requests(owner_id)[action]
+    path, body, success_status, event_type = retry
     async with client_factory(headers=_as(actor_id)) as client:
         succeeded = await client.post(f"/api/v1/issues/{issue_id}/{path}", json=body)
     await db_session.rollback()
@@ -165,7 +202,7 @@ async def test_issue_workflow_transition_is_rolled_back_when_its_outbox_event_fa
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("action", ["assign", "request-exception"])
+@pytest.mark.parametrize("action", WORKFLOW_ACTIONS)
 async def test_seeded_early_transition_commit_is_caught(
     action: str,
     monkeypatch: pytest.MonkeyPatch,
