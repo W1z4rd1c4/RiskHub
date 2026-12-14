@@ -487,9 +487,11 @@ loopholes with production-grounded enforcement:
 - Unrelated documentation-topology housekeeping remains a separate `main` change. No published
   `dora` history is rewritten; integrating that housekeeping requires the separately authorized,
   non-rewriting merge described in the implementation plan.
-- **Human gates remain PENDING.** The manual/AT pass, C6 reproduction, user-triggered ultrareview,
-  and merge decision are not satisfied by automation. No WCAG 2.2 AA conformance is claimed.
-  See [`FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md`](./FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md).
+- **Human gates are not satisfied by automation.** The manual/AT pass and C6 reproduction are
+  **SKIPPED_BY_OWNER** by the owner's 2026-12-14 decision, not passed. The user-triggered ultrareview
+  was not run. The owner made the merge decision on 2026-08-10 (PR #114). No WCAG 2.2 AA
+  conformance is claimed.
+  See [`FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md`](./FRONTEND-UX-MANUAL-AT-VERIFICATION-2026-07-12.md) §5 and §8.
 
 ---
 
