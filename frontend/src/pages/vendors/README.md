@@ -47,7 +47,7 @@ individual risk page interaction language:
 - embedded `Linked Risks` section with split actions (`Link Existing`, `Add Risk`)
 - embedded `Linked Controls` section with split actions (`Link Existing`, `Add Control`)
 - embedded `Linked KRIs` section with split actions (`Link Existing`, `Add KRI`)
-- archived linked-item groups and full-width `Manage Existing Links` affordances
+- archived linked-item groups and full-width `Manage existing links` affordances
 - footer timestamps aligned with the risk detail page layout
 
 `VendorsPage.tsx` and `vendorsPagePresentation.ts` also support grouped

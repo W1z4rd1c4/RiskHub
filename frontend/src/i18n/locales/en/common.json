@@ -408,7 +408,7 @@
   },
   "tooltips": {
     "refresh_log": "Refresh Log",
-    "export_summary_excel": "Export Summary CSV",
+    "export_summary_excel": "Export summary CSV",
     "view_changes": "View Changes",
     "cancel_request": "Cancel Request"
   },

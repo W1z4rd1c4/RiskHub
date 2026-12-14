@@ -10,17 +10,17 @@
     "activity": {
       "title": "Activity Log",
       "question": "Who changed a business record, and when?",
-      "link": "Open Activity Log"
+      "link": "Open activity log"
     },
     "execution": {
       "title": "Control Execution History",
       "question": "Were controls performed, and what were the results?",
-      "link": "Open Control Execution History"
+      "link": "Open control execution history"
     },
     "vendor": {
       "title": "Vendor Reports",
       "question": "Which vendor and DORA reports are available to export?",
-      "link": "Open Vendor Reports"
+      "link": "Open vendor reports"
     }
   }
 }
