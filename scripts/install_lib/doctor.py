@@ -28,6 +28,7 @@ from install_lib.runtime_state import (
     rebuild_install_state_from_live,
     resolve_production_target,
 )
+from install_lib.status import resolved_dev_node_status
 
 LOCAL_ARTIFACT_WARNING_BYTES = 100 * 1024 * 1024
 REQUIRED_PRODUCTION_SECRET_NAMES = ("database_url", "secret_key", "redis_password")
@@ -196,7 +197,8 @@ def run_doctor(
             findings.append("backend_venv_missing")
         if not (paths.repo_root / "frontend" / "node_modules").is_dir():
             findings.append("frontend_node_modules_missing")
-        if not command_exists("node"):
+        # Same engines.node floor check as `install.sh status` and scripts/dev.sh, not mere presence.
+        if not resolved_dev_node_status()["valid"]:
             findings.append("node_major_invalid")
         if not curl_ok("http://localhost:8000/api/v1/auth/config"):
             findings.append("auth_config_unreachable")
