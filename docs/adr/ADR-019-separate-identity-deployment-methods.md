@@ -87,8 +87,8 @@ mismatch fails closed at three independent layers, each naming the offending inp
    Entra setting, refuses to start (DEBUG=false). The installation binding (ADR-018)
    independently refuses a database bound to the other method.
 
-An empty value is treated as unset so that a method's own template may carry blank
-optional keys; it never makes a foreign key acceptable when populated.
+An empty or whitespace-only value is treated as unset so that a method's own template
+may carry blank optional keys; it never makes a foreign key acceptable when populated.
 
 ### 4. Native production admission requires the complete secure profile
 
@@ -106,7 +106,8 @@ preflight, diagnostics (`release_admission=refused`) and startup. Requirements:
 3. `PUBLIC_URL` is an HTTPS origin (no path, credentials, query or fragment), listed in
    `CORS_ORIGINS`, with its host in `ALLOWED_HOSTS`.
 4. `REDIS_URL` configures the shared security-state backend (rate limits, lockout,
-   challenge/replay state fail closed).
+   challenge/replay state fail closed): a single `redis://` or `rediss://` URL that
+   names a host; any other scheme (for example `memory://`) is refused.
 5. `LOCAL_MFA_POLICY` is `required` (default) or `optional` (owner amendment of
    2026-09-12); confirmed factors are enforced under either policy.
 6. `LOCAL_AUTH_KEYRING_FILE` is an owner-only regular file with independent active
@@ -116,6 +117,13 @@ preflight, diagnostics (`release_admission=refused`) and startup. Requirements:
 8. SMTP delivery (#198): host, sender address, username and an owner-only, populated
    `LOCAL_SMTP_PASSWORD_FILE`; `LOCAL_SMTP_SECURITY` is `starttls` or `tls` (plaintext
    is unrepresentable); an optional `LOCAL_SMTP_CA_FILE` must load.
+   `LOCAL_SMTP_SENDER` is one bare ASCII addr-spec (`local@domain`, no display name or
+   angle brackets) whose domain has at least two DNS labels and an alphabetic top-level
+   label. The password file is refused when it is blank, when its trimmed content starts
+   with `change_me`, or when it equals a known weak value
+   (`production_contract.KNOWN_WEAK_SECRET_KEYS`), all compared case-insensitively. The
+   host is a single token without whitespace and the username is non-blank; a
+   whitespace-only value counts as unset.
 9. `LOCAL_KDF_MEMORY_BUDGET_MIB` covers two 64-MiB Argon2id slots per API worker (#197).
 10. An optional `LOCAL_PASSWORD_BLOCKLIST_FILE` must be a readable regular file; the
     packaged blocklist and the 15–128 code-point policy are not configurable.
