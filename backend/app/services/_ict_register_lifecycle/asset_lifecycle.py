@@ -28,13 +28,6 @@ from .lifecycle_adapters import (
     extract_updates,
 )
 
-_ASSET_CRITICALITY_FILTER_CODES = {
-    "Nízká": "low",
-    "Střední": "medium",
-    "Vysoká": "high",
-    "Kritická": "critical",
-}
-
 
 async def create_asset_detail(
     *,
