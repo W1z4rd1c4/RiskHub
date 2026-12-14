@@ -112,7 +112,8 @@ per file under **Contents**) plus the rules for using and extending it.
 - `card.tsx` — `Card` on the canonical `glass` surface (D5; `tone="nested"` for
   inner panels, `padding` none/compact/default, `interactive`; `as="button"`
   for a whole-card action such as a drill-down group card), `CardHeader`
-  (`h2` section title by default, eyebrow, description, actions), `CardTitle`,
+  (`h2` section title by default, eyebrow, description, actions; the actions
+  wrap below a title that no longer fits beside them), `CardTitle`,
   `CardBody`, `CardFooter`.
 - `inline-message.tsx` — `InlineMessage` banner (§4.10, AX-05): tone
   info/success/warning/danger/neutral; `danger` → `role="alert"`, other tones →

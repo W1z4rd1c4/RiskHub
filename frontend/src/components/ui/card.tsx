@@ -110,7 +110,7 @@ export function CardHeader({
     ...props
 }: CardHeaderProps) {
     return (
-        <div {...props} className={cn('mb-4 flex items-start justify-between gap-4', className)}>
+        <div {...props} className={cn('mb-4 flex flex-wrap items-start justify-between gap-4', className)}>
             <div className="min-w-0 space-y-1">
                 {eyebrow ? <p className="text-eyebrow">{eyebrow}</p> : null}
                 <CardTitle as={titleAs} id={titleId} className={cn(Icon && 'flex items-center gap-2')}>
