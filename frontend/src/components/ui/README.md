@@ -114,7 +114,14 @@ per file under **Contents**) plus the rules for using and extending it.
   for a whole-card action such as a drill-down group card), `CardHeader`
   (`h2` section title by default, eyebrow, description, actions; the actions
   wrap below a title that no longer fits beside them), `CardTitle`,
-  `CardBody`, `CardFooter`.
+  `CardBody`, `CardFooter`. `MotionCard` is `Card` driven by Framer Motion
+  (the card is the animated element, no wrapper box). `cardClassName()` returns
+  the same surface classes for a host that cannot be a `Card` (a router `Link`,
+  a `TabPanel`, the root of a `state.tsx` state, a `form`, a conditional
+  surface). There is no `.glass-card` class (#188): the UI ratchet holds
+  `raw-glass-card` at zero outside this folder. Only a card that is an action
+  (`as="button"`, a link host, a `RelatedRecordSummary` with an action) is
+  `interactive`; a static card has no hover or focus affordance.
 - `related-record-summary.tsx` — `RelatedRecordSummary` (#188): the one
   presentation of a record linked to the record on screen. See **Related
   records** below.
