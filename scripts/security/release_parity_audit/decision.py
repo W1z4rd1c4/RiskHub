@@ -9,6 +9,7 @@ from typing import Any
 from prod_readiness_audit.phases import build_prod_readiness_phases
 from prod_readiness_audit.run_state import build_plan_state
 
+from release_parity_audit.decision_contract import BLOCKING_SEVERITIES, severity_counts
 from release_parity_audit.identity_lanes import (
     IDENTITY_LANE_IDS,
     PASS,
@@ -1479,7 +1480,7 @@ def evaluate_findings_and_decision(
             }
         )
 
-    has_p0_p1 = any(item["severity"] in {"P0", "P1"} for item in findings)
+    has_p0_p1 = any(item["severity"] in BLOCKING_SEVERITIES for item in findings)
     has_p2 = any(item["severity"] == "P2" for item in findings)
     has_environment_contamination = any(
         item["classification"] == "environment_contamination" for item in findings
@@ -1499,12 +1500,7 @@ def evaluate_findings_and_decision(
         "generated_at_utc": iso_now(),
         "decision": release_decision,
         "required_failures": required_failures,
-        "finding_counts": {
-            "P0": sum(1 for item in findings if item["severity"] == "P0"),
-            "P1": sum(1 for item in findings if item["severity"] == "P1"),
-            "P2": sum(1 for item in findings if item["severity"] == "P2"),
-            "ENV": sum(1 for item in findings if item["severity"] == "ENV"),
-        },
+        "finding_counts": severity_counts(findings),
         "go_criteria": "No unresolved P0/P1 findings",
     }
     if identity_lanes is not None:

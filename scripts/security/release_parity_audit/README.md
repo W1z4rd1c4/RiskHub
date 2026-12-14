@@ -18,9 +18,15 @@ Package-backed release parity audit harness.
   - Standard-library `GO` gate the release workflows run with `if: always()` after the
     audit: prints the decision, each `P0`/`P1` finding id with its one-line reason and the
     lane statuses from `decision.json`/`findings.json`, appends them to
-    `--step-summary`, and exits 0 only for `GO` with no `P0`/`P1` finding in
-    `findings.json` (missing or malformed evidence, or a JSON object that repeats a
-    key, fails closed).
+    `--step-summary`, and exits 0 only for a `GO` nothing contradicts: `findings.json`
+    holds no finding, and `decision.json` carries only the writer's fields with
+    `required_failures` 0, every `finding_counts` entry 0 and `identity_lanes` complete
+    with no blocking lane (missing or malformed evidence, a missing counter, a severity
+    outside `decision_contract.py` compared case-insensitively, or a JSON object that
+    repeats a key, fails closed).
+- `decision_contract.py`
+  - Standard-library severities and `decision.json` field names shared by the writer
+    (`decision.py`) and the gate.
 - `types.py`
   - Shared result dataclasses.
 - `identity_lanes.py`

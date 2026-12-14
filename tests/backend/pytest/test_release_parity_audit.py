@@ -36,6 +36,7 @@ LAUNCH_CLASSIFIER_MODULE = importlib.import_module(
 HTTP_PROBE_MODULE = importlib.import_module("release_parity_audit.http_probe")
 AUDIT_MODULE = importlib.import_module("release_parity_audit.audit")
 CLI_MODULE = importlib.import_module("release_parity_audit.cli")
+DECISION_GATE_MODULE = importlib.import_module("release_parity_audit.decision_gate")
 RUNTIME_COMMANDS_MODULE = importlib.import_module(
     "release_parity_audit.runtime_commands"
 )
@@ -1065,6 +1066,35 @@ def test_skip_prod_readiness_without_existing_evidence_can_go(
         item["id"] == "P1-prod-readiness-evidence-invalid"
         for item in audit.findings
     )
+
+
+def test_decision_gate_admits_the_go_the_writer_records(monkeypatch, tmp_path: Path) -> None:
+    """R3-1: the gate's GO field contract matches what a clean full run writes, field for field."""
+    monkeypatch.setattr(AUDIT_MODULE, "ROOT_DIR", tmp_path)
+    audit = ReleaseParityAudit("writer-go", run_prod_readiness=False)
+    _prepare_release_decision_audit(audit)
+    audit.identity_lanes = {
+        "statuses": {"custom-docker-required": "PASS", "entra-docker": "SKIPPED_BY_OWNER"},
+        "lanes": [],
+        "selected_lanes": ["custom-docker-required", "entra-docker"],
+        "blocking_lanes": [],
+        "owner_skipped_lanes": ["entra-docker"],
+        "owner_amendment": "#208 owner amendment 2026-09-26",
+        "matrix_complete": True,
+        "release_acceptable": True,
+    }
+    audit._evaluate_findings_and_decision()
+    assert audit.decision["decision"] == "GO"
+
+    lines, is_go = DECISION_GATE_MODULE.gate_lines(audit.artifact_root)
+    assert is_go, lines
+
+    # A run whose identity_lanes phase never ran is not full-release evidence.
+    audit.identity_lanes = None
+    audit._evaluate_findings_and_decision()
+    lines, is_go = DECISION_GATE_MODULE.gate_lines(audit.artifact_root)
+    assert not is_go
+    assert any("identity_lanes" in line for line in lines)
 
 
 def test_full_prod_readiness_without_evidence_remains_no_go(
