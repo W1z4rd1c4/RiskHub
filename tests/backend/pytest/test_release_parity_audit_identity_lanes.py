@@ -105,6 +105,7 @@ def _negative_network_payload(lane, /, **overrides):
                 "host_input": "blocked",
             },
             "control": {"internal_tcp": "reachable"},
+            "probe_stages": ["before_run", "after_run"],
             "reject_rule_hits": 4,
         },
     }
@@ -309,6 +310,9 @@ _BOUNDARY = _negative_network_payload(_lane("custom-docker-required"))["boundary
         ({"boundary": {k: v for k, v in _BOUNDARY.items() if k != "control"}}, "control probe"),
         ({"boundary": {**_BOUNDARY, "control": {"internal_tcp": "blocked"}}}, "control probe"),
         ({"boundary": {**_BOUNDARY, "control": "reachable"}}, "control probe"),
+        ({"boundary": {**_BOUNDARY, "probe_stages": ["before_run"]}}, "probe_stages"),
+        ({"boundary": {**_BOUNDARY, "probe_stages": ["after_run"]}}, "probe_stages"),
+        ({"boundary": {k: v for k, v in _BOUNDARY.items() if k != "probe_stages"}}, "probe_stages"),
         ({"boundary": {**_BOUNDARY, "reject_rule_hits": 0}}, "reject rule"),
         ({"boundary": {**_BOUNDARY, "reject_rule_hits": -1}}, "reject rule"),
         ({"boundary": {**_BOUNDARY, "reject_rule_hits": True}}, "reject rule"),
@@ -501,7 +505,7 @@ def test_lane_summary_shows_every_lane_check_and_the_native_result_without_secre
         "      boundary: network=riskhub-negnet-internal, dns_sinkhole=True, forward_blocked=True, "
         "input_blocked=True, rules_present_after_run=True, probe_results=external_tcp=blocked, "
         "microsoft_dns=blocked, external_dns_udp=blocked, host_input=blocked, "
-        "control=internal_tcp=reachable, reject_rule_hits=4"
+        "control=internal_tcp=reachable, probe_stages=before_run, after_run, reject_rule_hits=4"
     ) in lines
     assert "Release decision" not in text
     for lane_dir in context.work_root.iterdir():

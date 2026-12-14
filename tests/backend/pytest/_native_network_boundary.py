@@ -33,7 +33,7 @@ import socket
 import subprocess
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from uuid import uuid4
 
@@ -56,6 +56,8 @@ __all__ = [
     "TcpRelay",
     "boundary_failures",
     "preflight",
+    "remove_containers",
+    "run_cleanup",
 ]
 
 PROBE_EXTERNAL_TCP = ("1.1.1.1", 443)
@@ -126,6 +128,30 @@ def _run(argv: Sequence[str], *, timeout: float = 60) -> subprocess.CompletedPro
     return subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout)
 
 
+def run_cleanup(steps: Iterable[tuple[str, Callable[[], object]]]) -> list[str]:
+    """Run every cleanup step even when earlier ones fail; return ``"<step>: <error>"`` per failure."""
+    errors: list[str] = []
+    for name, step in steps:
+        try:
+            step()
+        except Exception as exc:  # each step is independent: record it and keep cleaning up
+            errors.append(f"{name}: {type(exc).__name__}: {exc}")
+    return errors
+
+
+def remove_containers(names: Iterable[str]) -> list[str]:
+    """``docker rm -f`` each named container (a killed ``docker run`` client leaves it running).
+
+    Returns the names that could not be removed; an already-gone container is not a leftover.
+    """
+    leftovers: list[str] = []
+    for name in names:
+        removed = _run(["docker", "rm", "-f", name])
+        if removed.returncode != 0 and "No such container" not in removed.stderr:
+            leftovers.append(name)
+    return leftovers
+
+
 def preflight() -> list[str]:
     """Reasons the boundary cannot be built on this host (empty when it can)."""
     problems: list[str] = []
@@ -153,13 +179,17 @@ class TcpRelay:
         self._listener = socket.create_server((bind_host, 0))
         self.port: int = self._listener.getsockname()[1]
         self._closed = threading.Event()
-        threading.Thread(target=self._accept, daemon=True).start()
+        self._acceptor = threading.Thread(target=self._accept, daemon=True)
+        self._acceptor.start()
 
     def _accept(self) -> None:
         while not self._closed.is_set():
             try:
                 client, _ = self._listener.accept()
             except OSError:
+                return
+            if self._closed.is_set():
+                client.close()
                 return
             try:
                 upstream = socket.create_connection(self.target, timeout=10)
@@ -187,8 +217,16 @@ class TcpRelay:
                 sock.close()
 
     def close(self) -> None:
+        """Stop accepting: wake the blocked ``accept``, close the listener and join the acceptor."""
         self._closed.set()
+        try:
+            self._listener.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass  # not every platform lets a listening socket be shut down; close still ends accept
         self._listener.close()
+        self._acceptor.join(timeout=10)
+        if self._acceptor.is_alive():
+            raise RuntimeError(f"relay to {self.target} still accepting after close")
 
 
 class DockerNetworkBoundary:
@@ -204,6 +242,8 @@ class DockerNetworkBoundary:
         self._iptables: list[str] = []
         self._jumps: list[tuple[str, ...]] = []
         self._decoy: socket.socket | None = None
+        self._chain_rules: list[str] = []
+        self._probe_count = 0
         self.record: dict = {"network": self.network, "bridge": self.bridge, "iptables_chain": self.chain,
                              "dns_sinkhole": False, "forward_blocked": False, "input_blocked": False}
 
@@ -245,15 +285,32 @@ class DockerNetworkBoundary:
             jump = (parent, "-i", self.bridge, "-j", self.chain)
             self._ipt("-I", parent, "1", *jump[1:])
             self._jumps.append(jump)
+        self._chain_rules = self._rule_lines(self.chain)
         self.record.update(
-            rules=[f"-I {' '.join(jump)}" for jump in self._jumps]
-            + [line for line in self._ipt("-S", self.chain).stdout.splitlines() if line.startswith("-A")],
+            rules=[f"-I {' '.join(jump)} (position 1)" for jump in self._jumps] + self._chain_rules,
             forward_blocked=True,
             input_blocked=True,
         )
 
+    def _rule_lines(self, chain: str) -> list[str]:
+        return [line for line in self._ipt("-S", chain).stdout.splitlines() if line.startswith("-A ")]
+
     def rules_present(self) -> bool:
-        return bool(self._iptables) and all(self._ipt("-C", *jump, check=False).returncode == 0 for jump in self._jumps)
+        """Each jump is still the first rule of its parent chain and the chain is unchanged.
+
+        ``iptables -C`` alone would miss a rule inserted above a jump (for example an
+        ``ACCEPT`` for the bridge) that shadows it while the jump itself stays in place.
+        """
+        if not self._iptables or not self._jumps:
+            return False
+        try:
+            for parent, *rule in self._jumps:
+                parent_rules = self._rule_lines(parent)
+                if not parent_rules or parent_rules[0] != " ".join(["-A", parent, *rule]):
+                    return False
+            return self._rule_lines(self.chain) == self._chain_rules
+        except BoundaryUnavailable:
+            return False
 
     def reject_hits(self) -> int:
         output = self._ipt("-n", "-v", "-x", "-L", self.chain, check=False).stdout
@@ -264,26 +321,40 @@ class DockerNetworkBoundary:
         return -1
 
     def teardown(self) -> list[str]:
-        """Remove rules, relays and the network; return what could not be removed."""
+        """Remove rules, relays and the network; return what could not be removed.
+
+        Every step runs even when an earlier one raises (an iptables or docker timeout
+        must not leave the relays listening or the network behind).
+        """
         leftovers: list[str] = []
-        for jump in self._jumps:
+
+        def remove_jump(jump: tuple[str, ...]) -> None:
             while self._ipt("-D", *jump, check=False).returncode == 0:
                 pass
             if self._ipt("-C", *jump, check=False).returncode == 0:
                 leftovers.append(" ".join(jump))
-        if self._iptables:
+
+        def remove_chain() -> None:
             self._ipt("-F", self.chain, check=False)
             if self._ipt("-X", self.chain, check=False).returncode != 0 and \
                     self._ipt("-n", "-L", self.chain, check=False).returncode == 0:
                 leftovers.append(self.chain)
-        for relay in self.relays.values():
-            relay.close()
+
+        def remove_network() -> None:
+            removed = _run(["docker", "network", "rm", self.network])
+            if removed.returncode != 0 and "not found" not in removed.stderr:
+                leftovers.append(self.network)
+
+        steps: list[tuple[str, Callable[[], object]]] = [
+            (f"iptables jump {' '.join(jump)}", lambda jump=jump: remove_jump(jump)) for jump in self._jumps
+        ]
+        if self._iptables:
+            steps.append((f"iptables chain {self.chain}", remove_chain))
+        steps += [(f"relay {name}", relay.close) for name, relay in self.relays.items()]
         if self._decoy is not None:
-            self._decoy.close()
-        removed = _run(["docker", "network", "rm", self.network])
-        if removed.returncode != 0 and "not found" not in removed.stderr:
-            leftovers.append(self.network)
-        return leftovers
+            steps.append(("decoy listener", self._decoy.close))
+        steps.append((f"docker network {self.network}", remove_network))
+        return leftovers + run_cleanup(steps)
 
     # -- containers --------------------------------------------------------------------------
 
@@ -295,9 +366,15 @@ class DockerNetworkBoundary:
         """The container-visible address of an internal dependency."""
         return HOST_ALIAS, self.relays[name].port
 
-    def probe(self, image: str) -> dict:
-        """Prove the boundary from inside: record and return the probe outcome."""
+    def probe(self, image: str, *, stage: str) -> dict:
+        """Prove the boundary from inside at ``stage``: record and return the probe outcome.
+
+        The latest probe's outcome is the recorded boundary state; ``probe_stages`` lists
+        every stage probed, so a lane proves the boundary before and after its journeys.
+        """
         assert self._decoy is not None
+        self._probe_count += 1
+        container = f"{self.network}-probe-{self._probe_count}"
         control = next(iter(self.relays.values()))
         before = self.reject_hits()
         plan = {
@@ -307,11 +384,15 @@ class DockerNetworkBoundary:
             "public_resolver": list(PROBE_PUBLIC_RESOLVER),
             "host_listener": [HOST_ALIAS, self._decoy.getsockname()[1]],
         }
-        result = _run(
-            ["docker", "run", "--rm", *self.docker_options(), "--entrypoint", "python", image,
-             "-c", PROBE_SCRIPT, json.dumps(plan)],
-            timeout=120,
-        )
+        try:
+            result = _run(
+                ["docker", "run", "--rm", "--name", container, *self.docker_options(), "--entrypoint", "python",
+                 image, "-c", PROBE_SCRIPT, json.dumps(plan)],
+                timeout=120,
+            )
+        except subprocess.TimeoutExpired as exc:
+            remove_containers([container])
+            result = subprocess.CompletedProcess(exc.cmd, -1, "", "probe container timed out")
         outcome: dict = {}
         if result.returncode == 0 and result.stdout.strip():
             try:
@@ -324,6 +405,7 @@ class DockerNetworkBoundary:
         self.record["probe_plan"] = plan
         probes = outcome.get("probe_results", {})
         self.record.update(
+            probe_stages=[*self.record.get("probe_stages", []), stage],
             probe_results=probes,
             control=outcome.get("control", {}),
             reject_rule_hits=outcome["reject_rule_hits"],

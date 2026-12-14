@@ -286,6 +286,10 @@ release-parity-identity-lanes:
 # fails closed otherwise), and disposable TEST_DATABASE_URL (PostgreSQL) and TEST_REDIS_URL.
 NEGATIVE_NETWORK_IMAGE ?= riskhub-negative-network-backend
 identity-negative-network:
+	@# A default-directory result from an earlier run must not survive a run that fails
+	@# before writing one (the lane test also removes its own file first).
+	rm -f tests/results/identity-negative-network/custom-docker-required.json \
+		tests/results/identity-negative-network/custom-docker-optional.json
 	@test -n "$$TEST_DATABASE_URL" -a -n "$$TEST_REDIS_URL" || { echo "Set TEST_DATABASE_URL and TEST_REDIS_URL to disposable services" >&2; exit 2; }
 	cd backend && $(BACKEND_PYTHON) ../tests/backend/pytest/_native_network_boundary.py preflight
 	docker build --platform linux/amd64 --target runtime -t $(NEGATIVE_NETWORK_IMAGE):runtime backend
