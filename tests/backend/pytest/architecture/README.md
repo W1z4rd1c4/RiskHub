@@ -101,3 +101,22 @@ attribute to be declared as `Mapped[...]` (directly, on a mixin, or as a
 other side are exempt. SQLAlchemy 2.1 types class access to an unannotated
 `x = Column(...)` as `Never`, so Mypy silently stops checking every statement
 after `select(Model.x)`. `QuarterlyMetricSnapshot` was the last such model.
+
+### Private API declaration registries — 2026-12-14
+
+`_private_api_boundary.py` discovers the packages it enforces from their
+`CALLER_EXPORTS` declarations (`declared_packages`); the hand-maintained
+`PILOT_PACKAGES` tuple is gone. Two ARC-05 registries are compared with that
+discovery in `test_private_api_boundaries.py`:
+
+- `_private_api_required_packages.toml` is a durable architecture declaration of
+  the 25 packages from the #253 classification. It has no expiry.
+- `_private_api_pending_declarations.toml` lists the required packages that have
+  not declared yet. It has no calendar expiry. It must equal required minus
+  declared exactly, its length is capped by `PENDING_DECLARATION_CEILING`, and
+  each entry needs a reason and an `issue` reference to #254. It only shrinks,
+  and the tranche that empties it deletes it.
+
+Neither file is generated from imports. `_private_api_exceptions.toml` is
+unchanged: it stays empty, with per-entry expiry for future reviewed caller
+exceptions. See `docs/development/private-api-boundary-pilot.md`.

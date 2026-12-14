@@ -1,0 +1,110 @@
+# ARC-05 (#254): required private packages that do not declare their caller
+# names yet. Hand-maintained and shrink-only; never generated from imports or
+# from `_private_api_required_packages.toml`.
+# The consumer requires this list to equal the required packages minus the
+# packages discovered from their declarations, exactly: a stale entry (the
+# package now declares) and a missing entry both fail. Its length may not exceed
+# PENDING_DECLARATION_CEILING in test_private_api_boundaries.py, so an entry
+# cannot be re-added once the ceiling is lowered. No calendar expiry applies.
+# A family tranche that declares a package deletes its entry here and lowers the
+# ceiling in the same change; the last tranche deletes this file and the ceiling.
+# Each entry needs `package`, a non-empty `reason` and an `issue` reference to #254.
+schema_version = 1
+kind = "architecture"
+decision = "ARC-05"
+
+# --- family A (approvals/governed) ---
+
+[[pending]]
+package = "_approval_queue"
+reason = "#254 family A tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_approval_execution"
+reason = "#254 family A tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_entity_mutation_lifecycle"
+reason = "#254 family A tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_kri_history"
+reason = "#254 family A tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_governed_mutations"
+reason = "#254 family A tranche: caller names not declared yet."
+issue = "#254"
+
+# --- family B (identity/auth) ---
+
+[[pending]]
+package = "_directory_identity"
+reason = "#254 family B tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_identity_access_lifecycle"
+reason = "#254 family B tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_auth_session"
+reason = "#254 family B tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_orphaned_items"
+reason = "#254 family B tranche: caller names not declared yet."
+issue = "#254"
+
+# --- family C (config/issues/vendor/deadline/inbox/activity/admin) ---
+
+[[pending]]
+package = "_riskhub_config"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_issue_workflow"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_issue_register"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_vendor_governance"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_vendor_links"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_deadline_execution"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_notification_inbox"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_activity_log_query"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"
+
+[[pending]]
+package = "_admin_telemetry"
+reason = "#254 family C tranche: caller names not declared yet."
+issue = "#254"

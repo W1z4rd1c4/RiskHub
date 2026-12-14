@@ -5,9 +5,18 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest.architecture._private_api_boundary import declared_packages
+
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
+
+# Pinned ceiling on `_private_api_pending_declarations.toml` (2026-12-14: 18 of the 25
+# required packages; no calendar expiry). The pending list may only shrink: a tranche
+# that declares a package deletes its entry and lowers this pin to the new count; once
+# lowered, a re-added entry fails. The tranche that empties the list deletes the file
+# and this pin.
+PENDING_DECLARATION_CEILING = 18
 
 
 def _existing_locks():
@@ -335,9 +344,9 @@ def test_internal_dynamic_import_cannot_hide_cross_package_target() -> None:
 def test_invalid_declaration_mutations_fail_closed(tmp_path: Path, mutation: str, diagnostic: str) -> None:
     import shutil
 
-    from tests.backend.pytest.architecture._private_api_boundary import PILOT_PACKAGES, load_surfaces
+    from tests.backend.pytest.architecture._private_api_boundary import load_surfaces
 
-    for package in PILOT_PACKAGES:
+    for package in declared_packages(ROOT):
         relative = Path("backend", *package.split("."), "__init__.py")
         target = tmp_path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -481,3 +490,268 @@ def test_finite_target_requires_one_unconditional_unescaped_binding(binding: str
         'module_name, attr = _EXPORTS["op"]\n' + binding + "\nimport_module(module_name)\n"
     )
     assert violations(source, "app.api.endpoints.new", load_surfaces(ROOT))
+
+
+_SEEDED_CALLERS = {
+    "endpoint": "app.api.v1.endpoints.seeded_boundary_probe",
+    "service": "app.services.seeded_boundary_probe",
+}
+_SEEDED_UNDECLARED = "seeded_undeclared_name"
+
+
+def test_private_api_declaration_registries_match_discovery() -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        declaration_registry_drift,
+        declared_packages,
+        load_pending_declarations,
+        load_required_packages,
+    )
+
+    drift = declaration_registry_drift(
+        declared_packages(ROOT),
+        load_required_packages(),
+        load_pending_declarations(),
+        ceiling=PENDING_DECLARATION_CEILING,
+    )
+    assert drift == {}
+
+
+def _declared_leaf_probe(surface) -> tuple[str, str]:
+    """A declared name and the implementation module that defines it, read from the loaded package."""
+    from importlib import import_module
+
+    package = import_module(surface.package)
+    for name in sorted(surface.exports):
+        value = getattr(package, name)
+        module = getattr(value, "__module__", None)
+        if getattr(value, "__name__", None) != name or not isinstance(module, str):
+            continue
+        if not module.startswith(surface.package + "."):
+            continue
+        if module[len(surface.package) + 1 :].split(".")[0] in surface.exports:
+            continue  # A leaf named like a declared value would make the probe ambiguous.
+        if getattr(import_module(module), name, None) is value:
+            return name, module
+    raise AssertionError(f"{surface.package} declares no name defined in an implementation module")
+
+
+@pytest.mark.parametrize("package", declared_packages(ROOT))
+def test_every_declared_package_rejects_seeded_bypasses(package: str) -> None:
+    """Runs for each discovered declaration, so a new tranche is covered by declaring alone."""
+    from tests.backend.pytest.architecture._private_api_boundary import load_surfaces, violations
+
+    surfaces = load_surfaces(ROOT)
+    surface = next(surface for surface in surfaces if surface.package == package)
+    name, leaf = _declared_leaf_probe(surface)
+    assert _SEEDED_UNDECLARED not in surface.exports
+    for caller in _SEEDED_CALLERS.values():
+        assert violations(f"from {leaf} import {name}", caller, surfaces), (caller, leaf)
+    assert violations(f"from {package} import {_SEEDED_UNDECLARED}", _SEEDED_CALLERS["endpoint"], surfaces)
+
+    declared = f"from {package} import {name}"
+    assert violations(declared, _SEEDED_CALLERS["service"], surfaces) == []
+    classes = surface.exports[name]
+    allowed_endpoints = [_SEEDED_CALLERS["endpoint"]] if "endpoint" in classes else []
+    allowed_endpoints += [caller for caller, role in sorted(surface.roles.items()) if role in classes]
+    for caller in allowed_endpoints:
+        assert violations(declared, caller, surfaces) == [], caller
+    if not allowed_endpoints:
+        assert violations(declared, _SEEDED_CALLERS["endpoint"], surfaces)
+
+
+_SEEDED_DECLARATION = (
+    'CALLER_EXPORTS = {"op": ("service",)}\nCALLER_ROLES = {}\nCALLER_FACADES = ()\n__all__ = ["op"]\n'
+)
+
+
+def _seed_package(root: Path, relative: str, initializer: str) -> Path:
+    package = root / "backend/app/services" / relative
+    package.mkdir(parents=True, exist_ok=True)
+    (package / "__init__.py").write_text(initializer)
+    return package
+
+
+def test_seeded_package_is_discovered_and_enforced_without_checker_edit(tmp_path: Path) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        declaration_registry_drift,
+        declared_packages,
+        load_pending_declarations,
+        load_required_packages,
+        load_surfaces,
+        violations,
+    )
+
+    seeded = _seed_package(tmp_path, "_seeded", '"""Seeded."""\n' + _SEEDED_DECLARATION + "from .leaf import op\n")
+    (seeded / "leaf.py").write_text("def op():\n    return None\n")
+    _seed_package(tmp_path, "_undeclared", '"""No caller declaration."""\n')
+    assert declared_packages(tmp_path) == ("app.services._seeded",)
+    surfaces = load_surfaces(tmp_path)
+    assert violations("from app.services._seeded.leaf import op", _SEEDED_CALLERS["service"], surfaces)
+    assert violations("from app.services._seeded.leaf import op", _SEEDED_CALLERS["endpoint"], surfaces)
+    assert violations("from app.services._seeded import other", _SEEDED_CALLERS["endpoint"], surfaces)
+    assert violations("from app.services._seeded import op", _SEEDED_CALLERS["service"], surfaces) == []
+    # A declaring package outside the required list is enforced and causes no registry drift.
+    assert (
+        declaration_registry_drift(
+            (*declared_packages(ROOT), "app.services._seeded"),
+            load_required_packages(),
+            load_pending_declarations(),
+            ceiling=PENDING_DECLARATION_CEILING,
+        )
+        == {}
+    )
+
+
+@pytest.mark.parametrize(
+    ("relative", "initializer"),
+    [
+        ("_seeded", "if flag:\n    " + _SEEDED_DECLARATION.replace("\n", "\n    ")),
+        ("_seeded", "def build():\n    CALLER_EXPORTS = {}\n" + _SEEDED_DECLARATION),
+        ("_seeded", _SEEDED_DECLARATION.replace("CALLER_EXPORTS =", "CALLER_EXPORTS: dict =")),
+        ("_seeded", _SEEDED_DECLARATION + 'CALLER_EXPORTS |= {"more": ("service",)}\n'),
+        ("_seeded", _SEEDED_DECLARATION.replace("CALLER_ROLES = {}", "CALLER_ROLES = ROLES = {}")),
+        ("_seeded", _SEEDED_DECLARATION.replace("CALLER_ROLES = {}\n", "from .roles import CALLER_ROLES\n")),
+        ("_seeded/sub", _SEEDED_DECLARATION),
+    ],
+    ids=["conditional", "function", "annotated", "augmented", "chained", "imported", "nested-package"],
+)
+def test_seeded_declaration_outside_one_top_level_literal_fails_closed(
+    tmp_path: Path, relative: str, initializer: str
+) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import declared_packages
+
+    _seed_package(tmp_path, relative, initializer)
+    with pytest.raises(AssertionError, match="private API .*declaration"):
+        declared_packages(tmp_path)
+
+
+def test_seeded_declaration_in_leaf_module_fails_closed(tmp_path: Path) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import declared_packages
+
+    package = _seed_package(tmp_path, "_seeded", '"""Seeded."""\n')
+    (package / "leaf.py").write_text(_SEEDED_DECLARATION)
+    with pytest.raises(AssertionError, match="private API .*declaration"):
+        declared_packages(tmp_path)
+
+
+def _copy_declared_initializers(target: Path) -> None:
+    import shutil
+
+    from tests.backend.pytest.architecture._private_api_boundary import declared_packages
+
+    for package in declared_packages(ROOT):
+        relative = Path("backend", *package.split("."), "__init__.py")
+        (target / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / relative, target / relative)
+
+
+def test_seeded_dropped_required_declaration_fails(tmp_path: Path) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        declaration_registry_drift,
+        declared_packages,
+        load_pending_declarations,
+        load_required_packages,
+    )
+
+    _copy_declared_initializers(tmp_path)
+    _seed_package(tmp_path, "_quarterly_comparison", '"""Declaration removed."""\n')
+    drift = declaration_registry_drift(
+        declared_packages(tmp_path),
+        load_required_packages(),
+        load_pending_declarations(),
+        ceiling=PENDING_DECLARATION_CEILING,
+    )
+    assert drift == {"undeclared_not_pending": ["_quarterly_comparison"]}
+
+
+def test_seeded_stale_pending_entry_fails(tmp_path: Path) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        declaration_registry_drift,
+        declared_packages,
+        load_pending_declarations,
+        load_required_packages,
+        load_surfaces,
+    )
+
+    _copy_declared_initializers(tmp_path)
+    _seed_package(tmp_path, "_approval_queue", '"""Newly declared."""\n' + _SEEDED_DECLARATION)
+    assert "app.services._approval_queue" in {surface.package for surface in load_surfaces(tmp_path)}
+    drift = declaration_registry_drift(
+        declared_packages(tmp_path),
+        load_required_packages(),
+        load_pending_declarations(),
+        ceiling=PENDING_DECLARATION_CEILING,
+    )
+    assert drift == {"stale_pending": ["_approval_queue"]}
+
+
+def test_seeded_pending_growth_beyond_ceiling_fails(tmp_path: Path) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        PENDING_DECLARATIONS,
+        declaration_registry_drift,
+        declared_packages,
+        load_pending_declarations,
+        load_required_packages,
+    )
+
+    path = tmp_path / PENDING_DECLARATIONS.name
+    path.write_text(
+        PENDING_DECLARATIONS.read_text()
+        + '\n[[pending]]\npackage = "_local_auth"\nreason = "Seeded re-add."\nissue = "#254"\n'
+    )
+    required = load_required_packages()
+    declared = declared_packages(ROOT)
+    assert declaration_registry_drift(
+        declared, required, load_pending_declarations(path), ceiling=PENDING_DECLARATION_CEILING
+    ) == {
+        "pending_not_required": ["_local_auth"],
+        "over_ceiling": [f"{PENDING_DECLARATION_CEILING + 1} > {PENDING_DECLARATION_CEILING}"],
+    }
+    # Once a tranche lowers the pin, the same entries no longer fit: a retired entry cannot return.
+    lowered = PENDING_DECLARATION_CEILING - 1
+    assert declaration_registry_drift(declared, required, load_pending_declarations(), ceiling=lowered) == {
+        "over_ceiling": [f"{PENDING_DECLARATION_CEILING} > {lowered}"]
+    }
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "diagnostic"),
+    [
+        ('reason = "#254 family A tranche: caller names not declared yet."', 'reason = " "', "pending reason"),
+        ('issue = "#254"', 'issue = "#999"', "pending issue"),
+        ('issue = "#254"', 'issue = "#254"\nexpires_at = "2027-01-31"', "pending fields"),
+        ('package = "_approval_execution"', 'package = "_approval_queue"', "duplicate pending"),
+        ('package = "_approval_queue"', 'package = "approval_queue"', "pending package"),
+        ('kind = "architecture"', 'kind = "temporary_exceptions"', "expected kind=architecture"),
+        ('decision = "ARC-05"', 'decision = "ARC-05"\nexpires_at = "2099-01-01"', "expiry belongs"),
+    ],
+)
+def test_pending_registry_fails_closed(tmp_path: Path, old: str, new: str, diagnostic: str) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import PENDING_DECLARATIONS, load_pending_declarations
+
+    original = PENDING_DECLARATIONS.read_text()
+    assert old in original
+    path = tmp_path / PENDING_DECLARATIONS.name
+    path.write_text(original.replace(old, new, 1))
+    with pytest.raises(AssertionError, match=diagnostic):
+        load_pending_declarations(path)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "diagnostic"),
+    [
+        ('kind = "architecture"', 'kind = "temporary_exceptions"', "expected kind=architecture"),
+        ('decision = "ARC-05"', 'decision = "ARC-05"\nexpires_at = "2099-01-01"', "expiry belongs"),
+        ('  "_admin_telemetry",', '  "_admin_telemetry",\n  "_admin_telemetry",', "duplicate required"),
+        ('  "_admin_telemetry",', '  "app.services._admin_telemetry",', "required package"),
+    ],
+)
+def test_required_registry_is_durable_and_fails_closed(tmp_path: Path, old: str, new: str, diagnostic: str) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import REQUIRED_PACKAGES, load_required_packages
+
+    original = REQUIRED_PACKAGES.read_text()
+    assert old in original
+    path = tmp_path / REQUIRED_PACKAGES.name
+    path.write_text(original.replace(old, new, 1))
+    with pytest.raises(AssertionError, match=diagnostic):
+        load_required_packages(path)
