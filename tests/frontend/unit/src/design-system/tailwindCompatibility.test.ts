@@ -127,6 +127,6 @@ describe('Tailwind 4 security migration compatibility', () => {
     const entries = Object.entries(lock.packages);
     expect(entries.filter(([path]) => /(?:^|\/)node_modules\/braces$/.test(path))).toEqual([]);
     expect(lock.packages['node_modules/postcss-selector-parser'].version).toBe('7.1.6');
-    expect(lock.packages['node_modules/source-map-js'].version).toBe('1.2.4');
+    expect(lock.packages['node_modules/source-map-js'].version).toBe('1.3.0');
   });
 });
