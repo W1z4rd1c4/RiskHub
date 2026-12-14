@@ -569,7 +569,8 @@ def test_sbom_scanner_drift_check_rejects_seeded_mutations(mutation) -> None:
 
 # Each Grype lane prints every match, at every severity, as a table in the job log and
 # has Grype write the JSON report that the gate reads and the artifact keeps (#305).
-# A stdout redirect would put the table into that JSON file.
+# A redirect, pipe, `&` or `;` in or after the Grype command could hide the table or
+# send it into that JSON file, so the check rejects all four.
 GRYPE_LANE_REPORTS = {
     "container-security": ("Run Grype on Backend SBOM", "/repo/grype-backend.json"),
     "dbtasks-container-security": (
@@ -591,16 +592,25 @@ def _grype_lane_report_problems(workflow_text: str) -> list[str]:
         if len(runs) != 1 or runs[0].count("anchore/grype:") != 1:
             problems.append(f"{job_id}: expected one {step_name!r} step running Grype once")
             continue
-        grype_tokens = runs[0].split("anchore/grype:", 1)[1].replace("\\\n", " ").split()
+        before_image, after_image = runs[0].split("anchore/grype:", 1)
+        if "docker run" not in before_image:
+            problems.append(f"{job_id}: Grype does not run through docker run")
+            continue
+        # The Grype command: its own `docker run` up to the end of the step.
+        command = "docker run" + before_image.rsplit("docker run", 1)[1] + after_image
+        tokens = command.replace("\\\n", " ").split()
         outputs = sorted(
-            grype_tokens[index + 1]
-            for index, token in enumerate(grype_tokens[:-1])
+            tokens[index + 1]
+            for index, token in enumerate(tokens[:-1])
             if token in {"-o", "--output"}
         )
         if outputs != sorted(["table", f"json={report}"]):
             problems.append(f"{job_id}: Grype outputs are {outputs}")
-        if any(token.startswith((">", "1>", "--file")) for token in grype_tokens):
-            problems.append(f"{job_id}: Grype stdout or --file is redirected")
+        shell_operators = [token for token in tokens if set(token) & set(">|&;")]
+        if shell_operators:
+            problems.append(f"{job_id}: Grype output passes through {shell_operators}")
+        if any(token.startswith("--file") for token in tokens):
+            problems.append(f"{job_id}: Grype writes its default report with --file")
     return problems
 
 
@@ -619,8 +629,34 @@ def test_grype_lanes_log_every_match_and_write_the_json_report() -> None:
         ("-o table -o json=/repo/grype-dbtasks.json", "-o json=/repo/grype-dbtasks.json"),
         ("-o table -o json=/repo/grype-backend.json", "-o table -o json=/tmp/grype-backend.json"),
         ("-o table -o json=/repo/grype-backend.json", "-o table --file grype-backend.json"),
+        (
+            "-o table -o json=/repo/grype-dbtasks.json",
+            "-o table -o json=/repo/grype-dbtasks.json &>/dev/null",
+        ),
+        (
+            "-o table -o json=/repo/grype-dbtasks.json",
+            "-o table -o json=/repo/grype-dbtasks.json | tail -n 0",
+        ),
+        (
+            "-o table -o json=/repo/grype-backend.json",
+            "-o table -o json=/repo/grype-backend.json; true",
+        ),
+        (
+            "-w /repo \\\n            anchore/grype:v0.122.1",
+            "-w /repo >/dev/null \\\n            anchore/grype:v0.122.1",
+        ),
     ],
-    ids=["stdout-json", "table-redirected", "no-table", "report-elsewhere", "file-flag"],
+    ids=[
+        "stdout-json",
+        "table-redirected",
+        "no-table",
+        "report-elsewhere",
+        "file-flag",
+        "all-output-discarded",
+        "table-piped-away",
+        "command-separator",
+        "redirect-before-image",
+    ],
 )
 def test_grype_lane_report_check_rejects_seeded_mutations(old: str, new: str) -> None:
     text = SECURITY_WORKFLOW.read_text(encoding="utf-8")
