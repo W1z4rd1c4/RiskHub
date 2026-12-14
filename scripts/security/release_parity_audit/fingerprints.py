@@ -10,7 +10,6 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -29,15 +28,6 @@ _ENVIRONMENT_PREREQUISITE_FAILURE_CODES = {
         "python_version_unsupported",
     },
 }
-
-
-@dataclass(frozen=True)
-class RuntimeFingerprint:
-    data: dict[str, Any]
-
-
-def build_runtime_fingerprint(data: dict[str, Any]) -> RuntimeFingerprint:
-    return RuntimeFingerprint(data=dict(data))
 
 
 def _read_prod_readiness_summary(

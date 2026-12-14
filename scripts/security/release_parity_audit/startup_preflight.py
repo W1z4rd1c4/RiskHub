@@ -10,16 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-
-@dataclass(frozen=True)
-class StartupPreflightSnapshot:
-    data: dict[str, Any]
-
-
-def build_startup_preflight_snapshot(data: dict[str, Any]) -> StartupPreflightSnapshot:
-    return StartupPreflightSnapshot(data=dict(data))
-
-
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FRONTEND_PACKAGE_JSON = REPO_ROOT / "frontend" / "package.json"
 _ENGINES_CARET_FLOOR = re.compile(r"\^(\d+)\.(\d+)\.(\d+)")
