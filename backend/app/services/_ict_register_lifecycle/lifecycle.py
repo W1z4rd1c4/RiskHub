@@ -103,7 +103,7 @@ async def update_process_detail(
     process_id: int,
     payload: ProcessUpdate,
     current_user: User,
-) -> ProcessRead:
+) -> ProcessRead | JSONResponse:
     process = await assert_process_update_allowed(
         db,
         process_id=process_id,
