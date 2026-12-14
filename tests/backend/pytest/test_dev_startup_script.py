@@ -314,6 +314,73 @@ def test_install_dev_status_reports_engines_floor_without_node(tmp_path: Path, m
     }
 
 
+def _dev_doctor_findings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> list:
+    """Run `install.sh doctor --mode dev --json` with every probe but Node reporting healthy."""
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
+    common = importlib.import_module("install_lib.common")
+    doctor = importlib.import_module("install_lib.doctor")
+    monkeypatch.setattr(doctor, "docker_container_state", lambda name: "running")
+    monkeypatch.setattr(doctor, "port_listening", lambda port: True)
+    monkeypatch.setattr(doctor, "curl_ok", lambda url: True)
+    (tmp_path / "backend" / "venv").mkdir(parents=True)
+    (tmp_path / "frontend" / "node_modules").mkdir(parents=True)
+    paths = common.InstallPaths(
+        repo_root=tmp_path,
+        config_path=tmp_path / "riskhub.env",
+        secret_dir=tmp_path / "secrets",
+        runtime_dir=tmp_path / "runtime",
+        linux_root=tmp_path / "opt",
+        linux_current_link=tmp_path / "opt" / "current",
+        compose_script=tmp_path / "compose.sh",
+        dev_script=tmp_path / "dev.sh",
+        deploy_script=tmp_path / "deploy.sh",
+    )
+    doctor.run_doctor(
+        mode="dev",
+        target=None,
+        config_path=paths.config_path,
+        secret_dir=paths.secret_dir,
+        runtime_dir=paths.runtime_dir,
+        json_output=True,
+        repair=False,
+        deep=False,
+        options=common.SharedOptions(),
+        paths=paths,
+    )
+    return json.loads(capsys.readouterr().out)["findings"]
+
+
+@pytest.mark.parametrize(
+    ("version", "valid"),
+    (
+        ("24.15.0", True),
+        ("24.24.1", True),
+        ("24.14.9", False),
+        ("24.14.0", False),
+        ("22.22.2", False),
+        ("26.0.0", False),
+    ),
+)
+def test_install_dev_doctor_holds_path_node_to_engines_floor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], version: str, valid: bool
+) -> None:
+    monkeypatch.setenv("PATH", f"{_fake_node_bin(tmp_path, version)}:/usr/bin:/bin")
+
+    findings = _dev_doctor_findings(tmp_path, monkeypatch, capsys)
+
+    assert findings == ([] if valid else ["node_major_invalid"])
+
+
+def test_install_dev_doctor_reports_missing_node(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empty_bin = tmp_path / "empty-bin"
+    empty_bin.mkdir()
+    monkeypatch.setenv("PATH", str(empty_bin))
+
+    assert _dev_doctor_findings(tmp_path, monkeypatch, capsys) == ["node_major_invalid"]
+
+
 def _dev_script_function(name: str) -> str:
     match = re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", DEV_SCRIPT.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
     assert match is not None, name
