@@ -18,7 +18,7 @@ interface ApprovalsTabsProps {
 
 const ID_PREFIX = 'workflow';
 
-/** Approval workbench views (D8): page-level `pill` tabs; only the active panel renders its content. */
+/** Approval workbench views (D8): page-level content tabs; only the active panel renders its content. */
 export function ApprovalsTabs({ filter, onChange, t, label, children }: ApprovalsTabsProps) {
     return (
         <>
