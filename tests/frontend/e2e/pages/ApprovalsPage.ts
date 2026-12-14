@@ -42,9 +42,11 @@ export class ApprovalsPage {
     }
 
     get approvalCards(): Locator {
-        // The approval cards are `Card`s (`data-slot="card"`, #188); the `glass` utility also styles
-        // non-card surfaces such as the register search field, so it is not a card hook.
-        return this.page.locator('.space-y-4 [data-slot="card"]');
+        // One approval request card of the list (`ApprovalList`). Neither the `glass` utility nor the
+        // generic `data-slot="card"` identifies it: other cards (a register's pending-creation panel
+        // that the requester has just left, nested surfaces) also hold the request reason and a
+        // "Cancel request" action.
+        return this.page.getByTestId('approval-card');
     }
 
     get resolutionDialog(): Locator {

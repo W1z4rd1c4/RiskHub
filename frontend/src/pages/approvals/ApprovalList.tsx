@@ -88,6 +88,7 @@ export function ApprovalList({
                 return (
                     <Card padding="none"
                         key={approval.id}
+                        data-testid="approval-card"
                         className="overflow-hidden"
                     >
                     <div className="p-6 flex flex-col lg:flex-row lg:items-center gap-6">

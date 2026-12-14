@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalsPage } from '../../../e2e/pages/ApprovalsPage';
 
-// Exercise the helper's selector union against DOM states using the classes
+// Exercise the helper's selector union against DOM states using the hooks
 // rendered by ApprovalList. No background waiter may outlive the ready state.
 function pageForMarkup(markup: string) {
     document.body.innerHTML = markup;
@@ -24,6 +24,9 @@ function pageForMarkup(markup: string) {
     };
     const page = {
         locator: vi.fn((selector: string) => makeLocator(() => Array.from(document.querySelectorAll(selector)))),
+        getByTestId: vi.fn((testId: string) => makeLocator(
+            () => Array.from(document.querySelectorAll(`[data-testid="${testId}"]`)),
+        )),
         waitForSelector: vi.fn().mockResolvedValue(null),
     };
     return { page, waits };
@@ -35,14 +38,14 @@ afterEach(() => {
 
 describe('ApprovalsPage list readiness', () => {
     it.each([
-        ['cards', '<div class="space-y-4"><div data-slot="card">Approval request</div></div>'],
+        ['cards', '<div class="space-y-4"><div data-testid="approval-card">Approval request</div></div>'],
         ['empty state', '<div class="border-dashed">All caught up</div>'],
     ])('accepts %s through one completed locator wait', async (_state, markup) => {
         const { page, waits } = pageForMarkup(markup);
 
         await new ApprovalsPage(page as unknown as Page).waitForApprovalsReady();
 
-        expect(page.locator).toHaveBeenCalledWith('.space-y-4 [data-slot="card"]');
+        expect(page.getByTestId).toHaveBeenCalledWith('approval-card');
         expect(page.locator).toHaveBeenCalledWith('.border-dashed');
         expect(waits).toHaveBeenCalledExactlyOnceWith({ state: 'visible', timeout: 15000 });
     });
