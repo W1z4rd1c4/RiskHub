@@ -19,7 +19,6 @@ from app.services._ict_register_reference.asset_values import (
     ASSET_TYPE_CODES,
     WORKBOOK_ASSET_VALUE_TO_CODE_BY_FIELD,
     asset_controlled_value_code,
-    asset_regulatory_value,
 )
 from app.services._ict_register_reference.closed_lists import (
     CANONICAL_PROVIDER_IDENTIFIER_TYPES,
@@ -128,7 +127,6 @@ __all__ = [
     "IctWorkbookParameterSet",
     "closed_list_values",
     "asset_controlled_value_code",
-    "asset_regulatory_value",
     "is_closed_list_value",
     "is_provider_identifier_type_write_value",
     "load_ict_workbook_parameter_set",

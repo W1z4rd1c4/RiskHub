@@ -30,7 +30,6 @@ def _workflow_boundaries() -> list[tuple[str, WorkflowCommit]]:
     from app.services._auth_session_workflow import (
         commit_demo_login,
         commit_failed_password_login,
-        commit_failed_sso_audit,
         commit_logout,
         commit_logout_all,
         commit_refresh_session,
@@ -40,7 +39,6 @@ def _workflow_boundaries() -> list[tuple[str, WorkflowCommit]]:
 
     return [
         ("sso_exchange", commit_sso_exchange),
-        ("failed_sso_audit", commit_failed_sso_audit),
         ("refresh_session", commit_refresh_session),
         ("logout", commit_logout),
         ("logout_all", commit_logout_all),

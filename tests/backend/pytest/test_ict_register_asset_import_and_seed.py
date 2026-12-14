@@ -8,7 +8,7 @@ import pytest
 
 from app.services._ict_register_reference import (
     ASSET_CONTROLLED_CODES_BY_FIELD,
-    asset_regulatory_value,
+    ASSET_REGULATORY_EN_VALUES_BY_FIELD,
 )
 from scripts.import_ict_register_workbook import (
     ImportReport,
@@ -180,18 +180,18 @@ def test_e2e_asset_seed_has_real_relationship_keys_and_canonical_values() -> Non
 
 
 def test_asset_regulatory_export_maps_every_canonical_code_to_english() -> None:
+    # The Asset register export reads this table (_reporting/asset_register_export.py).
     for field, codes in ASSET_CONTROLLED_CODES_BY_FIELD.items():
-        assert all(asset_regulatory_value(field, code) for code in codes)
+        labels = ASSET_REGULATORY_EN_VALUES_BY_FIELD[field]
+        assert all(labels[code] for code in codes)
 
-    assert asset_regulatory_value("asset_type", "database") == "Database"
+    assert ASSET_REGULATORY_EN_VALUES_BY_FIELD["asset_type"]["database"] == "Database"
     assert (
-        asset_regulatory_value("data_classification", "highly_confidential_regulated")
+        ASSET_REGULATORY_EN_VALUES_BY_FIELD["data_classification"]["highly_confidential_regulated"]
         == "Highly confidential / regulated data"
     )
     assert (
-        asset_regulatory_value("deployment_model", "not_assessed")
+        ASSET_REGULATORY_EN_VALUES_BY_FIELD["deployment_model"]["not_assessed"]
         == "Assessment not performed"
     )
-
-    with pytest.raises(ValueError, match="Unsupported regulatory Asset"):
-        asset_regulatory_value("asset_type", "Databáze")
+    assert "Databáze" not in ASSET_REGULATORY_EN_VALUES_BY_FIELD["asset_type"]

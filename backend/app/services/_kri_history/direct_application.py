@@ -1,5 +1,3 @@
-import logging
-from collections.abc import Awaitable, Callable
 from typing import Literal
 
 from sqlalchemy import select
@@ -24,8 +22,6 @@ from .governance import (
 )
 from .projection import serialize_kri_history_response
 
-logger = logging.getLogger(__name__)
-
 MAX_KRI_BREACH_NOTIFICATION_WARNING_LENGTH = 500
 
 
@@ -42,23 +38,6 @@ def visible_linked_vendors(current_user: User, vendor_links) -> list[LinkedVendo
         and can_read_vendors
         and can_read_vendor(link.vendor, current_user)
     ]
-
-
-async def run_best_effort_notification_batch(
-    *,
-    warning_message: str,
-    operations: list[Callable[[], Awaitable[None]]],
-    db: AsyncSession,
-) -> None:
-    if not operations:
-        return
-    try:
-        for operation in operations:
-            await operation()
-        await db.commit()
-    except Exception as exc:
-        await db.rollback()
-        logger.warning("%s: %s", warning_message, exc)
 
 
 def format_kri_breach_notification_warning(warning_messages: list[str]) -> str:
