@@ -16,6 +16,7 @@ Paste commands, screenshots, or notes here.
 - [ ] No secrets, runtime logs, or private environment data were added.
 - [ ] I called out any RBAC, approval, timezone, or deployment risk if touched.
 - [ ] I updated relevant docs for user-facing, operator-facing, API, workflow, or RBAC behavior changes.
+- [ ] Every dependency, image or action pin I added or moved passes the release-age review in `docs/development/README.md` (at least 7 days old by its governing date, or the adopting commit records the security reason).
 
 ## Maintainer Notes
 

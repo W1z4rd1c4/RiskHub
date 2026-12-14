@@ -329,19 +329,25 @@ version updates allow minor/patch releases; the backend Docker lane allows only
 patch releases so a Python minor-version migration does not change the runtime
 implicitly. These `allow.update-types` filters do not restrict security updates
 ([GitHub option reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#update-types-allow)).
-Version updates wait 7 days: a dependency, image or action release is adopted only
-once it is at least 7 days old. A release that its vendor marks as a security release,
-or one that fixes an advisory affecting a pinned component, may be adopted sooner; the
-commit body and the CHANGELOG entry then record that reason. This matches Dependabot,
-whose cooldown applies to version updates and, per the same option reference, not to
-security updates. For Dependabot version updates the cooldown enforces the wait: every
-entry in `.github/dependabot.yml` sets `cooldown.default-days: 7`, and
-`tests/backend/pytest/test_dependabot_cooldown.py` fails if an entry has no cooldown,
-holds any update for fewer than 7 days, or exempts dependencies with `include` or
-`exclude`. No check covers a release pinned by hand. For those, the release-age review
-is a named review step: the commit or pull request records the upstream release date
-(the release tag's date, or the `created` time in an image's config) and either holds
-a release younger than 7 days or records the security reason for adopting it sooner.
+Release-age rule: version updates wait 7 days, so a dependency, image or action release
+is adopted only once it is at least 7 days old. The governing date of an image digest is
+the `created` time in its image config; for a package or action it is the release, tag or
+upload time. A younger release may be adopted only for security, in one of two cases: the
+vendor flags the release itself as a security release (for example `security: true` in
+nodejs.org's `dist/index.json`), or the release fixes a recorded CVE or GHSA advisory in
+code this repository runs or ships. A fix in a bundled dependency that the repository does
+not use, or in a build-only dependency, does not qualify unless the release itself is
+vendor-flagged. The adopting commit's body records the vendor flag or the advisory IDs,
+and the CHANGELOG entry records the reason. Pins adopted before this rule existed are not
+re-judged. This matches Dependabot, whose cooldown applies to version updates and, per the
+same option reference, not to security updates. For Dependabot version updates the
+cooldown enforces the wait: every entry in `.github/dependabot.yml` sets
+`cooldown.default-days: 7`, and `tests/backend/pytest/test_dependabot_cooldown.py` fails
+if an entry has no cooldown, holds any update for fewer than 7 days, or exempts
+dependencies with `include` or `exclude`. No check covers a release pinned by hand. For
+those, the release-age review is a named review step, listed in the Risk Review checklist
+of `.github/pull_request_template.md`: the adopting commit or pull request records the
+governing date and either holds a younger release or records the security reason.
 SemVer classification is a first filter, not compatibility evidence: review
 pre-1.0 minor updates, peer dependencies and framework behavior individually.
 `lucide-react` has that review recorded once: it is still on 0.x, and the risk in
