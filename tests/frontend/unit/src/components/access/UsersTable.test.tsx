@@ -218,6 +218,53 @@ describe('UsersTable', () => {
         expect(onCheckDirectory).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
     });
 
+    it.each([
+        ['denies actions the raw capabilities would allow', true, false],
+        ['allows actions the raw capabilities would deny', false, true],
+    ] as const)('renders each row from its projected workflow models: %s', (_case, rawAllowed, projectedAllowed) => {
+        // #255: rows consume the workflow projection; a row that re-derived its own
+        // models from the raw user record would render the opposite actions here.
+        const user = makeAccessUser({
+            capabilities: {
+                can_edit_identity: rawAllowed,
+                can_edit_business_access: rawAllowed,
+                can_edit_role: rawAllowed,
+                can_deactivate: rawAllowed,
+                can_change_active_status: rawAllowed,
+                can_break_glass_enable: rawAllowed,
+                can_revoke_sessions: rawAllowed,
+                can_check_directory: rawAllowed,
+            },
+        });
+        renderUsersTable({
+            accessUsers: [user],
+            canRunDirectoryChecks: true,
+            onBreakGlassEnable: vi.fn(),
+            onCheckDirectory: vi.fn(),
+            actionModelsByUserId: new Map([[user.id, {
+                canEdit: projectedAllowed,
+                canDeactivate: projectedAllowed,
+                canReactivate: false,
+                canBreakGlassEnable: projectedAllowed,
+                canRunDirectoryCheck: projectedAllowed,
+            }]]),
+            presentationModelsByUserId: new Map([[user.id, {
+                ...buildAccessUserPresentationModel(user),
+                safeName: 'Projected Display Name',
+                emailText: 'projected.mail@riskhub.test',
+            }]]),
+        });
+
+        expect(screen.getByText('Projected Display Name')).toBeInTheDocument();
+        expect(screen.getByText('projected.mail@riskhub.test')).toBeInTheDocument();
+        expect(screen.queryByText('Access User')).not.toBeInTheDocument();
+        for (const name of ['access.actions.edit_access', 'access.actions.deactivate', /break-glass/i, 'Check AD']) {
+            const action = screen.queryByRole('button', { name });
+            if (projectedAllowed) expect(action).toBeInTheDocument();
+            else expect(action).not.toBeInTheDocument();
+        }
+    });
+
     it('renders directory mode as view-only rows', () => {
         renderUsersTable({
             isAccessMode: false,

@@ -58,54 +58,12 @@ def _has_varargs_forwarder(relative_path: str) -> bool:
     return False
 
 
-def _assigned_names(relative_path: str) -> set[str]:
-    names: set[str] = set()
-    for node in ast.walk(_tree(relative_path)):
-        if isinstance(node, ast.Assign | ast.AnnAssign):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for target in targets:
-                if isinstance(target, ast.Name):
-                    names.add(target.id)
-    return names
-
-
-def _calls_private_audit_method(relative_path: str) -> bool:
-    for node in ast.walk(_tree(relative_path)):
-        if not isinstance(node, ast.Attribute) or not node.attr.startswith("_"):
-            continue
-        if isinstance(node.value, ast.Name) and node.value.id == "audit":
-            return True
-    return False
-
-
 def _function_body_source(relative_path: str, function_name: str) -> str:
     source = _source(relative_path)
     for node in ast.walk(_tree(relative_path)):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == function_name:
             return ast.get_source_segment(source, node) or ""
     raise AssertionError(f"{function_name} not found in {relative_path}")
-
-
-def _defined_function_count(relative_path: str) -> int:
-    return len(_defined_function_names(relative_path))
-
-
-def _count_function_definitions(relative_path: str, function_name: str) -> int:
-    return sum(
-        1
-        for node in ast.walk(_tree(relative_path))
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == function_name
-    )
-
-
-def _production_frontend_import_count(export_name: str) -> int:
-    count = 0
-    for path in (REPO_ROOT / "frontend" / "src").rglob("*.ts*"):
-        if path.name.endswith(".test.ts") or path.name.endswith(".test.tsx"):
-            continue
-        if export_name in path.read_text(encoding="utf-8"):
-            count += 1
-    return count
 
 
 def _declared_read_model_implementation(package: str, name: str):
@@ -131,13 +89,6 @@ def _declared_read_model_implementation(package: str, name: str):
     assert len(definitions) == 1, f"{name} must have one canonical implementation"
     assert definitions[0].args.vararg is None and definitions[0].args.kwarg is None
     return implementation
-
-
-def _declared_listing_planners():
-    from app.services import _register_listings
-
-    return [getattr(_register_listings, "plan_" + entity + "_listing")
-            for entity in ("risk", "control", "kri", "issue", "vendor")]
 
 
 def _operation_path(operation):

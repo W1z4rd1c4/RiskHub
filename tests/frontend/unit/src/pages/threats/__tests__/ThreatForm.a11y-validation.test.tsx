@@ -523,3 +523,35 @@ describe('Threat governed rejection branch (#246)', () => {
         expect(onApprovalQueued).not.toHaveBeenCalled();
     });
 });
+
+
+describe('canonical governed outcome rule (#255)', () => {
+    it.each(['save_failed', 'pending_change_exists'] as const)(
+        'maps a %s outcome through the shared governed rule, neither saving nor queuing',
+        async (messageKey) => {
+            if (messageKey === 'save_failed') {
+                // A 202-shaped body without a valid approval id is malformed, not queued.
+                const malformed = approvalCreatedResponseSchema.parse({
+                    status: 'approval_required', message: 'Submitted', approval_id: 88, action_type: 'edit',
+                    pending_fields: ['notes'], pending_changes: { notes: { old: 'Existing note', new: 'Governed outcome draft' } },
+                    primary_approver_id: null, requires_privileged_approval: false,
+                    proposal_id: 'proposal-threat-malformed', proposal_version: 1,
+                });
+                Reflect.set(malformed, 'approval_id', 0);
+                mockUpdateThreat.mockResolvedValue(malformed);
+            } else {
+                mockUpdateThreat.mockRejectedValue(new ApiClientError({
+                    status: 409, code: 'threat_pending_mutation', messageKey: 'errors.request_failed',
+                }));
+            }
+            const { onApprovalQueued, onSaved } = renderForm(nonProtectedThreat);
+            fireEvent.change(screen.getByTestId('threat-form-notes'), { target: { value: 'Governed outcome draft' } });
+            fireEvent.click(screen.getByTestId('threat-form-submit'));
+
+            await waitFor(() => expect(mockUpdateThreat).toHaveBeenCalledTimes(1));
+            expect(await screen.findByText(i18n.t(`threats:form.errors.${messageKey}`))).toBeInTheDocument();
+            expect(onSaved).not.toHaveBeenCalled();
+            expect(onApprovalQueued).not.toHaveBeenCalled();
+        },
+    );
+});
