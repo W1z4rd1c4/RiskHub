@@ -34,6 +34,9 @@ interface DashboardSummarySectionsProps {
 const STAT_GRID_CLASS = 'grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]';
 /** #183.7: the Issues summary side column (17–20rem) beside the issue chart pair from `xl`. */
 const ISSUES_ROW_CLASS = 'grid gap-6 xl:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)]';
+/** Two chart cards sharing a header track and a plot track (no row gap: CardHeader keeps its margin). */
+const ISSUE_CHART_PAIR_CLASS = 'grid min-w-0 grid-cols-2 grid-rows-[auto_1fr] gap-x-6';
+const ISSUE_CHART_CELL_CLASS = 'row-span-2 grid min-w-0 grid-rows-subgrid';
 
 function StatCard({ stat }: { stat: DashboardStat }) {
     const format = useFormat();
@@ -89,16 +92,18 @@ export function DashboardSummarySections({
                         <IssuesSummaryCard issueSummary={issueSummary} links={issueLinks} />
                     </motion.div>
 
-                    <div className="grid min-w-0 grid-cols-2 gap-6">
-                        <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full min-w-0" data-testid="dashboard-issue-aging-card">
-                            <Card as="section" className="h-full">
+                    {/* #190 c3: the two charts are one comparable pair. A shared header row (subgrid)
+                        keeps both plots on one top edge when a longer (CS) title wraps. */}
+                    <div className={ISSUE_CHART_PAIR_CLASS}>
+                        <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className={ISSUE_CHART_CELL_CLASS} data-testid="dashboard-issue-aging-card">
+                            <Card as="section" className={ISSUE_CHART_CELL_CLASS}>
                                 <CardHeader title={issueAgingTitle} />
                                 <IssueAgingChart buckets={issueAging.buckets} />
                             </Card>
                         </motion.div>
 
-                        <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className="h-full min-w-0" data-testid="dashboard-issue-severity-card">
-                            <Card as="section" className="h-full">
+                        <motion.div initial={{ opacity: 1, y: 16 }} animate={{ opacity: 1, y: 0 }} className={ISSUE_CHART_CELL_CLASS} data-testid="dashboard-issue-severity-card">
+                            <Card as="section" className={ISSUE_CHART_CELL_CLASS}>
                                 <CardHeader title={issueSeverityTitle} />
                                 <OpenIssuesBySeverityChart items={issueSeverity.items} />
                             </Card>

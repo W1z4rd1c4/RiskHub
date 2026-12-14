@@ -9,8 +9,9 @@ import { waitForDataLoad } from './helpers/wait';
  *
  * Charts are driven through the real overview payload with zero, few and many points and large
  * values (route interception) in English and Czech (long translated legend labels), then measured:
- * annotations (axis ticks, reference labels, legend items) render at the 12px chart annotation
- * role and stay inside their chart, the frame never scrolls horizontally, and the visually hidden
+ * annotations (axis ticks, reference labels, legend items) render at exactly the 12px chart
+ * annotation role and stay inside their chart, comparable charts in one row align their header,
+ * plot and legend top edges, the frame never scrolls horizontally, and the visually hidden
  * data table still carries exactly the values that were served. Tables: the compact contextual
  * presentation (Dashboard departments) and the default register presentation (Risk register)
  * share the header recipe and native semantics and differ only in cell padding.
@@ -123,7 +124,7 @@ async function expectReadableContainedAnnotations(frame: Locator, label: string)
     // Recharts lays out ticks after the container measures; wait until they exist.
     await expect.poll(() => frame.locator('svg.recharts-surface text, [data-chart-legend] li').count(), { message: `${label}: annotations rendered` })
         .toBeGreaterThan(0);
-    const report = await frame.evaluate((figure) => {
+    const report = await frame.evaluate((figure, annotationPx) => {
         const figureBox = figure.getBoundingClientRect();
         const svg = figure.querySelector('svg.recharts-surface');
         const svgBox = svg?.getBoundingClientRect();
@@ -134,7 +135,7 @@ async function expectReadableContainedAnnotations(frame: Locator, label: string)
             const box = text.getBoundingClientRect();
             if (box.width === 0) continue;
             const size = Number.parseFloat(getComputedStyle(text).fontSize);
-            if (size < 12) problems.push(`"${text.textContent}" ${size}px`);
+            if (size !== annotationPx) problems.push(`"${text.textContent}" ${size}px`);
             if (svgBox && (box.left < svgBox.left - 1 || box.right > svgBox.right + 1 || box.top < svgBox.top - 1 || box.bottom > svgBox.bottom + 1)) {
                 problems.push(`"${text.textContent}" clipped by the plot (${Math.round(box.left)}-${Math.round(box.right)} in ${Math.round(svgBox.left)}-${Math.round(svgBox.right)})`);
             }
@@ -142,13 +143,51 @@ async function expectReadableContainedAnnotations(frame: Locator, label: string)
         for (const item of Array.from(figure.querySelectorAll('[data-chart-legend] li'))) {
             const box = item.getBoundingClientRect();
             const size = Number.parseFloat(getComputedStyle(item).fontSize);
-            if (size < 12) problems.push(`legend "${item.textContent}" ${size}px`);
+            if (size !== annotationPx) problems.push(`legend "${item.textContent}" ${size}px`);
             if (box.left < figureBox.left - 1 || box.right > figureBox.right + 1) problems.push(`legend "${item.textContent}" leaves the frame`);
             if (item.scrollWidth > item.clientWidth + 1) problems.push(`legend "${item.textContent}" clipped`);
         }
         return { problems, annotations: annotations.length };
-    });
+    }, CHART_ANNOTATION_PX);
     expect(report.problems, `${label}: chart annotations`).toEqual([]);
+}
+
+/**
+ * Comparable charts that share one row (#190 c3) start their header, plot and legend on one line.
+ * The header is the nearest heading outside the figure (CardHeader title or the mini-chart title).
+ */
+const CHART_ROWS: ReadonlyArray<{ testIds: readonly string[]; legends: boolean }> = [
+    { testIds: ['issue-aging-chart', 'issue-severity-chart'], legends: false },
+    { testIds: ['risk-trend-chart', 'kri-breach-history-chart'], legends: true },
+    { testIds: ['control-breakdown-status', 'control-breakdown-form', 'control-breakdown-frequency'], legends: true },
+];
+
+async function expectAlignedChartRow(page: Page, testIds: readonly string[], legends: boolean, label: string): Promise<void> {
+    const edges = await page.evaluate((ids) => ids.map((id) => {
+        const figure = document.querySelector(`figure[data-testid="${id}"]`);
+        if (!figure?.querySelector('svg.recharts-surface')) return null;
+        let header: Element | null = null;
+        for (let node = figure.parentElement; node && !header; node = node.parentElement) {
+            header = Array.from(node.querySelectorAll('h2, h3')).find((heading) => !figure.contains(heading)) ?? null;
+        }
+        const top = (element: Element | null | undefined) => (element ? Math.round(element.getBoundingClientRect().top) : null);
+        return {
+            id,
+            header: top(header),
+            plot: top(figure.querySelector('svg.recharts-surface')),
+            legend: top(figure.querySelector('[data-chart-legend]')),
+        };
+    }), testIds);
+    const rendered = edges.filter((edge): edge is NonNullable<typeof edge> => edge !== null);
+    // Every chart of the row plots data in the few/many fixtures, so the comparison never silently skips.
+    expect(rendered.map((edge) => edge.id), `${label}: every chart of the row is plotted`).toEqual([...testIds]);
+    const checked: ReadonlyArray<'header' | 'plot' | 'legend'> = legends ? ['header', 'plot', 'legend'] : ['header', 'plot'];
+    for (const edge of checked) {
+        const tops = rendered.map((entry) => entry[edge]);
+        expect(tops.every((value) => value !== null), `${label}: every chart has a ${edge}`).toBe(true);
+        const spread = Math.max(...(tops as number[])) - Math.min(...(tops as number[]));
+        expect(spread, `${label}: ${edge} top edges align (${JSON.stringify(rendered)})`).toBeLessThanOrEqual(1);
+    }
 }
 
 /** The frame's visually hidden data table carries exactly the served rows (header text + digits). */
@@ -208,6 +247,9 @@ for (const locale of LOCALES) {
                     if (await frame.count()) await expectReadableContainedAnnotations(frame, `${label} ${testId}`);
                 }
                 await expectReadableContainedAnnotations(page.getByTestId('control-breakdown-status'), `${label} control-breakdown-status`);
+                for (const row of CHART_ROWS) {
+                    await expectAlignedChartRow(page, row.testIds, row.legends, `${label} ${row.testIds.join(' / ')}`);
+                }
             }
         }
     });
