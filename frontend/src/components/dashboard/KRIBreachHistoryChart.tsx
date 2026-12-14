@@ -6,7 +6,7 @@
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import type { KRIBreachTrendPoint } from '@/types/dashboard';
 import { ChartFrame } from '@/components/ui/ChartFrame';
-import { useChartTheme } from '@/hooks/useChartTheme';
+import { chartAnnotationText, useChartTheme } from '@/hooks/useChartTheme';
 import { getChartTooltipProps } from './chartTooltip';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 
@@ -69,13 +69,13 @@ export function KRIBreachHistoryChart({ data, emptyMessage }: KRIBreachHistoryCh
                     <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} vertical={false} opacity={0.5} />
                     <XAxis
                         dataKey="period"
-                        tick={{ fill: chartTheme.axisTickFill, fontSize: 11, fontWeight: 600 }}
+                        tick={chartAnnotationText(chartTheme.axisTickFill)}
                         axisLine={false}
                         tickLine={false}
                         dy={10}
                     />
                     <YAxis
-                        tick={{ fill: chartTheme.axisTickFill, fontSize: 11, fontWeight: 600 }}
+                        tick={chartAnnotationText(chartTheme.axisTickFill)}
                         axisLine={false}
                         tickLine={false}
                         allowDecimals={false}

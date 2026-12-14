@@ -15,7 +15,7 @@ import {
 } from 'recharts';
 import type { ControlTrend } from '../../types/dashboard';
 import { ChartFrame } from '@/components/ui/ChartFrame';
-import { useChartTheme } from '@/hooks/useChartTheme';
+import { chartAnnotationText, useChartTheme } from '@/hooks/useChartTheme';
 import { getChartTooltipProps } from './chartTooltip';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 
@@ -67,14 +67,14 @@ export function ControlTrendChart({ data, emptyMessage }: ControlTrendChartProps
                             dataKey="period"
                             axisLine={false}
                             tickLine={false}
-                            tick={{ fill: chartTheme.axisTickFill, fontSize: 11, fontWeight: 600 }}
+                            tick={chartAnnotationText(chartTheme.axisTickFill)}
                             dy={10}
                         />
                         <YAxis
                             allowDecimals={false}
                             axisLine={false}
                             tickLine={false}
-                            tick={{ fill: chartTheme.axisTickFill, fontSize: 11, fontWeight: 600 }}
+                            tick={chartAnnotationText(chartTheme.axisTickFill)}
                         />
                         <Tooltip
                             {...tooltipProps}
