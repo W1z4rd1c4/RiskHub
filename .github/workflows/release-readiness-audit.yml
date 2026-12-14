@@ -9,14 +9,14 @@ on:
       - '.github/workflows/release-readiness-audit.yml'
       - 'scripts/security/prod_readiness_audit/**'
       - 'scripts/security/release_parity_audit/**'
-      - 'tests/backend/pytest/test_release_parity_audit.py'
+      - 'tests/backend/pytest/test_release_parity_audit*.py'
   push:
     branches: [main]
     paths:
       - '.github/workflows/release-readiness-audit.yml'
       - 'scripts/security/prod_readiness_audit/**'
       - 'scripts/security/release_parity_audit/**'
-      - 'tests/backend/pytest/test_release_parity_audit.py'
+      - 'tests/backend/pytest/test_release_parity_audit*.py'
   workflow_dispatch:
 
 permissions:
@@ -161,6 +161,15 @@ jobs:
           SHELL
           chmod 0700 "$RUNNER_TEMP/riskhub-audit-shell-bin/riskhub-audit-shell"
           printf '%s\n' "$RUNNER_TEMP/riskhub-audit-shell-bin" >> "$GITHUB_PATH"
+
+      - name: Install identity lane regression interpreter
+        # Separate from backend/venv, whose package set is the dependency-parity
+        # evidence. The audit's Entra/native lanes run their offline contract
+        # regressions with backend/.venv (ADR-019 section 5).
+        run: |
+          set -euo pipefail
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -r backend/requirements-dev.txt
 
       - name: Run full release parity audit
         shell: riskhub-audit-shell {0}

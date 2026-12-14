@@ -1,7 +1,7 @@
 # RiskHub Testing Guide
 
 > **Version**: 1.15
-> **Last Updated**: 2026-08-30
+> **Last Updated**: 2026-12-14
 > **Audience**: Engineering, QA
 > **Source of Truth**: `tests/backend/pytest/`, `backend/pytest.ini`, `frontend/package.json`, `frontend/playwright.config.ts`, `tests/frontend/contracts/dora-e2e-requirements.json`
 
@@ -241,6 +241,8 @@ the targeted local commands are `npm run lint` / `lint:a11y` and the `--project=
 - For release candidates, parity artifacts are emitted under `tests/results/release-parity-audit-<run-id>/`.
 - Evaluate `decision.json` at that path.
 - Release candidate is blocked unless parity `decision` is `GO`.
+- `decision.json` `identity_lanes` and `fingerprints/identity-lanes.json` record one status per ADR-019 identity deployment-method lane (`entra-docker`, `entra-linux`, `custom-docker-required`, `custom-docker-optional`, `custom-linux-required`, `custom-linux-optional`): exactly one of `PASS`, `FAIL`, `INFRA_BLOCKED` or `SKIPPED_BY_OWNER`. Skipped or blocked lanes are never `PASS`; the native Docker lanes are mandatory and need their negative-network result file. Details: `scripts/security/release_parity_audit/README.md`.
+- Lane matrix only (no GO decision): `make -f scripts/Makefile release-parity-identity-lanes [PARITY_LANES="<lane> ..."]`.
 - Fast parity audits are intentionally non-blocking and should run on `main` and/or nightly schedules for drift monitoring.
 - Release parity contract and startup smoke are maintainer-triggered lanes, not PR-required status checks.
 

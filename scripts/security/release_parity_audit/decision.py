@@ -9,6 +9,11 @@ from typing import Any
 from prod_readiness_audit.phases import build_prod_readiness_phases
 from prod_readiness_audit.run_state import build_plan_state
 
+from release_parity_audit.identity_lanes import (
+    decision_lane_summary,
+    identity_lane_findings,
+)
+
 
 _REQUIRED_PROD_DRY_RUN_PATHS = {
     "deploy_cli_prod_docker",
@@ -702,8 +707,11 @@ def evaluate_findings_and_decision(
     ui_dir: Path,
     iso_now: Callable[[], str],
     prod_readiness_required: bool = True,
+    identity_lanes: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     findings: list[dict[str, Any]] = []
+    if identity_lanes is not None:
+        findings.extend(identity_lane_findings(identity_lanes))
 
     if baseline.get("is_clean") is False:
         findings.append(
@@ -1422,4 +1430,6 @@ def evaluate_findings_and_decision(
         },
         "go_criteria": "No unresolved P0/P1 findings",
     }
+    if identity_lanes is not None:
+        decision["identity_lanes"] = decision_lane_summary(identity_lanes)
     return findings, decision
