@@ -929,19 +929,36 @@ def test_docker_redis_entrypoint_refuses_an_empty_password_file() -> None:
         assert not (tmp / "captured.conf").exists()
 
 
+def _unit_dump_command_line(dump: str, directive: str) -> str:
+    """The single Command Line a systemd unit dump lists under ``directive``.
+
+    systemd 256+ draws the dump's arrow with glyph(GLYPH_ARROW_RIGHT), "→" in a UTF-8
+    or unset locale and "->" otherwise; systemd 255 always prints "->" (R3-CI-2).
+    """
+    headers = list(re.finditer(rf"^(\t+)(?:->|→) {directive}:\n", dump, re.MULTILINE))
+    assert len(headers) == 1, f"{len(headers)} {directive} sections in the unit dump:\n{dump[-2000:]}"
+    indent = headers[0].group(1)
+    commands = re.match(rf"((?:{indent}\t.*\n)*)", dump[headers[0].end() :])
+    assert commands is not None
+    lines = re.findall(rf"^{indent}\tCommand Line: (.*)$", commands.group(1), re.MULTILINE)
+    assert len(lines) == 1, f"{len(lines)} {directive} commands in the unit dump:\n{commands.group(1)}"
+    return lines[0]
+
+
 def _systemd_command_line(unit: Path, directive: str) -> list[str]:
     """argv systemd parses for a unit directive (read from systemd-analyze's unit dump)."""
+    # verify dumps the unit to stdout only at debug level; the debug and job lines a
+    # real-systemd host adds go to stderr. SYSTEMD_UTF8=0 keeps the dump's arrows ASCII.
     result = subprocess.run(
         ["systemd-analyze", "verify", "--man=no", str(unit)],
-        env={**os.environ, "SYSTEMD_LOG_LEVEL": "debug"},
+        env={**os.environ, "SYSTEMD_LOG_LEVEL": "debug", "SYSTEMD_UTF8": "0"},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
-    output = result.stdout + result.stderr
-    match = re.search(rf"-> {directive}:\n\s*Command Line: (.*)\n", output)
-    assert match, output[-2000:]
+    assert result.stdout, f"no unit dump (exit {result.returncode}):\n{result.stderr[-2000:]}"
+    command_line = _unit_dump_command_line(result.stdout, directive)
     words: list[str] = []
-    for word in re.finditer(r'"((?:[^"\\]|\\.)*)"|(\S+)', match.group(1)):
+    for word in re.finditer(r'"((?:[^"\\]|\\.)*)"|(\S+)', command_line):
         raw = word.group(1) if word.group(1) is not None else word.group(2)
         # Undo systemd's display quoting: C escapes plus backslash before " \ ` $.
         words.append(
@@ -1004,6 +1021,91 @@ def test_linux_redis_unit_refuses_an_empty_password_file() -> None:
         script, conf_path = _linux_redis_unit_script(Path(td), "\n")
         assert subprocess.run(["sh", "-c", script]).returncode != 0
         assert not conf_path.exists()
+
+
+# The unit dump systemd-analyze verify prints at debug level, as systemd 255 renders it.
+# systemd 256+ draws the arrows with glyph(GLYPH_ARROW_RIGHT): "→" unless $SYSTEMD_UTF8 is
+# false or an explicitly set locale is not UTF-8 (R3-CI-2; the ubuntu-26.04 runner has 259).
+_UNIT_DUMP_COMMAND_LINE = (
+    r"""/bin/sh -c "umask 0077 && test -n \"\$(tr -d '\\r\\n' < /s/redis_password)\" && cat > /run/x <<EOF"""
+    r'''\nrequirepass \"\$(tr -d '\\r\\n' < /s/redis_password | sed 's/[\\\\\"]/\\\\&/g')\"\nEOF"'''
+)
+_UNIT_DUMP_ARGV = [
+    "/bin/sh",
+    "-c",
+    "umask 0077 && test -n \"$(tr -d '\\r\\n' < /s/redis_password)\" && cat > /run/x <<EOF\n"
+    "requirepass \"$(tr -d '\\r\\n' < /s/redis_password | sed 's/[\\\\\"]/\\\\&/g')\"\nEOF",
+]
+_UNIT_DUMP_255 = (
+    "\t-> Unit riskhub-redis.service:\n"
+    "\t\tDescription: RiskHub Local Redis\n"
+    "\t\tUser: riskhub\n"
+    "\t\t-> ExecStartPre:\n"
+    f"\t\t\tCommand Line: {_UNIT_DUMP_COMMAND_LINE}\n"
+    "\t\t-> ExecStart:\n"
+    "\t\t\tCommand Line: redis-server /run/riskhub/redis.conf\n"
+    "\t\tMemoryAccounting: yes\n"
+)
+# Debug and job lines a real-systemd host interleaves on stderr (hosted run 49353437153).
+_SYSTEMD_HOST_STDERR = (
+    "Starting manager...\n"
+    "cryptsetup.target: Installed new job cryptsetup.target/start as 68\n"
+    "first-boot-complete.target: Installed new job first-boot-complete.target/start as 31\n"
+    "systemd-journald.service: Installed new job systemd-journald.service/start as 90\n"
+    "riskhub-redis.service: Enqueued job riskhub-redis.service/start as 1\n"
+    "riskhub-redis.service: Command redis-server is not executable: No such file or directory\n"
+)
+
+
+def _fake_systemd_analyze(bin_dir: Path, version: int) -> None:
+    """A systemd-analyze that prints the verify output of ``version`` on a real-systemd host."""
+    bin_dir.mkdir()
+    fake = bin_dir / "systemd-analyze"
+    fake.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "assert sys.argv[1] == 'verify', sys.argv\n"
+        f"dump = {_UNIT_DUMP_255!r}\n"
+        "utf8 = os.environ.get('SYSTEMD_UTF8', '').lower() not in ('0', 'no', 'n', 'false', 'f', 'off')\n"
+        f"if {version} >= 256 and utf8:\n"
+        "    dump = dump.replace('-> ', '\\u2192 ')\n"
+        f"sys.stderr.write({_SYSTEMD_HOST_STDERR!r})\n"
+        "if os.environ.get('SYSTEMD_LOG_LEVEL') == 'debug':\n"
+        "    sys.stdout.buffer.write(dump.encode('utf-8'))\n",
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+
+
+@pytest.mark.parametrize("version", [255, 259])
+def test_systemd_command_line_reads_the_unit_dump_of_a_real_systemd_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: int
+) -> None:
+    # R3-CI-2: the hosted runner's systemd 259 printed "→ ExecStartPre:", which the
+    # "-> ExecStartPre:" pattern never matched; the job lines on stderr were only the tail.
+    _fake_systemd_analyze(tmp_path / "bin", version)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("LANG", "C.UTF-8")
+    monkeypatch.delenv("SYSTEMD_UTF8", raising=False)
+    unit = tmp_path / "riskhub-redis.service"
+    unit.write_text("[Service]\n", encoding="utf-8")
+    assert _systemd_command_line(unit, "ExecStartPre") == _UNIT_DUMP_ARGV
+    assert _systemd_command_line(unit, "ExecStart") == ["redis-server", "/run/riskhub/redis.conf"]
+
+
+@pytest.mark.parametrize("arrow", ["->", "→"])
+def test_unit_dump_command_line_accepts_either_arrow_glyph(arrow: str) -> None:
+    dump = _UNIT_DUMP_255.replace("-> ", f"{arrow} ")
+    assert _unit_dump_command_line(dump, "ExecStartPre") == _UNIT_DUMP_COMMAND_LINE
+    assert _unit_dump_command_line(dump, "ExecStart") == "redis-server /run/riskhub/redis.conf"
+
+
+def test_unit_dump_command_line_refuses_a_dump_without_exactly_one_command() -> None:
+    with pytest.raises(AssertionError):
+        _unit_dump_command_line(_UNIT_DUMP_255, "ExecStartPost")
+    two_commands = _UNIT_DUMP_255.replace("\t\t-> ExecStart:\n", "\t\t\tCommand Line: /bin/true\n\t\t-> ExecStart:\n")
+    with pytest.raises(AssertionError):
+        _unit_dump_command_line(two_commands, "ExecStartPre")
 
 
 @pytest.mark.parametrize("password_text", ["first\nsecond\n", "first\rsecond\n", "pw\n\n"])
