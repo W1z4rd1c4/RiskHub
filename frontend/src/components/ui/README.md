@@ -253,9 +253,9 @@ contract, never by the look wanted on one route:
 
 A single on/off toggle (a compare mode, one department filter) stays a
 `Button` with `aria-pressed` drawn by `aria-pressed:` classes. Do not swap a
-pressed option's look in with a `variant={selected ? 'accent' : …}` ternary or
-a conditional accent fill: the UI-consistency ratchet holds `segmented-adhoc`
-at zero. `compact` is the only named density; a per-route variant needs a task
+pressed option's look in with a `variant={selected ? 'accent' : …}` ternary, a
+`variant={variantFor(selected)}` call or a conditional accent, primary or
+foreground fill: the UI-consistency ratchet holds `segmented-adhoc` at zero. `compact` is the only named density; a per-route variant needs a task
 reason recorded here.
 
 ## Typography roles
