@@ -1,17 +1,10 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 from prod_readiness_audit.run_state import ProdReadinessRunState, plan_inputs
-
-
-@dataclass(frozen=True)
-class ProdReadinessArtifactPayload:
-    data: dict[str, Any]
 
 
 def write_json(path: Path, payload: object) -> None:

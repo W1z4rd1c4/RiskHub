@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import shlex
 import shutil
@@ -146,10 +145,6 @@ def bundle_version_guess(bundle: str | None) -> str | None:
         if part.startswith("v"):
             return part
     return None
-
-
-def dump_json(payload: dict) -> str:
-    return json.dumps(payload, sort_keys=True)
 
 
 def prompt_value(prompt: str, default: str, *, options: SharedOptions) -> str:

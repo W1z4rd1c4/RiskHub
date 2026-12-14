@@ -14,7 +14,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STRUCTURE_PATH = REPO_ROOT / ".planning" / "codebase" / "STRUCTURE.md"
-ARCHITECTURE_PATH = REPO_ROOT / ".planning" / "codebase" / "ARCHITECTURE.md"
 
 
 def parse_args() -> argparse.Namespace:
