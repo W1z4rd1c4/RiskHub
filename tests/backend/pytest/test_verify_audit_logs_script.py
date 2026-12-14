@@ -46,6 +46,34 @@ class TestVerifyAuditLog:
         assert result.lines_verified == 2
         assert result.error_messages == ["Line 2: Not a JSON object"]
 
+    @pytest.mark.parametrize(
+        ("line", "problem"),
+        [
+            (b"\xff\xfe{}", "Not valid UTF-8"),
+            (b"[" * 100_000, "Invalid JSON - nested too deeply"),
+            (b'{"n": ' + b"1" * 5_000 + b"}", "Invalid JSON - "),
+        ],
+        ids=["invalid-utf8", "deep-nesting", "integer-past-digit-limit"],
+    )
+    def test_unparseable_line_is_an_error_not_a_crash(self, tmp_path, line, problem):
+        log_file = tmp_path / "audit.json.log"
+        log_file.write_bytes(_entry("audit").encode() + line + b"\n" + _entry("audit").encode())
+
+        result = verify_audit_log(log_file)
+
+        assert result.lines_verified == 3
+        assert len(result.error_messages) == 1
+        assert result.error_messages[0].startswith(f"Line 2: {problem}")
+
+    def test_leading_bom_is_ignored(self, tmp_path):
+        log_file = tmp_path / "audit.json.log"
+        log_file.write_text("\ufeff" + _entry("audit") + "\ufeff" + _entry("audit.activity"), encoding="utf-8")
+
+        result = verify_audit_log(log_file)
+
+        assert result.passed, result.error_messages
+        assert result.lines_verified == 2
+
     def test_non_string_logger_is_an_invalid_logger(self, tmp_path):
         log_file = tmp_path / "audit.json.log"
         log_file.write_text(_entry("audit").replace('"logger": "audit"', '"logger": 5'))
@@ -312,6 +340,9 @@ class TestLogSeparation:
 
         assert result.passed, result.error_messages
         assert result.lines_verified == 4
+        # The app log has no schema contract: its malformed line is a warning, not an error.
+        assert len(result.warning_messages) == 1
+        assert result.warning_messages[0].startswith("App log line 2: ")
 
     def test_audit_log_is_checked_without_an_app_log(self, tmp_path):
         audit_log = tmp_path / "audit.json.log"
@@ -329,17 +360,18 @@ class TestDefaultLogsExitCode:
     """The script's documented exit codes: 0 pass, 1 errors, 2 separation violation."""
 
     @staticmethod
-    def _run(tmp_path: Path, *, app_log: str | None, audit_log: str | None) -> subprocess.CompletedProcess[str]:
+    def _run(
+        tmp_path: Path, *, app_log: str | bytes | None, audit_log: str | bytes | None
+    ) -> subprocess.CompletedProcess[str]:
         # The script verifies <script dir>/../logs, so run a copy beside seeded logs.
         scripts_dir = tmp_path / "scripts"
         logs_dir = tmp_path / "logs"
         scripts_dir.mkdir()
         logs_dir.mkdir()
         shutil.copy(SCRIPT, scripts_dir / SCRIPT.name)
-        if app_log is not None:
-            (logs_dir / "app.json.log").write_text(app_log)
-        if audit_log is not None:
-            (logs_dir / "audit.json.log").write_text(audit_log)
+        for name, content in (("app.json.log", app_log), ("audit.json.log", audit_log)):
+            if content is not None:
+                (logs_dir / name).write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
         return subprocess.run(
             [sys.executable, str(scripts_dir / SCRIPT.name)],
             capture_output=True,
@@ -373,6 +405,40 @@ class TestDefaultLogsExitCode:
         result = self._run(tmp_path, app_log=app_log, audit_log=audit_log)
         assert result.returncode == exit_code, result.stdout + result.stderr
         assert "Traceback" not in result.stderr
+
+    @pytest.mark.parametrize(
+        ("app_log", "audit_log", "exit_code", "reported"),
+        [
+            (_entry("app.main") + "{not json\n", _entry("audit"), 0, "App log line 2: Invalid JSON"),
+            ("\ufeff" + _entry("audit"), _entry("audit"), 2, "App log line 1: Contains audit logger entry"),
+            (_entry("audit").rstrip("\n") + " trailing\n", _entry("audit"), 0, "App log line 1: Invalid JSON"),
+            (NO_LOGGER_LINE + "\n", _entry("audit"), 0, "App log line 1: No string 'logger' field"),
+            (_entry("audit"), None, 2, "App log line 1: Contains audit logger entry"),
+            (_entry("app.main"), "\ufeff" + _entry("audit"), 0, "Status: PASS"),
+            (b"\xff\xfe{}\n", _entry("audit"), 0, "App log line 1: Not valid UTF-8"),
+            (_entry("app.main"), _entry("audit").encode() + b"\xff\xfe{}\n", 1, "Line 2: Not valid UTF-8"),
+            ("[" * 100_000 + "\n", _entry("audit"), 0, "App log line 1: Invalid JSON - nested too deeply"),
+            (_entry("app.main"), _entry("audit") + "[" * 100_000 + "\n", 1, "Line 2: Invalid JSON - nested too deeply"),
+        ],
+        ids=[
+            "invalid-json-in-app-log",
+            "bom-audit-entry-in-app-log",
+            "trailing-garbage-audit-entry-in-app-log",
+            "missing-logger-in-app-log",
+            "audit-in-app-log-without-audit-log",
+            "bom-in-audit-log",
+            "invalid-utf8-in-app-log",
+            "invalid-utf8-in-audit-log",
+            "deep-nesting-in-app-log",
+            "deep-nesting-in-audit-log",
+        ],
+    )
+    def test_malformed_lines_are_reported_without_a_traceback(self, tmp_path, app_log, audit_log, exit_code, reported):
+        """Malformed audit-log lines are errors (exit 1); malformed app-log lines are warnings."""
+        result = self._run(tmp_path, app_log=app_log, audit_log=audit_log)
+        assert result.returncode == exit_code, result.stdout + result.stderr
+        assert "Traceback" not in result.stderr
+        assert reported in result.stdout
 
 
 class TestLogRotationConfig:
