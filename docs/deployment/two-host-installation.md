@@ -9,7 +9,7 @@ Use site-specific values in your operations inventory. The names below are examp
 | Input | What to record |
 |---|---|
 | Application host | SSH alias `riskhub-app`, internal name such as `app.example.net`, Linux version, architecture, disk and memory, and approved sudo or Docker access. |
-| Database host | SSH alias `riskhub-db`, internal name such as `db.example.net`, Linux version, PostgreSQL version, persistent data location, and package source. |
+| Database host | SSH alias `riskhub-db`, internal name such as `db.example.net`, Linux version, PostgreSQL major version (15 or 16, see [step 4](#4-provision-postgresql)), persistent data location, and package source. |
 | Management access | Approved workstation or runner host, SSH gateway if used, service account, and verified host-key fingerprints for both hosts. |
 | User access | HTTPS origin such as `https://riskhub.example.net`, permitted client networks, TLS certificate, reverse proxy, and the proxy-to-APP port. |
 | Release | Approved release and source revision, the matching four image digests, and the registry or mirror serving them. |
@@ -41,7 +41,9 @@ Confirm both hosts can use internal DNS and time synchronization. For GitHub Ent
 
 ## 4. Provision PostgreSQL
 
-1. **For a fresh DB host**, install the selected PostgreSQL server package using the approved OS repository. Initialize a new cluster only after confirming the service and target data directory are unused. On Rocky Linux 10, an administrator can use the following commands with the distribution packages.
+RiskHub supports PostgreSQL major versions 15 and 16. CI runs the PostgreSQL regression and end-to-end suites against PostgreSQL 15, the local Docker stack and the recorded DORA cutover rehearsals use PostgreSQL 16, and the managed database-task image ships the PostgreSQL 16 client tools. Use a newer major version only after you have verified it yourself. The `pg_dump` and `pg_restore` client tools must be compatible with the server for [identity backup and restore](../security/identity-restore.md#maintenance-and-protected-evidence).
+
+1. **For a fresh DB host**, install the selected PostgreSQL server package using the approved OS repository. Initialize a new cluster only after confirming the service and target data directory are unused. On Rocky Linux 10, an administrator can use the following commands with the distribution packages. Before you initialize the cluster, confirm that the package provides a supported major version, for example with `dnf info postgresql-server`.
 
    ```bash
    sudo dnf install postgresql-server
@@ -59,11 +61,13 @@ Confirm both hosts can use internal DNS and time synchronization. For GitHub Ent
    CREATE DATABASE riskhub OWNER riskhub;
    ```
 
-3. Configure PostgreSQL to listen on the DB host's internal interface. In `pg_hba.conf`, scope client authentication to the RiskHub database, login, and APP source address. For a database configured for TLS, a rule is `hostssl riskhub riskhub <APP_SOURCE_CIDR> scram-sha-256`. Replace the placeholder with the approved single-host CIDR and place the rule before any matching broader rule. Configure the client trust and hostname verification for the certificate. Apply the corresponding firewall rule and restart or reload PostgreSQL as required. [PostgreSQL listener settings](https://www.postgresql.org/docs/16/runtime-config-connection.html) · [Client authentication rules](https://www.postgresql.org/docs/16/auth-pg-hba-conf.html)
+3. Configure PostgreSQL to listen on the DB host's internal interface. In `pg_hba.conf`, scope client authentication to the RiskHub database, login, and APP source address. For a database configured for TLS, a rule is `hostssl riskhub riskhub <APP_SOURCE_CIDR> scram-sha-256`. Replace the placeholder with the approved single-host CIDR and place the rule before any matching broader rule. Apply the corresponding firewall rule and restart or reload PostgreSQL as required. [PostgreSQL listener settings](https://www.postgresql.org/docs/16/runtime-config-connection.html) · [Client authentication rules](https://www.postgresql.org/docs/16/auth-pg-hba-conf.html)
+
+   **Database TLS is outside the managed target.** The deployment tooling has no supported way to mount a database CA certificate into the backend containers or to set client TLS options. It does not pass any `PGSSL*` variables. TLS query options in the database URL are not supported either: the migrations reuse the URL with the `psycopg2` driver, which rejects the asyncpg `ssl` option, the asyncpg driver rejects the libpq `sslmode` option, and identity backup and restore refuse URLs with query options. RiskHub's PostgreSQL clients therefore use the default `prefer` behaviour: they use TLS when the server offers it, but they do not verify the server certificate or hostname. A `hostssl` rule forces the APP connection to be encrypted, but it does not authenticate the DB host to RiskHub. If your policy requires verified database TLS or protection against an interposed host, provide it below RiskHub. Use an isolated network segment between APP and DB, or an encrypted and mutually authenticated tunnel between the two hosts, such as IPsec or WireGuard, that ends on APP and DB. Record that control in the deployment inventory.
 
 ## 5. Install and verify RiskHub on APP
 
-On APP, prepare the non-secret setup and host-managed secret files as described in the [production quickstart](./production.md#2-create-the-operator-config). Use the external database address in the database URL, the actual HTTPS origin as `PUBLIC_URL`, and the approved proxy settings. For an Entra deployment, complete [the application registration and assignments](./security-checklist.md#authentication) separately from GitHub access. Complete a full pull of the four approved images under the identity and network settings that will run the deployment.
+On APP, prepare the non-secret setup and host-managed secret files as described in the [production quickstart](./production.md#2-create-the-operator-config). Write the database connection to the `database_url` secret file, `/etc/riskhub/secrets/database_url` with the default `--secret-dir`, as a single line: `postgresql+asyncpg://riskhub:<PASSWORD>@db.example.net:5432/riskhub`. The installer requires the `postgresql+asyncpg://` scheme and an explicit host. It rejects the compose placeholder URL and any URL that targets the `@db:` host. Use the DB host's internal name or address, percent-encode reserved characters in the password, and add no query options such as `?ssl=`. Use the actual HTTPS origin as `PUBLIC_URL` and the approved proxy settings. For an Entra deployment, complete [the application registration and assignments](./security-checklist.md#authentication) separately from GitHub access. Complete a full pull of the four approved images under the identity and network settings that will run the deployment.
 
 From the matching release checkout on APP, set the four `*_IMAGE` variables to the recorded full image references, each including its `@sha256:` digest. Then run the installer and verification.
 
