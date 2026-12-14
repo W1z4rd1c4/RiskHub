@@ -333,6 +333,26 @@ def test_lookalike_trailer_keys_do_not_waive(repo: tuple[Path, str]) -> None:
     _assert_violation(_run(root, base), AUDIT)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"evidence-correction: {AUDIT} lower case",
+        f"EVIDENCE-CORRECTION: {AUDIT} upper case",
+        f"Evidence-correction: {AUDIT} mixed case",
+        f"  Evidence-Correction: {AUDIT} indented",
+        f"Evidence-Corrections: {AUDIT} plural",
+        f"Evidence-Correction : {AUDIT} space before the colon",
+        f"Evidence_Correction: {AUDIT} underscore",
+    ],
+)
+def test_lookalike_trailer_key_is_malformed_even_without_a_protected_change(repo: tuple[Path, str], line: str) -> None:
+    root, base = repo
+    _commit(root, f"Empty change\n\n{line}")
+    result = _run(root, base)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "malformed Evidence-Correction" in result.stdout, result.stdout
+
+
 def test_unknown_base_ref_fails_closed(repo: tuple[Path, str]) -> None:
     root, _ = repo
     result = _run(root, "no-such-ref")

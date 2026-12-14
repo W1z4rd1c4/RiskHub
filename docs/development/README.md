@@ -280,7 +280,9 @@ commit message line that starts exactly with `Evidence-Correction: <path> <reaso
 (normally beside the other trailers): `<path>` is one protected file's repository-relative
 path and `<reason>` is required. Only commits in `<base>..HEAD` count, a declaration waives
 exactly that file for the range, uncommitted edits are never waived, and a malformed
-declaration or one naming a path outside the three roots fails the check. Add the dated
+declaration or one naming a path outside the three roots fails the check. A line whose key
+only resembles `Evidence-Correction:` (another letter case, indentation, a plural, `_` for
+`-`, a space before the colon) is malformed too, not ignored. Add the dated
 correction note to the file as well (DOCUMENTATION_OWNERSHIP.md, Conflict Resolution 4).
 `tests/backend/pytest/test_additive_evidence_docs_validator.py` holds the seeded-violation
 cases and runs in the same target.
