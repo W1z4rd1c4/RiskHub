@@ -33,7 +33,7 @@ type HeadingComponentProps = ComponentPropsWithoutRef<'h1'> & {
  * focused, always reachable by keyboard. `not-prose` keeps it out of the
  * body-link colour so it reads as a muted affordance (DS-32: tokens, not hex).
  */
-const HEADING_ANCHOR_CLASS = 'not-prose ml-2 inline-flex items-center text-muted-foreground no-underline opacity-0 transition-opacity duration-150 hover:text-accent-text focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100';
+const HEADING_ANCHOR_CLASS = 'not-prose ml-2 inline-flex items-center text-muted-foreground no-underline opacity-0 transition-opacity duration-fast hover:text-accent-text focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100';
 
 const EXTERNAL_PREFIXES = ['http://', 'https://', 'mailto:'];
 const MARKDOWN_HEADING_PATTERN = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
