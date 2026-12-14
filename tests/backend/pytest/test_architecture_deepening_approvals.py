@@ -12,13 +12,14 @@ retired lock to its replacement or pointer.
 from __future__ import annotations
 
 import ast
+import inspect
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from tests.backend.pytest._architecture_deepening_support import REPO_ROOT
-from tests.backend.pytest.architecture._private_api_boundary import Surface, violations
+from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets, import_targets
 
 pytestmark = pytest.mark.contract
 
@@ -107,13 +108,17 @@ def test_fixed_vendor_policy_authority_rule_rejects_seeded_sources(source: str) 
 
 
 _APPROVAL_PLANS = "app.services._entity_mutation_lifecycle.approval_plans"
-_LIFECYCLE = Surface("app.services._entity_mutation_lifecycle.lifecycle", {}, {}, ())
+_LIFECYCLE = "app.services._entity_mutation_lifecycle.lifecycle"
+
+
+def _approval_plans_lifecycle_violations(source: str) -> list[str]:
+    return forbidden_import_targets(source, _APPROVAL_PLANS, (_LIFECYCLE,))
 
 
 def test_entity_mutation_approval_plans_do_not_import_the_lifecycle_module() -> None:
     """approval_plans sits below lifecycle; importing it back would close an intra-package cycle."""
     source = (REPO_ROOT / "backend/app/services/_entity_mutation_lifecycle/approval_plans.py").read_text()
-    assert violations(source, _APPROVAL_PLANS, (_LIFECYCLE,)) == []
+    assert _approval_plans_lifecycle_violations(source) == []
 
 
 @pytest.mark.parametrize(
@@ -124,34 +129,103 @@ def test_entity_mutation_approval_plans_do_not_import_the_lifecycle_module() -> 
         "from app.services._entity_mutation_lifecycle.lifecycle import update_risk_detail\n",
         "import app.services._entity_mutation_lifecycle.lifecycle as back\nback.update_risk_detail\n",
         "def later():\n    from .lifecycle import update_risk_detail\n",
+        # The package root binds lifecycle names lazily (`_BINDINGS`), so these reach it too.
+        "from app.services._entity_mutation_lifecycle import update_risk_detail\n",
+        "from . import update_risk_detail\n",
+        "import app.services._entity_mutation_lifecycle as root\nroot.update_risk_detail\n",
+        "import sys\nsys.modules['app.services._entity_mutation_lifecycle.lifecycle'].update_risk_detail\n",
+        "import importlib\nimportlib.import_module('.lifecycle', 'app.services._entity_mutation_lifecycle')\n",
     ],
 )
 def test_approval_plans_lifecycle_import_rule_rejects_seeded_imports(source: str) -> None:
-    assert violations(source, _APPROVAL_PLANS, (_LIFECYCLE,))
-    assert violations("from .policy import assert_no_pending_delete\n", _APPROVAL_PLANS, (_LIFECYCLE,)) == []
+    assert _approval_plans_lifecycle_violations(source)
+    assert _approval_plans_lifecycle_violations("from .policy import assert_no_pending_delete\n") == []
 
 
-def _binds_vendor_link_bridge(approval_module: object) -> bool:
+_KRI_GENERIC_EDIT = "app.services._approval_execution.kri_generic_edit"
+_VENDOR_LINK_BRIDGE = "app.services._vendor_links.kri_bridge.apply_kri_vendor_assignment_change"
+# Vendor-link primitives the bridge owns; the approval module must not reach them itself.
+_VENDOR_LINK_PRIMITIVES = frozenset({"ensure_vendors_exist", "assign_vendors_to_kri"})
+
+
+def _vendor_link_bridge_violations(source: str, approval_module: object) -> list[str]:
+    """Approved KRI vendor edits go through the vendor-link KRI bridge: bound, called, not re-implemented."""
     from app.services._vendor_links import kri_bridge
 
+    errors = []
     bound = getattr(approval_module, "apply_kri_vendor_assignment_change", None)
-    return bound is kri_bridge.apply_kri_vendor_assignment_change
+    if bound is not kri_bridge.apply_kri_vendor_assignment_change:
+        errors.append("apply_kri_vendor_assignment_change is not the vendor-link bridge")
+    if _VENDOR_LINK_BRIDGE not in {target for _, target in import_targets(source, _KRI_GENERIC_EDIT, calls_only=True)}:
+        errors.append("the vendor-link bridge is never called")
+    reached = {target.rpartition(".")[2] for _, target in import_targets(source, _KRI_GENERIC_EDIT)}
+    named = {
+        node.id if isinstance(node, ast.Name) else node.attr
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, (ast.Name, ast.Attribute))
+    }
+    errors.extend(
+        f"reaches vendor-link primitive {name}" for name in sorted((reached | named) & _VENDOR_LINK_PRIMITIVES)
+    )
+    return errors
+
+
+def _kri_generic_edit() -> tuple[str, object]:
+    from app.services._approval_execution import kri_generic_edit
+
+    return inspect.getsource(kri_generic_edit), kri_generic_edit
 
 
 def test_approval_kri_vendor_assignment_delegates_to_vendor_link_module() -> None:
     """Approved KRI edits change vendor links through the vendor-link KRI bridge itself.
 
     Identity of the bound object is asserted, so importing it from the `_vendor_links`
-    root or a leaf both pass; a second implementation does not.
+    root or a leaf both pass; a second implementation, an unused import beside a local
+    re-implementation, or a direct call of the bridge's primitives do not.
     """
-    from app.services._approval_execution import kri_generic_edit
-
-    assert _binds_vendor_link_bridge(kri_generic_edit)
+    assert _vendor_link_bridge_violations(*_kri_generic_edit()) == []
 
 
 def test_vendor_link_bridge_rule_rejects_a_seeded_second_implementation() -> None:
     async def apply_kri_vendor_assignment_change(*args: object, **kwargs: object) -> None:
         return None
 
+    source, _ = _kri_generic_edit()
     seeded = SimpleNamespace(apply_kri_vendor_assignment_change=apply_kri_vendor_assignment_change)
-    assert not _binds_vendor_link_bridge(seeded)
+    assert _vendor_link_bridge_violations(source, seeded)
+
+
+_BRIDGE_CALL = "await apply_kri_vendor_assignment_change("
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        # Keep the import, route the call to a local function over the primitives.
+        (
+            _BRIDGE_CALL,
+            "await _local_vendor_change(",
+            "\nasync def _local_vendor_change(db, **kwargs):\n"
+            "    from app.services._vendor_links import assign_vendors_to_kri, ensure_vendors_exist\n"
+            "    await ensure_vendors_exist(db, kwargs)\n    return await assign_vendors_to_kri(db, kwargs)\n",
+        ),
+        # Keep the import, route the call to a local function with no recognisable primitive.
+        (
+            _BRIDGE_CALL,
+            "await _local_vendor_change(",
+            "\nasync def _local_vendor_change(db, **kwargs):\n    return [], {}\n",
+        ),
+        # A local definition shadows the imported bridge under the same name.
+        ("", "", "\nasync def apply_kri_vendor_assignment_change(db, **kwargs):\n    return [], {}\n"),
+        # The primitive reached through the vendor-link root by attribute.
+        ("", "", "\nimport app.services._vendor_links as links\nlinks.ensure_vendors_exist\n"),
+    ],
+    ids=["local-function-over-primitives", "local-function", "shadowing-definition", "root-attribute"],
+)
+def test_vendor_link_bridge_rule_rejects_seeded_rerouting(mutation: tuple[str, str, str]) -> None:
+    old, new, appended = mutation
+    source, module = _kri_generic_edit()
+    if old:
+        assert source.count(old) == 1
+        source = source.replace(old, new)
+    assert _vendor_link_bridge_violations(source + appended, module)

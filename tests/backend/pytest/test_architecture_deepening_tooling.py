@@ -20,7 +20,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 from tests.backend.pytest._architecture_deepening_support import REPO_ROOT
-from tests.backend.pytest.architecture._private_api_boundary import Surface, violations
+from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets
 
 pytestmark = pytest.mark.contract
 
@@ -47,16 +47,33 @@ def test_backend_service_modules_do_not_import_endpoint_adapters() -> None:
 _RELEASE_FACADE = "scripts/security/release_parity_audit/audit.py"
 _RELEASE_FACADE_MODULE = "release_parity_audit.audit"
 # The facade may use `os.path` to bootstrap its import path; process, shell and browser
-# work belongs to the phase owners it delegates to.
-_PROCESS_SURFACES = (
-    Surface("subprocess", {}, {}, ()),
-    Surface("playwright", {}, {}, ()),
-    Surface("os", {"path": ("service",)}, {}, ()),
+# work belongs to the phase owners it delegates to. Every form that starts a process
+# counts, also when it is reached through a sibling `release_parity_audit` module
+# (`baseline.subprocess.check_output`) or a re-export.
+_PROCESS_MODULES = (
+    "subprocess",
+    "playwright",
+    "os",
+    "pty",
+    "multiprocessing",
+    "concurrent.futures.process",
+    "concurrent.futures.ProcessPoolExecutor",
+    "asyncio.create_subprocess_exec",
+    "asyncio.create_subprocess_shell",
+    "asyncio.subprocess",
 )
+_PROCESS_ALLOWED = ("os.path",)
 
 
 def _release_facade_process_violations(source: str) -> list[str]:
-    return violations(source, _RELEASE_FACADE_MODULE, _PROCESS_SURFACES)
+    return [
+        error
+        for error in forbidden_import_targets(
+            source, _RELEASE_FACADE_MODULE, _PROCESS_MODULES, allowed=_PROCESS_ALLOWED
+        )
+        # Importing `os` itself is how the facade reaches `os.path`; any other `os` use is caught.
+        if not error.endswith(" reaches os")
+    ]
 
 
 def test_release_parity_audit_facade_does_not_spawn_processes() -> None:
@@ -73,6 +90,17 @@ def test_release_parity_audit_facade_does_not_spawn_processes() -> None:
         "from importlib import import_module\nimport_module('subprocess').run(['screen', '-S', 'x', '-X', 'quit'])",
         "from playwright.async_api import async_playwright\nasync_playwright()",
         "os.system('docker info')",
+        "from release_parity_audit import baseline\nbaseline.subprocess.check_output(['git', 'status'])",
+        "import release_parity_audit.baseline as baseline\nbaseline.subprocess.run(['docker', 'info'])",
+        "from release_parity_audit.baseline import subprocess as sp\nsp.Popen(['docker', 'info'])",
+        "import asyncio\nasyncio.create_subprocess_exec('docker', 'info')",
+        "from asyncio import create_subprocess_shell\ncreate_subprocess_shell('docker info')",
+        "import pty\npty.spawn(['bash'])",
+        "import multiprocessing\nmultiprocessing.Process(target=print).start()",
+        "from concurrent.futures import ProcessPoolExecutor\nProcessPoolExecutor()",
+        "__import__('subprocess').run(['docker', 'info'])",
+        "import importlib\nimportlib.import_module(name).run(['docker', 'info'])",
+        "import os\nos.posix_spawn('/bin/sh', ['sh'], {})",
     ],
 )
 def test_release_parity_facade_process_seed_is_caught(seed: str) -> None:
