@@ -81,6 +81,14 @@ only the matrix and writes no `decision.json`.
   `custom-docker-*` lane and each of those `identity-lanes` jobs downloads only its own;
   Entra and Linux lanes never read native evidence. A failed producer still lets the
   lanes run, so the affected lane is `INFRA_BLOCKED` (no file) or `FAIL`, never `PASS`.
+- `--lane-summary` prints a secret-free per-lane summary to stdout (lane status, every
+  check status, one-line reasons for non-passing checks, and for `custom-docker-*` the
+  negative-network `schema`, `status`, `candidate_git_sha`, `mfa_policy`, Microsoft
+  attempt count, `exit_code`, `observed_events`, `blocked_hosts`, `journeys`, `images`,
+  `image_ids` and `boundary`), plus the decision and `P0`/`P1` finding ids of a full run;
+  `--lane-summary-file FILE` appends the same summary as Markdown (CI passes
+  `$GITHUB_STEP_SUMMARY`). Workflow jobs that run lanes use both so the evidence stays
+  readable when artifacts cannot be downloaded.
 - Evidence: `fingerprints/identity-lanes.json` (per-lane checks, reasons, log paths,
   template SHA-256, secret file names only), `decision.json` `identity_lanes`,
   `run_status.json` `identity_lanes`, and the report's lane table. Any lane that blocks

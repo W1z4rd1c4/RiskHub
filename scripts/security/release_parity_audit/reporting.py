@@ -64,6 +64,90 @@ def identity_lane_report_lines(identity_lanes: dict[str, Any], evidence_path: Pa
     return lines
 
 
+_SUMMARY_REASON_LIMIT = 240
+# Negative-network result fields echoed into job logs (all non-secret evidence).
+_NEGATIVE_NETWORK_SUMMARY_FIELDS: tuple[tuple[str, str], ...] = (
+    ("schema", "schema"),
+    ("status", "status_reported"),
+    ("candidate_git_sha", "candidate_git_sha"),
+    ("mfa_policy", "mfa_policy"),
+    ("microsoft_attempts", "microsoft_identity_connection_attempts"),
+    ("exit_code", "exit_code"),
+    ("observed_events", "observed_events"),
+)
+
+
+def _one_line(value: object, limit: int = _SUMMARY_REASON_LIMIT) -> str:
+    text = " ".join(str(value).split())
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def _joined(value: object) -> str:
+    if isinstance(value, dict):
+        return ", ".join(f"{key}={_joined(item)}" for key, item in value.items()) or "-"
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value) or "-"
+    return "-" if value is None else str(value)
+
+
+def _negative_network_summary_lines(details: dict[str, Any]) -> list[str]:
+    fields = " ".join(f"{label}={details.get(key)}" for label, key in _NEGATIVE_NETWORK_SUMMARY_FIELDS)
+    return [
+        f"      result: {fields}",
+        f"      blocked_hosts: {_joined(details.get('blocked_hosts'))}",
+        f"      journeys: {_joined(details.get('journeys'))}",
+        f"      images: {_joined(details.get('images'))}",
+        f"      image_ids: {_joined(details.get('image_ids'))}",
+        f"      boundary: {_joined(details.get('boundary'))}",
+    ]
+
+
+def identity_lane_summary_lines(
+    identity_lanes: dict[str, Any] | None,
+    *,
+    decision: dict[str, Any] | None = None,
+    findings: list[dict[str, Any]] | None = None,
+) -> list[str]:
+    """Concise, secret-free lane evidence for job logs: statuses, checks and native results.
+
+    Only statuses, check ids, single-line reasons of non-passing checks and the
+    negative-network result fields are printed; secret values and file contents never are.
+    """
+    lanes = identity_lanes or {}
+    lines = [
+        "Identity lanes (ADR-019 section 5): "
+        f"candidate={lanes.get('candidate_git_sha')} matrix_complete={lanes.get('matrix_complete')} "
+        f"release_acceptable={lanes.get('release_acceptable')}"
+    ]
+    if not lanes.get("lanes"):
+        lines.append("  no identity lane evidence was recorded")
+    for lane in lanes.get("lanes", []):
+        lines.append(
+            f"- {lane.get('id')}: {lane.get('status')} "
+            f"(mandatory={lane.get('mandatory')}, blocks_release={lane.get('blocks_release')})"
+        )
+        for check in lane.get("checks", []):
+            status = check.get("status")
+            reason = "" if status == "PASS" else f" - {_one_line(check.get('reason', ''))}"
+            lines.append(f"    {check.get('id')}: {status}{reason}")
+            if check.get("id") == "negative_network" and check.get("details"):
+                lines.extend(_negative_network_summary_lines(dict(check["details"])))
+    if decision is not None:
+        blocking = [str(item.get("id")) for item in findings or [] if item.get("severity") in {"P0", "P1"}]
+        lines.append(
+            f"Release decision: {decision.get('decision', 'UNKNOWN')}; "
+            f"P0/P1 findings: {', '.join(blocking) or 'none'}"
+        )
+    return lines
+
+
+def identity_lane_summary_markdown(lines: list[str]) -> str:
+    """The same summary as a GitHub step-summary section (fences in values are defused)."""
+    fence = "`" * 3
+    body = "\n".join(line.replace(fence, "` ` `") for line in lines)
+    return f"### Identity lane evidence\n\n{fence}text\n{body}\n{fence}\n"
+
+
 def build_identity_lanes_report(
     *,
     run_id: str,
