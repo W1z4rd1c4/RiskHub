@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[4]
 
 
 def _existing_locks():
-    path = ROOT / "tests/backend/pytest/test_architecture_deepening_contracts.py"
+    path = ROOT / "tests/backend/pytest/test_architecture_deepening_read_models.py"
     spec = importlib.util.spec_from_file_location("pilot_existing_deepening", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
