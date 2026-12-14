@@ -81,7 +81,7 @@ export function HistoryTimeline({
                     const isIconComponent = IconComponent && typeof IconComponent === 'function';
 
                     return (
-                        <div key={item.id} className="relative flex gap-4 group">
+                        <div key={item.id} className="relative flex gap-4">
                             {/* Status dot */}
                             <div className={cn(
                                 "relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2",
@@ -94,10 +94,8 @@ export function HistoryTimeline({
                             </div>
 
                             {/* Content */}
-                            <Card padding="compact" className={cn(
-                                'flex-1 transition-colors group-hover:bg-tint/[0.03]',
-                                statusBorderColors[status]
-                            )}>
+                            {/* A static entry: no hover affordance (#188); its action is the button inside. */}
+                            <Card padding="compact" className={cn('flex-1', statusBorderColors[status])}>
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2">

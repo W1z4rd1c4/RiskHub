@@ -244,7 +244,7 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                         </div>
                     );
                     return kpi.href ? (
-                        <Link key={kpi.key} to={kpi.href} className={cn(cardClassName(), 'block hover:bg-tint/5 transition-colors')}>
+                        <Link key={kpi.key} to={kpi.href} className={cn(cardClassName({ interactive: true }), 'block focus-ring')}>
                             {content}
                         </Link>
                     ) : (
