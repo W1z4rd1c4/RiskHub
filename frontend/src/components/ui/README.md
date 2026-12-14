@@ -271,21 +271,25 @@ owners instead of local size/weight combinations; nothing renders below 11px.
 | Section title | `h2` | `font-heading text-xl font-semibold text-foreground` | `CardHeader` / `DetailSection` |
 | Card / subsection title | `h3` | `font-heading text-base font-semibold text-foreground` | `CardHeader titleAs="h3"`, `CardTitle as="h3"` |
 | Field label (form control, incl. required) | `label` | `text-sm font-medium leading-none text-foreground`; `required` adds the aria-hidden `*` at the same size, never an 11px or uppercase label | `Field` / `Label` |
-| Field label (read-only value) — **named exception** | `dt` | `.text-eyebrow` (11px / 600 / uppercase / `tracking-wide` / muted) | `DetailField` |
+| Eyebrow label / overline (section kicker, card caption, KPI or chart caption) | `p`, `span`, `h3` per structure | `.text-eyebrow` (11px / 600 / uppercase / `tracking-wide` / muted) | `CardHeader` `eyebrow` |
+| Field label (read-only value) | `dt` | `.text-eyebrow`, as an eyebrow label over its value | `DetailField` |
 | Field value | `dd`, `p` | `text-sm text-foreground` | `DetailField` |
 | Operational timestamp (freshness, history entry, last activity) | `time` | `text-xs font-medium text-muted-foreground` (12px, sentence case), never `.text-eyebrow` | `DashboardHeader` freshness, `HistoryTimeline` |
 | Supporting metadata | `span`, `p`, `time` | `text-sm font-medium text-muted-foreground` in a header metadata row, else `text-xs text-muted-foreground`; page and record descriptions stay at body size in `font-medium text-muted-foreground` | `EntityDetailHeader` `metadata` / `description`, `PageHeader` `description` |
 | Chart annotation (legend, axis tick, reference label) | `li`, SVG `text` | `text-xs font-medium text-muted-foreground`; values `font-semibold tabular-nums text-foreground` | `ChartFrame` legend, `useChartTheme` |
 
-The read-only field label (a `DetailField` `dt`, or the same caption over a
-read-only value) is the one named exception to #181's 12px
-sentence-case target for labels and metadata: ADR-015 D6 permits 11px only for
-`.text-eyebrow` and the `Badge` `sm` size, and a `DetailField` `dt` is a short,
-static caption above a `text-sm` value in a dense multi-column `dl` grid, where
-the uppercase eyebrow separates caption from value without a heavier weight or
-extra row height. It is never interactive, never a form label, never a required
-marker and never a timestamp; form labels, required markers and operational
-timestamps stay at 12px or more in sentence case.
+ADR-015 D6 allows 11px in two places only: eyebrow labels through the one
+`.text-eyebrow` utility, and the `Badge` `sm` size. The eyebrow role is a short,
+static, non-interactive caption or overline that sits above or beside the content
+it names: a section or card kicker, a KPI or chart caption, and the read-only field
+label (a `DetailField` `dt`, or the same caption over a read-only value) in a dense
+`dl` grid, where the uppercase eyebrow separates caption from value without a
+heavier weight or extra row height. Labels that name a form control (including a
+group label referenced by `aria-labelledby`), required markers and operational
+timestamps are not eyebrows: they use the field-label and operational-timestamp
+roles above, at 12px or more in sentence case (#181 criterion 3). The
+UI-consistency ratchet holds `<time>` elements styled with `.text-eyebrow` at zero
+(`time-eyebrow`).
 
 Use sentence case for ordinary headings; keep domain-required labels and
 canonical values as written. KPI values are `<p>`, never headings. A compact

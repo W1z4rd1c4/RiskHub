@@ -163,7 +163,7 @@
     }
   },
   "vendor_assignment": {
-    "label": "Linked Vendors",
+    "label": "Linked vendors",
     "help": "Attach this KRI to one or more vendors in the same save transaction without changing its parent risk.",
     "search_placeholder": "Search vendors...",
     "empty": "No vendors found.",
