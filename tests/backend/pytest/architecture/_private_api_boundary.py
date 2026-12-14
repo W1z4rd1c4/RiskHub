@@ -32,10 +32,41 @@ class Surface:
 
 
 def _declaration_bindings(tree: ast.Module) -> list[ast.AST]:
-    """Every node that binds a declaration name anywhere in a module."""
+    """Every node that binds, mutates or reflects a declaration name anywhere in a module.
+
+    Besides plain bindings this includes except/match captures, any use of a
+    declaration other than `list(NAME)` (for `__all__`), a string naming a
+    declaration (`setattr(module, "CALLER_EXPORTS", ...)`, `globals()[...]`), a
+    wildcard import and a rebound `list`: each could change the declared value
+    after its literal assignment.
+    """
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    list_rebound = False
     found: list[ast.AST] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            if node.id not in _DECLARATIONS:
+                continue
+            owner = parents.get(node)
+            projected = (
+                isinstance(owner, ast.Call)
+                and isinstance(owner.func, ast.Name)
+                and owner.func.id == "list"
+                and owner.args == [node]
+                and not owner.keywords
+            )
+            if not projected:
+                found.append(node)
+            continue
+        if (isinstance(node, ast.Constant) and node.value in _DECLARATIONS) or (
+            isinstance(node, ast.Attribute) and node.attr in _DECLARATIONS
+        ):
+            found.append(node)
+            continue
+        if isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names):
+            found.append(node)
+            continue
+        if isinstance(node, ast.Name):
             names = {node.id}
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names = {node.name}
@@ -43,10 +74,19 @@ def _declaration_bindings(tree: ast.Module) -> list[ast.AST]:
             names = {node.asname or node.name.split(".")[0]}
         elif isinstance(node, (ast.Global, ast.Nonlocal)):
             names = set(node.names)
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            names = {node.name}
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            names = {node.rest}
+        elif isinstance(node, ast.arg):
+            names = {node.arg}
         else:
             continue
+        list_rebound = list_rebound or "list" in names
         if names & _DECLARATIONS:
             found.append(node)
+    if list_rebound and found:
+        found.append(tree)
     return found
 
 
@@ -79,7 +119,8 @@ def declared_packages(root: Path) -> tuple[str, ...]:
             and isinstance(statement.targets[0], ast.Name)
         }
         assert all(id(node) in literal_targets for node in bindings), (
-            f"private API {relative}: conditional, nested, annotated, augmented or imported declaration"
+            f"private API {relative}: conditional, nested, annotated, augmented, imported, mutated or reflected"
+            " declaration"
         )
         found.append("app.services." + path.parent.name)
     return tuple(found)
@@ -127,14 +168,20 @@ def declaration_registry_drift(
     pending: tuple[str, ...],
     *,
     ceiling: int,
+    floor: int = 0,
 ) -> dict[str, list[str]]:
-    """Differences between discovery and the registries; pending must be required minus declared."""
+    """Differences between discovery and the registries; pending must be required minus declared.
+
+    `floor` pins the size of the required list, so a package cannot leave it
+    (together with its declaration) without a visible change to the pin.
+    """
     declared_names = {package.removeprefix("app.services.") for package in declared}
     drift = {
         "undeclared_not_pending": sorted(set(required) - declared_names - set(pending)),
         "stale_pending": sorted(set(pending) & declared_names),
         "pending_not_required": sorted(set(pending) - set(required)),
         "over_ceiling": [f"{len(pending)} > {ceiling}"] if len(pending) > ceiling else [],
+        "under_floor": [f"{len(required)} < {floor}"] if len(required) < floor else [],
     }
     return {kind: entries for kind, entries in drift.items() if entries}
 
@@ -563,6 +610,52 @@ def violations(
             break
     visitor.visit(tree)
     return sorted(set(found))
+
+
+# Production callers the repository-wide boundary scan covers, relative to the repository root.
+SCANNED_FOLDERS = ("backend/app", "backend/scripts", "scripts")
+
+
+def caller_violations(
+    root: Path,
+    surfaces: tuple[Surface, ...] | None = None,
+    *,
+    exceptions: frozenset[tuple[str, str]] = frozenset(),
+) -> list[str]:
+    """The repository-wide caller scan: every production module under `root` against the declarations.
+
+    Sandboxed move proofs pass their copied tree as `root`; it must contain every
+    scanned folder, so a missing copy cannot shrink the scan.
+    """
+    surfaces = load_surfaces(root) if surfaces is None else surfaces
+    errors: list[str] = []
+    for relative in SCANNED_FOLDERS:
+        folder = root / relative
+        assert folder.is_dir(), f"private API scan folder missing: {folder}"
+        for path in sorted(folder.rglob("*.py")):
+            if "__pycache__" in path.parts:
+                continue
+            base = root / "backend" if path.is_relative_to(root / "backend") else root
+            parts = path.relative_to(base).with_suffix("").parts
+            caller = ".".join(parts[:-1] if path.name == "__init__.py" else parts)
+            errors.extend(
+                violations(
+                    path.read_text(), caller, surfaces, is_package=path.name == "__init__.py", exceptions=exceptions
+                )
+            )
+    return errors
+
+
+def copy_scanned_folders(root: Path, sandbox: Path) -> None:
+    """Copy the scanned production folders into a sandbox for a tolerated-move proof."""
+    import shutil
+
+    for relative in SCANNED_FOLDERS:
+        shutil.copytree(
+            root / relative,
+            sandbox / relative,
+            ignore=shutil.ignore_patterns("__pycache__", ".venv", "node_modules"),
+        )
 
 
 def assert_sources(root: Path, sources: dict[str, str]) -> None:

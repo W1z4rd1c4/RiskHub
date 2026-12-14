@@ -15,7 +15,12 @@ from pathlib import Path
 
 import pytest
 
-from tests.backend.pytest.architecture._private_api_boundary import load_surfaces, violations
+from tests.backend.pytest.architecture._private_api_boundary import (
+    caller_violations,
+    copy_scanned_folders,
+    load_surfaces,
+    violations,
+)
 
 pytestmark = pytest.mark.contract
 
@@ -31,17 +36,6 @@ FAMILY_C = (
     "app.services._vendor_governance",
     "app.services._vendor_links",
 )
-
-
-def _caller_errors(root: Path, surfaces) -> list[str]:
-    """Run the boundary checker over every production module under `root/backend/app`."""
-    errors = []
-    base = root / "backend"
-    for path in sorted((base / "app").rglob("*.py")):
-        parts = path.relative_to(base).with_suffix("").parts
-        caller = ".".join(parts[:-1] if path.name == "__init__.py" else parts)
-        errors.extend(violations(path.read_text(), caller, surfaces, is_package=path.name == "__init__.py"))
-    return errors
 
 
 def _binding_targets(initializer: Path) -> dict[str, tuple[str, str]]:
@@ -65,13 +59,13 @@ def _defines(module: Path, name: str) -> bool:
 def test_family_c_packages_are_declared_and_enforced() -> None:
     declared = {surface.package for surface in load_surfaces(ROOT)}
     assert set(FAMILY_C) <= declared
-    assert _caller_errors(ROOT, load_surfaces(ROOT)) == []
+    assert caller_violations(ROOT) == []
 
 
 def test_moving_inbox_operations_to_a_new_leaf_keeps_callers_and_declaration(tmp_path: Path) -> None:
     """Tolerated internal move: only the package's own binding changes; callers stay legal."""
     sandbox = tmp_path / "repo"
-    shutil.copytree(ROOT / "backend/app", sandbox / "backend/app", ignore=shutil.ignore_patterns("__pycache__"))
+    copy_scanned_folders(ROOT, sandbox)
     package = sandbox / "backend/app/services/_notification_inbox"
     original, moved = package / "lifecycle.py", package / "inbox_operations.py"
     original_bytes = original.read_bytes()
@@ -89,7 +83,7 @@ def test_moving_inbox_operations_to_a_new_leaf_keeps_callers_and_declaration(tmp
     assert load_surfaces(sandbox) == load_surfaces(ROOT)
     endpoint = "backend/app/api/v1/endpoints/notifications.py"
     assert (sandbox / endpoint).read_bytes() == (ROOT / endpoint).read_bytes()
-    assert _caller_errors(sandbox, load_surfaces(sandbox)) == []
+    assert caller_violations(sandbox) == []
     # The moved binding is real: every target names the new leaf, which defines the name.
     targets = _binding_targets(initializer)
     assert {module for module, _ in targets.values()} == {new_path}

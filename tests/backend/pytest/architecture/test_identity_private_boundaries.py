@@ -8,12 +8,16 @@ root names fail for endpoints, and the narrow adapter roles stay narrow.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
 
-from tests.backend.pytest.architecture._private_api_boundary import load_surfaces, violations
+from tests.backend.pytest.architecture._private_api_boundary import (
+    caller_violations,
+    copy_scanned_folders,
+    load_surfaces,
+    violations,
+)
 
 pytestmark = pytest.mark.contract
 
@@ -27,22 +31,6 @@ FAMILY_B = (
 NEW_ENDPOINT = "app.api.v1.endpoints.renamed_identity_route"
 
 
-def _caller_violations(root: Path, surfaces) -> list[str]:
-    """The same scan as the repository-wide lock, over `root`'s application code."""
-    errors = []
-    folders = (
-        (root / "backend/app", root / "backend"),
-        (ROOT / "backend/scripts", ROOT / "backend"),
-        (ROOT / "scripts", ROOT),
-    )
-    for folder, base in folders:
-        for path in sorted(folder.rglob("*.py")):
-            parts = path.relative_to(base).with_suffix("").parts
-            caller = ".".join(parts[:-1] if path.name == "__init__.py" else parts)
-            errors.extend(violations(path.read_text(), caller, surfaces, is_package=path.name == "__init__.py"))
-    return errors
-
-
 def test_family_b_packages_are_declared() -> None:
     declared = {surface.package for surface in load_surfaces(ROOT)}
     assert set(FAMILY_B) <= declared
@@ -51,7 +39,7 @@ def test_family_b_packages_are_declared() -> None:
 def test_moving_orphan_resolution_plan_inside_the_package_is_tolerated(tmp_path: Path) -> None:
     """Rename the leaf that defines two declared names; only the package initializer follows it."""
     sandbox = tmp_path / "repo"
-    shutil.copytree(ROOT / "backend/app", sandbox / "backend/app", ignore=shutil.ignore_patterns("__pycache__"))
+    copy_scanned_folders(ROOT, sandbox)
     package = sandbox / "backend/app/services/_orphaned_items"
     original = package / "resolution_plan.py"
     moved = package / "remediation_plan.py"
@@ -74,7 +62,7 @@ def test_moving_orphan_resolution_plan_inside_the_package_is_tolerated(tmp_path:
     assert (sandbox / caller).read_bytes() == (ROOT / caller).read_bytes()
     sandbox_surfaces = load_surfaces(sandbox)
     assert sandbox_surfaces == load_surfaces(ROOT)
-    assert _caller_violations(sandbox, sandbox_surfaces) == []
+    assert caller_violations(sandbox, sandbox_surfaces) == []
 
     # A caller that had followed the old leaf path is still rejected after the move.
     leaf_caller = "from app.services._orphaned_items.remediation_plan import build_resolution_plan\n"
