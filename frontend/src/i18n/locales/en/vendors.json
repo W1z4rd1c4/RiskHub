@@ -13,6 +13,7 @@
   "actions": {
     "new": "New Vendor",
     "edit": "Edit",
+    "edit_vendor": "Edit Vendor",
     "save": "Save",
     "submit_for_approval": "Submit for approval",
     "create": "Create",
