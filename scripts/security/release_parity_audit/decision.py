@@ -161,6 +161,28 @@ def _docker_host_failure_log(command_log: object) -> Path | None:
     )
 
 
+def prod_readiness_failed_required_commands(fingerprint: Mapping[str, Any]) -> list[str]:
+    """Ids of the nested audit's failed required commands, read from its copied matrix.
+
+    Best-effort log evidence (R1-CI-4): it never changes a finding or the decision.
+    """
+    copied_to = fingerprint.get("copied_to")
+    if not isinstance(copied_to, str):
+        return []
+    matrix, error = _read_json_evidence(Path(copied_to) / "reports" / "command-matrix.json")
+    if error or not isinstance(matrix, list):
+        return []
+    return [
+        str(row["id"])
+        for row in matrix
+        if isinstance(row, dict)
+        and row.get("required") is True
+        and type(row.get("rc")) is int
+        and row["rc"] != 0
+        and isinstance(row.get("id"), str)
+    ]
+
+
 def release_decision_exit_code(decision: dict[str, Any]) -> int:
     return 0 if decision.get("decision") == "GO" else 1
 
@@ -1189,6 +1211,9 @@ def evaluate_findings_and_decision(
                     "run_rc": run_rc,
                     "child_summary": summary,
                     "evidence_error": evidence_error,
+                    "failed_required_commands": prod_readiness_failed_required_commands(
+                        fingerprint
+                    ),
                     "evidence": [str(fingerprints_dir / "runtime.json")],
                 }
             )
@@ -1207,6 +1232,9 @@ def evaluate_findings_and_decision(
                     "run_rc": run_rc,
                     "required_failures": summary["required_failures"],
                     "open_high_critical_count": summary["open_high_critical_count"],
+                    "failed_required_commands": prod_readiness_failed_required_commands(
+                        fingerprint
+                    ),
                     "evidence": [str(fingerprints_dir / "runtime.json")],
                 }
             )

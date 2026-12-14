@@ -1,0 +1,266 @@
+"""R1-CI-4: every full release parity run prints its decision and blocking findings.
+
+Hosted parity artifacts can be impossible to download, so the decision, the
+P0/P1 finding ids and one-line reasons must reach the job log and step summary.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SECURITY_SCRIPTS = REPO_ROOT / "scripts" / "security"
+if str(SECURITY_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SECURITY_SCRIPTS))
+
+REPORTING = importlib.import_module("release_parity_audit.reporting")
+CLI = importlib.import_module("release_parity_audit.cli")
+GATE = importlib.import_module("release_parity_audit.decision_gate")
+DECISION = importlib.import_module("release_parity_audit.decision")
+
+SECRET = "phase500-test-entra-client-secret"
+BLOCKING = [
+    {
+        "id": "P1-prod-readiness-evidence-invalid",
+        "severity": "P1",
+        "summary": "Production-readiness evidence is missing or invalid.",
+        "run_rc": 1,
+        "evidence_error": "production-readiness run status did not pass",
+        "failed_required_commands": ["p2_deploy_cli_init"],
+        "child_summary": {"note": SECRET},
+    },
+    {
+        "id": "P1-identity-lane-custom-docker-required-fail",
+        "severity": "P1",
+        "summary": "Identity lane custom-docker-required is FAIL; it is not release evidence.",
+        "lane_status": "FAIL",
+        "blocking_checks": ["negative_network=FAIL: no internal_dependencies\nsecond line"],
+    },
+    {"id": "P2-node-major-mismatch", "severity": "P2", "summary": "not blocking"},
+    {"id": "ENV-dev-sh-node-runtime-unavailable", "severity": "ENV", "summary": "host"},
+]
+
+
+def _decision(value: str = "NO-GO") -> dict[str, object]:
+    return {
+        "decision": value,
+        "identity_lanes": {
+            "statuses": {"entra-docker": "PASS", "custom-docker-required": "FAIL"},
+            "matrix_complete": True,
+            "release_acceptable": False,
+        },
+    }
+
+
+def test_decision_summary_names_decision_blocking_ids_reasons_and_safe_details() -> None:
+    lines = REPORTING.release_decision_summary_lines(_decision(), BLOCKING)
+    text = "\n".join(lines)
+
+    assert lines[0] == "Release parity decision: NO-GO"
+    assert lines[1] == "Blocking findings (P0/P1): 2"
+    assert (
+        "- P1-prod-readiness-evidence-invalid: Production-readiness evidence is missing or invalid."
+        in lines
+    )
+    assert "failed_required_commands=p2_deploy_cli_init" in text
+    assert "evidence_error=production-readiness run status did not pass" in text
+    assert "blocking_checks=negative_network=FAIL: no internal_dependencies second line" in text
+    assert "Identity lanes: entra-docker=PASS, custom-docker-required=FAIL" in text
+    # Only allowlisted scalar fields are echoed: nested payloads never are.
+    assert SECRET not in text
+    assert "P2-node-major-mismatch" not in text and "ENV-dev-sh" not in text
+    assert all("\n" not in line for line in lines)
+
+
+def test_decision_summary_is_bounded_and_reports_the_remainder() -> None:
+    findings = [
+        {"id": f"P0-finding-{index}", "severity": "P0", "summary": "x" * 900}
+        for index in range(30)
+    ]
+    lines = REPORTING.release_decision_summary_lines({"decision": "NO-GO"}, findings, limit=5)
+    finding_lines = [line for line in lines if line.startswith("- P0-finding-")]
+    assert len(finding_lines) == 5
+    assert all(len(line) <= 300 for line in lines)
+    assert lines[-1] == "- ... and 25 more P0/P1 findings (see findings.json)"
+
+
+def test_decision_summary_of_a_go_run_and_of_malformed_input() -> None:
+    assert REPORTING.release_decision_summary_lines({"decision": "GO"}, []) == [
+        "Release parity decision: GO",
+        "Blocking findings (P0/P1): 0",
+    ]
+    lines = REPORTING.release_decision_summary_lines(None, None)
+    assert lines[:2] == ["Release parity decision: UNKNOWN", "Blocking findings (P0/P1): 0"]
+
+
+class _FullAudit:
+    def __init__(self, root: Path, decision: str) -> None:
+        self.artifact_root = root
+        self.decision = _decision(decision)
+        self.findings = BLOCKING
+        self.identity_lanes = None
+
+    def run(self) -> None:
+        return None
+
+
+@pytest.mark.parametrize(("decision", "expected_rc"), [("NO-GO", 1), ("GO", 0)])
+def test_full_run_always_prints_its_decision_last(
+    tmp_path: Path, capsys, decision: str, expected_rc: int
+) -> None:
+    args = argparse.Namespace(
+        run_id="full", skip_prod_readiness=False, lane_summary=False, lane_summary_file=None
+    )
+    rc = CLI.run_audit(args, lambda **_: _FullAudit(tmp_path / "full", decision))
+    out = capsys.readouterr().out.splitlines()
+    assert rc == expected_rc
+    assert out[0] == str(tmp_path / "full")
+    assert out[1] == f"Release parity decision: {decision}"
+    assert "- P1-identity-lane-custom-docker-required-fail: " + BLOCKING[1]["summary"] in out
+
+
+def test_lane_summary_file_of_a_full_run_carries_the_decision(tmp_path: Path, capsys) -> None:
+    summary_file = tmp_path / "summary.md"
+    args = argparse.Namespace(
+        run_id="full", skip_prod_readiness=False, lane_summary=True, lane_summary_file=summary_file
+    )
+    assert CLI.run_audit(args, lambda **_: _FullAudit(tmp_path / "full", "NO-GO")) == 1
+    out = capsys.readouterr().out
+    # The decision block is printed once, after the lane evidence.
+    assert out.count("Release parity decision: NO-GO") == 1
+    assert out.index("Identity lanes (ADR-019 section 5)") < out.index("Release parity decision")
+    written = summary_file.read_text(encoding="utf-8")
+    assert "### Identity lane evidence" in written
+    assert "### Release parity decision" in written
+    assert "P1-prod-readiness-evidence-invalid" in written
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_empty_lane_summary_file_is_rejected_before_the_audit_runs(
+    monkeypatch, capsys, value: str
+) -> None:
+    # riskhub-audit-shell runs `env -i`, so "$GITHUB_STEP_SUMMARY" can expand to "";
+    # Path("") is ".", which used to raise IsADirectoryError after a 14-minute run.
+    monkeypatch.setattr(CLI, "ReleaseParityAudit", lambda **_: pytest.fail("audit must not run"))
+    monkeypatch.setattr(sys, "argv", ["parity", "--lane-summary", "--lane-summary-file", value])
+    with pytest.raises(SystemExit) as raised:
+        CLI.main()
+    assert raised.value.code == 2
+    assert "--lane-summary-file needs a file path" in capsys.readouterr().err
+
+
+def test_directory_lane_summary_file_is_rejected(monkeypatch, tmp_path: Path, capsys) -> None:
+    monkeypatch.setattr(sys, "argv", ["parity", "--lane-summary-file", str(tmp_path)])
+    with pytest.raises(SystemExit) as raised:
+        CLI.parse_args()
+    assert raised.value.code == 2
+    assert "is a directory" in capsys.readouterr().err
+
+
+def _write_results(root: Path, decision: str | None, findings: object = BLOCKING) -> None:
+    root.mkdir(parents=True)
+    if decision is not None:
+        (root / "decision.json").write_text(json.dumps(_decision(decision)), encoding="utf-8")
+    (root / "findings.json").write_text(json.dumps(findings), encoding="utf-8")
+
+
+def test_decision_gate_prints_blocking_findings_and_fails_closed(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "release-parity-audit-1-1"
+    _write_results(root, "NO-GO")
+    step_summary = tmp_path / "step.md"
+    step_summary.write_text("earlier\n", encoding="utf-8")
+
+    assert GATE.main(["--artifact-root", str(root), "--step-summary", str(step_summary)]) == 1
+    captured = capsys.readouterr()
+    assert "Release parity decision: NO-GO" in captured.out
+    assert "- P1-prod-readiness-evidence-invalid: " in captured.out
+    assert "Release blocked: parity decision is NO-GO" in captured.err
+    written = step_summary.read_text(encoding="utf-8")
+    assert written.startswith("earlier\n### Release parity decision")
+    assert SECRET not in captured.out + written
+
+
+def test_decision_gate_admits_only_go(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "go"
+    _write_results(root, "GO", findings=[])
+    assert GATE.main(["--artifact-root", str(root), "--step-summary", ""]) == 0
+    assert "Release parity decision: GO" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("decision_text", "findings_text"),
+    [
+        (None, "[]"),  # the audit crashed before its decision phase
+        ("{not json", "[]"),
+        (json.dumps(["GO"]), "[]"),
+        (json.dumps({"decision": "GO"}), "{not json"),
+    ],
+)
+def test_decision_gate_fails_closed_on_missing_or_malformed_evidence(
+    tmp_path: Path, capsys, decision_text: str | None, findings_text: str
+) -> None:
+    root = tmp_path / "broken"
+    root.mkdir()
+    if decision_text is not None:
+        (root / "decision.json").write_text(decision_text, encoding="utf-8")
+    (root / "findings.json").write_text(findings_text, encoding="utf-8")
+    assert GATE.main(["--artifact-root", str(root)]) == 1
+    captured = capsys.readouterr()
+    assert "Release parity decision:" in captured.out
+    assert "Release blocked" in captured.err
+
+
+def test_prod_readiness_findings_name_the_failed_required_commands(tmp_path: Path) -> None:
+    copied = tmp_path / "prod-readiness-audit-x"
+    (copied / "reports").mkdir(parents=True)
+    (copied / "reports" / "command-matrix.json").write_text(
+        json.dumps(
+            [
+                {"id": "meta_git_head", "required": True, "rc": 0},
+                {"id": "p2_deploy_cli_init", "required": True, "rc": 1},
+                {"id": "p2_preflight_invalid_host_range", "required": False, "rc": 1},
+                {"id": "p3_cli_deploy", "required": True, "rc": 2},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert DECISION.prod_readiness_failed_required_commands({"copied_to": str(copied)}) == [
+        "p2_deploy_cli_init",
+        "p3_cli_deploy",
+    ]
+    assert DECISION.prod_readiness_failed_required_commands({}) == []
+    (copied / "reports" / "command-matrix.json").write_text("{bad", encoding="utf-8")
+    assert DECISION.prod_readiness_failed_required_commands({"copied_to": str(copied)}) == []
+
+
+def _steps(workflow: str, job: str) -> list[dict[str, object]]:
+    document = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / workflow).read_text())
+    return document["jobs"][job]["steps"]
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job"),
+    [("release-readiness-audit.yml", "readiness-audit"), ("release.yml", "release-parity-gate")],
+)
+def test_full_audit_workflows_print_the_decision_even_when_the_audit_fails(
+    workflow: str, job: str
+) -> None:
+    steps = _steps(workflow, job)
+    audit = next(step for step in steps if step.get("name") == "Run full release parity audit")
+    assert "--lane-summary" in str(audit["run"])
+    # The audit step must not pass a step-summary path through riskhub-audit-shell's env -i.
+    assert "--lane-summary-file" not in str(audit["run"])
+    gate = next(step for step in steps if step.get("name") == "Enforce GO decision")
+    assert gate.get("if") == "always()"
+    run = str(gate["run"])
+    assert "python3 -m release_parity_audit.decision_gate" in run
+    assert '--artifact-root "tests/results/release-parity-audit-${RUN_ID}"' in run
+    assert '--step-summary "${GITHUB_STEP_SUMMARY}"' in run
+    assert steps.index(audit) < steps.index(gate)

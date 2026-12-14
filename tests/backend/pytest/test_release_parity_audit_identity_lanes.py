@@ -494,15 +494,19 @@ def test_lane_summary_reasons_are_single_line_and_bounded() -> None:
 
 
 def test_full_run_summary_names_the_decision_and_blocking_findings() -> None:
-    lines = REPORTING.identity_lane_summary_lines(
-        _lanes_payload({"custom-docker-optional": "INFRA_BLOCKED"}),
-        decision={"decision": "NO-GO"},
-        findings=[
+    # The decision block is shared with the always-run gate step (R1-CI-4).
+    lines = REPORTING.release_decision_summary_lines(
+        {"decision": "NO-GO"},
+        [
             {"id": "P1-identity-lane-custom-docker-optional-infra-blocked", "severity": "P1"},
             {"id": "P2-cosmetic", "severity": "P2"},
         ],
     )
-    assert lines[-1] == "Release decision: NO-GO; P0/P1 findings: P1-identity-lane-custom-docker-optional-infra-blocked"
+    assert lines[:3] == [
+        "Release parity decision: NO-GO",
+        "Blocking findings (P0/P1): 1",
+        "- P1-identity-lane-custom-docker-optional-infra-blocked",
+    ]
     assert REPORTING.identity_lane_summary_lines(None)[1] == "  no identity lane evidence was recorded"
 
 

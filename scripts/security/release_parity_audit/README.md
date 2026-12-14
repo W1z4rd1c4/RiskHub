@@ -14,6 +14,12 @@ Package-backed release parity audit harness.
 - `decision.py`
   - Findings and the GO/NO-GO decision, including the identity-lane `P1` findings and
     the lane summary recorded in `decision.json`.
+- `decision_gate.py`
+  - Standard-library `GO` gate the release workflows run with `if: always()` after the
+    audit: prints the decision, each `P0`/`P1` finding id with its one-line reason and the
+    lane statuses from `decision.json`/`findings.json`, appends them to
+    `--step-summary`, and exits 0 only for `GO` (missing or malformed evidence fails
+    closed).
 - `types.py`
   - Shared result dataclasses.
 - `identity_lanes.py`
@@ -90,10 +96,16 @@ only the matrix and writes no `decision.json`.
   check status, one-line reasons for non-passing checks, and for `custom-docker-*` the
   negative-network `schema`, `status`, `candidate_git_sha`, `mfa_policy`, Microsoft
   attempt count, `exit_code`, `observed_events`, `blocked_hosts`, `journeys`, `images`,
-  `image_ids` and `boundary`), plus the decision and `P0`/`P1` finding ids of a full run;
-  `--lane-summary-file FILE` appends the same summary as Markdown (CI passes
-  `$GITHUB_STEP_SUMMARY`). Workflow jobs that run lanes use both so the evidence stays
-  readable when artifacts cannot be downloaded.
+  `image_ids` and `boundary`); `--lane-summary-file FILE` appends the same summary as
+  Markdown (CI passes `$GITHUB_STEP_SUMMARY`; an empty or directory path is rejected
+  before the audit runs). Workflow jobs that run lanes use both so the evidence stays
+  readable when artifacts cannot be downloaded. The full-audit steps of `release.yml`
+  and the readiness workflow run inside `env -i` shells without `GITHUB_STEP_SUMMARY`,
+  so they pass `--lane-summary` only and `decision_gate.py` writes the step summary.
+- Every full run prints, last, `Release parity decision: <GO|NO-GO>`, the number of
+  `P0`/`P1` findings and up to 25 of them as `- <id>: <summary>` with allowlisted scalar
+  details (lane status, return codes, the nested prod-readiness audit's failed required
+  command ids, evidence errors); nested payloads and secret values are never printed.
 - Evidence: `fingerprints/identity-lanes.json` (per-lane checks, reasons, log paths,
   template SHA-256, secret file names only), `decision.json` `identity_lanes`,
   `run_status.json` `identity_lanes`, and the report's lane table. Any lane that blocks
