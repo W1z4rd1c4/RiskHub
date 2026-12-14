@@ -20,4 +20,5 @@ back, warning reason, en/cs) and `DetailField` `dl`/`dt`/`dd` semantics.
 `detailEditAction.test.tsx` renders the Risk, Control, KRI, Asset, Process, Threat and Vendor
 detail pages (MSW) and checks the #186 Edit action on each header: a visibly labelled `outline`
 button with the one decorative `Pencil` icon that still opens that entity's edit route (KRI: its
-edit dialog). The rendered cross-page comparison is `tests/frontend/e2e/ui-control-alignment.spec.ts`.
+edit dialog), and that no header offers Edit when the record's `capabilities.can_update` is false.
+The rendered cross-page comparison is `tests/frontend/e2e/ui-control-alignment.spec.ts`.
