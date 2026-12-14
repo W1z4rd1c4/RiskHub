@@ -61,15 +61,41 @@ After the public-fixture migration, a full tracked-readable token inventory foun
 the same-name deep catalog, discovery and manifest implementations remain. The
 frontend parser test continues importing its extractor from the deep catalog owner.
 `validate`, `main`, runner-used adapters and the defensive no-diff seam are retained.
+The last unused re-exports, `ContractPathReference` and `DiscoveredAuthzPath`, are
+also retired from the CLI adapter; `models.py` is their only home. The adapter keeps
+`Finding`, which is the return type of its public `validate`.
 
 Public CLI tests now cover synthetic base-ref findings, paired dates, typed catalog
-failures and the supported entrypoints after retirement. A small lower-level set
-remains intentional: actual policy/sensitive-path registration, canonical import
-identity, adapter ownership, directory authority, defensive no-diff behavior and
-installed hook/CI wiring cannot all be established by synthetic public fixtures.
+failures, the broad frontend doc-touch scope for a newly added page, and the
+supported entrypoints after retirement. They share the synthetic repository and its
+`run_cli`/`commit_all` helpers in `tests/backend/pytest/_authz_cli_test_support.py`.
+No test calls the adapter's private `_validate_doc_touch` any more.
+
+## Documented exception to the "public interface only" criterion (#268)
+
+#268 asks that validator tests use synthetic fixtures and call only the public
+interface (a base reference in, findings out). The tests below in
+`tests/backend/pytest/test_authz_capability_contract_validator.py` are the
+deliberate, reviewed exception. Each checks a fact that a synthetic public fixture
+cannot establish, so moving it onto the CLI would remove the control:
+
+- actual policy and sensitive-path registration: the real manifest's
+  `sensitive_change_paths`, frontend local-gate classifications and business-route
+  expectations, plus the omission mutants;
+- canonical import identity and adapter ownership: the deep modules import directly,
+  the adapter re-exports the canonical objects it keeps, and it holds no
+  implementation;
+- directory authority: the directory admin lifecycle stays split from the users
+  directory in the real contract;
+- the real contract passes `validate("HEAD", skip_doc_touch=True)`;
+- defensive no-diff behavior: `contract_manifest.validate_doc_touch` fails closed
+  when no diff context is supplied. The public CLI always supplies real git diffs, so
+  this fallback is reachable only through the owning module;
+- installed hook and CI wiring: pre-commit, Makefile and workflow inputs.
+
 Structure inventory markers retain strict coverage, date and malformed/duplicate
 checks, and any retained numeric claims must match measured Git-index facts. These
 markers are observed inventory declarations, not acceptance budgets. Whole-issue
-acceptance must acknowledge these retained implementation-only controls and the
-explicit opt-in string-array criterion correction; it must not claim all tests are
+acceptance acknowledges these retained implementation-only controls and the
+explicit opt-in string-array criterion correction; it does not claim all tests are
 public-only or change Markdown's documentation authority.

@@ -21,19 +21,11 @@ from authz_contract_validator import frontend_routes as frontend_route_validator
 from authz_contract_validator import git_inputs as git_input_collector  # noqa: E402
 from authz_contract_validator import markdown_validation  # noqa: E402
 from authz_contract_validator import runner as authz_runner  # noqa: E402
-from authz_contract_validator.models import (  # noqa: E402
-    ContractPathReference as AuthzContractPathReference,
-    DiscoveredAuthzPath as AuthzDiscoveredAuthzPath,
-    Finding as AuthzFinding,
-)
+from authz_contract_validator.models import Finding  # noqa: E402
 
 CONTRACT_MD = Path("docs/security/authorization-capability-contract.md")
 CONTRACT_JSON = Path("docs/security/authorization-capability-contract.json")
 CAPABILITY_CATALOG_JSON = Path("docs/security/capability-catalog.json")
-
-Finding = AuthzFinding
-ContractPathReference = AuthzContractPathReference
-DiscoveredAuthzPath = AuthzDiscoveredAuthzPath
 
 
 def _repo_path(path: Path) -> Path:
