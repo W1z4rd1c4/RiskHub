@@ -44,6 +44,8 @@ describe('DocumentationLibrary (shared by the admin page and the Settings tab, S
         const { onOpenDoc, onSelectTag } = renderLibrary(prefix);
         const user = userEvent.setup();
 
+        // #187: the tag filter is the shared segmented control, a named aria-pressed group.
+        expect(screen.getByRole('group', { name: 'Filter by tag' })).toContainElement(screen.getByTestId(`${prefix}-docs-filter-all`));
         expect(screen.getByTestId(`${prefix}-docs-filter-all`)).toHaveAttribute('aria-pressed', 'false');
         expect(screen.getByTestId(`${prefix}-docs-filter-onboarding`)).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByTestId(`${prefix}-docs-filter-exports-reports`)).toBeInTheDocument();

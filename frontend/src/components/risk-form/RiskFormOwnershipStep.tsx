@@ -5,6 +5,7 @@ import { Star, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import type { SafeTFunction } from '@/i18n/hooks';
@@ -102,27 +103,17 @@ export function RiskFormOwnershipStep({
             {(field) => (
               <>
                 {/* GAP-D-06: role chips show the translated role name; the code stays the filter value. */}
-                <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label={t('risks:form.owner_search.role_filter')}>
-                  <Button
-                    size="compact"
-                    variant={!roleFilter ? 'accent' : 'secondary'}
-                    onClick={() => setRoleFilter('')}
-                    aria-pressed={!roleFilter}
-                  >
-                    {t('common:labels.all')}
-                  </Button>
-                  {uniqueRoles.map((role) => (
-                    <Button
-                      key={role}
-                      size="compact"
-                      variant={roleFilter === role ? 'accent' : 'secondary'}
-                      onClick={() => setRoleFilter(role)}
-                      aria-pressed={roleFilter === role}
-                    >
-                      {roleLabel(role)}
-                    </Button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  aria-label={t('risks:form.owner_search.role_filter')}
+                  size="compact"
+                  className="mb-3"
+                  options={[
+                    { value: '', label: t('common:labels.all') },
+                    ...uniqueRoles.map((role) => ({ value: role, label: roleLabel(role) })),
+                  ]}
+                  value={roleFilter}
+                  onValueChange={setRoleFilter}
+                />
 
                 {formData.owner_id ? (
                   <div className={`flex items-center justify-between bg-accent/10 border rounded-xl px-4 py-3 ${fieldErrors.owner_id ? 'border-destructive' : 'border-accent/30'

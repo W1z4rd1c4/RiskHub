@@ -325,7 +325,8 @@
     "by_risk_type": "By Risk Type",
     "by_risk": "By Risk",
     "by_vendor": "By Vendor",
-    "by_flag": "By Flag"
+    "by_flag": "By Flag",
+    "label": "Register view"
   },
   "hero": {
     "page_title": "Enterprise Risk Management",
@@ -639,6 +640,7 @@
     "library_title": "Documentation Library",
     "library_subtitle": "Browse platform guides and reference manuals.",
     "filter_all": "All",
+    "filter_label": "Filter by tag",
     "no_matches_title": "No matching documents",
     "no_matches_subtitle": "Try another tag filter.",
     "view_manual": "View manual",

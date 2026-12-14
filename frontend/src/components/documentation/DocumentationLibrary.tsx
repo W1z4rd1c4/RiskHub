@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { EmptyState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
 import { cn } from '@/lib/utils';
@@ -143,30 +144,21 @@ export function DocumentationLibrary({
     return (
         <div className={cn('space-y-8', className)}>
             {availableTags.length > 0 && (
-                <section className="flex flex-wrap items-center gap-2">
-                    <Button
-                        size="compact"
-                        variant={selectedTag === 'all' ? 'accent' : 'outline'}
-                        aria-pressed={selectedTag === 'all'}
-                        onClick={() => onSelectTag('all')}
-                        data-testid={`${testIdPrefix}-docs-filter-all`}
-                    >
-                        {t('documentation.filter_all')}
-                    </Button>
-                    {availableTags.map((tag) => (
-                        <Button
-                            key={tag}
-                            size="compact"
-                            variant={selectedTag === tag ? 'accent' : 'outline'}
-                            aria-pressed={selectedTag === tag}
-                            onClick={() => onSelectTag(tag)}
-                            data-testid={`${testIdPrefix}-docs-filter-${sanitizeDocumentationTag(tag)}`}
-                            className="uppercase tracking-wider"
-                        >
-                            {tag}
-                        </Button>
-                    ))}
-                </section>
+                // #187: the tag filter narrows the cards already shown, so the shared segmented control.
+                <SegmentedControl
+                    aria-label={t('documentation.filter_label')}
+                    size="compact"
+                    options={[
+                        { value: 'all', label: t('documentation.filter_all'), testId: `${testIdPrefix}-docs-filter-all` },
+                        ...availableTags.map((tag) => ({
+                            value: tag,
+                            label: tag,
+                            testId: `${testIdPrefix}-docs-filter-${sanitizeDocumentationTag(tag)}`,
+                        })),
+                    ]}
+                    value={selectedTag}
+                    onValueChange={onSelectTag}
+                />
             )}
 
             {filteredDocs.length === 0 ? (

@@ -325,7 +325,8 @@
     "by_risk_type": "Dle typu rizika",
     "by_risk": "Dle rizika",
     "by_vendor": "Dle dodavatele",
-    "by_flag": "Dle příznaku"
+    "by_flag": "Dle příznaku",
+    "label": "Zobrazení registru"
   },
   "hero": {
     "page_title": "Řízení podnikových rizik",
@@ -639,6 +640,7 @@
     "library_title": "Knihovna dokumentace",
     "library_subtitle": "Procházejte návody platformy a referenční manuály.",
     "filter_all": "Vše",
+    "filter_label": "Filtrovat podle štítku",
     "no_matches_title": "Žádné odpovídající dokumenty",
     "no_matches_subtitle": "Zkuste jiný tag filtr.",
     "view_manual": "Zobrazit manuál",

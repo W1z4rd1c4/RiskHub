@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { RegisterListWorkingSet } from '@/pages/shared/useRegisterUrlWorkingSet';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -74,6 +74,10 @@ describe('RegisterListShell', () => {
         });
 
         expect(screen.getByRole('heading', { name: 'Processes' })).toBeInTheDocument();
+        // #187: the view switch is the shared segmented control, a named aria-pressed group.
+        const viewGroup = screen.getByRole('group', { name: 'Register view' });
+        expect(within(viewGroup).getAllByRole('button').map((button) => button.textContent)).toEqual(['All', 'By owner']);
+        expect(within(viewGroup).getByRole('button', { name: 'By owner' })).toHaveAttribute('aria-pressed', 'false');
         const all = screen.getByRole('button', { name: 'All' });
         expect(all).toHaveAttribute('aria-pressed', 'true');
         expect(all).not.toHaveAttribute('role', 'tab');
