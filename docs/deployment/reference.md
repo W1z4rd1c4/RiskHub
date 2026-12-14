@@ -11,18 +11,28 @@ Non-secret path:
 /etc/riskhub/riskhub.env
 ```
 
-Shared and provider-specific keys (Entra tenant/client keys apply only to Entra):
+Each installation uses exactly one identity deployment method
+([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)). Shared keys:
 
 - `PUBLIC_URL` (HTTPS origin only)
 - `AUTH_MODE` (`microsoft_sso` or `password`)
+- `DIRECTORY_PROVIDER` (`graph` or `none`, matching `AUTH_MODE`)
 - `ALLOWED_HOSTS`
-- `ENTRA_TENANT_ID`
-- `ENTRA_CLIENT_ID`
-- `DIRECTORY_PROVIDER`
-- `ENTRA_JIT_PROVISIONING_ENABLED`
-- `AUTH_SSO_ALLOW_EMAIL_LINK`
 - `BOOTSTRAP_ADMIN_EMAIL`
 - `BOOTSTRAP_CRO_EMAIL`
+
+Entra-method keys ([guide](identity-entra.md)); never present in a native config:
+
+- `ENTRA_TENANT_ID`
+- `ENTRA_CLIENT_ID`
+- `ENTRA_JIT_PROVISIONING_ENABLED`
+- `AUTH_SSO_ALLOW_EMAIL_LINK`
+- every other `ENTRA_*`, `AUTH_SSO_*`, `AD_DEPROVISION_*` and `GRAPH_*` key, and `BOOTSTRAP_*_EXTERNAL_ID`
+
+Native-method keys ([guide](identity-native.md)) are the `LOCAL_*` keys listed under
+[Native installation and bootstrap](#native-installation-and-bootstrap); never present
+in an Entra config. A populated key of the other method fails closed by name at
+render, preflight and startup; an empty value counts as unset.
 
 Optional keys:
 
@@ -50,10 +60,14 @@ Required files:
 - `secret_key`
 - `redis_password`
 
-Entra confidential credential files:
+Entra confidential credential files (Entra method only):
 
 - client secret mode: `entra_client_secret`
 - certificate mode: `entra_client_certificate_private_key`
+
+Native files (native method only): `local_auth_keyring`, `local_recovery_approvers`,
+`local_smtp_password`, optional `local_password_blocklist` and `local_smtp_ca`. A
+secret directory that contains the other method's files is refused before rendering.
 
 The Entra profile requires one supported Graph credential mechanism:
 
@@ -62,7 +76,7 @@ The Entra profile requires one supported Graph credential mechanism:
 
 If both are configured, certificate mode is preferred and becomes the active runtime mode.
 
-## Installation identity and staged native policy
+## Installation identity and native MFA policy
 
 Production API/scheduler startup validates the persisted profile, tenant and contract
 version. See [identity foundations](../security/identity-foundations.md) for the
@@ -70,8 +84,9 @@ operator-only `initialize`, `eligibility-report`, `adopt-entra` and `verify` com
 
 `LOCAL_MFA_POLICY` accepts `required` (default) or `optional` for the native
 `AUTH_MODE=password`, `DIRECTORY_PROVIDER=none` profile. Optional permits verified
-password-only users and admins; enabled factors remain required. The shared renderer supports both profiles; native production admission stays blocked until #208.
-This key is not a production enablement override.
+password-only users and admins; enabled factors remain required. Native production
+admission requires the complete secure profile (ADR-019 section 4); this key is not an
+override and is refused in an Entra configuration.
 
 ## Managed / Installer-Rendered Values
 
@@ -306,8 +321,8 @@ Linux target:
 - `DEBUG=false`
 - `MOCK_AUTH_ENABLED=false`
 - matching `AUTH_MODE`/`DIRECTORY_PROVIDER` from the selected profile and installation binding
-- `ENTRA_JIT_PROVISIONING_ENABLED=false`
-- `AUTH_SSO_ALLOW_EMAIL_LINK=false`
+- `ENTRA_JIT_PROVISIONING_ENABLED=false` (Entra method; absent from native runtime files)
+- `AUTH_SSO_ALLOW_EMAIL_LINK=false` (Entra method; absent from native runtime files)
 - `REFRESH_TOKEN_MIGRATION_GRACE=false`
 - `ACCESS_TOKEN_EXPIRE_MINUTES=30`
 - `PLATFORM_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES=15`
@@ -316,7 +331,9 @@ Linux target:
 - explicit `CORS_ORIGINS`
 - access-token bearer auth requires RiskHub access-token claims (`type=access`, `iss=riskhub`, `aud=riskhub-api`)
 - explicit `DATABASE_URL_FILE`
-- one valid Entra confidential credential mechanism for Graph directory access
+- Entra method: one valid Entra confidential credential mechanism for Graph directory access
+- native method: the complete secure profile (keyring, two recovery approvers, authenticated TLS SMTP, Redis, HTTPS origin, KDF budget); startup names each missing item
+- no configuration key or secret file of the other identity deployment method
 - reachable `REDIS_URL_FILE`
 - `/docs` and `/openapi.json` disabled in production
 - browser isolation headers (`Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`) intentionally omitted in the current baseline because RiskHub does not require cross-origin isolated browser capabilities
@@ -325,16 +342,15 @@ Linux target:
   - the scheduler runtime is not represented by exactly one running `__scheduler_runtime__` row
   - dead-letter outbox rows exist
 
-For staged native runtime inputs (SMTP, keyring, KDF limits and password policy), use
+For native runtime inputs (SMTP, keyring, KDF limits and password policy), use
 [native credentials](../security/identity-local-credentials.md#required-nonsecret-configuration-and-protected-inputs).
-The managed Entra renderer does not yet provision those inputs.
+The Entra method never renders or accepts those inputs.
 
 ## Native installation and bootstrap
 
-See [native installation preparation](production.md#native-installation-preparation-and-release-boundary)
-for `--user-management custom`, `LOCAL_MFA_POLICY=required` (default) or
-`LOCAL_MFA_POLICY=optional`, secret ownership, handoff/resume, upgrades and diagnostics.
-The same renderer supports Docker/Linux; source admission remains closed until #208.
+See the [native identity guide](identity-native.md) for `--user-management custom`,
+`LOCAL_MFA_POLICY=required` (default) or `LOCAL_MFA_POLICY=optional`, secret ownership,
+handoff/resume, upgrades and diagnostics. The same renderer supports Docker/Linux.
 Admin/CRO recipients choose passwords and completed accounts cannot be reset by bootstrap.
 
 Native provider inputs and protected files:
@@ -352,12 +368,14 @@ Native provider inputs and protected files:
 | `LOCAL_SMTP_PASSWORD_FILE` | Renderer-selected `secrets/local_smtp_password`; owner-only secret |
 | `LOCAL_SMTP_CA_FILE`, `LOCAL_PASSWORD_BLOCKLIST_FILE` | Optional protected absolute file paths mounted into native runtime/DB tasks |
 
-`--user-management entra|custom` selects the tuple only during fresh setup;
+`--user-management entra|custom` selects the tuple only during fresh setup and is
+mandatory for an unattended fresh install;
 `--mfa-policy required|optional` applies only to native configuration. Reruns preserve
 recorded values and conflicting flags fail. The advanced `deploy.sh diagnose --target
 docker|linux [--deep]` returns safe JSON from the installed runtime; deep probes SMTP
 TLS/authentication without sending mail. Status/doctor include this state; native
-external directory is `not_applicable`, not a health failure.
+external directory is `not_applicable`, not a health failure, and `release_admission`
+is `available` or `refused` (incomplete secure native profile).
 
 ## Identity backup and restore
 
