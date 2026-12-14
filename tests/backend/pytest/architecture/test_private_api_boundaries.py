@@ -95,6 +95,20 @@ def test_service_inversion_rejects_real_dependencies(source: str) -> None:
     assert endpoint_dependency_violations(source, "app.services.example")
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import sys\nsys.modules['app.api.v1.endpoints.users']",
+        "import importlib\ngetattr(importlib, 'import_module')('app.api.v1.endpoints.users')",
+        "import importlib.util\nimportlib.util.find_spec('app.api.v1.endpoints.users')",
+        "exec('from app.api.v1.endpoints import users')",
+    ],
+)
+def test_service_inversion_follows_dynamic_forms(source: str) -> None:
+    """#33 runs on the shared dependency-rule resolver, so it sees every form the resolver follows."""
+    assert endpoint_dependency_violations(source, "app.services.example")
+
+
 def test_service_inversion_allows_caller_metadata_strings() -> None:
     source = "CALLER_ROLES = {'app.api.v1.endpoints.example': 'query_adapter'}"
     assert endpoint_dependency_violations(source, "app.services.example") == []
@@ -114,6 +128,19 @@ def test_service_inversion_allows_caller_metadata_strings() -> None:
         "import app.services._risk_questionnaires as api\nconsume(api)",
         "import app.services._risk_questionnaires as api\nif flag:\n api = unrelated\n"
         "api.open_questionnaire_for_user(None)",
+        # Dynamic forms the dependency-rule resolver also follows (R2-Spec-O1, R2-Std-S1).
+        "import sys\nsys.modules['app.services._risk_questionnaires.lifecycle']",
+        "import sys\nsys.modules['app.services._risk_questionnaires'].open_questionnaire_for_user(None)",
+        "import sys\nsys.modules[computed]",
+        "import importlib.util\nimportlib.util.find_spec('app.services._risk_questionnaires.lifecycle')",
+        "import importlib.util\nspec = importlib.util.find_spec('app.services._risk_questionnaires.lifecycle')\n"
+        "importlib.util.module_from_spec(spec)",
+        "import pkgutil\npkgutil.resolve_name('app.services._risk_questionnaires.lifecycle:read_questionnaire_detail')",
+        "exec('from app.services._risk_questionnaires.lifecycle import open_questionnaire_for_user')",
+        "eval('__import__(\"app.services._risk_questionnaires\")')",
+        "exec(code)",
+        "import importlib\ngetattr(importlib, 'import_module')('app.services._risk_questionnaires.lifecycle')",
+        "import importlib\nimportlib.import_module(name='app.services._risk_questionnaires.lifecycle')",
     ],
 )
 def test_new_endpoint_cannot_escape_restrictive_default(source: str) -> None:
@@ -958,3 +985,35 @@ def test_class_getattr_is_not_a_lazy_module_root() -> None:
 
     source = "class Proxy:\n    def __getattr__(self, name):\n        return name\n"
     assert lazy_root_violations(source, "app.services.proxy") == []
+
+
+@pytest.mark.parametrize(
+    "seeded",
+    [
+        "import importlib.util\nimportlib.util.find_spec('app.services._auth_session.outcomes')",
+        "import pkgutil\npkgutil.resolve_name('app.services._auth_session.outcomes:resolve_sso_start')",
+        "exec('from app.services._auth_session.outcomes import resolve_sso_start')",
+        "exec(code)",
+        "import sys\nsys.modules[computed]",
+        "__import__('app.services._auth_session', fromlist=['outcomes'])",
+        "import importlib\nimportlib.import_module(name='app.services._auth_session.outcomes')",
+        "import app.services._auth_session.outcomes as leaf\nvars(leaf)['resolve_sso_start']",
+        "from app.services._auth_session import outcomes\noutcomes.__dict__['resolve_sso_start']",
+    ],
+)
+def test_dependency_rule_resolves_dynamic_forms(seeded: str) -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets
+
+    module, forbidden = "app.services._auth_session.refresh", ("app.services._auth_session.outcomes",)
+    errors = forbidden_import_targets(seeded, module, forbidden)
+    assert errors
+    assert all("<unresolved" in error or "outcomes" in error for error in errors), errors
+
+
+def test_literal_keyword_dynamic_import_is_resolved_not_rejected() -> None:
+    """`import_module(name="json")` names its target; only a computed target is unresolved."""
+    surfaces = load_surfaces(ROOT)
+    caller = "app.services.seeded_service"
+    assert violations("import importlib\nimportlib.import_module(name='json')", caller, surfaces) == []
+    (error,) = violations("import importlib\nimportlib.import_module(target)", caller, surfaces)
+    assert "pass a string literal" in error
