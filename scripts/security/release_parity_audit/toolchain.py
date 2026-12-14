@@ -1,19 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from release_parity_audit.startup_preflight import detect_dev_sh_effective_node
-
-
-@dataclass(frozen=True)
-class ToolchainSnapshot:
-    data: dict[str, Any]
-
-
-def build_toolchain_snapshot(data: dict[str, Any]) -> ToolchainSnapshot:
-    return ToolchainSnapshot(data=dict(data))
 
 
 def capture_toolchain(*, run_command, root_dir: Path, toolchain_log_reader=None) -> dict[str, Any]:
