@@ -52,4 +52,26 @@ describe('locale plural families (GAP-B-14)', () => {
     expect(t('items', { count: 4 })).toBe('4 položky');
     expect(t('items', { count: 1.5 })).toBe('1.5 položek');
   });
+
+  it('silently renders _other for a missing Czech _few form, so validate-plurals is the guard', async () => {
+    // docs/LOCALIZATION.md: i18next 27 resolves a missing cs form within Czech; it neither
+    // falls back to English nor reports a missing key. validate-plurals requires cs one/few/other.
+    const missingKeys: string[] = [];
+    const instance = i18n.createInstance();
+    await instance.init({
+      lng: 'cs',
+      fallbackLng: 'en',
+      saveMissing: true,
+      missingKeyHandler: (_lngs, _ns, key) => {
+        missingKeys.push(key);
+      },
+      resources: {
+        cs: { common: { items_one: '{{count}} položka', items_other: '{{count}} položek' } },
+        en: { common: { items_one: '{{count}} item', items_other: '{{count}} items' } },
+      },
+    });
+    const t = toSafeT(instance.getFixedT('cs', 'common'));
+    expect(t('items', { count: 3 })).toBe('3 položek');
+    expect(missingKeys).toEqual([]);
+  });
 });
