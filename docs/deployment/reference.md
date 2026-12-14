@@ -58,7 +58,10 @@ Required files:
 
 - `database_url`
 - `secret_key`
-- `redis_password`
+- `redis_password`: one line of any characters, including spaces, quotes, `#`
+  and backslashes; the renderer percent-encodes it into `REDIS_URL` and the Redis
+  service writes it to `redis.conf` as a quoted string. A blank file or one with an
+  interior line break is refused.
 
 Entra confidential credential files (Entra method only):
 
