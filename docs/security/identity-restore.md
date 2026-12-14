@@ -5,8 +5,10 @@ Owner: RiskHub Maintainer / Security and Operations
 This procedure extends the installed DB-task maintenance tools and ordinary
 PostgreSQL custom-format backups. It creates no separate backup service. Native
 production admission requires the complete secure profile ([ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)); these operations are independently
-rehearsed against disposable PostgreSQL and Redis. Cross-provider or cross-tenant
-conversion is not a restore operation.
+rehearsed against disposable PostgreSQL and Redis. The native Docker release lanes
+also run the planned procedure below with the candidate DB-task image inside their
+egress-blocked network ([TESTING](../TESTING.md#native-negative-network-lanes)).
+Cross-provider or cross-tenant conversion is not a restore operation.
 
 ## Maintenance and protected evidence
 

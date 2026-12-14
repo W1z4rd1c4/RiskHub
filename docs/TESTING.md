@@ -399,10 +399,16 @@ journeys are skipped by owner decision ([ADR-019 §5](./adr/ADR-019-separate-ide
 
 `tests/backend/pytest/test_native_negative_network.py` boots every native process in
 non-debug mode with the complete secure profile, under each `LOCAL_MFA_POLICY`, and
-runs the startup, onboarding, login, refresh, admin, status, recovery, doctor and
-in-place upgrade journeys (the upgrade re-runs migrations and preflight from the
+runs the startup, onboarding, login, refresh, admin, status, recovery, doctor,
+in-place upgrade and restore journeys (the upgrade re-runs migrations and preflight from the
 candidate DB-task image over the populated installation and signs the same User in
-again; no previous-release image is involved).
+again; no previous-release image is involved). The restore journey follows the planned
+[identity-safe restore](security/identity-restore.md) with the DB-task image's
+`scripts.identity_restore` (backup, `verify-backup` and `restore` each into a fresh
+empty database, `verify-cutover`, `review-status`, preflight with the restore
+contract) after a post-backup change; the restarted API signs the same administrator
+in again with a fresh factor proof, rejects the pre-restore access token, refresh
+token and recovery codes, and no longer lists the post-backup invitation.
 
 Two layers keep and count the zero-egress result:
 
