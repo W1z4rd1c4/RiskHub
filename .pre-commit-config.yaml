@@ -8,54 +8,54 @@ default_language_version:
   python: python3.13
 
 repos:
-  # General hooks
+  # General checks (no whitespace rewriters: ruff's W rules cover Python, and dated or
+  # generated files must keep their bytes)
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.5.0
     hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
       - id: check-yaml
       - id: check-json
+        # tsconfig files are JSONC (comments, trailing commas), which TypeScript accepts.
+        exclude: ^frontend/tsconfig(\.[a-z0-9-]+)?\.json$
       - id: check-added-large-files
         args: ['--maxkb=1000']
       - id: check-merge-conflict
-      - id: detect-private-key
 
-  # Python formatting
-  - repo: https://github.com/psf/black
-    rev: 24.4.2
-    hooks:
-      - id: black
-        language_version: python3.13
-
-  # Python linting
+  # Python linting (rev == v<the Ruff pin backend/requirements-dev.txt installs>;
+  # tests/backend/pytest/test_dependency_baseline_docs.py checks it)
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
     hooks:
-      - id: ruff
-        args: [--config=backend/ruff.toml]
+      # Same command as Backend Quality (lint.yml). Passing filenames would apply ruff.toml's
+      # `tests`/`scripts` excludes (--force-exclude) and skip tests/backend/pytest and backend/scripts.
+      - id: ruff-check
+        entry: bash -c 'cd backend && exec ruff check --config ruff.toml app ../tests/backend/pytest scripts "$@"' --
+        pass_filenames: false
         files: ^(backend/app|backend/scripts|tests/backend/pytest)/.*\.py$
-      - id: ruff
+      - id: ruff-check
         name: Ruff (manual autofix)
-        args: [--config=backend/ruff.toml, --fix]
+        entry: bash -c 'cd backend && exec ruff check --config ruff.toml app ../tests/backend/pytest scripts "$@"' --
+        args: [--fix]
+        pass_filenames: false
         files: ^(backend/app|backend/scripts|tests/backend/pytest)/.*\.py$
         stages: [manual]
 
-  # Python security - Bandit
+  # Python security - Bandit (rev == the bandit pin in backend/requirements-dev-constraints.txt;
+  # gates on high severity, like the Security workflow)
   - repo: https://github.com/PyCQA/bandit
-    rev: 1.7.8
+    rev: 1.9.4
     hooks:
       - id: bandit
-        args: ["--ini", "backend/.bandit"]
+        args: ["--ini", "backend/.bandit", "--severity-level", "high"]
         files: ^backend/app/.*\.py$
 
-  # Secrets detection - Gitleaks
+  # Secrets detection - Gitleaks (the Security workflow's scanner version; also detects private keys)
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.18.2
+    rev: v8.24.3
     hooks:
       - id: gitleaks
 
-  # Frontend linting
+  # Repository contracts and frontend linting
   - repo: local
     hooks:
       - id: public-repo-hygiene
@@ -69,7 +69,8 @@ repos:
         pass_filenames: false
       - id: eslint
         name: ESLint
-        entry: npm --prefix frontend exec eslint --
+        # Run from frontend/, like `npm run lint`, so frontend/eslint.config.js resolves.
+        entry: bash -c 'cd frontend && exec node_modules/.bin/eslint --no-warn-ignored "${@#frontend/}"' --
         language: system
         files: ^frontend/.*\.(js|jsx|ts|tsx)$
       - id: frontend-debt-budget
