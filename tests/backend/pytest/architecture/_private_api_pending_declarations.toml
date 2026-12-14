@@ -12,30 +12,4 @@
 schema_version = 1
 kind = "architecture"
 decision = "ARC-05"
-
-# --- family A (approvals/governed) ---
-
-[[pending]]
-package = "_approval_queue"
-reason = "#254 family A tranche: caller names not declared yet."
-issue = "#254"
-
-[[pending]]
-package = "_approval_execution"
-reason = "#254 family A tranche: caller names not declared yet."
-issue = "#254"
-
-[[pending]]
-package = "_entity_mutation_lifecycle"
-reason = "#254 family A tranche: caller names not declared yet."
-issue = "#254"
-
-[[pending]]
-package = "_kri_history"
-reason = "#254 family A tranche: caller names not declared yet."
-issue = "#254"
-
-[[pending]]
-package = "_governed_mutations"
-reason = "#254 family A tranche: caller names not declared yet."
-issue = "#254"
+pending = []
