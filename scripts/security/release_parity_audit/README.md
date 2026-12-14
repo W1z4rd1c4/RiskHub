@@ -60,6 +60,13 @@ only the matrix and writes no `decision.json`.
   optional `reason`), integer `microsoft_identity_connection_attempts` (must be 0),
   `exit_code` (must be 0), non-empty `blocked_hosts`, and `journeys` covering
   `startup`, `onboarding`, `login`, `refresh`, `admin`, `status`, `doctor`, `recovery`.
+- CI producers: the Release Parity Gate (`release.yml`), the audit-only readiness
+  workflow and `release-parity-fast.yml` run `make -f scripts/Makefile
+  identity-negative-network` against disposable PostgreSQL/Redis before evaluating the
+  lanes. In the fast workflow, `native-negative-network` uploads one artifact per
+  `custom-docker-*` lane and each of those `identity-lanes` jobs downloads only its own;
+  Entra and Linux lanes never read native evidence. A failed producer still lets the
+  lanes run, so the affected lane is `INFRA_BLOCKED` (no file) or `FAIL`, never `PASS`.
 - Evidence: `fingerprints/identity-lanes.json` (per-lane checks, reasons, log paths,
   template SHA-256, secret file names only), `decision.json` `identity_lanes`,
   `run_status.json` `identity_lanes`, and the report's lane table. Any lane that blocks
