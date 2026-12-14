@@ -199,8 +199,42 @@ Not started: `_approval_queue`, `_approval_execution`, `_entity_mutation_lifecyc
 
 ### Family B tranche
 
-Not started: `_directory_identity`, `_identity_access_lifecycle`, `_auth_session`,
-`_orphaned_items` are pending.
+`_directory_identity`, `_identity_access_lifecycle`, `_auth_session` and
+`_orphaned_items` declare their caller names. Every pre-existing root export stays
+available to service callers. HTTP adapters get a restrictive default and three
+narrow roles. `admin.orphans` is `repair_adapter`, the only route allowed direct
+(ungoverned) orphan resolution and its plan. `access` is `access_roster_adapter`
+and also reads `effective_platform_admin_ids`. `auth._shared` is
+`default_role_adapter` and may only resolve the safe default role. Five
+cross-package leaf imports moved to the package roots. They come from the
+`access`, `admin.orphans` and `orphaned_items` endpoints, from
+`ad_deprovision_service`, and from `_identity_restore` (three modules).
+`_orphaned_items` no longer re-exports the unused private
+`_get_fallback_owner_id`. No caller exception was added.
+`architecture/test_identity_private_boundaries.py` renames
+`_orphaned_items/resolution_plan.py` and rewires only the initializer. The
+declaration and every real caller still pass. It also checks undeclared names
+and the adapter roles.
+
+| Lock (`test_architecture_deepening_identity.py`) | Outcome |
+|---|---|
+| `directory_identity_package_uses_lifecycle_module` | P deleted (declaration). S "package defines no helpers" removed: layout only. The helpers' decisions are tested in `test_directory_import.py::test_directory_import_reactivates_user_for_auto_deprovision_reasons` and in the reenable test below |
+| `identity_access_routes_use_lifecycle_module` | P deleted. Routes reaching `requires_break_glass_for_reenable`, `flag_orphaned_items` or the import role rule is now an import rule: `test_identity_private_boundaries.py::test_identity_routes_cannot_reach_lifecycle_rules`. Directory reenable replaced by `test_directory_reenable_break_glass.py`: 403 on both user PATCH adapters, 200 under active break-glass, 403 after expiry. Deactivation flags orphans → `test_user_deactivation_orphans.py::test_user_deactivation_flags_orphaned_risks_and_controls`. Admin-only import → `test_directory_import.py::test_directory_import_requires_admin`. Role override flags stewarded threats → `test_directory_import.py::test_directory_role_override_flags_ciso_stewarded_threats` |
+| `identity_access_lifecycle_split_modules_own_decisions` | P deleted. S removed, with pointers. Commit and rollback with revocation and audit → `test_identity_revocation_acceptance.py::test_failed_transition_commit_rolls_back_authority_refresh_and_audit`. Last admin → `test_user_access_boundary.py::test_last_effective_admin_cannot_be_deactivated_through_either_patch`. Directory-owned fields → `test_user_access_boundary.py::test_sso_directory_identity_remains_read_only` and `::test_native_email_remains_on_verified_workflow`. CISO stewardship → `test_ict_register_ciso_stewardship.py::test_ciso_deactivation_and_role_loss_flag_stewarded_threats`. Reenable → the reenable test above |
+| `orphan_services_use_governance_definitions` | P and data check deleted. Replaced by `test_orphan_capability_requirements.py`. HTTP list capability flags must equal the resolution-plan requirements per type. Dry-run admin repair accepts exactly the advertised fields and refuses a missing owner or risk |
+| `orphan_resolution_requirements_come_from_governance` | P deleted. S removed → `test_orphan_resolution_plan.py::test_orphan_resolution_plan_requirements_match_supported_item_types`. A second rule copy is caught by the parity test above |
+| `auth_routes_use_session_outcome_module` | P deleted. S removed. Routes cannot import JIT or replay containment (import rule above). Behaviour pointers: `test_auth_refresh.py::test_refresh_endpoint_revokes_rotated_child_on_stale_replay`, `test_sso_exchange.py::test_sso_exchange_jit_creates_unknown_user`, `::test_sso_exchange_blocks_unknown_user_when_jit_disabled` |
+| `auth_session_outcomes_delegate_to_split_modules` | P and the positive "outcomes imports six modules" rule removed: layout only. The endpoint ban is `test_architecture_deepening_tooling.py::test_backend_service_modules_do_not_import_endpoint_adapters` |
+| `auth_session_split_modules_are_not_facade_back_wrappers` | D kept as an AST import rule. `refresh`, `sso_challenges` and `jit` import nothing from `_auth_session.outcomes`, with seeded relative/aliased/absolute back-imports rejected and sibling imports allowed. The varargs-forwarder and "outcomes contains no implementation" text checks were removed: facade thinness only. Pointers: `test_auth_refresh.py::test_refresh_endpoint_revokes_rotated_child_on_stale_replay`, `test_sso_exchange.py::test_sso_exchange_strict_mode_rejects_stale_tab_challenge` and `::test_sso_exchange_updates_entra_business_role_from_token_when_present` |
+| `corrective_architecture_gate_rejects_shallow_split_modules_identity` | D kept as an AST import rule. No `_auth_session` module except the cookie applier imports `fastapi.responses`, `starlette.responses` or `JSONResponse`, with seeded imports rejected. The `error_response` text check was removed: `contracts.py` cannot hold a response type without that import. The failure projection is tested by `test_sso_exchange.py::test_sso_exchange_strict_mode_rejects_stale_tab_challenge` |
+
+Mutation evidence. Disabling `ensure_directory_reenable_allowed` turns the users PATCH
+refusal into the generic upstream refusal, and the detail assertion fails. Disabling it
+together with the upstream eligibility guard returns 200 on both adapters (12 failures).
+A break-glass check that is never active fails the 200 case. If the orphan capability
+projection keeps its own owner rule, or the resolution plan hard-codes risk/control
+requirements, the parity assertion fails. If the KRI definition stops advertising the
+risk requirement that resolution enforces, the dry-run acceptance fails.
 
 ### Family C tranche
 

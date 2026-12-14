@@ -96,6 +96,36 @@ def test_endpoint_importing_undeclared_family_b_name_fails(source: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("caller", "source"),
+    [
+        # User and access routes delegate to the lifecycle; they cannot re-own its rules.
+        (
+            "app.api.v1.endpoints.users.detail",
+            "from app.services._directory_identity import requires_break_glass_for_reenable",
+        ),
+        ("app.api.v1.endpoints.access", "from app.services._orphaned_items import flag_orphaned_items"),
+        (
+            "app.api.v1.endpoints.directory",
+            "from app.services._identity_access_lifecycle import resolve_role_for_directory_import",
+        ),
+        (
+            "app.api.v1.endpoints.directory",
+            "from app.services._identity_access_lifecycle.directory_import import resolve_role_for_directory_import",
+        ),
+        # Session routes delegate refresh-replay containment and JIT provisioning.
+        (
+            "app.api.v1.endpoints.auth.refresh",
+            "from app.services._auth_session.refresh import _contain_rotated_refresh_replay",
+        ),
+        ("app.api.v1.endpoints.auth.sso", "from app.services._auth_session import resolve_jit_user"),
+        ("app.api.v1.endpoints.auth.sso", "from app.services._auth_session.jit import resolve_jit_user"),
+    ],
+)
+def test_identity_routes_cannot_reach_lifecycle_rules(caller: str, source: str) -> None:
+    assert violations(source, caller, load_surfaces(ROOT))
+
+
+@pytest.mark.parametrize(
     ("caller", "source", "allowed"),
     [
         # Direct (ungoverned) orphan resolution belongs to the platform-admin repair adapter only.
