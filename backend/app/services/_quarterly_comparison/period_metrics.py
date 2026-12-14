@@ -57,7 +57,7 @@ async def get_quarter_period_metrics(
         )
     failed_audits = await db.scalar(failed_audits_query)
 
-    controls_with_executions = select(ControlExecution.control_id.distinct()).where(
+    controls_with_executions = select(ControlExecution.control_id).distinct().where(
         ControlExecution.executed_at >= start, ControlExecution.executed_at < end
     )
     unaudited_controls_query = select(func.count(Control.id)).where(

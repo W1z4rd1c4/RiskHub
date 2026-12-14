@@ -151,7 +151,7 @@ async def build_available_periods(db: AsyncSession, current_user: User) -> dict[
     previous_quarter_year = current_year - 1 if current_quarter_number == 1 else current_year
     dept_ids = get_user_department_ids(current_user)
 
-    snapshot_years_query = select(QuarterlyMetricSnapshot.year.distinct()).order_by(QuarterlyMetricSnapshot.year)
+    snapshot_years_query = select(QuarterlyMetricSnapshot.year).distinct().order_by(QuarterlyMetricSnapshot.year)
     if dept_ids is None:
         snapshot_years_query = snapshot_years_query.where(QuarterlyMetricSnapshot.department_id.is_(None))
     elif dept_ids:
@@ -160,7 +160,7 @@ async def build_available_periods(db: AsyncSession, current_user: User) -> dict[
         snapshot_years_query = snapshot_years_query.where(false())
     snapshot_years = set(row[0] for row in (await db.execute(snapshot_years_query)).fetchall())
 
-    risk_years_query = select(func.extract("year", Risk.created_at).distinct()).where(Risk.created_at.isnot(None))
+    risk_years_query = select(func.extract("year", Risk.created_at)).distinct().where(Risk.created_at.isnot(None))
     if dept_ids is not None:
         if dept_ids:
             risk_years_query = risk_years_query.where(Risk.department_id.in_(dept_ids))
