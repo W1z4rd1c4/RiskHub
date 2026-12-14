@@ -171,7 +171,7 @@ Run based on change type:
 - Backend full SQLite suite (`make -f scripts/Makefile test`, ~60-95 min): runs on hosted CI as `Backend Tests` (`backend-postgres.yml`). For a pushed branch, dispatch it with `gh api -X POST repos/W1z4rd1c4/RiskHub/actions/workflows/backend-postgres.yml/dispatches -f ref=<branch> -f 'inputs[base_ref]=main'` (see `docs/development/README.md`, "Hosted CI runs").
 - Approval/timezone/Postgres-specific behavior: `cd backend && TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_dev@localhost:5432/riskhub_test pytest -m postgres -v`
 - Frontend unit/integration: `cd frontend && npm run test:run`
-- Frontend type safety: `cd frontend && npm run typecheck` (`tsc -b --noEmit` over the project references; a bare `npx tsc --noEmit` reads the solution-style `tsconfig.json`, whose `files` list is empty, and checks nothing)
+- Frontend type safety: `cd frontend && npm run typecheck` (`tsc -b --noEmit` over the project references; a bare `tsc --noEmit` reads the solution-style `tsconfig.json`, whose `files` list is empty, and checks nothing)
 - End-to-end flows: `make -f scripts/Makefile test-e2e`
 
 Testing expectations:

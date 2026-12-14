@@ -172,7 +172,7 @@ Use the smallest check that matches the work you changed:
 ```bash
 make -f scripts/Makefile test
 cd frontend && npm run test:run
-cd frontend && npx tsc --noEmit
+cd frontend && npm run typecheck
 make -f scripts/Makefile test-e2e
 ```
 
