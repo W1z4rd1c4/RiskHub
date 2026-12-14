@@ -1,12 +1,33 @@
 """Tests for the verify_audit_logs.py verification script."""
 
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 # Add backend scripts directory to path for import
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "backend" / "scripts"))
 from verify_audit_logs import verify_audit_log, verify_log_separation
+
+SCRIPT = Path(__file__).resolve().parents[3] / "backend" / "scripts" / "verify_audit_logs.py"
+
+
+def _entry(logger: str, event: str = "login") -> str:
+    return (
+        json.dumps(
+            {
+                "timestamp": "2024-01-01T12:00:00+00:00",
+                "level": "info",
+                "event": event,
+                "logger": logger,
+                "request_id": "req-1",
+            }
+        )
+        + "\n"
+    )
 
 
 class TestVerifyAuditLog:
@@ -238,6 +259,71 @@ class TestLogSeparation:
         assert not result.passed
         assert result.errors >= 1
         assert "separation violation" in result.error_messages[0].lower()
+
+    def test_non_audit_entry_in_audit_log_fails(self, tmp_path):
+        """The audit log side of the separation: only audit loggers may write there."""
+        app_log = tmp_path / "app.json.log"
+        audit_log = tmp_path / "audit.json.log"
+        app_log.write_text(_entry("app.main", "request"))
+        audit_log.write_text(_entry("audit") + _entry("app.main", "request"))
+
+        result = verify_log_separation(app_log, audit_log)
+
+        assert not result.passed
+        assert result.lines_verified == 3
+        assert result.error_messages == [
+            "Audit log line 2: Contains non-audit logger entry 'app.main' (separation violation)"
+        ]
+
+    def test_audit_log_is_checked_without_an_app_log(self, tmp_path):
+        audit_log = tmp_path / "audit.json.log"
+        audit_log.write_text(_entry("uvicorn.access", "request"))
+
+        result = verify_log_separation(tmp_path / "missing-app.json.log", audit_log)
+
+        assert not result.passed
+        assert result.error_messages == [
+            "Audit log line 1: Contains non-audit logger entry 'uvicorn.access' (separation violation)"
+        ]
+
+
+class TestDefaultLogsExitCode:
+    """The script's documented exit codes: 0 pass, 1 errors, 2 separation violation."""
+
+    @staticmethod
+    def _run(tmp_path: Path, *, app_log: str | None, audit_log: str | None) -> subprocess.CompletedProcess[str]:
+        # The script verifies <script dir>/../logs, so run a copy beside seeded logs.
+        scripts_dir = tmp_path / "scripts"
+        logs_dir = tmp_path / "logs"
+        scripts_dir.mkdir()
+        logs_dir.mkdir()
+        shutil.copy(SCRIPT, scripts_dir / SCRIPT.name)
+        if app_log is not None:
+            (logs_dir / "app.json.log").write_text(app_log)
+        if audit_log is not None:
+            (logs_dir / "audit.json.log").write_text(audit_log)
+        return subprocess.run(
+            [sys.executable, str(scripts_dir / SCRIPT.name)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+
+    @pytest.mark.parametrize(
+        ("app_log", "audit_log", "exit_code"),
+        [
+            (_entry("app.main", "request"), _entry("audit"), 0),
+            (_entry("app.main", "request"), _entry("audit") + "{not json\n", 1),
+            (_entry("audit"), _entry("audit"), 2),
+            (_entry("app.main", "request"), _entry("app.main", "request"), 2),
+            (None, _entry("app.main", "request"), 2),
+        ],
+        ids=["clean", "invalid-json", "audit-in-app-log", "app-in-audit-log", "app-in-audit-log-no-app-log"],
+    )
+    def test_exit_code(self, tmp_path, app_log, audit_log, exit_code):
+        result = self._run(tmp_path, app_log=app_log, audit_log=audit_log)
+        assert result.returncode == exit_code, result.stdout + result.stderr
 
 
 class TestLogRotationConfig:

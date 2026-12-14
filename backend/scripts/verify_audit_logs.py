@@ -2,17 +2,19 @@
 """
 Verification script for RiskHub Audit Logs.
 Ensures log entries are valid JSON, contain required SIEM fields, don't leak secrets,
-and validates separation invariants (audit logs have correct logger).
+and validates separation invariants (audit loggers write only to the audit log, and
+the audit log holds only audit loggers).
 
 Exit codes:
   0 - All checks pass
   1 - Errors found (invalid JSON, missing required fields)
-  2 - Separation violation (audit logger entries in wrong file)
+  2 - Separation violation (a logger's entries in the wrong file)
 """
 
 import json
 import re
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -28,6 +30,10 @@ SECRET_PATTERNS = [
     (re.compile(r'"secret_key"\s*:\s*"[^"]+?"', re.I), "secret_key field"),
     (re.compile(r'"hashed_password"\s*:\s*"[^"]+?"', re.I), "hashed_password field"),
 ]
+
+
+def _is_audit_logger(logger_name: str) -> bool:
+    return logger_name == "audit" or logger_name.startswith("audit.")
 
 
 @dataclass
@@ -100,7 +106,7 @@ def verify_audit_log(
             # Enforce audit logger name
             if enforce_logger:
                 logger_name = data.get("logger", "")
-                if logger_name != "audit" and not logger_name.startswith("audit."):
+                if not _is_audit_logger(logger_name):
                     result.errors += 1
                     result.error_messages.append(
                         f"Line {line_num}: Invalid logger for audit log: '{logger_name}' "
@@ -117,12 +123,31 @@ def verify_audit_log(
     return result
 
 
+def _logger_names(log_path: Path) -> Iterator[tuple[int, str | None]]:
+    """Yield (line number, logger name) for each non-blank line; None for a line that is not JSON."""
+    if not log_path.exists():
+        return
+    with open(log_path, "r", encoding="utf-8") as f:
+        for line_num, line in enumerate(f, 1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                # Malformed lines are verify_audit_log's concern, not separation's.
+                yield line_num, None
+                continue
+            yield line_num, str(data.get("logger", "")) if isinstance(data, dict) else ""
+
+
 def verify_log_separation(
     app_log_path: Path,
     audit_log_path: Path,
 ) -> VerificationResult:
     """
-    Verify that audit logger entries only appear in audit log (not app log).
+    Verify that audit logger entries appear only in the audit log, and that the
+    audit log holds only audit logger entries.
 
     Args:
         app_log_path: Path to the app log file
@@ -133,27 +158,19 @@ def verify_log_separation(
     """
     result = VerificationResult()
 
-    # Check app log doesn't contain audit entries
-    if app_log_path.exists():
-        with open(app_log_path, "r", encoding="utf-8") as f:
-            for line_num, line in enumerate(f, 1):
-                line = line.strip()
-                if not line:
-                    continue
+    for line_num, logger_name in _logger_names(app_log_path):
+        result.lines_verified += 1
+        if logger_name is not None and _is_audit_logger(logger_name):
+            result.errors += 1
+            result.error_messages.append(f"App log line {line_num}: Contains audit logger entry (separation violation)")
 
-                result.lines_verified += 1
-
-                try:
-                    data = json.loads(line)
-                    logger_name = data.get("logger", "")
-                    if logger_name == "audit" or logger_name.startswith("audit."):
-                        result.errors += 1
-                        result.error_messages.append(
-                            f"App log line {line_num}: Contains audit logger entry (separation violation)"
-                        )
-                except json.JSONDecodeError:
-                    # Ignore malformed lines in separation check
-                    pass
+    for line_num, logger_name in _logger_names(audit_log_path):
+        result.lines_verified += 1
+        if logger_name is not None and not _is_audit_logger(logger_name):
+            result.errors += 1
+            result.error_messages.append(
+                f"Audit log line {line_num}: Contains non-audit logger entry '{logger_name}' (separation violation)"
+            )
 
     return result
 
@@ -200,25 +217,25 @@ def main():
     audit_log = log_dir / "audit.json.log"
     app_log = log_dir / "app.json.log"
 
-    all_passed = True
+    exit_code = 0
 
     # Verify audit log
     if audit_log.exists():
         result = verify_audit_log(audit_log, enforce_logger=True)
         print_result(result, "Audit Log")
         if not result.passed:
-            all_passed = False
+            exit_code = 1
     else:
         print(f"\n⚠ Audit log not found: {audit_log}")
 
     # Verify separation
-    if app_log.exists() and audit_log.exists():
+    if app_log.exists() or audit_log.exists():
         sep_result = verify_log_separation(app_log, audit_log)
         print_result(sep_result, "Log Separation Check")
         if not sep_result.passed:
-            all_passed = False
+            exit_code = 2
 
-    sys.exit(0 if all_passed else 1)
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":
