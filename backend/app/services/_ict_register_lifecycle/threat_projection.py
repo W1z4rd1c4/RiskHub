@@ -18,7 +18,6 @@ from app.models import (
 from app.models.role import RoleType
 from app.schemas.threat import (
     ThreatListCapabilities,
-    ThreatListResponse,
     ThreatPendingChange,
     ThreatRead,
     ThreatStewardRead,
@@ -187,32 +186,3 @@ async def load_pending_threat_changes(
 
 def build_threat_collection_capabilities(current_user: User) -> ThreatListCapabilities:
     return ThreatListCapabilities(can_create=check_permission(current_user, "threats", "write"))
-
-
-def serialize_threat_list(
-    threats: list[Threat],
-    *,
-    current_user: User,
-    total: int,
-    offset: int,
-    limit: int,
-    pending_stewardship_orphan_ids: set[int] | None = None,
-    pending_changes: dict[int, ThreatPendingChange] | None = None,
-) -> ThreatListResponse:
-    pending_ids = pending_stewardship_orphan_ids or set()
-    changes = pending_changes or {}
-    return ThreatListResponse(
-        items=[
-            serialize_threat_detail(
-                threat,
-                current_user=current_user,
-                stewardship_pending=threat.id in pending_ids,
-                pending_change=changes.get(threat.id),
-            )
-            for threat in threats
-        ],
-        total=total,
-        offset=offset,
-        limit=limit,
-        capabilities=build_threat_collection_capabilities(current_user),
-    )

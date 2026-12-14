@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.audit import asset as audit_asset
 from app.core.exceptions import ValidationError
-from app.models import Asset, Department, User
-from app.models._archivable import archived_clause
-from app.schemas.asset import AssetCreate, AssetListResponse, AssetRead, AssetUpdate
+from app.models import User
+from app.schemas.asset import AssetCreate, AssetRead, AssetUpdate
 from app.services._asset_owner_lock import acquire_asset_owner_identity_locks
 from app.services.transaction_boundary import commit_service_boundary
 
@@ -22,26 +19,14 @@ from .asset_policy import (
     assert_asset_readable,
     assert_asset_restore_allowed,
     assert_asset_update_allowed,
-    asset_visibility_clause,
     load_asset,
 )
 from .asset_projection import (
-    load_asset_derived_blocks,
     serialize_asset_detail_with_primary,
-    serialize_asset_list,
 )
 from .lifecycle_adapters import (
     extract_updates,
-    load_register_page,
 )
-
-_SORT_COLUMNS = {
-    "name": Asset.name,
-    "asset_type": Asset.asset_type,
-    "owning_department": Asset.owning_department_id,
-    "lifecycle_state": Asset.lifecycle_state,
-    "created_at": Asset.created_at,
-}
 
 _ASSET_CRITICALITY_FILTER_CODES = {
     "Nízká": "low",
@@ -284,81 +269,3 @@ async def restore_asset_detail(
     restored = await load_asset(db, asset.id)
     assert restored is not None
     return await serialize_asset_detail_with_primary(db, restored, current_user=current_user)
-
-
-async def list_asset_register(
-    *,
-    db: AsyncSession,
-    current_user: User,
-    offset: int,
-    limit: int,
-    search: str | None,
-    include_archived: bool,
-    sort_by: str | None,
-    sort_order: str | None,
-    has_process_link: bool | None = None,
-    criticality: str | None = None,
-) -> AssetListResponse:
-    query = select(Asset).options(
-        selectinload(Asset.business_owner).selectinload(User.role),
-        selectinload(Asset.business_owner).selectinload(User.department),
-        selectinload(Asset.ict_owner).selectinload(User.role),
-        selectinload(Asset.ict_owner).selectinload(User.department),
-        selectinload(Asset.owning_department),
-    )
-    visibility_clause = asset_visibility_clause(current_user)
-    if visibility_clause is not None:
-        query = query.where(visibility_clause)
-    if not include_archived:
-        query = query.where(archived_clause(Asset, archived=False))
-    if search:
-        pattern = f"%{search}%"
-        query = query.where(
-            or_(
-                Asset.name.ilike(pattern),
-                Asset.asset_type.ilike(pattern),
-                Asset.business_owner.has(User.name.ilike(pattern)),
-                Asset.ict_owner.has(User.name.ilike(pattern)),
-                Asset.owning_department.has(Department.name.ilike(pattern)),
-                Asset.alternative_names.ilike(pattern),
-            )
-        )
-
-    if has_process_link is not None or criticality is not None:
-        candidates = list((await db.execute(query.order_by(Asset.id))).scalars().all())
-        derived_by_asset_id = await load_asset_derived_blocks(
-            db,
-            candidates,
-            current_user=current_user,
-        )
-        criticality_filter = (
-            _ASSET_CRITICALITY_FILTER_CODES.get(criticality, criticality) if criticality is not None else None
-        )
-        eligible_ids = []
-        for asset in candidates:
-            derived = derived_by_asset_id[asset.id]
-            if has_process_link is not None and ((derived.linked_process_count > 0) is not has_process_link):
-                continue
-            if criticality_filter is not None and derived.resulting_criticality != criticality_filter:
-                continue
-            eligible_ids.append(asset.id)
-        query = query.where(Asset.id.in_(eligible_ids))
-
-    rows, total = await load_register_page(
-        db=db,
-        query=query,
-        model=Asset,
-        offset=offset,
-        limit=limit,
-        sort_by=sort_by,
-        sort_order=sort_order,
-        sort_columns=_SORT_COLUMNS,
-    )
-    return await serialize_asset_list(
-        db,
-        list(rows),
-        current_user=current_user,
-        total=total,
-        offset=offset,
-        limit=limit,
-    )

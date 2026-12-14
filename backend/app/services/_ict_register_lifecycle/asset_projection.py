@@ -30,7 +30,6 @@ from app.schemas.asset import (
     AssetDepartmentRead,
     AssetDerived,
     AssetListCapabilities,
-    AssetListResponse,
     AssetOwnerRead,
     AssetPendingChange,
     AssetRead,
@@ -698,43 +697,3 @@ async def serialize_asset_detail_with_primary(
 
 def build_asset_collection_capabilities(current_user: User) -> AssetListCapabilities:
     return AssetListCapabilities(can_create=check_permission(current_user, "assets", "write"))
-
-
-async def serialize_asset_list(
-    db: AsyncSession,
-    assets: list[Asset],
-    *,
-    current_user: User,
-    total: int,
-    offset: int,
-    limit: int,
-) -> AssetListResponse:
-    reasons = await asset_reason_requirements(db, assets)
-    primary_map = await load_primary_process_ids(db, [asset.id for asset in assets], current_user=current_user)
-    blocks = await load_asset_derived_blocks(db, assets, current_user=current_user)
-    orphaned = await pending_asset_responsibility_roles(
-        db,
-        asset_ids=[asset.id for asset in assets],
-    )
-    pending, pending_asset_ids = await load_pending_asset_changes(
-        db, asset_ids=[asset.id for asset in assets], current_user=current_user
-    )
-    return AssetListResponse(
-        items=[
-            serialize_asset_detail(
-                asset,
-                current_user=current_user,
-                primary_process_id=primary_map.get(asset.id),
-                derived=blocks.get(asset.id),
-                orphaned_roles=orphaned.get(asset.id),
-                pending_change=pending.get(asset.id),
-                has_pending_change=asset.id in pending_asset_ids,
-                protected_change_requires_approval=reasons[asset.id],
-            )
-            for asset in assets
-        ],
-        total=total,
-        offset=offset,
-        limit=limit,
-        capabilities=build_asset_collection_capabilities(current_user),
-    )

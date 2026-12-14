@@ -70,7 +70,6 @@ from app.services._ict_register_reference.threat_categories import (
 )
 from app.services._ict_register_reference.vendor_values import (
     VENDOR_CONTROLLED_CODES_BY_FIELD,
-    VENDOR_DERIVED_CODE_TO_WORKBOOK_BY_FIELD,
     VENDOR_DERIVED_WORKBOOK_TO_CODE_BY_FIELD,
     VENDOR_VALUE_LABELS_BY_LOCALE,
     VENDOR_WORKBOOK_VALUE_BY_FIELD,
@@ -78,7 +77,6 @@ from app.services._ict_register_reference.vendor_values import (
     canonicalize_vendor_derived,
     vendor_controlled_value_code,
     vendor_country_category_code,
-    vendor_derived_workbook_value,
     vendor_regulatory_value,
     vendor_value_label,
     vendor_workbook_value,
@@ -121,7 +119,6 @@ __all__ = [
     "WORKBOOK_VENDOR_VALUE_TO_CODE_BY_FIELD",
     "WORKBOOK_ASSET_VALUE_TO_CODE_BY_FIELD",
     "VENDOR_CONTROLLED_CODES_BY_FIELD",
-    "VENDOR_DERIVED_CODE_TO_WORKBOOK_BY_FIELD",
     "VENDOR_DERIVED_WORKBOOK_TO_CODE_BY_FIELD",
     "VENDOR_VALUE_LABELS_BY_LOCALE",
     "VENDOR_WORKBOOK_VALUE_BY_FIELD",
@@ -143,7 +140,6 @@ __all__ = [
     "canonicalize_vendor_derived",
     "vendor_controlled_value_code",
     "vendor_country_category_code",
-    "vendor_derived_workbook_value",
     "vendor_regulatory_value",
     "vendor_value_label",
     "vendor_workbook_value",

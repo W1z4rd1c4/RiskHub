@@ -24,7 +24,7 @@ from app.core.audit import risk as audit_risk
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.permissions import visible_risk_ids
 from app.core.security import check_permission
-from app.models import Asset, Process, Risk, RiskAssetLink, RiskProcessLink, User
+from app.models import Process, Risk, RiskAssetLink, RiskProcessLink, User
 from app.schemas.risk import (
     RiskAssetLinkCreate,
     RiskAssetLinkRead,
@@ -101,13 +101,6 @@ async def _process_names_by_id(db: AsyncSession, process_ids: set[int]) -> dict[
         select(Process.id, Process.l1_process, Process.l2_subprocess).where(Process.id.in_(process_ids))
     )
     return {process_id: process_display_name(l1, l2) for process_id, l1, l2 in rows.all()}
-
-
-async def _asset_names_by_id(db: AsyncSession, asset_ids: set[int]) -> dict[int, str]:
-    if not asset_ids:
-        return {}
-    rows = await db.execute(select(Asset.id, Asset.name).where(Asset.id.in_(asset_ids)))
-    return {asset_id: name for asset_id, name in rows.all()}
 
 
 async def _visible_risk_labels(db: AsyncSession, current_user: User, risk_ids: set[int]) -> dict[int, tuple[str, str]]:
