@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -215,6 +216,99 @@ def test_decision_gate_fails_closed_on_missing_or_malformed_evidence(
     captured = capsys.readouterr()
     assert "Release parity decision:" in captured.out
     assert "Release blocked" in captured.err
+
+
+@pytest.mark.parametrize(
+    "blocking",
+    [
+        {"id": "P0-secret-in-image", "severity": "P0", "summary": "secret baked into image"},
+        {"id": "P1-identity-lane-custom-docker-optional-fail", "severity": "P1", "summary": "lane FAIL"},
+    ],
+)
+def test_decision_gate_refuses_go_that_contradicts_a_blocking_finding(tmp_path: Path, capsys, blocking) -> None:
+    """Seeded bypass (R2P-2): decision.json says GO but findings.json still has a P0/P1."""
+    root = tmp_path / "contradiction"
+    _write_results(root, "GO", findings=[blocking])
+    assert GATE.main(["--artifact-root", str(root)]) == 1
+    captured = capsys.readouterr()
+    assert f"- {blocking['id']}: " in captured.out
+    assert "Evidence error: decision GO contradicts 1 P0/P1 finding(s)" in captured.out
+    assert "Release blocked" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("decision_text", "findings_text", "fragment"),
+    [
+        ('{"decision": "NO-GO", "decision": "GO"}', "[]", "decision.json repeats key 'decision'"),
+        ('{"decision": "GO"}', '[{"id": "P2-x", "severity": "P1", "severity": "P2"}]',
+         "findings.json repeats key 'severity'"),
+    ],
+)
+def test_decision_gate_rejects_duplicate_json_keys(
+    tmp_path: Path, capsys, decision_text: str, findings_text: str, fragment: str
+) -> None:
+    """Seeded bypass (R2P-2): a later duplicate key must not silently win."""
+    root = tmp_path / "duplicates"
+    root.mkdir()
+    (root / "decision.json").write_text(decision_text, encoding="utf-8")
+    (root / "findings.json").write_text(findings_text, encoding="utf-8")
+    assert GATE.main(["--artifact-root", str(root)]) == 1
+    assert fragment in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("decision", "findings", "expected_rc"),
+    [("GO", [], 0), ("NO-GO", BLOCKING, 1), (None, [], 1)],
+)
+def test_decision_gate_runs_on_a_plain_interpreter_without_site_packages(
+    tmp_path: Path, decision: str | None, findings: object, expected_rc: int
+) -> None:
+    """The gate's stdlib-only claim: it runs with ``-S`` (no site-packages), as on a bare runner."""
+    root = tmp_path / "plain"
+    _write_results(root, decision, findings=findings)
+    result = subprocess.run(
+        [sys.executable, "-E", "-s", "-S", "-m", "release_parity_audit.decision_gate", "--artifact-root", str(root)],
+        cwd=SECURITY_SCRIPTS,
+        env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == expected_rc, result.stderr
+    assert "Release parity decision: " + (decision or "MISSING") in result.stdout
+    assert "Traceback" not in result.stderr
+
+
+def test_decision_summary_detail_fields_are_exactly_the_reviewed_allowlist() -> None:
+    """R2P-8: adding a field to the printed allowlist is a reviewed change, never silent."""
+    assert REPORTING._FINDING_DETAIL_FIELDS == (
+        "lane_status",
+        "startup_path_id",
+        "context_id",
+        "evidence_name",
+        "package",
+        "container",
+        "run_rc",
+        "command_rc",
+        "launch_rc",
+        "required_failures",
+        "open_high_critical_count",
+        "failed_required_commands",
+        "evidence_error",
+        "identity_error",
+        "blocking_checks",
+    )
+
+
+@pytest.mark.parametrize(
+    "field", ["command", "stderr_tail", "stdout_tail", "env", "details", "secret_value", "reason"]
+)
+def test_secret_in_a_non_allowlisted_finding_field_is_never_printed(field: str) -> None:
+    """R2P-8 seeded leak: only allowlisted scalar fields reach the job log."""
+    finding = {"id": "P1-seeded-leak", "severity": "P1", "summary": "seeded", "run_rc": 1, field: SECRET}
+    text = "\n".join(REPORTING.release_decision_summary_lines(_decision("NO-GO"), [finding]))
+    assert "P1-seeded-leak" in text and "run_rc=1" in text
+    assert SECRET not in text
 
 
 def test_prod_readiness_findings_name_the_failed_required_commands(tmp_path: Path) -> None:
