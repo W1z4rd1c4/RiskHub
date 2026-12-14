@@ -12,7 +12,6 @@ pytestmark = pytest.mark.contract
 REPO_ROOT = Path(__file__).resolve().parents[4]
 ENDPOINTS = REPO_ROOT / "backend/app/api/v1/endpoints"
 BASELINE = Path(__file__).parent / "_auth_idiom_baseline.toml"
-SHARED_AUTH_DEPENDENCIES = ENDPOINTS / "_auth_dependencies.py"
 ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete"}
 PERMISSION_DEPENDENCIES = {"require_permission", "require_business_permission"}
 CONTEXT_DEPENDENCIES = {
@@ -92,25 +91,10 @@ def _load_policy_helpers(path: Path = BASELINE) -> dict[str, frozenset[str]]:
     return helpers
 
 
-def _shared_auth_dependencies() -> frozenset[str]:
-    """Top-level FastAPI dependencies owned by the shared endpoint auth module."""
-    tree = ast.parse(SHARED_AUTH_DEPENDENCIES.read_text(encoding="utf-8"))
-    names: set[str] = set()
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            # Plain helpers such as require_role(user, ...) are not route dependencies.
-            if any(_dependency_name(default) for default in node.args.defaults):
-                names.add(node.name)
-        elif isinstance(node, ast.Assign):
-            names.update(target.id for target in node.targets if isinstance(target, ast.Name))
-    return frozenset(name for name in names if name.startswith(("require_", "get_")))
-
-
 def _route_auth_findings(
     source: str,
     rel_path: str,
     policy_helpers: dict[str, frozenset[str]],
-    shared_dependencies: frozenset[str],
 ) -> tuple[list[str], set[str]]:
     """Return offenders plus the declared helpers this module still uses."""
     tree = ast.parse(source, filename=rel_path)
@@ -130,7 +114,6 @@ def _route_auth_findings(
             accepted = accepted or in_admin
             if not in_admin:
                 offenders.append(f"{rel_path}:{node.lineno} require_platform_admin outside admin endpoints")
-        accepted = accepted or bool(dependencies & (shared_dependencies - {"require_platform_admin"}))
 
         undeclared = helper_names - allowed_helpers
         if undeclared:
@@ -150,7 +133,6 @@ def _route_auth_findings(
 
 def test_route_auth_idioms_use_canonical_dependencies_or_allowlisted_helpers() -> None:
     policy_helpers = _load_policy_helpers()
-    shared_dependencies = _shared_auth_dependencies()
     offenders: list[str] = []
     used: dict[str, set[str]] = {}
 
@@ -164,7 +146,7 @@ def test_route_auth_idioms_use_canonical_dependencies_or_allowlisted_helpers() -
         except SyntaxError:
             offenders.append(f"{rel_path}: unparseable endpoint module")
             continue
-        found, used_helpers = _route_auth_findings(source, rel_path, policy_helpers, shared_dependencies)
+        found, used_helpers = _route_auth_findings(source, rel_path, policy_helpers)
         offenders.extend(found)
         used[rel_path] = used_helpers
 
@@ -214,29 +196,31 @@ _HELPER = "def _require_custom(user):\n    pass\n"
 )
 def test_seeded_helper_auth_violations_are_rejected(rel_path, dependency, body, allowed) -> None:
     source = _ROUTE.format(helper=_HELPER, dependency=dependency, body=body)
-    offenders, _ = _route_auth_findings(source, rel_path, allowed or {}, _shared_auth_dependencies())
+    offenders, _ = _route_auth_findings(source, rel_path, allowed or {})
     assert offenders
 
 
 def test_seeded_inline_role_check_is_rejected() -> None:
     body = "    if current_user.is_admin:\n        raise RuntimeError\n"
     source = _ROUTE.format(helper="", dependency="get_current_user", body=body)
-    offenders, _ = _route_auth_findings(source, "backend/app/api/v1/endpoints/new.py", {}, frozenset())
+    offenders, _ = _route_auth_findings(source, "backend/app/api/v1/endpoints/new.py", {})
     assert offenders
 
 
 @pytest.mark.parametrize("dependency", ["require_governance_operator", "require_vendor_report_access"])
-def test_shared_policy_dependencies_are_canonical(dependency: str) -> None:
+def test_shared_policy_dependencies_pass_the_ratchet(dependency: str) -> None:
+    """Shared non-`_require_*` dependencies need no registry entry.
+
+    Their route wiring is pinned by test_endpoint_auth_dependency_factories_red.py.
+    """
     source = _ROUTE.format(helper="", dependency=dependency, body="")
-    shared = _shared_auth_dependencies()
-    assert dependency in shared
-    assert _route_auth_findings(source, "backend/app/api/v1/endpoints/new.py", {}, shared) == ([], set())
+    assert _route_auth_findings(source, "backend/app/api/v1/endpoints/new.py", {}) == ([], set())
 
 
 def test_declared_helper_is_tracked_as_used() -> None:
     rel_path = "backend/app/api/v1/endpoints/access.py"
     source = _ROUTE.format(helper=_HELPER, dependency="get_current_user", body="    _require_custom(current_user)\n")
-    offenders, used = _route_auth_findings(source, rel_path, {rel_path: frozenset({"_require_custom"})}, frozenset())
+    offenders, used = _route_auth_findings(source, rel_path, {rel_path: frozenset({"_require_custom"})})
     assert offenders == [] and used == {"_require_custom"}
 
 

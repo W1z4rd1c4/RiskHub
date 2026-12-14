@@ -394,3 +394,17 @@ async def test_platform_admin_is_denied_governance_business_endpoints(
 
     assert response.status_code == 403
     assert response.json()["detail"] == "Platform admins cannot access Governance business data"
+
+
+@pytest.mark.asyncio
+async def test_governance_gate_denies_before_request_validation(
+    client_platform_admin: AsyncClient,
+    client_cro: AsyncClient,
+):
+    """The shared Governance dependency rejects denied callers before path validation runs."""
+    denied = await client_platform_admin.get("/api/v1/orphaned-items/not-an-id")
+    assert denied.status_code == 403
+    assert denied.json()["detail"] == "Platform admins cannot access Governance business data"
+
+    allowed = await client_cro.get("/api/v1/orphaned-items/not-an-id")
+    assert allowed.status_code == 422
