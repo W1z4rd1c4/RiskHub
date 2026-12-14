@@ -128,6 +128,14 @@ export const PATTERNS = [
   { id: 'btn-classes', kind: 'source', regex: /\bbtn-(?:primary|secondary)\b/g, covers: 'DS-09, GAP-D-05' },
   { id: 'z-arbitrary', kind: 'source', regex: /\bz-\[\d+\]/g, covers: 'DS-27' },
   { id: 'transition-all', kind: 'source', regex: /(?<![\w-])(?:[a-z-]+:)*transition-all(?![\w-])/g, covers: 'DS-31' },
+  {
+    id: 'motion-delay',
+    // #191 (UIC-17): Framer `delay` / `delayChildren` transition keys hold operational content
+    // behind staged entrance sequences after its data is ready. Entrances start together.
+    regex: /(?<![\w$])['"]?(?:delay|delayChildren)['"]?\s*:/g,
+    kind: 'source',
+    covers: 'UIC-17 (#191)',
+  },
   { id: 'radius-offscale', kind: 'source', regex: /\brounded-(?:3xl|\[)/g, covers: 'DS-25' },
   {
     id: 'pill-inline',

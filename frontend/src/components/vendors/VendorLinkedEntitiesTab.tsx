@@ -60,7 +60,6 @@ export interface VendorLinkedEntitiesTabProps<T extends { id: number }> {
     linkDialogMode: LinkMode;
     dataTestIdPrefix?: string;
     addButtonTestId?: string;
-    motionDelay?: number;
     onCollectionStateChange?: (summary: VendorLinkedRegionSummary) => void;
 }
 
@@ -78,7 +77,6 @@ function VendorLinkedEntitiesTabContent<T extends { id: number }>({
     linkDialogMode,
     dataTestIdPrefix,
     addButtonTestId,
-    motionDelay = 0,
     onCollectionStateChange,
 }: VendorLinkedEntitiesTabProps<T>) {
     const { t } = useTranslation(['vendors', 'common']);
@@ -234,7 +232,6 @@ function VendorLinkedEntitiesTabContent<T extends { id: number }>({
         <motion.div
             initial={{ opacity: 1, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: motionDelay }}
         >
             <Card as="section" data-testid={testId('section')}>
                 <CardHeader
