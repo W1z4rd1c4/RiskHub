@@ -206,7 +206,6 @@ if TYPE_CHECKING:
     from app.services._governed_mutations.resolution import (
         governed_proposal_dispatch_kind as governed_proposal_dispatch_kind,
     )
-    from app.services._governed_mutations.resolution import is_governed_approval as is_governed_approval
     from app.services._governed_mutations.resolution import reject_governed_mutation as reject_governed_mutation
     from app.services._governed_mutations.resolution_extensions import (
         approve_extended_process_mutation as approve_extended_process_mutation,
@@ -340,7 +339,6 @@ CALLER_EXPORTS = {
     "is_asset_governed_kind": ("service",),
     "is_exact_governed_process_proposal": ("service",),
     "is_extended_process_kind": ("service",),
-    "is_governed_approval": ("service",),
     "is_live_eligible_accountability_resolver": ("service",),
     "is_live_eligible_asset_resolver": ("service",),
     "is_live_eligible_vendor_resolver": ("service",),
@@ -548,7 +546,6 @@ _BINDINGS = {
         "is_exact_governed_process_proposal",
     ),
     "is_extended_process_kind": ("app.services._governed_mutations.process_mutations", "is_extended_process_kind"),
-    "is_governed_approval": ("app.services._governed_mutations.resolution", "is_governed_approval"),
     "is_live_eligible_accountability_resolver": (
         "app.services._governed_mutations.fixed_accountability_policy",
         "is_live_eligible_accountability_resolver",
