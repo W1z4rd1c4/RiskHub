@@ -300,10 +300,18 @@ workbook-parameter PATCHes lock the same canonical rows before mutation, so
 policy or parameter changes either commit before a governed decision derives
 its result or wait until that decision commits. Orphaned Process reassignment
 uses the owner-advisory lock before the Process row, rejects an active impact
-lock with `process_pending_mutation`, and increments `governance_version` when
-the repair actually changes the owner or owning Department (a same-owner,
-same-Department repair completes the orphan without an increment, matching the
-Vendor and Threat repair rule).
+lock with `process_pending_mutation`, and increments `governance_version` on
+success.
+
+2026-12-14 amendment (#98): direct orphan repair of a Process or an Asset now
+uses the `accountability_changed` version rule of `apply_process_edit` and
+`apply_asset_edit`: it increments `governance_version` only when the repair
+actually changes an owner or the owning Department. A same-owner,
+same-Department repair still completes the orphan, without an increment,
+matching the Vendor and Threat repair rule. Ordinary edits and approved replay
+keep incrementing once, and the active-impact-lock rejection
+(`process_pending_mutation`, `asset_pending_mutation`) is unchanged: 409
+before any write.
 
 Generic edit and extended archive/relationship resolution delegate the shared
 existing-row suffix to `_governed_mutations/resolution_lock_plan.py`; rowless
