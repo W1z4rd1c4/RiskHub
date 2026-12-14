@@ -2,6 +2,9 @@
 # Usage: make -f scripts/Makefile <target>
 
 AUTHZ_CONTRACT_BASE_REF ?= HEAD
+# Caller-supplied values reach recipes only through the environment, quoted as
+# "$$NAME", so the shell never parses them as code (review S4).
+export AUTHZ_CONTRACT_BASE_REF IP
 BACKEND_PYTHON ?= $(shell if [ -x backend/venv/bin/python ]; then printf './venv/bin/python'; elif command -v python3 >/dev/null 2>&1; then command -v python3; else command -v python; fi)
 
 .PHONY: help dev dev-full docker docker-lan docker-reset stop clean test test-fast test-db-contracts test-postgres-ci test-benchmarks test-architecture-locks migrate logs shell db db-shell lint lint-frontend lint-backend lint-types quality-suppression-budget quality-repo-contracts readme-coverage docs-tree-audit docs-topology-consistency verify verify-prod-install-scripts verify-startup-scripts security-contract-probe security-redis-resilience security-gap-round5 public-repo-hygiene public-leak-audit prod-readiness-audit-local release-parity-audit
@@ -75,7 +78,7 @@ docker:
 	./scripts/compose.sh up
 
 docker-lan:
-	./scripts/compose.sh up --lan $(IP)
+	./scripts/compose.sh up --lan "$$IP"
 
 docker-reset:
 	./scripts/compose.sh reset --dataset test
@@ -164,7 +167,7 @@ quality-suppression-budget:
 quality-repo-contracts:
 	bash -n scripts/install.sh scripts/compose.sh scripts/dev.sh scripts/deploy.sh
 	python3 -m py_compile backend/scripts/migrate_controls.py backend/scripts/migrate_kris.py backend/scripts/migrate_risks.py backend/scripts/seed_users.py backend/scripts/seed_demo.py
-	python3 scripts/security/validate_authz_capability_contract.py --base-ref "$(AUTHZ_CONTRACT_BASE_REF)"
+	python3 scripts/security/validate_authz_capability_contract.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"
 	cd backend && $(BACKEND_PYTHON) -m pytest -q ../tests/backend/pytest/test_repo_hygiene_contracts.py
 
 # Run full lint suite

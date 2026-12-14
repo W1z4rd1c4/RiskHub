@@ -233,9 +233,13 @@ done
 
 The optional `base_ref` input (default `main`) names the base branch for diff-scoped
 checks. Only the repository-contract step of `Frontend + Repo Contracts` diffs: on a
-dispatch it fetches `base_ref` and runs the authorization-capability contract against
-`origin/<base_ref>`. `Backend Tests` and `Security Scanning` accept the same input so all
-three share one dispatch interface; none of their jobs diffs. In these three workflows,
+dispatch it first rejects any `base_ref` that is not a plain branch name (`[A-Za-z0-9._/-]`,
+no `..`) of one of the workflow's pull-request base branches (`main`, `develop`,
+`feat/identity-group-*`), then fetches it and runs the authorization-capability contract
+against `origin/<base_ref>`. `scripts/Makefile` hands `AUTHZ_CONTRACT_BASE_REF` (and the
+`docker-lan` `IP`) to its recipes through the environment as `"$$NAME"`, so the shell never
+parses a caller-supplied value as code. `Backend Tests` and `Security Scanning` accept the
+same input so all three share one dispatch interface; none of their jobs diffs. In these three workflows,
 inputs and event fields (`inputs.*`, `github.event.*`, `github.base_ref`,
 `github.head_ref`) reach a shell step only through `env:`, never as `${{ }}` inside
 `run:`; `test_hosted_workflows_pass_inputs_and_event_fields_only_through_env` enforces it.
