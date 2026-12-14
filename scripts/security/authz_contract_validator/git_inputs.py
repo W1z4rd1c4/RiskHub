@@ -17,11 +17,18 @@ file content, path spelling, attributes or user configuration:
   sections for one path (a type change) are merged, never replaced, and a
   section that names no changed path, or a changed path without a section,
   fails closed;
-- untracked files get a synthesized all-added patch from their content.
+- untracked files get a synthesized all-added patch from their content;
+- the base ref is data, never an option or a range: a value that starts with
+  ``-`` is refused, the rest is resolved once with
+  ``git rev-parse --verify --end-of-options <ref>^{commit}`` to exactly one
+  commit id, and only that id reaches ``git diff`` (after
+  ``--end-of-options``). Otherwise ``--output=<path>`` writes a file, and
+  ``--cached``, ``--`` or ``A..B`` silently change what the gate compares.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -50,6 +57,10 @@ _DIFF_OPTIONS = (
 )
 
 
+# SHA-1 or SHA-256 object id, exactly as ``git rev-parse --verify`` prints it.
+_OBJECT_ID = re.compile(rb"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
 def _decode(raw: bytes) -> str:
     return raw.decode("utf-8", errors="surrogateescape")
 
@@ -72,12 +83,40 @@ def _checked_stdout(repo_root: Path, description: str, *args: str) -> bytes:
     return result.stdout
 
 
+def resolve_base_commit(repo_root: Path, base_ref: str) -> str:
+    """Resolve ``base_ref`` to exactly one commit id, or raise ``ValueError``.
+
+    Option-shaped values are refused before git sees them, and the
+    ``^{commit}`` peel after ``--end-of-options`` makes git treat the value as
+    a single revision: ranges (``A..B``, ``A^!``), trees, blobs, pathspecs and
+    unknown names all fail ``--verify``.
+    """
+    if not base_ref or base_ref.startswith("-"):
+        raise ValueError(f"invalid base ref {base_ref!r}: must name a commit, not an option")
+    result = run_git(
+        repo_root,
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        f"{base_ref}^{{commit}}",
+    )
+    records = result.stdout.split()
+    if (
+        result.returncode != 0
+        or len(records) != 1
+        or _OBJECT_ID.fullmatch(records[0]) is None
+    ):
+        raise ValueError(f"invalid base ref {base_ref!r}: does not resolve to one commit")
+    return records[0].decode("ascii")
+
+
 def _nul_separated(output: bytes) -> list[str]:
     return [_decode(entry) for entry in output.split(b"\0") if entry]
 
 
-def _changed_tracked_names(repo_root: Path, base_ref: str) -> list[str]:
-    """Every path whose content differs from ``base_ref``, both sides of a move.
+def _changed_tracked_names(repo_root: Path, base_commit: str) -> list[str]:
+    """Every path whose content differs from ``base_commit``, both sides of a move.
 
     ``--name-status`` with renames off lists a move as a deletion of the old
     path and an addition of the new one. Status letters that carry two paths
@@ -85,12 +124,13 @@ def _changed_tracked_names(repo_root: Path, base_ref: str) -> list[str]:
     """
     output = _checked_stdout(
         repo_root,
-        f"git diff for base {base_ref!r}",
+        f"git diff for base {base_commit!r}",
         "diff",
         *_DIFF_OPTIONS,
         "--name-status",
         "-z",
-        base_ref,
+        "--end-of-options",
+        base_commit,
         "--",
     )
     fields = _nul_separated(output)
@@ -115,7 +155,8 @@ def _untracked_names(repo_root: Path) -> list[str]:
 
 
 def changed_files(repo_root: Path, base_ref: str) -> list[Path]:
-    names = _changed_tracked_names(repo_root, base_ref) + _untracked_names(repo_root)
+    base_commit = resolve_base_commit(repo_root, base_ref)
+    names = _changed_tracked_names(repo_root, base_commit) + _untracked_names(repo_root)
     return sorted({Path(name) for name in names})
 
 
@@ -177,17 +218,18 @@ def _diff_header_path(header: str, known_paths: set[str]) -> str | None:
 
 
 def _tracked_diffs(
-    repo_root: Path, base_ref: str, known_paths: set[str]
+    repo_root: Path, base_commit: str, known_paths: set[str]
 ) -> dict[str, list[str]]:
     output = _checked_stdout(
         repo_root,
-        f"git diff for base {base_ref!r}",
+        f"git diff for base {base_commit!r}",
         "diff",
         *_DIFF_OPTIONS,
         "--src-prefix=a/",
         "--dst-prefix=b/",
         "--unified=0",
-        base_ref,
+        "--end-of-options",
+        base_commit,
         "--",
     )
     diffs: dict[str, list[str]] = {}
@@ -228,8 +270,9 @@ def _untracked_diff(repo_root: Path, name: str) -> list[str]:
 
 
 def changed_file_diffs(repo_root: Path, base_ref: str) -> dict[Path, str]:
-    known_paths = set(_changed_tracked_names(repo_root, base_ref))
-    diffs = _tracked_diffs(repo_root, base_ref, known_paths)
+    base_commit = resolve_base_commit(repo_root, base_ref)
+    known_paths = set(_changed_tracked_names(repo_root, base_commit))
+    diffs = _tracked_diffs(repo_root, base_commit, known_paths)
     for name in _untracked_names(repo_root):
         diffs.setdefault(name, _untracked_diff(repo_root, name))
     return {Path(name): "\n".join(lines) for name, lines in diffs.items()}
