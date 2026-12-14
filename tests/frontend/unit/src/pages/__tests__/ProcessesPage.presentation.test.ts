@@ -146,7 +146,7 @@ describe('Processes page presentation helpers', () => {
         });
     });
 
-    it('renders the F-code and the archived status pill in the table columns', () => {
+    it('renders the F-code and the archived status badge in the register columns', () => {
         const columns = buildProcessColumns({
             t: (key: string) => key,
             onRestore: () => undefined,

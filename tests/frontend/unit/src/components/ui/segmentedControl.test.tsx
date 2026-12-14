@@ -158,7 +158,7 @@ describe('SegmentedControl', () => {
         expect(hoverClasses).not.toContain('hover:bg-accent');
     });
 
-    it('keeps the selected fill under hover, as the pill tab and the main register view switch do (R2-P1)', () => {
+    it('keeps the selected fill under hover, as the selected content tab and the main register view switch do (R2-P1)', () => {
         // jsdom applies no Tailwind stylesheet and cannot evaluate `:hover`, so there is no
         // behavioural seam here: the rendered class contract is the only unit-level pin. The
         // computed colours are proven in the browser by theme-contrast-matrix.spec.ts
