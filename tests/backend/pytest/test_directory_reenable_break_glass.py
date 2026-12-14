@@ -17,6 +17,15 @@ from app.models import User
 from app.services.ad_deprovision_service import ADDeprovisionService
 
 DIRECTORY_REENABLE_REFUSAL = "Directory-deprovisioned users require break-glass enable before reactivation."
+UPSTREAM_ELIGIBILITY_REFUSAL = "Account cannot resume until upstream eligibility and enrollment are satisfied"
+# Which rule refuses is part of the contract: the users PATCH applies the directory
+# lifecycle rule; the access PATCH checks upstream eligibility first. Asserting the
+# exact refusal keeps each rule observable, so neither can silently stop honouring
+# the break-glass expiry while the other still returns 403.
+EXPECTED_REFUSAL = {
+    "/api/v1/users": DIRECTORY_REENABLE_REFUSAL,
+    "/api/v1/access/users": UPSTREAM_ELIGIBILITY_REFUSAL,
+}
 
 
 @pytest.fixture(params=["hybrid_dev", "microsoft_sso", "native"])
@@ -78,8 +87,7 @@ async def test_directory_deprovisioned_user_cannot_be_reenabled_without_break_gl
     )
 
     assert response.status_code == 403, response.text
-    if user_update_path == "/api/v1/users":
-        assert response.json()["detail"] == DIRECTORY_REENABLE_REFUSAL
+    assert response.json()["detail"] == EXPECTED_REFUSAL[user_update_path]
     assert await _stored_active(async_engine, directory_deprovisioned_user.id) is False
 
 
@@ -132,4 +140,5 @@ async def test_expired_break_glass_does_not_reenable_directory_deprovisioned_use
     )
 
     assert response.status_code == 403, response.text
+    assert response.json()["detail"] == EXPECTED_REFUSAL[user_update_path]
     assert await _stored_active(async_engine, directory_deprovisioned_user.id) is False
