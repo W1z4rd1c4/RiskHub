@@ -512,6 +512,30 @@ def test_dora_legacy_automated_evidence_is_historical_non_acceptance_context() -
     assert "924442ac..HEAD" not in dora_record
 
 
+# Reviewed SBOM scanner identities (#305): the official Docker Hub index digests of
+# the upstream release tags, whose OCI revision labels match the tagged commits.
+REVIEWED_SYFT_IMAGE = (
+    "anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
+)
+REVIEWED_GRYPE_IMAGE = (
+    "anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
+)
+_SBOM_SCANNER_REF_RE = re.compile(r"anchore/(?:syft|grype)[^\s\"']*")
+
+
+def _sbom_scanner_drift(text: str, expected: dict[str, int]) -> list[str]:
+    """Scanner refs in `text` that are not the reviewed ones, or reviewed refs whose
+    occurrence count differs from `expected` (one entry per Syft/Grype invocation)."""
+    found = _SBOM_SCANNER_REF_RE.findall(text)
+    drift = sorted({ref for ref in found if ref not in expected})
+    drift += [
+        f"{ref} x{found.count(ref)} (expected x{count})"
+        for ref, count in expected.items()
+        if found.count(ref) != count
+    ]
+    return drift
+
+
 def test_local_prod_readiness_audit_pins_syft_and_grype_images() -> None:
     package_text = LOCAL_PROD_AUDIT.read_text(encoding="utf-8") + (
         REPO_ROOT / "scripts" / "security" / "prod_readiness_audit" / "phases.py"
@@ -519,8 +543,30 @@ def test_local_prod_readiness_audit_pins_syft_and_grype_images() -> None:
 
     assert "anchore/syft:latest" not in package_text
     assert "anchore/grype:latest" not in package_text
-    assert "anchore/syft:v1.42.3@sha256:" in package_text
-    assert "anchore/grype:v0.110.0@sha256:" in package_text
+    assert _sbom_scanner_drift(
+        package_text, {REVIEWED_SYFT_IMAGE: 1, REVIEWED_GRYPE_IMAGE: 1}
+    ) == []
+
+
+def test_security_workflow_runs_only_the_reviewed_sbom_scanners() -> None:
+    # Backend and DB-task lanes each run Syft once and Grype once.
+    text = SECURITY_WORKFLOW.read_text(encoding="utf-8")
+    assert _sbom_scanner_drift(text, {REVIEWED_SYFT_IMAGE: 2, REVIEWED_GRYPE_IMAGE: 2}) == []
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda text: text.replace(REVIEWED_SYFT_IMAGE, "anchore/syft:v1.42.3@sha256:" + "5" * 64, 1),
+        lambda text: text.replace(REVIEWED_GRYPE_IMAGE, "anchore/grype:latest", 1),
+        lambda text: text.replace(REVIEWED_GRYPE_IMAGE.split("@")[0] + "@", "anchore/grype:v0.122.2@", 1),
+        lambda text: text + '\n  run: docker run --rm "anchore/syft:v1.57.2" image\n',
+    ],
+    ids=["old-syft-in-one-lane", "floating-grype", "retagged-grype", "extra-unpinned-syft"],
+)
+def test_sbom_scanner_drift_check_rejects_seeded_mutations(mutation) -> None:
+    text = mutation(SECURITY_WORKFLOW.read_text(encoding="utf-8"))
+    assert _sbom_scanner_drift(text, {REVIEWED_SYFT_IMAGE: 2, REVIEWED_GRYPE_IMAGE: 2}) != []
 
 
 def test_scanner_docker_run_refs_are_digest_pinned_in_security_adapters() -> None:
