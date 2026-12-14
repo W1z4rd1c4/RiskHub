@@ -14,7 +14,7 @@ from sqlalchemy.engine import make_url
 from app.core.config import Settings
 from app.db.session import session_context
 from app.models import IdentityRestoreCutover
-from app.services._identity_access_lifecycle.policy import effective_platform_admin_ids
+from app.services._identity_access_lifecycle import effective_platform_admin_ids
 from app.services.identity_installation import validate_installation_binding
 from app.services.transaction_boundary import commit_service_boundary
 

@@ -329,7 +329,7 @@ class ADDeprovisionService:
         orphan_count = len(orphaned_items)
 
         if is_platform_admin(user):
-            from app.services._identity_access_lifecycle.policy import effective_platform_admin_ids
+            from app.services._identity_access_lifecycle import effective_platform_admin_ids
 
             if not await effective_platform_admin_ids(db):
                 incident_description = (

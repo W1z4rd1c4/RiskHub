@@ -21,17 +21,17 @@ from app.schemas.orphaned_item import (
     OrphanScanResponse,
 )
 from app.services._orphaned_items import (
+    OrphanResolutionConflict,
+    get_pending_orphans_with_details,
+    scan_uncategorised_items,
+    submit_orphan_reassignment,
+)
+from app.services._orphaned_items import (
     get_orphan_detail as load_orphan_detail,
 )
 from app.services._orphaned_items import (
     get_orphan_stats as load_orphan_stats,
 )
-from app.services._orphaned_items import (
-    get_pending_orphans_with_details,
-    scan_uncategorised_items,
-    submit_orphan_reassignment,
-)
-from app.services._orphaned_items.workflow import OrphanResolutionConflict
 
 logger = logging.getLogger(__name__)
 

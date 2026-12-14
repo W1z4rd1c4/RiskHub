@@ -16,7 +16,7 @@ from app.models.user import AccessScope
 from app.services._auth_session_workflow.authority import invalidate_user_sessions
 from app.services._auth_session_workflow.transactions import commit_auth_transaction
 from app.services._graph_directory import GraphDirectoryService
-from app.services._identity_access_lifecycle.policy import effective_platform_admin_ids
+from app.services._identity_access_lifecycle import effective_platform_admin_ids
 from app.services._local_auth.common import audit_local
 
 from .admission import validate_restore_admission

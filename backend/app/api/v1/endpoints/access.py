@@ -23,8 +23,7 @@ from app.services._access_workflow import (
     is_platform_admin,
     resolve_department_access_roster_target,
 )
-from app.services._identity_access_lifecycle import update_access_profile
-from app.services._identity_access_lifecycle.policy import effective_platform_admin_ids
+from app.services._identity_access_lifecycle import effective_platform_admin_ids, update_access_profile
 
 router = APIRouter()
 
