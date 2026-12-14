@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Updated the backend server to uvicorn 0.56 and the OpenTelemetry trace exporter to 1.46.1. uvicorn access-log lines now show the request path exactly as the client sent it, so an encoded slash (`%2F`) is logged as `%2F` rather than `/`.
 - Redis request bursts beyond 100 concurrent commands per API worker now wait briefly for a free connection instead of failing with `503`; tune the pool with `REDIS_MAX_CONNECTIONS` and `REDIS_POOL_TIMEOUT_SECONDS`.
 - Creating an Issue from a Risk, Control, Control execution or KRI that has no department now returns a 409 conflict with error code `issue_source_department_missing` instead of a server error, and the quick-create dialog asks the user to assign a department first.
 - With `METRICS_ENABLED=true`, `/metrics` now records HTTP request counts, latencies and sizes per route template; previously a too-broad exclusion pattern left these series empty.

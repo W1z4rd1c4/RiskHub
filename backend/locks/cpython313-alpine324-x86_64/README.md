@@ -9,6 +9,54 @@ records the imported artifact and verification requirements. CI compares every
 generated input byte-for-byte with fresh native output. This README is the sole
 documentation exception to that directory comparison.
 
+## uvicorn and OpenTelemetry refresh: 2026-12-14 (Refs #341, #344)
+
+This compatible refresh takes the part of the grouped Dependabot update that
+the framework migration below left out. Direct production pins move:
+uvicorn[standard] 0.54.0 -> 0.56.0, and opentelemetry-sdk and
+opentelemetry-exporter-otlp-proto-http 1.45.2 -> 1.46.1. Their exact family
+moves with them: opentelemetry-api, opentelemetry-proto and
+opentelemetry-exporter-otlp-proto-common 1.45.2 -> 1.46.1, and
+opentelemetry-semantic-conventions, opentelemetry-exporter-otlp-common and
+opentelemetry-exporter-http-transport 0.66b2 -> 0.67b1. No other package
+changes: the new releases declare the same dependencies apart from their own
+family pins, and uvicorn 0.56 drops only a `typing-extensions` requirement
+limited to Python below 3.11. The runtime graph still contains 63 packages; DB
+tasks add only `psycopg2-binary` (64 packages). `requirements-pip.lock` is
+unchanged.
+
+msal stays at 1.39.0, not 1.40.0 (published 2026-12-09), and Filelock at
+4.3.3, not 4.4.0 or later (first published 2026-12-09); #344 records why. A
+later refresh may take them.
+
+uvicorn 0.55 writes the request target to the `uvicorn.access` log as the
+client sent it (`raw_path`, with `"` escaped as `%22`) instead of re-quoting
+the decoded path, and strips trailing whitespace from header values under
+httptools. The container and service commands pass none of the flags whose
+handling changed (`--header`, `--limit-max-requests-jitter`, `--uds`).
+OpenTelemetry 1.46 stabilises the logs API and SDK and removes the SDK's
+`LoggingHandler`; `backend/app` uses neither, FastAPI's native telemetry stays
+disabled, and the OTLP/HTTP span exporter still sends through its `requests`
+transport, so the urllib3 transport's new proxy and certifi handling does not
+apply.
+
+The development lock was regenerated with
+`refresh_python_dependency_lock.py --upgrade-package` for exactly these nine
+packages, retaining every other pin; `pip check` passed. A full `--check`
+resolution differs only by platformdirs 4.15.0, python-discovery 1.9.13 and
+virtualenv 21.18.0, the development-only releases the framework refresh below
+already left to the scheduled Python Dev Lock Refresh.
+
+The native generator ran twice in the digest-pinned
+`python:3.13.18-alpine3.24@sha256:9ef1a599…b960e` image with byte-identical
+outputs; `verify` passed two clean, wheel-only, hash-enforced installs, `pip
+check` and exact inventories for both lanes, and the rendered candidate
+Dockerfile equals `backend/Dockerfile`. All nine changed wheel hashes in the
+manifest match PyPI. As before, the local run used the base image rather than
+the `builder-base` stage; hosted "Python Runtime Lock" must repeat the native
+comparison, and the image builds and container scans must pass on the PR
+commit before merge.
+
 ## Framework migration refresh: 2026-12-14 (Refs #224, #330)
 
 This refresh lands the framework migrations deferred from the compatible
