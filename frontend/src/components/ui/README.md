@@ -256,6 +256,30 @@ a conditional accent fill: the UI-consistency ratchet holds `segmented-adhoc`
 at zero. `compact` is the only named density; a per-route variant needs a task
 reason recorded here.
 
+## Typography roles
+
+One role table (#185, audit §4.5, ADR-015 D6/D7); the visual recipe follows
+the role, the element follows the document structure. Reuse these recipes and
+owners instead of local size/weight combinations; nothing renders below 11px.
+
+| Role | Element | Recipe | Owner |
+| --- | --- | --- | --- |
+| Page title | the route's one `h1` | `font-heading text-3xl font-bold tracking-tight text-foreground` (`PAGE_TITLE_CLASS`); the pre-auth `AuthFrame` card keeps its named `text-2xl` variant | `PageHeader`, `EntityDetailHeader` |
+| Entity identifier | `span` before the title, then a named `·` separator | `text-sm font-bold text-muted-foreground`, `break-all`; never concatenated into the title, never a numeric database id | `EntityDetailHeader` `identifier` |
+| Section title | `h2` | `font-heading text-xl font-semibold text-foreground` | `CardHeader` / `DetailSection` |
+| Card / subsection title | `h3` | `font-heading text-base font-semibold text-foreground` | `CardHeader titleAs="h3"`, `CardTitle as="h3"` |
+| Field label (form control) | `label` | `text-sm font-medium leading-none text-foreground` | `Field` / `Label` |
+| Field label (read-only value) | `dt` | `.text-eyebrow` (11px / 600 / uppercase / `tracking-wide` / muted) | `DetailField` |
+| Field value | `dd`, `p` | `text-sm text-foreground` | `DetailField` |
+| Supporting metadata | `span`, `p`, `time` | `text-sm font-medium text-muted-foreground` in a header metadata row, else `text-xs text-muted-foreground`; page and record descriptions stay at body size in `font-medium text-muted-foreground` | `EntityDetailHeader` `metadata` / `description`, `PageHeader` `description` |
+| Chart annotation (legend, axis tick, reference label) | `li`, SVG `text` | `text-xs font-medium text-muted-foreground`; values `font-semibold tabular-nums text-foreground` | `ChartFrame` legend, `useChartTheme` |
+
+Use sentence case for ordinary headings; keep domain-required labels and
+canonical values as written. KPI values are `<p>`, never headings. A compact
+workbench title is allowed only as a documented named variant with a task
+reason; chart-specific annotation migration belongs to #190 and dialog titles
+(`DialogHeader`, `font-heading text-lg font-semibold`) to #189.
+
 ## Notes
 
 Keep this README updated when responsibilities or structure in this folder change.
