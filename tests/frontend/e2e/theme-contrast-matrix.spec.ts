@@ -1053,7 +1053,7 @@ test.describe('UX-24 audited theme matrix', () => {
     await expectReadableTypography(linkDialog.getByRole('button', { name: 'Change' }), 'link change action');
     await expectReadableTypography(linkDialog.getByRole('button', { name: 'Create Link' }), 'create-link action');
     await linkDialog.getByRole('button', { name: /^close$/i }).first().click();
-    const manageExistingLinksButton = page.getByRole('button', { name: /Manage Existing Links/i });
+    const manageExistingLinksButton = page.getByRole('button', { name: /Manage existing links/i });
     await manageExistingLinksButton.click();
     const existingLinksDialog = page.getByTestId('link-management-dialog');
     await expect(existingLinksDialog).toBeVisible();

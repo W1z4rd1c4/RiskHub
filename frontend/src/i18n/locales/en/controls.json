@@ -223,7 +223,7 @@
     "unnamed_risk": "Unnamed Risk",
     "linked_risks_denied": "You do not have permission to view the risks linked to this control.",
     "archived_risks": "Archived Risks ({{count}})",
-    "manage_risk_linkage": "Manage Risk Linkage",
+    "manage_risk_linkage": "Manage risk linkage",
     "execution_audit_trail": "Execution Audit Trail",
     "fetching_risk_details": "Fetching Risk Details",
     "effectiveness_optimal": "Optimal",

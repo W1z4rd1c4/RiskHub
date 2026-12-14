@@ -58,15 +58,15 @@ describe('EvidencePage', () => {
             </MemoryRouter>,
         );
 
-        expect(await screen.findByRole('link', { name: 'Open Control Execution History' })).toHaveAttribute(
+        expect(await screen.findByRole('link', { name: 'Open control execution history' })).toHaveAttribute(
             'href',
             '/audit-trail',
         );
-        expect(await screen.findByRole('link', { name: 'Open Vendor Reports' })).toHaveAttribute(
+        expect(await screen.findByRole('link', { name: 'Open vendor reports' })).toHaveAttribute(
             'href',
             '/vendor-reports',
         );
-        expect(screen.getByRole('link', { name: 'Open Activity Log' })).toHaveAttribute(
+        expect(screen.getByRole('link', { name: 'Open activity log' })).toHaveAttribute(
             'href',
             '/activity-log',
         );
@@ -160,8 +160,8 @@ describe('EvidencePage', () => {
         await user.click(within(executionCard!).getByRole('button', { name: 'Retry' }));
         await user.click(within(vendorCard!).getByRole('button', { name: 'Retry' }));
 
-        expect(await within(executionCard!).findByRole('link', { name: 'Open Control Execution History' })).toBeInTheDocument();
-        expect(await within(vendorCard!).findByRole('link', { name: 'Open Vendor Reports' })).toBeInTheDocument();
+        expect(await within(executionCard!).findByRole('link', { name: 'Open control execution history' })).toBeInTheDocument();
+        expect(await within(vendorCard!).findByRole('link', { name: 'Open vendor reports' })).toBeInTheDocument();
         expect(getExecutions).toHaveBeenCalledTimes(2);
         expect(getVendorReportCapabilities).toHaveBeenCalledTimes(2);
     });
