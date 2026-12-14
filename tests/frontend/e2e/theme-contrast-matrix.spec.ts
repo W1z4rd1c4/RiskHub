@@ -1875,6 +1875,7 @@ test.describe('UX-24 audited theme matrix', () => {
     const governanceStaticBefore = await governanceStaticCard.evaluate((element) => ({
       backgroundColor: getComputedStyle(element).backgroundColor,
       transitionProperty: getComputedStyle(element).transitionProperty,
+      transitionDuration: getComputedStyle(element).transitionDuration,
     }));
     await governanceActionCard.hover();
     await expect.poll(
@@ -1884,7 +1885,13 @@ test.describe('UX-24 audited theme matrix', () => {
     await governanceStaticCard.hover();
     expect(await governanceStaticCard.evaluate((element) => getComputedStyle(element).backgroundColor))
       .toBe(governanceStaticBefore.backgroundColor);
-    expect(governanceStaticBefore.transitionProperty).toBe('none');
+    // A static Card (#188: no `.glass-card` and its `transition-property: none`) transitions nothing:
+    // no transitioned property or no duration, as the Settings static card below.
+    expect(
+      governanceStaticBefore.transitionProperty === 'none'
+        || governanceStaticBefore.transitionDuration.split(',').every((value) => value.trim() === '0s'),
+      `governance static card does not transition (${governanceStaticBefore.transitionProperty} ${governanceStaticBefore.transitionDuration})`,
+    ).toBe(true);
 
     const resolveButton = page.getByRole('button', { name: /Resolve/i }).first();
     await resolveButton.click();
