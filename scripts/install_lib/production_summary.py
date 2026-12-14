@@ -60,6 +60,10 @@ def summary_production_lifecycle(
             "  Deliver protected admin/CRO handoffs; each recipient chooses their password\n"
             "  Startup refuses any native configuration that lacks the complete secure profile"
         )
+    elif user_management == "unrecorded":
+        prerequisites = (
+            "Identity deployment method is not recorded; restore the operator configuration"
+        )
     else:
         prerequisites = (
             "Identity deployment method: Microsoft Entra (--user-management entra); "

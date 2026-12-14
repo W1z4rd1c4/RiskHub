@@ -83,11 +83,19 @@ preflight_backend_env() {
   require_file "$backend_env"
   require_dir "$SECRET_DIR"
 
+  local renderer method
+  renderer="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../deploy/lib" && pwd)/render.py"
+  method="$(python3 "$renderer" identity-choice --config "$backend_env")" || die "Invalid identity deployment method in $backend_env"
+
   # Production hardening invariants (mirror backend/app/main.py)
   envfile_require_exact "$backend_env" "DEBUG" "false"
   envfile_require_exact "$backend_env" "MOCK_AUTH_ENABLED" "false"
-  envfile_require_exact "$backend_env" "ENTRA_JIT_PROVISIONING_ENABLED" "false"
-  envfile_require_exact "$backend_env" "AUTH_SSO_ALLOW_EMAIL_LINK" "false"
+  if [[ "$method" == "entra" ]]; then
+    # Entra-only invariants; the native runtime must not carry these keys at all
+    # (ADR-019), which validate-profile below enforces by name.
+    envfile_require_exact "$backend_env" "ENTRA_JIT_PROVISIONING_ENABLED" "false"
+    envfile_require_exact "$backend_env" "AUTH_SSO_ALLOW_EMAIL_LINK" "false"
+  fi
   envfile_require_exact "$backend_env" "REFRESH_TOKEN_MIGRATION_GRACE" "false"
   envfile_require_exact "$backend_env" "ACCESS_TOKEN_EXPIRE_MINUTES" "30"
   envfile_require_exact "$backend_env" "PLATFORM_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES" "15"
@@ -129,9 +137,9 @@ preflight_backend_env() {
   envfile_require_nonempty "$backend_env" "CORS_ORIGINS"
   envfile_require_not_contains "$backend_env" "CORS_ORIGINS" "*"
 
-  local renderer identity_choice
-  renderer="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../deploy/lib" && pwd)/render.py"
+  local identity_choice
   identity_choice="$(python3 "$renderer" validate-profile --config "$backend_env" --secret-dir "$SECRET_DIR")" || die "Production identity profile validation failed"
+  [[ "$identity_choice" == "$method" ]] || die "Validated identity deployment method differs from $backend_env"
   if [[ "$identity_choice" == "custom" ]]; then
     envfile_require_exact "$backend_env" "LOCAL_AUTH_KEYRING_FILE" "$SECRET_DIR/local_auth_keyring"
     envfile_require_exact "$backend_env" "LOCAL_RECOVERY_APPROVERS_FILE" "$SECRET_DIR/local_recovery_approvers"

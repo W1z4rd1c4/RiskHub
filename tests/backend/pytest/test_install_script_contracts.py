@@ -470,14 +470,42 @@ def test_install_production_dry_run_initializes_missing_scaffold_before_lifecycl
             str(config_path),
             "--secret-dir",
             str(secret_dir),
+            "--user-management",
+            "entra",
             *_digest_image_args("v1.2.3"),
         )
         output = f"{result.stdout}\n{result.stderr}"
 
         assert result.returncode == 0, output
         assert "init --target docker --config" in output
+        assert "--user-management entra" in output
         assert "preflight --target docker" not in output
         assert "deploy --target docker" not in output
+
+
+def test_install_production_fresh_unattended_install_requires_explicit_identity_method() -> None:
+    with tempfile.TemporaryDirectory(prefix="riskhub-install-method-") as td:
+        tmp = Path(td)
+        config_path = tmp / "missing.env"
+        secret_dir = tmp / "missing-secrets"
+
+        result = _run_install(
+            "production",
+            "--dry-run",
+            "--yes",
+            "--target",
+            "docker",
+            "--config",
+            str(config_path),
+            "--secret-dir",
+            str(secret_dir),
+            *_digest_image_args("v1.2.3"),
+        )
+
+        assert result.returncode != 0
+        assert "--user-management entra or --user-management custom" in result.stderr
+        assert "init --target docker" not in result.stdout
+        assert not config_path.exists() and not secret_dir.exists()
 
 
 def test_install_production_dry_run_initializes_missing_secret_scaffold_before_lifecycle() -> (
