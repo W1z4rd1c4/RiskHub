@@ -1,9 +1,89 @@
-"""Internal implementation modules for approval execution.
+"""Approval execution: authorization, loading, side effects and resolution plans.
 
-`app.services.approval_execution_service` is the public facade that re-exports
-stable symbols for endpoints and tests.
+`app.services.approval_execution_service` composes these into the approval
+resolution operations. Declared caller surface; implementation modules remain
+package-private.
 """
 
-from . import resolution as resolution
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
 
-__all__ = ["resolution"]
+if TYPE_CHECKING:
+    from app.services._approval_execution.authorization import apply_status_transition as apply_status_transition
+    from app.services._approval_execution.authorization import assert_can_approve as assert_can_approve
+    from app.services._approval_execution.authorization import assert_can_cancel as assert_can_cancel
+    from app.services._approval_execution.authorization import assert_can_reject as assert_can_reject
+    from app.services._approval_execution.constants import EDITABLE_FIELDS as EDITABLE_FIELDS
+    from app.services._approval_execution.loading import (
+        assert_valid_legacy_pending_changes as assert_valid_legacy_pending_changes,
+    )
+    from app.services._approval_execution.loading import get_approval_department_id as get_approval_department_id
+    from app.services._approval_execution.loading import load_approval as load_approval
+    from app.services._approval_execution.logging import log_approval_approve as log_approval_approve
+    from app.services._approval_execution.privilege_context import PrivilegeContext as PrivilegeContext
+    from app.services._approval_execution.privilege_context import get_privilege_context as get_privilege_context
+    from app.services._approval_execution.resolution import (
+        approval_cancelled_event_plan as approval_cancelled_event_plan,
+    )
+    from app.services._approval_execution.resolution import (
+        approval_escalated_event_plan as approval_escalated_event_plan,
+    )
+    from app.services._approval_execution.resolution import approval_resolved_event_plan as approval_resolved_event_plan
+    from app.services._approval_execution.resolution import (
+        finalize_approval_resolution_plan as finalize_approval_resolution_plan,
+    )
+    from app.services._approval_execution.results import apply_auto_rejection as apply_auto_rejection
+    from app.services._approval_execution.side_effects import apply_side_effects as apply_side_effects
+
+__all__ = [
+    "EDITABLE_FIELDS",
+    "PrivilegeContext",
+    "apply_auto_rejection",
+    "apply_side_effects",
+    "apply_status_transition",
+    "approval_cancelled_event_plan",
+    "approval_escalated_event_plan",
+    "approval_resolved_event_plan",
+    "assert_can_approve",
+    "assert_can_cancel",
+    "assert_can_reject",
+    "assert_valid_legacy_pending_changes",
+    "finalize_approval_resolution_plan",
+    "get_approval_department_id",
+    "get_privilege_context",
+    "load_approval",
+    "log_approval_approve",
+]
+
+_BINDINGS = {
+    "EDITABLE_FIELDS": ("app.services._approval_execution.constants", "EDITABLE_FIELDS"),
+    "PrivilegeContext": ("app.services._approval_execution.privilege_context", "PrivilegeContext"),
+    "apply_auto_rejection": ("app.services._approval_execution.results", "apply_auto_rejection"),
+    "apply_side_effects": ("app.services._approval_execution.side_effects", "apply_side_effects"),
+    "apply_status_transition": ("app.services._approval_execution.authorization", "apply_status_transition"),
+    "approval_cancelled_event_plan": ("app.services._approval_execution.resolution", "approval_cancelled_event_plan"),
+    "approval_escalated_event_plan": ("app.services._approval_execution.resolution", "approval_escalated_event_plan"),
+    "approval_resolved_event_plan": ("app.services._approval_execution.resolution", "approval_resolved_event_plan"),
+    "assert_can_approve": ("app.services._approval_execution.authorization", "assert_can_approve"),
+    "assert_can_cancel": ("app.services._approval_execution.authorization", "assert_can_cancel"),
+    "assert_can_reject": ("app.services._approval_execution.authorization", "assert_can_reject"),
+    "assert_valid_legacy_pending_changes": (
+        "app.services._approval_execution.loading",
+        "assert_valid_legacy_pending_changes",
+    ),
+    "finalize_approval_resolution_plan": (
+        "app.services._approval_execution.resolution",
+        "finalize_approval_resolution_plan",
+    ),
+    "get_approval_department_id": ("app.services._approval_execution.loading", "get_approval_department_id"),
+    "get_privilege_context": ("app.services._approval_execution.privilege_context", "get_privilege_context"),
+    "load_approval": ("app.services._approval_execution.loading", "load_approval"),
+    "log_approval_approve": ("app.services._approval_execution.logging", "log_approval_approve"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _BINDINGS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attribute_name = _BINDINGS[name]
+    return getattr(import_module(module_name), attribute_name)

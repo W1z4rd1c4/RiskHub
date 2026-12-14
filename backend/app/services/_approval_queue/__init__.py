@@ -1,14 +1,110 @@
-from .contracts import ApprovalQueuePage, ApprovalQueueProjection, ApprovalRequestIntakePlan
-from .counts import count_pending_approval_queue
-from .execution import create_delete_approval_request
-from .queries import list_approval_queue_page, list_my_approval_queue_page
+"""Approval queue: intake, queue reads and approval read projections.
+
+Declared caller surface; implementation modules remain package-private.
+"""
+
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.services._approval_queue.contracts import ApprovalQueuePage as ApprovalQueuePage
+    from app.services._approval_queue.contracts import ApprovalQueueProjection as ApprovalQueueProjection
+    from app.services._approval_queue.contracts import ApprovalRequestIntakePlan as ApprovalRequestIntakePlan
+    from app.services._approval_queue.counts import count_pending_approval_queue as count_pending_approval_queue
+    from app.services._approval_queue.delete_context import (
+        capture_delete_approval_context as capture_delete_approval_context,
+    )
+    from app.services._approval_queue.delete_context import (
+        compare_delete_approval_context as compare_delete_approval_context,
+    )
+    from app.services._approval_queue.delete_context import (
+        serialize_delete_approval_context as serialize_delete_approval_context,
+    )
+    from app.services._approval_queue.execution import create_delete_approval_request as create_delete_approval_request
+    from app.services._approval_queue.projection import build_approval_read as build_approval_read
+    from app.services._approval_queue.projection import (
+        build_malformed_governed_terminal_read as build_malformed_governed_terminal_read,
+    )
+    from app.services._approval_queue.projection import (
+        governed_process_actor_safe_labels as governed_process_actor_safe_labels,
+    )
+    from app.services._approval_queue.projection import (
+        legacy_pending_change_actor_safe_labels as legacy_pending_change_actor_safe_labels,
+    )
+    from app.services._approval_queue.queries import list_approval_queue_page as list_approval_queue_page
+    from app.services._approval_queue.queries import list_my_approval_queue_page as list_my_approval_queue_page
+    from app.services._approval_queue.threat import (
+        live_threat_resolver_approval_ids as live_threat_resolver_approval_ids,
+    )
+    from app.services._approval_queue.threat import valid_threat_approvals as valid_threat_approvals
+    from app.services._approval_queue.vendor import (
+        live_vendor_resolver_approval_ids as live_vendor_resolver_approval_ids,
+    )
+    from app.services._approval_queue.vendor import valid_vendor_approvals as valid_vendor_approvals
 
 __all__ = [
     "ApprovalQueuePage",
     "ApprovalQueueProjection",
     "ApprovalRequestIntakePlan",
+    "build_approval_read",
+    "build_malformed_governed_terminal_read",
+    "capture_delete_approval_context",
+    "compare_delete_approval_context",
     "count_pending_approval_queue",
     "create_delete_approval_request",
+    "governed_process_actor_safe_labels",
+    "legacy_pending_change_actor_safe_labels",
     "list_approval_queue_page",
     "list_my_approval_queue_page",
+    "live_threat_resolver_approval_ids",
+    "live_vendor_resolver_approval_ids",
+    "serialize_delete_approval_context",
+    "valid_threat_approvals",
+    "valid_vendor_approvals",
 ]
+
+_BINDINGS = {
+    "ApprovalQueuePage": ("app.services._approval_queue.contracts", "ApprovalQueuePage"),
+    "ApprovalQueueProjection": ("app.services._approval_queue.contracts", "ApprovalQueueProjection"),
+    "ApprovalRequestIntakePlan": ("app.services._approval_queue.contracts", "ApprovalRequestIntakePlan"),
+    "build_approval_read": ("app.services._approval_queue.projection", "build_approval_read"),
+    "build_malformed_governed_terminal_read": (
+        "app.services._approval_queue.projection",
+        "build_malformed_governed_terminal_read",
+    ),
+    "capture_delete_approval_context": (
+        "app.services._approval_queue.delete_context",
+        "capture_delete_approval_context",
+    ),
+    "compare_delete_approval_context": (
+        "app.services._approval_queue.delete_context",
+        "compare_delete_approval_context",
+    ),
+    "count_pending_approval_queue": ("app.services._approval_queue.counts", "count_pending_approval_queue"),
+    "create_delete_approval_request": ("app.services._approval_queue.execution", "create_delete_approval_request"),
+    "governed_process_actor_safe_labels": (
+        "app.services._approval_queue.projection",
+        "governed_process_actor_safe_labels",
+    ),
+    "legacy_pending_change_actor_safe_labels": (
+        "app.services._approval_queue.projection",
+        "legacy_pending_change_actor_safe_labels",
+    ),
+    "list_approval_queue_page": ("app.services._approval_queue.queries", "list_approval_queue_page"),
+    "list_my_approval_queue_page": ("app.services._approval_queue.queries", "list_my_approval_queue_page"),
+    "live_threat_resolver_approval_ids": ("app.services._approval_queue.threat", "live_threat_resolver_approval_ids"),
+    "live_vendor_resolver_approval_ids": ("app.services._approval_queue.vendor", "live_vendor_resolver_approval_ids"),
+    "serialize_delete_approval_context": (
+        "app.services._approval_queue.delete_context",
+        "serialize_delete_approval_context",
+    ),
+    "valid_threat_approvals": ("app.services._approval_queue.threat", "valid_threat_approvals"),
+    "valid_vendor_approvals": ("app.services._approval_queue.vendor", "valid_vendor_approvals"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _BINDINGS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attribute_name = _BINDINGS[name]
+    return getattr(import_module(module_name), attribute_name)
