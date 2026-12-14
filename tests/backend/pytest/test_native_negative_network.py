@@ -60,6 +60,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from msal.authority import WELL_KNOWN_AUTHORITY_HOSTS, WELL_KNOWN_B2C_HOSTS
 
 from tests.backend.pytest._native_egress_recorder import MICROSOFT_IDENTITY_SUFFIXES, is_microsoft_identity_host
 from tests.backend.pytest._native_network_boundary import (
@@ -113,10 +114,6 @@ def entra_code_hosts() -> set[str]:
     hosts: set[str] = set()
     for relative in ENTRA_SOURCES:
         hosts.update(re.findall(r"https://([a-z0-9.-]+\.[a-z]{2,})", (BACKEND / relative).read_text()))
-    try:
-        from msal.authority import WELL_KNOWN_AUTHORITY_HOSTS, WELL_KNOWN_B2C_HOSTS
-    except ImportError:  # pragma: no cover - msal is a pinned backend dependency
-        return hosts
     return hosts | set(WELL_KNOWN_AUTHORITY_HOSTS) | set(WELL_KNOWN_B2C_HOSTS)
 
 
@@ -247,6 +244,8 @@ def test_checked_hosts_cover_every_entra_endpoint():
     """The recorder's suffix policy matches every host the Entra code and MSAL can contact."""
     exact = entra_code_hosts() | set(MSAL_BROWSER_HOSTS)
     assert {"login.microsoftonline.com", "graph.microsoft.com"} <= exact
+    # MSAL's well-known authority and B2C hosts are always part of the checked set.
+    assert {"login.microsoftonline.us", "login.chinacloudapi.cn", "b2clogin.com"} <= set(blocked_hosts())
     assert [host for host in exact if not is_microsoft_identity_host(host)] == []
     assert not is_microsoft_identity_host("localhost")
     assert not is_microsoft_identity_host("notmicrosoft.com")
