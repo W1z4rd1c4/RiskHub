@@ -373,8 +373,10 @@ Deferred migrations from the September dependency backlog are tracked separately
   `tests/frontend/unit/src/a11y/jsxA11yRuntime.test.ts` checks that seeded
   violations still fail. Drop the override when the plugin's peer range
   includes ESLint 10.
-  Localization uses `i18next` 27 with `react-i18next` 17.1.13+ (the first 17.x
-  release that types the `react` init options on i18next 27).
+  Localization uses `i18next` 27 with `react-i18next` 18. Since 18, `react`
+  init options stay on the instance that sets them, so a unit test that renders
+  an `i18n.createInstance()` through `I18nextProvider` sets its own
+  `react: { useSuspense: false }`.
   The frontend builds with Vite 8 (Rolldown bundling, Oxc transforms and
   minification, Lightning CSS minification; the build input is
   `build.rolldownOptions`) and `@vitejs/plugin-react` 6. Unit tests run on
