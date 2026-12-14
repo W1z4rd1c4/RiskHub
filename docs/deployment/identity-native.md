@@ -70,7 +70,8 @@ startup refuse the configuration and name each offending key.
 
 ## 3. Prepare the protected secret directory
 
-Shared files: `database_url`, `secret_key`, `redis_password`.
+Shared files: `database_url`, `secret_key`, `redis_password` (one line; spaces,
+quotes, `#` and backslashes are allowed).
 
 Native files (created once by `init`/`secrets-init`, never replaced on resume):
 
@@ -119,13 +120,19 @@ error names every missing item without printing secret values:
 - `DEBUG=false`, `MOCK_AUTH_ENABLED=false`, strict refresh claims, 30/15-minute access
   lifetimes, explicit hosts/origins and proxies, strong `SECRET_KEY`;
 - `PUBLIC_URL` is an HTTPS origin present in `CORS_ORIGINS` and `ALLOWED_HOSTS`;
-- the shared Redis security-state backend is configured as a `redis://` or
-  `rediss://` URL (blank, `memory://` or scheme-less values are refused);
+- the shared Redis security-state backend is configured as one `redis://` or
+  `rediss://` URL with a host, an optional port in 1–65535 and percent-encoded
+  userinfo (blank, `memory://`, scheme-less values and an unencoded `#`, `/`, `?` or
+  space in the password are refused). The renderer percent-encodes the
+  `redis_password` file for you, and preflight checks `REDIS_URL_FILE` with the
+  same rule as startup;
 - a valid owner-only keyring, two independent recovery approvers, authenticated TLS
-  SMTP with a non-blank host and username, a single sender address
+  SMTP with a non-blank host and username (no control, invisible formatting or
+  non-ASCII space characters, and no whitespace in the host), a single sender address
   (`name@example.com`, no display name) and a populated password file (blank,
-  `CHANGE_ME` scaffold or known weak values such as `changeme` are refused, in any
-  letter case), and loadable optional CA/blocklist files;
+  `CHANGE_ME` scaffold or known weak values such as `changeme` or `password` are
+  refused in any letter case, even behind a byte-order mark or invisible
+  characters), and loadable optional CA/blocklist files;
 - the KDF budget covers two 64-MiB Argon2id slots per API worker.
 
 Blank values count as unset. The full list and its sources are in ADR-019

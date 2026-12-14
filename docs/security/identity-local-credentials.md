@@ -34,10 +34,10 @@ enrollment and sign in when deployment policy is optional.
 | `LOCAL_MFA_POLICY` | `required` (default) or `optional`; optional permits password-only users/admins while retaining MFA for accounts that enabled it |
 | `PUBLIC_URL` | Explicit allowed origin used for links; HTTPS outside debug; never inferred from Host |
 | `LOCAL_AUTH_KEYRING_FILE` | Owner-only regular, non-symlink JSON file with independent 32-byte keys for delivery, TOTP and action commitments |
-| `LOCAL_SMTP_HOST`, `LOCAL_SMTP_PORT` | Explicit relay; default port 587 |
+| `LOCAL_SMTP_HOST`, `LOCAL_SMTP_PORT` | Explicit relay; default port 587; the host is one token without whitespace, control, format or non-ASCII space characters |
 | `LOCAL_SMTP_SECURITY` | `starttls` or `tls`; no plaintext or certificate-validation bypass |
-| `LOCAL_SMTP_SENDER` | Valid envelope/display sender address |
-| `LOCAL_SMTP_USERNAME`, `LOCAL_SMTP_PASSWORD_FILE` | Optional authenticated relay; password read from an owner-only regular file |
+| `LOCAL_SMTP_SENDER` | One bare ASCII sender address (`local@domain`, no display name or angle brackets) |
+| `LOCAL_SMTP_USERNAME`, `LOCAL_SMTP_PASSWORD_FILE` | Authenticated relay, optional for component verification and required for production admission; the username has no control, format or non-ASCII space characters; the password is read from an owner-only regular file and refused when blank, a `CHANGE_ME` scaffold or a known weak value such as `password`, even behind a byte-order mark or format characters ([ADR-019 section 4](../adr/ADR-019-separate-identity-deployment-methods.md#4-native-production-admission-requires-the-complete-secure-profile)) |
 | `LOCAL_SMTP_CA_FILE` | Optional private-CA trust bundle; defaults to platform trust |
 | `LOCAL_SMTP_TIMEOUT_SECONDS` | Bounded socket timeout, default 10, maximum 30 |
 | `LOCAL_PASSWORD_BLOCKLIST_FILE` | Optional operator additions to the packaged offline list |
