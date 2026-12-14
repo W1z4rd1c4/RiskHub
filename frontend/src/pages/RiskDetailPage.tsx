@@ -1,7 +1,6 @@
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Archive,
-    Edit,
     History,
     FileText,
     Target,
@@ -22,6 +21,7 @@ import { translateUiMessage, useTranslation } from '@/i18n/hooks';
 import { DetailActionBanner } from '@/pages/detail/DetailActionBanner';
 import { ContextualIssueAction } from '@/pages/detail/ContextualIssueAction';
 import { DetailLoadUnavailableState, DetailStaleWarning } from '@/pages/detail/DetailLoadState';
+import { DetailEditButton } from '@/pages/detail/DetailEditButton';
 import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 import { useRiskDetailState } from '@/pages/detail/useRiskDetailState';
 import { getRiskDisplayStatus } from '@/pages/risks/risksPagePresentation';
@@ -152,14 +152,10 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
                 actions={(
                     <>
                     {canUpdateRisk && (
-                        <Button
-                            type="button"
-                            variant="accent"
+                        <DetailEditButton
+                            label={t('risks:edit_risk')}
                             onClick={() => navigate(appendRegisterReturnTo(`/risks/${risk.id}/edit`, returnTo))}
-                        >
-                            <Edit aria-hidden="true" />
-                            {t('risks:edit_risk')}
-                        </Button>
+                        />
                     )}
                     <ContextualIssueAction
                         buttonLabel={tIssues('actions.new_issue')}

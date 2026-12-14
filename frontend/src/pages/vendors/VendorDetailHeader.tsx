@@ -1,9 +1,10 @@
-import { Archive, Edit, FileText, RotateCcw } from 'lucide-react';
+import { Archive, FileText, RotateCcw } from 'lucide-react';
 
 import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/hooks';
 import { ordinalSeverityBand } from '@/lib/severity';
+import { DetailEditButton } from '@/pages/detail/DetailEditButton';
 import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 import type { Vendor } from '@/types/vendor';
 import { vendorOwnerDisplayName } from './vendorDetailPresentation';
@@ -93,18 +94,7 @@ export function VendorDetailHeader({
                     </Button>
                 ) : null}
 
-                {canEdit ? (
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        size="icon"
-                        onClick={onEdit}
-                        title={t('actions.edit')}
-                        aria-label={t('actions.edit')}
-                    >
-                        <Edit className="h-5 w-5" aria-hidden="true" />
-                    </Button>
-                ) : null}
+                {canEdit ? <DetailEditButton label={t('actions.edit_vendor')} onClick={onEdit} /> : null}
 
                 {canRestore ? (
                     <Button

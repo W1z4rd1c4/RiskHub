@@ -131,10 +131,12 @@ export function ActivityLogFilterBar({
                 )}
             </Card>
 
-            {/* Filters Section */}
+            {/* Filters Section (#186): every filter is a visibly labelled Field with a 40px
+                control, and the row aligns control bottoms, so search, action and both dates
+                share one top and bottom edge even when a long (Czech) label wraps. */}
             {canViewEntityFilters ? (
-                <Card className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    <Field label={t('filters.search_logs')} labelVisuallyHidden>
+                <Card className="grid grid-cols-1 items-end gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <Field label={t('actions.search')}>
                         {(field) => (
                             <Input
                                 {...field}
@@ -148,7 +150,7 @@ export function ActivityLogFilterBar({
                         )}
                     </Field>
 
-                    <Field label={t('filters.action')} labelVisuallyHidden>
+                    <Field label={t('filters.action')}>
                         {(field) => (
                             <ThemedSelect
                                 {...field}
