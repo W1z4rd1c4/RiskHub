@@ -86,10 +86,10 @@ export function VendorDetailHeader({
                 {canCreateIssue ? (
                     <Button
                         type="button"
-                        variant="secondary"
+                        variant="outline"
                         onClick={onOpenIssueModal}
                     >
-                        <FileText className="h-4 w-4" aria-hidden="true" />
+                        <FileText aria-hidden="true" />
                         {tIssues('actions.new_issue')}
                     </Button>
                 ) : null}
@@ -97,28 +97,16 @@ export function VendorDetailHeader({
                 {canEdit ? <DetailEditButton label={t('actions.edit_vendor')} onClick={onEdit} /> : null}
 
                 {canRestore ? (
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        size="icon"
-                        onClick={onRestore}
-                        title={t('actions.unarchive')}
-                        aria-label={t('actions.unarchive')}
-                    >
-                        <RotateCcw className="h-5 w-5" aria-hidden="true" />
+                    <Button type="button" variant="outline" onClick={onRestore}>
+                        <RotateCcw aria-hidden="true" />
+                        {t('actions.unarchive')}
                     </Button>
                 ) : null}
 
                 {canArchive ? (
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        size="icon"
-                        onClick={onArchive}
-                        title={tCommon('actions.archive')}
-                        aria-label={tCommon('actions.archive')}
-                    >
-                        <Archive className="h-5 w-5" aria-hidden="true" />
+                    <Button type="button" variant="destructive" onClick={onArchive}>
+                        <Archive aria-hidden="true" />
+                        {tCommon('actions.archive')}
                     </Button>
                 ) : null}
                 </>

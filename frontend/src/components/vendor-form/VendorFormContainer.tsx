@@ -221,7 +221,7 @@ export function VendorFormContainer({
                 {onCancel ? (
                     <Button
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                         onClick={() => requestLocalLeave(onCancel)}
                     >
                         <X className="h-4 w-4" aria-hidden="true" />

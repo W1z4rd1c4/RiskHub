@@ -16,6 +16,9 @@ import { cn } from "@/lib/utils"
  * - `isLoading` shows a spinner, sets `aria-busy` and disables the control.
  * - Dialog footers pair a `secondary` Cancel (bordered, tint hover) with an
  *   `accent` or `destructive` confirm; `link` uses the `accent-text` role (§4.3).
+ * - Action roles (primary commit / leave a form / secondary / destructive /
+ *   compact utility) map onto these variants as documented in the
+ *   "Action vocabulary" section of `components/ui/README.md` (#181, #186).
  */
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
