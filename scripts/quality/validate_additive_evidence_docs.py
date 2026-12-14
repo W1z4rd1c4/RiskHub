@@ -16,7 +16,9 @@ The comparison is byte-exact and line-based (lines end at ``\\n`` only):
   lines, so inserting or appending lines passes and editing any line fails;
 - terminating an unterminated last line and appending after it keeps the line;
   extending the unterminated line itself changes it;
-- a file that is missing from the working tree (deleted or moved) fails.
+- a file that is missing from the working tree (deleted or moved) fails;
+- a binary base file (one that contains a NUL byte or is not valid UTF-8) and
+  a symlink must stay byte-identical: no lines may be inserted or appended.
 
 Escape hatch: a reviewed correction to dated evidence is declared in a commit
 message line that starts exactly with ``Evidence-Correction: <path> <reason>``,
@@ -115,6 +117,17 @@ def _current_bytes(repo_root: Path, entry: BaseEntry) -> bytes | None:
     return target.read_bytes()
 
 
+def is_binary(content: bytes) -> bool:
+    """A blob with a NUL byte or invalid UTF-8 has no meaningful lines."""
+    if b"\0" in content:
+        return True
+    try:
+        content.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
+
 def _lines(content: bytes) -> list[bytes]:
     if not content:
         return []
@@ -194,11 +207,16 @@ def validate(repo_root: Path, base_ref: str) -> tuple[list[str], list[str], int]
             old = _git(repo_root, "cat-file", "blob", entry.object_id)
             if old == current:
                 continue
-            lost = first_lost_line(old, current)
-            if lost is None:
-                continue
-            number, line = lost
-            problem = f"line {number} modified or deleted: {_preview(line)!r}"
+            if entry.mode == "120000":
+                problem = "symlink target changed (a symlink must stay identical)"
+            elif is_binary(old):
+                problem = "binary file changed (a binary file must stay identical)"
+            else:
+                lost = first_lost_line(old, current)
+                if lost is None:
+                    continue
+                number, line = lost
+                problem = f"line {number} modified or deleted: {_preview(line)!r}"
         if entry.path in waived:
             notes.append(f"waived: {entry.path} ({problem}) by {waived[entry.path]}")
         else:

@@ -273,8 +273,9 @@ compares every file that exists under `docs/audits/`, `docs/dora-ict-register/` 
 only the branch's own changes count: lines the base branch gains after the fork never fail a
 branch that did not touch them. Each old line must still be present, in order, so inserting
 or appending lines (a dated note) passes, while editing, deleting, moving or renaming a
-protected file fails. Lines end at `\n` and are compared byte for byte; a binary file must
-stay identical. A reviewed correction is declared in a
+protected file fails. Lines end at `\n` and are compared byte for byte. A binary file (one
+with a NUL byte or invalid UTF-8) and a symlink must stay byte-identical, so even added
+lines fail. A reviewed correction is declared in a
 commit message line that starts exactly with `Evidence-Correction: <path> <reason>`
 (normally beside the other trailers): `<path>` is one protected file's repository-relative
 path and `<reason>` is required. Only commits in `<base>..HEAD` count, a declaration waives

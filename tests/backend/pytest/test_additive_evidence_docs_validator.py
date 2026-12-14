@@ -208,6 +208,55 @@ def test_base_without_a_merge_base_fails_closed(repo: tuple[Path, str]) -> None:
     assert "merge-base" in result.stderr
 
 
+SHOT = "docs/security/reports/shot.png"
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # NUL bytes, no trailing newline: append newline-terminated lines.
+        (b"\x89PNG\r\n\x1a\n\x00\x01", b"\x89PNG\r\n\x1a\n\x00\x01\nappended\n"),
+        # NUL bytes ending in a newline: insert a line before and append one after.
+        (b"\x00bin\nary\n", b"inserted\n\x00bin\nary\nappended\n"),
+        # Not UTF-8 (no NUL byte): append a line.
+        (b"\xff\xfe\xfd raw\n", b"\xff\xfe\xfd raw\nappended\n"),
+    ],
+    ids=["nul-unterminated", "nul-newline-terminated", "non-utf8"],
+)
+def test_binary_file_must_stay_identical_even_when_only_lines_are_added(
+    repo: tuple[Path, str], old: bytes, new: bytes
+) -> None:
+    root, _ = repo
+    _write(root, SHOT, old)
+    base = _commit(root, "Add a binary evidence file")
+    _write(root, SHOT, new)
+    _commit(root, "Add lines to the binary file")
+    result = _run(root, base)
+    _assert_violation(result, SHOT)
+    assert "binary" in result.stdout
+
+
+def test_unchanged_binary_file_passes_beside_an_appended_text_note(repo: tuple[Path, str]) -> None:
+    root, _ = repo
+    _write(root, SHOT, b"\x89PNG\r\n\x1a\n\x00\x01")
+    base = _commit(root, "Add a binary evidence file")
+    _write(root, AUDIT, "# Audit\n\n- finding one\n- finding two\n\n2026-12-14: dated note \u2713\n")
+    _commit(root, "Add a dated note")
+    result = _run(root, base)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_symlink_target_must_stay_identical(repo: tuple[Path, str]) -> None:
+    root, _ = repo
+    link = root / "docs" / "audits" / "latest.md"
+    link.symlink_to("2026-01-01-audit.md")
+    base = _commit(root, "Point latest at the audit")
+    link.unlink()
+    link.symlink_to("2026-01-01-audit.md\nextra")
+    _commit(root, "Retarget the link with an appended line")
+    _assert_violation(_run(root, base), "docs/audits/latest.md")
+
+
 def test_paths_outside_the_evidence_tree_are_ignored(repo: tuple[Path, str]) -> None:
     root, base = repo
     _write(root, "docs/guide.md", "# Guide\n\nnew text\n")
