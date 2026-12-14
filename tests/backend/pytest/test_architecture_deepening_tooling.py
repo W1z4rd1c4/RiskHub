@@ -29,7 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 def test_backend_service_modules_do_not_import_endpoint_adapters() -> None:
     from tests.backend.pytest.architecture._private_api_boundary import endpoint_dependency_violations
 
-    services_root = Path(__file__).resolve().parents[3] / "backend" / "app" / "services"
+    services_root = REPO_ROOT / "backend" / "app" / "services"
     offenders: list[str] = []
     for path in sorted(services_root.rglob("*.py")):
         if "__pycache__" in path.parts:

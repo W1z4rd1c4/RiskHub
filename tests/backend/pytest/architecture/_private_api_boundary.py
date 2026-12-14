@@ -1,4 +1,19 @@
-"""Static caller boundaries for the private packages that declare their caller names."""
+"""Private API boundaries (#254): what callers may use, and what modules may reach.
+
+- Declarations: `declared_packages` discovers each `app/services/_*` package that
+  declares `CALLER_EXPORTS`/`CALLER_ROLES`/`CALLER_FACADES`; `load_surfaces` reads them.
+  Registries: required packages, pending declarations, undeclared packages, pinned
+  endpoint holdings and caller exceptions (policy in the pilot doc, "Registries and
+  pinned lists").
+- Caller check: `violations` (one module) and `caller_violations` (every production
+  module) reject names a caller's role may not import, by any supported form.
+- Bound objects: `bound_object_violations` compares a loaded caller's globals with
+  the declared objects by identity, whatever import path they took.
+- Dependency rules: `import_targets` is the one resolver for "does this module reach
+  that module" (imports, dynamic imports, re-exports, lazy `_BINDINGS` roots, checked
+  by `lazy_root_violations`); `forbidden_import_targets` and the #33 service-to-HTTP
+  rule are built on it.
+"""
 
 from __future__ import annotations
 
