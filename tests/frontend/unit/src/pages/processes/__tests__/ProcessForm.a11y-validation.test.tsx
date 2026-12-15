@@ -11,7 +11,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import * as axe from 'axe-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGetClosedLists = vi.fn<typeof MockprocessApiModule.processApi.getClosedLists>();
 const mockGetProcessOwners = vi.fn<typeof MocklookupApiModule.lookupApi.getProcessOwners>();
@@ -98,10 +98,6 @@ beforeEach(() => {
         { id: 5, name: 'Operations', code: 'OPS' },
         { id: 9, name: 'Finance', code: 'FIN' },
     ]);
-});
-
-afterEach(async () => {
-    await i18n.changeLanguage('en');
 });
 
 describe('ProcessForm — Field migration + per-field validation (#59)', () => {

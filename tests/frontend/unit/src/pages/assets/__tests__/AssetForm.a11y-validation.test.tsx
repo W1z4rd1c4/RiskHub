@@ -128,10 +128,6 @@ async function fillRequiredOwnership() {
     fireEvent.click(await screen.findByRole('option', { name: /Alex Owner/ }));
 }
 
-afterEach(async () => {
-    await i18n.changeLanguage('en');
-});
-
 describe('AssetForm — Field migration + validation (#59)', () => {
     it('associates the required name control with its label and exposes aria-required', async () => {
         await renderForm();
@@ -741,6 +737,14 @@ describe('AssetForm — governed accountability edits (#88)', () => {
 
 
 describe('governed backend rejection (#246)', () => {
+    afterEach(async () => {
+        if (i18n.language !== 'en') {
+            await act(async () => {
+                await i18n.changeLanguage('en');
+            });
+        }
+    });
+
     it.each(['en', 'cs'])('flags a blank reason after protected Asset rejection in %s', async (locale) => {
         await i18n.changeLanguage(locale);
         mockUpdateAsset.mockRejectedValue(new ApiClientError({

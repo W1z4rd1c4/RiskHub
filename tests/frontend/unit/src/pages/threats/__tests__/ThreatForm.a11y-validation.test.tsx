@@ -16,7 +16,7 @@ import {
     useNavigate,
 } from 'react-router-dom';
 import * as axe from 'axe-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockGetThreatStewards = vi.fn<typeof MocklookupApiModule.lookupApi.getThreatStewards>();
 const mockCreateThreat = vi.fn<typeof MockthreatApiModule.threatApi.createThreat>();
@@ -380,10 +380,6 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
         expect(mockUpdateThreat.mock.calls[0]?.[1]).not.toHaveProperty('request_reason');
         expect(onSaved).toHaveBeenCalled();
     });
-});
-
-afterEach(async () => {
-    await i18n.changeLanguage('en');
 });
 
 describe('ThreatForm — Field migration + validation + submit feedback (#59)', () => {
