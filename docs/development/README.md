@@ -356,7 +356,7 @@ import. A lucide minor update is therefore accepted when tsc passes. Lucide 1.x
 removed the brand icons (none are used here) and sets `aria-hidden="true"` on
 icons that receive no accessible-name prop.
 
-Deferred migrations from the September dependency backlog are tracked separately:
+The September dependency backlog has separate decisions for each migration.
 
 - [Runtime baselines: Node 26 / Python 3.14](https://github.com/W1z4rd1c4/RiskHub/issues/222).
 - [Frontend framework, styling and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/223).
@@ -382,10 +382,11 @@ Deferred migrations from the September dependency backlog are tracked separately
   `build.rolldownOptions`) and `@vitejs/plugin-react` 6. Unit tests run on
   Vitest 5 with `@vitest/coverage-v8` 5, jsdom 31 (the reason for the Node 24.15
   floor above) and `@testing-library/jest-dom` 8 (Vitest 5 only).
-  The frontend compiles with TypeScript 6.0, which stays on 6.0 until
-  `typescript-eslint` supports TypeScript 7. TypeScript 6 rejects `baseUrl`
-  without `ignoreDeprecations`, so the `paths` entries are relative to their tsconfig.
-  Remaining #223 groups are tracked on the issue.
+  TypeScript 6.0 remains the supported compiler. A move to TypeScript 7 requires
+  both `typescript-eslint` peer support and a replacement for the JavaScript
+  compiler API used by the localization, quality and accessibility checks.
+  TypeScript 6 rejects `baseUrl` without `ignoreDeprecations`, so the `paths`
+  entries are relative to their tsconfig.
 - [Backend framework, crypto, test and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/224).
 
 The GitHub Actions majors from that backlog
