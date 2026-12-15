@@ -138,6 +138,10 @@ class ProdReadinessRunState:
         return f"riskhub-audit-reg-{self.run_fragment}"
 
     @property
+    def native_operator_container(self) -> str:
+        return f"riskhub-audit-operator-{self.run_fragment}"
+
+    @property
     def local_registry(self) -> str:
         return f"127.0.0.1:{self.registry_port}"
 

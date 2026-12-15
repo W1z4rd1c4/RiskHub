@@ -202,6 +202,25 @@ def _mandatory_control_finding(
     }
 
 
+NATIVE_LIFECYCLE_COMMAND_IDS = (
+    "p3_native_database",
+    "p3_native_operator",
+    "p3_native_init",
+    "p3_native_secrets_init",
+    "p3_native_config",
+    "p3_native_preflight",
+    "p3_native_dry_run",
+    "p3_native_deploy",
+    "p3_native_edge",
+    "p3_native_proxy_after_deploy",
+    "p3_native_upgrade",
+    "p3_native_proxy_after_upgrade",
+    "p3_native_rollback",
+    "p3_native_proxy_after_rollback",
+    "cleanup_native_fixture",
+)
+
+
 def evaluate_mandatory_controls(
     state: ProdReadinessRunState,
 ) -> list[dict[str, object]]:
@@ -280,6 +299,17 @@ def evaluate_mandatory_controls(
                     for command_id in lifecycle_commands
                 ],
                 details=lifecycle_commands,
+            )
+        )
+
+    native_commands = {name: rc_by_id.get(name, 127) for name in NATIVE_LIFECYCLE_COMMAND_IDS}
+    if any(native_commands.values()):
+        findings.append(
+            _mandatory_control_finding(
+                control_id="MC-13",
+                summary="Native Docker deployment, upgrade and compatible rollback must pass through the trusted proxy.",
+                evidence=[state.log_dir / f"{name}.log" for name in native_commands],
+                details=native_commands,
             )
         )
 

@@ -140,6 +140,110 @@ def _security_contract_probe_command(state: ProdReadinessRunState) -> str:
     )
 
 
+def _image_args(refs: dict[str, str]) -> str:
+    return (
+        f"--backend-image {refs['backend']} --backend-db-image {refs['backend_db']} "
+        f"--frontend-image {refs['frontend']} --redis-image {refs['redis']}"
+    )
+
+
+def _native_lifecycle(
+    state: ProdReadinessRunState, deploy_refs: dict[str, str], upgrade_refs: dict[str, str]
+) -> ProdReadinessPhase:
+    # Let the real CLI create root:10001 shared and 10001:10001 owner-only files
+    # without creating a service account on the runner. The operator is disposable.
+    # The volume's daemon path must match across the operator's nested bind mounts.
+    operator = shlex.quote(state.native_operator_container)
+    volume_file = shlex.quote(str(state.tmp_dir / "native-volume.id"))
+    scripts = shlex.quote(str(state.root_dir / "scripts"))
+    command = f"docker exec {operator}"
+    cli = f"{command} ./scripts/deploy.sh"
+    common = '--target docker --config "$root/riskhub.env" --secret-dir "$root/secrets" --yes'
+    root = f'set -euo pipefail; root="$({command} printenv RISKHUB_RUNTIME_DIR)"; root="${{root%/runtime}}"; '
+    helper = f"{command} python -m prod_readiness_audit.native_operator"
+    # The security contract probe has already released its loopback listener.
+    ports = f"--tls-port {state.security_probe_port} --frontend-port {state.frontend_host_port}"
+    probe = f"{helper} probe --tls-port {state.security_probe_port}"
+    release, upgrade = _image_args(deploy_refs), _image_args(upgrade_refs)
+    return ProdReadinessPhase(
+        "native_operator_lifecycle",
+        (
+            # The installer owns four fixed container names. Retire the Entra
+            # installation first and give native its own *empty* database.
+            *(
+                ProdReadinessCommand(
+                    f"p3_native_retire_{container}", _graceful_container_cleanup(container)
+                )
+                for container in ("riskhub-frontend", "riskhub-backend", "riskhub-backend-scheduler", "riskhub-redis")
+            ),
+            ProdReadinessCommand(
+                "p3_native_database",
+                f"docker exec {shlex.quote(state.postgres_container)} createdb -U riskhub riskhub_native",
+            ),
+            ProdReadinessCommand(
+                "p3_native_operator",
+                "set -euo pipefail; "
+                f"docker volume create --label riskhub.native-audit={state.run_fragment} > {volume_file}; "
+                f'volume="$(cat {volume_file})"; '
+                'root="$(docker volume inspect --format \'{{.Mountpoint}}\' "$volume")"; '
+                f"docker run -d --name {operator} --user 0:0 --network host "
+                "--security-opt no-new-privileges -v /var/run/docker.sock:/var/run/docker.sock "
+                f"-v {scripts}:/work/scripts:ro -w /work "
+                '-v "$volume:$root" -e RISKHUB_RUNTIME_DIR="$root/runtime" '
+                "-e PYTHONPATH=/app:/work/scripts/security -e PYTHONUSERBASE=/home/riskhub/.local "
+                "--entrypoint /bin/sleep riskhub-backend-db:verify-prod-install-scripts 10800; "
+                f"{command} apk add --no-cache bash curl docker-cli nginx openssl",
+                timeout_sec=600,
+            ),
+            ProdReadinessCommand(
+                "p3_native_init", f"{root}{cli} init {common} --user-management custom"
+            ),
+            ProdReadinessCommand(
+                "p3_native_secrets_init", f"{root}{cli} secrets-init {common}"
+            ),
+            ProdReadinessCommand(
+                "p3_native_config",
+                f"{helper} configure {ports} --postgres-port {state.postgres_port}",
+            ),
+            ProdReadinessCommand(
+                "p3_native_preflight", f"{root}{cli} preflight {common}", timeout_sec=600
+            ),
+            ProdReadinessCommand(
+                "p3_native_dry_run", f"{root}{cli} deploy {common} --dry-run {release}", timeout_sec=600
+            ),
+            ProdReadinessCommand(
+                "p3_native_deploy", f"{root}{cli} deploy {common} {release}", timeout_sec=3600
+            ),
+            ProdReadinessCommand("p3_native_edge", f"{helper} edge {ports}"),
+            ProdReadinessCommand("p3_native_proxy_after_deploy", probe),
+            ProdReadinessCommand(
+                "p3_native_upgrade", f"{root}{cli} upgrade {common} {upgrade}", timeout_sec=3600
+            ),
+            ProdReadinessCommand("p3_native_proxy_after_upgrade", probe),
+            # Native Docker rollback MUST re-preflight the complete prior release.
+            # The single-service rollback subcommand is intentionally forbidden.
+            ProdReadinessCommand(
+                "p3_native_rollback", f"{root}{cli} upgrade {common} {release}", timeout_sec=3600
+            ),
+            ProdReadinessCommand("p3_native_proxy_after_rollback", probe),
+        ),
+    )
+
+
+def _native_fixture_cleanup(state: ProdReadinessRunState) -> str:
+    volume_file = shlex.quote(str(state.tmp_dir / "native-volume.id"))
+    return (
+        "set -euo pipefail; "
+        f'volume="$(cat {volume_file})"; '
+        '[[ "$volume" =~ ^[0-9a-f]{64}$ ]]; '
+        'label="$(docker volume inspect --format \'{{index .Labels "riskhub.native-audit"}}\' "$volume")"; '
+        f'[[ "$label" == {state.run_fragment} ]]; '
+        f"docker stop --time 5 {shlex.quote(state.native_operator_container)}; "
+        f"docker rm {shlex.quote(state.native_operator_container)}; "
+        'docker volume rm "$volume"'
+    )
+
+
 def build_prod_readiness_phases(
     state: ProdReadinessRunState,
 ) -> list[ProdReadinessPhase]:
@@ -522,8 +626,7 @@ def build_prod_readiness_phases(
                     "p3_cli_deploy",
                     (
                         f"{runtime_env} ./scripts/deploy.sh deploy --target docker {deploy_common} "
-                        f"--backend-image {deploy_refs['backend']} --backend-db-image {deploy_refs['backend_db']} "
-                        f"--frontend-image {deploy_refs['frontend']} --redis-image {deploy_refs['redis']}"
+                        f"{_image_args(deploy_refs)}"
                     ),
                     timeout_sec=3600,
                 ),
@@ -571,8 +674,7 @@ def build_prod_readiness_phases(
                     "p3_cli_upgrade",
                     (
                         f"{runtime_env} ./scripts/deploy.sh upgrade --target docker {deploy_common} "
-                        f"--backend-image {upgrade_refs['backend']} --backend-db-image {upgrade_refs['backend_db']} "
-                        f"--frontend-image {upgrade_refs['frontend']} --redis-image {upgrade_refs['redis']}"
+                        f"{_image_args(upgrade_refs)}"
                     ),
                     timeout_sec=3600,
                 ),
@@ -609,6 +711,7 @@ def build_prod_readiness_phases(
                 ),
             ),
         ),
+        _native_lifecycle(state, deploy_refs, upgrade_refs),
         ProdReadinessPhase(
             "supply_chain",
             (
@@ -731,6 +834,7 @@ def build_prod_readiness_phases(
                     "cleanup_final_riskhub-redis",
                     _graceful_container_cleanup("riskhub-redis"),
                 ),
+                ProdReadinessCommand("cleanup_native_fixture", _native_fixture_cleanup(state)),
                 ProdReadinessCommand(
                     f"cleanup_final_{state.postgres_container}",
                     _graceful_container_cleanup(postgres_container),

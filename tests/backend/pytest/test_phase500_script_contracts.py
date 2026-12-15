@@ -1790,7 +1790,7 @@ def test_prod_readiness_scoring_fails_protocol_probe_summary_regressions() -> No
 
 def test_prod_readiness_scoring_passes_semantic_mandatory_controls() -> None:
     from prod_readiness_audit.run_state import build_run_state
-    from prod_readiness_audit.scoring import score_command_results
+    from prod_readiness_audit.scoring import NATIVE_LIFECYCLE_COMMAND_IDS, score_command_results
 
     with tempfile.TemporaryDirectory(
         prefix="riskhub-prod-readiness-scoring-pass-"
@@ -1833,6 +1833,7 @@ def test_prod_readiness_scoring_passes_semantic_mandatory_controls() -> None:
             _command_row("p3_backend_docs_code"),
             _command_row("p3_backend_openapi_code"),
             _command_row("p3_frontend_uid"),
+            *(_command_row(name) for name in NATIVE_LIFECYCLE_COMMAND_IDS),
         ]
 
         findings, _scorecard = score_command_results(state)

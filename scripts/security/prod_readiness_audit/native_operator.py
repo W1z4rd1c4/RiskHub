@@ -1,0 +1,240 @@
+"""Disposable native Docker installation and HTTPS edge for the operator audit."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import http.client
+import json
+import os
+import secrets
+import ssl
+import subprocess
+import uuid
+from http.cookies import SimpleCookie
+from pathlib import Path
+
+
+def _replace_scaffold(path: Path, value: str) -> None:
+    """Replace a placeholder without changing the owner or relaxing its mode."""
+    previous = path.stat(follow_symlinks=False)
+    if path.is_symlink() or not path.is_file() or previous.st_mode & 0o227:
+        raise ValueError(f"Unsafe audit scaffold for {path.name}")
+    replacement = path.with_suffix(".new")
+    with os.fdopen(
+        os.open(replacement, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o400), "w"
+    ) as stream:
+        stream.write(value + "\n")
+        os.fchown(stream.fileno(), previous.st_uid, previous.st_gid)
+        os.fchmod(stream.fileno(), previous.st_mode & 0o777)
+    replacement.replace(path)
+
+
+def configure(root: Path, *, postgres_port: int, frontend_port: int, tls_port: int) -> None:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    config = root / "riskhub.env"
+    template = config.read_text(encoding="utf-8").splitlines()
+    if not {"AUTH_MODE=password", "DIRECTORY_PROVIDER=none", "LOCAL_MFA_POLICY=required"}.issubset(
+        template
+    ):
+        raise ValueError("Expected the native required-MFA template from deploy.sh init")
+    # Keep the actual native template, including the selected policy, and the
+    # generated keyring. Populate only the audit-specific fields and placeholders.
+    replacements = {
+        "PUBLIC_URL": f"https://127.0.0.1:{tls_port}",
+        "FRONTEND_BIND_PORT": str(frontend_port),
+        "LOCAL_SMTP_HOST": "127.0.0.1",
+    }
+    config.write_text(
+        "".join(
+            f"{name}={replacements[name]}\n"
+            if (name := line.partition("=")[0]) in replacements
+            else line + "\n"
+            for line in template
+        ),
+        encoding="utf-8",
+    )
+    approvers = [
+        {
+            "id": f"audit-{number}",
+            "name": f"Audit approver {number}",
+            "public_key": base64.b64encode(
+                Ed25519PrivateKey.generate().public_key().public_bytes_raw()
+            ).decode(),
+        }
+        for number in (1, 2)
+    ]
+    for name, value in {
+        "database_url": f"postgresql+asyncpg://riskhub:riskhub_audit@host.docker.internal:{postgres_port}/riskhub_native",
+        "secret_key": secrets.token_urlsafe(48),
+        "redis_password": secrets.token_urlsafe(32),
+        "local_smtp_password": secrets.token_urlsafe(32),
+        "local_recovery_approvers": json.dumps({"version": 1, "approvers": approvers}),
+    }.items():
+        _replace_scaffold(root / "secrets" / name, value)
+
+
+def start_edge(root: Path, *, frontend_port: int, tls_port: int) -> None:
+    """Run the documented upstream TLS hop on loopback in front of the shipped nginx."""
+    key, cert = root / "edge.key", root / "edge.crt"
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-new",
+            "-x509",
+            "-nodes",
+            "-days",
+            "1",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:prime256v1",
+            "-subj",
+            "/CN=127.0.0.1",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+            "-keyout",
+            str(key),
+            "-out",
+            str(cert),
+        ],
+        check=True,
+    )
+    key.chmod(0o400)
+    nginx = root / "edge.conf"
+    nginx.write_text(
+        f"""
+pid /tmp/riskhub-edge.pid;
+error_log stderr;
+events {{}}
+http {{
+    access_log off;
+    server {{
+        listen 127.0.0.1:{tls_port} ssl;
+        ssl_certificate "{cert}";
+        ssl_certificate_key "{key}";
+        location / {{
+            proxy_pass http://127.0.0.1:{frontend_port};
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }}
+    }}
+}}
+""",
+        encoding="utf-8",
+    )
+    subprocess.run(["nginx", "-c", str(nginx)], check=True)
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def _check_proxy_log(request_id: str) -> None:
+    # Never echo application logs into the audit. Correlate a fresh request with
+    # the effective client that was resolved by the running API behind both hops.
+    logs = subprocess.run(
+        ["docker", "logs", "--tail", "300", "riskhub-backend"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    for line in (logs.stdout + "\n" + logs.stderr).splitlines():
+        if request_id not in line:
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if (
+            event.get("request_id") == request_id
+            and event.get("event") == "request_completed"
+            and event.get("path") == "/api/v1/auth/config"
+            and event.get("client_ip") == "127.0.0.2"
+        ):
+            return
+    raise RuntimeError(
+        "The native API did not resolve the actual TLS client through the trusted proxy"
+    )
+
+
+def check_proxy(root: Path, *, tls_port: int) -> None:
+    context = ssl.create_default_context(cafile=str(root / "edge.crt"))
+    origin = f"https://127.0.0.1:{tls_port}"
+    request_id = str(uuid.uuid4())
+
+    def request(
+        method: str, action: str, expected: int, headers: dict[str, str]
+    ) -> tuple[http.client.HTTPResponse, bytes]:
+        connection = http.client.HTTPSConnection(
+            "127.0.0.1", tls_port, timeout=15, context=context, source_address=("127.0.0.2", 0)
+        )
+        try:
+            connection.request(method, f"/api/v1/auth/{action}", headers=headers)
+            response = connection.getresponse()
+            body = response.read()
+            _require(
+                response.status == expected,
+                f"Native HTTPS {action} returned {response.status}, expected {expected}",
+            )
+            return response, body
+        finally:
+            connection.close()
+
+    _, body = request(
+        "GET", "config", 200, {"X-Request-ID": request_id, "X-Forwarded-For": "192.0.2.1"}
+    )
+    config = json.loads(body)
+    _require(
+        config["auth_mode"] == "password"
+        and config["identity"]["mode"] == "native"
+        and config["identity"]["external_directory"] == "disabled"
+        and config["local_mfa_policy"] == "required"
+        and config["password_login_enabled"] is True
+        and config["demo_login_enabled"] is False
+        and config["sso"]["enabled"] is False,
+        "Expected native auth through the production proxy",
+    )
+    _check_proxy_log(request_id)
+    request("GET", "config", 400, {"Host": "invalid.example.com"})
+    response, _ = request("GET", "csrf", 204, {})
+    cookie = SimpleCookie(response.getheader("Set-Cookie", ""))
+    token = cookie["riskhub_csrf_token"]
+    _require(bool(token.value and token["secure"]), "Expected a Secure CSRF cookie")
+    headers = {"Cookie": f"{token.key}={token.value}", "X-CSRF-Token": token.value}
+    request("POST", "refresh", 403, {**headers, "Origin": "https://invalid.example.com"})
+    request("POST", "refresh", 403, {"Origin": origin})
+    request("POST", "refresh", 401, {**headers, "Origin": origin})
+    print(
+        "Native HTTPS proxy passed (client address, identity, host, Secure cookie, origin and CSRF)"
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("configure", "edge", "probe"))
+    parser.add_argument("--tls-port", type=int, required=True)
+    parser.add_argument("--frontend-port", type=int)
+    parser.add_argument("--postgres-port", type=int)
+    args = parser.parse_args()
+    root = Path(os.environ["RISKHUB_RUNTIME_DIR"]).parent
+    if args.action == "configure":
+        configure(
+            root,
+            postgres_port=args.postgres_port,
+            frontend_port=args.frontend_port,
+            tls_port=args.tls_port,
+        )
+    elif args.action == "edge":
+        start_edge(root, frontend_port=args.frontend_port, tls_port=args.tls_port)
+    else:
+        check_proxy(root, tls_port=args.tls_port)
+
+
+if __name__ == "__main__":
+    main()
