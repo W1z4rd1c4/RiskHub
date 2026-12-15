@@ -186,12 +186,12 @@ describe('RemediationPlanCard workflow visibility', () => {
     });
 
     it.each([
-        ['can_assign_owner', ['Assign', 'Start Remediation']],
-        ['can_start_remediation', ['Start Remediation']],
-        ['can_update_remediation_progress', ['Update Progress']],
-        ['can_request_exception', ['Request Exception']],
-        ['can_approve_exception', ['Approve Exception']],
-        ['can_close', ['Close Issue']],
+        ['can_assign_owner', ['Assign', 'Start remediation']],
+        ['can_start_remediation', ['Start remediation']],
+        ['can_update_remediation_progress', ['Update progress']],
+        ['can_request_exception', ['Request exception']],
+        ['can_approve_exception', ['Approve exception']],
+        ['can_close', ['Close issue']],
     ] as const)('hides only the actions gated by a false %s backend capability', async (capability, hidden) => {
         // #255: the card renders the workflow's capability projection; local role or
         // status heuristics must not re-enable an action the backend denied.
@@ -218,7 +218,7 @@ describe('RemediationPlanCard workflow visibility', () => {
 
         await waitFor(() => expect(mockListAssignableOwners).toHaveBeenCalled());
 
-        const all = ['Assign', 'Start Remediation', 'Update Progress', 'Request Exception', 'Approve Exception', 'Close Issue'];
+        const all = ['Assign', 'Start remediation', 'Update progress', 'Request exception', 'Approve exception', 'Close issue'];
         for (const name of all) {
             const action = screen.queryByRole('button', { name });
             if ((hidden as readonly string[]).includes(name)) expect(action, name).not.toBeInTheDocument();
