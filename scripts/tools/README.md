@@ -6,6 +6,7 @@ Folder for `scripts/tools` implementation assets.
 
 ## Contents
 
+- `dependency_report.py` regenerates the [dependency inventory](../../docs/reports/README.md) from locks and installed Python metadata.
 - `docs_tree_audit.py`
 - `readme_coverage.py`
 - `structure_metrics_guard.py` — reports the fixed declared Git-index inventory in stdout and JSON; rejects stale numeric claims, invalid/duplicate inventory declarations and inconsistent topology dates

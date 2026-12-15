@@ -6,12 +6,16 @@
 validation, dependency-graph, provenance, activation and Dockerfile-rendering
 contracts with synthetic offline fixtures.
 
+`test_dependency_report.py` checks the offline inventory against synthetic
+package metadata, version mismatches, nested npm packages and HTML escaping.
+
 ## Run
 
 From the repository root:
 
 ```sh
 python3 -m unittest discover -s scripts/tools/tests -p test_runtime_dependency_lock.py -v
+python3 -m unittest discover -s scripts/tools/tests -p test_dependency_report.py -v
 ```
 
 The real-pip hash check creates a temporary virtual environment using the

@@ -359,6 +359,8 @@ icons that receive no accessible-name prop.
 The September dependency backlog has separate decisions for each migration.
 
 - [Runtime baselines: Node 26 / Python 3.14](https://github.com/W1z4rd1c4/RiskHub/issues/222).
+  Both major upgrades are deferred. Keep Node 24 and Python 3.13 until a
+  separate migration verifies the installer, images, locks and CI together.
 - [Frontend framework, styling and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/223).
   The migration decisions are recorded on the issue. The lint configuration
   uses the `eslint-plugin-react-hooks` 7.1 recommended preset. The existing
