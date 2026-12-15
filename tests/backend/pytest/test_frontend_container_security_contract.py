@@ -1231,7 +1231,7 @@ def test_contract_validator_locks_frontend_code_scanning_upload(
     original = (
         "      - name: Upload Trivy Frontend Report\n"
         "        if: always()\n"
-        "        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3\n"
+        "        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5\n"
         "        with:\n"
         "          sarif_file: 'trivy-frontend.sarif'\n"
         "          category: 'trivy-frontend'\n"
@@ -1241,12 +1241,12 @@ def test_contract_validator_locks_frontend_code_scanning_upload(
     mutated = original
     if mutation == "echo":
         mutated = mutated.replace(
-            "        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3\n",
+            "        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5\n",
             "        run: echo upload trivy-frontend.sarif\n",
         )
     elif mutation == "action":
         mutated = mutated.replace(
-            "github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066",
+            "github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934",
             "attacker/upload-sarif@0123456789012345678901234567890123456789",
         )
     elif mutation == "sarif-file":
@@ -1294,7 +1294,7 @@ def test_contract_validator_locks_backend_code_scanning_upload(
     original = (
         "      - name: Upload Trivy Backend Report\n"
         "        if: always()\n"
-        "        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3\n"
+        "        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5\n"
         "        with:\n"
         "          sarif_file: 'trivy-backend.sarif'\n"
         "          category: 'trivy-backend'\n"
@@ -1312,7 +1312,7 @@ def test_contract_validator_locks_backend_code_scanning_upload(
         )
     elif mutation == "action":
         mutated = mutated.replace(
-            "github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066",
+            "github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934",
             "attacker/upload-sarif@0123456789012345678901234567890123456789",
         )
     elif mutation == "sarif-file":
