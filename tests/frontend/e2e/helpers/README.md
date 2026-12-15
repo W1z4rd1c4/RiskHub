@@ -14,6 +14,7 @@ Playwright E2E suite for `helpers`.
 - `renderedContrast.ts` — in-page compositing kernel and `renderedContrast()` probe
 - `renderedContrastAudit.ts` — G-RENDER auditor (counts text below AA / 3:1 / 1.5:1)
 - `spaNavigate.ts`
+- `themeTokens.ts` — read exact CSS selectors and HSL tokens for Playwright and Vitest contrast checks
 - `wait.ts`
 - `waitForPreferencesHydration.ts`
 

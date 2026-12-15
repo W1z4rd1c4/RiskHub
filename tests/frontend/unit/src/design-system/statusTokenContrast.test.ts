@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { readHsl, readThemeBlocks, type Hsl, type ThemeTokens } from '../../../helpers/themeTokens';
+import { readHsl, readThemeBlocks, type Hsl, type ThemeTokens } from '../../../e2e/helpers/themeTokens';
 
 /**
  * FR-P1-3 — WCAG AA contrast acceptance test for the semantic status tokens

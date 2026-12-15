@@ -27,7 +27,7 @@ import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
-import { readThemeBlocks } from '../helpers/themeTokens';
+import { readThemeBlocks } from './helpers/themeTokens';
 import { test, expect } from './fixtures/auth.fixture';
 import type { Rgba } from './helpers/renderedContrast';
 import { waitForDataLoad } from './helpers/wait';

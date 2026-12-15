@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { readHsl, readThemeBlocks, type Hsl, type ThemeTokens } from '../../../../helpers/themeTokens';
+import { readHsl, readThemeBlocks, type Hsl, type ThemeTokens } from '../../../../e2e/helpers/themeTokens';
 
 import { buildIctCommitteePresentation } from '@/pages/ictRegisterCommittee/buildIctCommitteePresentation';
 import type { IctCommittee } from '@/types/ictRegisterCommittee';
