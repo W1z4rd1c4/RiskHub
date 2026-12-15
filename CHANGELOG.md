@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Department lists and selectors now load when permissions hide some totals. Hidden totals display as unavailable and visible zero counts stay zero. The dashboard skips the department lookup when its filter is unavailable.
 - When a save requires a reason, the form now focuses its own reason field once editing is available again. Archive prompts now apply to both controls and risks.
 - Docker upgrades now apply changes to the pinned Redis image while retaining the data volume. For older installations without ownership labels, follow the [Redis upgrade procedure](docs/deployment/production.md#redis-upgrades).
 - Native key rotation preserves the service account’s access and the original private file mode, including when a root operator replaces the keyring. See the [key rotation procedure](docs/security/identity-recovery.md).

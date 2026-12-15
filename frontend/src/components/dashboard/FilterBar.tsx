@@ -56,7 +56,7 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
     // #191 `disclosure`: the panel opening and chips appearing/leaving; instant under reduced motion.
     const disclosureTransition = useMotionTransition('disclosure');
     const reduceMotion = usePrefersReducedMotion();
-    const [departmentLoadError, setDepartmentLoadError] = useState<Error | null>(null);
+    const [departmentLoadFailed, setDepartmentLoadFailed] = useState(false);
     const { t } = useTranslation(['dashboard', 'common']);
     const panelId = useId();
 
@@ -84,21 +84,22 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
     ];
 
     useEffect(() => {
+        if (!canUseDepartmentFilter) return;
+        let active = true;
         lookupApi.getDepartments()
             .then((data) => {
+                if (!active) return;
                 setDepartments(data);
-                setDepartmentLoadError(null);
+                setDepartmentLoadFailed(false);
             })
             .catch((error: unknown) => {
+                if (!active) return;
                 logError('Failed to load dashboard departments.', error);
-                setDepartmentLoadError(
-                    error instanceof Error
-                        ? error
-                        : new Error(t('dashboard:filters.department_load_failed'))
-                );
+                setDepartmentLoadFailed(true);
                 setDepartments([]);
             });
-    }, [t]);
+        return () => { active = false; };
+    }, [canUseDepartmentFilter]);
 
     const activeFilterChips = [
         canUseDepartmentFilter && filters.departmentId && {
@@ -227,7 +228,7 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
                                                 />
                                             )}
                                         </Field>
-                                        {departmentLoadError && (
+                                        {departmentLoadFailed && (
                                             <InlineMessage
                                                 tone="warning"
                                                 data-testid="department-filter-error"

@@ -22,13 +22,14 @@ export const departmentSummarySchema: z.ZodType<DepartmentSummary> = passthrough
     id: z.number(),
     name: z.string(),
     code: z.string(),
-    user_count: z.number(),
-    risk_count: z.number(),
-    high_risk_count: z.number(),
-    control_count: z.number(),
-    kri_count: z.number(),
-    breaching_kri_count: z.number(),
-    total_net_score: z.number(),
+    // The server withholds each aggregate independently of access to the department.
+    user_count: z.number().nullable(),
+    risk_count: z.number().nullable(),
+    high_risk_count: z.number().nullable(),
+    control_count: z.number().nullable(),
+    kri_count: z.number().nullable(),
+    breaching_kri_count: z.number().nullable(),
+    total_net_score: z.number().nullable(),
 });
 export const departmentSummaryArraySchema = z.array(departmentSummarySchema);
 const riskDistributionBucketSchema: z.ZodType<RiskDistribution> = passthroughObject({

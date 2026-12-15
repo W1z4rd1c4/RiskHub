@@ -350,6 +350,7 @@ presentation and recovery contract does not change backend authorization policy.
 **Special Cases:**
 - **Unassigned items** (`department_id = NULL`): Only GLOBAL users can access
 - **Cross-department ownership**: See Section 7
+- **Department summaries** show each permitted total, including zero. The server sends `null` for a withheld aggregate. The directory shows it as unavailable and keeps the department selectable. Dashboard department choices load only when the overview grants `can_use_department_filter`.
 - **Department detail workspace**: exactly ten tabs are exposed: Overview, Risks, Controls, KRIs, Issues, Processes, Assets, Vendors, Users, and Activity. Threats remain global and are not a Department tab.
 - **Locked drill-down scope**: the eight entity tabs reuse their canonical top-level register controllers, filters, grouped views, sorting, pagination, capabilities, archive/pending presentation, and filtered export. The Department constraint is merged after user-controlled URL filters and cannot be cleared or replaced.
 - **Canonical membership**: Process and Asset membership uses `owning_department_id`; KRI membership uses its Risk's `department_id`; the other entity tabs use their direct canonical Department relationship. An Accountable owner's home Department never changes record membership.

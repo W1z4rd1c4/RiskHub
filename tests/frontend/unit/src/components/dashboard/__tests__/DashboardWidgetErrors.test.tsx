@@ -1,5 +1,5 @@
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,6 +68,7 @@ vi.mock('@/services/logger', () => ({
 import { FilterBar } from '@/components/dashboard/FilterBar';
 import { KRIBreachWidget } from '@/components/dashboard/KRIBreachWidget';
 import { KRIStatusWidget } from '@/components/dashboard/KRIStatusWidget';
+import { logError } from '@/services/logger';
 
 describe('dashboard widget error states', () => {
     beforeEach(() => {
@@ -160,6 +161,24 @@ describe('dashboard widget error states', () => {
 
         for (const mock of own()) expect(mock).toHaveBeenCalledTimes(2);
         for (const mock of sibling()) expect(mock).toHaveBeenCalledTimes(1);
+    });
+
+    it('only loads departments while the dashboard offers the filter', async () => {
+        const { rerender } = render(<FilterBar canUseDepartmentFilter={false} />);
+        expect(getDepartmentsMock).not.toHaveBeenCalled();
+
+        let rejectLookup!: (error: Error) => void;
+        const lookup = new Promise<never>((_, reject) => { rejectLookup = reject; });
+        getDepartmentsMock.mockReturnValueOnce(lookup);
+        rerender(<FilterBar canUseDepartmentFilter />);
+        expect(getDepartmentsMock).toHaveBeenCalledTimes(1);
+        rerender(<FilterBar canUseDepartmentFilter={false} />);
+        await act(async () => {
+            rejectLookup(new Error('late response'));
+            await expect(lookup).rejects.toThrow('late response');
+        });
+        expect(logError).not.toHaveBeenCalled();
+        expect(getDepartmentsMock).toHaveBeenCalledTimes(1);
     });
 
     it('shows a non-blocking department filter error when departments cannot load', async () => {

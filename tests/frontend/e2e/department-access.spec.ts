@@ -55,14 +55,23 @@ test.describe('Department Access Rules', () => {
             }
         });
 
-        test('Employee in department sees their department data', async ({ employeePage }) => {
-            await employeePage.goto('/departments');
-            await waitForDataLoad(employeePage);
+        test('Employee sees only Operations with the roster count withheld', async ({ employeePage }) => {
+            const [response] = await Promise.all([
+                employeePage.waitForResponse((candidate) =>
+                    candidate.request().method() === 'GET'
+                    && new URL(candidate.url()).pathname === '/api/v1/departments'
+                ),
+                employeePage.goto('/departments'),
+            ]);
+            expect(response.ok()).toBe(true);
+            expect(await response.json()).toEqual([
+                expect.objectContaining({ code: 'OPS', user_count: null, risk_count: expect.any(Number) }),
+            ]);
 
-            // Employee with DEPARTMENT scope should see limited departments
-            // Check the page loaded
-            const pageContent = await employeePage.textContent('main, [role="main"], body');
-            expect(pageContent).toBeTruthy();
+            const main = employeePage.getByRole('main');
+            await expect(main.getByRole('heading', { level: 3 })).toHaveText(['Operations']);
+            const card = main.getByRole('button', { name: /Operations/ });
+            await expect(card.getByText('N/A', { exact: true })).toHaveCount(1);
         });
     });
 

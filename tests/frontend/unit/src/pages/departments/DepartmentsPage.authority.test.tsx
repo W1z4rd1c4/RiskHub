@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DepartmentsPage } from '@/pages/DepartmentsPage';
+import { departmentSummaryArraySchema } from '@/services/api/schemas';
 import { renderWithoutProviders, screen, within } from '@test/render';
 
 vi.mock('@/services/departmentApi', () => ({
@@ -24,7 +25,7 @@ describe('Department aggregate authority', () => {
     beforeEach(() => getDepartments.mockReset());
 
     it('shows unavailable user, risk, control, KRI, and risk-score aggregates without status badges', async () => {
-        getDepartments.mockResolvedValue([department]);
+        getDepartments.mockResolvedValue(departmentSummaryArraySchema.parse([department]));
         const element = await card();
         expect(within(element).getAllByText('N/A')).toHaveLength(5);
         expect(within(element).queryByText('0')).not.toBeInTheDocument();
@@ -32,12 +33,28 @@ describe('Department aggregate authority', () => {
     });
 
     it('keeps authorized zero counts factual rather than unavailable', async () => {
-        getDepartments.mockResolvedValue([{
+        getDepartments.mockResolvedValue(departmentSummaryArraySchema.parse([{
             ...department, user_count: 0, risk_count: 0, control_count: 0,
             kri_count: 0, high_risk_count: 0, breaching_kri_count: 0, total_net_score: 0,
-        }]);
+        }]));
         const element = await card();
         expect(within(element).getAllByText('0')).toHaveLength(5);
         expect(within(element).queryByText('N/A')).not.toBeInTheDocument();
+    });
+
+    it('keeps visible metrics when the server withholds only some aggregates', async () => {
+        getDepartments.mockResolvedValue(departmentSummaryArraySchema.parse([{
+            ...department, risk_count: 2, high_risk_count: 0, total_net_score: 0,
+        }]));
+        const element = await card();
+        expect(within(element).getAllByText('N/A')).toHaveLength(3);
+        expect(within(element).getByText('2')).toBeInTheDocument();
+        expect(within(element).getByText('0')).toBeInTheDocument();
+    });
+
+    it('rejects missing and malformed aggregates', () => {
+        for (const risk_count of [undefined, '0', false]) {
+            expect(departmentSummaryArraySchema.safeParse([{ ...department, risk_count }]).success).toBe(false);
+        }
     });
 });

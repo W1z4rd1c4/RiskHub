@@ -781,6 +781,13 @@ Department list KRI counts are unavailable (`null`), never factual zero, without
 label and omits a breach badge. Evidence: `test_kri_population_http.py`,
 `test_department_kri_permission_parity.py`, and `test_kri_due_population_http.py`.
 
+The department list and lookup clients preserve each nullable aggregate through
+response validation. A hidden count or score does not invalidate the visible
+department or change the remaining metrics. The dashboard loads its department
+choices only when the overview grants `can_use_department_filter`. The server
+continues to enforce department scope and each aggregate's read permission.
+See `DepartmentsPage.authority.test.tsx` and `DashboardWidgetErrors.test.tsx`.
+
 
 ### Governed outcome presentation (#246)
 
