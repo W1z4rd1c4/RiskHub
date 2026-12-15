@@ -1,37 +1,51 @@
-# Only the certified ICT map also needs a no-Git fingerprint. Its contents
-# are pinned in test_workflow_pin_validator.py. All other entries require a commit.
+# Each entry applies only to one historical commit, file, rule and line.
+# Include duplicate fixture and cache history from remote branches and tags.
 # Reviewed 2026-12-15. Recheck on scanner upgrades and by 2027-03-15.
 
 # Legacy install doctor placeholder literals replaced by canonical CHANGE_ME scaffolds.
 c01491201c5136cfe68cad8b0a1e1f3fc14b0816:scripts/install_lib/doctor.py:generic-api-key:20
 697ece9e12e4ba0b3a0844a35f1fce5a5fdc8dbf:scripts/install_lib/doctor.py:generic-api-key:20
 
-# Synthetic ICT asset natural key "aquarius/profibank" is not a credential.
-1119445512ee2f704cec9049d8084b621f4bec7f:docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524
-docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524
-
 # Historical workflow KEEP value is commit 125de63e7c482fe38f13df36c9ce9ef57d577cfa, not a credential.
 90d89d48af5e11442ef4867405e7cd177b89167a:.github/workflows/identity-obsolete-runs.yml:generic-api-key:27
 
 # Dummy TESTKEY text in legacy certificate fixtures.
+7adf0d1d5468f4e095307456a7edc961957b5331:tests/backend/pytest/test_deploy_cli_contracts.py:private-key:699
 7b5e567441555cd01fe01ae5cb14ba2603ff651b:tests/backend/pytest/test_deploy_cli_contracts.py:private-key:699
+7adf0d1d5468f4e095307456a7edc961957b5331:tests/backend/pytest/test_entra_confidential_credentials.py:private-key:79
 7b5e567441555cd01fe01ae5cb14ba2603ff651b:tests/backend/pytest/test_entra_confidential_credentials.py:private-key:79
 
 # Fixed, synthetic signing keys in legacy test fixtures.
 fcbe2c4e34dcb88962f1d2f3e06330c9cbdf7074:tests/backend/pytest/test_deploy_cli_contracts.py:generic-api-key:37
+ff7395649694f19800d47372a0a77e0c1261d508:tests/backend/pytest/test_deploy_cli_contracts.py:generic-api-key:37
 fcbe2c4e34dcb88962f1d2f3e06330c9cbdf7074:tests/backend/pytest/test_deploy_renderer_contracts.py:generic-api-key:33
+ff7395649694f19800d47372a0a77e0c1261d508:tests/backend/pytest/test_deploy_renderer_contracts.py:generic-api-key:33
 a1b4dc93e5a0ac81130583125cb52d207530c9af:tests/backend/pytest/test_directory_user_normalization.py:generic-api-key:14
+7adf0d1d5468f4e095307456a7edc961957b5331:tests/backend/pytest/test_entra_confidential_credentials.py:generic-api-key:20
 7b5e567441555cd01fe01ae5cb14ba2603ff651b:tests/backend/pytest/test_entra_confidential_credentials.py:generic-api-key:20
 342c92e6e633d1ef6517a4ed90b6ed108c6c8f98:tests/backend/pytest/test_graph_directory_components.py:generic-api-key:17
+37bc410a82553e751a7353e2fa41e87e311613d1:tests/backend/pytest/test_graph_directory_components.py:generic-api-key:22
 66a42690ca24218b5e281d46e13266c0f799087b:tests/backend/pytest/test_graph_directory_components.py:generic-api-key:17
+6ea9f70ff5e9907eaee983515ccc71655adb0e2d:tests/backend/pytest/test_graph_directory_components.py:generic-api-key:17
+9324952b027f803746ae128ffb2f953b25f0f3f1:tests/backend/pytest/test_graph_directory_components.py:generic-api-key:17
 1a7cfb03f459bb1ee6839459001523a7cdb8f864:tests/backend/pytest/test_install_script_contracts.py:generic-api-key:49
+3cd2c5077d2ee6c5468d60766fd88378b7ef62d5:tests/backend/pytest/test_install_script_contracts.py:generic-api-key:49
+7978d4398281164bde46177a5920652c82c33311:tests/backend/pytest/test_phase500_script_runtime_contracts.py:generic-api-key:48
 b8382f85ee186db38450c858a2e19539a4cf96c8:tests/backend/pytest/test_phase500_script_runtime_contracts.py:generic-api-key:48
 342c92e6e633d1ef6517a4ed90b6ed108c6c8f98:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:207
+663c2e708200e030ffc3eac4abf9f47c103d7fe2:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:207
+663c2e708200e030ffc3eac4abf9f47c103d7fe2:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:224
 697ece9e12e4ba0b3a0844a35f1fce5a5fdc8dbf:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:180
 697ece9e12e4ba0b3a0844a35f1fce5a5fdc8dbf:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:189
+7adf0d1d5468f4e095307456a7edc961957b5331:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:120
+7adf0d1d5468f4e095307456a7edc961957b5331:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:149
+7adf0d1d5468f4e095307456a7edc961957b5331:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:166
 7b5e567441555cd01fe01ae5cb14ba2603ff651b:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:120
 7b5e567441555cd01fe01ae5cb14ba2603ff651b:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:149
 7b5e567441555cd01fe01ae5cb14ba2603ff651b:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:166
+9324952b027f803746ae128ffb2f953b25f0f3f1:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:207
+c01491201c5136cfe68cad8b0a1e1f3fc14b0816:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:180
+c01491201c5136cfe68cad8b0a1e1f3fc14b0816:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:189
 fcbe2c4e34dcb88962f1d2f3e06330c9cbdf7074:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:21
 fcbe2c4e34dcb88962f1d2f3e06330c9cbdf7074:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:39
 fcbe2c4e34dcb88962f1d2f3e06330c9cbdf7074:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:49
@@ -39,6 +53,11 @@ fcbe2c4e34dcb88962f1d2f3e06330c9cbdf7074:tests/backend/pytest/test_settings_secr
 fcbe2c4e34dcb88962f1d2f3e06330c9cbdf7074:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:83
 fd50b25fa35da91ffaf1f056f61eff4a055b1d0f:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:207
 fd50b25fa35da91ffaf1f056f61eff4a055b1d0f:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:224
+ff7395649694f19800d47372a0a77e0c1261d508:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:21
+ff7395649694f19800d47372a0a77e0c1261d508:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:39
+ff7395649694f19800d47372a0a77e0c1261d508:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:49
+ff7395649694f19800d47372a0a77e0c1261d508:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:54
+ff7395649694f19800d47372a0a77e0c1261d508:tests/backend/pytest/test_settings_secret_files.py:generic-api-key:83
 
 # Historical file digests from the retired smart coding cache.
 48187d1e2f94de576ed189a5c6f37fae3e168edf:.smart-coding-cache/file-hashes.json:generic-api-key:6
@@ -49,7 +68,16 @@ fd50b25fa35da91ffaf1f056f61eff4a055b1d0f:tests/backend/pytest/test_settings_secr
 48187d1e2f94de576ed189a5c6f37fae3e168edf:.smart-coding-cache/file-hashes.json:generic-api-key:61
 48187d1e2f94de576ed189a5c6f37fae3e168edf:.smart-coding-cache/file-hashes.json:generic-api-key:64
 48187d1e2f94de576ed189a5c6f37fae3e168edf:.smart-coding-cache/file-hashes.json:generic-api-key:90
+79b96747510d6c9e8f1b519264e8bccab21485f3:.smart-coding-cache/file-hashes.json:generic-api-key:6
+79b96747510d6c9e8f1b519264e8bccab21485f3:.smart-coding-cache/file-hashes.json:generic-api-key:56
+79b96747510d6c9e8f1b519264e8bccab21485f3:.smart-coding-cache/file-hashes.json:generic-api-key:58
+79b96747510d6c9e8f1b519264e8bccab21485f3:.smart-coding-cache/file-hashes.json:generic-api-key:59
+79b96747510d6c9e8f1b519264e8bccab21485f3:.smart-coding-cache/file-hashes.json:generic-api-key:60
+79b96747510d6c9e8f1b519264e8bccab21485f3:.smart-coding-cache/file-hashes.json:generic-api-key:61
+79b96747510d6c9e8f1b519264e8bccab21485f3:.smart-coding-cache/file-hashes.json:generic-api-key:64
+79b96747510d6c9e8f1b519264e8bccab21485f3:.smart-coding-cache/file-hashes.json:generic-api-key:90
 
 # Questionnaire template and translation identifiers.
 1cb1bb3f2fb1473fde5baae09df813c9d8f7c4cf:frontend/src/components/risks/riskQuestionnaireQuestions.ts:generic-api-key:21
+8c4c7e455ab177b00734a5cc3479abb9924c14e1:frontend/src/components/risks/riskQuestionnaireQuestions.ts:generic-api-key:21
 a7acbadccefee727bc064c666888b06ba613aa31:tests/backend/pytest/test_outbox_approval_flow.py:generic-api-key:610

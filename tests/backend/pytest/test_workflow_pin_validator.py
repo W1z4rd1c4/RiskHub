@@ -60,7 +60,7 @@ MAKEFILE = REPO_ROOT / "scripts" / "Makefile"
 
 # Review the corresponding history before changing this digest. The rationale for
 # each group of exact, commit-specific entries lives alongside it in .gitleaksignore.
-GITLEAKS_HISTORY_SHA256 = "11bc0817ff2f00c321a111b52f723daa77c4ab32150406681a60ea6e1915d04c"
+GITLEAKS_HISTORY_SHA256 = "fd7ae8110c94338a7df9aa61894519e87fd8da4e98a33977f53753bd0d9e0c24"
 
 
 def _load_validator_module():
@@ -1879,15 +1879,8 @@ def test_gitleaks_approved_ignores_are_exact_fingerprints() -> None:
         for raw_line in GITLEAKS_IGNORE.read_text(encoding="utf-8").splitlines()
         if raw_line.strip() and not raw_line.lstrip().startswith("#")
     ]
-    # The certified synthetic map must remain byte-identical to the cutover input.
-    # A changed file cannot silently reuse the only current-tree exception.
-    asset_map = "docs/dora-ict-register/ict-register-accountability-map.synthetic.json"
-    current = f"{asset_map}:generic-api-key:1524"
-    assert ignored_fingerprints.count(current) == 1
-    assert hashlib.sha256((REPO_ROOT / asset_map).read_bytes()).hexdigest() == (
-        "56eadf535139ce38815f1448c87b03b17faa46c44bb0057f385b5f2373e50a5a"
-    )
-    ignored_fingerprints.remove(current)
+    # A fingerprint without a commit would mask future values on the same line.
+    assert len(ignored_fingerprints) == len(set(ignored_fingerprints))
     for fingerprint in ignored_fingerprints:
         assert re.fullmatch(
             r"[0-9a-f]{40}:[^:\n]+:(generic-api-key|private-key):[1-9][0-9]*",
@@ -1954,10 +1947,23 @@ def test_security_workflow_trivy_scans_share_one_explicit_scanner_version() -> N
     assert re.fullmatch(r"v\d+\.\d+\.\d+", version)
 
 
-def test_gitleaks_uses_default_rules_without_file_or_pattern_exclusions() -> None:
+def test_gitleaks_only_exempts_the_certified_asset_value_at_its_exact_path() -> None:
+    asset_map = "docs/dora-ict-register/ict-register-accountability-map.synthetic.json"
+    assert hashlib.sha256((REPO_ROOT / asset_map).read_bytes()).hexdigest() == (
+        "56eadf535139ce38815f1448c87b03b17faa46c44bb0057f385b5f2373e50a5a"
+    )
     config = tomllib.loads(GITLEAKS_CONFIG.read_text(encoding="utf-8"))
     config.pop("title", None)
-    assert config == {"extend": {"useDefault": True}}
+    exception = {
+        "condition": "AND",
+        "paths": [r"^docs/dora-ict-register/ict-register-accountability-map\.synthetic\.json$"],
+        "regexTarget": "secret",
+        "regexes": ["^aquarius/profibank$"],
+    }
+    assert config == {
+        "extend": {"useDefault": True},
+        "rules": [{"id": "generic-api-key", "allowlists": [exception]}],
+    }
 
 
 def test_public_leak_audit_uses_readiness_scanner_pin() -> None:
@@ -1966,6 +1972,7 @@ def test_public_leak_audit_uses_readiness_scanner_pin() -> None:
     image = re.search(r'^GITLEAKS_IMAGE = "([^"]+)"', readiness, re.MULTILINE)
     assert image is not None
     assert "${GITLEAKS_IMAGE:-" + image.group(1) + "}" in audit
+    assert image.group(1) in SECURITY_WORKFLOW.read_text(encoding="utf-8")
     assert "--source . --no-git" in audit
 
 

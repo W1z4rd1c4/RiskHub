@@ -32,9 +32,10 @@ python scripts/security/ci_health.py run-python-audit --workdir backend
 # Frontend Dependency Scan
 (cd frontend && npm audit)
 
-# Secrets Detection (Gitleaks)
+# Secrets detection in a clean clone with all remote branches and tags
 # Install: brew install gitleaks (macOS) or see https://github.com/gitleaks/gitleaks
-gitleaks detect --config .gitleaks.toml
+gitleaks dir --config .gitleaks.toml --redact=100 .
+gitleaks git --log-opts="--all" --config .gitleaks.toml --redact=100 .
 
 # Fast public-repo hygiene gate (tracked files only)
 python3 scripts/security/validate_public_repo_hygiene.py
@@ -190,13 +191,22 @@ Run Gitleaks with the default rules across source, tests and documentation.
 Use temporary test credentials. If a real credential is exposed, revoke or
 rotate it and remove it from the source. Never suppress it.
 
-Document unavoidable false positives in `.gitleaksignore` with the exact
-commit, path, rule and line. The one current-tree entry is the natural key of
-a synthetic asset in the [certified ICT map](../dora-ict-register/cutover-record.md).
-`test_workflow_pin_validator.py` checks the map's entire SHA-256 digest so
-another value cannot reuse that exception. The test also checks the reviewed
-historical fingerprint list. Review any change to the list against the
-original commits before refreshing its digest.
+Document unavoidable historical false positives in `.gitleaksignore` with
+the exact commit, path, rule and line. Omitting the commit can mask future
+values on that line. The one current-tree exception in `.gitleaks.toml`
+requires both the exact [certified ICT map](../dora-ict-register/cutover-record.md)
+path and its literal synthetic asset identifier. It applies only to the
+generic API key rule. `test_workflow_pin_validator.py` verifies the rule,
+the map's SHA-256 digest and the reviewed historical fingerprint list.
+Review changes against the original commits before refreshing the digest.
+
+For the same history coverage as the manual and scheduled GitHub scans, use
+a fresh clone that includes all remote branches and tags. A single-branch
+clone can miss older commits even when it contains the full history of
+`main`. Some fixture files and cached digests occur under different commit
+IDs on older branches. Verify each occurrence before recording its exact
+fingerprint. A current file or a later commit must still trigger a finding
+if it introduces a key.
 
 Require justification, a review date and approval for any exception to
 Gitleaks or Bandit. Run the full-tree audit in a clean checkout to keep local
