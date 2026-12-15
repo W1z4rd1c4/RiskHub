@@ -256,15 +256,23 @@ The baseline is deliberately narrow and does **not** disable the check:
   `history_runtime_artifacts`. `current_tree_gitleaks`, `history_gitleaks`,
   `tracked_hygiene_findings`, and `history_message_privacy_hits` stay strict (0)
   with no exception.
-- Privacy hits are accepted only when they match the recorded
-  maintainer-local-path prefixes, keyed to a snapshot count — a hit referencing
-  a **different** user, a match outside that shape, ANY hit in the current tree,
-  or **growth** beyond the snapshot still fails the gate.
+- For each reviewed commit, the privacy check verifies a SHA-256 digest of
+  the entire set of patch matches, including duplicates. Any unreviewed commit
+  or change to a group of matches fails the gate and appears in the reported
+  count. A checkout of fewer branches cannot make room for new hits.
 - Runtime artifacts are accepted by exact blob object-id — any new content, new
   path, or new object-id is not covered and still fails the gate.
 
-Re-evaluate (and shrink) this baseline if the repository is ever re-published
-from a rewritten history, or if the accepted counts change.
+The 2026-12-15 review across all branches found 4,942 matches in 107 commits.
+The 32 additional matches since the July snapshot came from eight documentation
+patches, including removals. They refer to the same maintainer. The baseline
+now records exact commit IDs and digests in place of the old path prefixes and
+volume limit. It contains no personal path text.
+
+Use a full clone and run `python3 scripts/security/validate_public_repo_hygiene.py
+--mode history-patches` without `--apply-baseline` for a private review.
+Keep the raw output local. Remove obsolete entries if the published history
+changes.
 
 ---
 

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -148,3 +150,67 @@ def test_scan_history_message_output_detects_sensitive_paths() -> None:
     assert findings[0].commit == "cafebabe"
     assert findings[0].path == "<commit-message>"
     assert findings[0].match == "/Users/alice/project"
+
+
+def test_history_privacy_baseline_binds_each_patch_and_all_its_matches(tmp_path: Path) -> None:
+    commit = "a" * 40
+    absent_commit = "b" * 40
+    first = MODULE.HygieneFinding(
+        "content", "absolute POSIX user path", "docs/a.md", 3, "/Users/alice/repo", commit
+    )
+    second = replace(first, path="docs/b.md", line=5)
+    digest = MODULE.privacy_digest([first, second])
+    config = tmp_path / "history.toml"
+    config.write_text(
+        f'[privacy_paths.commits]\n"{commit}" = "{digest}"\n"{absent_commit}" = "{digest}"\n',
+        encoding="utf-8",
+    )
+    pins = MODULE.load_privacy_baseline(config)
+    # Other refs can be absent and offsets can vary with git log ordering.
+    apply = MODULE.apply_privacy_baseline
+    assert apply([second, replace(first, line=300)], pins) == ([], 2)
+    for changes in (
+        [first],
+        [first, second, second],
+        [first, replace(second, path="docs/c.md")],
+        [first, replace(second, match="/Users/alice/other")],
+        [first, replace(second, match="/Users/bob/repo")],
+        [replace(first, commit=None), replace(second, commit=None)],
+    ):
+        assert apply(changes, pins) == (changes, 0)
+    new = [replace(hit, commit="c" * 40) for hit in (first, second)]
+    assert apply([first, second, *new], pins) == (new, 2)
+
+
+def test_privacy_baseline_itself_is_checked_for_personal_paths() -> None:
+    rel_path = Path("scripts/security/_public_repo_history_baseline.toml")
+    assert f":(exclude){rel_path.as_posix()}" not in MODULE.DEFAULT_HISTORY_PATCH_EXCLUDES
+    assert MODULE.content_findings(rel_path, "See /Users/alice/work/repo")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"), [("", ""), ("abc", "b" * 64), ("a" * 40, 1), ("a" * 40, "short")]
+)
+def test_history_privacy_baseline_rejects_invalid_pins(tmp_path: Path, key: str, value: str | int) -> None:
+    config = tmp_path / "history.toml"
+    data = f'[privacy_paths.commits]\n"{key}" = {json.dumps(value)}' if key else ""
+    config.write_text(data, encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid history privacy"):
+        MODULE.load_privacy_baseline(config)
+
+
+def test_unreviewed_patch_fails_and_reports_the_full_count(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hit = MODULE.HygieneFinding(
+        "content", "absolute POSIX user path", "docs/a.md", 3, "/Users/alice/repo", "c" * 40
+    )
+    monkeypatch.setattr(MODULE, "scan_history_patches", lambda _: [hit])
+    monkeypatch.setattr(MODULE, "load_privacy_baseline", lambda: {"a" * 40: MODULE.privacy_digest([hit])})
+    monkeypatch.setattr(
+        sys, "argv", ["hygiene", "--mode", "history-patches", "--apply-baseline", "--format", "json"]
+    )
+    assert MODULE.main() == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["finding_count"] == report["baseline"]["residual_count"] == 1
+    assert report["baseline"]["accepted_count"] == 0

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -11,9 +12,7 @@ import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
-if _SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, _SCRIPTS_DIR)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from riskhub_tools import process
 
@@ -27,7 +26,6 @@ MESSAGE_END_MARKER = "__RISKHUB_HYGIENE_MESSAGE_END__"
 DIFF_HEADER_RE = re.compile(r"^diff --git a/(.+) b/(.+)$")
 
 ALLOWED_CONTENT_PATHS = {
-    Path("scripts/security/_public_repo_history_baseline.toml"),
     Path("scripts/security/run_public_repo_leak_audit.sh"),
     Path("scripts/security/validate_public_repo_hygiene.py"),
     Path("scripts/tools/docs_tree_audit.py"),
@@ -36,7 +34,6 @@ ALLOWED_CONTENT_PATHS = {
 }
 
 DEFAULT_HISTORY_PATCH_EXCLUDES = (
-    ":(exclude)scripts/security/_public_repo_history_baseline.toml",
     ":(exclude)scripts/security/run_public_repo_leak_audit.sh",
     ":(exclude)scripts/security/validate_public_repo_hygiene.py",
     ":(exclude)scripts/tools/docs_tree_audit.py",
@@ -341,6 +338,13 @@ def scan_history_patches(path_excludes: tuple[str, ...]) -> list[HygieneFinding]
         "--all",
         "-p",
         "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--unified=3",
+        "--diff-algorithm=myers",
+        "--find-renames",
         "--text",
         f"--format={PATCH_COMMIT_PREFIX}%H",
         "--",
@@ -367,55 +371,43 @@ def scan_history_messages() -> list[HygieneFinding]:
     return scan_history_message_output(result.stdout)
 
 
-@dataclass(frozen=True)
-class PrivacyBaseline:
-    accepted_match_prefixes: tuple[str, ...]
-    accepted_count: int
-
-
 def load_privacy_baseline(
     baseline_path: Path = HISTORY_BASELINE_PATH,
-) -> PrivacyBaseline:
-    """Load the accepted history-privacy baseline.
-
-    Applies ONLY to history-patches privacy hits. A hit is "accepted" when its
-    trimmed match starts with one of the recorded maintainer-local-path
-    prefixes. Any other match (a different local user, a path outside the
-    accepted shape) is NEW and is not covered by this baseline.
-    """
+) -> dict[str, str]:
+    """Read exact commit-to-digest pairs for reviewed history patches only."""
     with baseline_path.open("rb") as handle:
         data = tomllib.load(handle)
-    privacy = data.get("privacy_paths", {})
-    prefixes = tuple(privacy.get("accepted_match_prefixes", ()))
-    accepted_count = int(privacy.get("accepted_count", 0))
-    return PrivacyBaseline(
-        accepted_match_prefixes=prefixes, accepted_count=accepted_count
-    )
+    privacy = data.get("privacy_paths")
+    commits = privacy.get("commits") if isinstance(privacy, dict) else None
+    if not isinstance(commits, dict) or any(
+        not re.fullmatch(r"[0-9a-f]{40}", commit)
+        or not isinstance(digest, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", digest)
+        for commit, digest in commits.items()
+    ):
+        raise ValueError("Invalid history privacy commit fingerprints")
+    return commits
+
+
+def privacy_digest(findings: list[HygieneFinding]) -> str:
+    """Bind all matches and their multiplicity, independent of git log offsets."""
+    rows = sorted((f.path, f.kind, f.reason, f.match or "") for f in findings)
+    encoded = json.dumps(rows, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def apply_privacy_baseline(
-    findings: list[HygieneFinding], baseline: PrivacyBaseline
-) -> tuple[list[HygieneFinding], int, bool]:
-    """Split findings into (residual, accepted_count, count_regressed).
-
-    Residual findings are those NOT covered by an accepted match prefix; those
-    still fail the gate. `count_regressed` is True when the number of
-    accepted-shape hits exceeds the recorded snapshot, so a growth in the
-    accepted noise is surfaced rather than silently muted.
-    """
-    residual: list[HygieneFinding] = []
-    accepted = 0
+    findings: list[HygieneFinding], baseline: dict[str, str]
+) -> tuple[list[HygieneFinding], int]:
+    """Report every hit in each unreviewed or changed commit, even on one branch."""
+    groups: dict[str, list[HygieneFinding]] = {}
     for finding in findings:
-        match = finding.match or ""
-        if any(
-            match.startswith(prefix)
-            for prefix in baseline.accepted_match_prefixes
-        ):
-            accepted += 1
-        else:
-            residual.append(finding)
-    count_regressed = accepted > baseline.accepted_count
-    return residual, accepted, count_regressed
+        groups.setdefault(finding.commit or "", []).append(finding)
+    residual = []
+    for commit, group in groups.items():
+        if not commit or baseline.get(commit) != privacy_digest(group):
+            residual.extend(group)
+    return residual, len(findings) - len(residual)
 
 
 def parse_args() -> argparse.Namespace:
@@ -494,7 +486,6 @@ def render_json(
 def main() -> int:
     args = parse_args()
     baseline_meta: dict[str, object] | None = None
-    baseline_regressed = False
     try:
         if args.mode == "tracked":
             findings = scan_paths(args.paths) if args.paths else scan_repo()
@@ -503,20 +494,16 @@ def main() -> int:
             findings = scan_history_patches(path_excludes)
             if args.apply_baseline:
                 baseline = load_privacy_baseline()
-                residual, accepted, baseline_regressed = apply_privacy_baseline(
-                    findings, baseline
-                )
-                findings = residual
+                findings, accepted = apply_privacy_baseline(findings, baseline)
                 baseline_meta = {
                     "applied": True,
                     "accepted_count": accepted,
-                    "accepted_snapshot": baseline.accepted_count,
-                    "count_regressed": baseline_regressed,
-                    "residual_count": len(residual),
+                    "reviewed_commits": len(baseline),
+                    "residual_count": len(findings),
                 }
         else:
             findings = scan_history_messages()
-    except (RuntimeError, OSError, tomllib.TOMLDecodeError) as exc:
+    except (RuntimeError, OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
 
@@ -526,7 +513,7 @@ def main() -> int:
         else render_text(findings)
     )
 
-    gate_failed = bool(findings) or baseline_regressed
+    gate_failed = bool(findings)
 
     if args.output:
         output_path = Path(args.output)

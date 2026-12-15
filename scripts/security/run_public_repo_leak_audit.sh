@@ -76,10 +76,9 @@ else
   tracked_hygiene_rc=$?
 fi
 
-# --apply-baseline subtracts the accepted maintainer-local-path history noise
-# (scripts/security/_public_repo_history_baseline.toml). Only NEW privacy hits
-# — a different local user, a match outside the accepted shape, or growth beyond
-# the recorded snapshot — make this exit non-zero. See docs/security/SECURITY.md.
+# Only reviewed commits with an exact digest of all their path matches
+# can pass --apply-baseline. Any unreviewed or changed group is reported
+# in the same finding count that drives the exit code. See docs/security/SECURITY.md.
 if python3 "$ROOT_DIR/scripts/security/validate_public_repo_hygiene.py" --mode history-patches --apply-baseline --format json --output "$PRIVACY_REPORT"; then
   :
 else
