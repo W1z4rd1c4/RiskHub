@@ -15,7 +15,6 @@ from prod_readiness_audit.phases import build_prod_readiness_phases
 from prod_readiness_audit.run_state import build_run_state, validate_run_id
 from prod_readiness_audit.scoring import write_final_artifacts
 
-
 ROOT_DIR = Path(__file__).resolve().parents[3]
 
 
@@ -54,7 +53,17 @@ def run_prod_readiness_audit(
         ]
         for phase in phases:
             for command in phase.commands:
-                run_command(state, command)
+                row = run_command(state, command)
+                if command.stop_on_failure and row["rc"] != 0:
+                    _run_cleanup_phase(state, phases)
+                    write_incomplete_artifacts(
+                        state,
+                        exit_code=1,
+                        status="partial",
+                        failure_code="unsafe_docker_fixture",
+                        failure_command_id=command.command_id,
+                    )
+                    return 1
         write_command_matrix(state)
         return write_final_artifacts(state)
     except EnvironmentBlocked as exc:

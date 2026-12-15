@@ -147,6 +147,10 @@ def _image_args(refs: dict[str, str]) -> str:
     )
 
 
+def _storage(state: ProdReadinessRunState, action: str) -> str:
+    return f'"$RISKHUB_AUDIT_PYTHON" -m prod_readiness_audit.docker_storage {action} {state.run_fragment}'
+
+
 def _native_operator_id(state: ProdReadinessRunState) -> str:
     # Only address the disposable container that docker run actually created.
     cidfile = shlex.quote(str(state.native_operator_id))
@@ -171,10 +175,11 @@ def _native_lifecycle(
     ports = f"--tls-port {state.security_probe_port} --frontend-port {state.frontend_host_port}"
     release, upgrade = _image_args(deploy_refs), _image_args(upgrade_refs)
 
-    def probe(refs: dict[str, str]) -> str:
+    def probe(stage: str, refs: dict[str, str]) -> str:
         return (
             f"{helper} probe --tls-port {state.security_probe_port} "
-            f"--backend-image {refs['backend']} --frontend-image {refs['frontend']}"
+            f"--stage {stage} --backend-image {refs['backend']} "
+            f"--frontend-image {refs['frontend']} --redis-image {refs['redis']}"
         )
 
     return ProdReadinessPhase(
@@ -187,6 +192,9 @@ def _native_lifecycle(
                     f"p3_native_retire_{container}", _graceful_container_cleanup(container)
                 )
                 for container in ("riskhub-frontend", "riskhub-backend", "riskhub-backend-scheduler", "riskhub-redis")
+            ),
+            ProdReadinessCommand(
+                "p3_native_storage", _storage(state, "native"), stop_on_failure=True
             ),
             ProdReadinessCommand(
                 "p3_native_database",
@@ -228,17 +236,17 @@ def _native_lifecycle(
                 "p3_native_deploy", f"{root}{cli} deploy {common} {release}", timeout_sec=3600
             ),
             ProdReadinessCommand("p3_native_edge", f"{helper} edge {ports}"),
-            ProdReadinessCommand("p3_native_proxy_after_deploy", probe(deploy_refs)),
+            ProdReadinessCommand("p3_native_proxy_after_deploy", probe("deploy", deploy_refs)),
             ProdReadinessCommand(
                 "p3_native_upgrade", f"{root}{cli} upgrade {common} {upgrade}", timeout_sec=3600
             ),
-            ProdReadinessCommand("p3_native_proxy_after_upgrade", probe(upgrade_refs)),
+            ProdReadinessCommand("p3_native_proxy_after_upgrade", probe("upgrade", upgrade_refs)),
             # Native Docker rollback MUST re-preflight the complete prior release.
             # The single-service rollback subcommand is intentionally forbidden.
             ProdReadinessCommand(
                 "p3_native_rollback", f"{root}{cli} upgrade {common} {release}", timeout_sec=3600
             ),
-            ProdReadinessCommand("p3_native_proxy_after_rollback", probe(deploy_refs)),
+            ProdReadinessCommand("p3_native_proxy_after_rollback", probe("rollback", deploy_refs)),
         ),
     )
 
@@ -314,7 +322,8 @@ def build_prod_readiness_phases(
         "../tests/backend/pytest/test_security_headers.py "
         "../tests/backend/pytest/test_phase500_script_contracts.py "
         "../tests/backend/pytest/test_phase500_script_runtime_contracts.py "
-        "../tests/backend/pytest/test_prod_readiness_grype_policy.py -q"
+        "../tests/backend/pytest/test_prod_readiness_grype_policy.py "
+        "../tests/backend/pytest/test_prod_readiness_native.py -q"
     )
     populate_audit_config = (
         f"{source_python} -m prod_readiness_audit.audit_inputs "
@@ -402,7 +411,9 @@ def build_prod_readiness_phases(
         ProdReadinessCommand(
             "p3_build_push_redis_upgrade",
             (
-                f"docker build -t {redis_image_upgrade} -f docker/redis/Dockerfile docker/redis "
+                # Exercise a genuine digest change with the same Redis data format.
+                f"docker build --label riskhub.audit=upgrade -t {redis_image_upgrade} "
+                "-f docker/redis/Dockerfile docker/redis "
                 f"&& docker push {redis_image_upgrade}"
             ),
             timeout_sec=3600,
@@ -542,34 +553,7 @@ def build_prod_readiness_phases(
                     timeout_sec=300,
                 ),
                 ProdReadinessCommand(
-                    "p3_cleanup_riskhub-frontend",
-                    _graceful_container_cleanup("riskhub-frontend"),
-                    required=False,
-                ),
-                ProdReadinessCommand(
-                    "p3_cleanup_riskhub-backend",
-                    _graceful_container_cleanup("riskhub-backend"),
-                    required=False,
-                ),
-                ProdReadinessCommand(
-                    "p3_cleanup_riskhub-backend-scheduler",
-                    _graceful_container_cleanup("riskhub-backend-scheduler"),
-                    required=False,
-                ),
-                ProdReadinessCommand(
-                    "p3_cleanup_riskhub-redis",
-                    _graceful_container_cleanup("riskhub-redis"),
-                    required=False,
-                ),
-                ProdReadinessCommand(
-                    f"p3_cleanup_{state.postgres_container}",
-                    _graceful_container_cleanup(postgres_container),
-                    required=False,
-                ),
-                ProdReadinessCommand(
-                    f"p3_cleanup_{state.registry_container}",
-                    _graceful_container_cleanup(registry_container),
-                    required=False,
+                    "p3_disposable_host", _storage(state, "guard"), stop_on_failure=True
                 ),
                 ProdReadinessCommand(
                     "p3_start_postgres",
@@ -628,6 +612,9 @@ def build_prod_readiness_phases(
                         )
                     ),
                     timeout_sec=600,
+                ),
+                ProdReadinessCommand(
+                    "p3_entra_storage", _storage(state, "entra"), stop_on_failure=True
                 ),
                 ProdReadinessCommand(
                     "p3_cli_preflight",
@@ -844,7 +831,10 @@ def build_prod_readiness_phases(
                 ),
                 ProdReadinessCommand(
                     "cleanup_final_riskhub-redis",
-                    _graceful_container_cleanup("riskhub-redis"),
+                    _graceful_container_cleanup("riskhub-redis")
+                    + "; removed=$?; "
+                    + _storage(state, "cleanup")
+                    + ' || exit $?; exit "$removed"',
                 ),
                 ProdReadinessCommand("cleanup_final_native_fixture", _native_fixture_cleanup(state)),
                 ProdReadinessCommand(

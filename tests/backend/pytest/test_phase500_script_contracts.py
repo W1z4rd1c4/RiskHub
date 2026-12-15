@@ -1835,6 +1835,10 @@ def test_prod_readiness_scoring_passes_semantic_mandatory_controls() -> None:
             _command_row("p3_frontend_uid"),
             *(_command_row(name) for name in NATIVE_LIFECYCLE_COMMAND_IDS),
         ]
+        for stage in ("deploy", "upgrade", "rollback"):
+            (state.log_dir / f"p3_native_proxy_after_{stage}.log").write_text(
+                f"Native HTTPS proxy passed after {stage}\n", encoding="utf-8"
+            )
 
         findings, _scorecard = score_command_results(state)
 

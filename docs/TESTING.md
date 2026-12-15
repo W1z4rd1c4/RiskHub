@@ -479,8 +479,10 @@ template with `deploy.sh init --user-management custom`, resumes `secrets-init`,
 populates synthetic inputs for a separate database, runs preflight and a dry run,
 then deploys and upgrades the candidate. A final upgrade with all four original
 image references exercises [compatible rollback](deployment/identity-native.md#7-upgrade-rollback-and-switching).
-The two image sets can have identical digests. The probe checks that the API,
-scheduler and frontend containers were replaced and run the requested images.
+The API and frontend builds can have identical digests. A label on the Redis
+upgrade image forces a distinct digest without changing the persistence format.
+The probe verifies replacement and active images for API, scheduler, frontend
+and Redis, then checks that an expiring Redis value survives both transitions.
 
 After each transition the probe verifies a loopback TLS certificate and sends
 requests through the shipped nginx and the rendered proxy policy. It checks the
@@ -490,8 +492,9 @@ blocks release under `MC-13`. The two independent negative-network lanes cover
 both MFA policies. The operator audit uses local SMTP settings without sending mail.
 
 Run the full audit only on an isolated Linux Docker host with a local Docker Engine
-socket. It replaces the fixed RiskHub containers and gives a disposable operator
-access to the socket. See the [audit implementation](../scripts/security/prod_readiness_audit/README.md)
+socket. The audit refuses pre-existing RiskHub service names and data volumes,
+creates separate labelled storage for each method and gives a disposable
+operator access to the socket. See the [audit implementation](../scripts/security/prod_readiness_audit/README.md)
 for resource ownership and cleanup. For the offline regression tests run
 `cd backend && python -m pytest -q --no-cov ../tests/backend/pytest/test_prod_readiness_native.py`.
 

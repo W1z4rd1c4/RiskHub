@@ -12,6 +12,7 @@ Folder for `scripts/security/prod_readiness_audit` implementation assets.
 - `audit_inputs.py`
 - `cli.py`
 - `commands.py`
+- `docker_storage.py`
 - `native_operator.py`
 - `phases.py`
 - `run_state.py`
@@ -19,9 +20,15 @@ Folder for `scripts/security/prod_readiness_audit` implementation assets.
 
 ## Notes
 
-Run the full audit on a disposable Linux Docker host. It owns the managed
-RiskHub container names, service network and data volumes for the duration of
-the audit. The native operator uses the local Docker socket and host networking
+Run the full audit on a disposable Linux Docker host. A preflight guard refuses
+existing RiskHub service containers, this run's database or registry names,
+the fixed `riskhub-network` network, and
+existing `riskhub-redis-data` or `riskhub-backend-logs` volumes. It reserves both
+volumes with run and method labels and verifies the labels before removing them
+between methods and at cleanup. The service network can survive the run. Retire
+the disposable host and storage after the audit, including any interrupted run.
+
+The native operator uses the local Docker socket and host networking
 to run the installer as root inside a temporary DB tasks container. It installs
 Bash, curl, Docker CLI, nginx and OpenSSL from the Alpine repositories.
 
@@ -30,5 +37,8 @@ generated credentials, TLS keys and enrollment handoffs in a run-labelled Docker
 volume outside the evidence tree. The volume uses its daemon mount path inside
 the operator so the installer can bind individual files into candidate containers.
 Final cleanup stops the services, removes the operator by container ID and checks
-the volume label before deleting the volume. If cleanup is interrupted, retire
-the disposable host and its storage. Never upload the volume as evidence.
+the volume label before deleting the volume. Never upload the volume as evidence.
+
+The Redis upgrade build carries a test-only image label so the digest changes
+while the persistence format stays compatible. An expiring synthetic value
+must survive upgrade and rollback. The final probe reads and removes it.

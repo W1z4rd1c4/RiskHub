@@ -128,13 +128,15 @@ def _require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-def _check_services(root: Path, *, backend: str, frontend: str) -> None:
+def _check_services(root: Path, *, backend: str, frontend: str, redis: str) -> None:
     # The two releases may resolve to identical digests. Even in that case, an
     # upgrade or rollback must actually replace all three application containers.
     services = {
         "riskhub-backend": backend,
         "riskhub-backend-scheduler": backend,
         "riskhub-frontend": frontend,
+        # The upgrade build carries an audit-only label to change this digest.
+        "riskhub-redis": redis,
     }
     previous_file = root / "service-ids.json"
     previous = json.loads(previous_file.read_text()) if previous_file.exists() else {}
@@ -152,6 +154,32 @@ def _check_services(root: Path, *, backend: str, frontend: str) -> None:
         _require(container_id != previous.get(service), f"Expected replacement of {service}")
         current[service] = container_id
     previous_file.write_text(json.dumps(current), encoding="utf-8")
+
+
+def _check_redis_state(root: Path, stage: str) -> None:
+    # The only value this control writes has a unique key and expires even if
+    # a failed upgrade prevents the final GETDEL.
+    marker = root / "redis-probe"
+    if stage == "deploy":
+        key = f"riskhub:audit:{uuid.uuid4()}"
+        marker.write_text(key, encoding="utf-8")
+        command = ["SET", key, "retained", "EX", "14400", "NX"]
+    else:
+        command = ["GETDEL" if stage == "rollback" else "GET", marker.read_text()]
+    script = r"""
+REDISCLI_AUTH="$(tr -d '\r\n' < "$RISKHUB_REDIS_PASSWORD_FILE")"
+export REDISCLI_AUTH
+exec redis-cli --raw "$@"
+"""
+    result = subprocess.run(
+        ["docker", "exec", "riskhub-redis", "sh", "-ec", script, "sh", *command],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    expected = "OK" if stage == "deploy" else "retained"
+    _require(result.stdout.strip() == expected, f"Redis continuity check failed after {stage}")
 
 
 def _check_proxy_log(request_id: str) -> None:
@@ -229,7 +257,6 @@ def check_proxy(root: Path, *, tls_port: int) -> None:
     request("POST", "refresh", 403, {**headers, "Origin": "https://invalid.example.com"})
     request("POST", "refresh", 403, {"Origin": origin})
     request("POST", "refresh", 401, {**headers, "Origin": origin})
-    print("Native HTTPS proxy passed (client address, identity, host, Secure cookie, origin and CSRF)")
 
 
 def main() -> None:
@@ -241,7 +268,9 @@ def main() -> None:
     for action in (config, edge):
         action.add_argument("--frontend-port", type=int, required=True)
     config.add_argument("--postgres-port", type=int, required=True)
+    probe.add_argument("--stage", choices=("deploy", "upgrade", "rollback"), required=True)
     probe.add_argument("--backend-image", required=True)
+    probe.add_argument("--redis-image", required=True)
     probe.add_argument("--frontend-image", required=True)
     args = parser.parse_args()
     root = Path(os.environ["RISKHUB_RUNTIME_DIR"]).parent
@@ -255,8 +284,12 @@ def main() -> None:
     elif args.action == "edge":
         start_edge(root, frontend_port=args.frontend_port, tls_port=args.tls_port)
     else:
-        _check_services(root, backend=args.backend_image, frontend=args.frontend_image)
+        _check_services(root, backend=args.backend_image, frontend=args.frontend_image, redis=args.redis_image)
+        _check_redis_state(root, args.stage)
         check_proxy(root, tls_port=args.tls_port)
+        print(
+            f"Native HTTPS proxy passed after {args.stage} (images, Redis, client, auth, host, cookie, origin, CSRF)"
+        )
 
 
 if __name__ == "__main__":

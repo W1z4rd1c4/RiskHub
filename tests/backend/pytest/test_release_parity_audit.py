@@ -4406,7 +4406,7 @@ def test_prod_readiness_fixed_container_cleanup_stops_gracefully_then_propagates
     cleanup_commands = [
         command
         for command in commands
-        if command.command_id.startswith(("p3_cleanup_", "cleanup_final_"))
+        if command.command_id.startswith("cleanup_final_")
     ]
 
     assert cleanup_commands
@@ -4414,11 +4414,11 @@ def test_prod_readiness_fixed_container_cleanup_stops_gracefully_then_propagates
         assert "docker rm -f" not in command.command
         assert command.command.startswith("docker stop --time 30 ")
         assert ">/dev/null 2>&1 || true; docker rm " in command.command
-    assert max(
-        index
-        for index, command in enumerate(commands)
-        if command.command_id.startswith("p3_cleanup_")
-    ) < next(
+    # Never remove pre-existing containers to make space for the rehearsal.
+    assert not any(command.command_id.startswith("p3_cleanup_") for command in commands)
+    guard = next(command for command in commands if command.command_id == "p3_disposable_host")
+    assert guard.required and guard.stop_on_failure
+    assert commands.index(guard) < next(
         index
         for index, command in enumerate(commands)
         if command.command_id == "p3_start_postgres"

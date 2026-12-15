@@ -50,6 +50,7 @@ def test_native_plan_rehearses_compatible_rollback_and_fails_closed(native_plan)
     required = [
         f"p3_native_{action}"
         for action in (
+            "storage",
             "database",
             "operator",
             "init",
@@ -82,11 +83,17 @@ def test_native_plan_rehearses_compatible_rollback_and_fails_closed(native_plan)
         assert "native_operator probe --tls-port 29888" in proxy
         assert f"backend-image-{release}.ref" in proxy
         assert f"frontend-image-{release}.ref" in proxy
+        assert f"redis-image-{release}.ref" in proxy
+        assert f"--stage {action}" in proxy
 
     def failures():
         return [f for f in evaluate_mandatory_controls(state) if f["id"] == "MC-13"]
 
     state.command_results = [{"id": name, "rc": 0} for name in steps]
+    assert failures()[0]["details"]["missing_probes"] == ["deploy", "upgrade", "rollback"]
+    for stage in ("deploy", "upgrade", "rollback"):
+        path = state.log_dir / f"p3_native_proxy_after_{stage}.log"
+        path.write_text(f"Native HTTPS proxy passed after {stage}\n")
     assert not failures()
     for name in required:
         row = next(item for item in state.command_results if item["id"] == name)
@@ -205,14 +212,113 @@ def test_native_proxy_requires_replacement_of_the_actual_services(tmp_path, monk
 
     def inspect(command, **_kwargs):
         service = command[-1]
-        image = "web" if service == "riskhub-frontend" else "api"
+        image = {"riskhub-frontend": "web", "riskhub-redis": "redis"}.get(service, "api")
         return subprocess.CompletedProcess(command, 0, stdout=f"{service}-{generation} true {image}")
 
     monkeypatch.setattr(subprocess, "run", inspect)
-    _check_services(tmp_path, backend="api", frontend="web")
+    _check_services(tmp_path, backend="api", frontend="web", redis="redis")
     with pytest.raises(RuntimeError, match="replacement"):
-        _check_services(tmp_path, backend="api", frontend="web")
+        _check_services(tmp_path, backend="api", frontend="web", redis="redis")
     generation = 2
     with pytest.raises(RuntimeError, match="candidate image"):
-        _check_services(tmp_path, backend="api", frontend="stale")
-    _check_services(tmp_path, backend="api", frontend="web")
+        _check_services(tmp_path, backend="api", frontend="stale", redis="redis")
+    with pytest.raises(RuntimeError, match="riskhub-redis"):
+        _check_services(tmp_path, backend="api", frontend="web", redis="stale")
+    _check_services(tmp_path, backend="api", frontend="web", redis="redis")
+
+
+def test_native_redis_value_survives_both_image_changes_and_is_removed(tmp_path, monkeypatch):
+    from prod_readiness_audit.native_operator import _check_redis_state
+
+    store = {}
+
+    def redis(command, **_kwargs):
+        assert command[:3] == ["docker", "exec", "riskhub-redis"]
+        action, key, *args = command[7:]
+        if action == "SET":
+            assert args == ["retained", "EX", "14400", "NX"]
+            store[key] = args[0]
+            result = "OK"
+        elif action == "GETDEL":
+            result = store.pop(key, "")
+        else:
+            assert action == "GET"
+            result = store.get(key, "")
+        return subprocess.CompletedProcess(command, 0, stdout=result)
+
+    monkeypatch.setattr(subprocess, "run", redis)
+    for stage in ("deploy", "upgrade", "rollback"):
+        _check_redis_state(tmp_path, stage)
+    assert not store
+    with pytest.raises(RuntimeError, match="Redis continuity"):
+        _check_redis_state(tmp_path, "upgrade")
+
+
+def test_audit_storage_rejects_foreign_names_and_switches_to_new_volumes(monkeypatch):
+    from prod_readiness_audit import docker_storage as storage
+
+    containers = {"riskhub-backend"}
+    networks = {"bridge"}
+    volumes = {}
+
+    def docker(*args):
+        if args[:2] == ("container", "ls"):
+            return "\n".join(containers)
+        if args[:2] == ("network", "ls"):
+            return "\n".join(networks)
+        if args[:2] == ("volume", "ls"):
+            return "\n".join(volumes)
+        if args[:2] == ("volume", "inspect"):
+            return volumes[args[-1]]
+        if args[:2] == ("volume", "create"):
+            assert args[-1] not in volumes
+            volumes[args[-1]] = args[-2].split("=", 1)[1]
+        else:
+            assert args[:2] == ("volume", "rm")
+            for name in args[2:]:
+                volumes.pop(name)
+        return ""
+
+    monkeypatch.setattr(storage, "_docker", docker)
+    with pytest.raises(RuntimeError, match="disposable"):
+        storage.prepare("guard", "fixture")
+    containers.clear()
+    networks.add("riskhub-network")
+    with pytest.raises(RuntimeError, match="disposable"):
+        storage.prepare("guard", "fixture")
+    networks.remove("riskhub-network")
+    volumes["riskhub-redis-data"] = "unrelated"
+    with pytest.raises(RuntimeError, match="disposable"):
+        storage.prepare("guard", "fixture")
+    volumes.clear()
+    storage.prepare("guard", "fixture")
+    storage.prepare("entra", "fixture")
+    assert volumes == {name: "fixture/entra" for name in storage.VOLUMES}
+    storage.prepare("native", "fixture")
+    assert volumes == {name: "fixture/native" for name in storage.VOLUMES}
+    volumes["riskhub-backend-logs"] = "unrelated"
+    with pytest.raises(RuntimeError, match="outside"):
+        storage.prepare("cleanup", "fixture")
+    assert len(volumes) == 2
+    volumes["riskhub-backend-logs"] = "fixture/native"
+    storage.prepare("cleanup", "fixture")
+    assert not volumes
+
+
+def test_audit_never_touches_existing_services_after_an_unsafe_host_result(native_plan, monkeypatch):
+    from prod_readiness_audit import cli
+
+    state, _ = native_plan
+    calls = []
+
+    def record(state, step):
+        calls.append(step.command_id)
+        return {"rc": int(step.command_id == "p3_disposable_host")}
+
+    monkeypatch.setattr(cli, "build_run_state", lambda **_kwargs: state)
+    monkeypatch.setattr(cli, "run_command", record)
+    assert cli.run_prod_readiness_audit(run_id=state.run_id) == 1
+    assert calls[-1] == "p3_disposable_host"
+    assert not any(name.startswith("cleanup_final_") for name in calls)
+    status = json.loads(state.run_status_json.read_text())
+    assert status["failure_code"] == "unsafe_docker_fixture"

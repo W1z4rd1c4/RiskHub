@@ -203,6 +203,7 @@ def _mandatory_control_finding(
 
 
 NATIVE_LIFECYCLE_COMMAND_IDS = (
+    "p3_native_storage",
     "p3_native_database",
     "p3_native_operator",
     "p3_native_init",
@@ -303,13 +304,21 @@ def evaluate_mandatory_controls(
         )
 
     native_commands = {name: rc_by_id.get(name, 127) for name in NATIVE_LIFECYCLE_COMMAND_IDS}
-    if any(native_commands.values()):
+    missing_probes = [
+        stage
+        for stage in ("deploy", "upgrade", "rollback")
+        if not _log_contains(
+            state.log_dir / f"p3_native_proxy_after_{stage}.log",
+            f"Native HTTPS proxy passed after {stage}",
+        )
+    ]
+    if any(native_commands.values()) or missing_probes:
         findings.append(
             _mandatory_control_finding(
                 control_id="MC-13",
                 summary="Native Docker deploy, upgrade and compatible rollback must pass through the trusted proxy.",
                 evidence=[state.log_dir / f"{name}.log" for name in native_commands],
-                details=native_commands,
+                details={**native_commands, "missing_probes": missing_probes},
             )
         )
 

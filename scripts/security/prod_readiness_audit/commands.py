@@ -10,7 +10,6 @@ from pathlib import Path
 
 from prod_readiness_audit.run_state import ProdReadinessRunState
 
-
 _DOCKER_HOST_PREREQUISITE_COMMAND_IDS = {
     "p2_verify_prod_install_scripts",
     "p3_start_postgres",
@@ -42,6 +41,7 @@ class ProdReadinessCommand:
     required: bool = True
     timeout_sec: int = 120
     cwd: Path | None = None
+    stop_on_failure: bool = False
 
 
 def _command_output(value: str | bytes | None) -> str:
