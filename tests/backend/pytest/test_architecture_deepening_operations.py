@@ -106,15 +106,16 @@ def test_family_c_dependency_rules_are_import_rules(rule: str) -> None:
 @pytest.mark.parametrize("rule", sorted(DEPENDENCY_RULES))
 def test_seeded_dependency_rule_violations_fail(rule: str) -> None:
     caller, package, names = DEPENDENCY_RULES[rule]
-    module = importlib.import_module(caller)
     leaf_source = "".join(f"from {package}.implementation import {name}\n" for name in names)
     assert _dependency_rule_errors(caller, package, names, source=leaf_source)
 
     copied = SimpleNamespace(**{name: object() for name in names})
     assert _dependency_rule_errors(caller, package, names, module=copied)
 
-    without_import = inspect.getsource(module).replace(f"from {package} import", f"from {package}_copy import")
-    assert _dependency_rule_errors(caller, package, names, source=without_import)
+    copied_import = f"from {package}_copy import {', '.join(names)}"
+    assert _dependency_rule_errors(caller, package, names, source=copied_import) == [
+        f"{caller} does not import {name} from {package}" for name in names
+    ]
 
 
 ISSUE_SERIALIZATION = "app.services._issue_workflow.serialization"
@@ -155,24 +156,10 @@ def test_seeded_serialization_to_lifecycle_dependency_fails(seeded: str) -> None
 
 def test_seeded_lifecycle_name_through_the_package_root_fails(tmp_path) -> None:
     """A root name bound (lazily) to the lifecycle module reaches it too."""
-    import shutil
-
     sandbox = tmp_path / "repo"
-    shutil.copytree(
-        REPO_ROOT / "backend/app/services/_issue_workflow",
-        sandbox / "backend/app/services/_issue_workflow",
-        ignore=shutil.ignore_patterns("__pycache__"),
-    )
     initializer = sandbox / "backend/app/services/_issue_workflow/__init__.py"
-    source = initializer.read_text()
-    seeded_binding = '"status_value": ("app.services._issue_workflow.transitions", "status_value"),'
-    assert seeded_binding in source
-    initializer.write_text(
-        source.replace(
-            seeded_binding,
-            seeded_binding + '\n    "probe": ("app.services._issue_workflow.lifecycle", "IssueWorkflowOutcome"),',
-        )
-    )
+    initializer.parent.mkdir(parents=True)
+    initializer.write_text(f'_BINDINGS = {{"probe": ("{ISSUE_LIFECYCLE}", "IssueWorkflowOutcome")}}\n')
     serialization = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
     seeded = serialization + "\nfrom app.services._issue_workflow import probe\n"
     assert not forbidden_import_targets(seeded, ISSUE_SERIALIZATION, (ISSUE_LIFECYCLE,))

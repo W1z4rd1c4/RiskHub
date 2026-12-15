@@ -164,11 +164,30 @@ def test_fixed_vendor_policy_authority_rule_rejects_seeded_sources(seeded: str) 
     assert _vendor_policy_authority_violations(seeded, module)
 
 
+def _reroute_calls(source: str, target: str, replacement: str) -> str:
+    """Leave the canonical import in place but route calls to a local implementation."""
+    tree = ast.parse(source)
+    name = target.rpartition(".")[2]
+    bindings = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.name == name
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and (
+            (isinstance(node.func, ast.Name) and node.func.id in bindings)
+            or (isinstance(node.func, ast.Attribute) and node.func.attr == name)
+        ):
+            node.func = ast.Name(id=replacement, ctx=ast.Load())
+    return ast.unparse(tree)
+
+
 def test_fixed_vendor_policy_rule_rejects_a_mention_only_bypass_of_the_real_module() -> None:
     source, module = _fixed_vendor_policy()
-    call = "approval_privilege_tier(user).is_privileged"
-    assert source.count(call) == 1
-    assert _vendor_policy_authority_violations(source.replace(call, "getattr(user, 'is_superuser', False)"), module)
+    seeded = _reroute_calls(source, _PRIVILEGE_TIER, "_local_tier")
+    assert _vendor_policy_authority_violations(seeded, module) == ["canonical approval_privilege_tier is not called"]
 
 
 _APPROVAL_PLANS = "app.services._entity_mutation_lifecycle.approval_plans"
@@ -261,37 +280,30 @@ def test_vendor_link_bridge_rule_rejects_a_seeded_second_implementation() -> Non
     assert _vendor_link_bridge_violations(source, seeded)
 
 
-_BRIDGE_CALL = "await apply_kri_vendor_assignment_change("
-
-
 @pytest.mark.parametrize(
-    "mutation",
+    ("reroute", "appended"),
     [
         # Keep the import, route the call to a local function over the primitives.
         (
-            _BRIDGE_CALL,
-            "await _local_vendor_change(",
+            True,
             "\nasync def _local_vendor_change(db, **kwargs):\n"
             "    from app.services._vendor_links import assign_vendors_to_kri, ensure_vendors_exist\n"
             "    await ensure_vendors_exist(db, kwargs)\n    return await assign_vendors_to_kri(db, kwargs)\n",
         ),
         # Keep the import, route the call to a local function with no recognisable primitive.
-        (
-            _BRIDGE_CALL,
-            "await _local_vendor_change(",
-            "\nasync def _local_vendor_change(db, **kwargs):\n    return [], {}\n",
-        ),
+        (True, "\nasync def _local_vendor_change(db, **kwargs):\n    return [], {}\n"),
         # A local definition shadows the imported bridge under the same name.
-        ("", "", "\nasync def apply_kri_vendor_assignment_change(db, **kwargs):\n    return [], {}\n"),
+        (False, "\nasync def apply_kri_vendor_assignment_change(db, **kwargs):\n    return [], {}\n"),
         # The primitive reached through the vendor-link root by attribute.
-        ("", "", "\nimport app.services._vendor_links as links\nlinks.ensure_vendors_exist\n"),
+        (False, "\nimport app.services._vendor_links as links\nlinks.ensure_vendors_exist\n"),
     ],
     ids=["local-function-over-primitives", "local-function", "shadowing-definition", "root-attribute"],
 )
-def test_vendor_link_bridge_rule_rejects_seeded_rerouting(mutation: tuple[str, str, str]) -> None:
-    old, new, appended = mutation
+def test_vendor_link_bridge_rule_rejects_seeded_rerouting(reroute: bool, appended: str) -> None:
     source, module = _kri_generic_edit()
-    if old:
-        assert source.count(old) == 1
-        source = source.replace(old, new)
-    assert _vendor_link_bridge_violations(source + appended, module)
+    if reroute:
+        source = _reroute_calls(source, _VENDOR_LINK_BRIDGE, "_local_vendor_change")
+    errors = _vendor_link_bridge_violations(source + appended, module)
+    assert errors
+    if reroute:
+        assert "the vendor-link bridge is never called" in errors

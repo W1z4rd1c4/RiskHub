@@ -346,22 +346,16 @@ def test_internal_dynamic_import_cannot_hide_cross_package_target() -> None:
 @pytest.mark.parametrize(
     "mutation, diagnostic",
     [
-        ('"open_questionnaire_detail": ("service",),', "duplicate declaration key"),
+        ('"op": ("service",),', "duplicate declaration key"),
         ('"nonexistent": ("endpoint",),', "support service callers"),
         ('"nonexistent": ("service", "service"),', "duplicate caller class"),
         ('"nonexistent": ("service", "unassigned"),', "unassigned caller class"),
     ],
 )
 def test_invalid_declaration_mutations_fail_closed(tmp_path: Path, mutation: str, diagnostic: str) -> None:
-    import shutil
-
-    for package in declared_packages(ROOT):
-        relative = Path("backend", *package.split("."), "__init__.py")
-        target = tmp_path / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / relative, target)
-    target = tmp_path / "backend/app/services/_risk_questionnaires/__init__.py"
-    target.write_text(target.read_text().replace("CALLER_EXPORTS = {", "CALLER_EXPORTS = {\n" + mutation))
+    _seed_package(
+        tmp_path, "_seeded", _SEEDED_DECLARATION.replace("CALLER_EXPORTS = {", "CALLER_EXPORTS = {" + mutation)
+    )
     with pytest.raises(AssertionError, match=diagnostic):
         load_surfaces(tmp_path)
 
@@ -988,9 +982,34 @@ def test_dependency_rule_follows_public_reexports(tmp_path: Path, seeded: str) -
     )
 
 
-_LAZY_ROOT = "app.services._quarterly_comparison"
-_LAZY_SOURCE = ROOT / "backend/app/services/_quarterly_comparison/__init__.py"
-_LAZY_FIRST = '    "PERIOD_METRICS": ("app.services._quarterly_comparison.composition", "PERIOD_METRICS"),\n'
+# Mutate a representative root, so a change to any real package's wiring or
+# formatting cannot silently invalidate the probes. The full scan below still
+# checks every production root independently.
+_LAZY_ROOT = "app.services._seeded"
+_LAZY_SOURCE = """from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.services._seeded.impl import op as op
+    from app.services._seeded.impl import other as other
+
+CALLER_EXPORTS = {
+    "op": ("service",),
+    "other": ("service",),
+}
+_BINDINGS = {
+    "op": ("app.services._seeded.impl", "op"),
+    "other": ("app.services._seeded.impl", "other"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _BINDINGS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attribute_name = _BINDINGS[name]
+    return getattr(import_module(module_name), attribute_name)
+"""
+_LAZY_FIRST = '    "op": ("app.services._seeded.impl", "op"),\n'
 _LAZY_RETURN = "    return getattr(import_module(module_name), attribute_name)\n"
 
 
@@ -1027,13 +1046,13 @@ def test_lazy_roots_resolve_only_through_their_literal_bindings_map() -> None:
         ("\n\ndef __getattr__", "\n\ndef import_module(name):\n    return name\n\ndef __getattr__", "importlib"),
         # Drift between the three name lists, pair by pair, and between their targets.
         (_LAZY_FIRST, "", "TYPE_CHECKING imports drift"),
-        ('    "PERIOD_METRICS": ("service",),\n', "", "_BINDINGS drift"),
+        ('    "op": ("service",),\n', "", "_BINDINGS drift"),
         (
-            "    from app.services._quarterly_comparison.composition import PERIOD_METRICS as PERIOD_METRICS\n",
+            "    from app.services._seeded.impl import op as op\n",
             "",
             "CALLER_EXPORTS drift",
         ),
-        (_LAZY_FIRST, _LAZY_FIRST.replace("composition", "periods", 1), "TYPE_CHECKING binds PERIOD_METRICS"),
+        (_LAZY_FIRST, _LAZY_FIRST.replace("impl", "other_impl", 1), "TYPE_CHECKING binds op"),
     ],
     ids=[
         "renamed-map",
@@ -1052,7 +1071,7 @@ def test_lazy_roots_resolve_only_through_their_literal_bindings_map() -> None:
 def test_seeded_lazy_root_drift_fails(old: str, new: str, diagnostic: str) -> None:
     from tests.backend.pytest.architecture._private_api_boundary import lazy_root_violations
 
-    source = _LAZY_SOURCE.read_text()
+    source = _LAZY_SOURCE
     assert lazy_root_violations(source, _LAZY_ROOT) == []
     assert old in source
     seeded = source.replace(old, new) if old == "_BINDINGS" else source.replace(old, new, 1)

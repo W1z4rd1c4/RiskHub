@@ -218,33 +218,42 @@ def test_frontend_workflow_helpers_are_used_by_production_code() -> None:
     assert _workflow_helper_violations(_production_frontend_sources()) == []
 
 
+def _workflow_sources() -> dict[str, str]:
+    """Minimal passing consumers, independent of production formatting and local names."""
+    sources = dict.fromkeys(WORKFLOW_HELPER_OWNERS.values(), "")
+    for helper, owner in WORKFLOW_HELPER_OWNERS.items():
+        consumers = APPROVAL_QUEUED_CONSUMERS if helper == "useApprovalQueued" else (f"example/{helper}.ts",)
+        source = f'import {{\n {helper} as run,\n}} from "@/{owner.removesuffix(".ts")}"; run();'
+        sources.update(dict.fromkeys(consumers, source))
+    assert _workflow_helper_violations(sources) == []
+    return sources
+
+
 @pytest.mark.parametrize(
-    "path,old,new",
+    "seeded",
     [
-        # The import is dropped and the call goes to a local copy of the hook.
-        (
-            "pages/detail/useRiskDetailState.ts",
-            "import { approvalIdFromResponse, useApprovalQueued } from '@/hooks/useApprovalQueued';",
-            "import { approvalIdFromResponse } from '@/hooks/useApprovalQueued';\n"
-            "const useApprovalQueued = () => () => undefined;",
-        ),
-        # Imported but never called: a mention is not a consumer.
-        (
-            "pages/AssetDetailPage.tsx",
-            "    const announceApprovalQueued = useApprovalQueued();",
-            "    const announceApprovalQueued = () => undefined; // useApprovalQueued()",
-        ),
-        # The step helpers' only consumer re-implements them instead of importing.
-        (
-            "components/forms/FormStepContext.tsx",
-            "import { nextEntityFormStep, previousEntityFormStep } from './entityFormWorkflow';",
-            "const nextEntityFormStep = ({ currentStep }: { currentStep: number }) => currentStep + 1;\n"
-            "const previousEntityFormStep = ({ currentStep }: { currentStep: number }) => currentStep - 1;",
-        ),
+        # Dropping the import in favour of a local copy.
+        "const useApprovalQueued = () => () => undefined; useApprovalQueued();",
+        # Imported but never called: a mention in a comment is not a consumer.
+        "import { useApprovalQueued } from '@/hooks/useApprovalQueued';\n"
+        "const announce = () => undefined; // useApprovalQueued()",
     ],
 )
-def test_workflow_helper_bypass_seed_is_caught(path: str, old: str, new: str) -> None:
-    sources = _production_frontend_sources()
-    assert old in sources[path]
-    sources[path] = sources[path].replace(old, new)
-    assert _workflow_helper_violations(sources)
+def test_workflow_helper_bypass_seed_is_caught(seeded: str) -> None:
+    owner = WORKFLOW_HELPER_OWNERS["useApprovalQueued"]
+    sources = _workflow_sources()
+    for consumer in APPROVAL_QUEUED_CONSUMERS:
+        assert _workflow_helper_violations({**sources, consumer: seeded}) == [
+            f"{consumer}: does not call useApprovalQueued imported from {owner}"
+        ]
+
+
+def test_workflow_helper_local_step_copy_is_caught() -> None:
+    sources = _workflow_sources()
+    helpers = ("nextEntityFormStep", "previousEntityFormStep")
+    for helper in helpers:
+        sources[f"example/{helper}.ts"] = f"const {helper} = () => 1; {helper}();"
+    assert set(_workflow_helper_violations(sources)) == {
+        f"{helper}: no production module imports and uses it from {WORKFLOW_HELPER_OWNERS[helper]}"
+        for helper in helpers
+    }
