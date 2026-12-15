@@ -265,8 +265,30 @@ test.describe('Polish Audit (page-by-page)', () => {
                             });
                             // A hard navigation can finish before the new document restores its session.
                             await waitForPreferencesHydration(page, timeoutMs);
-                            await expect(page.locator('#main-content')).toBeVisible({ timeout: timeoutMs });
+                            const main = page.getByRole('main');
+                            await expect(main).toBeVisible({ timeout: timeoutMs });
                             await expectPresentation(page, { theme, locale: language });
+
+                            // A lazy SPA transition can update the URL while the previous page is still visible.
+                            // Wait for the sidebar to select the destination before inspecting its content.
+                            const destination = page.locator(`aside a[href="${routePath}"]`);
+                            if (await destination.count()) {
+                                await expect(destination).toHaveAttribute('aria-current', 'page', { timeout: timeoutMs });
+                            }
+                            await expect(main.getByRole('heading').first()).toBeVisible({ timeout: timeoutMs });
+
+                            // GovernanceRouteGuard keeps the requested URL and denies access in place.
+                            if (routePath === '/governance') {
+                                await expect(page).toHaveURL(/\/governance(?:[?#]|$)/);
+                                if (role === 'CRO') {
+                                    const name = language === 'cs' ? 'Dohled nad správou' : 'Governance Oversight';
+                                    await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
+                                    await expect.poll(async () => (await overviewRequests.at(-1)?.response())?.status()).toBe(200);
+                                } else {
+                                    const name = language === 'cs' ? 'Přístup zamítnut' : 'Access Denied';
+                                    await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
+                                }
+                            }
                             await waitForDataLoad(page, timeoutMs);
                         }
 
@@ -545,21 +567,6 @@ test.describe('Polish Audit (page-by-page)', () => {
                         const routePath = toVisit[i];
                         await auditRoute(routePath, baseRoutes.includes(routePath) ? 'expected-visible' : 'forced-direct');
 
-                        // GovernanceRouteGuard keeps the requested URL and denies access in place.
-                        if (routePath === '/governance') {
-                            await expect(page).toHaveURL(/\/governance(?:[?#]|$)/);
-                            const main = page.getByRole('main');
-                            if (role === 'CRO') {
-                                const name = language === 'cs' ? 'Dohled nad správou' : 'Governance Oversight';
-                                await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
-                                await expect.poll(async () => (await overviewRequests.at(-1)?.response())?.status()).toBe(200);
-                            } else {
-                                const name = language === 'cs' ? 'Přístup zamítnut' : 'Access Denied';
-                                await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
-                                expect(overviewRequests.length).toBe(0);
-                            }
-                        }
-
                         // Expand dynamic routes from list pages (first discovered entity id).
                         if (authToken !== null) {
                             if (routePath === '/controls') {
@@ -602,6 +609,9 @@ test.describe('Polish Audit (page-by-page)', () => {
                     }
 
                     finalizeCurrent();
+
+                    // Include requests that start after the denial has rendered.
+                    if (role !== 'CRO') expect(overviewRequests).toHaveLength(0);
 
                     const artifact: AuditArtifact = {
                         runId,
