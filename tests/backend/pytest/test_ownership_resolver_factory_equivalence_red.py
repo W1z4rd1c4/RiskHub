@@ -217,3 +217,20 @@ def test_archived_filter_applied_per_method() -> None:
     )
 
     assert resolvers.archived_filter_methods == frozenset({"is_target_owner", "target_ids_where_owner"})
+
+
+@pytest.mark.parametrize("bridge", [("missing", "id"), ("id", "missing")])
+def test_incomplete_ownership_bridge_fails_before_any_query(bridge: tuple[str, str]) -> None:
+    from app.core._permissions._ownership_factory import make_ownership_resolvers
+    from app.models import KeyRiskIndicator
+
+    class IncompleteBridge:
+        id = KeyRiskIndicator.id
+        missing = None
+
+    with pytest.raises(ValueError, match="both foreign key columns"):
+        make_ownership_resolvers(
+            model=KeyRiskIndicator,
+            owner_column="reporting_owner_id",
+            bridge=(IncompleteBridge, *bridge),
+        )

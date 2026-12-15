@@ -89,7 +89,8 @@ async def create_asset_detail(
     await audit_asset.asset_created(db, actor=current_user, asset=asset)
     await commit_service_boundary(db, boundary="ict_register_asset_create")
     reloaded = await load_asset(db, asset.id)
-    assert reloaded is not None
+    if reloaded is None:
+        raise AssertionError("The created record could not be reloaded")
     # A freshly created Asset has no Link relations yet; the derived block
     # still rides the payload with its empty-links shape (compute-on-read).
     return await serialize_asset_detail_with_primary(db, reloaded, current_user=current_user)
@@ -217,7 +218,8 @@ async def update_asset_detail(
     await commit_service_boundary(db, boundary="ict_register_asset_update")
     await db.refresh(asset)
     refreshed = await load_asset(db, asset.id)
-    assert refreshed is not None
+    if refreshed is None:
+        raise AssertionError("The updated record could not be reloaded")
     return await serialize_asset_detail_with_primary(db, refreshed, current_user=current_user)
 
 
@@ -260,5 +262,6 @@ async def restore_asset_detail(
     await commit_service_boundary(db, boundary="ict_register_asset_restore")
     await db.refresh(asset)
     restored = await load_asset(db, asset.id)
-    assert restored is not None
+    if restored is None:
+        raise AssertionError("The restored record could not be reloaded")
     return await serialize_asset_detail_with_primary(db, restored, current_user=current_user)

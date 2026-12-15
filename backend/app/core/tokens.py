@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Iterable
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Final
 from uuid import uuid4
 
 import jwt
@@ -16,12 +16,12 @@ from app.core.config import Settings
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.local_session import LocalSessionContext
 
-REFRESH_TOKEN_TYPE = "refresh"
-REFRESH_TOKEN_AUDIENCE = "riskhub-refresh"
-REFRESH_TOKEN_ISSUER = "riskhub"
-REFRESH_SESSION_HINT_COOKIE = "riskhub_refresh_hint"
-CSRF_TOKEN_COOKIE = "riskhub_csrf_token"
-SSO_CHALLENGE_COOKIE = "riskhub_sso_challenge"
+REFRESH_TOKEN_TYPE: Final = "refresh"
+REFRESH_TOKEN_AUDIENCE: Final = "riskhub-refresh"
+REFRESH_TOKEN_ISSUER: Final = "riskhub"
+REFRESH_SESSION_HINT_COOKIE: Final = "riskhub_refresh_hint"
+CSRF_TOKEN_COOKIE: Final = "riskhub_csrf_token"
+SSO_CHALLENGE_COOKIE: Final = "riskhub_sso_challenge"
 
 
 def new_token_jti() -> str:
@@ -45,7 +45,8 @@ def create_refresh_token(
     if expires_at is None:
         expires_at = utc_now() + (expires_delta or refresh_token_lifetime(settings))
     expires_at = coerce_utc(expires_at)
-    assert expires_at is not None
+    if expires_at is None:
+        raise AssertionError("A refresh token requires an expiry")
     payload: dict[str, Any] = {
         "type": REFRESH_TOKEN_TYPE,
         "aud": REFRESH_TOKEN_AUDIENCE,

@@ -55,5 +55,6 @@ async def send_questionnaire_for_risk(
         questionnaire = await send_questionnaire_for_risk_workflow(db=db, risk_id=risk_id, current_user=current_user)
     await commit_service_transaction(db)
     reloaded_questionnaire = await load_questionnaire(db, questionnaire.id)
-    assert reloaded_questionnaire is not None
+    if reloaded_questionnaire is None:
+        raise AssertionError("The saved questionnaire could not be reloaded")
     return await _serialize_read_for_user(db, current_user, reloaded_questionnaire)

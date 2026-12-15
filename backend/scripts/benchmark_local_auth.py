@@ -20,7 +20,8 @@ async def benchmark(samples: int) -> dict:
     for _ in range(samples):
         start = time.perf_counter()
         encoded = await run_password_work(lambda: get_password_hash(password))
-        assert await run_password_work(lambda: verify_password(password, encoded))
+        if not await run_password_work(lambda: verify_password(password, encoded)):
+            raise AssertionError("The benchmark password failed verification")
         durations.append(time.perf_counter() - start)
     start = time.perf_counter()
     await asyncio.gather(

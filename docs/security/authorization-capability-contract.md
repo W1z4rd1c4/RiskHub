@@ -1,5 +1,13 @@
 # Authorization Capability Contract
 
+On 2026-12-15, session, approval and register checks began enforcing their
+required inputs even when Python runs with optimization. An ownership bridge
+must resolve both foreign keys before use. Unknown or invalid password hashes
+still incur the current verification cost and always fail authentication.
+The process approval query uses SQLAlchemy expressions for JSON membership
+on SQLite and PostgreSQL. Exact proposal matching, ownership and archive
+filters, role grants and capability responses remain unchanged.
+
 On 2026-12-15, the sidebar began reserving space for its scroll hint while the
 authorized links overflow. Reaching the bottom hides the hint without moving
 the link under the pointer. The list still comes from `getGroupedSidebarNav`.

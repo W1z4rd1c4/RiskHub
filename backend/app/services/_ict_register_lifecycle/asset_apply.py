@@ -122,7 +122,8 @@ async def apply_asset_relationship(
             link = RiskAssetLink(**values)
         db.add(link)
     else:
-        assert existing is not None
+        if existing is None:
+            raise AssertionError("The validated relationship is missing")
         await db.delete(existing)
         link = None
     _advance_asset_versions(impacted_assets, impacted_vendors)

@@ -95,7 +95,8 @@ SNAPSHOT_KEYS = (
     "active_vendors",
 )
 
-RNG = random.Random(20240101)
+# Reproduce the same synthetic dashboard data on --reset. No security decisions use this stream.
+RNG = random.Random(20240101)  # nosec B311
 
 
 def quarter_bounds(year: int, q: int) -> tuple[datetime, datetime]:

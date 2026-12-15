@@ -102,5 +102,6 @@ async def import_directory_user(
         payload=payload,
         provider_name=provider.provider_name,
     )
-    assert outcome.response is not None
+    if outcome.response is None:
+        raise AssertionError("Directory import succeeded without a response")
     return outcome.response

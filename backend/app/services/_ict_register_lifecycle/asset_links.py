@@ -343,7 +343,8 @@ async def add_asset_process_link(
         db, process=process, relationship_type="asset", action="add", related_id=asset.id, after=after,
         other_processes=(row for row in impacted.values() if row.id != process.id), downstream_assets=(asset,),
     )
-    assert isinstance(link, ProcessAssetLink)
+    if not isinstance(link, ProcessAssetLink):
+        raise AssertionError("Expected link to be a ProcessAssetLink")
     await _flush_guarding_primary_designation(db)
 
     await audit_asset.asset_link_created(
@@ -680,7 +681,8 @@ async def add_asset_asset_link(
     link = await apply_asset_relationship(
         db, relationship_type="asset", action="add", values=link_values, impacted_assets=(asset, other),
     )
-    assert isinstance(link, AssetAssetLink)
+    if not isinstance(link, AssetAssetLink):
+        raise AssertionError("Expected link to be a AssetAssetLink")
     await db.flush()
 
     await audit_asset.asset_link_created(

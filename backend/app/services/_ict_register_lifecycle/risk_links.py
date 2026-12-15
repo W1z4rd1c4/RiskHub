@@ -247,7 +247,8 @@ async def add_risk_process_link(
     link = await apply_process_relationship_state(
         db, process=process, relationship_type="risk", action="add", related_id=risk_id, after={},
     )
-    assert isinstance(link, RiskProcessLink)
+    if not isinstance(link, RiskProcessLink):
+        raise AssertionError("Expected link to be a RiskProcessLink")
     await db.flush()
 
     await audit_risk.risk_link_created(
@@ -488,7 +489,8 @@ async def add_risk_asset_link(
         db, relationship_type="risk", action="add",
         values={"risk_id": risk_id, "asset_id": payload.asset_id}, impacted_assets=(asset,),
     )
-    assert isinstance(link, RiskAssetLink)
+    if not isinstance(link, RiskAssetLink):
+        raise AssertionError("Expected link to be a RiskAssetLink")
     await db.flush()
 
     await audit_risk.risk_link_created(

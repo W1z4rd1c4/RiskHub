@@ -89,14 +89,16 @@ async def assert_orphan_still_matches_target_state(
 
     if orphan.item_type == "risk":
         risk = target_entity
-        assert isinstance(risk, Risk)
+        if not isinstance(risk, Risk):
+            raise AssertionError("Expected risk to be a Risk")
         if risk.owner_id in {None, orphan.previous_owner_id} or risk.department_id == uncat_dept_id:
             return
         raise OrphanResolutionConflict(f"Orphaned item {orphan.id} no longer matches current risk state")
 
     if orphan.item_type == "control":
         control = target_entity
-        assert isinstance(control, Control)
+        if not isinstance(control, Control):
+            raise AssertionError("Expected control to be a Control")
         has_link = await db.scalar(select(exists().where(ControlRiskLink.control_id == control.id)))
         if (
             control.control_owner_id in {None, orphan.previous_owner_id}
@@ -108,7 +110,8 @@ async def assert_orphan_still_matches_target_state(
 
     if orphan.item_type == "kri":
         kri = target_entity
-        assert isinstance(kri, KeyRiskIndicator)
+        if not isinstance(kri, KeyRiskIndicator):
+            raise AssertionError("Expected kri to be a KeyRiskIndicator")
         risk_department_id = (
             await db.execute(select(Risk.department_id).where(Risk.id == kri.risk_id))
         ).scalar_one_or_none()
@@ -118,14 +121,16 @@ async def assert_orphan_still_matches_target_state(
 
     if orphan.item_type == "threat":
         threat = target_entity
-        assert isinstance(threat, Threat)
+        if not isinstance(threat, Threat):
+            raise AssertionError("Expected threat to be a Threat")
         if threat.threat_steward_user_id in {None, orphan.previous_owner_id}:
             return
         raise OrphanResolutionConflict(f"Orphaned item {orphan.id} no longer matches current threat state")
 
     if orphan.item_type == "process":
         process = target_entity
-        assert isinstance(process, Process)
+        if not isinstance(process, Process):
+            raise AssertionError("Expected process to be a Process")
         if process.process_owner_user_id in {None, orphan.previous_owner_id}:
             return
         raise OrphanResolutionConflict(
@@ -134,7 +139,8 @@ async def assert_orphan_still_matches_target_state(
 
     if orphan.item_type == "asset":
         asset = target_entity
-        assert isinstance(asset, Asset)
+        if not isinstance(asset, Asset):
+            raise AssertionError("Expected asset to be a Asset")
         if orphan.responsibility_role == "business_owner":
             current_owner_id = asset.business_owner_user_id
         elif orphan.responsibility_role == "ict_owner":
@@ -151,7 +157,8 @@ async def assert_orphan_still_matches_target_state(
 
     if orphan.item_type == "vendor":
         vendor = target_entity
-        assert isinstance(vendor, Vendor)
+        if not isinstance(vendor, Vendor):
+            raise AssertionError("Expected vendor to be a Vendor")
         if vendor.outsourcing_owner_user_id in {None, orphan.previous_owner_id}:
             return
         raise OrphanResolutionConflict(

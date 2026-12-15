@@ -405,9 +405,8 @@ def _strict_governed_process_identity(
     proposal: GovernedMutationProposal | None,
 ) -> GovernedProcessIdentity | None:
     """Return the fixed identity, None for legacy, and raise for malformed fixed rows."""
-    if not is_exact_governed_process_proposal(proposal):
+    if proposal is None or not is_exact_governed_process_proposal(proposal):
         return None
-    assert proposal is not None
 
     scenario = proposal.scenario_snapshot
     roles: list[str] | None = None
@@ -798,16 +797,20 @@ def _compile_text_no_nul_postgresql(element, compiler, **kw):
     return "true"
 
 
+def _json_members(document, dialect: str):
+    """Expose JSON keys as table columns without interpolating SQL fragments."""
+    if dialect == "postgresql":
+        return func.jsonb_object_keys(document).table_valued("key").render_derived()
+    return func.json_each(document).table_valued("key", "type", "atom")
+
+
 @compiles(JsonObjectLength, "sqlite")
-def _compile_json_object_length_sqlite(element, compiler, **kw):
-    (document,) = _compiled_arguments(element, compiler, **kw)
-    return f"(SELECT count(*) FROM json_each({document}))"
-
-
 @compiles(JsonObjectLength, "postgresql")
-def _compile_json_object_length_postgresql(element, compiler, **kw):
-    (document,) = _compiled_arguments(element, compiler, **kw)
-    return f"(SELECT count(*) FROM jsonb_object_keys({document}))"
+def _compile_json_object_length(element, compiler, **kw):
+    (document,) = element.clauses
+    entries = _json_members(document, compiler.dialect.name)
+    count = select(func.count()).select_from(entries).scalar_subquery()
+    return compiler.process(count, **kw)
 
 
 @compiles(JsonFieldType, "sqlite")
@@ -901,45 +904,48 @@ def _compile_json_positive_integer_field_postgresql(element, compiler, **kw):
     return f"CASE WHEN jsonb_typeof({document} -> {field}) = 'number' " f"THEN {value} ~ '^[1-9][0-9]*$' ELSE false END"
 
 
+def _keys_differ(left, right):
+    return or_(left.except_(right).exists(), right.except_(left).exists())
+
+
 @compiles(_JsonObjectKeySetEqual, "sqlite")
-def _compile_json_object_key_set_equal_sqlite(element, compiler, **kw):
-    left, right = _compiled_arguments(element, compiler, **kw)
-    return (
-        "CASE WHEN json_type(" + left + ") = 'object' AND json_type(" + right + ") = 'object' THEN "
-        "NOT EXISTS (SELECT key FROM json_each(" + left + ") EXCEPT SELECT key FROM json_each(" + right + ")) "
-        "AND NOT EXISTS (SELECT key FROM json_each(" + right + ") EXCEPT SELECT key FROM json_each(" + left + ")) "
-        "ELSE 0 END"
-    )
-
-
 @compiles(_JsonObjectKeySetEqual, "postgresql")
-def _compile_json_object_key_set_equal_postgresql(element, compiler, **kw):
-    left, right = _compiled_arguments(element, compiler, **kw)
-    return (
-        "CASE WHEN jsonb_typeof(" + left + ") = 'object' AND jsonb_typeof(" + right + ") = 'object' THEN "
-        "NOT EXISTS (SELECT jsonb_object_keys(" + left + ") EXCEPT SELECT jsonb_object_keys(" + right + ")) "
-        "AND NOT EXISTS (SELECT jsonb_object_keys(" + right + ") EXCEPT SELECT jsonb_object_keys(" + left + ")) "
-        "ELSE false END"
+def _compile_json_object_key_set_equal(element, compiler, **kw):
+    left, right = element.clauses
+    left_keys = select(_json_members(left, compiler.dialect.name).c.key)
+    right_keys = select(_json_members(right, compiler.dialect.name).c.key)
+    objects = and_(JsonType(left) == "object", JsonType(right) == "object")
+    return compiler.process(case((objects, ~_keys_differ(left_keys, right_keys)), else_=false()), **kw)
+
+
+def _sqlite_documents_differ(left, right, *, omit_identity: bool):
+    # Compare keys in both directions. Keep JSON type and null-safe atom checks
+    # separate so, for example, true and 1 are distinct on SQLite.
+    lhs = _json_members(left, "sqlite")
+    rhs = _json_members(right, "sqlite")
+    left_keys = select(lhs.c.key)
+    right_keys = select(rhs.c.key)
+    changed_values = (
+        select(1)
+        .select_from(lhs.join(rhs, lhs.c.key == rhs.c.key))
+        .where(or_(lhs.c.type != rhs.c.type, lhs.c.atom.is_not(rhs.c.atom)))
     )
+    if omit_identity:
+        excluded = sorted(_SAFE_IDENTITY_FIELDS)
+        left_keys = left_keys.where(lhs.c.key.not_in(excluded))
+        right_keys = right_keys.where(rhs.c.key.not_in(excluded))
+        changed_values = changed_values.where(lhs.c.key.not_in(excluded))
+    return or_(_keys_differ(left_keys, right_keys), changed_values.exists())
 
 
 @compiles(_JsonFieldObjectMatchesDocument, "sqlite")
 def _compile_json_field_object_matches_document_sqlite(element, compiler, **kw):
-    container, field, document = _compiled_arguments(element, compiler, **kw)
-    nested = f"json_extract({container}, '$.' || {field})"
-    labels = "'process_owner_user_id', 'owning_department_id'"
-    return (
-        f"CASE WHEN json_type({container}, '$.' || {field}) = 'object' AND json_type({document}) = 'object' "
-        f"THEN NOT EXISTS (SELECT key FROM json_each({nested}) WHERE key NOT IN ({labels}) "
-        f"EXCEPT SELECT key FROM json_each({document}) WHERE key NOT IN ({labels})) "
-        f"AND NOT EXISTS (SELECT key FROM json_each({document}) WHERE key NOT IN ({labels}) "
-        f"EXCEPT SELECT key FROM json_each({nested}) WHERE key NOT IN ({labels})) "
-        f"AND NOT EXISTS (SELECT 1 FROM json_each({nested}) AS left_value "
-        f"JOIN json_each({document}) AS right_value ON right_value.key = left_value.key "
-        f"WHERE left_value.key NOT IN ({labels}) AND "
-        "(left_value.type != right_value.type OR left_value.atom IS NOT right_value.atom)) "
-        "ELSE 0 END"
-    )
+    container, field, document = element.clauses
+    path = literal("$.") + field
+    nested = func.json_extract(container, path)
+    objects = and_(func.json_type(container, path) == "object", JsonType(document) == "object")
+    same = ~_sqlite_documents_differ(nested, document, omit_identity=True)
+    return compiler.process(case((objects, same), else_=false()), **kw)
 
 
 @compiles(_JsonFieldObjectMatchesDocument, "postgresql")
@@ -955,16 +961,10 @@ def _compile_json_field_object_matches_document_postgresql(element, compiler, **
 
 @compiles(_JsonDocumentsDiffer, "sqlite")
 def _compile_json_documents_differ_sqlite(element, compiler, **kw):
-    left, right = _compiled_arguments(element, compiler, **kw)
-    return (
-        f"CASE WHEN json_type({left}) = 'object' AND json_type({right}) = 'object' THEN "
-        f"EXISTS (SELECT key FROM json_each({left}) EXCEPT SELECT key FROM json_each({right})) "
-        f"OR EXISTS (SELECT key FROM json_each({right}) EXCEPT SELECT key FROM json_each({left})) "
-        f"OR EXISTS (SELECT 1 FROM json_each({left}) AS left_value "
-        f"JOIN json_each({right}) AS right_value ON right_value.key = left_value.key "
-        "WHERE left_value.type != right_value.type OR left_value.atom IS NOT right_value.atom) "
-        "ELSE 1 END"
-    )
+    left, right = element.clauses
+    objects = and_(JsonType(left) == "object", JsonType(right) == "object")
+    different = _sqlite_documents_differ(left, right, omit_identity=False)
+    return compiler.process(case((objects, different), else_=True), **kw)
 
 
 @compiles(_JsonDocumentsDiffer, "postgresql")
@@ -976,11 +976,12 @@ def _compile_json_documents_differ_postgresql(element, compiler, **kw):
 @compiles(_JsonImpactMatchesIdentity, "sqlite")
 def _compile_json_impact_matches_identity_sqlite(element, compiler, **kw):
     snapshot, resource_id, resource_name, base_versions = _compiled_arguments(element, compiler, **kw)
-    item = f"json_extract({snapshot}, '$[0]')"
+    array, *_ = element.clauses
+    item_size = compiler.process(JsonObjectLength(func.json_extract(array, "$[0]")), **kw)
     return (
         f"CASE WHEN json_type({snapshot}) = 'array' THEN CASE WHEN json_array_length({snapshot}) = 1 "
         f"THEN CASE WHEN json_type({snapshot}, '$[0]') = 'object' THEN "
-        f"(SELECT count(*) FROM json_each({item})) = 4 "
+        f"{item_size} = 4 "
         f"AND json_type({snapshot}, '$[0].resource_type') = 'text' "
         f"AND json_extract({snapshot}, '$[0].resource_type') = 'process' "
         f"AND json_type({snapshot}, '$[0].resource_id') = 'integer' "
@@ -997,13 +998,15 @@ def _compile_json_impact_matches_identity_sqlite(element, compiler, **kw):
 @compiles(_JsonImpactMatchesIdentity, "postgresql")
 def _compile_json_impact_matches_identity_postgresql(element, compiler, **kw):
     snapshot, resource_id, resource_name, base_versions = _compiled_arguments(element, compiler, **kw)
+    array, *_ = element.clauses
+    item_size = compiler.process(JsonObjectLength(array.op("->")(0)), **kw)
     item = f"({snapshot} -> 0)"
     resource_id_text = f"({item} ->> 'resource_id')"
     base_version_text = f"({item} ->> 'base_governance_version')"
     return (
         f"CASE WHEN jsonb_typeof({snapshot}) = 'array' THEN CASE WHEN jsonb_array_length({snapshot}) = 1 "
         f"THEN CASE WHEN jsonb_typeof({item}) = 'object' THEN "
-        f"(SELECT count(*) FROM jsonb_object_keys({item})) = 4 "
+        f"{item_size} = 4 "
         f"AND jsonb_typeof({item} -> 'resource_type') = 'string' "
         f"AND ({item} ->> 'resource_type') = 'process' "
         f"AND jsonb_typeof({item} -> 'resource_id') = 'number' "
@@ -1019,22 +1022,13 @@ def _compile_json_impact_matches_identity_postgresql(element, compiler, **kw):
 
 
 @compiles(_JsonObjectKeysAllowed, "sqlite")
-def _compile_json_object_keys_allowed_sqlite(element, compiler, **kw):
-    document, *allowed = _compiled_arguments(element, compiler, **kw)
-    return (
-        f"CASE WHEN json_type({document}) = 'object' THEN NOT EXISTS "
-        f"(SELECT 1 FROM json_each({document}) WHERE key NOT IN ({', '.join(allowed)})) ELSE 0 END"
-    )
-
-
 @compiles(_JsonObjectKeysAllowed, "postgresql")
-def _compile_json_object_keys_allowed_postgresql(element, compiler, **kw):
-    document, *allowed = _compiled_arguments(element, compiler, **kw)
-    return (
-        f"CASE WHEN jsonb_typeof({document}) = 'object' THEN NOT EXISTS "
-        f"(SELECT 1 FROM jsonb_object_keys({document}) AS keys(key) WHERE key NOT IN ({', '.join(allowed)})) "
-        "ELSE false END"
-    )
+def _compile_json_object_keys_allowed(element, compiler, **kw):
+    document, *allowed = element.clauses
+    entries = _json_members(document, compiler.dialect.name)
+    unexpected = select(1).select_from(entries).where(entries.c.key.not_in(allowed)).exists()
+    valid = case((JsonType(document) == "object", ~unexpected), else_=false())
+    return compiler.process(valid, **kw)
 
 
 def _quoted_sql_values(values: Iterable[object]) -> str:
@@ -1140,14 +1134,14 @@ def _compile_json_process_update_valid_postgresql(
                 valid += f" AND length({_identity_trim_sql(value, dialect='postgresql')}) > 0"
         elif field in (_PROCESS_POSITIVE_INTEGER_FIELDS | _PROCESS_NONNEGATIVE_INTEGER_FIELDS | _PROCESS_IMPACT_FIELDS):
             if field in _PROCESS_POSITIVE_INTEGER_FIELDS:
-                range_check = "numeric_value >= 1"
+                range_check = ">= 1"
             elif field in _PROCESS_NONNEGATIVE_INTEGER_FIELDS:
-                range_check = "numeric_value >= 0"
+                range_check = ">= 0"
             else:
-                range_check = "numeric_value BETWEEN 1 AND 5"
+                range_check = "BETWEEN 1 AND 5"
             valid = (
                 f"{value_type} = 'number' AND CASE WHEN {value} ~ '^-?[0-9]+$' "
-                f"THEN (SELECT {range_check} FROM (SELECT CAST({value} AS numeric) AS numeric_value) numeric) "
+                f"THEN CAST({value} AS numeric) {range_check} "
                 "ELSE false END"
             )
         elif field in _PROCESS_DATE_FIELDS:
@@ -1228,18 +1222,17 @@ def _compile_json_optional_text_fields_postgresql(element, compiler, **kw):
     return "(" + " AND ".join(conditions) + ")"
 
 
-def _json_derived_impact_sqlite(
-    document: str,
-    *,
-    require_protected: bool,
-) -> str:
+def _json_derived_impact_sqlite(element, compiler, *, require_protected: bool, **kw) -> str:
+    (source,) = element.clauses
+    document = compiler.process(source, **kw)
+    size = compiler.process(JsonObjectLength(source), **kw)
     block_conditions: list[str] = []
     for block in ("before", "after"):
+        block_size = compiler.process(JsonObjectLength(func.json_extract(source, f"$.{block}")), **kw)
         path = f"'$.{block}'"
-        nested = f"json_extract({document}, {path})"
         block_conditions.append(
             f"CASE WHEN json_type({document}, {path}) = 'object' THEN "
-            f"(SELECT count(*) FROM json_each({nested})) = 2 "
+            f"{block_size} = 2 "
             f"AND json_type({document}, '$.{block}.cif') = 'text' "
             f"AND json_extract({document}, '$.{block}.cif') IN ('yes', 'no') "
             f"AND json_type({document}, '$.{block}.criticality_class') IN ('text', 'null') "
@@ -1256,7 +1249,7 @@ def _json_derived_impact_sqlite(
     )
     return (
         f"CASE WHEN json_type({document}) = 'object' THEN "
-        f"(SELECT count(*) FROM json_each({document})) = 2 AND "
+        f"{size} = 2 AND "
         + " AND ".join(block_conditions)
         + protected
         + " ELSE 0 END"
@@ -1265,27 +1258,25 @@ def _json_derived_impact_sqlite(
 
 @compiles(_JsonDerivedImpactValid, "sqlite")
 def _compile_json_derived_impact_valid_sqlite(element, compiler, **kw):
-    (document,) = _compiled_arguments(element, compiler, **kw)
-    return _json_derived_impact_sqlite(document, require_protected=True)
+    return _json_derived_impact_sqlite(element, compiler, require_protected=True, **kw)
 
 
 @compiles(_JsonDerivedImpactShapeValid, "sqlite")
 def _compile_json_derived_impact_shape_valid_sqlite(element, compiler, **kw):
-    (document,) = _compiled_arguments(element, compiler, **kw)
-    return _json_derived_impact_sqlite(document, require_protected=False)
+    return _json_derived_impact_sqlite(element, compiler, require_protected=False, **kw)
 
 
-def _json_derived_impact_postgresql(
-    document: str,
-    *,
-    require_protected: bool,
-) -> str:
+def _json_derived_impact_postgresql(element, compiler, *, require_protected: bool, **kw) -> str:
+    (source,) = element.clauses
+    document = compiler.process(source, **kw)
+    size = compiler.process(JsonObjectLength(source), **kw)
     block_conditions: list[str] = []
     for block in ("before", "after"):
+        block_size = compiler.process(JsonObjectLength(source.op("->")(block)), **kw)
         nested = f"({document} -> '{block}')"
         block_conditions.append(
             f"CASE WHEN jsonb_typeof({nested}) = 'object' THEN "
-            f"(SELECT count(*) FROM jsonb_object_keys({nested})) = 2 "
+            f"{block_size} = 2 "
             f"AND jsonb_typeof({nested} -> 'cif') = 'string' "
             f"AND ({nested} ->> 'cif') IN ('yes', 'no') "
             f"AND jsonb_typeof({nested} -> 'criticality_class') IN ('string', 'null') "
@@ -1302,7 +1293,7 @@ def _json_derived_impact_postgresql(
     )
     return (
         f"CASE WHEN jsonb_typeof({document}) = 'object' THEN "
-        f"(SELECT count(*) FROM jsonb_object_keys({document})) = 2 AND "
+        f"{size} = 2 AND "
         + " AND ".join(block_conditions)
         + protected
         + " ELSE false END"
@@ -1311,8 +1302,7 @@ def _json_derived_impact_postgresql(
 
 @compiles(_JsonDerivedImpactValid, "postgresql")
 def _compile_json_derived_impact_valid_postgresql(element, compiler, **kw):
-    (document,) = _compiled_arguments(element, compiler, **kw)
-    return _json_derived_impact_postgresql(document, require_protected=True)
+    return _json_derived_impact_postgresql(element, compiler, require_protected=True, **kw)
 
 
 @compiles(_JsonDerivedImpactShapeValid, "postgresql")
@@ -1321,8 +1311,7 @@ def _compile_json_derived_impact_shape_valid_postgresql(
     compiler,
     **kw,
 ):
-    (document,) = _compiled_arguments(element, compiler, **kw)
-    return _json_derived_impact_postgresql(document, require_protected=False)
+    return _json_derived_impact_postgresql(element, compiler, require_protected=False, **kw)
 
 
 def exact_governed_process_proposal_exists_clause():

@@ -225,6 +225,21 @@ async def test_native_login_with_missing_or_malformed_stored_hash_is_generic_den
     assert not (await db_session.execute(select(RefreshToken).where(RefreshToken.user_id == uid))).scalars().all()
 
 
+@pytest.mark.parametrize("stored", [None, "", "unsupported"])
+def test_dummy_verification_can_never_authenticate(monkeypatch, stored):
+    from app.core import security
+
+    seen = []
+
+    def positive_dummy_match(_plain, encoded):
+        seen.append(encoded)
+        return True
+
+    monkeypatch.setattr(security, "verify_password", positive_dummy_match)
+    assert security.verify_password_or_dummy(PASSWORD, stored) is False
+    assert seen == [security.DUMMY_PASSWORD_HASH]
+
+
 @pytest.mark.asyncio
 async def test_saturated_kdf_admission_is_503_without_lockout_or_session_side_effects(
     native_context, client_factory, db_session, test_user_employee

@@ -120,7 +120,8 @@ async def approve_asset_mutation(
             reason=policy_stale_reason,
             department_id=requester.department_id if requester else None,
         )
-    assert requester is not None
+    if requester is None:
+        raise AssertionError("Asset approval requires a requester")
     current_user = resolver
     if proposal.mutation_kind.startswith(ASSET_RELATIONSHIP_PREFIX):
         # JSON-sourced envelope; the staleness gates isinstance-check it at runtime.
@@ -264,7 +265,8 @@ async def approve_asset_mutation(
                 resolution_notes="Governed Asset link became stale",
             )
         else:
-            assert isinstance(operation, dict)
+            if not isinstance(operation, dict):
+                raise AssertionError("The validated operation must be a mapping")
             relationship_type = operation.get("relationship_type")
             action = operation.get("action")
             values = operation.get("after") if action == "add" else operation.get("before")
@@ -646,7 +648,8 @@ async def approve_asset_mutation(
                 resolution_notes="Governed Asset archive became stale",
             )
         else:
-            assert asset is not None
+            if asset is None:
+                raise AssertionError("The validated asset is missing")
             current_impact, _ = await _existing_asset_impacts(db, asset=asset, updates={})
             if vendors:
                 from .vendor_impact import (

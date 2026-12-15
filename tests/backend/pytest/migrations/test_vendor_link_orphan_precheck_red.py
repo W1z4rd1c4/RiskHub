@@ -32,19 +32,20 @@ async def _vendor_id_fk_name(conn) -> str | None:
 
 
 async def _insert_orphan_vendor_link(conn) -> None:
+    # A fresh historical schema has no risks and cannot be seeded with today's ORM.
+    # Keep one valid risk and the intentionally invalid vendor link in this rollback.
+    await conn.execute(
+        text(
+            "INSERT INTO risks (id, risk_id_code, name, process, risk_type, description, "
+            "gross_probability, gross_impact, gross_score, net_probability, net_impact, net_score, "
+            "status, is_priority) VALUES (-1, 'MIG-TEST', 'Migration', 'Test', 'Operational', "
+            "'Migration fixture', 1, 1, 1, 1, 1, 1, 'open', false)"
+        )
+    )
     insert_sql = text(
         "INSERT INTO vendor_risk_links (id, vendor_id, risk_id, created_at) "
-        "VALUES (-1, 99999, (SELECT id FROM risks LIMIT 1), now())"
+        "VALUES (-1, 99999, -1, now())"
     )
-    is_superuser = await conn.scalar(text("SELECT current_setting('is_superuser') = 'on'"))
-    if is_superuser:
-        await conn.execute(text("SET session_replication_role = replica"))
-        try:
-            await conn.execute(insert_sql)
-        finally:
-            await conn.execute(text("SET session_replication_role = origin"))
-        return
-
     fk_name = await _vendor_id_fk_name(conn)
     if fk_name is None:
         await conn.execute(insert_sql)
@@ -70,3 +71,4 @@ async def test_precheck_reports_orphans_before_migration(postgres_engine_pre_mig
 
     async with postgres_engine_pre_migration.connect() as conn:
         assert await conn.scalar(text("SELECT COUNT(*) FROM vendor_risk_links WHERE id = -1")) == 0
+        assert await conn.scalar(text("SELECT COUNT(*) FROM risks WHERE id = -1")) == 0

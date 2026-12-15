@@ -391,9 +391,8 @@ def valid_vendor_governed_envelope(
     impact_locks: list[GovernedMutationImpactLock],
 ) -> bool:
     """Fail closed unless a pending Vendor identity has exact active locks."""
-    if strict_vendor_mutation_kind(proposal) is None:
+    if proposal is None or strict_vendor_mutation_kind(proposal) is None:
         return False
-    assert proposal is not None
     approval = proposal.approval_request
     if approval is None or approval.status != ApprovalStatus.PENDING:
         return False

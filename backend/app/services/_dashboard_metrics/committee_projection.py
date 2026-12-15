@@ -99,7 +99,8 @@ async def fetch_committee_core(
     thirty_days_ago = utc_now() - timedelta(days=30)
     risk_level_ranges = await get_configured_risk_level_ranges(db)
     critical_condition = build_risk_level_condition_from_ranges("critical", risk_level_ranges)
-    assert critical_condition is not None
+    if critical_condition is None:
+        raise AssertionError("Critical risk ranges require a matching filter")
 
     critical_conditions = [
         Risk.status == RiskStatus.active.value,

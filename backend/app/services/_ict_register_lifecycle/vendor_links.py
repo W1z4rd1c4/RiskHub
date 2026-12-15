@@ -282,7 +282,8 @@ async def add_asset_vendor_link(
     link = await apply_asset_relationship(
         db, relationship_type="vendor", action="add", values=link_values, impacted_assets=(asset,),
     )
-    assert isinstance(link, AssetVendorLink)
+    if not isinstance(link, AssetVendorLink):
+        raise AssertionError("Expected link to be a AssetVendorLink")
     await db.flush()
 
     await audit_asset.asset_link_created(
@@ -528,7 +529,8 @@ async def add_process_vendor_link(
         db, process=process, relationship_type="vendor", action="add",
         related_id=payload.vendor_id, after=after,
     )
-    assert isinstance(link, ProcessVendorLink)
+    if not isinstance(link, ProcessVendorLink):
+        raise AssertionError("Expected link to be a ProcessVendorLink")
     await db.flush()
 
     await audit_process.process_link_created(

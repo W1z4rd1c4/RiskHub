@@ -382,7 +382,8 @@ async def approve_threat_mutation(
             actor=resolver,
             reason=stale_reason,
         )
-    assert threat is not None and proposed_steward is not None
+    if threat is None or proposed_steward is None:
+        raise AssertionError("Threat approval requires a threat and the proposed steward")
     orphan_locks = [
         lock for lock in locks if lock.resource_type == "orphaned_item"
     ]

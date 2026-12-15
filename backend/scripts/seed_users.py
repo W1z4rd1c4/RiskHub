@@ -5,7 +5,7 @@ Run this after seeding roles, permissions, and departments.
 """
 
 import asyncio
-import random
+import secrets
 
 from sqlalchemy import select
 
@@ -188,12 +188,12 @@ async def seed_users():
                     dept_head = db_users.get("coo@riskhub.test")
 
                 # Create 8-12 employees per department
-                num_employees = random.randint(8, 12)
+                num_employees = 8 + secrets.randbelow(5)
 
                 for i in range(num_employees):
                     employee_count += 1
-                    first_name = random.choice(first_names_pool)
-                    last_name = random.choice(last_names_pool)
+                    first_name = secrets.choice(first_names_pool)
+                    last_name = secrets.choice(last_names_pool)
                     email = f"{first_name.lower()}.{last_name.lower()}{employee_count}@riskhub.test"
                     name = f"{first_name} {last_name}"
 

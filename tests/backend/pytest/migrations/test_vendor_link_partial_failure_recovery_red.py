@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 import pytest
+from alembic import op
 from sqlalchemy import text
 
 from tests.backend.pytest.migrations.conftest import run_vendor_migration_upgrade
@@ -12,20 +13,21 @@ pytestmark = [pytest.mark.contract, pytest.mark.postgres]
 
 @pytest.mark.asyncio
 async def test_failure_midway_rolls_back_to_pre_upgrade(postgres_engine_pre_migration) -> None:
-    call_count = {"n": 0}
+    original_create_fk = op.create_foreign_key
+    calls = []
 
     def patched_create_fk(*args, **kwargs):
-        call_count["n"] += 1
-        if call_count["n"] == 2:
+        calls.append(args[0])
+        if len(calls) == 2:
             raise RuntimeError("synthetic mid-upgrade failure")
-        from alembic import op as real_op
+        return original_create_fk(*args, **kwargs)
 
-        return real_op.create_foreign_key(*args, **kwargs)
-
-    with patch("alembic.op.create_foreign_key", side_effect=patched_create_fk):
-        async with postgres_engine_pre_migration.begin() as conn:
-            with pytest.raises(RuntimeError, match="synthetic"):
+    # Let the exception reach begin() so PostgreSQL rolls back both DDL statements.
+    with patch.object(op, "create_foreign_key", side_effect=patched_create_fk):
+        with pytest.raises(RuntimeError, match="synthetic"):
+            async with postgres_engine_pre_migration.begin() as conn:
                 await conn.run_sync(run_vendor_migration_upgrade)
+    assert calls == ["fk_vendor_risk_links_vendor_id_vendors", "fk_vendor_risk_links_risk_id_risks"]
 
     async with postgres_engine_pre_migration.connect() as conn:
         col = await conn.execute(

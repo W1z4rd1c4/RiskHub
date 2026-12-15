@@ -39,11 +39,14 @@ def make_ownership_resolvers(
     archived_filter_methods = (
         frozenset({"is_target_owner", "target_ids_where_owner"}) if archived_col is not None else frozenset()
     )
-    bridge_model = bridge_local_col = bridge_target_col = None
+    resolved_bridge: tuple[Any, Any, Any] | None = None
     if bridge is not None:
         bridge_model, bridge_local_fk, bridge_target_fk = bridge
         bridge_local_col = getattr(bridge_model, bridge_local_fk)
         bridge_target_col = getattr(bridge_model, bridge_target_fk)
+        if bridge_local_col is None or bridge_target_col is None:
+            raise ValueError("An ownership bridge requires both foreign key columns")
+        resolved_bridge = bridge_model, bridge_local_col, bridge_target_col
 
     def _apply_archive_filter(stmt: Any, method_name: str) -> Any:
         if archived_col is not None and method_name in archived_filter_methods:
@@ -56,9 +59,8 @@ def make_ownership_resolvers(
         return owner_id == user_id
 
     async def is_target_owner(db: AsyncSession, user_id: int, target_id: int) -> bool:
-        if bridge_model is not None:
-            assert bridge_local_col is not None
-            assert bridge_target_col is not None
+        if resolved_bridge is not None:
+            bridge_model, bridge_local_col, bridge_target_col = resolved_bridge
             stmt = (
                 select(model.id)
                 .select_from(model)
@@ -77,9 +79,8 @@ def make_ownership_resolvers(
         return [row[0] for row in result.all()]
 
     async def target_ids_where_owner(db: AsyncSession, user_id: int) -> list[int]:
-        if bridge_model is not None:
-            assert bridge_local_col is not None
-            assert bridge_target_col is not None
+        if resolved_bridge is not None:
+            bridge_model, bridge_local_col, bridge_target_col = resolved_bridge
             stmt = (
                 select(bridge_target_col)
                 .select_from(bridge_model)

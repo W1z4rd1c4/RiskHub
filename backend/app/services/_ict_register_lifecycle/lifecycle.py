@@ -65,7 +65,8 @@ async def create_process_detail(
     await audit_process.process_created(db, actor=current_user, process=process)
     await commit_service_boundary(db, boundary="ict_register_process_create")
     reloaded = await load_process(db, process.id)
-    assert reloaded is not None
+    if reloaded is None:
+        raise AssertionError("The created record could not be reloaded")
     return await serialize_process_detail_with_derived(db, reloaded, current_user=current_user)
 
 
@@ -161,7 +162,8 @@ async def update_process_detail(
     await commit_service_boundary(db, boundary="ict_register_process_update")
     await db.refresh(process)
     refreshed = await load_process(db, process.id)
-    assert refreshed is not None
+    if refreshed is None:
+        raise AssertionError("The updated record could not be reloaded")
     return await serialize_process_detail_with_derived(db, refreshed, current_user=current_user)
 
 
@@ -215,5 +217,6 @@ async def restore_process_detail(
     await commit_service_boundary(db, boundary="ict_register_process_restore")
     await db.refresh(process)
     restored = await load_process(db, process.id)
-    assert restored is not None
+    if restored is None:
+        raise AssertionError("The restored record could not be reloaded")
     return await serialize_process_detail_with_derived(db, restored, current_user=current_user)

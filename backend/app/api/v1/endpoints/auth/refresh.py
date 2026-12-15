@@ -91,11 +91,8 @@ async def refresh_session(
     jti = resolution.jti
     user_id = resolution.user_id
     context_outcome = resolution.context_outcome or resolution.outcome
-    assert user is not None
-    assert refresh_row is not None
-    assert now is not None
-    assert jti is not None
-    assert user_id is not None
+    if user is None or refresh_row is None or now is None or jti is None or user_id is None:
+        raise AssertionError("An authorized refresh requires a complete session")
     locked_user = await lock_refresh_rotation_user(
         db=db,
         user_id=user_id,

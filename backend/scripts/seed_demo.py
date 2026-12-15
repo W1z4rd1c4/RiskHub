@@ -10,7 +10,8 @@ Creates:
 
 import asyncio
 
-from sqlalchemy import select, text
+from sqlalchemy import cast, func, select
+from sqlalchemy.dialects.postgresql import REGCLASS
 
 from app.core.config import get_settings
 from app.core.security import get_password_hash
@@ -146,12 +147,10 @@ async def seed_all():
         # collides on a freshly alembic-migrated database where the
         # permission-sync migrations already inserted RBAC rows (roles /
         # permissions / role_permissions) and consumed sequence values.
-        for table in ("users", "departments", "roles", "permissions"):
-            await db.execute(
-                text(
-                    f"SELECT setval('{table}_id_seq', COALESCE((SELECT MAX(id) FROM {table}), 0) + 1, false)"
-                )
-            )
+        for model in (User, Department, Role, Permission):
+            sequence = cast(f"{model.__tablename__}_id_seq", REGCLASS)
+            next_id = select(func.coalesce(func.max(model.id), 0) + 1).scalar_subquery()
+            await db.execute(select(func.setval(sequence, next_id, False)))
 
         # === 1. CREATE DEPARTMENTS (reuse existing by unique code) ===
         print("\n📁 Creating departments...")

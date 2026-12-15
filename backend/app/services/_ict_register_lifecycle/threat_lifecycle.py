@@ -161,7 +161,8 @@ async def update_threat_detail(
             await db.refresh(threat)
         raise
 
-    assert threat is not None
+    if threat is None:
+        raise AssertionError("The updated threat could not be reloaded")
     if not updates:
         return serialize_threat_detail(threat, current_user=current_user)
 

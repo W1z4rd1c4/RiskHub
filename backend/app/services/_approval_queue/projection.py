@@ -642,7 +642,8 @@ def build_approval_read(
     )
     governed_mutation = None
     if can_expose_snapshot:
-        assert proposal is not None
+        if proposal is None:
+            raise AssertionError("The approved snapshot requires a proposal")
         if asset_identity or vendor_identity or threat_identity:
             before = _actor_safe_asset_value(proposal.before_snapshot)
             after = _actor_safe_asset_value(proposal.after_snapshot)

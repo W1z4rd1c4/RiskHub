@@ -203,7 +203,8 @@ async def resolve_sso_exchange(
             outcome=SsoSessionOutcome(status="blocked", cookie_plan=SessionCookiePlan(action="none")),
             failure=error_response,
         )
-    assert identity is not None
+    if identity is None:
+        raise AssertionError("SSO exchange requires a resolved identity")
 
     post_login_redirect_to, challenge_error = await _consume_sso_challenge(
         request=request,

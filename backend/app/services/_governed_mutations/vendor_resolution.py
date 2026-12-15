@@ -957,7 +957,8 @@ async def approve_vendor_mutation(
                 reason="Governed Vendor relationship became stale",
                 department_id=vendor.department_id if vendor else requester.department_id,
             )
-        assert vendor is not None
+        if vendor is None:
+            raise AssertionError("The validated vendor is missing")
         current_impact, _ = await _existing_vendor_impacts(
             db,
             vendor=vendor,
@@ -1096,7 +1097,8 @@ async def approve_vendor_mutation(
                 reason="Governed Vendor child mutation became stale",
                 department_id=vendor.department_id if vendor else requester.department_id,
             )
-        assert vendor is not None
+        if vendor is None:
+            raise AssertionError("The validated vendor is missing")
         current_impact, _ = await _existing_vendor_impacts(
             db,
             vendor=vendor,

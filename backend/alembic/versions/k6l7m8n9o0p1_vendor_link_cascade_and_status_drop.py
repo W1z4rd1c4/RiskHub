@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Sequence, Union
 
 from alembic import op
-from sqlalchemy import text
+from sqlalchemy import column, select, table as sql_table, text
 
 
 revision: str = "k6l7m8n9o0p1"
@@ -37,12 +37,10 @@ def check_no_link_orphans(connection) -> None:
         ("vendor_kri_links", "vendor_id", "vendors"),
         ("vendor_kri_links", "kri_id", "key_risk_indicators"),
     ):
-        rows = connection.execute(
-            text(
-                f"SELECT id FROM {table} l "
-                f"WHERE NOT EXISTS (SELECT 1 FROM {ref_table} r WHERE r.id = l.{fk_col})"
-            )
-        ).all()
+        links = sql_table(table, column("id"), column(fk_col)).alias("l")
+        parent = sql_table(ref_table, column("id")).alias("r")
+        has_parent = select(1).select_from(parent).where(parent.c.id == links.c[fk_col]).exists()
+        rows = connection.execute(select(links.c.id).where(~has_parent)).all()
         if rows:
             ids = [r[0] for r in rows]
             raise ValueError(f"orphan {table}.{fk_col} rows: {ids}")

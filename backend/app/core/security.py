@@ -1,7 +1,8 @@
 import logging
 import re
+import secrets
 from datetime import timedelta
-from typing import Any, Iterable, Optional
+from typing import Any, Final, Iterable, Optional
 
 import jwt
 from fastapi import Depends, Header
@@ -24,12 +25,13 @@ from app.models import Role, RolePermission, User
 # New credentials use Argon2id; bcrypt remains a bounded legacy verifier.
 password_hasher = PasswordHash((Argon2Hasher(memory_cost=65536, time_cost=3, parallelism=1), BcryptHasher()))
 logger = logging.getLogger(__name__)
-DUMMY_PASSWORD_HASH = (
-    "$argon2id$v=19$m=65536,t=3,p=1$+pjzxiPA06E1N9cX8WST1A$Dkb6tmfx1t+GJSaSknRJwXXSdb/NYzxtJ7vrwrCcmZI"
-)
-ACCESS_TOKEN_TYPE = "access"
-ACCESS_TOKEN_ISSUER = "riskhub"
-ACCESS_TOKEN_AUDIENCE = "riskhub-api"
+# Use the current password policy for timing equalization, including after a cost change.
+DUMMY_PASSWORD_HASH: Final = password_hasher.hash(secrets.token_urlsafe(32))
+
+# Public JWT claim identifiers, shared by token creation and validation.
+ACCESS_TOKEN_TYPE: Final = "access"
+ACCESS_TOKEN_ISSUER: Final = "riskhub"
+ACCESS_TOKEN_AUDIENCE: Final = "riskhub-api"
 
 # Backward-compatible alias used by auth dependencies.
 TokenDecodeError = InvalidTokenError
@@ -62,11 +64,10 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def verify_password_or_dummy(plain_password: str, hashed_password: str | None) -> bool:
     """Unknown, missing and malformed hashes still perform current-cost work."""
-    supported = bool(hashed_password and _bounded_password_hash(hashed_password))
-    target_hash = hashed_password if supported else DUMMY_PASSWORD_HASH
-    assert target_hash is not None
-    verified = verify_password(plain_password, target_hash)
-    return supported and verified
+    if not hashed_password or not _bounded_password_hash(hashed_password):
+        verify_password(plain_password, DUMMY_PASSWORD_HASH)
+        return False
+    return verify_password(plain_password, hashed_password)
 
 
 def get_password_hash(password: str) -> str:

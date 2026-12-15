@@ -98,7 +98,8 @@ async def build_dashboard_summary_metrics(
             risks_by_status[risk_status_enum.value] = count
 
     critical_level_condition = build_risk_level_condition_from_ranges("critical", risk_level_ranges)
-    assert critical_level_condition is not None
+    if critical_level_condition is None:
+        raise AssertionError("Critical risk ranges require a matching filter")
     critical_conditions = [critical_level_condition] + risk_conditions
     critical_risks_count = (
         await db.execute(select(func.count(Risk.id)).where(and_(*critical_conditions)))

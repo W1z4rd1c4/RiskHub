@@ -125,9 +125,8 @@ def valid_threat_governed_envelope(
     proposal: GovernedMutationProposal | None,
     locks: list[GovernedMutationImpactLock],
 ) -> bool:
-    if strict_threat_mutation_kind(proposal) is None:
+    if proposal is None or strict_threat_mutation_kind(proposal) is None:
         return False
-    assert proposal is not None
     approval = proposal.approval_request
     impact = proposal.impacted_resources_snapshot[0]
     threat_locks = [lock for lock in locks if lock.resource_type == "threat"]

@@ -551,7 +551,8 @@ async def approve_extended_process_mutation(
                 parameters=locked_suffix.parameters,
             )
         if stale is None:
-            assert payload is not None and owner is not None and department is not None
+            if payload is None or owner is None or department is None:
+                raise AssertionError("Process creation requires a payload, owner and department")
             process = await apply_process_create(
                 db,
                 values=payload.model_dump(exclude={"request_reason"}),
@@ -571,7 +572,8 @@ async def approve_extended_process_mutation(
         ):
             stale = "Requester is no longer eligible to archive the impacted Process"
         if stale is None:
-            assert primary is not None
+            if primary is None:
+                raise AssertionError("The validated primary process is missing")
             current, _ = await load_governed_process_derived_blocks(
                 db,
                 primary,
@@ -639,7 +641,8 @@ async def approve_extended_process_mutation(
             ):
                 stale = "Downstream Vendors are no longer protected by the current policy"
         if stale is None:
-            assert primary is not None
+            if primary is None:
+                raise AssertionError("The validated primary process is missing")
             apply_process_archive(
                 process=primary,
                 actor=resolver,
@@ -648,7 +651,8 @@ async def approve_extended_process_mutation(
             )
             await audit_process.process_archived(db, actor=resolver, process=primary, changes=changes)
     elif identity.mutation_kind.startswith(PROCESS_RELATIONSHIP_PREFIX):
-        assert relationship_snapshot is not None
+        if relationship_snapshot is None:
+            raise AssertionError("Process relationship approval requires a snapshot")
         from app.services._governed_mutations.process_relationships import (
             lock_process_relationship_authorization_rows,
         )

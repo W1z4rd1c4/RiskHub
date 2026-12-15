@@ -66,9 +66,8 @@ async def sso_start(
             settings=settings,
             clear_challenge_cookie=start.failure.clear_challenge_cookie,
         )
-    assert start.response is not None
-    assert start.challenge_id is not None
-    assert start.max_age is not None
+    if start.response is None or start.challenge_id is None or start.max_age is None:
+        raise AssertionError("SSO start succeeded without a complete challenge")
     set_sso_challenge_cookie(response, start.challenge_id, settings, max_age=start.max_age)
     return start.response
 
@@ -112,11 +111,14 @@ async def sso_exchange(
     identity = exchange.identity
     session_outcome = exchange.outcome
     now = exchange.now
-    assert user is not None
-    assert identity is not None
-    assert now is not None
-    assert session_outcome.session_expires_at is not None
-    assert session_outcome.remaining_lifetime is not None
+    if (
+        user is None
+        or identity is None
+        or now is None
+        or session_outcome.session_expires_at is None
+        or session_outcome.remaining_lifetime is None
+    ):
+        raise AssertionError("SSO exchange succeeded without a complete session")
 
     refresh_jti = new_token_jti()
     refresh_token, refresh_expires_at = create_refresh_token(

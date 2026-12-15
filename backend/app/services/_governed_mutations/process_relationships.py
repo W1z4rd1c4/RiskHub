@@ -519,12 +519,14 @@ async def apply_process_relationship_state(
             link = ProcessVendorLink(vendor_id=related_id, process_id=process.id, **after)
         db.add(link)
     elif action == "update":
-        assert existing is not None
+        if existing is None:
+            raise AssertionError("The validated relationship is missing")
         link = existing
         for field, value in after.items():
             setattr(link, field, value)
     else:
-        assert existing is not None
+        if existing is None:
+            raise AssertionError("The validated relationship is missing")
         await db.delete(existing)
         link = None
     for impacted in {row.id: row for row in (process, *other_processes)}.values():
@@ -671,7 +673,8 @@ async def apply_process_relationship_operation(
     )
     await db.flush()
     if relationship_type == "risk":
-        assert risk is not None
+        if risk is None:
+            raise AssertionError("The validated risk is missing")
         if action == "add":
             await audit_risk.risk_link_created(
                 db,
@@ -691,7 +694,8 @@ async def apply_process_relationship_operation(
                 target_label=process_label,
             )
     elif relationship_type == "asset":
-        assert asset is not None
+        if asset is None:
+            raise AssertionError("The validated asset is missing")
         if action == "add":
             await audit_asset.asset_link_created(
                 db,
@@ -726,8 +730,8 @@ async def apply_process_relationship_operation(
                 target_label=process_label,
             )
         if demoted_process_id is not None:
-            assert demoted_process is not None
-            assert demoted_process_version_before is not None
+            if demoted_process is None or demoted_process_version_before is None:
+                raise AssertionError("Process demotion requires the previous process and version")
             await audit_asset.asset_link_updated(
                 db,
                 actor=current_user,
