@@ -18,12 +18,6 @@ export interface VendorFormProps {
     onCancel?: () => void;
 }
 
-export type VendorFlagKey =
-    | 'supports_important_core_insurance_function'
-    | 'dora_relevant'
-    | 'is_significant_vendor'
-    | 'has_alternative_providers';
-
 export type VendorOption = {
     value: string;
     label: string;

@@ -109,6 +109,3 @@ export function useDocumentationLibrary({ queryKey, docTopRef, docScrollContaine
         setSelectedTag,
     };
 }
-
-export type DocumentationLibraryState = ReturnType<typeof useDocumentationLibrary>;
-

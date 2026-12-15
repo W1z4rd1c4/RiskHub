@@ -7,10 +7,6 @@ import type { KeyRiskIndicator } from './kri';
 import type { LinkedVendorSummary } from './vendorLink';
 
 export type RiskType = string;
-export const RiskTypeCodes = {
-    STRATEGIC: 'strategic',
-    OPERATIONAL: 'operational',
-} as const;
 
 export type RiskStatus = 'active' | 'emerging';
 export const RiskStatus = {

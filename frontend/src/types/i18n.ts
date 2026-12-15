@@ -1,5 +1,3 @@
-export const I18N_ERROR_NAMESPACE = 'errorKeys' as const;
-
 export type UiErrorCode =
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'

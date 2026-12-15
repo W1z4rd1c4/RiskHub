@@ -10,14 +10,7 @@ export const stringArraySchema = z.array(z.string());
 export const numberArraySchema = z.array(z.number());
 export const unknownRecordSchema = z.record(z.string(), z.unknown());
 export const numberRecordSchema = z.record(z.string(), z.number());
-export const stringRecordSchema = z.record(z.string(), z.string());
 export const voidSchema = z.void();
-
-export const oldNewValueSchema = passthroughObject({
-    old: z.unknown(),
-    new: z.unknown(),
-});
-export const changeMapSchema = z.record(z.string(), oldNewValueSchema);
 
 export const countSchema = passthroughObject({
     count: z.number(),
@@ -87,14 +80,5 @@ export function offsetPaginationSchema<T extends z.ZodTypeAny>(itemSchema: T) {
         total: z.number(),
         skip: z.number(),
         limit: z.number(),
-    });
-}
-
-export function pageSizePaginationSchema<T extends z.ZodTypeAny>(itemSchema: T) {
-    return passthroughObject({
-        items: z.array(itemSchema),
-        total: z.number(),
-        page: z.number(),
-        size: z.number(),
     });
 }

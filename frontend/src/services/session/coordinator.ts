@@ -122,22 +122,6 @@ export function applyBootstrappedSession(session: BootstrappedSession): void {
     setAuthenticatedSession(session.user, session.token);
 }
 
-export function applyBootstrappingSession(session: BootstrappedSession): void {
-    const previous = getSessionSnapshot();
-    if (previous.user?.id !== session.user.id || previous.token !== session.token) {
-        advanceSessionGeneration();
-    }
-    setSessionSnapshot((previous) => ({
-        ...previous,
-        token: session.token,
-        user: session.user,
-        bootstrapStatus: 'loading',
-        bootstrapError: null,
-        logoutPending: false,
-        logoutErrorKey: null,
-    }));
-}
-
 export function applyAnonymousSession(options: ApplyAnonymousSessionOptions = {}): void {
     const { preserveLogoutError = false } = options;
     if (getSessionSnapshot().token || getSessionSnapshot().user) {

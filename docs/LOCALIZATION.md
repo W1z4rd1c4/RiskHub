@@ -79,7 +79,6 @@ Source of truth: `frontend/src/i18n/formatters.ts` (pure functions) and `fronten
   so the caller supplies the fallback: `format.dateTime(issue.due_at) || t('fallbacks.not_set')`.
   Builders that are not components (column factories, presentation helpers) receive the `format`
   object (or the plain functions from `formatters.ts` plus the language) from their caller.
-  `useFormattedDate` / `useFormattedNumber` are deprecated aliases.
 - **Default styles:** dates `{ year: 'numeric', month: 'short', day: 'numeric' }`; date-times add
   `hour` / `minute` (`2-digit`). Do not add private `Intl.DateTimeFormat` helpers per module.
 - **Numbers in tables** use `tabular-nums`; currency is right-aligned. Inputs that show grouped

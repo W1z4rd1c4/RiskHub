@@ -64,7 +64,6 @@ export interface SubOutsourcingChainGroup {
 
 /** The workbook's 09!K chain findings (engine literals, never re-spelled). */
 export const CHAIN_CHECK_DUPLICATE = 'DUPLICITA';
-export const CHAIN_CHECK_BROKEN = 'CHYBA ŘETĚZCE';
 
 /**
  * The authoritative derived Rank (09!I, engine #49) rendered as the workbook

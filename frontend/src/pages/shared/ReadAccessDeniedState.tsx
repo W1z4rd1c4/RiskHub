@@ -6,4 +6,3 @@
  * `AccessDeniedState` directly.
  */
 export { AccessDeniedState as ReadAccessDeniedState } from '@/components/ui/state';
-export type { AccessDeniedStateProps as ReadAccessDeniedStateProps } from '@/components/ui/state';

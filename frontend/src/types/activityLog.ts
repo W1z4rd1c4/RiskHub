@@ -32,8 +32,6 @@ export interface ActivityLogListResponse {
     capabilities?: ActivityLogCapabilities | null;
 }
 
-export type ActivityViewMode = 'all' | 'by_person' | 'by_department' | 'by_entity_type';
-
 // Display labels for entity types, actions and changed fields are translated
 // (`common:activity_log.entity_types.*`, `admin:audit.events.*`,
 // `common:activity_log.fields.*`) with `translateCode`, which falls back to a

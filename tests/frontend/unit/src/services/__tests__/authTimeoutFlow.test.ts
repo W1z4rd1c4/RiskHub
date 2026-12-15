@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '@test/accessTokenStoreHarness';
 import { clearAuthConfigCache, getAuthConfig } from '@/services/authConfig';
-import { AUTH_REQUEST_TIMEOUT_MS } from '@/services/authRequest';
+import { REQUEST_TIMEOUT_MS } from '@/services/api/requestRuntime';
 import { authApi } from '@/services/authApi';
 import { __resetAuthSessionCoordinatorForTests, bootstrapAuthSession, clearBootstrapSession } from '@/services/session/coordinator';
 import { __setCsrfTokenForTests, clearCsrfToken } from '@/services/csrfToken';
@@ -82,7 +82,7 @@ describe('auth timeout and retry flow', () => {
 
         const firstAttempt = getAuthConfig();
         const firstAttemptExpectation = expect(firstAttempt).rejects.toMatchObject({ code: 'AUTH_REQUEST_TIMEOUT' });
-        await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
         await firstAttemptExpectation;
 
         const secondAttempt = getAuthConfig();
@@ -125,7 +125,7 @@ describe('auth timeout and retry flow', () => {
 
         const firstAttempt = authApi.demoLogin('admin@riskhub.local');
         const firstAttemptExpectation = expect(firstAttempt).rejects.toMatchObject({ code: 'AUTH_REQUEST_TIMEOUT' });
-        await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
         await firstAttemptExpectation;
 
         await expect(authApi.demoLogin('admin@riskhub.local')).resolves.toMatchObject({
@@ -180,7 +180,7 @@ describe('auth timeout and retry flow', () => {
 
         const firstAttempt = bootstrapAuthSession();
         const firstAttemptExpectation = expect(firstAttempt).rejects.toMatchObject({ code: 'AUTH_REQUEST_TIMEOUT' });
-        await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
         await firstAttemptExpectation;
 
         await expect(bootstrapAuthSession()).resolves.toMatchObject({
@@ -366,7 +366,7 @@ describe('auth timeout and retry flow', () => {
 
         const firstAttempt = trySilentSessionRefresh();
         const firstAttemptExpectation = expect(firstAttempt).rejects.toMatchObject({ code: 'AUTH_REQUEST_TIMEOUT' });
-        await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
         await firstAttemptExpectation;
 
         await expect(trySilentSessionRefresh()).resolves.toBe('refreshed-token');
@@ -432,7 +432,7 @@ describe('auth timeout and retry flow', () => {
 
         const request = authApi.getCurrentUser('stale-token');
         const requestExpectation = expect(request).rejects.toMatchObject({ code: 'AUTH_REQUEST_TIMEOUT' });
-        await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
         await requestExpectation;
     });
 });

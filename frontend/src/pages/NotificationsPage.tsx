@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Check } from 'lucide-react';
-import { useFormattedDate, useTranslation } from '@/i18n/hooks';
+import { useFormat, useTranslation } from '@/i18n/hooks';
 import { notificationsApi } from '@/services/notificationsApi';
 import type { Notification } from '@/types/notification';
 import {
@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 export function NotificationsPage() {
     const { t } = useTranslation('notifications');
     const { t: tCommon } = useTranslation('common');
-    const { formatRelativeDate } = useFormattedDate();
+    const format = useFormat();
     const { activeTab, isReady, page, setActiveTab, setPage } = useNotificationsPageQuery();
     const collection = useCollectionDataState<Notification>();
     const {
@@ -376,7 +376,7 @@ export function NotificationsPage() {
                                                 <span aria-hidden="true" className="w-2 h-2 bg-accent rounded-full shrink-0" />
                                             )}
                                             <span className="text-xs text-muted-foreground ml-auto">
-                                                {formatRelativeDate(presentation.date)}
+                                                {format.relative(presentation.date)}
                                             </span>
                                         </div>
                                         <p className="text-sm text-muted-foreground">

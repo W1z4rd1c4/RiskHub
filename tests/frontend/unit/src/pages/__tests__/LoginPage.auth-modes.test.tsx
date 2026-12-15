@@ -19,7 +19,7 @@ import { resources as czechResources } from '@/i18n/locales/cs';
 import { resources as englishResources } from '@/i18n/locales/en';
 import LoginPage from '@/pages/LoginPage';
 import { clearAuthConfigCache } from '@/services/authConfig';
-import { AUTH_REQUEST_TIMEOUT_MS } from '@/services/authRequest';
+import { REQUEST_TIMEOUT_MS } from '@/services/api/requestRuntime';
 import { __resetSessionStoreForTests, setSessionSnapshot } from '@/services/session/store';
 
 const logoutRedirectMock = vi.fn<typeof MockentraAuthModule.entraAuth.logoutRedirect>();
@@ -400,7 +400,7 @@ describe('LoginPage auth modes', () => {
         renderWithQuery(<LoginPage />);
 
         await act(async () => {
-            await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS + 1);
+            await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
             await Promise.resolve();
         });
 
@@ -445,7 +445,7 @@ describe('LoginPage auth modes', () => {
         fireEvent.click(button);
 
         await act(async () => {
-            await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS + 1);
+            await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
             await Promise.resolve();
         });
 

@@ -17,8 +17,6 @@ import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/hooks';
 import { cn } from '@/lib/utils';
 
-export type PaginationMode = 'pages' | 'compact' | 'cursor';
-
 interface PaginationBaseProps {
     className?: string;
     /** Accessible name of the `<nav>`; defaults to `common:pagination.label`. */

@@ -2,8 +2,6 @@
 // 15_Kontroly_kvality sheet computed on read: 52 checks, threshold 0,
 // OK/NÁLEZ status, violating rows with drill-down anchors.
 
-export type IctDqStatus = 'OK' | 'NÁLEZ';
-
 export interface IctDqViolatingRow {
     entity_type: string;
     entity_id: number;

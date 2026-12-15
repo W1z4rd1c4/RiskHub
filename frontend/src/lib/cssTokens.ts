@@ -22,7 +22,6 @@ export const CHART_TOKENS = [
     '--chart-7',
     '--chart-8',
 ] as const satisfies readonly CssCustomProperty[];
-export type ChartToken = (typeof CHART_TOKENS)[number];
 
 /** Sequential heatmap tokens (`heat.0…4` in Tailwind), lowest to highest. */
 export const HEAT_TOKENS = [
@@ -32,7 +31,6 @@ export const HEAT_TOKENS = [
     '--heat-3',
     '--heat-4',
 ] as const satisfies readonly CssCustomProperty[];
-export type HeatToken = (typeof HEAT_TOKENS)[number];
 
 /** `H S% L%` (optionally `Hdeg`), the triplet format every colour token uses. */
 const HSL_TRIPLET = /^-?\d*\.?\d+(?:deg)?\s+\d*\.?\d+%\s+\d*\.?\d+%$/;

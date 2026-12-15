@@ -1,11 +1,8 @@
 import {
-    REQUEST_TIMEOUT_MS,
     RequestRuntimeError,
     fetchWithTimeout,
     isAbortError,
 } from '@/services/api/requestRuntime';
-
-export const AUTH_REQUEST_TIMEOUT_MS = REQUEST_TIMEOUT_MS;
 
 export type AuthRequestErrorCode =
     | 'AUTH_REQUEST_TIMEOUT'
@@ -65,25 +62,4 @@ export async function fetchAuthResponse(input: RequestInfo | URL, init: RequestI
                 : error instanceof Error ? error.message : String(error),
         });
     }
-}
-
-export async function raceAuthTimeout<T>(
-    promise: Promise<T>,
-    message = 'Auth request timed out',
-): Promise<T> {
-    return await new Promise<T>((resolve, reject) => {
-        const timeoutId = globalThis.setTimeout(() => {
-            reject(new AuthRequestError({
-                code: 'AUTH_REQUEST_TIMEOUT',
-                message,
-                rawMessage: message,
-            }));
-        }, AUTH_REQUEST_TIMEOUT_MS);
-
-        promise.then(resolve).catch((error) => {
-            reject(error instanceof Error ? error : new Error(String(error)));
-        }).finally(() => {
-            globalThis.clearTimeout(timeoutId);
-        });
-    });
 }

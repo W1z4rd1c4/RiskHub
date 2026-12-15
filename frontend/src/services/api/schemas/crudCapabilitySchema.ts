@@ -1,7 +1,6 @@
 import { passthroughObject, z } from './common';
 
 export const CRUD_BASE_FIELDS = ['can_read', 'can_update'] as const;
-export type CrudBaseField = (typeof CRUD_BASE_FIELDS)[number];
 
 /**
  * Shared CRUD base for capability schema tests and types only.

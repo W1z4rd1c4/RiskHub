@@ -28,7 +28,6 @@ import type {
 } from '@/types/riskQuestionnaire';
 
 import {
-    approvalIdMessageSchema,
     countSchema,
     numberArraySchema,
     offsetPaginationSchema,
@@ -494,11 +493,8 @@ export const riskQuestionnaireClarificationSchema: z.ZodType<RiskQuestionnaireCl
 export const riskQuestionnaireClarificationArraySchema = z.array(
     riskQuestionnaireClarificationSchema,
 );
-
-export const pendingCountSchema = countSchema;
 export const notificationCountSchema = countSchema;
 export const notificationUnreadCountSchema = unreadCountSchema;
-export const approvalMessageSchema = approvalIdMessageSchema;
 export const batchSendResponseSchema = passthroughObject({
     created_count: z.number(),
     skipped_no_owner: numberArraySchema,

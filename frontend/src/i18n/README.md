@@ -17,8 +17,7 @@ Folder for `frontend/src/i18n` implementation assets.
   `i18n.getFixedT(lng, ns)`; the only place a typed `TFunction` is widened to
   string keys), `useFormat()` (the formatters bound to the UI language, plus plural-aware
   `count`), `translateUiMessage(t, keyOrMessage)` for error keys, namespaced
-  keys and free text, `useLanguage()`; `useFormattedDate` /
-  `useFormattedNumber` are deprecated aliases of `useFormat()`.
+  keys and free text, `useLanguage()`.
 - `index.ts` — i18next bootstrap, supported languages, lazy locale loading
   (a callback-style backend that declares `callbackApi: true`).
 - `locales/`

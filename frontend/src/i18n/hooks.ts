@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { Namespace as I18nextNamespace, TFunction } from 'i18next';
 import { useTranslation as useI18nextTranslation } from 'react-i18next';
 import type { Namespace } from './types';
@@ -14,14 +14,6 @@ import {
     formatRelativeDateValue,
     formatTimeValue,
 } from './formatters';
-
-/**
- * Type-safe translation hook with namespace support.
- * Wraps react-i18next's useTranslation with proper typing.
- */
-export function useTypedTranslation<NS extends Namespace = 'common'>(ns?: NS) {
-    return useI18nextTranslation(ns);
-}
 
 export type TranslationOptions = Record<string, unknown> & {
     defaultValue?: string;
@@ -189,88 +181,6 @@ export function useFormat(): FormatApi {
         currency: (value, currency) => formatCurrencyValue(value, locale, currency),
         count: (count, key, options) => t(key, { ...(options ?? {}), count }),
     }), [locale, t]);
-}
-
-/**
- * Hook for locale-aware date formatting.
- * Uses the current i18n language for Intl.DateTimeFormat.
- *
- * @deprecated Use `useFormat()` (`date`, `dateTime`, `relative`).
- */
-export function useFormattedDate() {
-    const { i18n: i18nInstance } = useI18nextTranslation();
-    const locale = i18nInstance.language;
-
-    const formatDate = useCallback(
-        (date: Date | string | null | undefined, options?: Intl.DateTimeFormatOptions) => {
-            return formatDateValue(date, locale, options);
-        },
-        [locale]
-    );
-
-    const formatDateTime = useCallback(
-        (date: Date | string | null | undefined, options?: Intl.DateTimeFormatOptions) => {
-            return formatDateTimeValue(date, locale, options);
-        },
-        [locale]
-    );
-
-    const formatRelativeDate = useCallback(
-        (date: Date | string | null | undefined) => {
-            return formatRelativeDateValue(date, locale);
-        },
-        [locale]
-    );
-
-    return useMemo(
-        () => ({ formatDate, formatDateTime, formatRelativeDate }),
-        [formatDate, formatDateTime, formatRelativeDate]
-    );
-}
-
-/**
- * Hook for locale-aware number formatting.
- * Handles different decimal separators (e.g., "," in Czech vs "." in English).
- *
- * @deprecated Use `useFormat()` (`number`, `percent`, `currency`).
- */
-export function useFormattedNumber() {
-    const { i18n: i18nInstance } = useI18nextTranslation();
-    const locale = i18nInstance.language;
-
-    const formatNumber = useCallback(
-        (value: number | null | undefined, options?: Intl.NumberFormatOptions) => {
-            return formatNumberValue(value, locale, options);
-        },
-        [locale]
-    );
-
-    const formatCurrency = useCallback(
-        (value: number | null | undefined, currency = 'CZK') => formatCurrencyValue(value, locale, currency),
-        [locale]
-    );
-
-    const formatPercent = useCallback(
-        (value: number | null | undefined, decimals = 0) => formatPercentValue(value, locale, decimals),
-        [locale]
-    );
-
-    const formatCompact = useCallback(
-        (value: number | null | undefined) => {
-            if (value === null || value === undefined) return '';
-
-            return new Intl.NumberFormat(locale, {
-                notation: 'compact',
-                compactDisplay: 'short',
-            }).format(value);
-        },
-        [locale]
-    );
-
-    return useMemo(
-        () => ({ formatNumber, formatCurrency, formatPercent, formatCompact }),
-        [formatNumber, formatCurrency, formatPercent, formatCompact]
-    );
 }
 
 /**

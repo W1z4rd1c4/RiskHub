@@ -7,7 +7,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { clearAuthConfigCache } from '@/services/authConfig';
 import { __resetBootstrapSessionCacheForTests, setBootstrapSession } from '@/services/session/coordinator';
 import { __resetAuthSessionCoordinatorForTests, clearBootstrapSession } from '@/services/session/coordinator';
-import { AUTH_REQUEST_TIMEOUT_MS } from '@/services/authRequest';
+import { REQUEST_TIMEOUT_MS } from '@/services/api/requestRuntime';
 import { clearAccessToken, setAccessToken } from '@test/accessTokenStoreHarness';
 import { __resetSilentSessionRefreshForTests } from '@/services/session/coordinator';
 
@@ -99,7 +99,7 @@ describe('ProtectedRoute bootstrap failure handling', () => {
         );
 
         await act(async () => {
-            await vi.advanceTimersByTimeAsync(AUTH_REQUEST_TIMEOUT_MS + 1);
+            await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
             await Promise.resolve();
             await Promise.resolve();
             await vi.advanceTimersByTimeAsync(0);

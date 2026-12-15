@@ -1,6 +1,6 @@
 import { BADGE_TONES, type BadgeTone, type StatusTone } from '@/lib/tones';
 import type { ControlEffectiveness, ControlMonitoringStatus } from '@/types/control';
-import type { KRIMonitoringStatus, KRITimelinessStatus } from '@/types/kri';
+import type { KRIMonitoringStatus } from '@/types/kri';
 
 // Status tones live in `lib/tones.ts` (audit 2026-09-30 §4.4 A); the
 // monitoring metas below are built on them.
@@ -84,10 +84,6 @@ const KRI_MONITORING_FALLBACK: MonitoringMeta<'unknown'> = {
     sortPriority: 999,
     ...BADGE_TONES.neutral,
 };
-
-export const CONTROL_MONITORING_FILTER_VALUES = ['new', 'needs_review', 'failed', 'passed'] as const;
-export const KRI_MONITORING_FILTER_VALUES = ['new', 'not_submitted', 'breach', 'warning', 'optimal'] as const;
-export const KRI_TIMELINESS_FILTER_VALUES: KRITimelinessStatus[] = ['due_soon'];
 
 export function getControlMonitoringMeta(status?: ControlMonitoringStatus | null) {
     if (!status) {

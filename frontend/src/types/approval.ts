@@ -133,14 +133,6 @@ export const GOVERNED_MUTATION_KINDS = [
 ] as const;
 
 export type GovernedMutationKind = typeof GOVERNED_MUTATION_KINDS[number];
-export type GovernedPointMutationKind =
-    | 'process.edit' | 'process.create' | 'process.archive'
-    | 'asset.edit' | 'asset.create' | 'asset.archive'
-    | 'vendor.edit' | 'vendor.create' | 'vendor.archive'
-    | 'threat.edit'
-    | 'vendor.contract.create' | 'vendor.contract.edit' | 'vendor.contract.archive'
-    | 'vendor.sub_outsourcing.create' | 'vendor.sub_outsourcing.edit' | 'vendor.sub_outsourcing.archive';
-export type GovernedRelationshipMutationKind = Exclude<GovernedMutationKind, GovernedPointMutationKind>;
 export type GovernedImpactResourceType = 'process' | 'asset' | 'vendor' | 'threat';
 export type GovernedRelationshipResourceType = 'risk' | 'asset' | 'vendor' | 'control' | 'kri';
 

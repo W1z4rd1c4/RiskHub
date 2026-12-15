@@ -34,8 +34,6 @@ export const ENTITY_ICONS = {
     department: Building2,
 } as const satisfies Record<string, LucideIcon>;
 
-export type EntityIconKey = keyof typeof ENTITY_ICONS;
-
 /**
  * The same map keyed by a backend `item_type` / `entity_type` string. Look up with
  * `ENTITY_ICON_BY_TYPE[type] ?? ENTITY_ICON_FALLBACK` (a plain property read, so the

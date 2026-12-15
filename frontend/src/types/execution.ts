@@ -26,10 +26,6 @@ export interface ControlExecutionCreate {
     next_scheduled?: string;
 }
 
-export interface ExecutionCreateRequest extends ControlExecutionCreate {
-    control_id: number;
-}
-
 export interface ControlExecution {
     id: number;
     control_id: number;

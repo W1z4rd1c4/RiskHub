@@ -52,12 +52,6 @@ export const THRESHOLD_KEYS = {
     medium: 'medium_risk_min_net_score',
 } as const;
 
-export interface RiskThresholds {
-    critical: number;
-    high: number;
-    medium: number;
-}
-
 /**
  * Hook to fetch risk types from Risk Hub (public endpoint) with fallback to system defaults.
  * Uses `/riskhub/public-risk-types` which is accessible to all authenticated users.

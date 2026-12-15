@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useId, useRef, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, X } from 'lucide-react';
-import { useFormattedDate, useTranslation } from '@/i18n/hooks';
+import { useFormat, useTranslation } from '@/i18n/hooks';
 import { notificationsApi } from '@/services/notificationsApi';
 import type { Notification } from '@/types/notification';
 import { NOTIFICATIONS_DROPDOWN_LIMIT } from '@/config/constants';
@@ -29,7 +29,7 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
     const navigate = useNavigate();
     const { t: tCommon } = useTranslation('common');
     const { t } = useTranslation('notifications');
-    const { formatRelativeDate } = useFormattedDate();
+    const format = useFormat();
     const [isOpen, setIsOpen] = useState(false);
     const collection = useCollectionDataState<Notification>();
     const {
@@ -352,7 +352,7 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
                                                     {presentation.message}
                                                 </p>
                                                 <p className="mt-1 text-2xs text-muted-foreground">
-                                                    {formatRelativeDate(presentation.date)}
+                                                    {format.relative(presentation.date)}
                                                 </p>
                                             </div>
                                         </div>
