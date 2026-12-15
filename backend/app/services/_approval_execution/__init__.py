@@ -59,34 +59,43 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "EDITABLE_FIELDS": ("app.services._approval_execution.constants", "EDITABLE_FIELDS"),
-    "PrivilegeContext": ("app.services._approval_execution.privilege_context", "PrivilegeContext"),
-    "apply_auto_rejection": ("app.services._approval_execution.results", "apply_auto_rejection"),
-    "apply_side_effects": ("app.services._approval_execution.side_effects", "apply_side_effects"),
-    "apply_status_transition": ("app.services._approval_execution.authorization", "apply_status_transition"),
-    "approval_cancelled_event_plan": ("app.services._approval_execution.resolution", "approval_cancelled_event_plan"),
-    "approval_escalated_event_plan": ("app.services._approval_execution.resolution", "approval_escalated_event_plan"),
-    "approval_resolved_event_plan": ("app.services._approval_execution.resolution", "approval_resolved_event_plan"),
-    "assert_can_approve": ("app.services._approval_execution.authorization", "assert_can_approve"),
-    "assert_can_cancel": ("app.services._approval_execution.authorization", "assert_can_cancel"),
-    "assert_can_reject": ("app.services._approval_execution.authorization", "assert_can_reject"),
-    "assert_valid_legacy_pending_changes": (
-        "app.services._approval_execution.loading",
-        "assert_valid_legacy_pending_changes",
-    ),
-    "finalize_approval_resolution_plan": (
-        "app.services._approval_execution.resolution",
-        "finalize_approval_resolution_plan",
-    ),
-    "get_approval_department_id": ("app.services._approval_execution.loading", "get_approval_department_id"),
-    "get_privilege_context": ("app.services._approval_execution.privilege_context", "get_privilege_context"),
-    "load_approval": ("app.services._approval_execution.loading", "load_approval"),
-    "log_approval_approve": ("app.services._approval_execution.logging", "log_approval_approve"),
+    "EDITABLE_FIELDS": lambda: import_module("app.services._approval_execution.constants").EDITABLE_FIELDS,
+    "PrivilegeContext": lambda: import_module("app.services._approval_execution.privilege_context").PrivilegeContext,
+    "apply_auto_rejection": lambda: import_module("app.services._approval_execution.results").apply_auto_rejection,
+    "apply_side_effects": lambda: import_module("app.services._approval_execution.side_effects").apply_side_effects,
+    "apply_status_transition": lambda: import_module(
+        "app.services._approval_execution.authorization"
+    ).apply_status_transition,
+    "approval_cancelled_event_plan": lambda: import_module(
+        "app.services._approval_execution.resolution"
+    ).approval_cancelled_event_plan,
+    "approval_escalated_event_plan": lambda: import_module(
+        "app.services._approval_execution.resolution"
+    ).approval_escalated_event_plan,
+    "approval_resolved_event_plan": lambda: import_module(
+        "app.services._approval_execution.resolution"
+    ).approval_resolved_event_plan,
+    "assert_can_approve": lambda: import_module("app.services._approval_execution.authorization").assert_can_approve,
+    "assert_can_cancel": lambda: import_module("app.services._approval_execution.authorization").assert_can_cancel,
+    "assert_can_reject": lambda: import_module("app.services._approval_execution.authorization").assert_can_reject,
+    "assert_valid_legacy_pending_changes": lambda: import_module(
+        "app.services._approval_execution.loading"
+    ).assert_valid_legacy_pending_changes,
+    "finalize_approval_resolution_plan": lambda: import_module(
+        "app.services._approval_execution.resolution"
+    ).finalize_approval_resolution_plan,
+    "get_approval_department_id": lambda: import_module(
+        "app.services._approval_execution.loading"
+    ).get_approval_department_id,
+    "get_privilege_context": lambda: import_module(
+        "app.services._approval_execution.privilege_context"
+    ).get_privilege_context,
+    "load_approval": lambda: import_module("app.services._approval_execution.loading").load_approval,
+    "log_approval_approve": lambda: import_module("app.services._approval_execution.logging").log_approval_approve,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

@@ -49,35 +49,37 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "apply_kri_vendor_assignment_change": (
-        "app.services._vendor_links.kri_bridge",
-        "apply_kri_vendor_assignment_change",
-    ),
-    "assert_no_direct_protected_vendor_links": (
-        "app.services._vendor_links.kri_bridge",
-        "assert_no_direct_protected_vendor_links",
-    ),
-    "assign_vendors_to_kri": ("app.services._vendor_links.kri_bridge", "assign_vendors_to_kri"),
-    "normalize_vendor_ids": ("app.services._vendor_links.kri_bridge", "normalize_vendor_ids"),
-    "validate_assignable_vendors": ("app.services._vendor_links.kri_bridge", "validate_assignable_vendors"),
-    "VendorLinkKind": ("app.services._vendor_links.workflow", "VendorLinkKind"),
-    "VendorLinkTarget": ("app.services._vendor_links.workflow", "VendorLinkTarget"),
-    "apply_vendor_target_relationship_no_commit": (
-        "app.services._vendor_links.workflow",
-        "apply_vendor_target_relationship_no_commit",
-    ),
-    "link_vendor_target": ("app.services._vendor_links.workflow", "link_vendor_target"),
-    "list_vendor_linked_controls": ("app.services._vendor_links.workflow", "list_vendor_linked_controls"),
-    "list_vendor_linked_kris": ("app.services._vendor_links.workflow", "list_vendor_linked_kris"),
-    "list_vendor_linked_risks": ("app.services._vendor_links.workflow", "list_vendor_linked_risks"),
-    "unlink_vendor_target": ("app.services._vendor_links.workflow", "unlink_vendor_target"),
-    "vendor_link_target": ("app.services._vendor_links.workflow", "vendor_link_target"),
-    "visible_vendor_link_target_label": ("app.services._vendor_links.workflow", "visible_vendor_link_target_label"),
+    "apply_kri_vendor_assignment_change": lambda: import_module(
+        "app.services._vendor_links.kri_bridge"
+    ).apply_kri_vendor_assignment_change,
+    "assert_no_direct_protected_vendor_links": lambda: import_module(
+        "app.services._vendor_links.kri_bridge"
+    ).assert_no_direct_protected_vendor_links,
+    "assign_vendors_to_kri": lambda: import_module("app.services._vendor_links.kri_bridge").assign_vendors_to_kri,
+    "normalize_vendor_ids": lambda: import_module("app.services._vendor_links.kri_bridge").normalize_vendor_ids,
+    "validate_assignable_vendors": lambda: import_module(
+        "app.services._vendor_links.kri_bridge"
+    ).validate_assignable_vendors,
+    "VendorLinkKind": lambda: import_module("app.services._vendor_links.workflow").VendorLinkKind,
+    "VendorLinkTarget": lambda: import_module("app.services._vendor_links.workflow").VendorLinkTarget,
+    "apply_vendor_target_relationship_no_commit": lambda: import_module(
+        "app.services._vendor_links.workflow"
+    ).apply_vendor_target_relationship_no_commit,
+    "link_vendor_target": lambda: import_module("app.services._vendor_links.workflow").link_vendor_target,
+    "list_vendor_linked_controls": lambda: import_module(
+        "app.services._vendor_links.workflow"
+    ).list_vendor_linked_controls,
+    "list_vendor_linked_kris": lambda: import_module("app.services._vendor_links.workflow").list_vendor_linked_kris,
+    "list_vendor_linked_risks": lambda: import_module("app.services._vendor_links.workflow").list_vendor_linked_risks,
+    "unlink_vendor_target": lambda: import_module("app.services._vendor_links.workflow").unlink_vendor_target,
+    "vendor_link_target": lambda: import_module("app.services._vendor_links.workflow").vendor_link_target,
+    "visible_vendor_link_target_label": lambda: import_module(
+        "app.services._vendor_links.workflow"
+    ).visible_vendor_link_target_label,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

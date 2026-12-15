@@ -104,58 +104,81 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "plan_vendor_listing": ("app.services._register_listings.vendors", "plan_vendor_listing"),
-    "plan_kri_listing": ("app.services._register_listings.kris", "plan_kri_listing"),
-    "plan_control_listing": ("app.services._register_listings.controls", "plan_control_listing"),
-    "AssetListCriteria": ("app.services._register_listings.assets", "AssetListCriteria"),
-    "ControlListingCriteria": ("app.services._register_listings.controls", "ControlListingCriteria"),
-    "IssueListingCriteria": ("app.services._register_listings.issues", "IssueListingCriteria"),
-    "KRIListingCriteria": ("app.services._register_listings.kris", "KRIListingCriteria"),
-    "ProcessListCriteria": ("app.services._register_listings.processes", "ProcessListCriteria"),
-    "RISK_BANDS": ("app.services._register_listings.risks", "RISK_BANDS"),
-    "RegisterLifecycle": ("app.services._register_listings.shared", "RegisterLifecycle"),
-    "RegisterListingPlan": ("app.services._register_listings.lifecycle", "RegisterListingPlan"),
-    "RiskListingCriteria": ("app.services._register_listings.risks", "RiskListingCriteria"),
-    "ThreatListCriteria": ("app.services._register_listings.threats", "ThreatListCriteria"),
-    "VendorListCriteria": ("app.services._register_listings.vendors", "VendorListCriteria"),
-    "asset_collection_capabilities": ("app.services._register_listings.assets", "asset_collection_capabilities"),
-    "asset_criteria_from_filters": ("app.services._register_listings.assets", "asset_criteria_from_filters"),
-    "asset_filter_lookups": ("app.services._register_listings.assets", "asset_filter_lookups"),
-    "build_asset_listing": ("app.services._register_listings.assets", "build_asset_listing"),
-    "build_control_listing_plan": ("app.services._register_listings.controls", "build_control_listing_plan"),
-    "build_in_memory_register_response": (
-        "app.services._register_listings.lifecycle",
-        "build_in_memory_register_response",
-    ),
-    "build_kri_listing_plan": ("app.services._register_listings.kris", "build_kri_listing_plan"),
-    "build_process_listing": ("app.services._register_listings.processes", "build_process_listing"),
-    "build_register_listing_plan": ("app.services._register_listings.lifecycle", "build_register_listing_plan"),
-    "build_threat_listing": ("app.services._register_listings.threats", "build_threat_listing"),
-    "can_view_vendor_full_derivation": ("app.services._register_listings.vendors", "can_view_vendor_full_derivation"),
-    "effective_kri_lifecycle": ("app.services._register_listings.kris", "effective_kri_lifecycle"),
-    "execute_register_listing_export": ("app.services._register_listings.lifecycle", "execute_register_listing_export"),
-    "execute_register_listing_plan": ("app.services._register_listings.lifecycle", "execute_register_listing_plan"),
-    "list_vendor_governance": ("app.services._register_listings.vendors", "list_vendor_governance"),
-    "load_register_listing_export_models": (
-        "app.services._register_listings.lifecycle",
-        "load_register_listing_export_models",
-    ),
-    "plan_issue_listing": ("app.services._register_listings.issues", "plan_issue_listing"),
-    "plan_risk_listing": ("app.services._register_listings.risks", "plan_risk_listing"),
-    "process_collection_capabilities": ("app.services._register_listings.processes", "process_collection_capabilities"),
-    "process_criteria_from_filters": ("app.services._register_listings.processes", "process_criteria_from_filters"),
-    "process_filter_lookups": ("app.services._register_listings.processes", "process_filter_lookups"),
-    "resolve_register_lifecycle": ("app.services._register_listings.shared", "resolve_register_lifecycle"),
-    "threat_collection_capabilities": ("app.services._register_listings.threats", "threat_collection_capabilities"),
-    "threat_criteria_from_filters": ("app.services._register_listings.threats", "threat_criteria_from_filters"),
-    "threat_filter_lookups": ("app.services._register_listings.threats", "threat_filter_lookups"),
-    "vendor_criteria_from_filters": ("app.services._register_listings.vendors", "vendor_criteria_from_filters"),
-    "vendor_filter_lookups": ("app.services._register_listings.vendors", "vendor_filter_lookups"),
+    "plan_vendor_listing": lambda: import_module("app.services._register_listings.vendors").plan_vendor_listing,
+    "plan_kri_listing": lambda: import_module("app.services._register_listings.kris").plan_kri_listing,
+    "plan_control_listing": lambda: import_module("app.services._register_listings.controls").plan_control_listing,
+    "AssetListCriteria": lambda: import_module("app.services._register_listings.assets").AssetListCriteria,
+    "ControlListingCriteria": lambda: import_module("app.services._register_listings.controls").ControlListingCriteria,
+    "IssueListingCriteria": lambda: import_module("app.services._register_listings.issues").IssueListingCriteria,
+    "KRIListingCriteria": lambda: import_module("app.services._register_listings.kris").KRIListingCriteria,
+    "ProcessListCriteria": lambda: import_module("app.services._register_listings.processes").ProcessListCriteria,
+    "RISK_BANDS": lambda: import_module("app.services._register_listings.risks").RISK_BANDS,
+    "RegisterLifecycle": lambda: import_module("app.services._register_listings.shared").RegisterLifecycle,
+    "RegisterListingPlan": lambda: import_module("app.services._register_listings.lifecycle").RegisterListingPlan,
+    "RiskListingCriteria": lambda: import_module("app.services._register_listings.risks").RiskListingCriteria,
+    "ThreatListCriteria": lambda: import_module("app.services._register_listings.threats").ThreatListCriteria,
+    "VendorListCriteria": lambda: import_module("app.services._register_listings.vendors").VendorListCriteria,
+    "asset_collection_capabilities": lambda: import_module(
+        "app.services._register_listings.assets"
+    ).asset_collection_capabilities,
+    "asset_criteria_from_filters": lambda: import_module(
+        "app.services._register_listings.assets"
+    ).asset_criteria_from_filters,
+    "asset_filter_lookups": lambda: import_module("app.services._register_listings.assets").asset_filter_lookups,
+    "build_asset_listing": lambda: import_module("app.services._register_listings.assets").build_asset_listing,
+    "build_control_listing_plan": lambda: import_module(
+        "app.services._register_listings.controls"
+    ).build_control_listing_plan,
+    "build_in_memory_register_response": lambda: import_module(
+        "app.services._register_listings.lifecycle"
+    ).build_in_memory_register_response,
+    "build_kri_listing_plan": lambda: import_module("app.services._register_listings.kris").build_kri_listing_plan,
+    "build_process_listing": lambda: import_module("app.services._register_listings.processes").build_process_listing,
+    "build_register_listing_plan": lambda: import_module(
+        "app.services._register_listings.lifecycle"
+    ).build_register_listing_plan,
+    "build_threat_listing": lambda: import_module("app.services._register_listings.threats").build_threat_listing,
+    "can_view_vendor_full_derivation": lambda: import_module(
+        "app.services._register_listings.vendors"
+    ).can_view_vendor_full_derivation,
+    "effective_kri_lifecycle": lambda: import_module("app.services._register_listings.kris").effective_kri_lifecycle,
+    "execute_register_listing_export": lambda: import_module(
+        "app.services._register_listings.lifecycle"
+    ).execute_register_listing_export,
+    "execute_register_listing_plan": lambda: import_module(
+        "app.services._register_listings.lifecycle"
+    ).execute_register_listing_plan,
+    "list_vendor_governance": lambda: import_module("app.services._register_listings.vendors").list_vendor_governance,
+    "load_register_listing_export_models": lambda: import_module(
+        "app.services._register_listings.lifecycle"
+    ).load_register_listing_export_models,
+    "plan_issue_listing": lambda: import_module("app.services._register_listings.issues").plan_issue_listing,
+    "plan_risk_listing": lambda: import_module("app.services._register_listings.risks").plan_risk_listing,
+    "process_collection_capabilities": lambda: import_module(
+        "app.services._register_listings.processes"
+    ).process_collection_capabilities,
+    "process_criteria_from_filters": lambda: import_module(
+        "app.services._register_listings.processes"
+    ).process_criteria_from_filters,
+    "process_filter_lookups": lambda: import_module("app.services._register_listings.processes").process_filter_lookups,
+    "resolve_register_lifecycle": lambda: import_module(
+        "app.services._register_listings.shared"
+    ).resolve_register_lifecycle,
+    "threat_collection_capabilities": lambda: import_module(
+        "app.services._register_listings.threats"
+    ).threat_collection_capabilities,
+    "threat_criteria_from_filters": lambda: import_module(
+        "app.services._register_listings.threats"
+    ).threat_criteria_from_filters,
+    "threat_filter_lookups": lambda: import_module("app.services._register_listings.threats").threat_filter_lookups,
+    "vendor_criteria_from_filters": lambda: import_module(
+        "app.services._register_listings.vendors"
+    ).vendor_criteria_from_filters,
+    "vendor_filter_lookups": lambda: import_module("app.services._register_listings.vendors").vendor_filter_lookups,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

@@ -35,25 +35,34 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "NotificationInboxOptions": ("app.services._notification_inbox.lifecycle", "NotificationInboxOptions"),
-    "count_notification_inbox_unread": (
-        "app.services._notification_inbox.lifecycle",
-        "count_notification_inbox_unread",
-    ),
-    "list_notification_inbox": ("app.services._notification_inbox.lifecycle", "list_notification_inbox"),
-    "mark_all_notifications_read": ("app.services._notification_inbox.lifecycle", "mark_all_notifications_read"),
-    "mark_notification_read": ("app.services._notification_inbox.lifecycle", "mark_notification_read"),
-    "mark_notification_unread": ("app.services._notification_inbox.lifecycle", "mark_notification_unread"),
-    "read_notification_preferences": ("app.services._notification_inbox.lifecycle", "read_notification_preferences"),
-    "update_notification_preferences": (
-        "app.services._notification_inbox.lifecycle",
-        "update_notification_preferences",
-    ),
+    "NotificationInboxOptions": lambda: import_module(
+        "app.services._notification_inbox.lifecycle"
+    ).NotificationInboxOptions,
+    "count_notification_inbox_unread": lambda: import_module(
+        "app.services._notification_inbox.lifecycle"
+    ).count_notification_inbox_unread,
+    "list_notification_inbox": lambda: import_module(
+        "app.services._notification_inbox.lifecycle"
+    ).list_notification_inbox,
+    "mark_all_notifications_read": lambda: import_module(
+        "app.services._notification_inbox.lifecycle"
+    ).mark_all_notifications_read,
+    "mark_notification_read": lambda: import_module(
+        "app.services._notification_inbox.lifecycle"
+    ).mark_notification_read,
+    "mark_notification_unread": lambda: import_module(
+        "app.services._notification_inbox.lifecycle"
+    ).mark_notification_unread,
+    "read_notification_preferences": lambda: import_module(
+        "app.services._notification_inbox.lifecycle"
+    ).read_notification_preferences,
+    "update_notification_preferences": lambda: import_module(
+        "app.services._notification_inbox.lifecycle"
+    ).update_notification_preferences,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

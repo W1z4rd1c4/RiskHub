@@ -159,7 +159,9 @@ def test_seeded_lifecycle_name_through_the_package_root_fails(tmp_path) -> None:
     sandbox = tmp_path / "repo"
     initializer = sandbox / "backend/app/services/_issue_workflow/__init__.py"
     initializer.parent.mkdir(parents=True)
-    initializer.write_text(f'_BINDINGS = {{"probe": ("{ISSUE_LIFECYCLE}", "IssueWorkflowOutcome")}}\n')
+    initializer.write_text(
+        f'_BINDINGS = {{"probe": lambda: import_module("{ISSUE_LIFECYCLE}").IssueWorkflowOutcome}}\n'
+    )
     serialization = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
     seeded = serialization + "\nfrom app.services._issue_workflow import probe\n"
     assert not forbidden_import_targets(seeded, ISSUE_SERIALIZATION, (ISSUE_LIFECYCLE,))

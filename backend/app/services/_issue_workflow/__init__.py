@@ -51,29 +51,43 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "create_issue_detail": ("app.services._issue_workflow.execution", "create_issue_detail"),
-    "create_contextual_issue_detail": ("app.services._issue_workflow.execution", "create_contextual_issue_detail"),
-    "update_issue_detail": ("app.services._issue_workflow.execution", "update_issue_detail"),
-    "assign_issue_detail": ("app.services._issue_workflow.execution", "assign_issue_detail"),
-    "start_remediation_detail": ("app.services._issue_workflow.execution", "start_remediation_detail"),
-    "update_remediation_progress_detail": (
-        "app.services._issue_workflow.execution",
-        "update_remediation_progress_detail",
-    ),
-    "close_issue_detail": ("app.services._issue_workflow.execution", "close_issue_detail"),
-    "request_exception_detail": ("app.services._issue_workflow.execution", "request_exception_detail"),
-    "approve_exception_detail": ("app.services._issue_workflow.execution", "approve_exception_detail"),
-    "revoke_exception_detail": ("app.services._issue_workflow.execution", "revoke_exception_detail"),
-    "get_readable_issue_or_404": ("app.services._issue_workflow.loading", "get_readable_issue_or_404"),
-    "get_writable_issue_or_404": ("app.services._issue_workflow.loading", "get_writable_issue_or_404"),
-    "ensure_issue_not_closed": ("app.services._issue_workflow.transitions", "ensure_issue_not_closed"),
-    "is_remediation_complete": ("app.services._issue_workflow.transitions", "is_remediation_complete"),
-    "status_value": ("app.services._issue_workflow.transitions", "status_value"),
+    "create_issue_detail": lambda: import_module("app.services._issue_workflow.execution").create_issue_detail,
+    "create_contextual_issue_detail": lambda: import_module(
+        "app.services._issue_workflow.execution"
+    ).create_contextual_issue_detail,
+    "update_issue_detail": lambda: import_module("app.services._issue_workflow.execution").update_issue_detail,
+    "assign_issue_detail": lambda: import_module("app.services._issue_workflow.execution").assign_issue_detail,
+    "start_remediation_detail": lambda: import_module(
+        "app.services._issue_workflow.execution"
+    ).start_remediation_detail,
+    "update_remediation_progress_detail": lambda: import_module(
+        "app.services._issue_workflow.execution"
+    ).update_remediation_progress_detail,
+    "close_issue_detail": lambda: import_module("app.services._issue_workflow.execution").close_issue_detail,
+    "request_exception_detail": lambda: import_module(
+        "app.services._issue_workflow.execution"
+    ).request_exception_detail,
+    "approve_exception_detail": lambda: import_module(
+        "app.services._issue_workflow.execution"
+    ).approve_exception_detail,
+    "revoke_exception_detail": lambda: import_module("app.services._issue_workflow.execution").revoke_exception_detail,
+    "get_readable_issue_or_404": lambda: import_module(
+        "app.services._issue_workflow.loading"
+    ).get_readable_issue_or_404,
+    "get_writable_issue_or_404": lambda: import_module(
+        "app.services._issue_workflow.loading"
+    ).get_writable_issue_or_404,
+    "ensure_issue_not_closed": lambda: import_module(
+        "app.services._issue_workflow.transitions"
+    ).ensure_issue_not_closed,
+    "is_remediation_complete": lambda: import_module(
+        "app.services._issue_workflow.transitions"
+    ).is_remediation_complete,
+    "status_value": lambda: import_module("app.services._issue_workflow.transitions").status_value,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

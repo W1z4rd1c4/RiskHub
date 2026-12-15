@@ -393,319 +393,337 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "ACCOUNTABILITY_ALLOWED_APPROVER_ROLES": (
-        "app.services._governed_mutations.fixed_accountability_policy",
-        "ACCOUNTABILITY_ALLOWED_APPROVER_ROLES",
-    ),
-    "ACCOUNTABILITY_SCENARIO_KEY": (
-        "app.services._governed_mutations.fixed_accountability_policy",
-        "ACCOUNTABILITY_SCENARIO_KEY",
-    ),
-    "ASSET_ALLOWED_APPROVER_ROLES": (
-        "app.services._governed_mutations.fixed_asset_policy",
-        "ASSET_ALLOWED_APPROVER_ROLES",
-    ),
-    "ASSET_ARCHIVE_KIND": ("app.services._governed_mutations.asset_identity", "ASSET_ARCHIVE_KIND"),
-    "ASSET_EDIT_KIND": ("app.services._governed_mutations.asset_identity", "ASSET_EDIT_KIND"),
-    "ASSET_RELATIONSHIP_KINDS": ("app.services._governed_mutations.asset_identity", "ASSET_RELATIONSHIP_KINDS"),
-    "ASSET_SCENARIO_KEY": ("app.services._governed_mutations.fixed_asset_policy", "ASSET_SCENARIO_KEY"),
-    "ExtendedProcessMutationIdentity": (
-        "app.services._governed_mutations.process_mutations",
-        "ExtendedProcessMutationIdentity",
-    ),
-    "FIXED_ACCOUNTABILITY_POLICY": (
-        "app.services._governed_mutations.fixed_accountability_policy",
-        "FIXED_ACCOUNTABILITY_POLICY",
-    ),
-    "FIXED_ASSET_POLICY": ("app.services._governed_mutations.fixed_asset_policy", "FIXED_ASSET_POLICY"),
-    "FIXED_PROCESS_POLICY": ("app.services._governed_mutations.fixed_policy", "FIXED_PROCESS_POLICY"),
-    "FIXED_VENDOR_POLICY": ("app.services._governed_mutations.fixed_vendor_policy", "FIXED_VENDOR_POLICY"),
-    "FixedAccountabilityPolicyDefinition": (
-        "app.services._governed_mutations.fixed_accountability_policy",
-        "FixedAccountabilityPolicyDefinition",
-    ),
-    "FixedAssetPolicyDefinition": ("app.services._governed_mutations.fixed_asset_policy", "FixedAssetPolicyDefinition"),
-    "FixedProcessPolicyDefinition": ("app.services._governed_mutations.fixed_policy", "FixedProcessPolicyDefinition"),
-    "FixedVendorPolicyDefinition": (
-        "app.services._governed_mutations.fixed_vendor_policy",
-        "FixedVendorPolicyDefinition",
-    ),
-    "GovernedProcessIdentity": ("app.services._governed_mutations.process_identity", "GovernedProcessIdentity"),
-    "IdentityTrim": ("app.services._governed_mutations.process_identity", "IdentityTrim"),
-    "InvalidGovernedProcessIdentity": (
-        "app.services._governed_mutations.process_identity",
-        "InvalidGovernedProcessIdentity",
-    ),
-    "InvalidGovernedProcessNotificationIdentity": (
-        "app.services._governed_mutations.notification_identity",
-        "InvalidGovernedProcessNotificationIdentity",
-    ),
-    "JsonFieldArrayLength": ("app.services._governed_mutations.process_identity", "JsonFieldArrayLength"),
-    "JsonFieldArrayText": ("app.services._governed_mutations.process_identity", "JsonFieldArrayText"),
-    "JsonFieldBoolean": ("app.services._governed_mutations.process_identity", "JsonFieldBoolean"),
-    "JsonFieldText": ("app.services._governed_mutations.process_identity", "JsonFieldText"),
-    "JsonFieldType": ("app.services._governed_mutations.process_identity", "JsonFieldType"),
-    "JsonObjectLength": ("app.services._governed_mutations.process_identity", "JsonObjectLength"),
-    "JsonType": ("app.services._governed_mutations.process_identity", "JsonType"),
-    "PROCESS_ALLOWED_APPROVER_ROLES": (
-        "app.services._governed_mutations.fixed_policy",
-        "PROCESS_ALLOWED_APPROVER_ROLES",
-    ),
-    "PROCESS_CREATE_KIND": ("app.services._governed_mutations.process_mutations", "PROCESS_CREATE_KIND"),
-    "SCENARIO_KEY": ("app.services._governed_mutations.fixed_policy", "SCENARIO_KEY"),
-    "THREAT_EDIT_KIND": ("app.services._governed_mutations.threat_identity", "THREAT_EDIT_KIND"),
-    "VENDOR_ALLOWED_APPROVER_ROLES": (
-        "app.services._governed_mutations.fixed_vendor_policy",
-        "VENDOR_ALLOWED_APPROVER_ROLES",
-    ),
-    "VENDOR_ARCHIVE_KIND": ("app.services._governed_mutations.vendor_identity", "VENDOR_ARCHIVE_KIND"),
-    "VENDOR_CHILD_KINDS": ("app.services._governed_mutations.vendor_identity", "VENDOR_CHILD_KINDS"),
-    "VENDOR_CREATE_KIND": ("app.services._governed_mutations.vendor_identity", "VENDOR_CREATE_KIND"),
-    "VENDOR_EDIT_KIND": ("app.services._governed_mutations.vendor_identity", "VENDOR_EDIT_KIND"),
-    "VENDOR_RELATIONSHIP_KINDS": ("app.services._governed_mutations.vendor_identity", "VENDOR_RELATIONSHIP_KINDS"),
-    "VENDOR_SCENARIO_KEY": ("app.services._governed_mutations.fixed_vendor_policy", "VENDOR_SCENARIO_KEY"),
-    "acquire_asset_name_lock": ("app.services._governed_mutations.asset_mutations", "acquire_asset_name_lock"),
-    "acquire_vendor_creation_name_lock": (
-        "app.services._governed_mutations.vendor_mutations",
-        "acquire_vendor_creation_name_lock",
-    ),
-    "active_governed_process_mutation_ids": (
-        "app.services._governed_mutations.process_updates",
-        "active_governed_process_mutation_ids",
-    ),
-    "actor_safe_pending_changes": ("app.services._governed_mutations.projection", "actor_safe_pending_changes"),
-    "actor_safe_process_snapshots": ("app.services._governed_mutations.projection", "actor_safe_process_snapshots"),
-    "any_governed_mutation_proposal_exists_clause": (
-        "app.services._governed_mutations.process_identity",
-        "any_governed_mutation_proposal_exists_clause",
-    ),
-    "apply_process_relationship_state": (
-        "app.services._governed_mutations.process_relationships",
-        "apply_process_relationship_state",
-    ),
-    "approve_asset_mutation": ("app.services._governed_mutations.asset_resolution", "approve_asset_mutation"),
-    "approve_extended_process_mutation": (
-        "app.services._governed_mutations.resolution_extensions",
-        "approve_extended_process_mutation",
-    ),
-    "approve_governed_mutation": ("app.services._governed_mutations.resolution", "approve_governed_mutation"),
-    "approve_threat_mutation": ("app.services._governed_mutations.threat_resolution", "approve_threat_mutation"),
-    "approve_vendor_mutation": ("app.services._governed_mutations.vendor_resolution", "approve_vendor_mutation"),
-    "assert_no_pending_process_mutation": (
-        "app.services._governed_mutations.process_updates",
-        "assert_no_pending_process_mutation",
-    ),
-    "assert_no_pending_threat_mutation": (
-        "app.services._governed_mutations.threat_mutations",
-        "assert_no_pending_threat_mutation",
-    ),
-    "assert_no_pending_vendor_mutation": (
-        "app.services._governed_mutations.vendor_mutations",
-        "assert_no_pending_vendor_mutation",
-    ),
-    "asset_impact_from_derived": ("app.services._governed_mutations.asset_impact", "asset_impact_from_derived"),
-    "asset_impact_is_protected": ("app.services._governed_mutations.asset_impact", "asset_impact_is_protected"),
-    "can_live_resolve_asset_proposal": (
-        "app.services._governed_mutations.fixed_asset_policy",
-        "can_live_resolve_asset_proposal",
-    ),
-    "cancel_asset_mutation": ("app.services._governed_mutations.asset_resolution", "cancel_asset_mutation"),
-    "cancel_extended_process_mutation": (
-        "app.services._governed_mutations.resolution_extensions",
-        "cancel_extended_process_mutation",
-    ),
-    "cancel_governed_mutation": ("app.services._governed_mutations.resolution", "cancel_governed_mutation"),
-    "cancel_threat_mutation": ("app.services._governed_mutations.threat_resolution", "cancel_threat_mutation"),
-    "cancel_vendor_mutation": ("app.services._governed_mutations.vendor_resolution", "cancel_vendor_mutation"),
-    "canonical_process_display_name": (
-        "app.services._governed_mutations.process_identity",
-        "canonical_process_display_name",
-    ),
-    "duplicate_asset_display_name_exists": (
-        "app.services._governed_mutations.asset_mutations",
-        "duplicate_asset_display_name_exists",
-    ),
-    "exact_governed_process_proposal_exists_clause": (
-        "app.services._governed_mutations.process_identity",
-        "exact_governed_process_proposal_exists_clause",
-    ),
-    "governed_process_role_match_clause": (
-        "app.services._governed_mutations.process_identity",
-        "governed_process_role_match_clause",
-    ),
-    "governed_proposal_dispatch_kind": (
-        "app.services._governed_mutations.resolution",
-        "governed_proposal_dispatch_kind",
-    ),
-    "is_asset_governed_kind": ("app.services._governed_mutations.asset_identity", "is_asset_governed_kind"),
-    "is_exact_governed_process_proposal": (
-        "app.services._governed_mutations.process_identity",
-        "is_exact_governed_process_proposal",
-    ),
-    "is_extended_process_kind": ("app.services._governed_mutations.process_mutations", "is_extended_process_kind"),
-    "is_live_eligible_accountability_resolver": (
-        "app.services._governed_mutations.fixed_accountability_policy",
-        "is_live_eligible_accountability_resolver",
-    ),
-    "is_live_eligible_asset_resolver": (
-        "app.services._governed_mutations.fixed_asset_policy",
-        "is_live_eligible_asset_resolver",
-    ),
-    "is_live_eligible_vendor_resolver": (
-        "app.services._governed_mutations.fixed_vendor_policy",
-        "is_live_eligible_vendor_resolver",
-    ),
-    "is_vendor_governed_kind": ("app.services._governed_mutations.vendor_identity", "is_vendor_governed_kind"),
-    "live_asset_resolver_approval_ids": (
-        "app.services._governed_mutations.asset_identity",
-        "live_asset_resolver_approval_ids",
-    ),
-    "load_asset_visibility_scenarios": (
-        "app.services._governed_mutations.fixed_asset_policy",
-        "load_asset_visibility_scenarios",
-    ),
-    "load_fixed_accountability_scenario": (
-        "app.services._governed_mutations.fixed_accountability_policy",
-        "load_fixed_accountability_scenario",
-    ),
-    "load_fixed_accountability_scenario_for_update": (
-        "app.services._governed_mutations.fixed_accountability_policy",
-        "load_fixed_accountability_scenario_for_update",
-    ),
-    "load_fixed_asset_scenario": ("app.services._governed_mutations.fixed_asset_policy", "load_fixed_asset_scenario"),
-    "load_fixed_asset_scenario_for_update": (
-        "app.services._governed_mutations.fixed_asset_policy",
-        "load_fixed_asset_scenario_for_update",
-    ),
-    "load_fixed_process_scenario": ("app.services._governed_mutations.fixed_policy", "load_fixed_process_scenario"),
-    "load_fixed_process_scenario_for_update": (
-        "app.services._governed_mutations.fixed_policy",
-        "load_fixed_process_scenario_for_update",
-    ),
-    "load_fixed_vendor_scenario": (
-        "app.services._governed_mutations.fixed_vendor_policy",
-        "load_fixed_vendor_scenario",
-    ),
-    "load_fixed_vendor_scenario_for_update": (
-        "app.services._governed_mutations.fixed_vendor_policy",
-        "load_fixed_vendor_scenario_for_update",
-    ),
-    "load_process_downstream_assets_for_update": (
-        "app.services._governed_mutations.process_updates",
-        "load_process_downstream_assets_for_update",
-    ),
-    "load_vendor_visibility_scenarios": (
-        "app.services._governed_mutations.fixed_vendor_policy",
-        "load_vendor_visibility_scenarios",
-    ),
-    "lock_process_relationship_targets": (
-        "app.services._governed_mutations.process_relationships",
-        "lock_process_relationship_targets",
-    ),
-    "process_impact_resource": ("app.services._governed_mutations.process_relationships", "process_impact_resource"),
-    "protected_vendor_ids_requiring_approval": (
-        "app.services._governed_mutations.vendor_mutations",
-        "protected_vendor_ids_requiring_approval",
-    ),
-    "reject_asset_mutation": ("app.services._governed_mutations.asset_resolution", "reject_asset_mutation"),
-    "reject_extended_process_mutation": (
-        "app.services._governed_mutations.resolution_extensions",
-        "reject_extended_process_mutation",
-    ),
-    "reject_governed_mutation": ("app.services._governed_mutations.resolution", "reject_governed_mutation"),
-    "reject_threat_mutation": ("app.services._governed_mutations.threat_resolution", "reject_threat_mutation"),
-    "reject_vendor_mutation": ("app.services._governed_mutations.vendor_resolution", "reject_vendor_mutation"),
-    "role_visible_in_snapshot": ("app.services._governed_mutations.composite_policy", "role_visible_in_snapshot"),
-    "strict_extended_process_identity": (
-        "app.services._governed_mutations.process_mutations",
-        "strict_extended_process_identity",
-    ),
-    "strict_governed_process_identity": (
-        "app.services._governed_mutations.process_identity",
-        "strict_governed_process_identity",
-    ),
-    "strict_governed_process_notification_identity": (
-        "app.services._governed_mutations.notification_identity",
-        "strict_governed_process_notification_identity",
-    ),
-    "strict_threat_mutation_kind": ("app.services._governed_mutations.threat_identity", "strict_threat_mutation_kind"),
-    "strict_vendor_mutation_kind": ("app.services._governed_mutations.vendor_identity", "strict_vendor_mutation_kind"),
-    "submit_asset_archive_if_required": (
-        "app.services._governed_mutations.asset_mutations",
-        "submit_asset_archive_if_required",
-    ),
-    "submit_asset_creation_if_required": (
-        "app.services._governed_mutations.asset_mutations",
-        "submit_asset_creation_if_required",
-    ),
-    "submit_asset_edit_if_required": (
-        "app.services._governed_mutations.asset_mutations",
-        "submit_asset_edit_if_required",
-    ),
-    "submit_asset_link_mutation_if_required": (
-        "app.services._governed_mutations.asset_mutations",
-        "submit_asset_link_mutation_if_required",
-    ),
-    "submit_process_archive_if_required": (
-        "app.services._governed_mutations.process_mutations",
-        "submit_process_archive_if_required",
-    ),
-    "submit_process_creation_if_required": (
-        "app.services._governed_mutations.process_mutations",
-        "submit_process_creation_if_required",
-    ),
-    "submit_process_mutation_if_required": (
-        "app.services._governed_mutations.process_updates",
-        "submit_process_mutation_if_required",
-    ),
-    "submit_process_relationship_mutation": (
-        "app.services._governed_mutations.process_mutations",
-        "submit_process_relationship_mutation",
-    ),
-    "submit_threat_steward_edit_if_required": (
-        "app.services._governed_mutations.threat_mutations",
-        "submit_threat_steward_edit_if_required",
-    ),
-    "submit_vendor_archive_if_required": (
-        "app.services._governed_mutations.vendor_mutations",
-        "submit_vendor_archive_if_required",
-    ),
-    "submit_vendor_child_mutation_if_required": (
-        "app.services._governed_mutations.vendor_mutations",
-        "submit_vendor_child_mutation_if_required",
-    ),
-    "submit_vendor_creation_if_required": (
-        "app.services._governed_mutations.vendor_mutations",
-        "submit_vendor_creation_if_required",
-    ),
-    "submit_vendor_edit_if_required": (
-        "app.services._governed_mutations.vendor_mutations",
-        "submit_vendor_edit_if_required",
-    ),
-    "submit_vendor_relationship_mutation_if_required": (
-        "app.services._governed_mutations.vendor_mutations",
-        "submit_vendor_relationship_mutation_if_required",
-    ),
-    "valid_asset_approval_ids": ("app.services._governed_mutations.asset_identity", "valid_asset_approval_ids"),
-    "valid_asset_governed_envelope": (
-        "app.services._governed_mutations.asset_identity",
-        "valid_asset_governed_envelope",
-    ),
-    "valid_extended_process_approval_ids": (
-        "app.services._governed_mutations.process_mutations",
-        "valid_extended_process_approval_ids",
-    ),
-    "valid_governed_process_proposal_exists_clause": (
-        "app.services._governed_mutations.process_identity",
-        "valid_governed_process_proposal_exists_clause",
-    ),
-    "vendor_impact_from_derived": ("app.services._governed_mutations.vendor_impact", "vendor_impact_from_derived"),
-    "vendor_impact_is_protected": ("app.services._governed_mutations.vendor_impact", "vendor_impact_is_protected"),
+    "ACCOUNTABILITY_ALLOWED_APPROVER_ROLES": lambda: import_module(
+        "app.services._governed_mutations.fixed_accountability_policy"
+    ).ACCOUNTABILITY_ALLOWED_APPROVER_ROLES,
+    "ACCOUNTABILITY_SCENARIO_KEY": lambda: import_module(
+        "app.services._governed_mutations.fixed_accountability_policy"
+    ).ACCOUNTABILITY_SCENARIO_KEY,
+    "ASSET_ALLOWED_APPROVER_ROLES": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).ASSET_ALLOWED_APPROVER_ROLES,
+    "ASSET_ARCHIVE_KIND": lambda: import_module("app.services._governed_mutations.asset_identity").ASSET_ARCHIVE_KIND,
+    "ASSET_EDIT_KIND": lambda: import_module("app.services._governed_mutations.asset_identity").ASSET_EDIT_KIND,
+    "ASSET_RELATIONSHIP_KINDS": lambda: import_module(
+        "app.services._governed_mutations.asset_identity"
+    ).ASSET_RELATIONSHIP_KINDS,
+    "ASSET_SCENARIO_KEY": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).ASSET_SCENARIO_KEY,
+    "ExtendedProcessMutationIdentity": lambda: import_module(
+        "app.services._governed_mutations.process_mutations"
+    ).ExtendedProcessMutationIdentity,
+    "FIXED_ACCOUNTABILITY_POLICY": lambda: import_module(
+        "app.services._governed_mutations.fixed_accountability_policy"
+    ).FIXED_ACCOUNTABILITY_POLICY,
+    "FIXED_ASSET_POLICY": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).FIXED_ASSET_POLICY,
+    "FIXED_PROCESS_POLICY": lambda: import_module("app.services._governed_mutations.fixed_policy").FIXED_PROCESS_POLICY,
+    "FIXED_VENDOR_POLICY": lambda: import_module(
+        "app.services._governed_mutations.fixed_vendor_policy"
+    ).FIXED_VENDOR_POLICY,
+    "FixedAccountabilityPolicyDefinition": lambda: import_module(
+        "app.services._governed_mutations.fixed_accountability_policy"
+    ).FixedAccountabilityPolicyDefinition,
+    "FixedAssetPolicyDefinition": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).FixedAssetPolicyDefinition,
+    "FixedProcessPolicyDefinition": lambda: import_module(
+        "app.services._governed_mutations.fixed_policy"
+    ).FixedProcessPolicyDefinition,
+    "FixedVendorPolicyDefinition": lambda: import_module(
+        "app.services._governed_mutations.fixed_vendor_policy"
+    ).FixedVendorPolicyDefinition,
+    "GovernedProcessIdentity": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).GovernedProcessIdentity,
+    "IdentityTrim": lambda: import_module("app.services._governed_mutations.process_identity").IdentityTrim,
+    "InvalidGovernedProcessIdentity": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).InvalidGovernedProcessIdentity,
+    "InvalidGovernedProcessNotificationIdentity": lambda: import_module(
+        "app.services._governed_mutations.notification_identity"
+    ).InvalidGovernedProcessNotificationIdentity,
+    "JsonFieldArrayLength": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).JsonFieldArrayLength,
+    "JsonFieldArrayText": lambda: import_module("app.services._governed_mutations.process_identity").JsonFieldArrayText,
+    "JsonFieldBoolean": lambda: import_module("app.services._governed_mutations.process_identity").JsonFieldBoolean,
+    "JsonFieldText": lambda: import_module("app.services._governed_mutations.process_identity").JsonFieldText,
+    "JsonFieldType": lambda: import_module("app.services._governed_mutations.process_identity").JsonFieldType,
+    "JsonObjectLength": lambda: import_module("app.services._governed_mutations.process_identity").JsonObjectLength,
+    "JsonType": lambda: import_module("app.services._governed_mutations.process_identity").JsonType,
+    "PROCESS_ALLOWED_APPROVER_ROLES": lambda: import_module(
+        "app.services._governed_mutations.fixed_policy"
+    ).PROCESS_ALLOWED_APPROVER_ROLES,
+    "PROCESS_CREATE_KIND": lambda: import_module(
+        "app.services._governed_mutations.process_mutations"
+    ).PROCESS_CREATE_KIND,
+    "SCENARIO_KEY": lambda: import_module("app.services._governed_mutations.fixed_policy").SCENARIO_KEY,
+    "THREAT_EDIT_KIND": lambda: import_module("app.services._governed_mutations.threat_identity").THREAT_EDIT_KIND,
+    "VENDOR_ALLOWED_APPROVER_ROLES": lambda: import_module(
+        "app.services._governed_mutations.fixed_vendor_policy"
+    ).VENDOR_ALLOWED_APPROVER_ROLES,
+    "VENDOR_ARCHIVE_KIND": lambda: import_module(
+        "app.services._governed_mutations.vendor_identity"
+    ).VENDOR_ARCHIVE_KIND,
+    "VENDOR_CHILD_KINDS": lambda: import_module("app.services._governed_mutations.vendor_identity").VENDOR_CHILD_KINDS,
+    "VENDOR_CREATE_KIND": lambda: import_module("app.services._governed_mutations.vendor_identity").VENDOR_CREATE_KIND,
+    "VENDOR_EDIT_KIND": lambda: import_module("app.services._governed_mutations.vendor_identity").VENDOR_EDIT_KIND,
+    "VENDOR_RELATIONSHIP_KINDS": lambda: import_module(
+        "app.services._governed_mutations.vendor_identity"
+    ).VENDOR_RELATIONSHIP_KINDS,
+    "VENDOR_SCENARIO_KEY": lambda: import_module(
+        "app.services._governed_mutations.fixed_vendor_policy"
+    ).VENDOR_SCENARIO_KEY,
+    "acquire_asset_name_lock": lambda: import_module(
+        "app.services._governed_mutations.asset_mutations"
+    ).acquire_asset_name_lock,
+    "acquire_vendor_creation_name_lock": lambda: import_module(
+        "app.services._governed_mutations.vendor_mutations"
+    ).acquire_vendor_creation_name_lock,
+    "active_governed_process_mutation_ids": lambda: import_module(
+        "app.services._governed_mutations.process_updates"
+    ).active_governed_process_mutation_ids,
+    "actor_safe_pending_changes": lambda: import_module(
+        "app.services._governed_mutations.projection"
+    ).actor_safe_pending_changes,
+    "actor_safe_process_snapshots": lambda: import_module(
+        "app.services._governed_mutations.projection"
+    ).actor_safe_process_snapshots,
+    "any_governed_mutation_proposal_exists_clause": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).any_governed_mutation_proposal_exists_clause,
+    "apply_process_relationship_state": lambda: import_module(
+        "app.services._governed_mutations.process_relationships"
+    ).apply_process_relationship_state,
+    "approve_asset_mutation": lambda: import_module(
+        "app.services._governed_mutations.asset_resolution"
+    ).approve_asset_mutation,
+    "approve_extended_process_mutation": lambda: import_module(
+        "app.services._governed_mutations.resolution_extensions"
+    ).approve_extended_process_mutation,
+    "approve_governed_mutation": lambda: import_module(
+        "app.services._governed_mutations.resolution"
+    ).approve_governed_mutation,
+    "approve_threat_mutation": lambda: import_module(
+        "app.services._governed_mutations.threat_resolution"
+    ).approve_threat_mutation,
+    "approve_vendor_mutation": lambda: import_module(
+        "app.services._governed_mutations.vendor_resolution"
+    ).approve_vendor_mutation,
+    "assert_no_pending_process_mutation": lambda: import_module(
+        "app.services._governed_mutations.process_updates"
+    ).assert_no_pending_process_mutation,
+    "assert_no_pending_threat_mutation": lambda: import_module(
+        "app.services._governed_mutations.threat_mutations"
+    ).assert_no_pending_threat_mutation,
+    "assert_no_pending_vendor_mutation": lambda: import_module(
+        "app.services._governed_mutations.vendor_mutations"
+    ).assert_no_pending_vendor_mutation,
+    "asset_impact_from_derived": lambda: import_module(
+        "app.services._governed_mutations.asset_impact"
+    ).asset_impact_from_derived,
+    "asset_impact_is_protected": lambda: import_module(
+        "app.services._governed_mutations.asset_impact"
+    ).asset_impact_is_protected,
+    "can_live_resolve_asset_proposal": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).can_live_resolve_asset_proposal,
+    "cancel_asset_mutation": lambda: import_module(
+        "app.services._governed_mutations.asset_resolution"
+    ).cancel_asset_mutation,
+    "cancel_extended_process_mutation": lambda: import_module(
+        "app.services._governed_mutations.resolution_extensions"
+    ).cancel_extended_process_mutation,
+    "cancel_governed_mutation": lambda: import_module(
+        "app.services._governed_mutations.resolution"
+    ).cancel_governed_mutation,
+    "cancel_threat_mutation": lambda: import_module(
+        "app.services._governed_mutations.threat_resolution"
+    ).cancel_threat_mutation,
+    "cancel_vendor_mutation": lambda: import_module(
+        "app.services._governed_mutations.vendor_resolution"
+    ).cancel_vendor_mutation,
+    "canonical_process_display_name": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).canonical_process_display_name,
+    "duplicate_asset_display_name_exists": lambda: import_module(
+        "app.services._governed_mutations.asset_mutations"
+    ).duplicate_asset_display_name_exists,
+    "exact_governed_process_proposal_exists_clause": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).exact_governed_process_proposal_exists_clause,
+    "governed_process_role_match_clause": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).governed_process_role_match_clause,
+    "governed_proposal_dispatch_kind": lambda: import_module(
+        "app.services._governed_mutations.resolution"
+    ).governed_proposal_dispatch_kind,
+    "is_asset_governed_kind": lambda: import_module(
+        "app.services._governed_mutations.asset_identity"
+    ).is_asset_governed_kind,
+    "is_exact_governed_process_proposal": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).is_exact_governed_process_proposal,
+    "is_extended_process_kind": lambda: import_module(
+        "app.services._governed_mutations.process_mutations"
+    ).is_extended_process_kind,
+    "is_live_eligible_accountability_resolver": lambda: import_module(
+        "app.services._governed_mutations.fixed_accountability_policy"
+    ).is_live_eligible_accountability_resolver,
+    "is_live_eligible_asset_resolver": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).is_live_eligible_asset_resolver,
+    "is_live_eligible_vendor_resolver": lambda: import_module(
+        "app.services._governed_mutations.fixed_vendor_policy"
+    ).is_live_eligible_vendor_resolver,
+    "is_vendor_governed_kind": lambda: import_module(
+        "app.services._governed_mutations.vendor_identity"
+    ).is_vendor_governed_kind,
+    "live_asset_resolver_approval_ids": lambda: import_module(
+        "app.services._governed_mutations.asset_identity"
+    ).live_asset_resolver_approval_ids,
+    "load_asset_visibility_scenarios": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).load_asset_visibility_scenarios,
+    "load_fixed_accountability_scenario": lambda: import_module(
+        "app.services._governed_mutations.fixed_accountability_policy"
+    ).load_fixed_accountability_scenario,
+    "load_fixed_accountability_scenario_for_update": lambda: import_module(
+        "app.services._governed_mutations.fixed_accountability_policy"
+    ).load_fixed_accountability_scenario_for_update,
+    "load_fixed_asset_scenario": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).load_fixed_asset_scenario,
+    "load_fixed_asset_scenario_for_update": lambda: import_module(
+        "app.services._governed_mutations.fixed_asset_policy"
+    ).load_fixed_asset_scenario_for_update,
+    "load_fixed_process_scenario": lambda: import_module(
+        "app.services._governed_mutations.fixed_policy"
+    ).load_fixed_process_scenario,
+    "load_fixed_process_scenario_for_update": lambda: import_module(
+        "app.services._governed_mutations.fixed_policy"
+    ).load_fixed_process_scenario_for_update,
+    "load_fixed_vendor_scenario": lambda: import_module(
+        "app.services._governed_mutations.fixed_vendor_policy"
+    ).load_fixed_vendor_scenario,
+    "load_fixed_vendor_scenario_for_update": lambda: import_module(
+        "app.services._governed_mutations.fixed_vendor_policy"
+    ).load_fixed_vendor_scenario_for_update,
+    "load_process_downstream_assets_for_update": lambda: import_module(
+        "app.services._governed_mutations.process_updates"
+    ).load_process_downstream_assets_for_update,
+    "load_vendor_visibility_scenarios": lambda: import_module(
+        "app.services._governed_mutations.fixed_vendor_policy"
+    ).load_vendor_visibility_scenarios,
+    "lock_process_relationship_targets": lambda: import_module(
+        "app.services._governed_mutations.process_relationships"
+    ).lock_process_relationship_targets,
+    "process_impact_resource": lambda: import_module(
+        "app.services._governed_mutations.process_relationships"
+    ).process_impact_resource,
+    "protected_vendor_ids_requiring_approval": lambda: import_module(
+        "app.services._governed_mutations.vendor_mutations"
+    ).protected_vendor_ids_requiring_approval,
+    "reject_asset_mutation": lambda: import_module(
+        "app.services._governed_mutations.asset_resolution"
+    ).reject_asset_mutation,
+    "reject_extended_process_mutation": lambda: import_module(
+        "app.services._governed_mutations.resolution_extensions"
+    ).reject_extended_process_mutation,
+    "reject_governed_mutation": lambda: import_module(
+        "app.services._governed_mutations.resolution"
+    ).reject_governed_mutation,
+    "reject_threat_mutation": lambda: import_module(
+        "app.services._governed_mutations.threat_resolution"
+    ).reject_threat_mutation,
+    "reject_vendor_mutation": lambda: import_module(
+        "app.services._governed_mutations.vendor_resolution"
+    ).reject_vendor_mutation,
+    "role_visible_in_snapshot": lambda: import_module(
+        "app.services._governed_mutations.composite_policy"
+    ).role_visible_in_snapshot,
+    "strict_extended_process_identity": lambda: import_module(
+        "app.services._governed_mutations.process_mutations"
+    ).strict_extended_process_identity,
+    "strict_governed_process_identity": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).strict_governed_process_identity,
+    "strict_governed_process_notification_identity": lambda: import_module(
+        "app.services._governed_mutations.notification_identity"
+    ).strict_governed_process_notification_identity,
+    "strict_threat_mutation_kind": lambda: import_module(
+        "app.services._governed_mutations.threat_identity"
+    ).strict_threat_mutation_kind,
+    "strict_vendor_mutation_kind": lambda: import_module(
+        "app.services._governed_mutations.vendor_identity"
+    ).strict_vendor_mutation_kind,
+    "submit_asset_archive_if_required": lambda: import_module(
+        "app.services._governed_mutations.asset_mutations"
+    ).submit_asset_archive_if_required,
+    "submit_asset_creation_if_required": lambda: import_module(
+        "app.services._governed_mutations.asset_mutations"
+    ).submit_asset_creation_if_required,
+    "submit_asset_edit_if_required": lambda: import_module(
+        "app.services._governed_mutations.asset_mutations"
+    ).submit_asset_edit_if_required,
+    "submit_asset_link_mutation_if_required": lambda: import_module(
+        "app.services._governed_mutations.asset_mutations"
+    ).submit_asset_link_mutation_if_required,
+    "submit_process_archive_if_required": lambda: import_module(
+        "app.services._governed_mutations.process_mutations"
+    ).submit_process_archive_if_required,
+    "submit_process_creation_if_required": lambda: import_module(
+        "app.services._governed_mutations.process_mutations"
+    ).submit_process_creation_if_required,
+    "submit_process_mutation_if_required": lambda: import_module(
+        "app.services._governed_mutations.process_updates"
+    ).submit_process_mutation_if_required,
+    "submit_process_relationship_mutation": lambda: import_module(
+        "app.services._governed_mutations.process_mutations"
+    ).submit_process_relationship_mutation,
+    "submit_threat_steward_edit_if_required": lambda: import_module(
+        "app.services._governed_mutations.threat_mutations"
+    ).submit_threat_steward_edit_if_required,
+    "submit_vendor_archive_if_required": lambda: import_module(
+        "app.services._governed_mutations.vendor_mutations"
+    ).submit_vendor_archive_if_required,
+    "submit_vendor_child_mutation_if_required": lambda: import_module(
+        "app.services._governed_mutations.vendor_mutations"
+    ).submit_vendor_child_mutation_if_required,
+    "submit_vendor_creation_if_required": lambda: import_module(
+        "app.services._governed_mutations.vendor_mutations"
+    ).submit_vendor_creation_if_required,
+    "submit_vendor_edit_if_required": lambda: import_module(
+        "app.services._governed_mutations.vendor_mutations"
+    ).submit_vendor_edit_if_required,
+    "submit_vendor_relationship_mutation_if_required": lambda: import_module(
+        "app.services._governed_mutations.vendor_mutations"
+    ).submit_vendor_relationship_mutation_if_required,
+    "valid_asset_approval_ids": lambda: import_module(
+        "app.services._governed_mutations.asset_identity"
+    ).valid_asset_approval_ids,
+    "valid_asset_governed_envelope": lambda: import_module(
+        "app.services._governed_mutations.asset_identity"
+    ).valid_asset_governed_envelope,
+    "valid_extended_process_approval_ids": lambda: import_module(
+        "app.services._governed_mutations.process_mutations"
+    ).valid_extended_process_approval_ids,
+    "valid_governed_process_proposal_exists_clause": lambda: import_module(
+        "app.services._governed_mutations.process_identity"
+    ).valid_governed_process_proposal_exists_clause,
+    "vendor_impact_from_derived": lambda: import_module(
+        "app.services._governed_mutations.vendor_impact"
+    ).vendor_impact_from_derived,
+    "vendor_impact_is_protected": lambda: import_module(
+        "app.services._governed_mutations.vendor_impact"
+    ).vendor_impact_is_protected,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

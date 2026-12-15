@@ -135,99 +135,112 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "VendorOrphanCompletion": ("app.services._vendor_governance.apply", "VendorOrphanCompletion"),
-    "apply_vendor_archive": ("app.services._vendor_governance.apply", "apply_vendor_archive"),
-    "apply_vendor_child_archive": ("app.services._vendor_governance.apply", "apply_vendor_child_archive"),
-    "apply_vendor_child_create": ("app.services._vendor_governance.apply", "apply_vendor_child_create"),
-    "apply_vendor_child_edit": ("app.services._vendor_governance.apply", "apply_vendor_child_edit"),
-    "apply_vendor_create": ("app.services._vendor_governance.apply", "apply_vendor_create"),
-    "apply_vendor_edit": ("app.services._vendor_governance.apply", "apply_vendor_edit"),
-    "archive_vendor_contract_detail": (
-        "app.services._vendor_governance.contract_lifecycle",
-        "archive_vendor_contract_detail",
-    ),
-    "create_vendor_contract_detail": (
-        "app.services._vendor_governance.contract_lifecycle",
-        "create_vendor_contract_detail",
-    ),
-    "list_vendor_contract_collection": (
-        "app.services._vendor_governance.contract_lifecycle",
-        "list_vendor_contract_collection",
-    ),
-    "restore_vendor_contract_detail": (
-        "app.services._vendor_governance.contract_lifecycle",
-        "restore_vendor_contract_detail",
-    ),
-    "update_vendor_contract_detail": (
-        "app.services._vendor_governance.contract_lifecycle",
-        "update_vendor_contract_detail",
-    ),
-    "archive_vendor_detail": ("app.services._vendor_governance.lifecycle", "archive_vendor_detail"),
-    "create_vendor_detail": ("app.services._vendor_governance.lifecycle", "create_vendor_detail"),
-    "read_vendor_detail": ("app.services._vendor_governance.lifecycle", "read_vendor_detail"),
-    "restore_vendor_detail": ("app.services._vendor_governance.lifecycle", "restore_vendor_detail"),
-    "update_vendor_detail": ("app.services._vendor_governance.lifecycle", "update_vendor_detail"),
-    "VendorLinkField": ("app.services._vendor_governance.links", "VendorLinkField"),
-    "VendorLinkModel": ("app.services._vendor_governance.links", "VendorLinkModel"),
-    "create_vendor_link": ("app.services._vendor_governance.links", "create_vendor_link"),
-    "delete_vendor_link": ("app.services._vendor_governance.links", "delete_vendor_link"),
-    "get_existing_link": ("app.services._vendor_governance.links", "get_existing_link"),
-    "require_vendor_access": ("app.services._vendor_governance.links", "require_vendor_access"),
-    "assert_vendor_archive_allowed": ("app.services._vendor_governance.policy", "assert_vendor_archive_allowed"),
-    "assert_vendor_assignment_lookup_allowed": (
-        "app.services._vendor_governance.policy",
-        "assert_vendor_assignment_lookup_allowed",
-    ),
-    "assert_vendor_create_allowed": ("app.services._vendor_governance.policy", "assert_vendor_create_allowed"),
-    "assert_vendor_export_allowed": ("app.services._vendor_governance.policy", "assert_vendor_export_allowed"),
-    "assert_vendor_governance_update_allowed": (
-        "app.services._vendor_governance.policy",
-        "assert_vendor_governance_update_allowed",
-    ),
-    "assert_vendor_list_allowed": ("app.services._vendor_governance.policy", "assert_vendor_list_allowed"),
-    "assert_vendor_not_pending_governance": (
-        "app.services._vendor_governance.policy",
-        "assert_vendor_not_pending_governance",
-    ),
-    "assert_vendor_update_allowed": ("app.services._vendor_governance.policy", "assert_vendor_update_allowed"),
-    "lock_vendor_ordinary_mutation": ("app.services._vendor_governance.policy", "lock_vendor_ordinary_mutation"),
-    "get_visible_vendor_risk_ids": ("app.services._vendor_governance.projection", "get_visible_vendor_risk_ids"),
-    "load_vendor_derived_blocks": ("app.services._vendor_governance.projection", "load_vendor_derived_blocks"),
-    "serialize_vendor_list_items": ("app.services._vendor_governance.projection", "serialize_vendor_list_items"),
-    "serialize_vendor_reads": ("app.services._vendor_governance.projection", "serialize_vendor_reads"),
-    "annual_report_rows": ("app.services._vendor_governance.reports", "annual_report_rows"),
-    "dora_register_rows": ("app.services._vendor_governance.reports", "dora_register_rows"),
-    "archive_vendor_sub_outsourcing_detail": (
-        "app.services._vendor_governance.sub_outsourcing_lifecycle",
-        "archive_vendor_sub_outsourcing_detail",
-    ),
-    "create_vendor_sub_outsourcing_detail": (
-        "app.services._vendor_governance.sub_outsourcing_lifecycle",
-        "create_vendor_sub_outsourcing_detail",
-    ),
-    "list_vendor_sub_outsourcing_collection": (
-        "app.services._vendor_governance.sub_outsourcing_lifecycle",
-        "list_vendor_sub_outsourcing_collection",
-    ),
-    "restore_vendor_sub_outsourcing_detail": (
-        "app.services._vendor_governance.sub_outsourcing_lifecycle",
-        "restore_vendor_sub_outsourcing_detail",
-    ),
-    "update_vendor_sub_outsourcing_detail": (
-        "app.services._vendor_governance.sub_outsourcing_lifecycle",
-        "update_vendor_sub_outsourcing_detail",
-    ),
-    "acquire_sub_outsourcing_chain_lock": (
-        "app.services._vendor_governance.sub_outsourcing_policy",
-        "acquire_sub_outsourcing_chain_lock",
-    ),
-    "assert_chain_contract": ("app.services._vendor_governance.sub_outsourcing_policy", "assert_chain_contract"),
-    "assert_chain_predecessor": ("app.services._vendor_governance.sub_outsourcing_policy", "assert_chain_predecessor"),
+    "VendorOrphanCompletion": lambda: import_module("app.services._vendor_governance.apply").VendorOrphanCompletion,
+    "apply_vendor_archive": lambda: import_module("app.services._vendor_governance.apply").apply_vendor_archive,
+    "apply_vendor_child_archive": lambda: import_module(
+        "app.services._vendor_governance.apply"
+    ).apply_vendor_child_archive,
+    "apply_vendor_child_create": lambda: import_module(
+        "app.services._vendor_governance.apply"
+    ).apply_vendor_child_create,
+    "apply_vendor_child_edit": lambda: import_module("app.services._vendor_governance.apply").apply_vendor_child_edit,
+    "apply_vendor_create": lambda: import_module("app.services._vendor_governance.apply").apply_vendor_create,
+    "apply_vendor_edit": lambda: import_module("app.services._vendor_governance.apply").apply_vendor_edit,
+    "archive_vendor_contract_detail": lambda: import_module(
+        "app.services._vendor_governance.contract_lifecycle"
+    ).archive_vendor_contract_detail,
+    "create_vendor_contract_detail": lambda: import_module(
+        "app.services._vendor_governance.contract_lifecycle"
+    ).create_vendor_contract_detail,
+    "list_vendor_contract_collection": lambda: import_module(
+        "app.services._vendor_governance.contract_lifecycle"
+    ).list_vendor_contract_collection,
+    "restore_vendor_contract_detail": lambda: import_module(
+        "app.services._vendor_governance.contract_lifecycle"
+    ).restore_vendor_contract_detail,
+    "update_vendor_contract_detail": lambda: import_module(
+        "app.services._vendor_governance.contract_lifecycle"
+    ).update_vendor_contract_detail,
+    "archive_vendor_detail": lambda: import_module("app.services._vendor_governance.lifecycle").archive_vendor_detail,
+    "create_vendor_detail": lambda: import_module("app.services._vendor_governance.lifecycle").create_vendor_detail,
+    "read_vendor_detail": lambda: import_module("app.services._vendor_governance.lifecycle").read_vendor_detail,
+    "restore_vendor_detail": lambda: import_module("app.services._vendor_governance.lifecycle").restore_vendor_detail,
+    "update_vendor_detail": lambda: import_module("app.services._vendor_governance.lifecycle").update_vendor_detail,
+    "VendorLinkField": lambda: import_module("app.services._vendor_governance.links").VendorLinkField,
+    "VendorLinkModel": lambda: import_module("app.services._vendor_governance.links").VendorLinkModel,
+    "create_vendor_link": lambda: import_module("app.services._vendor_governance.links").create_vendor_link,
+    "delete_vendor_link": lambda: import_module("app.services._vendor_governance.links").delete_vendor_link,
+    "get_existing_link": lambda: import_module("app.services._vendor_governance.links").get_existing_link,
+    "require_vendor_access": lambda: import_module("app.services._vendor_governance.links").require_vendor_access,
+    "assert_vendor_archive_allowed": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).assert_vendor_archive_allowed,
+    "assert_vendor_assignment_lookup_allowed": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).assert_vendor_assignment_lookup_allowed,
+    "assert_vendor_create_allowed": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).assert_vendor_create_allowed,
+    "assert_vendor_export_allowed": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).assert_vendor_export_allowed,
+    "assert_vendor_governance_update_allowed": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).assert_vendor_governance_update_allowed,
+    "assert_vendor_list_allowed": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).assert_vendor_list_allowed,
+    "assert_vendor_not_pending_governance": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).assert_vendor_not_pending_governance,
+    "assert_vendor_update_allowed": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).assert_vendor_update_allowed,
+    "lock_vendor_ordinary_mutation": lambda: import_module(
+        "app.services._vendor_governance.policy"
+    ).lock_vendor_ordinary_mutation,
+    "get_visible_vendor_risk_ids": lambda: import_module(
+        "app.services._vendor_governance.projection"
+    ).get_visible_vendor_risk_ids,
+    "load_vendor_derived_blocks": lambda: import_module(
+        "app.services._vendor_governance.projection"
+    ).load_vendor_derived_blocks,
+    "serialize_vendor_list_items": lambda: import_module(
+        "app.services._vendor_governance.projection"
+    ).serialize_vendor_list_items,
+    "serialize_vendor_reads": lambda: import_module(
+        "app.services._vendor_governance.projection"
+    ).serialize_vendor_reads,
+    "annual_report_rows": lambda: import_module("app.services._vendor_governance.reports").annual_report_rows,
+    "dora_register_rows": lambda: import_module("app.services._vendor_governance.reports").dora_register_rows,
+    "archive_vendor_sub_outsourcing_detail": lambda: import_module(
+        "app.services._vendor_governance.sub_outsourcing_lifecycle"
+    ).archive_vendor_sub_outsourcing_detail,
+    "create_vendor_sub_outsourcing_detail": lambda: import_module(
+        "app.services._vendor_governance.sub_outsourcing_lifecycle"
+    ).create_vendor_sub_outsourcing_detail,
+    "list_vendor_sub_outsourcing_collection": lambda: import_module(
+        "app.services._vendor_governance.sub_outsourcing_lifecycle"
+    ).list_vendor_sub_outsourcing_collection,
+    "restore_vendor_sub_outsourcing_detail": lambda: import_module(
+        "app.services._vendor_governance.sub_outsourcing_lifecycle"
+    ).restore_vendor_sub_outsourcing_detail,
+    "update_vendor_sub_outsourcing_detail": lambda: import_module(
+        "app.services._vendor_governance.sub_outsourcing_lifecycle"
+    ).update_vendor_sub_outsourcing_detail,
+    "acquire_sub_outsourcing_chain_lock": lambda: import_module(
+        "app.services._vendor_governance.sub_outsourcing_policy"
+    ).acquire_sub_outsourcing_chain_lock,
+    "assert_chain_contract": lambda: import_module(
+        "app.services._vendor_governance.sub_outsourcing_policy"
+    ).assert_chain_contract,
+    "assert_chain_predecessor": lambda: import_module(
+        "app.services._vendor_governance.sub_outsourcing_policy"
+    ).assert_chain_predecessor,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

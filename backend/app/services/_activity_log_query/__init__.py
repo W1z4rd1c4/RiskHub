@@ -27,20 +27,28 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "ActivityLogQueryCriteria": ("app.services._activity_log_query.criteria", "ActivityLogQueryCriteria"),
-    "build_activity_log_query_criteria": (
-        "app.services._activity_log_query.criteria",
-        "build_activity_log_query_criteria",
-    ),
-    "list_activity_log_actions": ("app.services._activity_log_query.query", "list_activity_log_actions"),
-    "list_activity_log_actors": ("app.services._activity_log_query.query", "list_activity_log_actors"),
-    "list_activity_log_entity_types": ("app.services._activity_log_query.query", "list_activity_log_entity_types"),
-    "list_activity_log_entries": ("app.services._activity_log_query.query", "list_activity_log_entries"),
+    "ActivityLogQueryCriteria": lambda: import_module(
+        "app.services._activity_log_query.criteria"
+    ).ActivityLogQueryCriteria,
+    "build_activity_log_query_criteria": lambda: import_module(
+        "app.services._activity_log_query.criteria"
+    ).build_activity_log_query_criteria,
+    "list_activity_log_actions": lambda: import_module(
+        "app.services._activity_log_query.query"
+    ).list_activity_log_actions,
+    "list_activity_log_actors": lambda: import_module(
+        "app.services._activity_log_query.query"
+    ).list_activity_log_actors,
+    "list_activity_log_entity_types": lambda: import_module(
+        "app.services._activity_log_query.query"
+    ).list_activity_log_entity_types,
+    "list_activity_log_entries": lambda: import_module(
+        "app.services._activity_log_query.query"
+    ).list_activity_log_entries,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

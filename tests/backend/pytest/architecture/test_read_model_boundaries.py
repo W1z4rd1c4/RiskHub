@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from importlib import import_module
+from inspect import getclosurevars
 from pathlib import Path
 
 import pytest
@@ -134,7 +135,7 @@ def test_cell_loader_with_private_policy_copy_is_detected(monkeypatch, name):
     from tests.backend.pytest import test_architecture_deepening_read_models as locks
 
     loader = _dashboard_metrics.load_risks_by_cell
-    policy = loader.__globals__[name]
+    policy = getclosurevars(loader).globals[name]
 
     def private_copy(*args, **kwargs):
         return policy(*args, **kwargs)
@@ -205,9 +206,8 @@ def test_monitoring_classifier_reexport_keeps_its_existing_population_owner():
         ("apply_control_monitoring_rows", "derive_control_monitoring_snapshot"),
         ("apply_kri_monitoring_rows", "derive_kri_monitoring_snapshot"),
     ]:
-        assert getattr(_monitoring_status, projection).__globals__[derive] is getattr(
-            _monitoring_status, derive
-        )
+        dependencies = getclosurevars(getattr(_monitoring_status, projection)).globals
+        assert dependencies[derive] is getattr(_monitoring_status, derive)
 
 
 @pytest.mark.parametrize(

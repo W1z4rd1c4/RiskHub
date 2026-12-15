@@ -35,25 +35,30 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "DeadlineNotificationExecutionPlan": (
-        "app.services._deadline_execution.contracts",
-        "DeadlineNotificationExecutionPlan",
-    ),
-    "DeadlineNotificationPlan": ("app.services._deadline_execution.contracts", "DeadlineNotificationPlan"),
-    "VisibilityCheck": ("app.services._deadline_execution.contracts", "VisibilityCheck"),
-    "create_deadline_notification": ("app.services._deadline_execution.executor", "create_deadline_notification"),
-    "execute_deadline_notification_plan": (
-        "app.services._deadline_execution.executor",
-        "execute_deadline_notification_plan",
-    ),
-    "has_recent_deadline_notification": ("app.services._deadline_execution.plans", "has_recent_deadline_notification"),
-    "increment_deadline_results": ("app.services._deadline_execution.results", "increment_deadline_results"),
-    "run_deadline_items": ("app.services._deadline_execution.executor", "run_deadline_items"),
+    "DeadlineNotificationExecutionPlan": lambda: import_module(
+        "app.services._deadline_execution.contracts"
+    ).DeadlineNotificationExecutionPlan,
+    "DeadlineNotificationPlan": lambda: import_module(
+        "app.services._deadline_execution.contracts"
+    ).DeadlineNotificationPlan,
+    "VisibilityCheck": lambda: import_module("app.services._deadline_execution.contracts").VisibilityCheck,
+    "create_deadline_notification": lambda: import_module(
+        "app.services._deadline_execution.executor"
+    ).create_deadline_notification,
+    "execute_deadline_notification_plan": lambda: import_module(
+        "app.services._deadline_execution.executor"
+    ).execute_deadline_notification_plan,
+    "has_recent_deadline_notification": lambda: import_module(
+        "app.services._deadline_execution.plans"
+    ).has_recent_deadline_notification,
+    "increment_deadline_results": lambda: import_module(
+        "app.services._deadline_execution.results"
+    ).increment_deadline_results,
+    "run_deadline_items": lambda: import_module("app.services._deadline_execution.executor").run_deadline_items,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

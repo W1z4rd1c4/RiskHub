@@ -22,15 +22,16 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "PERIOD_METRICS": ("app.services._quarterly_comparison.composition", "PERIOD_METRICS"),
-    "SNAPSHOT_METRICS": ("app.services._quarterly_comparison.composition", "SNAPSHOT_METRICS"),
-    "build_quarterly_comparison": ("app.services._quarterly_comparison.composition", "build_quarterly_comparison"),
-    "parse_quarter": ("app.services._quarterly_comparison.periods", "parse_quarter"),
+    "PERIOD_METRICS": lambda: import_module("app.services._quarterly_comparison.composition").PERIOD_METRICS,
+    "SNAPSHOT_METRICS": lambda: import_module("app.services._quarterly_comparison.composition").SNAPSHOT_METRICS,
+    "build_quarterly_comparison": lambda: import_module(
+        "app.services._quarterly_comparison.composition"
+    ).build_quarterly_comparison,
+    "parse_quarter": lambda: import_module("app.services._quarterly_comparison.periods").parse_quarter,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

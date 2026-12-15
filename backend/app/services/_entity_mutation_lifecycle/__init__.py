@@ -59,38 +59,54 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "archive_control_detail": ("app.services._entity_mutation_lifecycle.archive_plans", "archive_control_detail"),
-    "archive_control_no_commit": ("app.services._entity_mutation_lifecycle.archive_plans", "archive_control_no_commit"),
-    "archive_kri_detail": ("app.services._entity_mutation_lifecycle.archive_plans", "archive_kri_detail"),
-    "archive_kri_no_commit": ("app.services._entity_mutation_lifecycle.archive_plans", "archive_kri_no_commit"),
-    "archive_risk_detail": ("app.services._entity_mutation_lifecycle.archive_plans", "archive_risk_detail"),
-    "archive_risk_no_commit": ("app.services._entity_mutation_lifecycle.archive_plans", "archive_risk_no_commit"),
-    "assert_can_request_delete_control": (
-        "app.services._entity_mutation_lifecycle.archive_plans",
-        "assert_can_request_delete_control",
-    ),
-    "assert_can_request_delete_kri": (
-        "app.services._entity_mutation_lifecycle.archive_plans",
-        "assert_can_request_delete_kri",
-    ),
-    "assert_can_request_delete_risk": (
-        "app.services._entity_mutation_lifecycle.archive_plans",
-        "assert_can_request_delete_risk",
-    ),
-    "create_control_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "create_control_detail"),
-    "create_kri_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "create_kri_detail"),
-    "create_risk_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "create_risk_detail"),
-    "restore_control_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "restore_control_detail"),
-    "restore_kri_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "restore_kri_detail"),
-    "restore_risk_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "restore_risk_detail"),
-    "update_control_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "update_control_detail"),
-    "update_kri_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "update_kri_detail"),
-    "update_risk_detail": ("app.services._entity_mutation_lifecycle.lifecycle", "update_risk_detail"),
+    "archive_control_detail": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).archive_control_detail,
+    "archive_control_no_commit": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).archive_control_no_commit,
+    "archive_kri_detail": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).archive_kri_detail,
+    "archive_kri_no_commit": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).archive_kri_no_commit,
+    "archive_risk_detail": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).archive_risk_detail,
+    "archive_risk_no_commit": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).archive_risk_no_commit,
+    "assert_can_request_delete_control": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).assert_can_request_delete_control,
+    "assert_can_request_delete_kri": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).assert_can_request_delete_kri,
+    "assert_can_request_delete_risk": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.archive_plans"
+    ).assert_can_request_delete_risk,
+    "create_control_detail": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.lifecycle"
+    ).create_control_detail,
+    "create_kri_detail": lambda: import_module("app.services._entity_mutation_lifecycle.lifecycle").create_kri_detail,
+    "create_risk_detail": lambda: import_module("app.services._entity_mutation_lifecycle.lifecycle").create_risk_detail,
+    "restore_control_detail": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.lifecycle"
+    ).restore_control_detail,
+    "restore_kri_detail": lambda: import_module("app.services._entity_mutation_lifecycle.lifecycle").restore_kri_detail,
+    "restore_risk_detail": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.lifecycle"
+    ).restore_risk_detail,
+    "update_control_detail": lambda: import_module(
+        "app.services._entity_mutation_lifecycle.lifecycle"
+    ).update_control_detail,
+    "update_kri_detail": lambda: import_module("app.services._entity_mutation_lifecycle.lifecycle").update_kri_detail,
+    "update_risk_detail": lambda: import_module("app.services._entity_mutation_lifecycle.lifecycle").update_risk_detail,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

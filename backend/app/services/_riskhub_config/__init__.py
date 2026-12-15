@@ -91,59 +91,72 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "APPROVER_ROLES": ("app.services._riskhub_config.approval_scenario_roles", "APPROVER_ROLES"),
-    "get_approval_scenario_roles": (
-        "app.services._riskhub_config.approval_scenario_roles",
-        "get_approval_scenario_roles",
-    ),
-    "apply_approval_scenario_changes": (
-        "app.services._riskhub_config.approval_scenarios",
-        "apply_approval_scenario_changes",
-    ),
-    "approval_scenario_to_read": ("app.services._riskhub_config.approval_scenarios", "approval_scenario_to_read"),
-    "load_approval_scenario_for_update": (
-        "app.services._riskhub_config.approval_scenarios",
-        "load_approval_scenario_for_update",
-    ),
-    "validate_fixed_approval_scenario_update": (
-        "app.services._riskhub_config.approval_scenarios",
-        "validate_fixed_approval_scenario_update",
-    ),
-    "DepartmentDependencyCounts": ("app.services._riskhub_config.departments", "DepartmentDependencyCounts"),
-    "department_create_audit_plan": ("app.services._riskhub_config.departments", "department_create_audit_plan"),
-    "department_delete_audit_plan": ("app.services._riskhub_config.departments", "department_delete_audit_plan"),
-    "department_restore_audit_plan": ("app.services._riskhub_config.departments", "department_restore_audit_plan"),
-    "department_to_read": ("app.services._riskhub_config.departments", "department_to_read"),
-    "department_update_audit_plan": ("app.services._riskhub_config.departments", "department_update_audit_plan"),
-    "get_department_dependency_counts": (
-        "app.services._riskhub_config.departments",
-        "get_department_dependency_counts",
-    ),
-    "load_department_for_update": ("app.services._riskhub_config.departments", "load_department_for_update"),
-    "validate_department_manager": ("app.services._riskhub_config.departments", "validate_department_manager"),
-    "ensure_total_assets_value_config": (
-        "app.services._riskhub_config.global_config",
-        "ensure_total_assets_value_config",
-    ),
-    "list_all_global_configs": ("app.services._riskhub_config.global_config", "list_all_global_configs"),
-    "list_global_config_category": ("app.services._riskhub_config.global_config", "list_global_config_category"),
-    "update_global_config": ("app.services._riskhub_config.global_config", "update_global_config"),
-    "ConfigAuditPlan": ("app.services._riskhub_config.lifecycle", "ConfigAuditPlan"),
-    "ConfigLifecycleOutcome": ("app.services._riskhub_config.lifecycle", "ConfigLifecycleOutcome"),
-    "build_config_audit_plan": ("app.services._riskhub_config.lifecycle", "build_config_audit_plan"),
-    "run_config_create": ("app.services._riskhub_config.lifecycle", "run_config_create"),
-    "run_config_delete": ("app.services._riskhub_config.lifecycle", "run_config_delete"),
-    "run_config_noop_update": ("app.services._riskhub_config.lifecycle", "run_config_noop_update"),
-    "run_config_restore": ("app.services._riskhub_config.lifecycle", "run_config_restore"),
-    "run_config_update": ("app.services._riskhub_config.lifecycle", "run_config_update"),
-    "load_role_for_update": ("app.services._riskhub_config.roles", "load_role_for_update"),
-    "role_to_read": ("app.services._riskhub_config.roles", "role_to_read"),
-    "validate_permission_ids": ("app.services._riskhub_config.roles", "validate_permission_ids"),
+    "APPROVER_ROLES": lambda: import_module("app.services._riskhub_config.approval_scenario_roles").APPROVER_ROLES,
+    "get_approval_scenario_roles": lambda: import_module(
+        "app.services._riskhub_config.approval_scenario_roles"
+    ).get_approval_scenario_roles,
+    "apply_approval_scenario_changes": lambda: import_module(
+        "app.services._riskhub_config.approval_scenarios"
+    ).apply_approval_scenario_changes,
+    "approval_scenario_to_read": lambda: import_module(
+        "app.services._riskhub_config.approval_scenarios"
+    ).approval_scenario_to_read,
+    "load_approval_scenario_for_update": lambda: import_module(
+        "app.services._riskhub_config.approval_scenarios"
+    ).load_approval_scenario_for_update,
+    "validate_fixed_approval_scenario_update": lambda: import_module(
+        "app.services._riskhub_config.approval_scenarios"
+    ).validate_fixed_approval_scenario_update,
+    "DepartmentDependencyCounts": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).DepartmentDependencyCounts,
+    "department_create_audit_plan": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).department_create_audit_plan,
+    "department_delete_audit_plan": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).department_delete_audit_plan,
+    "department_restore_audit_plan": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).department_restore_audit_plan,
+    "department_to_read": lambda: import_module("app.services._riskhub_config.departments").department_to_read,
+    "department_update_audit_plan": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).department_update_audit_plan,
+    "get_department_dependency_counts": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).get_department_dependency_counts,
+    "load_department_for_update": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).load_department_for_update,
+    "validate_department_manager": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).validate_department_manager,
+    "ensure_total_assets_value_config": lambda: import_module(
+        "app.services._riskhub_config.global_config"
+    ).ensure_total_assets_value_config,
+    "list_all_global_configs": lambda: import_module(
+        "app.services._riskhub_config.global_config"
+    ).list_all_global_configs,
+    "list_global_config_category": lambda: import_module(
+        "app.services._riskhub_config.global_config"
+    ).list_global_config_category,
+    "update_global_config": lambda: import_module("app.services._riskhub_config.global_config").update_global_config,
+    "ConfigAuditPlan": lambda: import_module("app.services._riskhub_config.lifecycle").ConfigAuditPlan,
+    "ConfigLifecycleOutcome": lambda: import_module("app.services._riskhub_config.lifecycle").ConfigLifecycleOutcome,
+    "build_config_audit_plan": lambda: import_module("app.services._riskhub_config.lifecycle").build_config_audit_plan,
+    "run_config_create": lambda: import_module("app.services._riskhub_config.lifecycle").run_config_create,
+    "run_config_delete": lambda: import_module("app.services._riskhub_config.lifecycle").run_config_delete,
+    "run_config_noop_update": lambda: import_module("app.services._riskhub_config.lifecycle").run_config_noop_update,
+    "run_config_restore": lambda: import_module("app.services._riskhub_config.lifecycle").run_config_restore,
+    "run_config_update": lambda: import_module("app.services._riskhub_config.lifecycle").run_config_update,
+    "load_role_for_update": lambda: import_module("app.services._riskhub_config.roles").load_role_for_update,
+    "role_to_read": lambda: import_module("app.services._riskhub_config.roles").role_to_read,
+    "validate_permission_ids": lambda: import_module("app.services._riskhub_config.roles").validate_permission_ids,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

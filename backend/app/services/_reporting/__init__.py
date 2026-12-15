@@ -60,34 +60,58 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "ControlMonitoringExportStatus": ("app.services._reporting.exports.shared", "ControlMonitoringExportStatus"),
-    "KRIExportStatus": ("app.services._reporting.exports.shared", "KRIExportStatus"),
-    "KRIMonitoringExportStatus": ("app.services._reporting.exports.shared", "KRIMonitoringExportStatus"),
-    "KRITimelinessExportStatus": ("app.services._reporting.exports.shared", "KRITimelinessExportStatus"),
-    "ReportExportDefinition": ("app.services._reporting.exports.lifecycle", "ReportExportDefinition"),
-    "build_audit_trail_export": ("app.services._reporting.excel", "build_audit_trail_export"),
-    "build_issue_export_rows": ("app.services._reporting.exports.issue_rows", "build_issue_export_rows"),
-    "build_kri_register_rows": ("app.services._reporting.current_register", "build_kri_register_rows"),
-    "build_summary_export": ("app.services._reporting.excel", "build_summary_export"),
-    "generate_tabular_csv": ("app.services._reporting.tabular", "generate_tabular_csv"),
-    "get_export_builder": ("app.services._reporting.exports", "get_export_builder"),
-    "render_asset_register_csv": ("app.services._reporting.asset_register_export", "render_asset_register_csv"),
-    "render_control_register_csv": (
-        "app.services._reporting.risk_control_register_export",
-        "render_control_register_csv",
-    ),
-    "render_issue_register_csv": ("app.services._reporting.kri_issue_register_export", "render_issue_register_csv"),
-    "render_kri_register_csv": ("app.services._reporting.kri_issue_register_export", "render_kri_register_csv"),
-    "render_process_register_csv": ("app.services._reporting.process_register_export", "render_process_register_csv"),
-    "render_report_export_definition": ("app.services._reporting.exports.lifecycle", "render_report_export_definition"),
-    "render_risk_register_csv": ("app.services._reporting.risk_control_register_export", "render_risk_register_csv"),
-    "render_threat_register_csv": ("app.services._reporting.threat_register_export", "render_threat_register_csv"),
-    "render_vendor_register_csv": ("app.services._reporting.vendor_register_export", "render_vendor_register_csv"),
+    "ControlMonitoringExportStatus": lambda: import_module(
+        "app.services._reporting.exports.shared"
+    ).ControlMonitoringExportStatus,
+    "KRIExportStatus": lambda: import_module("app.services._reporting.exports.shared").KRIExportStatus,
+    "KRIMonitoringExportStatus": lambda: import_module(
+        "app.services._reporting.exports.shared"
+    ).KRIMonitoringExportStatus,
+    "KRITimelinessExportStatus": lambda: import_module(
+        "app.services._reporting.exports.shared"
+    ).KRITimelinessExportStatus,
+    "ReportExportDefinition": lambda: import_module("app.services._reporting.exports.lifecycle").ReportExportDefinition,
+    "build_audit_trail_export": lambda: import_module("app.services._reporting.excel").build_audit_trail_export,
+    "build_issue_export_rows": lambda: import_module(
+        "app.services._reporting.exports.issue_rows"
+    ).build_issue_export_rows,
+    "build_kri_register_rows": lambda: import_module(
+        "app.services._reporting.current_register"
+    ).build_kri_register_rows,
+    "build_summary_export": lambda: import_module("app.services._reporting.excel").build_summary_export,
+    "generate_tabular_csv": lambda: import_module("app.services._reporting.tabular").generate_tabular_csv,
+    "get_export_builder": lambda: import_module("app.services._reporting.exports").get_export_builder,
+    "render_asset_register_csv": lambda: import_module(
+        "app.services._reporting.asset_register_export"
+    ).render_asset_register_csv,
+    "render_control_register_csv": lambda: import_module(
+        "app.services._reporting.risk_control_register_export"
+    ).render_control_register_csv,
+    "render_issue_register_csv": lambda: import_module(
+        "app.services._reporting.kri_issue_register_export"
+    ).render_issue_register_csv,
+    "render_kri_register_csv": lambda: import_module(
+        "app.services._reporting.kri_issue_register_export"
+    ).render_kri_register_csv,
+    "render_process_register_csv": lambda: import_module(
+        "app.services._reporting.process_register_export"
+    ).render_process_register_csv,
+    "render_report_export_definition": lambda: import_module(
+        "app.services._reporting.exports.lifecycle"
+    ).render_report_export_definition,
+    "render_risk_register_csv": lambda: import_module(
+        "app.services._reporting.risk_control_register_export"
+    ).render_risk_register_csv,
+    "render_threat_register_csv": lambda: import_module(
+        "app.services._reporting.threat_register_export"
+    ).render_threat_register_csv,
+    "render_vendor_register_csv": lambda: import_module(
+        "app.services._reporting.vendor_register_export"
+    ).render_vendor_register_csv,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

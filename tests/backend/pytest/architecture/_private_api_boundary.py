@@ -987,6 +987,30 @@ def _find_module_file(module: str, root: Path) -> Path | None:
 _BINDINGS_CACHE: dict[tuple[Path, int], tuple[dict[str, str], tuple[str, ...]]] = {}
 
 
+def _literal_bindings(mapping: ast.expr) -> dict[str, tuple[str, str]] | None:
+    """Read only zero-argument loaders of the form lambda: import_module("...").name."""
+    if not isinstance(mapping, ast.Dict):
+        return None
+    bindings: dict[str, tuple[str, str]] = {}
+    for key, loader in zip(mapping.keys, mapping.values, strict=True):
+        if not isinstance(key, ast.Constant) or not isinstance(key.value, str) or key.value in bindings:
+            return None
+        match loader:
+            case ast.Lambda(
+                args=ast.arguments(posonlyargs=[], args=[], vararg=None, kwonlyargs=[], kwarg=None),
+                body=ast.Attribute(
+                    value=ast.Call(
+                        func=ast.Name(id="import_module"), args=[ast.Constant(value=str() as target)], keywords=[]
+                    ),
+                    attr=attribute,
+                ),
+            ) if all(part.isidentifier() for part in target.split(".")):
+                bindings[key.value] = target, attribute
+            case _:
+                return None
+    return bindings
+
+
 def _module_index(module: str, root: Path) -> tuple[dict[str, str], tuple[str, ...]]:
     """(names `module` binds to other modules' objects, modules it star-imports)."""
     path = _module_file(module, root)
@@ -1023,13 +1047,8 @@ def _module_index(module: str, root: Path) -> tuple[dict[str, str], tuple[str, .
             and any(isinstance(target, ast.Name) and target.id == "_BINDINGS" for target in node.targets)
             and isinstance(node.value, ast.Dict)
         ):
-            try:
-                lazy = ast.literal_eval(node.value)
-            except ValueError:
-                continue
-            for name, target in lazy.items():
-                if isinstance(name, str) and isinstance(target, tuple) and len(target) == 2:
-                    bindings[name] = f"{target[0]}.{target[1]}"
+            for name, (target, attribute) in (_literal_bindings(node.value) or {}).items():
+                bindings[name] = f"{target}.{attribute}"
 
     def chain(node: ast.AST) -> str | None:
         if isinstance(node, ast.Name):
@@ -1055,7 +1074,7 @@ def _module_index(module: str, root: Path) -> tuple[dict[str, str], tuple[str, .
 def module_bindings(module: str, root: Path = _REPO_ROOT) -> dict[str, str]:
     """Names a module binds to another module's object: imports (eager, deferred or
     type-checking), module-level re-export assignments (`name = module.attribute`) and a
-    literal lazy `_BINDINGS = {name: (module, attribute)}` map. A lazy root that resolves
+    literal import targets in the lazy `_BINDINGS` map. A lazy root that resolves
     names any other way is rejected by `lazy_root_violations`, so this map is complete."""
     return _module_index(module, root)[0]
 
@@ -1070,8 +1089,7 @@ _CANONICAL_LAZY_GETATTR = ast.dump(
         "def __getattr__(name: str) -> Any:\n"
         "    if name not in _BINDINGS:\n"
         '        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")\n'
-        "    module_name, attribute_name = _BINDINGS[name]\n"
-        "    return getattr(import_module(module_name), attribute_name)\n"
+        "    return _BINDINGS[name]()\n"
     ).body[0]
 )
 
@@ -1128,23 +1146,9 @@ def lazy_root_violations(source: str, module: str) -> list[str]:
         and node.targets[0].id == "_BINDINGS"
     ]
     uses = [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == "_BINDINGS"]
-    lazy: object = None
-    if len(maps) == 1:
-        try:
-            lazy = ast.literal_eval(maps[0].value)
-        except ValueError:
-            lazy = None
-    if not (
-        isinstance(lazy, dict)
-        and all(
-            isinstance(name, str)
-            and isinstance(target, tuple)
-            and len(target) == 2
-            and all(isinstance(part, str) for part in target)
-            for name, target in lazy.items()
-        )
-    ):
-        errors.append(f"{module}: _BINDINGS must be one top-level literal {{name: (module, attribute)}} dict")
+    lazy = _literal_bindings(maps[0].value) if len(maps) == 1 else None
+    if lazy is None:
+        errors.append(f'{module}: _BINDINGS must be one top-level literal dict of lambda: import_module("...").name')
         return errors
     if len(uses) != 3:  # the literal and the two reads in the canonical __getattr__
         errors.append(f"{module}: _BINDINGS is used outside the canonical __getattr__")
@@ -1350,18 +1354,18 @@ def import_targets(
     }
     # A lazy root that passes `lazy_root_violations` reaches exactly its literal
     # `_BINDINGS` targets through the canonical `__getattr__`.
-    lazy_lookup: set[ast.AST] = set()
     lazy_getattr = next(
         (node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "__getattr__"), None
     )
     if lazy_getattr is not None and not lazy_root_violations(source, module):
-        lazy_lookup = set(ast.walk(lazy_getattr))
         lazy_map = next(
             node
             for node in tree.body
             if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "_BINDINGS"
         )
-        for target_module, attribute in ast.literal_eval(lazy_map.value).values():
+        bindings = _literal_bindings(lazy_map.value)
+        assert bindings is not None
+        for target_module, attribute in bindings.values():
             add(lazy_map.lineno, f"{target_module}.{attribute}")
 
     calls: list[tuple[int, str]] = []
@@ -1381,7 +1385,7 @@ def import_targets(
             functions = chains(node.func)
             literal = node.args[0] if node.args else _keyword(node, "name")
             is_literal = isinstance(literal, ast.Constant) and isinstance(literal.value, str)
-            if functions & _DYNAMIC_IMPORTS and not is_literal and node not in lazy_lookup:
+            if functions & _DYNAMIC_IMPORTS and not is_literal:
                 found.append((node.lineno, UNRESOLVED_DYNAMIC_IMPORT))
             if functions & {"builtins.exec", "builtins.eval"}:
                 # Literal code is analysed as code in this module; anything else fails closed.

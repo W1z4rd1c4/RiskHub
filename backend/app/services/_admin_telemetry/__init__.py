@@ -27,17 +27,28 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "build_outbox_status_snapshot": ("app.services._admin_telemetry.lifecycle", "build_outbox_status_snapshot"),
-    "build_scheduler_status_snapshot": ("app.services._admin_telemetry.lifecycle", "build_scheduler_status_snapshot"),
-    "build_system_health_snapshot": ("app.services._admin_telemetry.lifecycle", "build_system_health_snapshot"),
-    "build_system_stats_snapshot": ("app.services._admin_telemetry.lifecycle", "build_system_stats_snapshot"),
-    "revoke_admin_user_sessions": ("app.services._admin_telemetry.lifecycle", "revoke_admin_user_sessions"),
-    "serialize_scheduler_run": ("app.services._admin_telemetry.projections", "serialize_scheduler_run"),
+    "build_outbox_status_snapshot": lambda: import_module(
+        "app.services._admin_telemetry.lifecycle"
+    ).build_outbox_status_snapshot,
+    "build_scheduler_status_snapshot": lambda: import_module(
+        "app.services._admin_telemetry.lifecycle"
+    ).build_scheduler_status_snapshot,
+    "build_system_health_snapshot": lambda: import_module(
+        "app.services._admin_telemetry.lifecycle"
+    ).build_system_health_snapshot,
+    "build_system_stats_snapshot": lambda: import_module(
+        "app.services._admin_telemetry.lifecycle"
+    ).build_system_stats_snapshot,
+    "revoke_admin_user_sessions": lambda: import_module(
+        "app.services._admin_telemetry.lifecycle"
+    ).revoke_admin_user_sessions,
+    "serialize_scheduler_run": lambda: import_module(
+        "app.services._admin_telemetry.projections"
+    ).serialize_scheduler_run,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

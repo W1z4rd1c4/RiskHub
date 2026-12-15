@@ -87,53 +87,76 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "ISSUE_GROUP_NO_PROCESS": ("app.services._issue_register.grouping", "ISSUE_GROUP_NO_PROCESS"),
-    "ISSUE_GROUP_UNCATEGORIZED": ("app.services._issue_register.grouping", "ISSUE_GROUP_UNCATEGORIZED"),
-    "ISSUE_GROUP_UNKNOWN_DEPARTMENT": ("app.services._issue_register.grouping", "ISSUE_GROUP_UNKNOWN_DEPARTMENT"),
-    "ISSUE_GROUP_UNKNOWN_RISK_TYPE": ("app.services._issue_register.grouping", "ISSUE_GROUP_UNKNOWN_RISK_TYPE"),
-    "ISSUE_GROUP_UNLINKED_VENDOR": ("app.services._issue_register.grouping", "ISSUE_GROUP_UNLINKED_VENDOR"),
-    "ISSUE_SQL_GROUPS": ("app.services._issue_register.grouping", "ISSUE_SQL_GROUPS"),
-    "issue_group_entries": ("app.services._issue_register.grouping", "issue_group_entries"),
-    "issue_group_fallback_value": ("app.services._issue_register.grouping", "issue_group_fallback_value"),
-    "issue_group_filter": ("app.services._issue_register.grouping", "issue_group_filter"),
-    "issue_risk_context_subquery": ("app.services._issue_register.grouping", "issue_risk_context_subquery"),
-    "issue_vendor_context_subquery": ("app.services._issue_register.grouping", "issue_vendor_context_subquery"),
-    "load_issue_sql_groups": ("app.services._issue_register.grouping", "load_issue_sql_groups"),
-    "source_type_value": ("app.services._issue_register.constants", "source_type_value"),
-    "IssueLinkedVisibility": ("app.services._issue_register.linked_context", "IssueLinkedVisibility"),
-    "build_issue_linked_visibility": ("app.services._issue_register.linked_context", "build_issue_linked_visibility"),
-    "issue_source_link": ("app.services._issue_register.linked_context", "issue_source_link"),
-    "link_display": ("app.services._issue_register.linked_context", "link_display"),
-    "link_matches_issue_source": ("app.services._issue_register.linked_context", "link_matches_issue_source"),
-    "serialize_issue_read_for_actor": ("app.services._issue_register.projection", "serialize_issue_read_for_actor"),
-    "serialize_issue_summaries_for_actor": (
-        "app.services._issue_register.projection",
-        "serialize_issue_summaries_for_actor",
-    ),
-    "active_exception": ("app.services._issue_register.serialization", "active_exception"),
-    "serialize_exception_with_user_names": (
-        "app.services._issue_register.serialization",
-        "serialize_exception_with_user_names",
-    ),
-    "serialize_issue_link": ("app.services._issue_register.serialization", "serialize_issue_link"),
-    "ResolvedIssueSource": ("app.services._issue_register.source_mutation", "ResolvedIssueSource"),
-    "clear_issue_source_links": ("app.services._issue_register.source_mutation", "clear_issue_source_links"),
-    "ensure_issue_source_link": ("app.services._issue_register.source_mutation", "ensure_issue_source_link"),
-    "issue_link_department_ids": ("app.services._issue_register.source_mutation", "issue_link_department_ids"),
-    "resolve_contextual_issue_source": (
-        "app.services._issue_register.source_mutation",
-        "resolve_contextual_issue_source",
-    ),
-    "resolve_issue_source_metadata": ("app.services._issue_register.source_mutation", "resolve_issue_source_metadata"),
-    "resolve_vendor_department_and_access": (
-        "app.services._issue_register.source_mutation",
-        "resolve_vendor_department_and_access",
-    ),
+    "ISSUE_GROUP_NO_PROCESS": lambda: import_module("app.services._issue_register.grouping").ISSUE_GROUP_NO_PROCESS,
+    "ISSUE_GROUP_UNCATEGORIZED": lambda: import_module(
+        "app.services._issue_register.grouping"
+    ).ISSUE_GROUP_UNCATEGORIZED,
+    "ISSUE_GROUP_UNKNOWN_DEPARTMENT": lambda: import_module(
+        "app.services._issue_register.grouping"
+    ).ISSUE_GROUP_UNKNOWN_DEPARTMENT,
+    "ISSUE_GROUP_UNKNOWN_RISK_TYPE": lambda: import_module(
+        "app.services._issue_register.grouping"
+    ).ISSUE_GROUP_UNKNOWN_RISK_TYPE,
+    "ISSUE_GROUP_UNLINKED_VENDOR": lambda: import_module(
+        "app.services._issue_register.grouping"
+    ).ISSUE_GROUP_UNLINKED_VENDOR,
+    "ISSUE_SQL_GROUPS": lambda: import_module("app.services._issue_register.grouping").ISSUE_SQL_GROUPS,
+    "issue_group_entries": lambda: import_module("app.services._issue_register.grouping").issue_group_entries,
+    "issue_group_fallback_value": lambda: import_module(
+        "app.services._issue_register.grouping"
+    ).issue_group_fallback_value,
+    "issue_group_filter": lambda: import_module("app.services._issue_register.grouping").issue_group_filter,
+    "issue_risk_context_subquery": lambda: import_module(
+        "app.services._issue_register.grouping"
+    ).issue_risk_context_subquery,
+    "issue_vendor_context_subquery": lambda: import_module(
+        "app.services._issue_register.grouping"
+    ).issue_vendor_context_subquery,
+    "load_issue_sql_groups": lambda: import_module("app.services._issue_register.grouping").load_issue_sql_groups,
+    "source_type_value": lambda: import_module("app.services._issue_register.constants").source_type_value,
+    "IssueLinkedVisibility": lambda: import_module("app.services._issue_register.linked_context").IssueLinkedVisibility,
+    "build_issue_linked_visibility": lambda: import_module(
+        "app.services._issue_register.linked_context"
+    ).build_issue_linked_visibility,
+    "issue_source_link": lambda: import_module("app.services._issue_register.linked_context").issue_source_link,
+    "link_display": lambda: import_module("app.services._issue_register.linked_context").link_display,
+    "link_matches_issue_source": lambda: import_module(
+        "app.services._issue_register.linked_context"
+    ).link_matches_issue_source,
+    "serialize_issue_read_for_actor": lambda: import_module(
+        "app.services._issue_register.projection"
+    ).serialize_issue_read_for_actor,
+    "serialize_issue_summaries_for_actor": lambda: import_module(
+        "app.services._issue_register.projection"
+    ).serialize_issue_summaries_for_actor,
+    "active_exception": lambda: import_module("app.services._issue_register.serialization").active_exception,
+    "serialize_exception_with_user_names": lambda: import_module(
+        "app.services._issue_register.serialization"
+    ).serialize_exception_with_user_names,
+    "serialize_issue_link": lambda: import_module("app.services._issue_register.serialization").serialize_issue_link,
+    "ResolvedIssueSource": lambda: import_module("app.services._issue_register.source_mutation").ResolvedIssueSource,
+    "clear_issue_source_links": lambda: import_module(
+        "app.services._issue_register.source_mutation"
+    ).clear_issue_source_links,
+    "ensure_issue_source_link": lambda: import_module(
+        "app.services._issue_register.source_mutation"
+    ).ensure_issue_source_link,
+    "issue_link_department_ids": lambda: import_module(
+        "app.services._issue_register.source_mutation"
+    ).issue_link_department_ids,
+    "resolve_contextual_issue_source": lambda: import_module(
+        "app.services._issue_register.source_mutation"
+    ).resolve_contextual_issue_source,
+    "resolve_issue_source_metadata": lambda: import_module(
+        "app.services._issue_register.source_mutation"
+    ).resolve_issue_source_metadata,
+    "resolve_vendor_department_and_access": lambda: import_module(
+        "app.services._issue_register.source_mutation"
+    ).resolve_vendor_department_and_access,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

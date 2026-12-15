@@ -989,19 +989,18 @@ CALLER_EXPORTS = {
     "other": ("service",),
 }
 _BINDINGS = {
-    "op": ("app.services._seeded.impl", "op"),
-    "other": ("app.services._seeded.impl", "other"),
+    "op": lambda: import_module("app.services._seeded.impl").op,
+    "other": lambda: import_module("app.services._seeded.impl").other,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()
 """
-_LAZY_FIRST = '    "op": ("app.services._seeded.impl", "op"),\n'
-_LAZY_RETURN = "    return getattr(import_module(module_name), attribute_name)\n"
+_LAZY_FIRST = '    "op": lambda: import_module("app.services._seeded.impl").op,\n'
+_LAZY_RETURN = "    return _BINDINGS[name]()\n"
 
 
 def test_lazy_roots_resolve_only_through_their_literal_bindings_map() -> None:
@@ -1022,6 +1021,14 @@ def test_lazy_roots_resolve_only_through_their_literal_bindings_map() -> None:
         # A differently named map with its own resolver.
         ("_BINDINGS", "_LAZY", "_BINDINGS must be one top-level literal"),
         ("_BINDINGS = {", "_EXTRA: dict = {}\n_BINDINGS = {**_EXTRA,", "_BINDINGS must be one top-level literal"),
+        (_LAZY_FIRST, _LAZY_FIRST * 2, "_BINDINGS must be one top-level literal"),
+        (_LAZY_FIRST, _LAZY_FIRST.replace("lambda:", "lambda arg=None:"), "_BINDINGS must be one top-level literal"),
+        (
+            _LAZY_FIRST,
+            _LAZY_FIRST.replace('"app.services._seeded.impl"', "path"),
+            "_BINDINGS must be one top-level literal",
+        ),
+        (_LAZY_FIRST, _LAZY_FIRST.replace(".op,", ".op(),"), "_BINDINGS must be one top-level literal"),
         (
             "\n\ndef __getattr__",
             "\n_BINDINGS.update({'x': ('app.services._x', 'y')})\n\ndef __getattr__",
@@ -1048,6 +1055,10 @@ def test_lazy_roots_resolve_only_through_their_literal_bindings_map() -> None:
     ids=[
         "renamed-map",
         "computed-map",
+        "duplicate-export",
+        "loader-arguments",
+        "computed-module",
+        "invoked-export",
         "mutated-map",
         "rebound-map",
         "getattr-fallback",

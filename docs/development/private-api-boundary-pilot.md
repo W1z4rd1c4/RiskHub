@@ -120,7 +120,9 @@ has a dedicated role for `build_quarterly_comparison` through the public
 endpoint roles. Schema enum consumers retain their existing bindings.
 `classify_kri_breach` remains the canonical `kri_populations` function, re-exported
 without a second implementation.
-Lazy resolution retains literal declaration data and normal unknown-name errors.
+Lazy exports use a literal module path and attribute in each loader. The caller
+selects a declared export and cannot supply an import path. Unknown names still
+raise `AttributeError`.
 No formula, replay stage, permission condition or transaction behavior changes.
 
 The following lock decisions remain protected while private filename coupling is
@@ -272,7 +274,8 @@ another module (imports, star imports, `name = module.attribute`), read from the
 binding module's source. A dynamic import, `sys.modules` lookup or `exec`/`eval`
 without a literal fails closed. `lazy_root_violations` keeps that map complete:
 every module with a module-level `__getattr__` must define one top-level literal
-`_BINDINGS`, the canonical `__getattr__` over it, and (for a declared root) the
+`_BINDINGS` map of `lambda: import_module("app.services.example").operation`
+loaders, the canonical `__getattr__` over it, and (for a declared root) the
 same names and targets in its type-checking imports, `_BINDINGS` and
 `CALLER_EXPORTS`. The caller check (`violations`) follows the same dynamic forms.
 `calls_only` returns what a module calls, ignoring locally shadowed names, for

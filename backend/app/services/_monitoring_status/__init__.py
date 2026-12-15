@@ -84,53 +84,69 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "CONTROL_EXECUTION_STALE_DAYS_KEY": ("app.services._monitoring_status.config", "CONTROL_EXECUTION_STALE_DAYS_KEY"),
-    "ControlMonitoringConfig": ("app.services._monitoring_status.types", "ControlMonitoringConfig"),
-    "ControlMonitoringFacts": ("app.services._monitoring_status.types", "ControlMonitoringFacts"),
-    "ControlMonitoringReason": ("app.services._monitoring_status.types", "ControlMonitoringReason"),
-    "ControlMonitoringSnapshot": ("app.services._monitoring_status.types", "ControlMonitoringSnapshot"),
-    "ControlMonitoringStatus": ("app.services._monitoring_status.types", "ControlMonitoringStatus"),
-    "KRIMonitoringConfig": ("app.services._monitoring_status.types", "KRIMonitoringConfig"),
-    "KRIMonitoringFacts": ("app.services._monitoring_status.types", "KRIMonitoringFacts"),
-    "KRIMonitoringReason": ("app.services._monitoring_status.types", "KRIMonitoringReason"),
-    "KRIMonitoringSnapshot": ("app.services._monitoring_status.types", "KRIMonitoringSnapshot"),
-    "KRIMonitoringStatus": ("app.services._monitoring_status.types", "KRIMonitoringStatus"),
-    "KRITimelinessStatus": ("app.services._monitoring_status.types", "KRITimelinessStatus"),
-    "KRI_WARNING_UPPER_MARGIN_RATIO_KEY": (
-        "app.services._monitoring_status.config",
-        "KRI_WARNING_UPPER_MARGIN_RATIO_KEY",
-    ),
-    "apply_control_monitoring_rows": ("app.services._monitoring_status.export_rows", "apply_control_monitoring_rows"),
-    "apply_control_monitoring_status_filter": (
-        "app.services._monitoring_status.queries",
-        "apply_control_monitoring_status_filter",
-    ),
-    "apply_kri_monitoring_rows": ("app.services._monitoring_status.export_rows", "apply_kri_monitoring_rows"),
-    "apply_kri_monitoring_status_filter": (
-        "app.services._monitoring_status.queries",
-        "apply_kri_monitoring_status_filter",
-    ),
-    "apply_kri_timeliness_status_filter": (
-        "app.services._monitoring_status.queries",
-        "apply_kri_timeliness_status_filter",
-    ),
-    "build_control_monitoring_facts": ("app.services._monitoring_status.controls", "build_control_monitoring_facts"),
-    "build_kri_monitoring_facts": ("app.services._monitoring_status.kris", "build_kri_monitoring_facts"),
-    "classify_kri_breach": ("app.services.kri_populations", "classify_kri_breach"),
-    "derive_control_monitoring_snapshot": (
-        "app.services._monitoring_status.controls",
-        "derive_control_monitoring_snapshot",
-    ),
-    "derive_kri_monitoring_snapshot": ("app.services._monitoring_status.kris", "derive_kri_monitoring_snapshot"),
-    "get_control_monitoring_config": ("app.services._monitoring_status.config", "get_control_monitoring_config"),
-    "get_kri_monitoring_config": ("app.services._monitoring_status.config", "get_kri_monitoring_config"),
-    "is_within_upper_warning_margin": ("app.services._monitoring_status.kris", "is_within_upper_warning_margin"),
-    "kri_monitoring_status_expression": ("app.services._monitoring_status.queries", "kri_monitoring_status_expression"),
+    "CONTROL_EXECUTION_STALE_DAYS_KEY": lambda: import_module(
+        "app.services._monitoring_status.config"
+    ).CONTROL_EXECUTION_STALE_DAYS_KEY,
+    "ControlMonitoringConfig": lambda: import_module("app.services._monitoring_status.types").ControlMonitoringConfig,
+    "ControlMonitoringFacts": lambda: import_module("app.services._monitoring_status.types").ControlMonitoringFacts,
+    "ControlMonitoringReason": lambda: import_module("app.services._monitoring_status.types").ControlMonitoringReason,
+    "ControlMonitoringSnapshot": lambda: import_module(
+        "app.services._monitoring_status.types"
+    ).ControlMonitoringSnapshot,
+    "ControlMonitoringStatus": lambda: import_module("app.services._monitoring_status.types").ControlMonitoringStatus,
+    "KRIMonitoringConfig": lambda: import_module("app.services._monitoring_status.types").KRIMonitoringConfig,
+    "KRIMonitoringFacts": lambda: import_module("app.services._monitoring_status.types").KRIMonitoringFacts,
+    "KRIMonitoringReason": lambda: import_module("app.services._monitoring_status.types").KRIMonitoringReason,
+    "KRIMonitoringSnapshot": lambda: import_module("app.services._monitoring_status.types").KRIMonitoringSnapshot,
+    "KRIMonitoringStatus": lambda: import_module("app.services._monitoring_status.types").KRIMonitoringStatus,
+    "KRITimelinessStatus": lambda: import_module("app.services._monitoring_status.types").KRITimelinessStatus,
+    "KRI_WARNING_UPPER_MARGIN_RATIO_KEY": lambda: import_module(
+        "app.services._monitoring_status.config"
+    ).KRI_WARNING_UPPER_MARGIN_RATIO_KEY,
+    "apply_control_monitoring_rows": lambda: import_module(
+        "app.services._monitoring_status.export_rows"
+    ).apply_control_monitoring_rows,
+    "apply_control_monitoring_status_filter": lambda: import_module(
+        "app.services._monitoring_status.queries"
+    ).apply_control_monitoring_status_filter,
+    "apply_kri_monitoring_rows": lambda: import_module(
+        "app.services._monitoring_status.export_rows"
+    ).apply_kri_monitoring_rows,
+    "apply_kri_monitoring_status_filter": lambda: import_module(
+        "app.services._monitoring_status.queries"
+    ).apply_kri_monitoring_status_filter,
+    "apply_kri_timeliness_status_filter": lambda: import_module(
+        "app.services._monitoring_status.queries"
+    ).apply_kri_timeliness_status_filter,
+    "build_control_monitoring_facts": lambda: import_module(
+        "app.services._monitoring_status.controls"
+    ).build_control_monitoring_facts,
+    "build_kri_monitoring_facts": lambda: import_module(
+        "app.services._monitoring_status.kris"
+    ).build_kri_monitoring_facts,
+    "classify_kri_breach": lambda: import_module("app.services.kri_populations").classify_kri_breach,
+    "derive_control_monitoring_snapshot": lambda: import_module(
+        "app.services._monitoring_status.controls"
+    ).derive_control_monitoring_snapshot,
+    "derive_kri_monitoring_snapshot": lambda: import_module(
+        "app.services._monitoring_status.kris"
+    ).derive_kri_monitoring_snapshot,
+    "get_control_monitoring_config": lambda: import_module(
+        "app.services._monitoring_status.config"
+    ).get_control_monitoring_config,
+    "get_kri_monitoring_config": lambda: import_module(
+        "app.services._monitoring_status.config"
+    ).get_kri_monitoring_config,
+    "is_within_upper_warning_margin": lambda: import_module(
+        "app.services._monitoring_status.kris"
+    ).is_within_upper_warning_margin,
+    "kri_monitoring_status_expression": lambda: import_module(
+        "app.services._monitoring_status.queries"
+    ).kri_monitoring_status_expression,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

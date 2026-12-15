@@ -67,41 +67,50 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "KRIHistoryService": ("app.services._kri_history.service", "KRIHistoryService"),
-    "REPORTING_GRACE_DAYS": ("app.services._kri_history.constants", "REPORTING_GRACE_DAYS"),
-    "apply_approved_kri_history_correction": (
-        "app.services._kri_history.approval_execution",
-        "apply_approved_kri_history_correction",
-    ),
-    "apply_approved_kri_value_submission": (
-        "app.services._kri_history.approval_execution",
-        "apply_approved_kri_value_submission",
-    ),
-    "build_kri_value_history_activity_changes": (
-        "app.services._kri_history.governance",
-        "build_kri_value_history_activity_changes",
-    ),
-    "can_request_history_correction": ("app.services._kri_history.workflow", "can_request_history_correction"),
-    "correct_kri_history_governance": ("app.services._kri_history.governance", "correct_kri_history_governance"),
-    "due_date": ("app.services._kri_history.periods", "due_date"),
-    "is_period_end_boundary": ("app.services._kri_history.periods", "is_period_end_boundary"),
-    "latest_closed_period_for_date": ("app.services._kri_history.periods", "latest_closed_period_for_date"),
-    "list_kri_history_projection": ("app.services._kri_history.governance", "list_kri_history_projection"),
-    "never_reported_is_overdue": ("app.services._kri_history.periods", "never_reported_is_overdue"),
-    "overdue_required_period_end": ("app.services._kri_history.periods", "overdue_required_period_end"),
-    "period_bounds_for_date": ("app.services._kri_history.periods", "period_bounds_for_date"),
-    "record_approved_kri_current_value_edit": (
-        "app.services._kri_history.approval_execution",
-        "record_approved_kri_current_value_edit",
-    ),
-    "record_kri_value_governance": ("app.services._kri_history.governance", "record_kri_value_governance"),
-    "today": ("app.services._kri_history.clock", "today"),
-    "visible_linked_vendors": ("app.services._kri_history.direct_application", "visible_linked_vendors"),
+    "KRIHistoryService": lambda: import_module("app.services._kri_history.service").KRIHistoryService,
+    "REPORTING_GRACE_DAYS": lambda: import_module("app.services._kri_history.constants").REPORTING_GRACE_DAYS,
+    "apply_approved_kri_history_correction": lambda: import_module(
+        "app.services._kri_history.approval_execution"
+    ).apply_approved_kri_history_correction,
+    "apply_approved_kri_value_submission": lambda: import_module(
+        "app.services._kri_history.approval_execution"
+    ).apply_approved_kri_value_submission,
+    "build_kri_value_history_activity_changes": lambda: import_module(
+        "app.services._kri_history.governance"
+    ).build_kri_value_history_activity_changes,
+    "can_request_history_correction": lambda: import_module(
+        "app.services._kri_history.workflow"
+    ).can_request_history_correction,
+    "correct_kri_history_governance": lambda: import_module(
+        "app.services._kri_history.governance"
+    ).correct_kri_history_governance,
+    "due_date": lambda: import_module("app.services._kri_history.periods").due_date,
+    "is_period_end_boundary": lambda: import_module("app.services._kri_history.periods").is_period_end_boundary,
+    "latest_closed_period_for_date": lambda: import_module(
+        "app.services._kri_history.periods"
+    ).latest_closed_period_for_date,
+    "list_kri_history_projection": lambda: import_module(
+        "app.services._kri_history.governance"
+    ).list_kri_history_projection,
+    "never_reported_is_overdue": lambda: import_module("app.services._kri_history.periods").never_reported_is_overdue,
+    "overdue_required_period_end": lambda: import_module(
+        "app.services._kri_history.periods"
+    ).overdue_required_period_end,
+    "period_bounds_for_date": lambda: import_module("app.services._kri_history.periods").period_bounds_for_date,
+    "record_approved_kri_current_value_edit": lambda: import_module(
+        "app.services._kri_history.approval_execution"
+    ).record_approved_kri_current_value_edit,
+    "record_kri_value_governance": lambda: import_module(
+        "app.services._kri_history.governance"
+    ).record_kri_value_governance,
+    "today": lambda: import_module("app.services._kri_history.clock").today,
+    "visible_linked_vendors": lambda: import_module(
+        "app.services._kri_history.direct_application"
+    ).visible_linked_vendors,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()

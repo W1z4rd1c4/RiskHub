@@ -126,8 +126,9 @@ def test_declared_read_models_bind_one_canonical_implementation() -> None:
 
     quarterly = _declared_read_model_implementation("app.services._quarterly_comparison", "build_quarterly_comparison")
     owner = REPO_ROOT / "backend/app/services/_quarterly_comparison"
+    dependencies = inspect.getclosurevars(quarterly).globals
     for type_name in QUARTERLY_RESULT_TYPES:
-        model = quarterly.__globals__[type_name]
+        model = dependencies[type_name]
         assert is_dataclass(model)
         assert model.__module__.startswith("app.services._quarterly_comparison.")
         definitions = [
@@ -156,8 +157,10 @@ def test_monitoring_export_rows_are_owned_by_monitoring_status_module() -> None:
     }
     for resource, name in (("controls", "apply_control_monitoring_rows"), ("kris", "apply_kri_monitoring_rows")):
         builder = _reporting.get_export_builder(resource)
-        assert builder.__globals__[name] is getattr(_monitoring_status, name)
-        tree = ast.parse(inspect.getsource(inspect.getmodule(builder)))
+        owner = inspect.getmodule(builder)
+        assert owner is not None and builder.__globals__ is vars(owner)
+        assert getattr(owner, name) is getattr(_monitoring_status, name)
+        tree = ast.parse(inspect.getsource(owner))
         defined = {
             node.name
             for node in ast.walk(tree)

@@ -46,30 +46,39 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
-    "build_available_periods": ("app.services._dashboard_metrics.lifecycle", "build_available_periods"),
-    "build_committee_summary_metrics": ("app.services._dashboard_metrics.lifecycle", "build_committee_summary_metrics"),
-    "build_dashboard_summary_metrics": ("app.services._dashboard_metrics.lifecycle", "build_dashboard_summary_metrics"),
-    "build_issue_aging_metrics": ("app.services._dashboard_metrics.issues", "build_issue_aging_metrics"),
-    "build_issue_dashboard_metrics_bundle": (
-        "app.services._dashboard_metrics.issues",
-        "build_issue_dashboard_metrics_bundle",
-    ),
-    "build_issue_severity_metrics": ("app.services._dashboard_metrics.issues", "build_issue_severity_metrics"),
-    "build_issue_summary_metrics": ("app.services._dashboard_metrics.issues", "build_issue_summary_metrics"),
-    "load_control_trends": ("app.services._dashboard_metrics.controls", "load_control_trends"),
-    "load_department_dashboard_metrics": (
-        "app.services._dashboard_metrics.departments",
-        "load_department_dashboard_metrics",
-    ),
-    "load_kri_breach_trends": ("app.services._dashboard_metrics.kris", "load_kri_breach_trends"),
-    "load_risk_distribution": ("app.services._dashboard_metrics.risks", "load_risk_distribution"),
-    "load_risk_trends": ("app.services._dashboard_metrics.risks", "load_risk_trends"),
-    "load_risks_by_cell": ("app.services._dashboard_metrics.risks", "load_risks_by_cell"),
+    "build_available_periods": lambda: import_module(
+        "app.services._dashboard_metrics.lifecycle"
+    ).build_available_periods,
+    "build_committee_summary_metrics": lambda: import_module(
+        "app.services._dashboard_metrics.lifecycle"
+    ).build_committee_summary_metrics,
+    "build_dashboard_summary_metrics": lambda: import_module(
+        "app.services._dashboard_metrics.lifecycle"
+    ).build_dashboard_summary_metrics,
+    "build_issue_aging_metrics": lambda: import_module(
+        "app.services._dashboard_metrics.issues"
+    ).build_issue_aging_metrics,
+    "build_issue_dashboard_metrics_bundle": lambda: import_module(
+        "app.services._dashboard_metrics.issues"
+    ).build_issue_dashboard_metrics_bundle,
+    "build_issue_severity_metrics": lambda: import_module(
+        "app.services._dashboard_metrics.issues"
+    ).build_issue_severity_metrics,
+    "build_issue_summary_metrics": lambda: import_module(
+        "app.services._dashboard_metrics.issues"
+    ).build_issue_summary_metrics,
+    "load_control_trends": lambda: import_module("app.services._dashboard_metrics.controls").load_control_trends,
+    "load_department_dashboard_metrics": lambda: import_module(
+        "app.services._dashboard_metrics.departments"
+    ).load_department_dashboard_metrics,
+    "load_kri_breach_trends": lambda: import_module("app.services._dashboard_metrics.kris").load_kri_breach_trends,
+    "load_risk_distribution": lambda: import_module("app.services._dashboard_metrics.risks").load_risk_distribution,
+    "load_risk_trends": lambda: import_module("app.services._dashboard_metrics.risks").load_risk_trends,
+    "load_risks_by_cell": lambda: import_module("app.services._dashboard_metrics.risks").load_risks_by_cell,
 }
 
 
 def __getattr__(name: str) -> Any:
     if name not in _BINDINGS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attribute_name = _BINDINGS[name]
-    return getattr(import_module(module_name), attribute_name)
+    return _BINDINGS[name]()
