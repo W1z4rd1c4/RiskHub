@@ -1016,4 +1016,3 @@ async def _lock_impacted_assets_for_submission(
     if [item.id for item in locked] != asset_ids:
         raise ValidationError("An impacted Asset is no longer available")
     return {item.id: item for item in locked}
-
