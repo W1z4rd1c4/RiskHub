@@ -7,18 +7,17 @@
  *
  * Notes:
  * - This spec is intentionally "audit-style": it tries to keep assertions light,
- *   except for a small set of access-control guardrails (e.g. /governance redirects).
+ *   except for the Governance access and data-loading checks.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Request } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getDemoTokenByAccountName } from './helpers/api-auth';
 import { loginAsDemoUser, DEMO_ACCOUNTS } from './helpers/login';
+import { expectPresentation, LOCALES, THEMES, withPresentation, type Locale, type Theme } from './helpers/presentation';
 import { waitForDataLoad } from './helpers/wait';
 import { navigateSpa } from './helpers/spaNavigate';
 
-type AuditTheme = 'riskhub' | 'light' | 'dark';
-type AuditLanguage = 'en' | 'cs';
 type AuditRole = 'RISK_MANAGER' | 'CRO' | 'ADMIN';
 
 type ConsoleEntry = {
@@ -51,13 +50,10 @@ type RouteAudit = {
 type AuditArtifact = {
     runId: string;
     role: AuditRole;
-    theme: AuditTheme;
-    language: AuditLanguage;
+    theme: Theme;
+    language: Locale;
     records: RouteAudit[];
 };
-
-const THEMES: AuditTheme[] = ['riskhub', 'light', 'dark'];
-const LANGUAGES: AuditLanguage[] = ['en', 'cs'];
 
 const ROLE_CASES: Array<{ role: AuditRole; accountName: string }> = [
     { role: 'RISK_MANAGER', accountName: DEMO_ACCOUNTS.RISK_MANAGER },
@@ -144,34 +140,12 @@ async function firstIdFromApi(page: Page, authToken: string, routePath: string):
     }
 }
 
-async function seedLocalStorage(page: Page, theme: AuditTheme, language: AuditLanguage): Promise<void> {
-    await page.addInitScript(
-        ({ themeValue, languageValue }) => {
-            localStorage.setItem('riskhub-theme', themeValue);
-            localStorage.setItem('riskhub-language', languageValue);
-        },
-        { themeValue: theme, languageValue: language },
-    );
-}
-
-async function mockPreferencesApi(page: Page, theme: AuditTheme, language: AuditLanguage): Promise<void> {
-    await page.route('**/api/v1/preferences', async (route, request) => {
-        if (request.method() !== 'GET') return route.continue();
-
-        return route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({ theme, language }),
-        });
-    });
-}
-
 test.describe('Polish Audit (page-by-page)', () => {
     test.describe.configure({ mode: 'serial' });
 
     for (const { role, accountName } of ROLE_CASES) {
         for (const theme of THEMES) {
-            for (const language of LANGUAGES) {
+            for (const language of LOCALES) {
                 test(`${role} / theme=${theme} / lang=${language}`, async ({ page }, testInfo) => {
                     test.setTimeout(10 * 60 * 1000);
 
@@ -183,8 +157,7 @@ test.describe('Polish Audit (page-by-page)', () => {
                     // Default to lightweight audit for CI speed; enable full audit locally when needed.
                     const deepAudit = process.env.POLISH_AUDIT_DEEP === '1';
 
-                    await seedLocalStorage(page, theme, language);
-                    await mockPreferencesApi(page, theme, language);
+                    await withPresentation(page, { theme, locale: language });
 
                     const runId = `${new Date().toISOString()}_${role}_${theme}_${language}`;
                     const records: RouteAudit[] = [];
@@ -192,6 +165,13 @@ test.describe('Polish Audit (page-by-page)', () => {
                     let lightContrastHeuristicRan = false;
 
                     let current: RouteAudit | null = null;
+
+                    const overviewRequests: Request[] = [];
+                    page.on('request', (request) => {
+                        if (new URL(request.url()).pathname === '/api/v1/orphaned-items/overview') {
+                            overviewRequests.push(request);
+                        }
+                    });
 
                     page.on('console', (msg) => {
                         if (!current) return;
@@ -497,6 +477,7 @@ test.describe('Polish Audit (page-by-page)', () => {
 
                     // Login (demo account picker)
                     await loginAsDemoUser(page, accountName);
+                    await expectPresentation(page, { theme, locale: language });
 
                     const authToken = await getDemoTokenByAccountName(accountName);
 
@@ -558,9 +539,19 @@ test.describe('Polish Audit (page-by-page)', () => {
                         const routePath = toVisit[i];
                         await auditRoute(routePath, baseRoutes.includes(routePath) ? 'expected-visible' : 'forced-direct');
 
-                        // Access-control guardrail: governance is CRO-only business surface.
-                        if (routePath === '/governance' && (role === 'RISK_MANAGER' || role === 'ADMIN')) {
-                            await expect(page).not.toHaveURL(/\/governance/);
+                        // GovernanceRouteGuard keeps the requested URL and denies access in place.
+                        if (routePath === '/governance') {
+                            await expect(page).toHaveURL(/\/governance(?:[?#]|$)/);
+                            const main = page.getByRole('main');
+                            if (role === 'CRO') {
+                                const name = language === 'cs' ? 'Dohled nad správou' : 'Governance Oversight';
+                                await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
+                                await expect.poll(async () => (await overviewRequests.at(-1)?.response())?.status()).toBe(200);
+                            } else {
+                                const name = language === 'cs' ? 'Přístup zamítnut' : 'Access Denied';
+                                await expect(main.getByRole('heading', { name, exact: true })).toBeVisible();
+                                expect(overviewRequests.length).toBe(0);
+                            }
                         }
 
                         // Expand dynamic routes from list pages (first discovered entity id).
