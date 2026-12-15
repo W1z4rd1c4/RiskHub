@@ -10,11 +10,13 @@ check is Postgres-only.
 """
 
 import re
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from app.db.base import Base
 from app.models.approval_request import (
     ApprovalActionType,
     ApprovalRequest,
@@ -95,6 +97,11 @@ async def test_pending_privileged_also_blocked(db_session, test_user, dialect):
     )
     db_session.add(approval1)
     await db_session.commit()
+
+    stored_status = await db_session.scalar(
+        text("SELECT status FROM approval_requests WHERE id = :id"), {"id": approval1.id}
+    )
+    assert stored_status == "PENDING_PRIVILEGED"
 
     # Attempt duplicate with PENDING status - should also fail
     # (same resource/action, both are in "pending queue")
@@ -229,3 +236,32 @@ async def test_index_exists_in_database(db_session):
     for dialect_name in ("postgresql", "sqlite"):
         model_predicate = str(model_index.dialect_options[dialect_name]["where"])
         assert set(re.findall(r"'([^']+)'", model_predicate)) == live_statuses
+
+
+@pytest.mark.postgres
+@pytest.mark.asyncio
+async def test_fresh_postgres_metadata_creates_pending_index(async_engine):
+    """The index's historical label must also exist without the migration history."""
+    if async_engine.dialect.name != "postgresql":
+        pytest.skip("Requires PostgreSQL enum types")
+
+    # Keep the new types and tables in a transaction-local, disposable schema.
+    schema = f"approval_metadata_{uuid4().hex}"
+    async with async_engine.connect() as conn:
+        await conn.execute(text(f"CREATE SCHEMA {schema}"))
+        await conn.execute(text(f"SET LOCAL search_path TO {schema}"))
+        await conn.run_sync(Base.metadata.create_all)
+        index = await conn.scalar(
+            text(
+                "SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() "
+                "AND tablename = 'approval_requests' AND indexname = 'ux_approval_pending'"
+            )
+        )
+        assert index is not None and "pending_privileged" in index
+        historical = await conn.scalar(
+            text("SELECT 'pending_privileged'::approval_status AS status").columns(
+                status=ApprovalRequest.__table__.c.status.type
+            )
+        )
+        assert historical is ApprovalStatus.PENDING_PRIVILEGED
+        await conn.rollback()

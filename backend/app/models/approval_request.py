@@ -25,6 +25,9 @@ class ApprovalStatus(str, PyEnum):
     REJECTED = "REJECTED"
     CANCELLED = "CANCELLED"
     EXPIRED = "EXPIRED"
+    # The historical PostgreSQL label remains in ux_approval_pending. Map it
+    # to the canonical member so new writes still use PENDING_PRIVILEGED.
+    pending_privileged = PENDING_PRIVILEGED
 
 
 class ApprovalResourceType(str, PyEnum):
@@ -102,7 +105,9 @@ class ApprovalRequest(Base):
 
     # Status tracking
     status: Mapped[ApprovalStatus] = mapped_column(
-        SQLEnum(ApprovalStatus, name="approval_status", create_constraint=True),
+        SQLEnum(ApprovalStatus, name="approval_status", create_constraint=True).with_variant(
+            SQLEnum(ApprovalStatus, name="approval_status", omit_aliases=False), "postgresql"
+        ),
         default=ApprovalStatus.PENDING,
         nullable=False,
     )
