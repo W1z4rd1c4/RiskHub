@@ -17,6 +17,7 @@ from tests.backend.pytest.architecture._private_api_boundary import (
     caller_violations,
     copy_scanned_folders,
     load_surfaces,
+    move_implementation,
     violations,
 )
 
@@ -27,35 +28,18 @@ NEW_ENDPOINT = "app.api.v1.endpoints.renamed_identity_route"
 
 
 def test_moving_orphan_resolution_plan_inside_the_package_is_tolerated(tmp_path: Path) -> None:
-    """Rename the leaf that defines two declared names; only the package initializer follows it."""
+    """Rename the plan implementation without changing the repair adapter."""
     sandbox = tmp_path / "repo"
     copy_scanned_folders(ROOT, sandbox)
-    package = sandbox / "backend/app/services/_orphaned_items"
-    original = package / "resolution_plan.py"
-    moved = package / "remediation_plan.py"
-    original_bytes = original.read_bytes()
-    original.rename(moved)
-    initializer = package / "__init__.py"
-    wiring = initializer.read_text()
-    assert wiring.count("from .resolution_plan import ") == 2
-    initializer.write_text(wiring.replace("from .resolution_plan import ", "from .remediation_plan import "))
-    internal_users = [
-        path.name
-        for path in package.glob("*.py")
-        if path.name != "__init__.py" and ".resolution_plan import" in path.read_text()
-    ]
-    assert internal_users == []
-
-    assert moved.read_bytes() == original_bytes
-    assert not original.exists()
+    moved = move_implementation(sandbox, "app.services._orphaned_items", "build_resolution_plan")
     caller = "backend/app/api/v1/endpoints/admin/orphans.py"
     assert (sandbox / caller).read_bytes() == (ROOT / caller).read_bytes()
     sandbox_surfaces = load_surfaces(sandbox)
     assert sandbox_surfaces == load_surfaces(ROOT)
     assert caller_violations(sandbox, sandbox_surfaces) == []
 
-    # A caller that had followed the old leaf path is still rejected after the move.
-    leaf_caller = "from app.services._orphaned_items.remediation_plan import build_resolution_plan\n"
+    # A direct import of the relocated leaf still violates the boundary.
+    leaf_caller = f"from app.services._orphaned_items.{moved.stem} import build_resolution_plan\n"
     assert violations(leaf_caller, "app.api.v1.endpoints.admin.orphans", sandbox_surfaces)
 
 

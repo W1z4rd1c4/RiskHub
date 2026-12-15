@@ -11,6 +11,7 @@ from tests.backend.pytest.architecture._private_api_boundary import (
     caller_violations,
     copy_scanned_folders,
     load_surfaces,
+    move_implementation,
     violations,
 )
 
@@ -24,22 +25,7 @@ def test_moving_kri_history_governance_inside_the_package_keeps_callers_valid(tm
     sandbox = tmp_path / "repo"
     copy_scanned_folders(ROOT, sandbox)
     package = sandbox / "backend/app/services/_kri_history"
-    original = package / "governance.py"
-    moved = package / "history_governance.py"
-    original_bytes = original.read_bytes()
-    original.rename(moved)
-    rewired = []
-    for path in sorted(package.glob("*.py")):
-        source = path.read_text()
-        updated = source.replace("app.services._kri_history.governance", "app.services._kri_history.history_governance")
-        updated = updated.replace("from .governance import", "from .history_governance import")
-        if updated != source:
-            path.write_text(updated)
-            rewired.append(path.name)
-
-    assert "__init__.py" in rewired
-    assert moved.read_bytes() == original_bytes
-    assert not original.exists()
+    moved = move_implementation(sandbox, "app.services._kri_history", "record_kri_value_governance")
     changed_outside_package = [
         str(path.relative_to(sandbox))
         for relative in SCANNED_FOLDERS
@@ -50,9 +36,9 @@ def test_moving_kri_history_governance_inside_the_package_keeps_callers_valid(tm
     assert load_surfaces(sandbox) == load_surfaces(ROOT)
     assert caller_violations(sandbox) == []
 
-    # The same move is caught if a caller had kept the old implementation path.
+    # A caller importing the relocated module directly still violates the boundary.
     endpoint = sandbox / "backend/app/api/v1/endpoints/kris/history.py"
-    endpoint.write_text(endpoint.read_text() + "\nfrom app.services._kri_history.history_governance import *\n")
+    endpoint.write_text(endpoint.read_text() + f"\nfrom app.services._kri_history.{moved.stem} import *\n")
     assert caller_violations(sandbox)
 
 

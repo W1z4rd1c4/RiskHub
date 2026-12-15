@@ -19,6 +19,7 @@ from tests.backend.pytest.architecture._private_api_boundary import (
     caller_violations,
     copy_scanned_folders,
     load_surfaces,
+    move_implementation,
     violations,
 )
 
@@ -51,28 +52,23 @@ def test_moving_inbox_operations_to_a_new_leaf_keeps_callers_and_declaration(tmp
     """Tolerated internal move: only the package's own binding changes; callers stay legal."""
     sandbox = tmp_path / "repo"
     copy_scanned_folders(ROOT, sandbox)
-    package = sandbox / "backend/app/services/_notification_inbox"
-    original, moved = package / "lifecycle.py", package / "inbox_operations.py"
-    original_bytes = original.read_bytes()
-    original.rename(moved)
-    initializer = package / "__init__.py"
-    wiring = initializer.read_text()
-    old_path, new_path = (
-        "app.services._notification_inbox.lifecycle",
-        "app.services._notification_inbox.inbox_operations",
-    )
-    assert old_path in wiring
-    initializer.write_text(wiring.replace(old_path, new_path))
-
-    assert moved.read_bytes() == original_bytes and not original.exists()
+    package = "app.services._notification_inbox"
+    before = _binding_targets(sandbox, package)
+    moved = move_implementation(sandbox, package, "list_notification_inbox")
     assert load_surfaces(sandbox) == load_surfaces(ROOT)
     endpoint = "backend/app/api/v1/endpoints/notifications.py"
     assert (sandbox / endpoint).read_bytes() == (ROOT / endpoint).read_bytes()
     assert caller_violations(sandbox) == []
-    # The moved binding is real: every target names the new leaf, which defines the name.
-    targets = _binding_targets(sandbox, "app.services._notification_inbox")
-    assert {module for module, _ in targets.values()} == {new_path}
-    assert all(_defines(moved, attribute) for _, attribute in targets.values())
+    # Check every export from the moved module, allowing others to live elsewhere.
+    targets = _binding_targets(sandbox, package)
+    original, _ = before["list_notification_inbox"]
+    destination = ".".join(moved.relative_to(sandbox / "backend").with_suffix("").parts)
+    for name, (module, attribute) in before.items():
+        if module == original:
+            assert targets[name] == (destination, attribute)
+            assert _defines(moved, attribute)
+        else:
+            assert targets[name] == (module, attribute)
 
 
 def test_seeded_stale_binding_after_move_is_visible(tmp_path: Path) -> None:
@@ -80,9 +76,14 @@ def test_seeded_stale_binding_after_move_is_visible(tmp_path: Path) -> None:
     sandbox = tmp_path / "repo"
     package = sandbox / "backend/app/services/_notification_inbox"
     shutil.copytree(ROOT / "backend/app/services/_notification_inbox", package)
-    (package / "lifecycle.py").rename(package / "inbox_operations.py")
+    target, _ = _binding_targets(sandbox, "app.services._notification_inbox")["list_notification_inbox"]
+    original = sandbox / "backend" / Path(*target.split(".")).with_suffix(".py")
+    moved = original.with_name("relocated_" + original.name)
+    original.rename(moved)
     targets = _binding_targets(sandbox, "app.services._notification_inbox")
-    assert {module for module, _ in targets.values()} != {"app.services._notification_inbox.inbox_operations"}
+    stale, attribute = targets["list_notification_inbox"]
+    assert stale == target and not original.exists()
+    assert _defines(moved, attribute)
 
 
 @pytest.mark.parametrize(

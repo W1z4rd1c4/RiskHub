@@ -21,6 +21,7 @@ from tests.backend.pytest.architecture._private_api_boundary import (
     load_pinned_holdings,
     load_required_packages,
     load_surfaces,
+    move_implementation,
     violations,
 )
 
@@ -198,17 +199,7 @@ def test_internal_module_move_preserves_real_http_journey(tmp_path: Path) -> Non
         ROOT / "tests", sandbox / "tests", ignore=shutil.ignore_patterns("__pycache__", "results", "node_modules")
     )
     shutil.copy2(ROOT / "backend/pytest.ini", sandbox / "backend/pytest.ini")
-    owner = sandbox / "backend/app/services/_risk_questionnaires"
-    original = owner / "lifecycle.py"
-    moved = owner / "relocated_operations.py"
-    original_bytes = original.read_bytes()
-    original.rename(moved)
-    wiring = owner / "__init__.py"
-    source = wiring.read_text()
-    assert "from .lifecycle import " in source
-    wiring.write_text(source.replace("from .lifecycle import ", "from .relocated_operations import "))
-    assert moved.read_bytes() == original_bytes
-    assert not original.exists()
+    move_implementation(sandbox, "app.services._risk_questionnaires", "open_questionnaire_detail")
     assert load_surfaces(sandbox) == load_surfaces(ROOT)
     journey = "tests/backend/pytest/api/v1/test_risk_questionnaires.py"
     assert (sandbox / journey).read_bytes() == (ROOT / journey).read_bytes()

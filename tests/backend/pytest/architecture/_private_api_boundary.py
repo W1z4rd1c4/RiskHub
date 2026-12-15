@@ -781,6 +781,45 @@ def copy_scanned_folders(root: Path, sandbox: Path) -> None:
         )
 
 
+def move_implementation(sandbox: Path, package: str, exported: str) -> Path:
+    """Relocate an export's current implementation in a sandbox, leaving callers untouched.
+
+    Look up the binding before the move. A filename here would turn the proof
+    that a rename is safe into a test that fails on that very rename.
+    """
+    target, _, attribute = module_bindings(package, sandbox)[exported].rpartition(".")
+    assert target.startswith(package + ".")
+    original = sandbox / "backend" / Path(*target.split(".")).with_suffix(".py")
+    moved = original.with_name("relocated_" + original.name)
+    assert not moved.exists()
+    content = original.read_bytes()
+    original.rename(moved)
+    destination = target.rpartition(".")[0] + "." + moved.stem
+
+    # Update relative and absolute imports and the lazy binding map. A package
+    # may have sibling callers in addition to the exports in its initializer.
+    owner = sandbox / "backend" / Path(*package.split("."))
+    for path in owner.rglob("*.py"):
+        namespace = ".".join(path.parent.relative_to(sandbox / "backend").parts)
+        tree = ast.parse(path.read_text())
+        changed = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                source = resolve_name("." * node.level + node.module, namespace)
+                if source == target:
+                    node.module, node.level = destination, 0
+                    changed = True
+            elif isinstance(node, ast.Constant) and node.value == target:
+                node.value = destination
+                changed = True
+        if changed:
+            path.write_text(ast.unparse(tree) + "\n")
+
+    assert moved.read_bytes() == content and not original.exists()
+    assert module_bindings(package, sandbox)[exported] == f"{destination}.{attribute}"
+    return moved
+
+
 def assert_sources(root: Path, sources: dict[str, str]) -> None:
     surfaces = load_surfaces(root)
     errors = [error for caller, source in sources.items() for error in violations(source, caller, surfaces)]

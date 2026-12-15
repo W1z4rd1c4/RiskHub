@@ -9,6 +9,7 @@ import pytest
 
 from tests.backend.pytest.architecture._private_api_boundary import (
     load_surfaces,
+    move_implementation,
     violations,
 )
 
@@ -210,15 +211,15 @@ def test_monitoring_classifier_reexport_keeps_its_existing_population_owner():
 
 
 @pytest.mark.parametrize(
-    "package,old,new",
+    "package,exported",
     [
-        ("_dashboard_metrics", "lifecycle", "relocated_dashboard_composition"),
-        ("_monitoring_status", "export_rows", "relocated_monitoring_projection"),
-        ("_quarterly_comparison", "composition", "relocated_quarterly_composition"),
+        ("app.services._dashboard_metrics", "build_dashboard_summary_metrics"),
+        ("app.services._monitoring_status", "apply_kri_monitoring_rows"),
+        ("app.services._quarterly_comparison", "build_quarterly_comparison"),
     ],
 )
 def test_real_read_model_move_preserves_unchanged_public_journeys(
-    tmp_path, package, old, new
+    tmp_path, package, exported
 ):
     import os
     import shutil
@@ -233,18 +234,7 @@ def test_real_read_model_move_preserves_unchanged_public_journeys(
             ignore=shutil.ignore_patterns("__pycache__", "results", "node_modules"),
         )
     shutil.copy2(ROOT / "backend/pytest.ini", sandbox / "backend/pytest.ini")
-    owner = sandbox / "backend/app/services" / package
-    original = owner / (old + ".py")
-    content = original.read_bytes()
-    moved = owner / (new + ".py")
-    original.rename(moved)
-    root = owner / "__init__.py"
-    root.write_text(
-        root.read_text().replace(
-            "app.services." + package + "." + old, "app.services." + package + "." + new
-        )
-    )
-    assert moved.read_bytes() == content and not original.exists()
+    move_implementation(sandbox, package, exported)
     assert load_surfaces(sandbox) == load_surfaces(ROOT)
     journeys = [
         "test_read_model_boundary_http.py",

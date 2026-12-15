@@ -13,6 +13,7 @@ import pytest
 from tests.backend.pytest.architecture._private_api_boundary import (
     declared_packages,
     load_surfaces,
+    move_implementation,
     violations,
 )
 
@@ -101,14 +102,14 @@ def test_cold_import_order_and_mounted_endpoints(first):
 
 
 @pytest.mark.parametrize(
-    "package,old,new",
+    "package,exported",
     [
-        ("_register_listings", "issues", "relocated_issue_planner"),
-        ("_reporting", "current_register", "relocated_kri_projection"),
+        ("app.services._register_listings", "plan_issue_listing"),
+        ("app.services._reporting", "build_kri_register_rows"),
     ],
 )
 def test_real_internal_move_preserves_unchanged_public_csv_and_denial(
-    tmp_path, package, old, new
+    tmp_path, package, exported
 ):
     sandbox = tmp_path / "repo"
     shutil.copytree(
@@ -122,17 +123,7 @@ def test_real_internal_move_preserves_unchanged_public_csv_and_denial(
         ignore=shutil.ignore_patterns("__pycache__", "results", "node_modules"),
     )
     shutil.copy2(ROOT / "backend/pytest.ini", sandbox / "backend/pytest.ini")
-    owner = sandbox / "backend/app/services" / package
-    original = owner / (old + ".py")
-    content = original.read_bytes()
-    moved = owner / (new + ".py")
-    original.rename(moved)
-    wiring = owner / "__init__.py"
-    old_path = "app.services." + package + "." + old
-    wiring.write_text(
-        wiring.read_text().replace(old_path, "app.services." + package + "." + new)
-    )
-    assert moved.read_bytes() == content and not original.exists()
+    move_implementation(sandbox, package, exported)
     assert load_surfaces(sandbox) == load_surfaces(ROOT)
     journey = "tests/backend/pytest/test_reporting_boundary_http.py"
     assert (sandbox / journey).read_bytes() == (ROOT / journey).read_bytes()

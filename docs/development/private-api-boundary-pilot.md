@@ -245,9 +245,16 @@ other list does.
   are forbidden.
 
 `caller_violations(root)` in `_private_api_boundary.py` is the one repository-wide
-caller scan (`backend/app`, `backend/scripts`, `scripts`). The sandboxed move
-proofs copy all three folders and reuse it; a sandbox missing one fails instead
-of scanning less.
+caller scan (`backend/app`, `backend/scripts`, `scripts`). Move proofs that run this
+scan copy all three folders. The scan fails if any folder is missing.
+
+The nine sandbox moves start from a declared operation. `move_implementation`
+resolves its current module, moves the file intact and rewires imports and lazy
+bindings inside that package. Each proof checks that the export follows the
+move and the caller declaration stays unchanged. This lets a subsequent real
+rename pass without editing the test. The negative inbox probe leaves the old
+binding in place to demonstrate detection of a stale target. Tests of independent
+transaction and audit registries still require their own reviews.
 
 ### Import rules and bound objects
 
@@ -308,8 +315,9 @@ leaf names got distinct root names (`asset_`/`vendor_impact_from_derived`,
 `PROCESS_`/`ACCOUNTABILITY_ALLOWED_APPROVER_ROLES`). The forwarding
 `asset_mutations` resolvers were deleted. This was the last pending tranche: the
 pending list is empty and its ceiling is 0. The registry seeds use synthetic
-registries. `test_approvals_private_boundaries.py` proves a tolerated move of
-`_kri_history/governance.py` and seeded role and undeclared-name violations.
+registries. `test_approvals_private_boundaries.py` moves the implementation of
+`_kri_history.record_kri_value_governance` and rejects seeded role violations
+and undeclared names.
 
 | Lock (`test_architecture_deepening_approvals.py`, #) | Outcome |
 |---|---|
@@ -358,8 +366,8 @@ cross-package leaf imports moved to the package roots. They come from the
 `ad_deprovision_service`, and from `_identity_restore` (three modules).
 `_orphaned_items` no longer re-exports the unused private
 `_get_fallback_owner_id`. No caller exception was added.
-`architecture/test_identity_private_boundaries.py` renames
-`_orphaned_items/resolution_plan.py` and rewires only the initializer. The
+`architecture/test_identity_private_boundaries.py` moves the implementation of
+`_orphaned_items.build_resolution_plan` inside the package. The
 declaration and every real caller still pass. It also checks undeclared names
 and the adapter roles.
 
@@ -413,9 +421,9 @@ definition (`ensure_issue_not_closed`, `is_remediation_complete`, `status_value`
 `issue_source_link` and `link_display` under its existing local names, because
 that tranche changes only its import lines.
 
-`test_operations_private_boundaries.py` proves a tolerated move. It renames the
-inbox's only leaf module and changes only the root binding strings. The
-declaration and the endpoint bytes stay the same, and the checker reports no
+`test_operations_private_boundaries.py` moves the module that defines
+`_notification_inbox.list_notification_inbox` and checks every affected export.
+The declaration and endpoint bytes stay the same, and the checker reports no
 caller violations. Seeded undeclared, service-only, role-restricted and leaf
 imports fail. The table-driven seeded-bypass proof covers all nine packages.
 
