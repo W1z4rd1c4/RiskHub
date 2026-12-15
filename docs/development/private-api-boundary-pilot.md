@@ -114,13 +114,12 @@ invariants keep their own behaviour tests and import rules.
 
 The declared boundary also covers `_dashboard_metrics`, `_monitoring_status` and
 `_quarterly_comparison`. Reviewed named exports replace cross-package leaf
-imports. Monitoring row projections and quarterly composition are declared
-service-only. `dashboard.quarterly` still holds `build_quarterly_comparison`
-through the public `quarterly_comparison_service`; that holding is pinned pending a
-decision (see "Registries and pinned lists"). Existing endpoint metric/query names
-have explicit endpoint roles. Schema enum
-consumers retain their existing bindings. `classify_kri_breach` remains the
-canonical `kri_populations` function, re-exported without a second implementation.
+imports. Monitoring row projections are service-only. The quarterly endpoint
+has a dedicated role for `build_quarterly_comparison` through the public
+`quarterly_comparison_service`. Existing endpoint metric/query names have explicit
+endpoint roles. Schema enum consumers retain their existing bindings.
+`classify_kri_breach` remains the canonical `kri_populations` function, re-exported
+without a second implementation.
 Lazy resolution retains literal declaration data and normal unknown-name errors.
 No formula, replay stage, permission condition or transaction behavior changes.
 
@@ -238,14 +237,9 @@ other list does.
   private package must declare (and join the required list), and a listed package
   that declares or disappears leaves a stale entry.
 - `_private_api_pinned_holdings.toml`: endpoints that hold a declared object
-  outside their role (`PINNED_HOLDING_CEILING` = 2). The real-endpoint
-  bound-object walk checks roles; its violations must equal this list exactly. The
-  two entries reach a service-only name through a public service module:
-  `controls.crud.detail` holds `_control_execution.control_capabilities` via
-  `authorization_capabilities`, and `dashboard.quarterly` holds
-  `_quarterly_comparison.build_quarterly_comparison` via
-  `quarterly_comparison_service`. A facade declaration versus re-routing is
-  pending with the PM; this is not a calendar expiry.
+  outside their role. This list is empty and `PINNED_HOLDING_CEILING` is 0.
+  The real-endpoint bound-object walk checks roles. Reintroducing an exception
+  fails even if the entry exactly matches the new violation.
 - `_private_api_exceptions.toml`: reviewed caller-to-leaf exceptions, with a
   per-entry expiry. It stays empty and a lock keeps it empty; endpoint exceptions
   are forbidden.
@@ -283,8 +277,18 @@ declared name hands it to any caller of that module. `bound_object_violations`
 compares a loaded caller's globals with the declared objects by identity. No
 endpoint module (nor `app.main`, whose `@app.get` routes make it an endpoint
 caller) may hold a function or class defined inside a declared package that no
-package exports, or a declared object outside its role, except the two pinned
-holdings above.
+package exports, or a declared object outside its role.
+
+Two public service modules expose operations with dedicated endpoint roles.
+`controls.crud.detail` has the `control_detail_adapter` role for
+`_control_execution.control_capabilities` via `authorization_capabilities`.
+`dashboard.quarterly` has the `quarterly_adapter` role for
+`_quarterly_comparison.build_quarterly_comparison` via
+`quarterly_comparison_service`. Each role permits only that operation in its
+package. Other endpoints cannot acquire it through either import path.
+`CALLER_FACADES` requires all exports to match by identity. The authorization
+module has a different surface and the quarterly module wraps `parse_quarter`,
+so neither qualifies as a full package facade.
 
 ### Family A tranche
 

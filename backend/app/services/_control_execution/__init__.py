@@ -65,7 +65,7 @@ from .workflow import (
 # Caller-facing names are declared once; internal implementation files may move.
 CALLER_EXPORTS = {
     "calculate_next_scheduled": ("service",),
-    "control_capabilities": ("service",),
+    "control_capabilities": ("service", "control_detail_adapter"),
     "control_is_executable": ("service",),
     "ControlExecutionListOutcome": ("service", "endpoint"),
     "ControlExecutionProjection": ("service", "endpoint"),
@@ -88,6 +88,7 @@ CALLER_EXPORTS = {
 }
 
 CALLER_ROLES = {
+    "app.api.v1.endpoints.controls.crud.detail": "control_detail_adapter",
     "app.api.v1.endpoints.controls.executions": "record_adapter",
 }
 

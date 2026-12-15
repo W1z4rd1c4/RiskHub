@@ -12,10 +12,12 @@ if TYPE_CHECKING:
 CALLER_EXPORTS = {
     "PERIOD_METRICS": ("service",),
     "SNAPSHOT_METRICS": ("service",),
-    "build_quarterly_comparison": ("service",),
+    "build_quarterly_comparison": ("service", "quarterly_adapter"),
     "parse_quarter": ("service",),
 }
-CALLER_ROLES = {}  # type: dict[str, str]
+CALLER_ROLES = {
+    "app.api.v1.endpoints.dashboard.quarterly": "quarterly_adapter",
+}
 CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 

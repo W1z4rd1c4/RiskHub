@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[4]
 # Seeded registry tests use synthetic registries, never the real files' entries.
 PENDING_DECLARATION_CEILING = 0
 REQUIRED_PACKAGE_FLOOR = 25
-PINNED_HOLDING_CEILING = 2
+PINNED_HOLDING_CEILING = 0
 UNDECLARED_PACKAGE_CEILING = 11
 
 
@@ -827,34 +827,69 @@ def _real_endpoint_holdings() -> list[str]:
 
 def test_endpoints_hold_only_objects_declared_for_their_role() -> None:
     """Whatever import path it took, an endpoint holds no undeclared private object and no
-    declared object outside its role, except the exact pinned holdings."""
+    declared object outside its role."""
     pinned = load_pinned_holdings()
     assert holding_drift(_real_endpoint_holdings(), pinned, ceiling=PINNED_HOLDING_CEILING) == {}
+
+
+@pytest.mark.parametrize(
+    ("adapter", "package", "public_module", "name"),
+    [
+        ("controls.crud.detail", "_control_execution", "authorization_capabilities", "control_capabilities"),
+        ("dashboard.quarterly", "_quarterly_comparison", "quarterly_comparison_service", "build_quarterly_comparison"),
+    ],
+)
+def test_specialized_read_adapter_only_gets_its_declared_operation(
+    adapter: str, package: str, public_module: str, name: str
+) -> None:
+    surfaces = load_surfaces(ROOT)
+    caller = f"app.api.v1.endpoints.{adapter}"
+    other = "app.api.v1.endpoints.seeded_probe"
+    root = f"app.services.{package}"
+    surface = next(item for item in surfaces if item.package == root)
+    assert {key for key, roles in surface.exports.items() if surface.role(caller) in roles} == {name}
+    assert [endpoint for endpoint in surface.roles if surface.role(endpoint) == surface.role(caller)] == [caller]
+    direct = f"from {root} import {name}"
+    assert violations(direct, caller, surfaces) == []
+    assert violations(direct, other, surfaces)
+    # The same object reaches the endpoint via the stable public module.
+    reexport = f"from app.services.{public_module} import {name} as operation"
+    assert bound_object_violations(_loaded_caller(caller, reexport), surfaces) == []
+    assert bound_object_violations(_loaded_caller(other, reexport), surfaces)
 
 
 _SEEDED_HOLDING = (
     "private API app.api.v1.endpoints.seeded_probe: holds flag_orphaned_items = "
     "app.services._orphaned_items.flag_orphaned_items outside its declared role"
 )
+_SEEDED_REGISTRY = """schema_version = 1
+kind = "architecture"
+decision = "ARC-05"
+
+[[holdings]]
+caller = "app.api.v1.endpoints.seeded_probe"
+holds = "app.services._orphaned_items.flag_orphaned_items"
+reason = "Seeded holding."
+issue = "#254"
+"""
 
 
-def test_seeded_holding_drift_fails() -> None:
-    real = _real_endpoint_holdings()
-    pinned = load_pinned_holdings()
-    # A new laundering fails even while the pinned ones are present.
-    assert holding_drift([*real, _SEEDED_HOLDING], pinned, ceiling=PINNED_HOLDING_CEILING) == {
+def test_seeded_holding_drift_fails(tmp_path: Path) -> None:
+    path = tmp_path / "holdings.toml"
+    path.write_text(_SEEDED_REGISTRY)
+    pinned = load_pinned_holdings(path)
+    assert holding_drift([_SEEDED_HOLDING], pinned, ceiling=1) == {}
+    assert holding_drift([_SEEDED_HOLDING], frozenset(), ceiling=PINNED_HOLDING_CEILING) == {
         "unpinned": [_SEEDED_HOLDING]
     }
-    # A holding that is fixed leaves its entry stale.
-    fixed = sorted(pinned)[0]
-    remaining = [error for error in real if f"{fixed[0]}:" not in error]
-    assert holding_drift(remaining, pinned, ceiling=PINNED_HOLDING_CEILING) == {
-        "stale_pinned": [f"{fixed[0]} holds {fixed[1]}"]
-    }
-    # Pinning a third holding to make it pass exceeds the ceiling.
-    third = ("app.api.v1.endpoints.seeded_probe", "app.services._orphaned_items.flag_orphaned_items")
-    assert holding_drift([*real, _SEEDED_HOLDING], pinned | {third}, ceiling=PINNED_HOLDING_CEILING) == {
-        "over_ceiling": [f"{PINNED_HOLDING_CEILING + 1} > {PINNED_HOLDING_CEILING}"]
+    # Even an exact pin cannot restore an exception after the ceiling drops to zero.
+    assert holding_drift([_SEEDED_HOLDING], pinned, ceiling=PINNED_HOLDING_CEILING) == {"over_ceiling": ["1 > 0"]}
+    caller, target = next(iter(pinned))
+    assert holding_drift([], pinned, ceiling=1) == {"stale_pinned": [f"{caller} holds {target}"]}
+    retargeted = _SEEDED_HOLDING.replace("seeded_probe", "other_probe")
+    assert holding_drift([retargeted], pinned, ceiling=1) == {
+        "stale_pinned": [f"{caller} holds {target}"],
+        "unpinned": [retargeted],
     }
 
 
@@ -863,28 +898,17 @@ def test_seeded_holding_drift_fails() -> None:
     [
         ('issue = "#254"', 'issue = "#254"\nexpires = 2027-01-31', "pinned holding fields"),
         ('issue = "#254"', 'issue = "#999"', "pinned holding issue"),
-        ('reason = "Reaches', 'reason = " "\nnote = "Reaches', "pinned holding fields"),
-        ('caller = "app.api.v1.endpoints.dashboard.quarterly"', 'caller = "app.services.x"', "pinned caller"),
-        (
-            'caller = "app.api.v1.endpoints.dashboard.quarterly"',
-            'caller = "app.api.v1.endpoints.controls.crud.detail"',
-            "",
-        ),
+        ('reason = "Seeded holding."', 'reason = " "', "pinned holding reason"),
+        ('caller = "app.api.v1.endpoints.seeded_probe"', 'caller = "app.services.x"', "pinned caller"),
+        ('holds = "app.services._orphaned_items.flag_orphaned_items"', 'holds = "app.api.x"', "pinned holding target"),
     ],
 )
 def test_pinned_holdings_registry_fails_closed(tmp_path: Path, old: str, new: str, diagnostic: str) -> None:
-    from tests.backend.pytest.architecture._private_api_boundary import PINNED_HOLDINGS
-
-    original = PINNED_HOLDINGS.read_text()
-    assert old in original
-    path = tmp_path / PINNED_HOLDINGS.name
-    path.write_text(original.replace(old, new, 1))
-    if diagnostic:
-        with pytest.raises(AssertionError, match=diagnostic):
-            load_pinned_holdings(path)
-    else:
-        # Retargeting an entry to another endpoint is a different (unobserved) holding.
-        assert holding_drift(_real_endpoint_holdings(), load_pinned_holdings(path), ceiling=2)
+    assert old in _SEEDED_REGISTRY
+    path = tmp_path / "holdings.toml"
+    path.write_text(_SEEDED_REGISTRY.replace(old, new, 1))
+    with pytest.raises(AssertionError, match=diagnostic):
+        load_pinned_holdings(path)
 
 
 @pytest.mark.parametrize(
@@ -1152,7 +1176,7 @@ def test_declaration_outside_a_private_package_fails_closed(tmp_path: Path, rela
 
 
 def test_application_routes_are_endpoint_callers() -> None:
-    """`app.main` defines routes (`@app.get`), so a service-only name is refused there as at any endpoint."""
+    """`app.main` defines routes (`@app.get`), so it receives the default endpoint role."""
     surfaces = load_surfaces(ROOT)
     source = "from app.services._quarterly_comparison import build_quarterly_comparison\n"
     assert violations(source, "app.main", surfaces)
