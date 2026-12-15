@@ -33,9 +33,10 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 from collections.abc import Mapping
 from pathlib import Path
+
+from riskhub_tools import process
 
 DIFF_HEADER_PREFIX = "diff --git "
 _C_ESCAPES = {
@@ -72,9 +73,9 @@ def _decode(raw: bytes) -> str:
 
 def run_git(
     repo_root: Path, *args: str, env_overrides: Mapping[str, str] | None = None
-) -> subprocess.CompletedProcess[bytes]:
+) -> process.CompletedProcess[bytes]:
     """Run git and return raw bytes; callers decode each record explicitly."""
-    return subprocess.run(
+    return process.run(
         ["git", *args],
         cwd=repo_root,
         check=False,

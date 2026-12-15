@@ -4261,7 +4261,7 @@ def test_nested_cli_stops_at_verified_docker_host_failure(
         )
 
     monkeypatch.setattr(prod_cli, "build_run_state", lambda **_kwargs: state)
-    monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
+    monkeypatch.setattr("riskhub_tools.process.run", fake_subprocess_run)
 
     assert prod_cli.run_prod_readiness_audit(run_id=state.run_id) == 1
     assert not any("pg_isready" in command for command in executed_commands)
@@ -4564,7 +4564,7 @@ def test_prod_readiness_environment_block_runs_planned_cleanup_before_return(
 
     monkeypatch.setattr(prod_cli, "build_run_state", lambda **_kwargs: state)
     monkeypatch.setattr(prod_cli, "build_prod_readiness_phases", lambda _state: phases)
-    monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
+    monkeypatch.setattr("riskhub_tools.process.run", fake_subprocess_run)
 
     assert prod_cli.run_prod_readiness_audit(run_id=state.run_id) == 1
     assert executed_commands == ["start-postgres", "start-registry", "cleanup-postgres"]
@@ -4616,7 +4616,7 @@ def test_prod_readiness_ingest_accepts_only_exact_environment_cleanup_suffix(
         )
 
     monkeypatch.setattr(prod_cli, "build_run_state", lambda **_kwargs: state)
-    monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
+    monkeypatch.setattr("riskhub_tools.process.run", fake_subprocess_run)
 
     assert prod_cli.run_prod_readiness_audit(run_id=state.run_id) == 1
     (artifact_root / "meta" / "git_head.txt").write_text(
@@ -4760,7 +4760,7 @@ def test_partial_docker_host_evidence_rejects_log_bound_to_another_command(
         )
 
     monkeypatch.setattr(prod_cli, "build_run_state", lambda **_kwargs: state)
-    monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
+    monkeypatch.setattr("riskhub_tools.process.run", fake_subprocess_run)
 
     assert prod_cli.run_prod_readiness_audit(run_id=state.run_id) == 1
     assert not any(command.startswith("docker run") for command in executed_commands)
@@ -4888,7 +4888,7 @@ def test_nested_python313_host_failure_is_ingested_as_typed_environment_evidence
         )
 
     monkeypatch.setattr(prod_cli, "build_run_state", lambda **_kwargs: state)
-    monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
+    monkeypatch.setattr("riskhub_tools.process.run", fake_subprocess_run)
 
     assert (
         prod_cli.run_prod_readiness_audit(
@@ -5710,10 +5710,10 @@ def test_component_callback_runs_inside_live_process_cleanup_boundary(
 ) -> None:
     processes = []
     events = []
-    real_popen = subprocess.Popen
+    real_spawn = FINGERPRINTS_MODULE.process.spawn_audit_component
 
     def launch(*args, **kwargs):
-        process = real_popen(*args, **kwargs)
+        process = real_spawn(*args, **kwargs)
         processes.append(process)
         return process
 
@@ -5724,7 +5724,7 @@ def test_component_callback_runs_inside_live_process_cleanup_boundary(
         if callback_fails:
             raise RuntimeError("dependent capture failed")
 
-    monkeypatch.setattr(FINGERPRINTS_MODULE.subprocess, "Popen", launch)
+    monkeypatch.setattr(FINGERPRINTS_MODULE.process, "spawn_audit_component", launch)
     monkeypatch.setattr(
         FINGERPRINTS_MODULE, "resolve_listener_source_identity", lambda _port: {}
     )

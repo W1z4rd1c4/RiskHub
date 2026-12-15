@@ -7,10 +7,15 @@ import argparse
 import hashlib
 import os
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = REPO_ROOT / "backend"
@@ -48,7 +53,7 @@ def _toolchain_versions() -> dict[str, str]:
 
 
 def _run(command: list[str], *, cwd: Path | None = None) -> None:
-    subprocess.run(command, cwd=cwd, check=True)
+    process.run(command, cwd=cwd, check=True)
 
 
 def _normalize_freeze(raw_output: str) -> str:
@@ -111,7 +116,8 @@ def _validate_retained_pins(retained: str, resolved: str) -> None:
             versions[_canonical_name(match.group(1))] = match.group(2)
     for line in retained.splitlines():
         match = PIN_RE.fullmatch(line)
-        assert match is not None
+        if match is None:
+            raise ValueError("Invalid retained dependency pin")
         if versions.get(_canonical_name(match.group(1))) != match.group(2):
             raise ValueError(f"bounded refresh changed or removed unselected pin: {line}")
 
@@ -154,7 +160,7 @@ def generate_lock(*, upgrade_packages: list[str] | None = None) -> str:
             install_command.extend(["-c", str(retained), "-r", str(retained)])
         _run(install_command, cwd=BACKEND_ROOT)
         _run([str(venv_python), "-m", "pip", "check"], cwd=BACKEND_ROOT)
-        freeze = subprocess.run(
+        freeze = process.run(
             [str(venv_python), "-m", "pip", "freeze", "--all"],
             cwd=BACKEND_ROOT,
             check=True,

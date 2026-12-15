@@ -4,10 +4,15 @@
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 from typing import NamedTuple
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PIP_AUDIT_ALLOWLIST = REPO_ROOT / "backend" / "security" / "pip-audit-allowlist.txt"
@@ -76,7 +81,7 @@ def run_python_audit(workdir: Path) -> int:
             ["pip-audit", "-r", str(manifest_path), "--format", "json", "--output", str(report_path)],
             ["pip-audit", "-r", str(manifest_path)],
         ):
-            result = subprocess.run(
+            result = process.run(
                 [*args, *manifest.options, *ignore_args],
                 cwd=resolved_workdir,
                 check=False,

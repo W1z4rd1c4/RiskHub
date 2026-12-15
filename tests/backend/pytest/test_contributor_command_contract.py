@@ -41,8 +41,9 @@ def _validator_module() -> ModuleType:
 
 
 def _git_blob_sha(path: Path) -> str:
-    data = path.read_bytes()
-    return hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+    return subprocess.check_output(
+        ["git", "hash-object", "--no-filters", str(path)], cwd=REPO_ROOT, text=True
+    ).strip()
 
 
 def test_contributor_command_contract():

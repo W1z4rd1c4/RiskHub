@@ -6,12 +6,16 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HISTORY_BASELINE_PATH = (
@@ -103,8 +107,8 @@ class HygieneFinding:
     commit: str | None = None
 
 
-def _run_git(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+def _run_git(*args: str) -> process.CompletedProcess[str]:
+    return process.run(
         ["git", *args],
         cwd=REPO_ROOT,
         check=False,

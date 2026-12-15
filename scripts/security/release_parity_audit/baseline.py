@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 from typing import Any
 
+from riskhub_tools import process
+
 
 def capture_release_baseline(*, root_dir: Path, captured_at_utc: str) -> dict[str, Any]:
-    git_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root_dir, text=True).strip()
-    git_branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=root_dir, text=True).strip()
-    git_status = subprocess.check_output(["git", "status", "--short", "--branch"], cwd=root_dir, text=True)
+    git_sha = process.check_output(["git", "rev-parse", "HEAD"], cwd=root_dir, text=True).strip()
+    git_branch = process.check_output(["git", "branch", "--show-current"], cwd=root_dir, text=True).strip()
+    git_status = process.check_output(["git", "status", "--short", "--branch"], cwd=root_dir, text=True)
     return {
         "captured_at_utc": captured_at_utc,
         "git_sha": git_sha,

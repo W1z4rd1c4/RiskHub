@@ -8,7 +8,6 @@ server; this module never starts or stops a PostgreSQL service.
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 from uuid import uuid4
@@ -18,9 +17,16 @@ import pytest
 from filelock import FileLock
 from pytest_postgresql import factories
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
+
 
 def load_template(*, autocommit: bool, **connection) -> None:
-    assert autocommit is True
+    if autocommit is not True:
+        raise AssertionError("The tooling database template requires autocommit")
     with psycopg.connect(autocommit=autocommit, **connection) as conn:
         conn.execute("CREATE TABLE tooling_probe (value integer NOT NULL)")
         conn.execute("INSERT INTO tooling_probe VALUES (224)")
@@ -40,7 +46,8 @@ tooling_postgresql = factories.postgresql("tooling_postgresql_noproc")
 )
 @pytest.mark.parametrize("iteration", [1, 2])
 def test_v9_keyword_only_loader_autocommit_and_database_reset(tooling_postgresql, iteration):
-    assert tooling_postgresql.execute("SELECT value FROM tooling_probe").fetchall() == [(224,)]
+    if tooling_postgresql.execute("SELECT value FROM tooling_probe").fetchall() != [(224,)]:
+        raise AssertionError("The database template was not restored")
     tooling_postgresql.execute("INSERT INTO tooling_probe VALUES (%s)", (iteration,))
     tooling_postgresql.commit()
 
@@ -60,20 +67,22 @@ def test_filelock_excludes_another_process_and_releases(tmp_path: Path):
     )
     command = [sys.executable, "-c", child, str(path)]
     with FileLock(path):
-        assert subprocess.run(command, timeout=15).returncode == 23
-    assert subprocess.run(command, timeout=15).returncode == 0
+        if process.run(command, timeout=15).returncode != 23:
+            raise AssertionError("The second process acquired a held lock")
+    if process.run(command, timeout=15).returncode != 0:
+        raise AssertionError("The second process could not acquire the released lock")
 
 
 def test_virtualenv_creates_python313_environment_with_installed_filelock(tmp_path: Path):
     environment = tmp_path / "virtualenv"
-    subprocess.run(
+    process.run(
         [sys.executable, "-m", "virtualenv", "--no-seed", str(environment)],
         check=True,
         timeout=60,
     )
     python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    subprocess.run(
-        [str(python), "-c", "import sys; assert sys.version_info[:2] == (3, 13)"],
+    process.run(
+        [str(python), "-c", "import sys; sys.exit(sys.version_info[:2] != (3, 13))"],
         check=True,
         timeout=15,
     )

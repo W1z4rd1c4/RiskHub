@@ -20,17 +20,17 @@ pre-commit run --all-files
 ### Run Individual Scans
 
 ```bash
-# Python SAST (Bandit)
-cd backend
-pip install bandit
-bandit --ini .bandit -r app
+# From the repository root with the backend development environment active
+(cd backend && bandit --ini .bandit -r app)
+
+# All tracked Python outside tests, including deployment and migration tooling
+(cd backend && python -m pytest -q ../tests/backend/pytest/test_tooling_security.py)
 
 # Python Dependency Scan (pip-audit)
-python ../scripts/security/ci_health.py run-python-audit --workdir .
+python scripts/security/ci_health.py run-python-audit --workdir backend
 
 # Frontend Dependency Scan
-cd frontend
-npm audit
+(cd frontend && npm audit)
 
 # Secrets Detection (Gitleaks)
 # Install: brew install gitleaks (macOS) or see https://github.com/gitleaks/gitleaks

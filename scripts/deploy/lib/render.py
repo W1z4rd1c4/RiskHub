@@ -19,11 +19,12 @@ from urllib.parse import quote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "backend"))
 from app.core.production_contract import (  # noqa: E402
     IDENTITY_CONTRACT_VERSION,
-    KNOWN_WEAK_SECRET_KEYS,
     IDENTITY_METHOD_SECRET_FILES,
     IDENTITY_PROFILE_CHOICES,
-    LOCAL_KDF_SLOTS_PER_PROCESS,
+    KNOWN_WEAK_SECRET_KEYS,
     LOCAL_KDF_MEMORY_MIB,
+    LOCAL_KDF_SLOTS_PER_PROCESS,
+    PRODUCTION_INVARIANTS,
     IdentityProfile,
     IdentityProfileInputs,
     NativeSecureProfileInputs,
@@ -34,7 +35,6 @@ from app.core.production_contract import (  # noqa: E402
     resolve_identity_profile,
     valid_redis_url,
 )
-
 from app.core.proxy_policy import (  # noqa: E402
     DEFAULT_TRUSTED_PROXIES,
     find_broad_trusted_proxy_entries,
@@ -46,11 +46,23 @@ DEFAULT_SECRET_DIR = Path("/etc/riskhub/secrets")
 DEFAULT_RUNTIME_DIR = Path("/etc/riskhub/runtime")
 DEFAULT_DOCKER_NETWORK_SUBNET = "172.31.255.0/24"
 SECRET_PLACEHOLDERS = {
-    "database_url": "CHANGE_ME_DATABASE_URL",
-    "secret_key": "CHANGE_ME_SECRET_KEY_AT_LEAST_32_CHARACTERS",
-    "entra_client_secret": "CHANGE_ME_ENTRA_CLIENT_SECRET",
-    "entra_client_certificate_private_key": "CHANGE_ME_ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY",
-    "redis_password": "CHANGE_ME_REDIS_PASSWORD",
+    name: f"CHANGE_ME_{name.upper()}" + ("_AT_LEAST_32_CHARACTERS" if name == "secret_key" else "")
+    for name in (
+        "database_url",
+        "secret_key",
+        "entra_client_secret",
+        "entra_client_certificate_private_key",
+        "redis_password",
+    )
+}
+PRODUCTION_SESSION_ENV = {
+    rule.key: rule.required_value
+    for rule in PRODUCTION_INVARIANTS
+    if rule.key in {
+        "REFRESH_TOKEN_MIGRATION_GRACE",
+        "ACCESS_TOKEN_EXPIRE_MINUTES",
+        "PLATFORM_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES",
+    } and rule.required_value is not None
 }
 
 
@@ -690,13 +702,15 @@ class DeployConfig:
     @property
     def method(self) -> str:
         method = identity_method_for(self.auth_mode, self.directory_provider)
-        assert method is not None
+        if method is None:
+            raise RenderError("Unsupported authentication mode and directory provider")
         return method
 
     @property
     def hostname(self) -> str:
         parsed = urlparse(self.public_url)
-        assert parsed.hostname is not None
+        if parsed.hostname is None:
+            raise RenderError("The public URL requires a hostname")
         return parsed.hostname
 
     def native_profile_inputs(
@@ -774,9 +788,7 @@ class DeployConfig:
             "REDIS_URL_FILE": str(runtime_dir / "redis_url"),
             "METRICS_ENABLED": self.metrics_enabled,
             "OTEL_SERVICE_NAME": self.otel_service_name,
-            "REFRESH_TOKEN_MIGRATION_GRACE": "false",
-            "ACCESS_TOKEN_EXPIRE_MINUTES": "30",
-            "PLATFORM_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES": "15",
+            **PRODUCTION_SESSION_ENV,
             "BOOTSTRAP_ADMIN_EMAIL": self.bootstrap_admin_email,
             "BOOTSTRAP_ADMIN_ROLE": "admin",
             "BOOTSTRAP_ADMIN_ACCESS_SCOPE": "global",
@@ -817,7 +829,8 @@ class DeployConfig:
                 self.entra_business_role_attribute_name
             )
         if credential_mode == "certificate":
-            assert self.entra_client_certificate_thumbprint is not None
+            if self.entra_client_certificate_thumbprint is None:
+                raise RenderError("Certificate mode requires a certificate thumbprint")
             values["ENTRA_CLIENT_CERTIFICATE_THUMBPRINT"] = (
                 self.entra_client_certificate_thumbprint
             )

@@ -4,9 +4,14 @@
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ZERO_SHA = "0" * 40
@@ -52,11 +57,11 @@ def parse_args() -> argparse.Namespace:
 
 
 def run_git(repo_root: Path, *args: str) -> str:
-    return subprocess.check_output(
+    return process.check_output(
         ["git", *args],
         cwd=repo_root,
         text=True,
-        stderr=subprocess.DEVNULL,
+        stderr=process.DEVNULL,
     ).strip()
 
 
@@ -65,7 +70,7 @@ def git_ref_exists(repo_root: Path, ref: str) -> bool:
         return False
     try:
         run_git(repo_root, "rev-parse", "--verify", f"{ref}^{{commit}}")
-    except subprocess.CalledProcessError:
+    except process.CalledProcessError:
         return False
     return True
 
@@ -83,7 +88,7 @@ def resolve_base_commit(repo_root: Path, args: argparse.Namespace) -> str | None
             continue
         try:
             return run_git(repo_root, "merge-base", candidate, head_sha)
-        except subprocess.CalledProcessError:
+        except process.CalledProcessError:
             continue
 
     parent_ref = f"{head_sha}~1"
@@ -105,7 +110,7 @@ def collect_diff_paths(repo_root: Path, base_commit: str | None, head_sha: str) 
             base_commit,
             head_sha,
         )
-    except subprocess.CalledProcessError:
+    except process.CalledProcessError:
         return []
     if not output:
         return []

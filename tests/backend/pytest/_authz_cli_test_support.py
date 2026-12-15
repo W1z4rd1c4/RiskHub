@@ -17,11 +17,12 @@ CATALOG = Path("docs/security/capability-catalog.json")
 
 def build_cli_repo(root):
     """Minimal synthetic repository, executing the unchanged public CLI and validators."""
-    shutil.copytree(
-        ROOT / "scripts/security",
-        root / "scripts/security",
-        ignore=shutil.ignore_patterns("__pycache__"),
-    )
+    for package in ("security", "riskhub_tools"):
+        shutil.copytree(
+            ROOT / "scripts" / package,
+            root / "scripts" / package,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
     fields = (
         "id",
         "surface",

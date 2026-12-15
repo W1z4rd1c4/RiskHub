@@ -50,9 +50,10 @@ _RELEASE_FACADE_MODULE = "release_parity_audit.audit"
 # The facade may use `os.path` to bootstrap its import path; process, shell and browser
 # work belongs to the phase owners it delegates to. Every form that starts a process
 # counts, also when it is reached through a sibling `release_parity_audit` module
-# (`baseline.subprocess.check_output`) or a re-export.
+# (`baseline.process.check_output`) or a re-export.
 _PROCESS_MODULES = (
     "subprocess",
+    "riskhub_tools.process",
     "playwright",
     "os",
     "pty",
@@ -91,9 +92,10 @@ def test_release_parity_audit_facade_does_not_spawn_processes() -> None:
         "from importlib import import_module\nimport_module('subprocess').run(['screen', '-S', 'x', '-X', 'quit'])",
         "from playwright.async_api import async_playwright\nasync_playwright()",
         "os.system('docker info')",
-        "from release_parity_audit import baseline\nbaseline.subprocess.check_output(['git', 'status'])",
-        "import release_parity_audit.baseline as baseline\nbaseline.subprocess.run(['docker', 'info'])",
-        "from release_parity_audit.baseline import subprocess as sp\nsp.Popen(['docker', 'info'])",
+        "from riskhub_tools import process\nprocess.run(['git'])",
+        "from release_parity_audit import baseline\nbaseline.process.check_output(['git', 'status'])",
+        "import release_parity_audit.baseline as baseline\nbaseline.process.run(['docker', 'info'])",
+        "from release_parity_audit.baseline import process as sp\nsp.run(['docker', 'info'])",
         "import asyncio\nasyncio.create_subprocess_exec('docker', 'info')",
         "from asyncio import create_subprocess_shell\ncreate_subprocess_shell('docker info')",
         "import pty\npty.spawn(['bash'])",

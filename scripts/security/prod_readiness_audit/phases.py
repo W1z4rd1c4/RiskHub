@@ -91,10 +91,10 @@ def _security_contract_probe_command(state: ProdReadinessRunState) -> str:
     schema_setup = (
         "from alembic.config import Config;"
         "from alembic.script import ScriptDirectory;"
-        "from sqlalchemy import create_engine,text;"
+        "from sqlalchemy import create_engine,text;import sys;"
         "from app.db.base import Base;"
         "import app.models;"
-        f"engine=create_engine({str('sqlite:///' + str(database_path))!r});"
+        "engine=create_engine(sys.argv[1]);"
         "Base.metadata.create_all(engine);"
         "head=ScriptDirectory.from_config(Config('alembic.ini')).get_current_head();"
         "conn=engine.connect();tx=conn.begin();"
@@ -110,7 +110,7 @@ def _security_contract_probe_command(state: ProdReadinessRunState) -> str:
         "DEBUG=true MOCK_AUTH_ENABLED=true AUTH_MODE=hybrid_dev "
         "DIRECTORY_PROVIDER=ad_emulator "
         "ENTRA_JIT_PROVISIONING_ENABLED=true AUTH_SSO_ALLOW_EMAIL_LINK=true "
-        f"SECRET_KEY={shlex.quote('prod-readiness-security-probe-key')} "
+        'SECRET_KEY="$probe_key" '
         f"DATABASE_URL={shlex.quote(database_url)} "
         f"TEST_DATABASE_URL={shlex.quote(database_url)}"
     )
@@ -122,7 +122,9 @@ def _security_contract_probe_command(state: ProdReadinessRunState) -> str:
         "if [[ -n \"$runtime_pid\" ]] && kill -0 \"$runtime_pid\" 2>/dev/null; then "
         "kill \"$runtime_pid\"; wait \"$runtime_pid\" 2>/dev/null || :; fi; "
         "}; trap cleanup EXIT INT TERM; "
-        f"cd backend; env {runtime_env} {audit_python} -c {shlex.quote(schema_setup)}; "
+        f"cd backend; probe_key=$({audit_python} -c 'import secrets; print(secrets.token_hex(32))'); "
+        f"env {runtime_env} {audit_python} -c {shlex.quote(schema_setup)} "
+        f"{shlex.quote('sqlite:///' + str(database_path))}; "
         f"env {runtime_env} {audit_python} -m app.db.seed; "
         f"env {runtime_env} {audit_python} -m uvicorn app.main:app "
         f"--host 127.0.0.1 --port {state.security_probe_port} > {runtime_log} 2>&1 & "

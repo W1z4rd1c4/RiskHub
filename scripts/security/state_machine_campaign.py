@@ -3,11 +3,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools.http import open_http
 
 DEFAULT_ROLE_USER_IDS = {
     "admin": 1,
@@ -65,7 +71,7 @@ def _request(
 
     req = urllib.request.Request(url=url, method=method.upper(), headers=headers, data=data)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with open_http(req, timeout=timeout) as response:
             status = response.getcode()
             raw = response.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:

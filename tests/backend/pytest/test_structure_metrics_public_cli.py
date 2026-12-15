@@ -52,11 +52,12 @@ def write(root, path, text):
 
 @pytest.fixture
 def repo(tmp_path):
-    shutil.copytree(
-        ROOT / "scripts/tools",
-        tmp_path / "scripts/tools",
-        ignore=shutil.ignore_patterns("__pycache__"),
-    )
+    for package in ("tools", "riskhub_tools"):
+        shutil.copytree(
+            ROOT / "scripts" / package,
+            tmp_path / "scripts" / package,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
     lines = [
         "**Analysis Date:** 2026-01-01",
         "The `structure-metric` marker declares inventory, not budgets.",

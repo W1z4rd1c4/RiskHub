@@ -3,14 +3,19 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
-import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Iterable
 from urllib.error import URLError
-from urllib.request import urlopen
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
+from riskhub_tools.http import open_http
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -70,17 +75,17 @@ def run_command(args: Iterable[str | Path], *, options: SharedOptions, cwd: Path
     if options.dry_run:
         print("+ " + " ".join(shlex.quote(part) for part in command), file=os.sys.stderr)
         return
-    subprocess.run(command, cwd=cwd or REPO_ROOT, check=True)
+    process.run(command, cwd=cwd or REPO_ROOT, check=True)
 
 
-def run_capture(args: Iterable[str | Path], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def run_capture(args: Iterable[str | Path], *, cwd: Path | None = None) -> process.CompletedProcess[str]:
     command = [str(arg) for arg in args]
-    return subprocess.run(command, cwd=cwd or REPO_ROOT, check=False, capture_output=True, text=True)
+    return process.run(command, cwd=cwd or REPO_ROOT, check=False, capture_output=True, text=True)
 
 
 def curl_ok(url: str) -> bool:
     try:
-        with urlopen(url, timeout=10) as response:  # noqa: S310 - fixed localhost/operator URLs only
+        with open_http(url, timeout=10) as response:
             return 200 <= response.status < 400
     except (OSError, URLError):
         return False
@@ -126,15 +131,6 @@ CONFIG_PROMPTS = {
     "BOOTSTRAP_ADMIN_EMAIL": "Bootstrap admin email",
     "BOOTSTRAP_CRO_EMAIL": "Bootstrap CRO email",
 }
-
-SECRET_PLACEHOLDERS = {
-    "database_url": "CHANGE_ME_DATABASE_URL",
-    "secret_key": "CHANGE_ME_SECRET_KEY_AT_LEAST_32_CHARACTERS",
-    "entra_client_secret": "CHANGE_ME_ENTRA_CLIENT_SECRET",
-    "entra_client_certificate_private_key": "CHANGE_ME_ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY",
-    "redis_password": "CHANGE_ME_REDIS_PASSWORD",
-}
-
 
 def bundle_version_guess(bundle: str | None) -> str | None:
     if not bundle:
@@ -207,6 +203,9 @@ def ensure_production_config_ready(
 
 
 def secret_placeholder(name: str) -> str:
+    # The installer must write exactly the scaffolds rejected by the renderer.
+    from deploy.lib.render import SECRET_PLACEHOLDERS
+
     return SECRET_PLACEHOLDERS[name]
 
 

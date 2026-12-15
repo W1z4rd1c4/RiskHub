@@ -1854,7 +1854,7 @@ def test_python_audit_collects_every_report_and_preserves_failures(
             )
         return subprocess.CompletedProcess(args, result)
 
-    monkeypatch.setattr(module.subprocess, "run", run_audit)
+    monkeypatch.setattr(module.process, "run", run_audit)
     assert module.run_python_audit(tmp_path) == int(failed_manifest is not None)
     assert len(audited) == 12
     for manifest in module.python_audit_manifests():

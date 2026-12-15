@@ -152,7 +152,7 @@ def test_bounded_generator_applies_constraints_and_checks_installed_dependencies
         return subprocess.CompletedProcess(command, 0, "ruff==0.16.10\npydantic_core==2.46.5\n", "")
 
     monkeypatch.setattr(module, "_run", run)
-    monkeypatch.setattr(module.subprocess, "run", freeze)
+    monkeypatch.setattr(module.process, "run", freeze)
 
     result = module.generate_lock(upgrade_packages=["ruff"])
 
@@ -254,7 +254,7 @@ def test_bounded_refresh_preserves_all_output_bytes_without_successful_write(mod
         return subprocess.CompletedProcess(command, 0, "ruff==0.16.10\npydantic_core==2.46.5\n", "")
 
     monkeypatch.setattr(module, "_run", run)
-    monkeypatch.setattr(module.subprocess, "run", freeze)
+    monkeypatch.setattr(module.process, "run", freeze)
 
     if mode == "check":
         assert module.refresh(check=True, upgrade_packages=["ruff"]) == 1
@@ -655,7 +655,7 @@ def test_permission_preflight_sends_json_content_type(monkeypatch):
         captured["timeout"] = timeout
         return FakeResponse()
 
-    monkeypatch.setattr(module.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(module, "open_http", fake_urlopen)
     status, body = module._request(
         context,
         "/repos/owner/repo/pulls",

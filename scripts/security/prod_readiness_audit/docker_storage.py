@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import subprocess
+
+from riskhub_tools import process
 
 VOLUMES = {"riskhub-redis-data", "riskhub-backend-logs"}
 SERVICES = {"riskhub-backend", "riskhub-backend-scheduler", "riskhub-frontend", "riskhub-redis"}
 
 
 def _docker(*args: str) -> str:
-    return subprocess.run(["docker", *args], text=True, capture_output=True, check=True, timeout=30).stdout.strip()
+    return process.run(["docker", *args], text=True, capture_output=True, check=True, timeout=30).stdout.strip()
 
 
 def _volume_owner(volume: str) -> str:

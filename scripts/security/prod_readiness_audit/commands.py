@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+
+from riskhub_tools import process
 
 from prod_readiness_audit.run_state import ProdReadinessRunState
 
@@ -61,7 +62,7 @@ def run_command(
     start_epoch = time.time()
     timed_out = False
     try:
-        completed = subprocess.run(
+        completed = process.run(
             ["bash", "-c", spec.command],
             cwd=cwd,
             env={
@@ -75,7 +76,7 @@ def run_command(
         )
         return_code = completed.returncode
         output = f"{completed.stdout or ''}{completed.stderr or ''}"
-    except subprocess.TimeoutExpired as exc:
+    except process.TimeoutExpired as exc:
         timed_out = True
         return_code = 124
         output = (

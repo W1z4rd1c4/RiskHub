@@ -6,12 +6,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 ACCEPTED_README_NAMES = {"readme", "readme.md", "readme.txt"}
 MAX_CONTENT_ITEMS = 15
@@ -46,11 +51,11 @@ def run_git_check_ignore(repo_root: Path, relative_paths: Iterable[str]) -> set[
     if not path_list:
         return set()
 
-    proc = subprocess.run(
+    proc = process.run(
         ["git", "check-ignore", "--stdin"],
         input=("\n".join(path_list) + "\n").encode("utf-8"),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=process.PIPE,
+        stderr=process.PIPE,
         cwd=repo_root,
         check=False,
     )

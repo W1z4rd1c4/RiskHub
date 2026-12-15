@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -12,6 +13,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools.http import open_http
 
 CLASSIFICATION_SECURITY_DEFECT = "security_defect"
 CLASSIFICATION_CONTRACT_DRIFT = "contract_drift"
@@ -181,7 +187,7 @@ def _request(
 
     request = urllib.request.Request(url=url, method=method.upper(), headers=req_headers, data=data)
     try:
-        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+        with open_http(request, timeout=timeout_seconds) as response:
             body_bytes = response.read()
             status = response.getcode()
     except urllib.error.HTTPError as error:

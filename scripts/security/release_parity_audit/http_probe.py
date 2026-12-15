@@ -5,12 +5,14 @@ import time
 from collections.abc import Callable
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from riskhub_tools.http import open_http
 
 
 def http_json(url: str, timeout: float = 8.0) -> tuple[int, Any]:
     req = Request(url, headers={"Accept": "application/json"})
-    with urlopen(req, timeout=timeout) as response:
+    with open_http(req, timeout=timeout) as response:
         status = response.getcode()
         body = response.read().decode("utf-8", errors="replace")
         try:
@@ -22,7 +24,7 @@ def http_json(url: str, timeout: float = 8.0) -> tuple[int, Any]:
 
 def http_status(url: str, timeout: float = 8.0) -> int:
     req = Request(url, headers={"Accept": "*/*"})
-    with urlopen(req, timeout=timeout) as response:
+    with open_http(req, timeout=timeout) as response:
         return response.getcode()
 
 

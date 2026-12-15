@@ -16,13 +16,12 @@ import os
 import re
 import secrets as secure_random
 import shutil
-import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 
 # backend/ is on sys.path via the package bootstrap (release_parity_audit/__init__.py).
 from app.core.production_contract import (
@@ -31,6 +30,7 @@ from app.core.production_contract import (
     IDENTITY_PROFILE_CHOICES,
     foreign_identity_method_inputs,
 )
+from riskhub_tools import process
 
 from release_parity_audit.negative_network_boundary import boundary_failures
 from release_parity_audit.negative_network_exits import process_exit_failures
@@ -38,10 +38,10 @@ from release_parity_audit.runtime_commands import deploy_cli_prod_docker_dry_run
 from release_parity_audit.strict_json import DuplicateKeyError, loads_unique
 from release_parity_audit.types import CommandResult
 
-PASS = "PASS"
-FAIL = "FAIL"
-INFRA_BLOCKED = "INFRA_BLOCKED"
-SKIPPED_BY_OWNER = "SKIPPED_BY_OWNER"
+PASS: Final = "PASS"
+FAIL: Final = "FAIL"
+INFRA_BLOCKED: Final = "INFRA_BLOCKED"
+SKIPPED_BY_OWNER: Final = "SKIPPED_BY_OWNER"
 LANE_STATUSES: tuple[str, ...] = (PASS, FAIL, INFRA_BLOCKED, SKIPPED_BY_OWNER)
 
 LANES_SCHEMA_VERSION = 1
@@ -229,7 +229,7 @@ def subprocess_lane_runner(
         run_env = os.environ.copy()
         run_env.update(env or {})
         try:
-            completed = subprocess.run(
+            completed = process.run(
                 list(argv),
                 cwd=str(cwd),
                 env=run_env,
@@ -239,7 +239,7 @@ def subprocess_lane_runner(
                 check=False,
             )
             rc, stdout, stderr = completed.returncode, completed.stdout, completed.stderr
-        except subprocess.TimeoutExpired as exc:
+        except process.TimeoutExpired as exc:
             rc = 124
             stdout = exc.stdout if isinstance(exc.stdout, str) else ""
             stderr = (exc.stderr if isinstance(exc.stderr, str) else "") + (
@@ -995,7 +995,7 @@ def run_lane(lane: IdentityLane, context: IdentityLaneContext) -> LaneRecord:
                         lane, context.negative_network_dir, context.candidate_git_sha
                     )
                 )
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        except (OSError, ValueError, process.SubprocessError) as exc:
             checks.append(_infra_blocked(check_id, exc))
     return LaneRecord(lane=lane, checks=tuple(checks), layout=layout)
 
@@ -1100,14 +1100,14 @@ def resolve_regression_python(
                 rejected.append(f"{candidate}: not a file")
             continue
         try:
-            probe = subprocess.run(
+            probe = process.run(
                 [candidate, "-c", "import pytest, fastapi, sqlalchemy"],
                 cwd=str(backend_dir),
                 capture_output=True,
                 check=False,
                 timeout=_REGRESSION_PROBE_TIMEOUT_SEC,
             )
-        except (OSError, subprocess.SubprocessError) as exc:
+        except (OSError, process.SubprocessError) as exc:
             rejected.append(f"{candidate}: probe could not run ({type(exc).__name__})")
             continue
         if probe.returncode == 0:

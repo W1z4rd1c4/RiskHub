@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -13,6 +14,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools.http import open_http
 
 REQUIRED_ENV = (
     "RH_STAGING_BASE_URL",
@@ -65,7 +71,7 @@ def _request(
 
     request = urllib.request.Request(url=url, method=method.upper(), headers=req_headers, data=data)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_http(request, timeout=timeout) as response:
             body_raw = response.read().decode("utf-8", errors="replace")
             status = response.getcode()
     except urllib.error.HTTPError as exc:

@@ -5,10 +5,11 @@ import os
 import re
 import shlex
 import shutil
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from riskhub_tools import process
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FRONTEND_PACKAGE_JSON = REPO_ROOT / "frontend" / "package.json"
@@ -55,7 +56,7 @@ def parse_node_version(version: str | None) -> tuple[int, int, int] | None:
 
 def node_version_from_binary(binary: str) -> str | None:
     try:
-        completed = subprocess.run(
+        completed = process.run(
             [binary, "-p", "process.versions.node"],
             check=False,
             capture_output=True,
@@ -74,7 +75,7 @@ def node_major_from_binary(binary: str) -> int | None:
 
 
 def _node_version(binary: str) -> str:
-    completed = subprocess.run([binary, "--version"], check=False, capture_output=True, text=True)
+    completed = process.run([binary, "--version"], check=False, capture_output=True, text=True)
     return (completed.stdout or "").strip()
 
 
@@ -134,7 +135,7 @@ def detect_dev_sh_effective_node(
 
     brew_binary = shutil.which("brew")
     if brew_binary:
-        brew_prefix = subprocess.run(
+        brew_prefix = process.run(
             [brew_binary, "--prefix", brew_formula],
             check=False,
             capture_output=True,
@@ -175,7 +176,7 @@ def detect_dev_sh_effective_node(
 
 def port_listeners(port: int) -> list[dict[str, Any]]:
     try:
-        completed = subprocess.run(
+        completed = process.run(
             ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN"],
             check=False,
             capture_output=True,
@@ -206,7 +207,7 @@ def port_listeners(port: int) -> list[dict[str, Any]]:
 
 def docker_daemon_status() -> dict[str, Any]:
     try:
-        completed = subprocess.run(
+        completed = process.run(
             ["docker", "info"],
             check=False,
             capture_output=True,

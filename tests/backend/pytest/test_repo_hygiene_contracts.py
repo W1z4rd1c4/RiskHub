@@ -174,6 +174,7 @@ REPO_CONTRACTS_REQUIRED_TESTS = (
     "../tests/backend/pytest/test_dependabot_cooldown.py",
     "../tests/backend/pytest/test_workflow_pin_validator.py",
     "../tests/backend/pytest/test_frontend_container_security_contract.py",
+    "../tests/backend/pytest/test_tooling_security.py",
 )
 EXPECTED_REPO_CONTRACTS_RECIPE = (
     "bash -n scripts/install.sh scripts/compose.sh scripts/dev.sh scripts/deploy.sh",

@@ -7,10 +7,15 @@ import argparse
 import fnmatch
 import json
 import re
-import subprocess
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STRUCTURE_PATH = REPO_ROOT / ".planning" / "codebase" / "STRUCTURE.md"
@@ -54,7 +59,7 @@ def _git_ls_files(path: Path) -> list[str]:
         raise RuntimeError(f"Path is outside repository root: {path}") from exc
 
     try:
-        result = subprocess.run(
+        result = process.run(
             ["git", "ls-files", "--", rel_path],
             cwd=REPO_ROOT,
             check=False,

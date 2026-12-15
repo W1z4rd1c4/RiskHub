@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+
+from riskhub_tools import process
 
 from release_parity_audit.artifacts import write_text
 from release_parity_audit.types import CommandResult
@@ -34,7 +35,7 @@ def run_command(
     output = ""
     timed_out = False
     try:
-        completed = subprocess.run(
+        completed = process.run(
             ["bash", "-c", command],
             cwd=str(cwd),
             env=run_env,
@@ -45,7 +46,7 @@ def run_command(
         )
         rc = completed.returncode
         output = (completed.stdout or "") + (completed.stderr or "")
-    except subprocess.TimeoutExpired as exc:
+    except process.TimeoutExpired as exc:
         timed_out = True
         rc = 124
         output = (exc.stdout or "") + (exc.stderr or "")

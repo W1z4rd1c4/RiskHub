@@ -14,11 +14,16 @@ import json
 import os
 import platform
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 try:
     from packaging.requirements import Requirement
@@ -71,7 +76,7 @@ def assert_platform() -> None:
 
 def verify_pip_trust_bundle(python: Path | str) -> None:
     """Check the resolver's vendored roots, independently of application certifi."""
-    subprocess.run([str(python), "-c", """
+    process.run([str(python), "-c", """
 import ssl
 from pip._vendor import certifi
 
@@ -133,7 +138,7 @@ def sources() -> dict[str, str]:
 def pip_command(python: Path | str, *args: str) -> None:
     env = {key: value for key, value in os.environ.items() if not key.startswith("PIP_")}
     env.update(PIP_CONFIG_FILE=os.devnull, PIP_DISABLE_PIP_VERSION_CHECK="1")
-    subprocess.run([str(python), "-m", "pip", *args], env=env, check=True)
+    process.run([str(python), "-m", "pip", *args], env=env, check=True)
 
 
 def graph(packages: dict, roots: list[Requirement], environment: dict) -> dict[str, set[str]]:
@@ -296,14 +301,14 @@ def verify(directory: Path) -> None:
     for lane in INPUTS:
         for attempt in range(2):
             with tempfile.TemporaryDirectory(prefix=f"riskhub-{lane}-{attempt}-") as tmp:
-                subprocess.run([sys.executable, "-m", "venv", tmp], check=True)
+                process.run([sys.executable, "-m", "venv", tmp], check=True)
                 python = Path(tmp) / "bin/python"
                 for requirements_file in ["requirements-pip.lock", f"requirements-{lane}.lock"]:
                     pip_command(python, "install", "--force-reinstall", "--no-cache-dir", "--require-hashes", "--only-binary=:all:",
                                 "--index-url", "https://pypi.org/simple", "-r", str(directory / requirements_file))
                 verify_pip_trust_bundle(python)
                 pip_command(python, "check")
-                installed = json.loads(subprocess.check_output(
+                installed = json.loads(process.check_output(
                     [str(python), "-m", "pip", "list", "--format=json", "--disable-pip-version-check"], text=True))
                 actual = {canonicalize_name(item["name"]): item["version"] for item in installed}
                 expected = {name: item["version"] for name, item in manifest["lanes"][lane]["packages"].items()}
@@ -352,7 +357,7 @@ def main() -> int:
             if args.output is None or args.output.resolve() == (BACKEND / "Dockerfile").resolve():
                 raise ValueError("provide a separate --output path for the candidate Dockerfile")
             candidate_dockerfile(directory, args.output)
-    except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
+    except (ValueError, OSError, KeyError, process.CalledProcessError) as error:
         print(f"runtime-lock error: {error}", file=sys.stderr)
         return 1
     return 0

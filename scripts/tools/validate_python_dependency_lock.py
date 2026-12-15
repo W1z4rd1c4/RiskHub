@@ -24,7 +24,6 @@ REFRESH_SCRIPT = REPO_ROOT / "scripts/tools/refresh_python_dependency_lock.py"
 PERMISSION_HELPER = REPO_ROOT / "scripts/tools/check_github_pr_automation_permissions.py"
 REFRESH_WORKFLOW = REPO_ROOT / ".github/workflows/python-dev-lock-refresh.yml"
 DIGEST_RE = re.compile(r"^# (input|lock)-sha256: ([0-9a-f]{64})$")
-AUTOMATION_SECRET = "RISKHUB_AUTOMATION_PR_TOKEN"
 
 
 @dataclass(frozen=True)
@@ -276,7 +275,7 @@ def validate() -> list[str]:
             "persist-credentials: false",
             "python-version: '3.13'",
             "Validate automation credential and mutation permissions",
-            AUTOMATION_SECRET,
+            "RISKHUB_AUTOMATION_PR_TOKEN",
         ):
             if required_text not in workflow_text:
                 errors.append(

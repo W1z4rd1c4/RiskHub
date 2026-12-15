@@ -10,10 +10,11 @@ import os
 import secrets
 import ssl
 import stat
-import subprocess
 import uuid
 from http.cookies import SimpleCookie
 from pathlib import Path
+
+from riskhub_tools import process
 
 from prod_readiness_audit.native_evidence import native_proxy_receipt
 
@@ -74,7 +75,7 @@ def configure(root: Path, *, postgres_port: int, frontend_port: int, tls_port: i
 def start_edge(root: Path, *, frontend_port: int, tls_port: int) -> None:
     """Run the documented upstream TLS hop on loopback in front of the shipped nginx."""
     key, cert = root / "edge.key", root / "edge.crt"
-    subprocess.run(
+    process.run(
         [
             "openssl",
             "req",
@@ -122,7 +123,7 @@ http {{
 """,
         encoding="utf-8",
     )
-    subprocess.run(["nginx", "-c", str(nginx)], check=True)
+    process.run(["nginx", "-c", str(nginx)], check=True)
 
 
 def _require(condition: bool, message: str) -> None:
@@ -144,7 +145,7 @@ def _check_services(root: Path, *, backend: str, frontend: str, redis: str) -> N
     previous = json.loads(previous_file.read_text()) if previous_file.exists() else {}
     current = {}
     for service, image in services.items():
-        result = subprocess.run(
+        result = process.run(
             ["docker", "container", "inspect", "--format", "{{.Id}} {{.State.Running}} {{.Config.Image}}", service],
             capture_output=True,
             text=True,
@@ -173,7 +174,7 @@ REDISCLI_AUTH="$(tr -d '\r\n' < "$RISKHUB_REDIS_PASSWORD_FILE")"
 export REDISCLI_AUTH
 exec redis-cli --raw "$@"
 """
-    result = subprocess.run(
+    result = process.run(
         ["docker", "exec", "riskhub-redis", "sh", "-ec", script, "sh", *command],
         capture_output=True,
         text=True,
@@ -189,7 +190,7 @@ exec redis-cli --raw "$@"
 def _check_proxy_log(request_id: str) -> None:
     # Never echo application logs into the audit. Correlate a fresh request with
     # the effective client that was resolved by the running API behind both hops.
-    logs = subprocess.run(
+    logs = process.run(
         ["docker", "logs", "--tail", "300", "riskhub-backend"],
         capture_output=True,
         text=True,

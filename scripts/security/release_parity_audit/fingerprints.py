@@ -6,7 +6,6 @@ import re
 import shlex
 import shutil
 import signal
-import subprocess
 import tempfile
 import time
 from collections.abc import Callable
@@ -15,6 +14,7 @@ from typing import Any
 
 from prod_readiness_audit.phases import build_prod_readiness_phases
 from prod_readiness_audit.run_state import build_plan_state
+from riskhub_tools import process
 
 _SAFE_COMMAND_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 _ENVIRONMENT_PREREQUISITE_FAILURE_CODES = {
@@ -587,19 +587,19 @@ def capture_backend_fingerprint(
 
 def resolve_source_identity(source_path: Path) -> dict[str, Any]:
     try:
-        git_root = subprocess.run(
+        git_root = process.run(
             ["git", "-C", str(source_path), "rev-parse", "--show-toplevel"],
             check=True,
             capture_output=True,
             text=True,
         ).stdout.strip()
-        git_sha = subprocess.run(
+        git_sha = process.run(
             ["git", "-C", git_root, "rev-parse", "HEAD"],
             check=True,
             capture_output=True,
             text=True,
         ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError) as exc:
+    except (OSError, process.CalledProcessError) as exc:
         return {
             "git_sha_observed_unavailable_reason": (
                 f"Git identity unavailable for {source_path}: {exc}"
@@ -613,7 +613,7 @@ def resolve_source_identity(source_path: Path) -> dict[str, Any]:
 
 def resolve_listener_source_identity(port: int) -> dict[str, Any]:
     try:
-        pid_output = subprocess.run(
+        pid_output = process.run(
             [
                 "lsof",
                 "-nP",
@@ -626,7 +626,7 @@ def resolve_listener_source_identity(port: int) -> dict[str, Any]:
             text=True,
         ).stdout
         pid = int(next(line for line in pid_output.splitlines() if line.strip()))
-        cwd_output = subprocess.run(
+        cwd_output = process.run(
             ["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"],
             check=True,
             capture_output=True,
@@ -637,7 +637,7 @@ def resolve_listener_source_identity(port: int) -> dict[str, Any]:
             for line in cwd_output.splitlines()
             if line.startswith("n") and len(line) > 1
         )
-    except (OSError, StopIteration, ValueError, subprocess.CalledProcessError) as exc:
+    except (OSError, StopIteration, ValueError, process.CalledProcessError) as exc:
         return {
             "git_sha_observed_unavailable_reason": (
                 f"Listener process identity unavailable on port {port}: {exc}"
@@ -658,14 +658,14 @@ def _listener_is_in_process_lineage(listener_pid: int, launch_pid: int) -> bool:
             return True
         visited.add(current_pid)
         try:
-            parent_output = subprocess.run(
+            parent_output = process.run(
                 ["ps", "-o", "ppid=", "-p", str(current_pid)],
                 check=True,
                 capture_output=True,
                 text=True,
             ).stdout.strip()
             current_pid = int(parent_output)
-        except (OSError, ValueError, subprocess.CalledProcessError):
+        except (OSError, ValueError, process.CalledProcessError):
             return False
     return False
 
@@ -806,14 +806,7 @@ def start_background_service(
     with log_path.open("w", encoding="utf-8") as handle:
         handle.write(f"$ {command}\n\n")
         handle.flush()
-        proc = subprocess.Popen(  # noqa: S603
-            ["bash", "-c", command],
-            cwd=str(root_dir),
-            stdout=handle,
-            stderr=subprocess.STDOUT,
-            preexec_fn=os.setsid,
-            text=True,
-        )
+        proc = process.spawn_audit_component(command, cwd=root_dir, log=handle)
         started = False
         start_epoch = time.time()
         try:
@@ -886,7 +879,7 @@ def start_background_service(
                 os.killpg(proc.pid, signal.SIGTERM)
                 try:
                     proc.wait(timeout=10)
-                except subprocess.TimeoutExpired:
+                except process.TimeoutExpired:
                     os.killpg(proc.pid, signal.SIGKILL)
                     proc.wait(timeout=5)
 

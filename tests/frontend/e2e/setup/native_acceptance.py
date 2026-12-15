@@ -34,9 +34,8 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
-from native_fixture import ROOT
+from native_fixture import ROOT, SERVER_COMMAND, prepare, server_environment
 
-SETUP = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
 SPECS = ("native-account", "native-admin", "native-sessions", "native-policy-transition")
 SPEC_OWNED_BACKEND = {"native-policy-transition"}
@@ -128,19 +127,19 @@ def main() -> int:
                 database_url = urlunsplit(urlsplit(args.database_url)._replace(path=f"/{name}"))
                 fixture = work / spec
                 databases.append(name)
-                subprocess.run(
-                    [sys.executable, str(SETUP / "native_fixture.py"), "prepare", "--root", str(fixture),
-                     "--database-url", database_url, "--redis-url", args.redis_url,
-                     "--public-url", public_url, "--mfa-policy", args.mfa_policy],
-                    check=True,
-                )
+                # Keep the database and Redis URLs out of child command lines.
+                prepare(argparse.Namespace(
+                    root=fixture, database_url=database_url, redis_url=args.redis_url,
+                    public_url=public_url, mfa_policy=args.mfa_policy,
+                ))
                 with ExitStack() as spec_logs:
                     backend = None
                     ensure_free(args.backend_port)
                     if spec not in SPEC_OWNED_BACKEND:
                         backend = subprocess.Popen(
-                            [sys.executable, str(SETUP / "native_fixture.py"), "serve", "--root", str(fixture),
-                             "--port", str(args.backend_port)],
+                            SERVER_COMMAND,
+                            cwd=ROOT / "backend",
+                            env=server_environment(fixture, args.backend_port),
                             stdout=spec_logs.enter_context((work / f"{spec}-api.log").open("w")),
                             stderr=subprocess.STDOUT,
                             start_new_session=True,

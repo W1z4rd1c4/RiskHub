@@ -58,10 +58,15 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 PROTECTED_ROOTS = (
     "docs/audits/",
@@ -92,7 +97,7 @@ class BaseEntry:
 
 
 def _git(repo_root: Path, *args: str) -> bytes:
-    result = subprocess.run(
+    result = process.run(
         ["git", "-c", "core.quotePath=false", *args],
         cwd=repo_root,
         check=False,

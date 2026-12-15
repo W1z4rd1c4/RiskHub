@@ -194,7 +194,7 @@ def test_native_proxy_evidence_requires_the_correlated_client(monkeypatch, capsy
         "client_ip": "127.0.0.2",
     }
     result = subprocess.CompletedProcess([], 0, stdout="sensitive data\n", stderr="")
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: result)
+    monkeypatch.setattr("riskhub_tools.process.run", lambda *args, **kwargs: result)
     for change in (
         {"request_id": "other"},
         {"path": "/other"},
@@ -221,7 +221,7 @@ def test_native_proxy_requires_replacement_of_the_actual_services(tmp_path, monk
         image = {"riskhub-frontend": "web", "riskhub-redis": "redis"}.get(service, "api")
         return subprocess.CompletedProcess(command, 0, stdout=f"{service}-{generation} true {image}")
 
-    monkeypatch.setattr(subprocess, "run", inspect)
+    monkeypatch.setattr("riskhub_tools.process.run", inspect)
     _check_services(tmp_path, backend="api", frontend="web", redis="redis")
     with pytest.raises(RuntimeError, match="replacement"):
         _check_services(tmp_path, backend="api", frontend="web", redis="redis")
@@ -253,7 +253,7 @@ def test_native_redis_value_survives_both_image_changes_and_is_removed(tmp_path,
             result = store.get(key, "")
         return subprocess.CompletedProcess(command, 0, stdout=result, stderr=stderr)
 
-    monkeypatch.setattr(subprocess, "run", redis)
+    monkeypatch.setattr("riskhub_tools.process.run", redis)
     for stage in ("deploy", "upgrade", "rollback"):
         _check_redis_state(tmp_path, stage)
     assert not store

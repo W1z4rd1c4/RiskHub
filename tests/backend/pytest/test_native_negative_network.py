@@ -724,7 +724,7 @@ def _tls_files(directory: Path) -> tuple[str, str]:
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import NameOID
 
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
     now = dt.datetime.now(dt.UTC)
     certificate = (
@@ -772,8 +772,10 @@ def with_endpoint(url: str, endpoint: tuple[str, int]) -> str:
 
 
 def image_id(tag: str) -> str:
+    if not tag or tag.startswith("-") or any(char.isspace() for char in tag):
+        return ""
     inspected = subprocess.run(
-        ["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True, text=True, timeout=60
+        ["docker", "image", "inspect", "--format", "{{.Id}}", "--", tag], capture_output=True, text=True, timeout=60
     )
     return inspected.stdout.strip() if inspected.returncode == 0 else ""
 
@@ -790,6 +792,10 @@ class NativeLane:
         boundary: DockerNetworkBoundary | None = None,
     ) -> None:
         self.root, self.policy, self.boundary = root, policy, boundary
+        # Pin the runtime image once per lane so a tag cannot change between restarts.
+        self.runtime_image = image_id(RUNTIME_IMAGE) if TARGET == "docker" else ""
+        if TARGET == "docker" and not re.fullmatch(r"sha256:[0-9a-f]{64}", self.runtime_image):
+            raise ValueError("The runtime image must resolve to a local Docker image ID")
         self.log = root / "egress.jsonl"
         self.log.touch(mode=0o600)
         self.port = _free_port()
@@ -895,7 +901,7 @@ class NativeLane:
         # Inside the boundary the API listens on the container interface behind a loopback-only publish.
         bind = "0.0.0.0" if TARGET == "docker" else "127.0.0.1"
         argv, env = self.command(
-            RUNTIME_IMAGE,
+            self.runtime_image,
             "uvicorn", "app.main:app", "--host", bind, "--port", str(self.port), "--loop", "asyncio",
             "--ssl-keyfile", self.tls_key, "--ssl-certfile", self.tls_cert,
             name=self.container,

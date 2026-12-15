@@ -195,7 +195,7 @@ def test_matrix_runner_orders_reset_seed_and_execution_for_each_project(monkeypa
         calls.append((tuple(str(part) for part in command), Path(cwd)))
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr("scripts.run_playwright_matrix.subprocess.run", record)
+    monkeypatch.setattr("scripts.run_playwright_matrix.process.run", record)
     run_matrix(repo_root=tmp_path)
 
     assert len(calls) == len(PROJECTS) * 5 + 1
@@ -233,7 +233,7 @@ def test_matrix_runner_runs_all_projects_and_merges_after_failure(monkeypatch, t
         calls.append(normalized)
         return SimpleNamespace(returncode=1 if "--project=chromium" in normalized else 0)
 
-    monkeypatch.setattr("scripts.run_playwright_matrix.subprocess.run", fail_chromium)
+    monkeypatch.setattr("scripts.run_playwright_matrix.process.run", fail_chromium)
     with pytest.raises(RuntimeError, match="chromium"):
         run_matrix(repo_root=tmp_path)
 

@@ -171,7 +171,7 @@ quality-repo-contracts:
 	python3 -m py_compile backend/scripts/migrate_controls.py backend/scripts/migrate_kris.py backend/scripts/migrate_risks.py backend/scripts/seed_users.py backend/scripts/seed_demo.py
 	python3 scripts/security/validate_authz_capability_contract.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"
 	python3 scripts/quality/validate_additive_evidence_docs.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"
-	cd backend && $(BACKEND_PYTHON) -m pytest -q ../tests/backend/pytest/test_repo_hygiene_contracts.py ../tests/backend/pytest/test_additive_evidence_docs_validator.py ../tests/backend/pytest/test_contributor_command_contract.py ../tests/backend/pytest/test_dependabot_cooldown.py ../tests/backend/pytest/test_workflow_pin_validator.py ../tests/backend/pytest/test_frontend_container_security_contract.py
+	cd backend && $(BACKEND_PYTHON) -m pytest -q ../tests/backend/pytest/test_repo_hygiene_contracts.py ../tests/backend/pytest/test_additive_evidence_docs_validator.py ../tests/backend/pytest/test_contributor_command_contract.py ../tests/backend/pytest/test_dependabot_cooldown.py ../tests/backend/pytest/test_workflow_pin_validator.py ../tests/backend/pytest/test_frontend_container_security_contract.py ../tests/backend/pytest/test_tooling_security.py
 
 # Run full lint suite
 lint: lint-frontend lint-backend

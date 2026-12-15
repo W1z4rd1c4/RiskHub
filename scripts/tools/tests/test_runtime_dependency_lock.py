@@ -235,7 +235,7 @@ class RuntimeLockTests(unittest.TestCase):
         manifest = {"lanes": {lane: {"packages": {}} for lane in lock.INPUTS}}
         inventory = json.dumps([{"name": "pip", "version": lock.PIP_VERSION}])
         with (patch.object(lock, "assert_platform"), patch.object(lock, "validate", return_value=manifest),
-              patch.object(lock.subprocess, "run"), patch.object(lock.subprocess, "check_output", return_value=inventory),
+              patch.object(lock.process, "run"), patch.object(lock.process, "check_output", return_value=inventory),
               patch.object(lock, "pip_command") as pip, patch("builtins.print")):
             lock.verify(Path("/synthetic-locks"))
         installs = [call.args for call in pip.call_args_list if call.args[1] == "install"]

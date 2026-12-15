@@ -5,12 +5,19 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
+from riskhub_tools.http import open_http
 
 API_ROOT = "https://api.github.com"
 
@@ -57,7 +64,7 @@ def _request(
         headers=headers,
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with open_http(request, timeout=30) as response:
             raw = response.read().decode("utf-8")
             return response.status, json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
@@ -84,8 +91,8 @@ def _require_repository_push(context: GitHubContext) -> None:
         )
 
 
-def _run_command(command: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+def _run_command(command: list[str]) -> process.CompletedProcess[str]:
+    return process.run(
         command,
         capture_output=True,
         text=True,

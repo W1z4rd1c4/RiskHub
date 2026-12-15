@@ -13,6 +13,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -143,6 +144,37 @@ def prepare(args: argparse.Namespace) -> None:
     print(f"Fresh {args.mfa_policy} fixture prepared at {root}; no production admission enabled.")
 
 
+SERVER_COMMAND = (sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1")
+FIXTURE_KEYS = frozenset({
+    "DATABASE_URL", "REDIS_URL", "SECRET_KEY", "DEBUG", "MOCK_AUTH_ENABLED", "AUTH_MODE",
+    "DIRECTORY_PROVIDER", "SCHEDULER_ROLE", "PUBLIC_URL", "CORS_ORIGINS", "LOCAL_MFA_POLICY",
+    "LOCAL_AUTH_KEYRING_FILE", "LOCAL_RECOVERY_APPROVERS_FILE", "LOCAL_SMTP_HOST", "LOCAL_SMTP_PORT",
+    "LOCAL_SMTP_SENDER", "REFRESH_TOKEN_MIGRATION_GRACE",
+})
+
+
+def server_environment(root: Path, port: int, mfa_policy: str | None = None) -> dict[str, str]:
+    """Only restore application settings created by prepare(), never process configuration."""
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid fixture port")
+    path = root.resolve() / "environment.json"
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
+            raise ValueError("Fixture configuration must be owned by the current user with mode 0600")
+        settings = json.load(stream)
+    if not isinstance(settings, dict) or settings.keys() != FIXTURE_KEYS or not all(
+        isinstance(value, str) and "\0" not in value for value in settings.values()
+    ):
+        raise ValueError("Unexpected fixture settings")
+    if mfa_policy is not None:
+        settings["LOCAL_MFA_POLICY"] = mfa_policy
+    if settings["LOCAL_MFA_POLICY"] not in {"required", "optional"}:
+        raise ValueError("Invalid fixture MFA policy")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("UVICORN_")}
+    return env | settings | {"UVICORN_PORT": str(port)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -164,17 +196,12 @@ def main() -> None:
     if args.command == "prepare":
         prepare(args)
         return
-    path = Path(args.root).resolve() / "environment.json"
-    if path.stat().st_uid != os.geteuid() or path.stat().st_mode & 0o077:
-        raise ValueError("Fixture configuration must be owned by the current user with mode 0600")
-    os.environ.update(json.loads(path.read_text()))
-    if args.mfa_policy:
-        os.environ["LOCAL_MFA_POLICY"] = args.mfa_policy
+    import uvicorn
+
+    environment = server_environment(Path(args.root), args.port, args.mfa_policy)
+    os.environ.update(environment)
     os.chdir(ROOT / "backend")
-    os.execv(
-        sys.executable,
-        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(args.port)],
-    )
+    uvicorn.run("app.main:app", host="127.0.0.1", port=args.port, app_dir=str(ROOT / "backend"))
 
 
 if __name__ == "__main__":

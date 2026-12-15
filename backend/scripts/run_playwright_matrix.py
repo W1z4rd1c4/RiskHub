@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import os
 import shutil
-import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+
+from riskhub_tools import process
 
 PROJECTS = ("chromium", "firefox", "webkit", "ci")
 
 
 def _run(command: list[str], *, cwd: Path, env: dict[str, str]) -> int:
-    return subprocess.run(command, cwd=cwd, env=env, check=False).returncode
+    return process.run(command, cwd=cwd, env=env, check=False).returncode
 
 
 def run_matrix(*, repo_root: Path) -> None:

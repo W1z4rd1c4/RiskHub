@@ -1867,7 +1867,7 @@ def test_prod_readiness_timeout_records_matrix_row_and_continues(
             stderr="partial stderr",
         )
 
-    monkeypatch.setattr(subprocess, "run", raise_timeout)
+    monkeypatch.setattr("riskhub_tools.process.run", raise_timeout)
     with tempfile.TemporaryDirectory(prefix="riskhub-prod-readiness-timeout-") as td:
         state = build_run_state(root_dir=REPO_ROOT, run_id="unit-test")
         state.artifact_root = Path(td)

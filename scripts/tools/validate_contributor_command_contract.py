@@ -7,13 +7,18 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO_ROOT / ".github/workflows"
@@ -195,10 +200,16 @@ def _normalize_expression(value: Any) -> str | None:
 
 
 def _git_blob_sha(data: bytes) -> str:
-    # Match the repository's Git object format. Release integrity is checked
-    # separately with SHA-256 over the same file bytes.
-    prefix = f"blob {len(data)}\0".encode("utf-8")
-    return hashlib.sha1(prefix + data, usedforsecurity=False).hexdigest()
+    # Git supplies its own object identity. The independent integrity check
+    # below uses SHA-256 over these same unfiltered bytes.
+    result = process.run(
+        ["git", "hash-object", "--no-filters", "--stdin"],
+        cwd=REPO_ROOT,
+        input=data,
+        capture_output=True,
+        check=True,
+    )
+    return result.stdout.decode("ascii").strip()
 
 
 def _validate_facade() -> list[str]:
@@ -243,7 +254,7 @@ def _validate_facade() -> list[str]:
                 + ", ".join(sorted(missing_targets))
             )
 
-    syntax = subprocess.run(
+    syntax = process.run(
         ["bash", "-n", str(FACADE)],
         cwd=REPO_ROOT,
         capture_output=True,
