@@ -212,12 +212,34 @@ test.describe('Supported desktop resilience (#156)', () => {
         }
     });
 
+    test('opens Settings on the first click when the sidebar reaches its scroll limit', async ({ riskManagerPage }) => {
+        await setLocale(riskManagerPage, 'en');
+        await riskManagerPage.setViewportSize({ width: 1280, height: 720 });
+        await visit(riskManagerPage, '/users');
+        const navigation = riskManagerPage.getByRole('navigation', { name: 'Primary navigation' });
+        const cue = riskManagerPage.getByText('More destinations below', { exact: true });
+        await expect(cue).toBeVisible();
+        await riskManagerPage.evaluate(() => document.fonts.ready);
+        const height = await navigation.evaluate((element) => element.clientHeight);
+
+        // Scrolling the link into view must not move it between pointer down and pointer up.
+        await navigation.locator('a[href="/settings"]').click();
+        await expect(cue).toBeHidden();
+        await expect(navigation).toHaveJSProperty('clientHeight', height);
+        await expect(riskManagerPage).toHaveURL(/\/settings(?:[?#]|$)/);
+
+        // As soon as all links fit, release the reserved space.
+        await riskManagerPage.setViewportSize({ width: 1280, height: 1800 });
+        await expect(cue).toHaveCount(0);
+    });
+
     for (const viewport of SUPPORTED_VIEWPORTS) {
         test(`keeps every authorized CRO sidebar destination keyboard-visible with text spacing at ${viewport.width}x${viewport.height}`, async ({ croPage }) => {
             await setLocale(croPage, 'en');
             await croPage.setViewportSize(viewport);
             await croPage.reload();
-            await croPage.waitForLoadState('networkidle');
+            const skipLink = croPage.getByRole('link', { name: 'Skip to main content' });
+            await expect(skipLink).toBeVisible({ timeout: 30_000 });
             await waitForDataLoad(croPage, 30_000);
             await applyTextSpacing(croPage);
 
@@ -226,7 +248,6 @@ test.describe('Supported desktop resilience (#156)', () => {
                 body.focus();
             });
             await croPage.keyboard.press('Tab');
-            const skipLink = croPage.getByRole('link', { name: 'Skip to main content' });
             await expect(skipLink).toBeFocused();
             await croPage.keyboard.press('Enter');
             await expect(croPage.getByRole('main')).toBeFocused();
@@ -248,14 +269,14 @@ test.describe('Supported desktop resilience (#156)', () => {
                 expect(cueBox!.y + cueBox!.height).toBeLessThanOrEqual(footerBox!.y + 1);
 
                 await links.last().focus();
-                await expect(overflowCue).toHaveCount(0);
+                await expect(overflowCue).toBeHidden();
                 await expectContained(links.last(), navigation, 'last focused sidebar destination');
 
                 await links.first().focus();
                 await expect(overflowCue).toBeVisible();
                 await navigation.hover();
                 await croPage.mouse.wheel(0, 10_000);
-                await expect(overflowCue).toHaveCount(0);
+                await expect(overflowCue).toBeHidden();
                 await croPage.mouse.wheel(0, -10_000);
                 await expect(overflowCue).toBeVisible();
             }

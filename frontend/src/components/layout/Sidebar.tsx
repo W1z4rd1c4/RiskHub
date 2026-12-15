@@ -49,14 +49,18 @@ export function Sidebar() {
     const [notificationCountOverride, setNotificationCountOverride] = useState<number | null>(null);
     const notificationRefreshTimeoutRef = useRef<number | null>(null);
     const navigationRef = useRef<HTMLElement>(null);
-    const [hasMoreDestinationsBelow, setHasMoreDestinationsBelow] = useState(false);
+    const [navigationOverflow, setNavigationOverflow] = useState<'none' | 'below' | 'end'>('none');
 
     const measureNavigationOverflow = useCallback(() => {
         const navigation = navigationRef.current;
-        if (!navigation) return;
-        setHasMoreDestinationsBelow(
-            navigation.scrollTop + navigation.clientHeight < navigation.scrollHeight - 1,
-        );
+        if (!navigation?.parentElement) return;
+        // Measure the full slot so the cue cannot create an overflow of its own.
+        if (navigation.scrollHeight <= navigation.parentElement.clientHeight + 1) {
+            setNavigationOverflow('none');
+            return;
+        }
+        const atEnd = navigation.scrollTop + navigation.clientHeight >= navigation.scrollHeight - 1;
+        setNavigationOverflow(atEnd ? 'end' : 'below');
     }, []);
 
     useEffect(() => {
@@ -230,10 +234,14 @@ export function Sidebar() {
                             </div>
                         ))}
                     </nav>
-                    {hasMoreDestinationsBelow ? (
+                    {/* Keep the cue's space at the end so a link cannot move mid-click. */}
+                    {navigationOverflow !== 'none' ? (
                         <p
                             aria-live="polite"
-                            className="pointer-events-none shrink-0 px-2 pt-2 text-center text-xs font-bold uppercase tracking-wider text-muted-foreground"
+                            className={cn(
+                                'pointer-events-none shrink-0 px-2 pt-2 text-center text-xs font-bold uppercase tracking-wider text-muted-foreground',
+                                navigationOverflow === 'end' && 'invisible',
+                            )}
                         >
                             {t('more_destinations_below')}
                         </p>
