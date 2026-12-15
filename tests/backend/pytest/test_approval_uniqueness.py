@@ -15,6 +15,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.schema import CreateSchema
 
 from app.db.base import Base
 from app.models.approval_request import (
@@ -248,8 +249,8 @@ async def test_fresh_postgres_metadata_creates_pending_index(async_engine):
     # Keep the new types and tables in a transaction-local, disposable schema.
     schema = f"approval_metadata_{uuid4().hex}"
     async with async_engine.connect() as conn:
-        await conn.execute(text(f"CREATE SCHEMA {schema}"))
-        await conn.execute(text(f"SET LOCAL search_path TO {schema}"))
+        await conn.execute(CreateSchema(schema))
+        await conn.execute(text("SELECT set_config('search_path', quote_ident(:schema), true)"), {"schema": schema})
         await conn.run_sync(Base.metadata.create_all)
         index = await conn.scalar(
             text(

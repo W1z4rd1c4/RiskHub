@@ -7,6 +7,8 @@ not own the expected failure.
 """
 
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from sqlalchemy import text
 
 from tests.backend.pytest.migrations.conftest import load_vendor_migration
@@ -47,12 +49,13 @@ async def _insert_orphan_vendor_link(conn) -> None:
         "VALUES (-1, 99999, -1, now())"
     )
     fk_name = await _vendor_id_fk_name(conn)
-    if fk_name is None:
-        await conn.execute(insert_sql)
-        return
+    if fk_name is not None:
 
-    quoted_fk = '"' + fk_name.replace('"', '""') + '"'
-    await conn.execute(text(f"ALTER TABLE vendor_risk_links DROP CONSTRAINT {quoted_fk}"))
+        def drop_fixture_constraint(sync_connection):
+            operations = Operations(MigrationContext.configure(sync_connection))
+            operations.drop_constraint(fk_name, "vendor_risk_links", type_="foreignkey")
+
+        await conn.run_sync(drop_fixture_constraint)
     await conn.execute(insert_sql)
 
 

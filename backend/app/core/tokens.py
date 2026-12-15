@@ -76,20 +76,19 @@ def decode_refresh_token(token: str, settings: Settings) -> dict[str, Any]:
         )
     except jwt.MissingRequiredClaimError as exc:
         if settings.session.refresh_token_migration_grace and exc.claim in {"aud", "iss"}:
-            unverified_claims = jwt.decode(
-                token,
-                options={"verify_signature": False},
-                algorithms=["HS256"],
-            )
-            # Grace mode accepts only legacy tokens that predate both claims.
-            if "aud" in unverified_claims or "iss" in unverified_claims:
+            # Recheck the signature, algorithm, expiry and type before examining
+            # any legacy claims. A partially migrated token is never a legacy token.
+            try:
+                payload = jwt.decode(
+                    token,
+                    settings.secret_key,
+                    algorithms=["HS256"],
+                    options={"require": ["exp", "type"]},
+                )
+            except jwt.InvalidAudienceError:
+                raise exc from None
+            if "aud" in payload or "iss" in payload:
                 raise
-            payload = jwt.decode(
-                token,
-                settings.secret_key,
-                algorithms=["HS256"],
-                options={"require": ["exp", "type"]},
-            )
         else:
             raise
 

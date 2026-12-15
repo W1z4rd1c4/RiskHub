@@ -8,6 +8,11 @@ The process approval query uses SQLAlchemy expressions for JSON membership
 on SQLite and PostgreSQL. Exact proposal matching, ownership and archive
 filters, role grants and capability responses remain unchanged.
 
+The refresh-token migration grace path checks the HS256 signature, expiry
+and token type before considering legacy claims. Tokens carrying either
+issuer or audience must satisfy the complete modern contract. Production
+continues to require migration grace to be disabled.
+
 On 2026-12-15, the sidebar began reserving space for its scroll hint while the
 authorized links overflow. Reaching the bottom hides the hint without moving
 the link under the pointer. The list still comes from `getGroupedSidebarNav`.

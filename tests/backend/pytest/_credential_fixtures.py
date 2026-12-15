@@ -12,7 +12,7 @@ TEST_SIGNING_KEY = secrets.token_hex(32)
 @cache
 def private_key_pem() -> str:
     """Return a valid multiline PKCS#8 key without a trailing line break."""
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     return key.private_bytes(
         serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8,

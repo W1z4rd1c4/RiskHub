@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import Boolean, String, bindparam, literal, select, text
+from sqlalchemy import Boolean, String, bindparam, literal, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -101,8 +101,14 @@ async def test_canonical_uuid4_executes_escaped_literal_binds(db_session: AsyncS
     cases = [(VALID_UUID, True), (VALID_UUID + "' OR 1=1 --", False), (None, None)]
     for value, expected in cases:
         statement = select(CanonicalUuid4(literal(value, String())).label("is_canonical"))
-        sql = str(statement.compile(dialect=db_session.bind.dialect, compile_kwargs={"literal_binds": True}))
-        assert await db_session.scalar(text(sql).columns(is_canonical=Boolean())) is expected
+        connection = await db_session.connection()
+        compiled = statement.compile(dialect=connection.dialect, compile_kwargs={"literal_binds": True})
+        assert not compiled.params
+        # Execute exactly the dialect's literal SQL. A raw SQLite cursor returns integers
+        # for booleans, so apply the same SQLAlchemy conversion as the typed SELECT.
+        raw = (await connection.exec_driver_sql(str(compiled))).scalar_one()
+        convert = Boolean().result_processor(connection.dialect, None)
+        assert (convert(raw) if convert else raw) is expected
 
 
 @pytest.mark.asyncio

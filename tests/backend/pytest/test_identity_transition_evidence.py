@@ -9,7 +9,8 @@ from argon2 import PasswordHasher
 from sqlalchemy import select
 
 from app.core.datetime_utils import utc_now
-from app.core.security import get_password_hash, password_hash_needs_update
+from app.core.security import decode_access_token, get_password_hash, password_hash_needs_update
+from app.core.tokens import decode_refresh_token
 from app.models import RefreshToken
 from app.schemas.directory import DirectoryUserRead
 from app.services.directory_provider_service import DirectoryProviderService
@@ -46,7 +47,11 @@ async def test_production_signed_claim_matrix_retains_valid_control(
         # A stale-version presentation intentionally revokes its own refresh
         # row. Use a separate real session as the valid control, not that row.
         _, control_headers = await login(client, user.email)
-    claims = jwt.decode(original, options={"verify_signature": False}, algorithms=["HS256"])
+    claims = (
+        decode_access_token(original, settings=settings)
+        if kind == "access"
+        else decode_refresh_token(original, settings)
+    )
     if field == "user_id" and bad is True:
         # True numerically aliases this real account; rejection cannot pass
         # merely because the altered ID points at a nonexistent user.

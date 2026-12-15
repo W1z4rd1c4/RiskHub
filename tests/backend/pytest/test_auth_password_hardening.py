@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import bcrypt
 import pytest
 
 from app.api.v1.endpoints.auth import password as password_endpoint
@@ -152,15 +153,17 @@ async def test_password_login_rejects_unallowed_origin_before_issuing_cookies(cl
 
 
 def test_legacy_bcrypt_verifies_and_new_hashes_use_argon2id():
-    """Hashes minted by the previous passlib[bcrypt] implementation must keep verifying."""
-    passlib_era_hash = "$2b$12$jNEyM2QKA3984KXadjJTCOOindKtrnp77.y4JAKu/EdmhQj0b6oBG"
+    """Generate an independent bcrypt vector with the former passlib prefix and work factor."""
+    password = "regression-password-123"
+    legacy_salt = bcrypt.gensalt(rounds=12, prefix=b"2b")
+    passlib_era_hash = bcrypt.hashpw(password.encode(), legacy_salt).decode("ascii")
 
-    assert verify_password("regression-password-123", passlib_era_hash) is True
+    assert verify_password(password, passlib_era_hash) is True
     assert verify_password("wrong-password", passlib_era_hash) is False
 
-    new_hash = get_password_hash("regression-password-123")
+    new_hash = get_password_hash(password)
     assert new_hash.startswith("$argon2id$v=19$m=65536,t=3,p=1$")
-    assert verify_password("regression-password-123", new_hash) is True
+    assert verify_password(password, new_hash) is True
 
     assert verify_password_or_dummy("anything", None) is False
 

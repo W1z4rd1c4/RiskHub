@@ -349,10 +349,13 @@ async def db_session(async_engine) -> AsyncGenerator[AsyncSession, None]:
 
     async with async_session_maker() as session:
         if _USING_POSTGRES:
-            table_names = [table.name for table in Base.metadata.sorted_tables]
-            if table_names:
-                quoted_names = ", ".join(f'"{name}"' for name in table_names)
-                await session.execute(text(f"TRUNCATE TABLE {quoted_names} RESTART IDENTITY CASCADE"))
+            from psycopg import sql
+
+            tables = [sql.Identifier(table.name) for table in Base.metadata.sorted_tables]
+            if tables:
+                truncate = sql.SQL("TRUNCATE TABLE {} RESTART IDENTITY CASCADE").format(sql.SQL(", ").join(tables))
+                connection = await session.connection()
+                await connection.exec_driver_sql(truncate.as_string())
                 await session.commit()
         yield session
 

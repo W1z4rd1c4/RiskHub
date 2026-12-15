@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -23,7 +24,7 @@ from app.services.sso_token_service import (
 
 
 def _make_rsa_keypair() -> tuple[bytes, rsa.RSAPublicKey]:
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     priv_pem = key.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,
@@ -583,7 +584,7 @@ async def test_invalid_claims_do_not_refresh_jwks(cached_signing_metadata, claim
 async def test_disallowed_algorithm_does_not_refresh_jwks(cached_signing_metadata):
     verifier, _, _, _ = cached_signing_metadata
     token = jwt.encode(
-        {}, "synthetic-hmac-key-with-at-least-32-bytes", algorithm="HS256", headers={"kid": "cached-key"}
+        {}, secrets.token_bytes(32), algorithm="HS256", headers={"kid": "cached-key"}
     )
     with pytest.raises(SsoTokenVerificationError) as exc:
         await verifier.verify_id_token(id_token=token)

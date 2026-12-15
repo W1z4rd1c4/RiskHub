@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 
 def _require_postgres(db_session) -> None:  # type: ignore[no-untyped-def]
@@ -10,14 +10,9 @@ def _require_postgres(db_session) -> None:  # type: ignore[no-untyped-def]
 
 
 async def _schema_types(db_session, columns: list[tuple[str, str]]) -> dict[tuple[str, str], str]:  # type: ignore[no-untyped-def]
-    bind_params = {f"table_{idx}": table_name for idx, (table_name, _column_name) in enumerate(columns)}
-    bind_params.update({f"column_{idx}": column_name for idx, (_table_name, column_name) in enumerate(columns)})
-
-    pair_clauses = [f"(c.relname = :table_{idx} AND a.attname = :column_{idx})" for idx in range(len(columns))]
-
     result = await db_session.execute(
         text(
-            f"""
+            """
             SELECT
                 c.relname AS table_name,
                 a.attname AS column_name,
@@ -30,10 +25,10 @@ async def _schema_types(db_session, columns: list[tuple[str, str]]) -> dict[tupl
                 AND n.nspname = current_schema()
                 AND a.attnum > 0
                 AND NOT a.attisdropped
-                AND ({' OR '.join(pair_clauses)})
+                AND (c.relname, a.attname) IN :pairs
             """
-        ),
-        bind_params,
+        ).bindparams(bindparam("pairs", expanding=True)),
+        {"pairs": columns},
     )
 
     return {(row.table_name, row.column_name): row.type_name for row in result.fetchall()}

@@ -29,7 +29,7 @@ from tests.backend.pytest.test_local_identity import create_invitation, latest_m
 
 @pytest_asyncio.fixture
 async def tls_mail_server(tmp_path):
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
     cert = (
         x509.CertificateBuilder()

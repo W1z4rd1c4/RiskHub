@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta, timezone
 from http.cookies import SimpleCookie
@@ -30,8 +31,8 @@ from app.middleware.logging_context import _extract_user_id_from_token
 from app.models import ActivityLog, RefreshToken, User
 from app.models.activity_log import ActivityAction
 from app.services.sso_token_service import VerifiedIdentity
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY as TEST_SECRET_KEY
 
-TEST_SECRET_KEY = "test-secret-key-32-chars-minimum-value"
 TEST_ORIGIN = "http://test"
 
 
@@ -1813,15 +1814,41 @@ def test_decode_refresh_token_grace_accepts_legacy_token():
     assert payload["user_id"] == 1
 
 
-def test_decode_refresh_token_grace_rejects_partial_claim_migration():
+@pytest.mark.parametrize(
+    "extra_claims",
+    [
+        {"iss": "wrong-issuer"},
+        {"iss": REFRESH_TOKEN_ISSUER},
+        {"aud": REFRESH_TOKEN_AUDIENCE},
+        {"aud": None},
+        {"iss": None},
+    ],
+)
+def test_decode_refresh_token_grace_rejects_partial_claim_migration(extra_claims):
     settings = Settings(secret_key=TEST_SECRET_KEY, refresh_token_migration_grace=True)
-    partial_token = jwt.encode(
-        {"type": REFRESH_TOKEN_TYPE, "iss": "wrong-issuer", "user_id": 1, "token_version": 1,
-         "jti": "partial-jti", "exp": datetime.now(UTC) + timedelta(hours=1)},
-        TEST_SECRET_KEY, algorithm="HS256",
-    )
+    # PyJWT's high-level encoder refuses null issuers. Exercise the decoder
+    # with signed JSON for both missing and explicitly null migration claims.
+    claims = {
+        "type": REFRESH_TOKEN_TYPE,
+        "user_id": 1,
+        "token_version": 1,
+        "jti": "partial-jti",
+        "exp": int((utc_now() + timedelta(hours=1)).timestamp()),
+        **extra_claims,
+    }
+    partial_token = jwt.api_jws.encode(json.dumps(claims).encode(), settings.secret_key, algorithm="HS256")
     with pytest.raises(jwt.MissingRequiredClaimError):
         decode_refresh_token(partial_token, settings)
+
+
+def test_decode_refresh_token_grace_still_requires_a_valid_signature():
+    import secrets
+
+    settings = Settings(secret_key=TEST_SECRET_KEY, refresh_token_migration_grace=True)
+    claims = {"type": REFRESH_TOKEN_TYPE, "user_id": 1, "exp": utc_now() + timedelta(hours=1)}
+    signed_elsewhere = jwt.encode(claims, secrets.token_bytes(32), algorithm="HS256")
+    with pytest.raises(jwt.InvalidSignatureError):
+        decode_refresh_token(signed_elsewhere, settings)
 
 
 def test_decode_refresh_token_grace_disabled_rejects_legacy_token():
