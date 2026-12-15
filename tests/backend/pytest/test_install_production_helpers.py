@@ -4,6 +4,8 @@ import importlib
 import sys
 from pathlib import Path
 
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS_ROOT = REPO_ROOT / "scripts"
 if str(SCRIPTS_ROOT) not in sys.path:
@@ -38,7 +40,7 @@ def test_production_scaffold_missing_detects_required_config_and_secrets(tmp_pat
     paths.config_path.write_text("PUBLIC_URL=https://riskhub.example.com\n", encoding="utf-8")
     paths.secret_dir.mkdir(parents=True, exist_ok=True)
     (paths.secret_dir / "database_url").write_text("postgresql+asyncpg://riskhub:secret@db/riskhub\n", encoding="utf-8")
-    (paths.secret_dir / "secret_key").write_text("0123456789abcdef0123456789abcdef\n", encoding="utf-8")
+    (paths.secret_dir / "secret_key").write_text(TEST_SIGNING_KEY + "\n", encoding="utf-8")
     assert production_scaffold_missing(paths.config_path, paths.secret_dir) is True
 
     (paths.secret_dir / "redis_password").write_text("redis-secret\n", encoding="utf-8")

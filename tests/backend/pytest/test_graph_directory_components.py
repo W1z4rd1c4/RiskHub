@@ -15,11 +15,12 @@ from app.services._graph_directory.errors import (
     GraphUserNotFoundError,
 )
 from app.services._graph_directory.transport import GraphApiTransport
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY
 
 
 def _base_settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
-        "secret_key": "abcdefghijklmnopqrstuvwxyz1234567890",
+        "secret_key": TEST_SIGNING_KEY,
         "database_url": "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         "auth_mode": "microsoft_sso",
         "entra_tenant_id": "00000000-0000-0000-0000-000000000000",

@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._credential_fixtures import private_key_pem
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PROD_SCRIPTS_DIR = REPO_ROOT / "scripts" / "prod"
 RETIRED_LEGACY_SCRIPTS = ("setup.sh", "deploy.sh", "upgrade.sh", "stop.sh")
@@ -199,7 +201,7 @@ def _write_secret_runtime(
         )
     if include_certificate:
         (secret_dir / "entra_client_certificate_private_key").write_text(
-            "-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----\n",
+            private_key_pem() + "\n",
             encoding="utf-8",
         )
     (secret_dir / "redis_password").write_text(

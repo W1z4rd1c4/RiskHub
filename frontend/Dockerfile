@@ -45,15 +45,16 @@ RUN apk upgrade --no-cache && \
     nginx-module-njs \
     nginx-module-xslt
 
-# Copy custom nginx configuration
-COPY nginx.conf /etc/nginx/nginx.conf
-COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
+# Keep the root-owned config readable by nginx even with a restrictive checkout umask.
+COPY --chmod=0644 nginx.conf /etc/nginx/nginx.conf
+COPY --chmod=0644 nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 
 # Copy built static files from builder
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-# Create non-root user for security
-RUN addgroup -g 1001 -S riskhub && \
+# COPY --chmod may set the same mode on a newly created parent directory.
+RUN chmod 0755 /etc/nginx/snippets && \
+    addgroup -g 1001 -S riskhub && \
     adduser -S riskhub -u 1001 -G riskhub && \
     chown -R riskhub:riskhub /usr/share/nginx/html && \
     chown -R riskhub:riskhub /var/cache/nginx && \

@@ -157,6 +157,13 @@ def test_compose_full_stack_starts_outbox_scheduler_service():
     assert "up_args+=(backend scheduler frontend)" in compose_script
 
 
+def test_nginx_configuration_is_readable_after_a_private_checkout():
+    dockerfile = (REPO_ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY --chmod=0644 nginx.conf /etc/nginx/nginx.conf" in dockerfile
+    assert "COPY --chmod=0644 nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf" in dockerfile
+    assert "chmod 0755 /etc/nginx/snippets" in dockerfile
+
+
 def test_frontend_nginx_does_not_upgrade_docker_demo_http_assets():
     nginx_config = (REPO_ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
 

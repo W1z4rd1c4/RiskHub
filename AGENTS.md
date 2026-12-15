@@ -257,6 +257,9 @@ Canonical Source: `docs/agent/FRONTEND_DISPLAY_GUARDRAILS.md`
 Canonical Source: `docs/deployment/security-checklist.md`, `docs/deployment/README.md`, `docs/security/identity-foundations.md`
 
 - Never commit real secrets or environment values.
+- Generate transient signing keys and private keys for tests. Keep all source and test files in scope for Gitleaks. Fix a flagged value at its source whenever possible. Rotate any exposed credential.
+- For an unavoidable false positive, document the reason and review date, then use an approved fingerprint for the exact commit, file, rule and line. Keep the certified ICT map exception tied to its reviewed contents. Never exclude entire paths, directories or placeholder patterns.
+- Keep the API, scheduler and database task images non-root from startup. Prepare log volume permissions outside the containers.
 - Production defaults must keep:
   - `DEBUG=false`
   - `MOCK_AUTH_ENABLED=false`

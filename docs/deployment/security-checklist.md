@@ -92,11 +92,13 @@ RiskHub production deploys must satisfy these invariants:
 
 ## Runtime Hardening
 
-- Backend and frontend runtime processes must run as non-root.
+- Backend, database tasks, Redis and frontend runtime processes must run as non-root.
+- The backend, scheduler and database tasks start as `10001:10001`. A new Docker log volume inherits this ownership from the image. Before upgrading a reused volume or bind mount, verify that this identity can create files under `/app/logs` and append to existing regular `app.json.log` and `audit.json.log` files. Correct permissions on the host if needed. The entrypoint refuses root and never changes mount ownership.
 - Keep `/docs` and `/openapi.json` disabled in production.
 - Use `/api/v1/readyz` for machine-facing readiness checks.
 - Use `/api/v1/health` for public diagnostic health detail and `/api/v1/admin/health` for deeper authenticated runtime diagnostics.
 - Keep Redis enabled because rate limiting and account lockout depend on it.
+- The production Redis image checks an authenticated `PING` using the mounted password file. A missing, empty or incorrect password must make the container unhealthy.
 - Keep `RATE_LIMIT_FAIL_CLOSED_ON_BACKEND_ERROR=true` in production so Redis outages return explicit `503` responses instead of silently degrading to per-worker in-memory limits. Only disable it as an emergency rollback while Redis remediation is in progress.
 - Keep the segmented rate-limit boundary in mind when changing production controls:
   - route policy now lives in `backend/app/middleware/rate_limit/policy.py`
@@ -240,10 +242,9 @@ only to the audit process and its children, dropping to the original non-root
 runner UID/GID before running the unchanged release gate. It preserves an explicit
 environment allowlist and does not modify account or group membership. Initial
 normalization alone does not prove post-replacement readability: the complete installation and runtime checks must still pass. The lane installs the matching Playwright Chromium before
-rendered checks. Its full-tree Gitleaks audit uses pinned version 8.24.3, matching
-the Security workflow scanner, with unchanged rules and no new suppressions.
-The full-tree scan uses the repository working directory and relative source
-path so existing exact fingerprints keep their canonical path convention.
+rendered checks. Its full-tree Gitleaks audit uses pinned version 8.24.3 with
+the default rules. The full-tree scan uses the repository working directory
+and relative paths to match the certified ICT map's exact fingerprint.
 Screenshots use browser-native animation handling under the actual CSP; failed
 login readiness retains diagnostic DOM state and an explicitly failed screenshot.
 Component frontend probes explicitly target their paired live backend (8010 for

@@ -55,10 +55,10 @@ conditions, and blocking/advisory semantics. The validator compares these facts
 to the actual YAML and rejects duplicate providers for protected check names;
 generic event-name and substring checks are insufficient.
 
-`release.yml` is additionally bound to the reviewed Git blob SHA recorded in the
-machine contract. Any change to release publication, image builds, Linux bundle
-verification, actions, jobs, or triggers changes that identity and requires an
-explicit contract refresh after review.
+The machine contract records the reviewed Git blob SHA for `release.yml`
+and an independent SHA-256 digest of its contents. Review every workflow
+change and refresh both `git_blob_sha` and `content_sha256` using the
+[contributor instructions](README.md).
 
 Runtime ranges are maintained review budgets, not SLAs. Three consecutive
 successful runs above an upper bound trigger owner review; product, security,
@@ -140,7 +140,7 @@ A change to this façade or CI map must:
    `scripts/README.md` when their contract changes;
 5. update the validator and focused tests;
 6. reconcile exact workflow events, branch/tag filters, path filters, job names,
-   exact job conditions, the release workflow Git blob SHA, and protected-branch
+   exact job conditions, the release workflow Git blob SHA and content digest, and protected-branch
    settings;
 7. describe command side effects and every CI job’s owner, purpose, runtime
    budget, execution lane, and first triage action.

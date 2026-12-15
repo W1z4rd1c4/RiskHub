@@ -9,13 +9,14 @@ from app.core.config import Settings
 from app.schemas.directory import DirectoryUserRead
 from app.services._graph_directory.service import GraphDirectoryProviderError, GraphDirectoryService
 from app.services.directory_provider_service import DirectoryProviderError, _ADEmulatorDirectoryService
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY
 
 _MISSING = object()
 
 
 def _settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
-        "secret_key": "0123456789abcdef0123456789abcdef",
+        "secret_key": TEST_SIGNING_KEY,
         "database_url": "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         "cors_origins": ["https://riskhub.example.com"],
         "entra_tenant_id": "00000000-0000-0000-0000-000000000000",

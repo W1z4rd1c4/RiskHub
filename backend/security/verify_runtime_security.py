@@ -5,7 +5,6 @@ import importlib.util
 import io
 import shutil
 import ssl
-import subprocess
 import sys
 import tarfile
 import tempfile
@@ -26,9 +25,10 @@ def verify_sqlite_absent() -> None:
         raise RuntimeError("Production images must not include SQLite Python modules")
     if shutil.which("sqlite3") or list(Path("/usr/lib").glob("libsqlite3.so*")):
         raise RuntimeError("Production images must not include SQLite binaries")
-    if subprocess.run(
-        ["apk", "info", "--exists", "sqlite-libs"], capture_output=True
-    ).returncode == 0:
+    packages = Path("/lib/apk/db/installed").read_text(encoding="utf-8").splitlines()
+    if "P:.riskhub-python-rundeps" not in packages:
+        raise RuntimeError("The replacement Python shared library dependencies are missing")
+    if "P:sqlite-libs" in packages:
         raise RuntimeError("Production images must not include the SQLite package")
 
 
@@ -38,21 +38,26 @@ def verify_zlib_linkage() -> None:
     # Check both link paths so an obsolete source overlay cannot shadow it.
     library = ctypes.CDLL("libz.so.1")
     library.zlibVersion.restype = ctypes.c_char_p
-    assert library.zlibVersion().decode("ascii") == zlib.ZLIB_RUNTIME_VERSION
-    assert tuple(map(int, zlib.ZLIB_RUNTIME_VERSION.split("."))) >= (1, 3, 2)
+    if library.zlibVersion().decode("ascii") != zlib.ZLIB_RUNTIME_VERSION:
+        raise RuntimeError("Python and the system loader disagree on the zlib version")
+    if tuple(map(int, zlib.ZLIB_RUNTIME_VERSION.split("."))) < (1, 3, 2):
+        raise RuntimeError("The runtime requires zlib 1.3.2 or newer")
     payload = b"RiskHub runtime security"
-    assert zlib.decompress(zlib.compress(payload)) == payload
+    if zlib.decompress(zlib.compress(payload)) != payload:
+        raise RuntimeError("zlib round trip failed")
 
 
 def verify_ssl_hostname_validation() -> None:
     # CVE-2026-19553: wrap_bio must not silently skip required hostname checks.
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    assert context.check_hostname
+    if not context.check_hostname:
+        raise RuntimeError("TLS client hostname verification is disabled")
     for hostname in (None, ""):
         try:
             context.wrap_bio(ssl.MemoryBIO(), ssl.MemoryBIO(), server_hostname=hostname)
         except ValueError as error:
-            assert "check_hostname requires server_hostname" in str(error)
+            if "check_hostname requires server_hostname" not in str(error):
+                raise
         else:
             raise AssertionError("wrap_bio accepted a missing verification hostname")
     context.wrap_bio(ssl.MemoryBIO(), ssl.MemoryBIO(), server_hostname="riskhub.invalid")
@@ -66,7 +71,8 @@ def verify_ssl_sni_context_release() -> None:
     callback_errors = []
 
     def sni_callback(connection, server_name, context):
-        assert server_name == "riskhub.invalid"
+        if server_name != "riskhub.invalid":
+            raise RuntimeError("Unexpected server name in the SNI regression check")
         connection.context = leaf_context
         del context
         raise LookupError("intentional SNI regression failure")
@@ -99,10 +105,26 @@ def verify_ssl_sni_context_release() -> None:
             raise AssertionError("The intentional SNI callback failure was ignored")
     finally:
         sys.unraisablehook = previous_hook
-    assert len(callback_errors) == 1
-    assert isinstance(callback_errors[0], LookupError)
-    assert str(callback_errors[0]) == "intentional SNI regression failure"
-    assert server.context is leaf_context
+    if (
+        len(callback_errors) != 1
+        or not isinstance(callback_errors[0], LookupError)
+        or str(callback_errors[0]) != "intentional SNI regression failure"
+        or server.context is not leaf_context
+    ):
+        raise RuntimeError("Unexpected TLS context or error after the SNI callback")
+
+
+def _fixture_members(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
+    # Both filters need exactly these three entries, in order. Never extract
+    # other names, link targets or file types, even if the fixture changes.
+    members = archive.getmembers()
+    if [(m.name, m.type, m.linkname, m.size) for m in members] != [
+        ("a/escape", tarfile.REGTYPE, "", 5),
+        ("a/b/s", tarfile.SYMTYPE, "../escape", 0),
+        ("s", tarfile.LNKTYPE, "a/b/s", 0),
+    ]:
+        raise RuntimeError("unexpected tar regression fixture")
+    return members
 
 
 def verify_tarfile_filters() -> None:
@@ -126,10 +148,14 @@ def verify_tarfile_filters() -> None:
                 archive.addfile(hard)
             archive_bytes.seek(0)
             with tarfile.open(fileobj=archive_bytes) as archive:
-                archive.extractall(destination, filter=extraction_filter)
-            assert not (destination / "s").is_symlink()
-            assert (destination / "s").read_text() == "decoy"
-            assert outside.read_text() == "outside content must stay private"
+                # Exercise the filter on each reviewed entry in archive order.
+                for member in _fixture_members(archive):
+                    archive.extract(member, destination, filter=extraction_filter)
+            extracted = destination / "s"
+            if extracted.is_symlink() or extracted.read_text() != "decoy":
+                raise RuntimeError(f"Unexpected link result for the {extraction_filter} filter")
+            if outside.read_text() != "outside content must stay private":
+                raise RuntimeError(f"The {extraction_filter} filter modified an external file")
 
 
 if __name__ == "__main__":

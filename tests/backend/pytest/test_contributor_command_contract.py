@@ -42,7 +42,7 @@ def _validator_module() -> ModuleType:
 
 def _git_blob_sha(path: Path) -> str:
     data = path.read_bytes()
-    return hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+    return hashlib.sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
 
 
 def test_contributor_command_contract():
@@ -102,6 +102,7 @@ def test_ci_contract_includes_release_publication_workflow_and_blob_identity():
         ".github/workflows/release.yml"
     ]
     assert release_contract["git_blob_sha"] == _git_blob_sha(RELEASE_WORKFLOW)
+    assert release_contract["content_sha256"] == hashlib.sha256(RELEASE_WORKFLOW.read_bytes()).hexdigest()
 
     release_jobs = {
         check["job_id"]
@@ -394,3 +395,16 @@ def test_validator_rejects_a_stale_release_workflow_blob():
         ".github/workflows/release.yml Git blob differs from reviewed contract identity"
         in errors
     )
+
+
+def test_release_content_digest_is_required_even_when_the_git_id_matches():
+    module = _validator_module()
+    for digest in (None, "0" * 64, "invalid"):
+        stale = _ci_contract()
+        release = stale["workflow_contracts"][".github/workflows/release.yml"]
+        if digest is None:
+            release.pop("content_sha256", None)
+        else:
+            release["content_sha256"] = digest
+        errors, _ = module._validate_workflow_contracts(stale)
+        assert any("release.yml" in error and "SHA-256" in error for error in errors)

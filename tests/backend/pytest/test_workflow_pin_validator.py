@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -57,17 +58,9 @@ PROD_READINESS_PHASES = (
 PUBLIC_LEAK_AUDIT = REPO_ROOT / "scripts" / "security" / "run_public_repo_leak_audit.sh"
 MAKEFILE = REPO_ROOT / "scripts" / "Makefile"
 
-DOCTOR_PLACEHOLDER_GITLEAKS_FINGERPRINTS = [
-    "c01491201c5136cfe68cad8b0a1e1f3fc14b0816:scripts/install_lib/doctor.py:generic-api-key:20",
-    "697ece9e12e4ba0b3a0844a35f1fce5a5fdc8dbf:scripts/install_lib/doctor.py:generic-api-key:20",
-]
-ICT_REGISTER_MAP_GITLEAKS_FINGERPRINTS = [
-    "1119445512ee2f704cec9049d8084b621f4bec7f:docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524",
-    "docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524",
-]
-HISTORICAL_COMMIT_SHA_GITLEAKS_FINGERPRINTS = [
-    "90d89d48af5e11442ef4867405e7cd177b89167a:.github/workflows/identity-obsolete-runs.yml:generic-api-key:27",
-]
+# Review the corresponding history before changing this digest. The rationale for
+# each group of exact, commit-specific entries lives alongside it in .gitleaksignore.
+GITLEAKS_HISTORY_SHA256 = "11bc0817ff2f00c321a111b52f723daa77c4ab32150406681a60ea6e1915d04c"
 
 
 def _load_validator_module():
@@ -1883,27 +1876,22 @@ def test_gitleaks_approved_ignores_are_exact_fingerprints() -> None:
         for raw_line in GITLEAKS_IGNORE.read_text(encoding="utf-8").splitlines()
         if raw_line.strip() and not raw_line.lstrip().startswith("#")
     ]
-    config_text = GITLEAKS_CONFIG.read_text(encoding="utf-8")
-    config = tomllib.loads(config_text)
-    allowed_paths = "\n".join(config["allowlist"]["paths"])
-    allowed_regexes = "\n".join(config["allowlist"]["regexes"])
-
-    assert ignored_fingerprints == (
-        DOCTOR_PLACEHOLDER_GITLEAKS_FINGERPRINTS
-        + ICT_REGISTER_MAP_GITLEAKS_FINGERPRINTS
-        + HISTORICAL_COMMIT_SHA_GITLEAKS_FINGERPRINTS
+    # The certified synthetic map must remain byte-identical to the cutover input.
+    # A changed file cannot silently reuse the only current-tree exception.
+    asset_map = "docs/dora-ict-register/ict-register-accountability-map.synthetic.json"
+    current = f"{asset_map}:generic-api-key:1524"
+    assert ignored_fingerprints.count(current) == 1
+    assert hashlib.sha256((REPO_ROOT / asset_map).read_bytes()).hexdigest() == (
+        "56eadf535139ce38815f1448c87b03b17faa46c44bb0057f385b5f2373e50a5a"
     )
-    assert "scripts/install_lib/doctor.py" not in allowed_paths
-    assert "doctor.py:generic-api-key" not in config_text
-
-    for broad_allowlist in (allowed_paths, allowed_regexes, config_text):
-        assert (
-            "docs/dora-ict-register/ict-register-accountability-map.synthetic.json"
-            not in broad_allowlist
+    ignored_fingerprints.remove(current)
+    for fingerprint in ignored_fingerprints:
+        assert re.fullmatch(
+            r"[0-9a-f]{40}:[^:\n]+:(generic-api-key|private-key):[1-9][0-9]*",
+            fingerprint,
         )
-        assert "aquarius/profibank" not in broad_allowlist
-        assert "identity-obsolete-runs.yml" not in broad_allowlist
-        assert "125de63e7c482fe38f13df36c9ce9ef57d577cfa" not in broad_allowlist
+    reviewed = "\n".join(sorted(ignored_fingerprints)).encode()
+    assert hashlib.sha256(reviewed).hexdigest() == GITLEAKS_HISTORY_SHA256
 
 
 def test_security_workflow_keeps_scheduled_full_history_gitleaks_scan() -> None:
@@ -1963,16 +1951,19 @@ def test_security_workflow_trivy_scans_share_one_explicit_scanner_version() -> N
     assert re.fullmatch(r"v\d+\.\d+\.\d+", version)
 
 
-def test_gitleaks_allowlist_excludes_local_generated_public_audit_noise() -> None:
+def test_gitleaks_uses_default_rules_without_file_or_pattern_exclusions() -> None:
     config = tomllib.loads(GITLEAKS_CONFIG.read_text(encoding="utf-8"))
-    allowed_paths = "\n".join(config["allowlist"]["paths"])
+    config.pop("title", None)
+    assert config == {"extend": {"useDefault": True}}
 
-    for expected_pattern in (
-        r"(^|/)\.pytest_cache/",
-        r"(^|/repo/)frontend/dist/",
-        r"(^|/repo/)tests/backend/pytest/test_outbox_approval_flow\.py$",
-    ):
-        assert expected_pattern in allowed_paths
+
+def test_public_leak_audit_uses_readiness_scanner_pin() -> None:
+    readiness = PROD_READINESS_PHASES.read_text(encoding="utf-8")
+    audit = PUBLIC_LEAK_AUDIT.read_text(encoding="utf-8")
+    image = re.search(r'^GITLEAKS_IMAGE = "([^"]+)"', readiness, re.MULTILINE)
+    assert image is not None
+    assert "${GITLEAKS_IMAGE:-" + image.group(1) + "}" in audit
+    assert "--source . --no-git" in audit
 
 
 def test_maintenance_governance_workflow_owns_docs_and_maintenance_only_gates() -> None:

@@ -1817,6 +1817,22 @@ def test_release_parity_prod_dry_run_uses_digest_pinned_dummy_images() -> None:
     assert all(len(image.rsplit("@sha256:", 1)[1]) == 64 for image in image_args)
 
 
+def test_release_parity_credentials_are_fresh_and_redis_credentials_agree(tmp_path: Path) -> None:
+    seen: set[str] = set()
+    for run in ("first", "second"):
+        directory = tmp_path / run
+        directory.mkdir()
+        config, secrets, runtime = ENV_PREPARATION_MODULE.prepare_deploy_cli_prod_layout(directory)
+        for name in ("database_url", "secret_key", "entra_client_secret", "redis_password"):
+            path = secrets / name
+            value = path.read_text().strip()
+            assert value and value not in seen and value not in config.read_text()
+            assert path.stat().st_mode & 0o777 == 0o440
+            seen.add(value)
+        password = (secrets / "redis_password").read_text().strip()
+        assert (runtime / "redis_url").read_text() == f"redis://:{password}@redis:6379/0\n"
+
+
 def test_release_parity_prod_env_uses_only_production_file_references(
     tmp_path: Path,
 ) -> None:

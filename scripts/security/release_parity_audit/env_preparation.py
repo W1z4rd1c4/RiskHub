@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 from pathlib import Path
 
 
@@ -116,19 +117,20 @@ def prepare_deploy_cli_prod_layout(tmp_dir: Path) -> tuple[Path, Path, Path]:
     secret_dir.chmod(0o750)
     runtime_dir.chmod(0o750)
 
-    secrets = {
-        "database_url": "postgresql+asyncpg://riskhub:riskhub@postgres.example.com:5432/riskhub\n",
-        "secret_key": "release-parity-audit-secret-key-32-characters\n",
-        "entra_client_secret": "release-parity-entra-client-secret\n",
-        "redis_password": "release_parity_redis_password\n",
+    redis_password = secrets.token_urlsafe(32)
+    credentials = {
+        "database_url": f"postgresql+asyncpg://riskhub:{secrets.token_urlsafe(32)}@postgres.example.com:5432/riskhub\n",
+        "secret_key": secrets.token_hex(32) + "\n",
+        "entra_client_secret": secrets.token_urlsafe(32) + "\n",
+        "redis_password": redis_password + "\n",
     }
-    for name, value in secrets.items():
+    for name, value in credentials.items():
         path = secret_dir / name
         path.write_text(value, encoding="utf-8")
         path.chmod(0o440)
     redis_url = runtime_dir / "redis_url"
     redis_url.write_text(
-        "redis://:release_parity_redis_password@redis:6379/0\n", encoding="utf-8"
+        f"redis://:{redis_password}@redis:6379/0\n", encoding="utf-8"
     )
     redis_url.chmod(0o440)
 

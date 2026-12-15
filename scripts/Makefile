@@ -211,10 +211,14 @@ verify-prod-install-scripts:
 	docker run --rm -v "$$(pwd)":/work -w /work koalaman/shellcheck:stable@sha256:bb596a0d169b85ddd81d8b6d3a2ff6d5baf5fca10b97f575ebc647c3dff62b3d -x scripts/deploy.sh scripts/deploy/lib/*.sh scripts/prod/*.sh scripts/prod/lib/*.sh scripts/release/build_linux_bundle.sh docker/redis/entrypoint.sh
 	python3 -m py_compile scripts/deploy/lib/render.py scripts/deploy/lib/release_bundle.py
 	docker build --target runtime -t riskhub-backend:verify-prod-install-scripts backend
+	test "$$(docker image inspect --format '{{.Config.User}}' riskhub-backend:verify-prod-install-scripts)" = "10001:10001"
+	docker run --rm --cap-drop=ALL riskhub-backend:verify-prod-install-scripts sh -ec 'test "$$(id -u)" = 10001 && test -w /app/logs'
 	docker run --rm riskhub-backend:verify-prod-install-scripts sh -lc 'python -c "from pathlib import Path; assert not Path(\"/app/scripts\").exists()"'
 	docker run --rm riskhub-backend:verify-prod-install-scripts sh -lc 'python -c "from pathlib import Path; root = Path(\"/app\"); hidden = sorted(str(path.relative_to(root)) for path in root.rglob(\".*\")); assert not hidden, hidden"'
 	docker run --rm riskhub-backend:verify-prod-install-scripts sh -lc 'python -c "from pathlib import Path; from alembic.config import Config; assert Path(\"/app/alembic\").is_dir(); assert Path(\"/app/alembic.ini\").is_file(); import app.core.schema_guard; Config(\"/app/alembic.ini\")"'
 	docker build --target dbtasks -t riskhub-backend-db:verify-prod-install-scripts backend
+	test "$$(docker image inspect --format '{{.Config.User}}' riskhub-backend-db:verify-prod-install-scripts)" = "10001:10001"
+	docker run --rm --cap-drop=ALL riskhub-backend-db:verify-prod-install-scripts sh -ec 'test "$$(id -u)" = 10001 && test -w /app/logs'
 	docker run --rm riskhub-backend-db:verify-prod-install-scripts sh -lc 'test -f /app/scripts/seed_roles_permissions.py && test -f /app/scripts/seed_departments.py && test -f /app/scripts/bootstrap_sso_user.py && test -f /app/scripts/revoke_refresh_sessions.py'
 	docker run --rm riskhub-backend-db:verify-prod-install-scripts sh -lc 'python -c "from pathlib import Path; scripts = Path(\"/app/scripts\"); expected = {\"__init__.py\", \"bootstrap_sso_user.py\", \"bootstrap_local_users.py\", \"identity_installation.py\", \"identity_preflight.py\", \"identity_restore.py\", \"local_recovery.py\", \"local_auth_keys.py\", \"revoke_refresh_sessions.py\", \"seed_departments.py\", \"seed_roles_permissions.py\"}; actual = {path.name for path in scripts.iterdir()}; assert actual == expected, actual"'
 	docker run --rm riskhub-backend-db:verify-prod-install-scripts sh -lc 'python -c "from pathlib import Path; root = Path(\"/app\"); hidden = sorted(str(path.relative_to(root)) for path in root.rglob(\".*\")); assert not hidden, hidden"'

@@ -355,12 +355,17 @@ def test_backend_dockerfile_keeps_builder_pip_out_of_runtime_images() -> None:
     assert "http://localhost:8000/api/v1/readyz" not in text
 
 
-def test_backend_docker_runtime_owns_log_directory_after_source_mount() -> None:
+def test_backend_images_start_unprivileged_with_prepared_log_directory() -> None:
     text = _read(BACKEND_DOCKERFILE)
-
-    assert "docker-entrypoint.sh" in text
-    assert "chown -R riskhub:riskhub /app/logs" in text
-    assert 'ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]' in text
+    for stage in ("runtime", "dbtasks"):
+        body = text.split(f" AS {stage}\n", 1)[1].split("\nFROM ", 1)[0]
+        assert re.findall(r"^USER\s+(.+)$", body, re.MULTILINE) == ["10001:10001"]
+        assert body.index("chown riskhub:riskhub /app/logs") < body.index("USER 10001:10001")
+        assert 'ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]' in body
+    assert text.rstrip().endswith("FROM runtime AS final")
+    entrypoint = _read(BACKEND_DOCKERFILE.parent / "docker-entrypoint.sh")
+    assert "su-exec" not in text + entrypoint
+    assert "chown" not in entrypoint
 
 
 def test_dev_compose_bootstrap_uses_dbtasks_target_and_backend_inherits_image_healthcheck() -> (
@@ -2000,10 +2005,14 @@ def test_prod_readiness_run_status_records_the_complete_planned_command_inventor
 def test_redis_entrypoint_allows_passthrough_commands_for_image_contract_checks() -> (
     None
 ):
-    text = _read(REPO_ROOT / "docker" / "redis" / "entrypoint.sh")
-
-    assert 'if [ "$#" -gt 0 ] && [ "$1" != "redis-server" ]; then' in text
-    assert 'exec "$@"' in text
+    entrypoint = REPO_ROOT / "docker" / "redis" / "entrypoint.sh"
+    result = subprocess.run(
+        ["sh", str(entrypoint), "printf", "%s", "image check"],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert result.stdout == "image check"
 
 
 def test_active_docs_do_not_reference_removed_or_unsupported_deployment_paths() -> None:

@@ -47,11 +47,11 @@ WORKDIR /app
 
 RUN python -m pip uninstall --yes pip && \
     rm -rf /usr/local/lib/python3.13/ensurepip
-RUN apk upgrade --no-cache && apk add --no-cache "zlib>=1.3.2-r1" su-exec
+RUN apk upgrade --no-cache && apk add --no-cache "zlib>=1.3.2-r1"
 
 # Production PostgreSQL lanes do not ship the unused SQLite interpreter or library.
-COPY security/strip_unused_sqlite.py /tmp/strip_unused_sqlite.py
-RUN python /tmp/strip_unused_sqlite.py && rm /tmp/strip_unused_sqlite.py
+COPY security/strip_unused_sqlite.py security/strip_unused_sqlite.sh /tmp/
+RUN sh /tmp/strip_unused_sqlite.sh && rm /tmp/strip_unused_sqlite.py /tmp/strip_unused_sqlite.sh
 
 COPY security/verify_runtime_security.py /tmp/verify_runtime_security.py
 RUN python /tmp/verify_runtime_security.py && rm /tmp/verify_runtime_security.py
@@ -68,10 +68,11 @@ COPY --chown=riskhub:riskhub app ./app
 COPY --chown=riskhub:riskhub alembic ./alembic
 COPY --chown=riskhub:riskhub alembic.ini ./alembic.ini
 
-# Create logs directory
-RUN find /app -name '.DS_Store' -delete && mkdir -p /app/logs && chown -R riskhub:riskhub /app/logs
+# Docker initializes an empty named volume from this directory.
+RUN find /app -name '.DS_Store' -delete && mkdir -p /app/logs && \
+    chown riskhub:riskhub /app/logs && chmod 0750 /app/logs
 
-# Repair bind-mounted log permissions before dropping to the non-root user.
+USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
 # Add local bin to PATH
@@ -104,12 +105,11 @@ RUN python -m pip uninstall --yes pip && \
 RUN apk upgrade --no-cache && apk add --no-cache \
     "zlib>=1.3.2-r1" \
     libpq \
-    postgresql16-client \
-    su-exec
+    postgresql16-client
 
 # Production PostgreSQL lanes do not ship the unused SQLite interpreter or library.
-COPY security/strip_unused_sqlite.py /tmp/strip_unused_sqlite.py
-RUN python /tmp/strip_unused_sqlite.py && rm /tmp/strip_unused_sqlite.py
+COPY security/strip_unused_sqlite.py security/strip_unused_sqlite.sh /tmp/
+RUN sh /tmp/strip_unused_sqlite.sh && rm /tmp/strip_unused_sqlite.py /tmp/strip_unused_sqlite.sh
 
 COPY security/verify_runtime_security.py /tmp/verify_runtime_security.py
 RUN python /tmp/verify_runtime_security.py && rm /tmp/verify_runtime_security.py
@@ -134,8 +134,11 @@ COPY --chown=riskhub:riskhub scripts/local_recovery.py ./scripts/local_recovery.
 COPY --chown=riskhub:riskhub scripts/local_auth_keys.py ./scripts/local_auth_keys.py
 COPY --chown=riskhub:riskhub scripts/revoke_refresh_sessions.py ./scripts/revoke_refresh_sessions.py
 
-RUN find /app -name '.DS_Store' -delete && mkdir -p /app/logs && chown -R riskhub:riskhub /app/logs
+# Bootstrap can be the first container to mount the shared log volume.
+RUN find /app -name '.DS_Store' -delete && mkdir -p /app/logs && \
+    chown riskhub:riskhub /app/logs && chmod 0750 /app/logs
 
+USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
 ENV PATH=/home/riskhub/.local/bin:$PATH

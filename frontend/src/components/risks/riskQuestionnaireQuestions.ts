@@ -13,27 +13,31 @@ export interface RiskQuestionnaireSection {
     questions: RiskQuestionnaireQuestion[];
 }
 
+function optionalTextArea(key: string): RiskQuestionnaireQuestion {
+    return { key, type: 'textarea', required: false };
+}
+
 export const RISK_OWNER_REASSESSMENT_V1: RiskQuestionnaireSection[] = [
     {
         titleKey: 'questionnaire.sections.risk_changes',
         questions: [
             { key: 'risk_assessment.q1_description_changed', type: 'boolean', required: true },
-            { key: 'risk_assessment.q2_new_triggers', type: 'textarea', required: false },
-            { key: 'risk_assessment.q3_recent_incidents', type: 'textarea', required: false },
+            optionalTextArea('risk_assessment.q2_new_triggers'),
+            optionalTextArea('risk_assessment.q3_recent_incidents'),
         ],
     },
     {
         titleKey: 'questionnaire.sections.controls',
         questions: [
             { key: 'risk_assessment.q4_controls_effective', type: 'boolean', required: true },
-            { key: 'risk_assessment.q5_control_gaps', type: 'textarea', required: false },
+            optionalTextArea('risk_assessment.q5_control_gaps'),
         ],
     },
     {
         titleKey: 'questionnaire.sections.kris',
         questions: [
-            { key: 'risk_assessment.q6_kri_changes', type: 'textarea', required: false },
-            { key: 'risk_assessment.q7_kri_breaches', type: 'textarea', required: false },
+            optionalTextArea('risk_assessment.q6_kri_changes'),
+            optionalTextArea('risk_assessment.q7_kri_breaches'),
         ],
     },
     {
@@ -50,7 +54,7 @@ export const RISK_OWNER_REASSESSMENT_V1: RiskQuestionnaireSection[] = [
                 ],
             },
             { key: 'risk_assessment.q9_mitigation_actions', type: 'textarea', required: true },
-            { key: 'risk_assessment.q10_support_needed', type: 'textarea', required: false },
+            optionalTextArea('risk_assessment.q10_support_needed'),
         ],
     },
 ];

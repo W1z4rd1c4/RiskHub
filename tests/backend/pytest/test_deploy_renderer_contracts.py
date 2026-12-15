@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 from redis.connection import parse_url
 
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY, private_key_pem
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RENDERER = REPO_ROOT / "scripts" / "deploy" / "lib" / "render.py"
 DEFAULT_DOCKER_NETWORK_SUBNET = "172.31.255.0/24"
@@ -43,7 +45,7 @@ def _write_config(path: Path, **overrides: str) -> None:
 def _write_secrets(path: Path, **overrides: str) -> None:
     values = {
         "database_url": "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub\n",
-        "secret_key": "0123456789abcdef0123456789abcdef\n",
+        "secret_key": TEST_SIGNING_KEY + "\n",
         "redis_password": "redis-secret\n",
         "entra_client_secret": "entra-client-secret\n",
     }
@@ -426,7 +428,7 @@ def test_renderer_prefers_certificate_mode_and_omits_secret_file_from_runtime_en
         )
         _write_secrets(
             secret_dir,
-            entra_client_certificate_private_key="-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----\n",
+            entra_client_certificate_private_key=private_key_pem() + "\n",
         )
 
         subprocess.run(
@@ -927,6 +929,55 @@ def test_docker_redis_entrypoint_refuses_an_empty_password_file() -> None:
         result = _docker_redis_config(tmp, b"\n")
         assert result.returncode != 0
         assert not (tmp / "captured.conf").exists()
+
+
+@pytest.mark.parametrize(
+    ("password", "reply", "exit_code", "healthy"),
+    [
+        (b'check "quoted" password\r\n', "PONG", 0, True),
+        (b'check "quoted" password\n', "AUTH failed\nPONG", 0, False),
+        (b'check "quoted" password\n', "PONG", 1, False),
+        (b'check "quoted" password\n', "NOAUTH", 0, False),
+        (b"\n", "PONG", 0, False),
+        (None, "PONG", 0, False),
+    ],
+)
+def test_redis_image_health_requires_an_authenticated_clean_pong(
+    tmp_path: Path, password: bytes | None, reply: str, exit_code: int, healthy: bool
+) -> None:
+    redis_dir = REPO_ROOT / "docker" / "redis"
+    dockerfile = (redis_dir / "Dockerfile").read_text()
+    assert re.search(
+        r'^HEALTHCHECK .*CMD \["/usr/local/bin/riskhub-redis-entrypoint.sh", "--healthcheck"\]$',
+        dockerfile,
+        re.MULTILINE,
+    )
+    password_file = tmp_path / "custom password"
+    if password is not None:
+        password_file.write_bytes(password)
+    stub = tmp_path / "redis-cli"
+    stub.write_text(
+        "#!/bin/sh\n"
+        "set -eu\n"
+        'test "$#" = 2 && test "$1" = --raw && test "$2" = PING || exit 2\n'
+        """test "$REDISCLI_AUTH" = 'check "quoted" password' || exit 3\n"""
+        'printf "%s\\n" "$STUB_REPLY"\n'
+        'exit "$STUB_EXIT"\n'
+    )
+    stub.chmod(0o755)
+    result = subprocess.run(
+        ["sh", str(redis_dir / "entrypoint.sh"), "--healthcheck"],
+        env={
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "RISKHUB_REDIS_PASSWORD_FILE": str(password_file),
+            "STUB_REPLY": reply,
+            "STUB_EXIT": str(exit_code),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert (result.returncode == 0) is healthy
+    assert 'check "quoted" password' not in result.stdout + result.stderr
 
 
 def _unit_dump_command_line(dump: str, directive: str) -> str:

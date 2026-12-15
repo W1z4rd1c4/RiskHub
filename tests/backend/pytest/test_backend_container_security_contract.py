@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,20 @@ def _runtime_verifier():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def test_sqlite_removal_only_retains_verified_upstream_dependencies() -> None:
+    spec = importlib.util.spec_from_file_location("strip_unused_sqlite", SECURITY_DIR / "strip_unused_sqlite.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    upstream = ".python-rundeps-1 depends on:\nso:libssl.so.3\nso:libsqlite3.so.0\nso:libz.so.1\n"
+    assert module.retained_dependencies(upstream) == ["so:libssl.so.3", "so:libz.so.1"]
+    for extra in ("--untrusted", "so:libz.so.1 extra", "so:libsqlite3.so.1"):
+        with pytest.raises(RuntimeError):
+            module.retained_dependencies(upstream + extra)
+    with pytest.raises(RuntimeError):
+        module.retained_dependencies(upstream.replace("so:libsqlite3.so.0", ""))
 
 
 def test_all_backend_image_lanes_require_fixed_official_packages() -> None:
@@ -78,6 +93,18 @@ def test_hostname_regression_rejects_silent_verification_bypass(monkeypatch) -> 
     monkeypatch.setattr(verifier.ssl, "SSLContext", lambda _protocol: BrokenContext())
     with pytest.raises(AssertionError, match="missing verification hostname"):
         verifier.verify_ssl_hostname_validation()
+
+
+def test_tar_regression_rejects_unexpected_members_before_extraction(monkeypatch) -> None:
+    verifier = _runtime_verifier()
+    getmembers = tarfile.TarFile.getmembers
+
+    def extra_member(archive):
+        return [*getmembers(archive), tarfile.TarInfo("unexpected")]
+
+    monkeypatch.setattr(tarfile.TarFile, "getmembers", extra_member)
+    with pytest.raises(RuntimeError, match="unexpected tar regression fixture"):
+        verifier.verify_tarfile_filters()
 
 
 @pytest.mark.skipif(

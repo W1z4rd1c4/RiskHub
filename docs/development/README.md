@@ -520,16 +520,18 @@ step, contains `>`, `|`, `&` or `;`, when the outputs are anything other than `t
 and `json=/repo/grype-<lane>.json`, when `--show-suppressed` is missing, or when it uses
 `--file`.
 
-When `.github/workflows/release.yml` changes, refresh its reviewed Git blob
-identity in `docs/development/ci-gate-contract.json` (the output of
-`git hash-object .github/workflows/release.yml`) and run the contributor contract
-check. Preserve workflow permissions, conditions and negative security cases.
+When `.github/workflows/release.yml` changes, review its permissions, conditions
+and negative security cases. Refresh both fields in `docs/development/ci-gate-contract.json`
+from the same reviewed file and run the contributor contract check.
+Use `git hash-object .github/workflows/release.yml` for `git_blob_sha` and
+`sha256sum .github/workflows/release.yml` for `content_sha256`. The first
+identifies the Git object. The second verifies the file contents independently.
 `make -f scripts/Makefile quality-repo-contracts`, which the required `Frontend + Repo
 Contracts` check runs, runs six whole test files that need no database:
 `test_repo_hygiene_contracts.py`, `test_additive_evidence_docs_validator.py`,
 `test_contributor_command_contract.py`, `test_dependabot_cooldown.py`,
 `test_workflow_pin_validator.py` and `test_frontend_container_security_contract.py` (all
-in `tests/backend/pytest/`). So a stale `git_blob_sha` or other drift from
+in `tests/backend/pytest/`). A stale `git_blob_sha`, `content_sha256` or other drift from
 `ci-gate-contract.json`, a shortened Dependabot cooldown, a workflow that interpolates
 untrusted data into a shell, or a rewritten Grype step fails a required check, not only
 the backend suite.

@@ -7,6 +7,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DIGEST = "a" * 64
 
@@ -199,7 +201,7 @@ def _write_secrets(secret_dir: Path) -> None:
     secret_dir.mkdir(parents=True, exist_ok=True)
     for name, value in {
         "database_url": "postgresql+asyncpg://riskhub:secret@db.example.com:5432/riskhub\n",
-        "secret_key": "0123456789abcdef0123456789abcdef\n",
+        "secret_key": TEST_SIGNING_KEY + "\n",
         "redis_password": "redis-secret\n",
         "entra_client_secret": "entra-client-secret\n",
         "entra_client_certificate_private_key": "unused\n",

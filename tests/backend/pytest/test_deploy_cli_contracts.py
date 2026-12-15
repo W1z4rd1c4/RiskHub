@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY, private_key_pem
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEPLOY_SCRIPT = REPO_ROOT / "scripts" / "deploy.sh"
 DIGEST = "a" * 64
@@ -43,7 +45,7 @@ def _write_config(path: Path, **overrides: str) -> None:
 def _write_secrets(path: Path, **overrides: str) -> None:
     values = {
         "database_url": "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub\n",
-        "secret_key": "0123456789abcdef0123456789abcdef\n",
+        "secret_key": TEST_SIGNING_KEY + "\n",
         "redis_password": "redis-secret\n",
         "entra_client_secret": "entra-client-secret\n",
     }
@@ -1706,7 +1708,7 @@ def test_preflight_accepts_secret_mode_with_unused_certificate_placeholder_from_
             "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub\n",
         )
         _write_secret_value(
-            secret_dir, "secret_key", "0123456789abcdef0123456789abcdef\n"
+            secret_dir, "secret_key", TEST_SIGNING_KEY + "\n"
         )
         _write_secret_value(secret_dir, "redis_password", "redis-secret\n")
         _write_secret_value(secret_dir, "entra_client_secret", "entra-client-secret\n")
@@ -1770,13 +1772,13 @@ def test_preflight_accepts_certificate_mode_with_unused_client_secret_placeholde
             "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub\n",
         )
         _write_secret_value(
-            secret_dir, "secret_key", "0123456789abcdef0123456789abcdef\n"
+            secret_dir, "secret_key", TEST_SIGNING_KEY + "\n"
         )
         _write_secret_value(secret_dir, "redis_password", "redis-secret\n")
         _write_secret_value(
             secret_dir,
             "entra_client_certificate_private_key",
-            "-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----\n",
+            private_key_pem() + "\n",
         )
 
         result = _run_cli(
@@ -1808,7 +1810,7 @@ def test_preflight_accepts_certificate_mode_without_entra_client_secret() -> Non
         )
         _write_secrets(
             secret_dir,
-            entra_client_certificate_private_key="-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----\n",
+            entra_client_certificate_private_key=private_key_pem() + "\n",
         )
         (secret_dir / "entra_client_secret").unlink()
         fake_bin = _make_fake_bin(tmp)

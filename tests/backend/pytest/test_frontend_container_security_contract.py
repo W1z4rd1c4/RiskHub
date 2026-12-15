@@ -142,6 +142,29 @@ def _record_status(*, sarif: Path, status: Path, outcome: str = "success") -> di
     return json.loads(status.read_text(encoding="utf-8"))
 
 
+def test_nginx_gate_rejects_missing_security_headers_under_python_optimization(tmp_path: Path) -> None:
+    probe = """
+import sys
+from pathlib import Path
+from scripts.security import verify_frontend_nginx as nginx
+
+nginx.docker = lambda *args: '127.0.0.1:8080'
+nginx.request = lambda *args: (200, {}, b'')
+nginx.verify('test-image', Path(sys.argv[1]))
+"""
+    result = subprocess.run(
+        [sys.executable, "-O", "-c", probe, str(tmp_path)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "x-frame-options" in result.stderr
+    assert json.loads((tmp_path / "responses.json").read_text()) == [
+        {"path": "/", "method": "GET", "status": 200, "headers": {}}
+    ]
+
+
 def test_frontend_container_vulnerability_gate_contract() -> None:
     subprocess.run(
         [sys.executable, str(VALIDATOR)],

@@ -108,8 +108,10 @@ def _load_json_object(path: Path) -> dict[str, Any]:
     return payload
 
 
-def _load_workflow(path: Path) -> dict[str, Any]:
-    payload = yaml.safe_load(path.read_text(encoding="utf-8"))
+def _load_workflow(path: Path, *, content: bytes | None = None) -> dict[str, Any]:
+    if content is None:
+        content = path.read_bytes()
+    payload = yaml.safe_load(content.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError(f"{path.relative_to(REPO_ROOT)} must contain an object")
     return payload
@@ -192,10 +194,11 @@ def _normalize_expression(value: Any) -> str | None:
     return re.sub(r"\s+", " ", text)
 
 
-def _git_blob_sha(path: Path) -> str:
-    data = path.read_bytes()
+def _git_blob_sha(data: bytes) -> str:
+    # Match the repository's Git object format. Release integrity is checked
+    # separately with SHA-256 over the same file bytes.
     prefix = f"blob {len(data)}\0".encode("utf-8")
-    return hashlib.sha1(prefix + data).hexdigest()
+    return hashlib.sha1(prefix + data, usedforsecurity=False).hexdigest()
 
 
 def _validate_facade() -> list[str]:
@@ -278,7 +281,8 @@ def _validate_workflow_contracts(
     for workflow_name in sorted(GOVERNED_WORKFLOWS):
         path = REPO_ROOT / workflow_name
         try:
-            workflow = _load_workflow(path)
+            data = path.read_bytes()
+            workflow = _load_workflow(path, content=data)
             actual_events = _normalized_events(workflow)
         except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError) as exc:
             errors.append(f"unable to load {workflow_name}: {exc}")
@@ -299,8 +303,8 @@ def _validate_workflow_contracts(
                 f"expected={expected_events!r} actual={actual_events!r}"
             )
 
-        expected_blob = declared.get("git_blob_sha")
-        if expected_blob is not None:
+        if workflow_name == ".github/workflows/release.yml" or {"git_blob_sha", "content_sha256"} & declared.keys():
+            expected_blob = declared.get("git_blob_sha")
             if (
                 not isinstance(expected_blob, str)
                 or re.fullmatch(r"[0-9a-f]{40}", expected_blob) is None
@@ -308,14 +312,13 @@ def _validate_workflow_contracts(
                 errors.append(
                     f"workflow contract for {workflow_name} has invalid git_blob_sha"
                 )
-            elif _git_blob_sha(path) != expected_blob:
+            elif _git_blob_sha(data) != expected_blob:
                 errors.append(
                     f"{workflow_name} Git blob differs from reviewed contract identity"
                 )
+            if declared.get("content_sha256") != hashlib.sha256(data).hexdigest():
+                errors.append(f"{workflow_name} is missing the reviewed SHA-256 content digest or differs from it")
 
-    release_contract = raw_contracts.get(".github/workflows/release.yml", {})
-    if not isinstance(release_contract, dict) or "git_blob_sha" not in release_contract:
-        errors.append("release.yml must be bound by an explicit Git blob SHA")
     return errors, workflows
 
 

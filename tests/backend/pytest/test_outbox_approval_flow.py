@@ -35,6 +35,7 @@ from app.services.outbox.errors import FatalOutboxError, RetryableOutboxError
 from app.services.outbox.payloads import OUTBOX_PAYLOAD_MODELS
 from app.services.outbox.registry import OUTBOX_EVENT_HANDLERS
 from app.services.outbox.store import OUTBOX_RECLAIM_AFTER, OutboxService
+from app.services.risk_questionnaire_service import QUESTIONNAIRE_TEMPLATE_KEY, QUESTIONNAIRE_TEMPLATE_VERSION
 
 
 def _sessionmaker(async_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
@@ -702,8 +703,8 @@ async def test_questionnaire_notification_transport_failure_is_retryable(
         assigned_to_user_id=test_user_employee.id,
         sent_by_user_id=test_user.id,
         status=RiskQuestionnaireStatus.sent,
-        template_key="operational_resilience_v1",
-        template_version="1",
+        template_key=QUESTIONNAIRE_TEMPLATE_KEY,
+        template_version=QUESTIONNAIRE_TEMPLATE_VERSION,
         sent_at=utc_now(),
         due_at=utc_now(),
     )

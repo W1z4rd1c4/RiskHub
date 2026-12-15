@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY, private_key_pem
 
 
 def _write_secret(path: Path, value: str) -> Path:
@@ -20,7 +21,7 @@ def test_settings_load_secret_values_from_supported_file_env_vars(
         tmp_path / "database_url",
         "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub\n",
     )
-    secret_key_file = _write_secret(tmp_path / "secret_key", "0123456789abcdef0123456789abcdef\n")
+    secret_key_file = _write_secret(tmp_path / "secret_key", TEST_SIGNING_KEY + "\n")
     entra_client_secret_file = _write_secret(tmp_path / "entra_client_secret", "entra-client-secret\n")
     redis_url_file = _write_secret(tmp_path / "redis_url", "redis://:redis-secret@127.0.0.1:6379/0\n")
 
@@ -44,7 +45,7 @@ def test_settings_load_secret_values_from_supported_file_env_vars(
     settings = Settings(_env_file=None)
 
     assert settings.database_url == "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub"
-    assert settings.secret_key == "0123456789abcdef0123456789abcdef"
+    assert settings.secret_key == TEST_SIGNING_KEY
     assert settings.entra_client_secret == "entra-client-secret"
     assert settings.redis_url == "redis://:redis-secret@127.0.0.1:6379/0"
     assert settings.entra_tenant_id == "00000000-0000-0000-0000-000000000000"
@@ -69,7 +70,7 @@ def test_settings_load_secret_values_from_supported_file_env_vars(
             "SECRET_KEY",
             "secret_key_file",
             "SECRET_KEY_FILE",
-            "0123456789abcdef0123456789abcdef",
+            TEST_SIGNING_KEY,
             "secret_key",
         ),
         (
@@ -85,7 +86,7 @@ def test_settings_load_secret_values_from_supported_file_env_vars(
             "ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY",
             "entra_client_certificate_private_key_file",
             "ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY_FILE",
-            "-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----",
+            private_key_pem(),
             "entra_client_certificate_private_key",
         ),
         (
@@ -97,6 +98,7 @@ def test_settings_load_secret_values_from_supported_file_env_vars(
             "redis_url",
         ),
     ],
+    ids=["database", "signing-key", "client-secret", "certificate", "redis"],
 )
 def test_settings_reject_dual_source_secret_values(
     monkeypatch: pytest.MonkeyPatch,
@@ -119,7 +121,7 @@ def test_settings_reject_dual_source_secret_values(
     secret_file = _write_secret(tmp_path / filename, f"{value}\n")
 
     kwargs = {
-        "secret_key": "0123456789abcdef0123456789abcdef",
+        "secret_key": TEST_SIGNING_KEY,
         "database_url": "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         field_name: value,
         file_field_name: str(secret_file),
@@ -134,7 +136,7 @@ def test_settings_support_certificate_credential_and_prefer_it_over_secret(
 ) -> None:
     certificate_key_file = _write_secret(
         tmp_path / "entra_client_certificate_private_key",
-        "-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----\n",
+        private_key_pem() + "\n",
     )
 
     for key in (
@@ -148,7 +150,7 @@ def test_settings_support_certificate_credential_and_prefer_it_over_secret(
 
     settings = Settings(
         _env_file=None,
-        secret_key="0123456789abcdef0123456789abcdef",
+        secret_key=TEST_SIGNING_KEY,
         database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         entra_client_secret="legacy-secret",
         entra_client_certificate_thumbprint="ABCDEF1234567890ABCDEF1234567890ABCDEF12",
@@ -162,13 +164,13 @@ def test_settings_support_certificate_credential_and_prefer_it_over_secret(
         settings.entra_confidential_credential.client_certificate_thumbprint
         == "ABCDEF1234567890ABCDEF1234567890ABCDEF12"
     )
-    assert settings.entra_confidential_credential.client_certificate_private_key is not None
+    assert settings.entra_confidential_credential.client_certificate_private_key == private_key_pem()
 
 
 def test_settings_report_incomplete_certificate_credential_configuration() -> None:
     settings = Settings(
         _env_file=None,
-        secret_key="0123456789abcdef0123456789abcdef",
+        secret_key=TEST_SIGNING_KEY,
         database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         entra_client_certificate_thumbprint="ABCDEF1234567890ABCDEF1234567890ABCDEF12",
     )
@@ -182,7 +184,7 @@ def test_settings_reject_unknown_explicit_values() -> None:
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         Settings(
             _env_file=None,
-            secret_key="0123456789abcdef0123456789abcdef",
+            secret_key=TEST_SIGNING_KEY,
             database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
             unexpected_field="value",
         )
@@ -191,7 +193,7 @@ def test_settings_reject_unknown_explicit_values() -> None:
 def test_settings_grouped_views_expose_current_values() -> None:
     settings = Settings(
         _env_file=None,
-        secret_key="0123456789abcdef0123456789abcdef",
+        secret_key=TEST_SIGNING_KEY,
         database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         auth_mode="hybrid_dev",
         outbound_allowed_hosts=["graph.microsoft.com"],
@@ -209,7 +211,7 @@ def test_settings_grouped_views_expose_current_values() -> None:
 def test_settings_defaults_are_prod_safe_and_dev_scripts_opt_in_to_relaxed_modes() -> None:
     settings = Settings(
         _env_file=None,
-        secret_key="0123456789abcdef0123456789abcdef",
+        secret_key=TEST_SIGNING_KEY,
         database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
     )
 
@@ -221,7 +223,7 @@ def test_settings_defaults_are_prod_safe_and_dev_scripts_opt_in_to_relaxed_modes
 def test_settings_derive_entra_business_role_claim_and_graph_field() -> None:
     settings = Settings(
         _env_file=None,
-        secret_key="0123456789abcdef0123456789abcdef",
+        secret_key=TEST_SIGNING_KEY,
         database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         entra_client_id="11111111-1111-1111-1111-111111111111",
         entra_business_role_attribute_name="riskhubBusinessRole",
@@ -238,7 +240,7 @@ def test_settings_derive_entra_business_role_claim_and_graph_field() -> None:
 def test_settings_disable_entra_business_role_helpers_when_attribute_name_missing() -> None:
     settings = Settings(
         _env_file=None,
-        secret_key="0123456789abcdef0123456789abcdef",
+        secret_key=TEST_SIGNING_KEY,
         database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         entra_client_id="11111111-1111-1111-1111-111111111111",
     )
@@ -278,5 +280,5 @@ def test_settings_reject_missing_or_empty_secret_files(
         Settings(
             _env_file=None,
             database_url_file=str(secret_path),
-            secret_key="0123456789abcdef0123456789abcdef",
+            secret_key=TEST_SIGNING_KEY,
         )

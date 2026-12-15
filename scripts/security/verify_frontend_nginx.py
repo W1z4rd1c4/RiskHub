@@ -82,36 +82,48 @@ def verify(image: str, output: Path) -> None:
         def check(path: str, status: int, method: str = "GET", headers: dict[str, str] | None = None):
             actual_status, actual_headers, body = request(port, path, method, headers)
             evidence.append({"path": path, "method": method, "status": actual_status, "headers": actual_headers})
-            assert actual_status == status, (path, actual_status, status)
+            if actual_status != status:
+                raise AssertionError(f"{method} {path} returned {actual_status}, expected {status}")
             for name, value in EXPECTED_HEADERS.items():
-                assert actual_headers.get(name) == [value], (path, name, actual_headers.get(name))
+                if actual_headers.get(name) != [value]:
+                    raise AssertionError(f"{method} {path} requires exactly one valid {name} header")
             print(f"PASS {method} {path}: {status}, all security headers present exactly once", flush=True)
             return actual_headers, body
 
         _, index = check("/", 200)
         _, spa = check("/risks/42?tab=details", 200)
-        assert spa == index, "SPA fallback no longer serves index.html"
+        if spa != index:
+            raise AssertionError("SPA fallback no longer serves index.html")
         check("/risks/42", 200, "HEAD")
         parser = AssetParser()
         parser.feed(index.decode("utf-8"))
-        assert set(parser.assets) == {"js", "css"}, "built index must reference real JS and CSS assets"
+        if set(parser.assets) != {"js", "css"}:
+            raise AssertionError("Built index must reference real JS and CSS assets")
         for extension, path in parser.assets.items():
             headers, body = check(path, 200)
-            assert body and body != index, (path, "asset must not be the SPA fallback")
-            assert headers.get("content-type") == ["application/javascript" if extension == "js" else "text/css"]
+            if not body or body == index:
+                raise AssertionError(f"{path} returned an empty asset or the SPA fallback")
+            content_type = "application/javascript" if extension == "js" else "text/css"
+            if headers.get("content-type") != [content_type]:
+                raise AssertionError(f"{path} requires Content-Type {content_type}")
             cache_control = ", ".join(headers.get("cache-control", []))
-            assert "max-age=31536000" in cache_control and "public, immutable" in cache_control, cache_control
-            assert "expires" in headers, (path, "missing expiry")
+            if "max-age=31536000" not in cache_control or "public, immutable" not in cache_control:
+                raise AssertionError(f"{path} lacks the immutable asset cache policy")
+            if "expires" not in headers:
+                raise AssertionError(f"{path} lacks an expiry")
             check(path, 200, "HEAD")
-            assert len(headers.get("etag", [])) == 1, (path, "missing ETag")
+            if len(headers.get("etag", [])) != 1:
+                raise AssertionError(f"{path} requires exactly one ETag")
             check(path, 304, headers={"If-None-Match": headers["etag"][0]})
         for path in ("/assets/__missing_security_probe__.js", "/assets/__missing_security_probe__.css"):
             headers, body = check(path, 404)
-            assert body != index, "missing assets must remain 404 rather than SPA fallback"
-            assert "immutable" not in ", ".join(headers.get("cache-control", [])), "404 must not be cached as immutable"
+            if body == index:
+                raise AssertionError(f"{path} returned the SPA fallback for a missing asset")
+            if "immutable" in ", ".join(headers.get("cache-control", [])):
+                raise AssertionError(f"{path} returned immutable caching for a 404")
         headers, body = check("/nginx-health", 200)
-        assert body == b"healthy\n", body
-        assert headers.get("content-type") == ["text/plain"], headers.get("content-type")
+        if body != b"healthy\n" or headers.get("content-type") != ["text/plain"]:
+            raise AssertionError("Unexpected nginx health body or content type")
         check("/nginx-health", 200, "HEAD")
         check("/.git/config", 403)
     finally:

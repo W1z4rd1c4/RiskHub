@@ -186,10 +186,21 @@ Docs topology artifacts are emitted to:
 
 ### Known Issues Allowlist
 
-Document accepted risks in `.gitleaks.toml` and `backend/.bandit`:
-- Include justification
-- Set review date
-- Require approval
+Run Gitleaks with the default rules across source, tests and documentation.
+Use temporary test credentials. If a real credential is exposed, revoke or
+rotate it and remove it from the source. Never suppress it.
+
+Document unavoidable false positives in `.gitleaksignore` with the exact
+commit, path, rule and line. The one current-tree entry is the natural key of
+a synthetic asset in the [certified ICT map](../dora-ict-register/cutover-record.md).
+`test_workflow_pin_validator.py` checks the map's entire SHA-256 digest so
+another value cannot reuse that exception. The test also checks the reviewed
+historical fingerprint list. Review any change to the list against the
+original commits before refreshing its digest.
+
+Require justification, a review date and approval for any exception to
+Gitleaks or Bandit. Run the full-tree audit in a clean checkout to keep local
+dependencies, reports and generated caches out of the scan.
 
 ## Accepted Risks
 

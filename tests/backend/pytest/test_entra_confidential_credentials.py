@@ -14,11 +14,12 @@ from app.services.directory_provider_service import (
     DirectoryProviderService,
     DirectoryProviderUnavailableError,
 )
+from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY, private_key_pem
 
 
 def _base_settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
-        "secret_key": "0123456789abcdef0123456789abcdef",
+        "secret_key": TEST_SIGNING_KEY,
         "database_url": "postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
         "auth_mode": "microsoft_sso",
         "entra_tenant_id": "00000000-0000-0000-0000-000000000000",
@@ -82,7 +83,7 @@ async def test_graph_directory_service_prefers_certificate_credential(monkeypatc
         _base_settings(
             entra_client_secret="legacy-secret",
             entra_client_certificate_thumbprint="ABCDEF1234567890ABCDEF1234567890ABCDEF12",
-            entra_client_certificate_private_key="-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----",
+            entra_client_certificate_private_key=private_key_pem(),
         )
     )
 
@@ -90,7 +91,7 @@ async def test_graph_directory_service_prefers_certificate_credential(monkeypatc
 
     assert token == "certificate-token"
     assert captured["client_credential"] == {
-        "private_key": "-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----",
+        "private_key": private_key_pem(),
         "thumbprint": "ABCDEF1234567890ABCDEF1234567890ABCDEF12",
     }
 
@@ -171,7 +172,7 @@ def test_directory_provider_auto_uses_graph_when_certificate_is_configured() -> 
         _base_settings(
             directory_provider="auto",
             entra_client_certificate_thumbprint="ABCDEF1234567890ABCDEF1234567890ABCDEF12",
-            entra_client_certificate_private_key="-----BEGIN PRIVATE KEY-----\nTESTKEY\n-----END PRIVATE KEY-----",
+            entra_client_certificate_private_key=private_key_pem(),
         )
     )
     assert service.provider_name == "graph"

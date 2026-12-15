@@ -53,7 +53,11 @@ _PATTERN_METACHARACTERS = frozenset("*?[](){}|+^$\\")
 
 def _load_policy_document(text: str) -> dict[object, object]:
     try:
-        document = yaml.load(text, Loader=_UniqueKeySafeLoader)
+        loader = _UniqueKeySafeLoader(text)
+        try:
+            document = loader.get_single_data()
+        finally:
+            loader.dispose()
     except _DuplicateYamlKey as exc:
         if exc.key == "ignore":
             raise GrypePolicyError(
