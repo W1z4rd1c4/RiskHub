@@ -1,6 +1,6 @@
 # Production Quickstart
 
-> **Last Updated**: 2026-12-14
+> **Last Updated**: 2026-12-15
 > **Audience**: Production administrators
 
 ## Choose A Target
@@ -208,7 +208,7 @@ lane under `backend_db/`.
 
 ## 4.1 SSO Compatibility Cutover
 
-The SSO challenge flow is mandatory for every deployment. Once the stricter build is live, revoke legacy refresh rows:
+The SSO challenge flow is mandatory for Entra deployments. After the Entra cutover, revoke legacy refresh rows with this command.
 
 ```bash
 python -m scripts.revoke_refresh_sessions --reason sso_absolute_expiry_cutover
@@ -300,7 +300,12 @@ Before release changes:
 
 ## 7. Rollback
 
-Docker target:
+**Native Docker** requires the full [upgrade procedure](#6-upgrade) with the four
+immutable image references from the previous compatible release. This runs candidate
+identity and schema checks before replacing services. If those checks fail, keep
+maintenance mode active and [roll forward](./identity-native.md#7-upgrade-rollback-and-switching).
+
+**Entra Docker** supports the service rollback command.
 
 ```bash
 ./scripts/deploy.sh rollback --target docker --config /etc/riskhub/riskhub.env --secret-dir /etc/riskhub/secrets --service all
@@ -323,8 +328,9 @@ secure-profile admission check, Admin/CRO handoff and resume, status/doctor/veri
 upgrade, rollback and the method-switching boundary. The Entra method is covered by
 [identity-entra.md](./identity-entra.md).
 
-Both methods share this guide's targets, release inputs, preflight, deploy, smoke and
-rollback commands. A recorded method and MFA policy are preserved on reruns and
+Both methods share this guide's targets, release inputs, preflight, deploy and smoke
+commands. The [Docker rollback procedure](#7-rollback) depends on the method.
+A recorded method and MFA policy are preserved on reruns and
 upgrades; conflicting options, tenant/method changes and missing recorded
 configuration are refused before services are replaced. Configuration or secret files
 of the other method are refused by name at render, preflight and startup

@@ -1,7 +1,7 @@
 # RiskHub Testing Guide
 
 > **Version**: 1.15
-> **Last Updated**: 2026-12-14
+> **Last Updated**: 2026-12-15
 > **Audience**: Engineering, QA
 > **Source of Truth**: `tests/backend/pytest/`, `backend/pytest.ini`, `frontend/package.json`, `frontend/playwright.config.ts`, `tests/frontend/contracts/dora-e2e-requirements.json`
 
@@ -391,7 +391,7 @@ check shell syntax, ShellCheck, the exact runtime/DB-task artifact inventories a
 the privilege-wrapper regression with a pinned Debian Python test image.
 Component tests and Docker bootstrap replays establish installer behavior. Release
 evidence is the ADR-019 lane matrix (`make -f scripts/Makefile release-parity-identity-lanes`)
-plus the native negative-network lanes below; real Entra tenant and Linux runtime
+plus the native negative-network lanes and Docker operator audit below. Real Entra tenant and Linux runtime
 journeys are skipped by owner decision ([ADR-019 §5](./adr/ADR-019-separate-identity-deployment-methods.md#5-release-parity-treats-the-methods-as-separate-lanes)) and recorded as
 `SKIPPED_BY_OWNER`, never PASS.
 
@@ -470,6 +470,30 @@ In hosted CI the Docker lanes run in `release.yml` (Release Parity Gate), the au
 readiness workflow and the dispatchable `release-parity-fast.yml`, whose
 `native-negative-network` job feeds each `custom-docker-*` identity lane its own result
 and both results to the fast full audit.
+
+### Native Docker operator audit
+
+The full production-readiness audit runs `native_operator_lifecycle` after the Entra
+operator checks. On a disposable Docker host it initializes the required-MFA
+template with `deploy.sh init --user-management custom`, resumes `secrets-init`,
+populates synthetic inputs for a separate database, runs preflight and a dry run,
+then deploys and upgrades the candidate. A final upgrade with all four original
+image references exercises [compatible rollback](deployment/identity-native.md#7-upgrade-rollback-and-switching).
+The two image sets can have identical digests. The probe checks that the API,
+scheduler and frontend containers were replaced and run the requested images.
+
+After each transition the probe verifies a loopback TLS certificate and sends
+requests through the shipped nginx and the rendered proxy policy. It checks the
+effective client address against the API log, native identity configuration, Host
+and Origin checks, Secure cookies and CSRF enforcement. Missing or failed evidence
+blocks release under `MC-13`. The two independent negative-network lanes cover
+both MFA policies. The operator audit uses local SMTP settings without sending mail.
+
+Run the full audit only on an isolated Linux Docker host with a local Docker Engine
+socket. It replaces the fixed RiskHub containers and gives a disposable operator
+access to the socket. See the [audit implementation](../scripts/security/prod_readiness_audit/README.md)
+for resource ownership and cleanup. For the offline regression tests run
+`cd backend && python -m pytest -q --no-cov ../tests/backend/pytest/test_prod_readiness_native.py`.
 
 ### Native login and account-security browser coverage
 

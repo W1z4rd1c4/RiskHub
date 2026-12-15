@@ -1,6 +1,6 @@
 # Native identity deployment method (RiskHub-managed users)
 
-> **Last Updated**: 2026-12-14
+> **Last Updated**: 2026-12-15
 > **Audience**: Production administrators
 
 Back to: [Deployment README](./README.md) · Decision record: [ADR-019](../adr/ADR-019-separate-identity-deployment-methods.md)
@@ -26,6 +26,12 @@ The native Docker lanes prove zero Microsoft identity/Graph egress with the
 candidate images on an isolated network whose DNS and outbound traffic are blocked
 ([TESTING](../TESTING.md#native-negative-network-lanes)); your own firewall policy
 remains yours to enforce.
+
+The full [Docker operator audit](../TESTING.md#native-docker-operator-audit) also
+rehearses the required-MFA profile through the managed proxy. It checks the public
+HTTPS boundary after deploy, upgrade and compatible rollback. You still need to
+verify SMTP delivery and the initial Admin and CRO enrollments at your site.
+
 These documents do not authorize any production deployment; follow your normal
 change approval.
 

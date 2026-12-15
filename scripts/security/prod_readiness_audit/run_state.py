@@ -9,7 +9,6 @@ from pathlib import Path
 
 from release_parity_audit.run_state import validate_run_id
 
-
 _REPORT_DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
@@ -138,8 +137,8 @@ class ProdReadinessRunState:
         return f"riskhub-audit-reg-{self.run_fragment}"
 
     @property
-    def native_operator_container(self) -> str:
-        return f"riskhub-audit-operator-{self.run_fragment}"
+    def native_operator_id(self) -> Path:
+        return self.tmp_dir / "native-operator.id"
 
     @property
     def local_registry(self) -> str:

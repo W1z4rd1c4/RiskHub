@@ -147,13 +147,19 @@ def _image_args(refs: dict[str, str]) -> str:
     )
 
 
+def _native_operator_id(state: ProdReadinessRunState) -> str:
+    # Only address the disposable container that docker run actually created.
+    cidfile = shlex.quote(str(state.native_operator_id))
+    return f'"$(grep -Ex "[0-9a-f]{{64}}" {cidfile})"'
+
+
 def _native_lifecycle(
     state: ProdReadinessRunState, deploy_refs: dict[str, str], upgrade_refs: dict[str, str]
 ) -> ProdReadinessPhase:
     # Let the real CLI create root:10001 shared and 10001:10001 owner-only files
     # without creating a service account on the runner. The operator is disposable.
     # The volume's daemon path must match across the operator's nested bind mounts.
-    operator = shlex.quote(state.native_operator_container)
+    operator = _native_operator_id(state)
     volume_file = shlex.quote(str(state.tmp_dir / "native-volume.id"))
     scripts = shlex.quote(str(state.root_dir / "scripts"))
     command = f"docker exec {operator}"
@@ -163,8 +169,14 @@ def _native_lifecycle(
     helper = f"{command} python -m prod_readiness_audit.native_operator"
     # The security contract probe has already released its loopback listener.
     ports = f"--tls-port {state.security_probe_port} --frontend-port {state.frontend_host_port}"
-    probe = f"{helper} probe --tls-port {state.security_probe_port}"
     release, upgrade = _image_args(deploy_refs), _image_args(upgrade_refs)
+
+    def probe(refs: dict[str, str]) -> str:
+        return (
+            f"{helper} probe --tls-port {state.security_probe_port} "
+            f"--backend-image {refs['backend']} --frontend-image {refs['frontend']}"
+        )
+
     return ProdReadinessPhase(
         "native_operator_lifecycle",
         (
@@ -186,7 +198,8 @@ def _native_lifecycle(
                 f"docker volume create --label riskhub.native-audit={state.run_fragment} > {volume_file}; "
                 f'volume="$(cat {volume_file})"; '
                 'root="$(docker volume inspect --format \'{{.Mountpoint}}\' "$volume")"; '
-                f"docker run -d --name {operator} --user 0:0 --network host "
+                f"docker run -d --init --cidfile {shlex.quote(str(state.native_operator_id))} "
+                "--user 0:0 --network host "
                 "--security-opt no-new-privileges -v /var/run/docker.sock:/var/run/docker.sock "
                 f"-v {scripts}:/work/scripts:ro -w /work "
                 '-v "$volume:$root" -e RISKHUB_RUNTIME_DIR="$root/runtime" '
@@ -215,17 +228,17 @@ def _native_lifecycle(
                 "p3_native_deploy", f"{root}{cli} deploy {common} {release}", timeout_sec=3600
             ),
             ProdReadinessCommand("p3_native_edge", f"{helper} edge {ports}"),
-            ProdReadinessCommand("p3_native_proxy_after_deploy", probe),
+            ProdReadinessCommand("p3_native_proxy_after_deploy", probe(deploy_refs)),
             ProdReadinessCommand(
                 "p3_native_upgrade", f"{root}{cli} upgrade {common} {upgrade}", timeout_sec=3600
             ),
-            ProdReadinessCommand("p3_native_proxy_after_upgrade", probe),
+            ProdReadinessCommand("p3_native_proxy_after_upgrade", probe(upgrade_refs)),
             # Native Docker rollback MUST re-preflight the complete prior release.
             # The single-service rollback subcommand is intentionally forbidden.
             ProdReadinessCommand(
                 "p3_native_rollback", f"{root}{cli} upgrade {common} {release}", timeout_sec=3600
             ),
-            ProdReadinessCommand("p3_native_proxy_after_rollback", probe),
+            ProdReadinessCommand("p3_native_proxy_after_rollback", probe(deploy_refs)),
         ),
     )
 
@@ -233,14 +246,13 @@ def _native_lifecycle(
 def _native_fixture_cleanup(state: ProdReadinessRunState) -> str:
     volume_file = shlex.quote(str(state.tmp_dir / "native-volume.id"))
     return (
-        "set -euo pipefail; "
+        _graceful_container_cleanup(_native_operator_id(state))
+        + "; removed=$?; set -euo pipefail; "
         f'volume="$(cat {volume_file})"; '
         '[[ "$volume" =~ ^[0-9a-f]{64}$ ]]; '
         'label="$(docker volume inspect --format \'{{index .Labels "riskhub.native-audit"}}\' "$volume")"; '
         f'[[ "$label" == {state.run_fragment} ]]; '
-        f"docker stop --time 5 {shlex.quote(state.native_operator_container)}; "
-        f"docker rm {shlex.quote(state.native_operator_container)}; "
-        'docker volume rm "$volume"'
+        'docker volume rm "$volume"; exit "$removed"'
     )
 
 
@@ -834,7 +846,7 @@ def build_prod_readiness_phases(
                     "cleanup_final_riskhub-redis",
                     _graceful_container_cleanup("riskhub-redis"),
                 ),
-                ProdReadinessCommand("cleanup_native_fixture", _native_fixture_cleanup(state)),
+                ProdReadinessCommand("cleanup_final_native_fixture", _native_fixture_cleanup(state)),
                 ProdReadinessCommand(
                     f"cleanup_final_{state.postgres_container}",
                     _graceful_container_cleanup(postgres_container),

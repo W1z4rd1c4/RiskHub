@@ -217,7 +217,7 @@ NATIVE_LIFECYCLE_COMMAND_IDS = (
     "p3_native_proxy_after_upgrade",
     "p3_native_rollback",
     "p3_native_proxy_after_rollback",
-    "cleanup_native_fixture",
+    "cleanup_final_native_fixture",
 )
 
 
@@ -307,7 +307,7 @@ def evaluate_mandatory_controls(
         findings.append(
             _mandatory_control_finding(
                 control_id="MC-13",
-                summary="Native Docker deployment, upgrade and compatible rollback must pass through the trusted proxy.",
+                summary="Native Docker deploy, upgrade and compatible rollback must pass through the trusted proxy.",
                 evidence=[state.log_dir / f"{name}.log" for name in native_commands],
                 details=native_commands,
             )

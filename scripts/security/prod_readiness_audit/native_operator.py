@@ -9,6 +9,7 @@ import json
 import os
 import secrets
 import ssl
+import stat
 import subprocess
 import uuid
 from http.cookies import SimpleCookie
@@ -18,15 +19,14 @@ from pathlib import Path
 def _replace_scaffold(path: Path, value: str) -> None:
     """Replace a placeholder without changing the owner or relaxing its mode."""
     previous = path.stat(follow_symlinks=False)
-    if path.is_symlink() or not path.is_file() or previous.st_mode & 0o227:
+    mode = 0o400 if path.name.startswith("local_") else 0o440
+    if not stat.S_ISREG(previous.st_mode) or stat.S_IMODE(previous.st_mode) != mode:
         raise ValueError(f"Unsafe audit scaffold for {path.name}")
     replacement = path.with_suffix(".new")
-    with os.fdopen(
-        os.open(replacement, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o400), "w"
-    ) as stream:
+    with os.fdopen(os.open(replacement, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o400), "w") as stream:
         stream.write(value + "\n")
         os.fchown(stream.fileno(), previous.st_uid, previous.st_gid)
-        os.fchmod(stream.fileno(), previous.st_mode & 0o777)
+        os.fchmod(stream.fileno(), mode)
     replacement.replace(path)
 
 
@@ -35,9 +35,7 @@ def configure(root: Path, *, postgres_port: int, frontend_port: int, tls_port: i
 
     config = root / "riskhub.env"
     template = config.read_text(encoding="utf-8").splitlines()
-    if not {"AUTH_MODE=password", "DIRECTORY_PROVIDER=none", "LOCAL_MFA_POLICY=required"}.issubset(
-        template
-    ):
+    if not {"AUTH_MODE=password", "DIRECTORY_PROVIDER=none", "LOCAL_MFA_POLICY=required"}.issubset(template):
         raise ValueError("Expected the native required-MFA template from deploy.sh init")
     # Keep the actual native template, including the selected policy, and the
     # generated keyring. Populate only the audit-specific fields and placeholders.
@@ -48,9 +46,7 @@ def configure(root: Path, *, postgres_port: int, frontend_port: int, tls_port: i
     }
     config.write_text(
         "".join(
-            f"{name}={replacements[name]}\n"
-            if (name := line.partition("=")[0]) in replacements
-            else line + "\n"
+            f"{name}={replacements[name]}\n" if (name := line.partition("=")[0]) in replacements else line + "\n"
             for line in template
         ),
         encoding="utf-8",
@@ -59,9 +55,7 @@ def configure(root: Path, *, postgres_port: int, frontend_port: int, tls_port: i
         {
             "id": f"audit-{number}",
             "name": f"Audit approver {number}",
-            "public_key": base64.b64encode(
-                Ed25519PrivateKey.generate().public_key().public_bytes_raw()
-            ).decode(),
+            "public_key": base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes_raw()).decode(),
         }
         for number in (1, 2)
     ]
@@ -134,6 +128,32 @@ def _require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
+def _check_services(root: Path, *, backend: str, frontend: str) -> None:
+    # The two releases may resolve to identical digests. Even in that case, an
+    # upgrade or rollback must actually replace all three application containers.
+    services = {
+        "riskhub-backend": backend,
+        "riskhub-backend-scheduler": backend,
+        "riskhub-frontend": frontend,
+    }
+    previous_file = root / "service-ids.json"
+    previous = json.loads(previous_file.read_text()) if previous_file.exists() else {}
+    current = {}
+    for service, image in services.items():
+        result = subprocess.run(
+            ["docker", "container", "inspect", "--format", "{{.Id}} {{.State.Running}} {{.Config.Image}}", service],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+        container_id, running, actual = result.stdout.split()
+        _require(running == "true" and actual == image, f"Expected candidate image for {service}")
+        _require(container_id != previous.get(service), f"Expected replacement of {service}")
+        current[service] = container_id
+    previous_file.write_text(json.dumps(current), encoding="utf-8")
+
+
 def _check_proxy_log(request_id: str) -> None:
     # Never echo application logs into the audit. Correlate a fresh request with
     # the effective client that was resolved by the running API behind both hops.
@@ -152,15 +172,16 @@ def _check_proxy_log(request_id: str) -> None:
         except ValueError:
             continue
         if (
-            event.get("request_id") == request_id
+            isinstance(event, dict)
+            and event.get("request_id") == request_id
             and event.get("event") == "request_completed"
             and event.get("path") == "/api/v1/auth/config"
+            and event.get("method") == "GET"
+            and event.get("status_code") == 200
             and event.get("client_ip") == "127.0.0.2"
         ):
             return
-    raise RuntimeError(
-        "The native API did not resolve the actual TLS client through the trusted proxy"
-    )
+    raise RuntimeError("The native API did not resolve the actual TLS client through the trusted proxy")
 
 
 def check_proxy(root: Path, *, tls_port: int) -> None:
@@ -186,9 +207,7 @@ def check_proxy(root: Path, *, tls_port: int) -> None:
         finally:
             connection.close()
 
-    _, body = request(
-        "GET", "config", 200, {"X-Request-ID": request_id, "X-Forwarded-For": "192.0.2.1"}
-    )
+    _, body = request("GET", "config", 200, {"X-Request-ID": request_id, "X-Forwarded-For": "192.0.2.1"})
     config = json.loads(body)
     _require(
         config["auth_mode"] == "password"
@@ -210,17 +229,20 @@ def check_proxy(root: Path, *, tls_port: int) -> None:
     request("POST", "refresh", 403, {**headers, "Origin": "https://invalid.example.com"})
     request("POST", "refresh", 403, {"Origin": origin})
     request("POST", "refresh", 401, {**headers, "Origin": origin})
-    print(
-        "Native HTTPS proxy passed (client address, identity, host, Secure cookie, origin and CSRF)"
-    )
+    print("Native HTTPS proxy passed (client address, identity, host, Secure cookie, origin and CSRF)")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("configure", "edge", "probe"))
-    parser.add_argument("--tls-port", type=int, required=True)
-    parser.add_argument("--frontend-port", type=int)
-    parser.add_argument("--postgres-port", type=int)
+    actions = parser.add_subparsers(dest="action", required=True)
+    config, edge, probe = (actions.add_parser(name) for name in ("configure", "edge", "probe"))
+    for action in (config, edge, probe):
+        action.add_argument("--tls-port", type=int, required=True)
+    for action in (config, edge):
+        action.add_argument("--frontend-port", type=int, required=True)
+    config.add_argument("--postgres-port", type=int, required=True)
+    probe.add_argument("--backend-image", required=True)
+    probe.add_argument("--frontend-image", required=True)
     args = parser.parse_args()
     root = Path(os.environ["RISKHUB_RUNTIME_DIR"]).parent
     if args.action == "configure":
@@ -233,6 +255,7 @@ def main() -> None:
     elif args.action == "edge":
         start_edge(root, frontend_port=args.frontend_port, tls_port=args.tls_port)
     else:
+        _check_services(root, backend=args.backend_image, frontend=args.frontend_image)
         check_proxy(root, tls_port=args.tls_port)
 
 
