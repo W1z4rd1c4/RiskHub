@@ -113,22 +113,29 @@ async def test_shell_summary_returns_expected_counts_and_governance_visibility(
     test_user_employee: User,
 ):
     now = utc_now()
-    risk = Risk(
-        risk_id_code="R-SHELL-001",
-        name="Shell Summary Risk",
-        process="Operations",
-        description="",
-        category="Operational",
-        department_id=test_department.id,
-        owner_id=test_user_employee.id,
-        risk_type="operational",
-        gross_probability=2,
-        gross_impact=2,
-        net_probability=2,
-        net_impact=2,
-        status=RiskStatus.active.value,
-    )
-    db_session.add(risk)
+    # ux_approval_pending allows one pending edit per risk, so each pending approval
+    # targets its own risk; all three share department and owner.
+    risk, privileged_risk, primary_risk = [
+        Risk(
+            risk_id_code=f"R-SHELL-00{index}",
+            name=name,
+            process="Operations",
+            description="",
+            category="Operational",
+            department_id=test_department.id,
+            owner_id=test_user_employee.id,
+            risk_type="operational",
+            gross_probability=2,
+            gross_impact=2,
+            net_probability=2,
+            net_impact=2,
+            status=RiskStatus.active.value,
+        )
+        for index, name in enumerate(
+            ("Shell Summary Risk", "Shell Summary Privileged Risk", "Shell Summary Primary Risk"), start=1
+        )
+    ]
+    db_session.add_all([risk, privileged_risk, primary_risk])
     await db_session.flush()
 
     db_session.add_all(
@@ -151,8 +158,8 @@ async def test_shell_summary_returns_expected_counts_and_governance_visibility(
             ),
             ApprovalRequest(
                 resource_type=ApprovalResourceType.RISK,
-                resource_id=risk.id,
-                resource_name=risk.name,
+                resource_id=privileged_risk.id,
+                resource_name=privileged_risk.name,
                 action_type=ApprovalActionType.EDIT,
                 pending_changes={"description": {"old": "", "new": "Updated description"}},
                 requested_by_id=test_user_employee.id,
@@ -161,8 +168,8 @@ async def test_shell_summary_returns_expected_counts_and_governance_visibility(
             ),
             ApprovalRequest(
                 resource_type=ApprovalResourceType.RISK,
-                resource_id=risk.id,
-                resource_name=risk.name,
+                resource_id=primary_risk.id,
+                resource_name=primary_risk.name,
                 action_type=ApprovalActionType.EDIT,
                 pending_changes={"category": {"old": "Operational", "new": "Strategic"}},
                 requested_by_id=test_user.id,

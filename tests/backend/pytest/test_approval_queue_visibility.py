@@ -109,10 +109,29 @@ async def test_my_approvals_excludes_self_requested_primary_and_scenario_pending
     test_risk: Risk,
     test_user_employee: User,
 ):
+    # ux_approval_pending allows one pending delete per risk, so each request targets
+    # its own risk with the same department and owner (identical visibility).
+    self_primary_risk = Risk(
+        risk_id_code="R-SELF-PRIMARY",
+        name="Self primary risk",
+        process="Approval queue",
+        description="Second risk for the self-primary pending delete",
+        category="Operational",
+        department_id=test_risk.department_id,
+        owner_id=test_risk.owner_id,
+        risk_type="operational",
+        gross_probability=1,
+        gross_impact=1,
+        net_probability=1,
+        net_impact=1,
+        status="active",
+    )
+    db_session.add(self_primary_risk)
+    await db_session.flush()
     self_primary = ApprovalRequest(
         resource_type=ApprovalResourceType.RISK,
-        resource_id=test_risk.id,
-        resource_name=test_risk.name,
+        resource_id=self_primary_risk.id,
+        resource_name=self_primary_risk.name,
         requested_by_id=test_user_employee.id,
         primary_approver_id=test_user_employee.id,
         reason="Self primary pending",

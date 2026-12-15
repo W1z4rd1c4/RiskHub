@@ -703,18 +703,31 @@ async def test_pending_queue_and_count_use_combined_non_privileged_predicate(
     test_user: User,
     test_user_employee: User,
 ):
+    # ux_approval_pending allows one pending delete per risk, so each request targets
+    # its own risk with test_risk's department and owner (identical visibility).
+    own_risk, primary_risk, scenario_privileged_risk, unrelated_risk = [
+        await _create_queue_delete_risk(
+            db_session,
+            risk_id_code=f"R-COMBINED-{label}",
+            name=f"Combined predicate {label} risk",
+            department_id=test_risk.department_id,
+            owner_id=test_risk.owner_id,
+            net_score=6,
+        )
+        for label in ("OWN", "PRIMARY", "SCENARIO-PRIV", "UNRELATED")
+    ]
     own_pending_privileged = ApprovalRequest(
         resource_type=ApprovalResourceType.RISK,
-        resource_id=test_risk.id,
-        resource_name=test_risk.name,
+        resource_id=own_risk.id,
+        resource_name=own_risk.name,
         requested_by_id=test_user_employee.id,
         reason="Own privileged pending",
         status=ApprovalStatus.PENDING_PRIVILEGED,
     )
     primary_pending = ApprovalRequest(
         resource_type=ApprovalResourceType.RISK,
-        resource_id=test_risk.id,
-        resource_name=test_risk.name,
+        resource_id=primary_risk.id,
+        resource_name=primary_risk.name,
         requested_by_id=test_user.id,
         primary_approver_id=test_user_employee.id,
         reason="Primary pending",
@@ -733,8 +746,8 @@ async def test_pending_queue_and_count_use_combined_non_privileged_predicate(
     )
     scenario_pending_privileged = ApprovalRequest(
         resource_type=ApprovalResourceType.RISK,
-        resource_id=test_risk.id,
-        resource_name=test_risk.name,
+        resource_id=scenario_privileged_risk.id,
+        resource_name=scenario_privileged_risk.name,
         requested_by_id=test_user.id,
         primary_approver_id=test_user.id,
         reason="Scenario pending privileged",
@@ -744,8 +757,8 @@ async def test_pending_queue_and_count_use_combined_non_privileged_predicate(
     )
     unrelated_pending = ApprovalRequest(
         resource_type=ApprovalResourceType.RISK,
-        resource_id=test_risk.id,
-        resource_name=test_risk.name,
+        resource_id=unrelated_risk.id,
+        resource_name=unrelated_risk.name,
         requested_by_id=test_user.id,
         primary_approver_id=test_user.id,
         reason="Unrelated pending",
