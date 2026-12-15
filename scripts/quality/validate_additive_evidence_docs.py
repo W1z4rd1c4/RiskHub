@@ -265,7 +265,10 @@ def validate(repo_root: Path, base_ref: str) -> tuple[list[str], list[str], int]
                 if lost is None:
                     continue
                 number, line = lost
-                problem = f"line {number} modified or deleted: {_preview(line)!r}"
+                problem = f"line {number} modified or deleted"
+                # Both violations and reviewed corrections are published in CI logs.
+                if not entry.path.startswith("docs/dora-ict-register/"):
+                    problem += f": {_preview(line)!r}"
         if entry.path in waived:
             notes.append(f"waived: {entry.path} ({problem}) by {waived[entry.path]}")
         else:

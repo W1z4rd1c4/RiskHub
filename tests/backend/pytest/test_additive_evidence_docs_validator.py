@@ -61,6 +61,7 @@ def _run(root: Path, base: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--repo-root", str(root), "--base-ref", base],
         cwd=root,
+        check=False,
         capture_output=True,
         text=True,
         timeout=60,
@@ -118,6 +119,20 @@ def test_json_entry_added_by_editing_a_line_fails(repo: tuple[Path, str]) -> Non
     _write(root, DORA, '{\n  "items": [\n    "a",\n    "b"\n  ]\n}\n')
     _commit(root, "Append a JSON entry")
     _assert_violation(_run(root, base), DORA)
+
+
+@pytest.mark.parametrize("reviewed", [False, True])
+def test_register_diagnostics_omit_original_values(repo: tuple[Path, str], reviewed: bool) -> None:
+    root, _ = repo
+    _write(root, DORA, '{"name": "fictional-sensitive-example"}\n')
+    base = _commit(root, "Example evidence")
+    _write(root, DORA, '{"name": "anonymous"}\n')
+    note = f"\n\nEvidence-Correction: {DORA} Remove identifying labels." if reviewed else ""
+    _commit(root, "Anonymize register evidence" + note)
+    result = _run(root, base)
+    assert result.returncode == (0 if reviewed else 1)
+    assert DORA in result.stdout and "line 1 modified or deleted" in result.stdout
+    assert "fictional-sensitive-example" not in result.stdout + result.stderr
 
 
 def test_deleted_file_fails(repo: tuple[Path, str]) -> None:
@@ -423,6 +438,7 @@ def test_current_checkout_passes_against_its_own_head() -> None:
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--base-ref", "HEAD"],
         cwd=REPO_ROOT,
+        check=False,
         capture_output=True,
         text=True,
         timeout=60,

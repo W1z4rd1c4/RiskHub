@@ -288,9 +288,17 @@ def content_findings(rel_path: Path, text: str) -> list[HygieneFinding]:
     return findings
 
 
-def scan_repo() -> list[HygieneFinding]:
+def scan_repo(*, for_archive: bool = False) -> list[HygieneFinding]:
+    # git archive reads HEAD. A clean working tree alone can hide a staged change.
+    if for_archive:
+        for options in (("--cached",), ()):
+            if _run_git("diff", "--quiet", *options, "HEAD", "--").returncode:
+                raise RuntimeError("Source archives require a clean checkout of HEAD.")
     findings: list[HygieneFinding] = []
     for rel_path in tracked_files():
+        path = REPO_ROOT / rel_path
+        if for_archive and not (path.is_symlink() or path.is_file()):
+            raise RuntimeError("Source archives require a complete checkout of HEAD.")
         findings.extend(_file_findings(rel_path))
     return findings
 
@@ -465,9 +473,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--mode",
-        choices=("tracked", "history-patches", "history-messages"),
+        choices=("tracked", "archive", "history-patches", "history-messages"),
         default="tracked",
-        help="Scan the tracked tree, history patches, or commit messages.",
+        help="Scan tracked files, a full clean source checkout, history patches, or commit messages.",
     )
     parser.add_argument(
         "--path-exclude",
@@ -538,6 +546,10 @@ def main() -> int:
     try:
         if args.mode == "tracked":
             findings = scan_paths(args.paths) if args.paths else scan_repo()
+        elif args.mode == "archive":
+            if args.paths:
+                raise ValueError("Source archives require a full scan without path filters.")
+            findings = scan_repo(for_archive=True)
         elif args.mode == "history-patches":
             path_excludes = DEFAULT_HISTORY_PATCH_EXCLUDES + tuple(args.path_exclude)
             findings = scan_history_patches(path_excludes)

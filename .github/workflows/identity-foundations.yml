@@ -31,6 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 scripts/security/validate_public_repo_hygiene.py --mode archive
           mkdir -p "$RUNNER_TEMP/identity-evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/identity-evidence/commit.txt"
           git rev-parse HEAD^{tree} > "$RUNNER_TEMP/identity-evidence/tree.txt"

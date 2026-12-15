@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MODULE_PATH = REPO_ROOT / "scripts" / "security" / "validate_public_repo_hygiene.py"
@@ -262,3 +263,57 @@ def test_import_check_blocks_renamed_binary_and_allows_ordinary_json(
     findings = MODULE.scan_paths(["copy.bin", "normal.json"])
     assert [f.reason for f in findings] == ["private ICT import input"]
     assert findings[0].path == "copy.bin"
+
+
+def test_source_archive_checks_the_complete_committed_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(MODULE, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["hygiene", "--mode", "archive"])
+
+    def git(*args: str) -> None:
+        MODULE.process.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=tmp_path, check=True, capture_output=True,
+        )
+
+    git("init", "--quiet")
+    file = tmp_path / "example.json"
+    file.write_text("{}", encoding="utf-8")
+    git("add", "example.json")
+    git("commit", "-m", "Safe example")
+    assert MODULE.main() == 0
+    (tmp_path / "untracked.log").write_text("CI output", encoding="utf-8")
+    assert MODULE.main() == 0
+
+    row = {"source_owner": "example-owner", "key": "item-1", "display": "Fictional"}
+    file.write_text(json.dumps(row), encoding="utf-8")
+    git("add", "example.json")
+    git("commit", "-m", "Generated private input")
+    assert MODULE.main() == 1
+    assert "example-owner" not in capsys.readouterr().out
+    file.write_text("{}", encoding="utf-8")
+    assert MODULE.main() == 2  # A local edit cannot hide the version in HEAD.
+    git("add", "example.json")
+    assert MODULE.main() == 2
+    git("commit", "-m", "Restore safe example")
+    git("update-index", "--skip-worktree", "example.json")
+    file.unlink()
+    assert MODULE.main() == 2
+    monkeypatch.setattr(sys, "argv", ["hygiene", "--mode", "archive", "example.json"])
+    assert MODULE.main() == 2
+    assert "without path filters" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job"),
+    [("identity-foundations", "source-evidence"), ("identity-local", "native-regression")],
+)
+def test_source_evidence_checks_privacy_before_packaging(workflow: str, job: str) -> None:
+    path = REPO_ROOT / ".github" / "workflows" / f"{workflow}.yml"
+    steps = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"][job]["steps"]
+    capture, = (step["run"] for step in steps if "git archive " in step.get("run", ""))
+    lines = capture.splitlines()
+    guard = "python3 scripts/security/validate_public_repo_hygiene.py --mode archive"
+    assert lines.index("set -euo pipefail") < lines.index(guard)
+    assert lines.index(guard) < next(i for i, line in enumerate(lines) if line.startswith("git archive "))

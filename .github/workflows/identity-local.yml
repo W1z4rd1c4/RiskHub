@@ -94,6 +94,8 @@ jobs:
       - name: Capture immutable source and measured KDF evidence
         if: always()
         run: |
+          set -euo pipefail
+          python3 scripts/security/validate_public_repo_hygiene.py --mode archive
           mkdir -p "$RUNNER_TEMP/native-evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/native-evidence/commit.txt"
           git rev-parse HEAD^{tree} > "$RUNNER_TEMP/native-evidence/tree.txt"
