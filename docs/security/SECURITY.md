@@ -193,12 +193,16 @@ rotate it and remove it from the source. Never suppress it.
 
 Document unavoidable historical false positives in `.gitleaksignore` with
 the exact commit, path, rule and line. Omitting the commit can mask future
-values on that line. The one current-tree exception in `.gitleaks.toml`
-requires both the exact [certified ICT map](../dora-ict-register/cutover-record.md)
-path and its literal synthetic asset identifier. It applies only to the
-generic API key rule. `test_workflow_pin_validator.py` verifies the rule,
-the map's SHA-256 digest and the reviewed historical fingerprint list.
-Review changes against the original commits before refreshing the digest.
+values on that line. The current tree uses the default Gitleaks rules without
+exceptions. The workflow contract test checks this configuration and pins the
+reviewed historical fingerprints. Review each match before updating that pin.
+
+The [offline ICT cutover](../dora-ict-register/cutover-record.md) requires private
+inputs. Keep the workbook, builder and assignment map out of Git, CI artifacts
+and container builds. The assignments are synthetic. The original process,
+asset and owner labels are confidential. Use generated examples for public
+tests. The public repository hygiene check rejects known file digests, private
+input paths and JSON exports with the register row structure.
 
 For the same history coverage as the manual and scheduled GitHub scans, use
 a fresh clone that includes all remote branches and tags. A single-branch

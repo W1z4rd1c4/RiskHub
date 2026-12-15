@@ -127,7 +127,7 @@ def process_row(pid: int = 1, **overrides: object) -> ProcessDerivationInput:
         "id": pid,
         "l1_process": f"Proces {pid}",
         "owner": "Jana Nováková",
-        "owner_department": "Úsek IT",
+        "owner_department": "Tým Beta",
         "impact_client": 2,
         "impact_market_operations": 2,
         "impact_regulatory": 2,
@@ -166,7 +166,7 @@ def asset_row(aid: int = 1, **overrides: object) -> AssetDerivationInput:
         "asset_level": "supporting",
         "business_owner": "Petr Svoboda",
         "ict_owner": "IT Operations",
-        "owner_department": "Úsek IT",
+        "owner_department": "Tým Beta",
         "gdpr_relevance": "no",
         "ai_relevance": "no",
         "data_classification": "internal",
@@ -291,7 +291,7 @@ def test_clean_mini_register_reads_all_ok():
             VendorContractInput(
                 id=1,
                 vendor_id=1,
-                contract_reference="SML-2020-001",
+                contract_reference="DEMO-001",
                 main_contract="Ano",
                 roi_scope="Ano",
             ),
@@ -637,7 +637,7 @@ def test_dq11_duplicate_process_asset_pairs_count_every_row():
 def test_dq12_duplicate_asset_vendor_links_key_on_the_service_code_triple():
     """10!N keys on (asset, vendor, S-code) — builder sheets_vendors.py:445-447:
     the same pair with DIFFERENT S-codes is legitimate (the seed itself ships
-    Veris↔BIZ DATA twice, S02+S14)."""
+    DemoCore↔Demo Vendor twice, S02+S14)."""
     graph = IctRegisterGraph(
         assets=(asset_row(1),),
         vendors=(vendor_row(1),),
@@ -1499,7 +1499,7 @@ async def test_dq_endpoint_reports_all_52_checks_over_an_api_seeded_register(
         vendor_resp = await client.post(
             "/api/v1/vendors",
             json={
-                "name": "BIZ DATA",
+                "name": "Demo Vendor",
                 "process": "IT",
                 "department_id": None,
                 "outsourcing_owner_user_id": test_user_cro.id,
@@ -1510,7 +1510,7 @@ async def test_dq_endpoint_reports_all_52_checks_over_an_api_seeded_register(
         asset_resp = await client.post(
             "/api/v1/assets",
             json={
-                "name": "Veris",
+                "name": "DemoCore",
                 "business_owner_user_id": test_user_cro.id,
                 "ict_owner_user_id": test_user_cro.id,
                 "owning_department_id": test_department.id,
@@ -1591,7 +1591,7 @@ async def test_dq_endpoint_reports_all_52_checks_over_an_api_seeded_register(
     assert checks_by_id["DQ-43"]["status"] == "NÁLEZ"
     assert checks_by_id["DQ-03"]["status"] == "OK"  # the CIF process has its asset
 
-    # Vendor obligations: the cascade makes BIZ DATA Critical; everything is
+    # Vendor obligations: the cascade makes Demo Vendor Critical; everything is
     # blank, so the whole family fires with the vendor as the violating row.
     for check_id in (
         "DQ-16",
@@ -1640,7 +1640,7 @@ async def test_dq38_rises_when_a_mid_chain_sub_outsourcing_row_is_archived(clien
         vendor = await client.post(
             "/api/v1/vendors",
             json={
-                "name": "BIZ DATA",
+                "name": "Demo Vendor",
                 "process": "IT",
                 "department_id": None,
                 "outsourcing_owner_user_id": test_user_cro.id,
@@ -1650,7 +1650,7 @@ async def test_dq38_rises_when_a_mid_chain_sub_outsourcing_row_is_archived(clien
         vendor = vendor.json()
         contract = await client.post(
             f"/api/v1/vendors/{vendor['id']}/contracts",
-            json={"contract_reference": "SML-2020-001"},
+            json={"contract_reference": "DEMO-001"},
         )
         assert contract.status_code == 201, contract.text
         contract = contract.json()
@@ -1819,7 +1819,7 @@ def test_visible_dq_result_gates_contract_rows_on_vendor_contracts_read():
         threshold=0,
         count=1,
         status=DQ_STATUS_FINDING,
-        violating_rows=(DqViolatingRow("contract", 1, "SML-2020-001 → ?", "vendor", 7, vendor_scope_ids=(7,)),),
+        violating_rows=(DqViolatingRow("contract", 1, "DEMO-001 → ?", "vendor", 7, vendor_scope_ids=(7,)),),
     )
     synthetic = IctRegisterDqResult(checks=(contract_check,), finding_count=1)
 
@@ -1913,7 +1913,7 @@ async def test_dq_endpoint_scopes_rows_per_viewer_but_reports_global_counts(
         vendor_resp = await client.post(
             "/api/v1/vendors",
             json={
-                "name": "BIZ DATA",
+                "name": "Demo Vendor",
                 "process": "IT",
                 "department_id": None,
                 "outsourcing_owner_user_id": cro_user_id,
@@ -1994,7 +1994,7 @@ async def test_dq_endpoint_scopes_rows_per_viewer_but_reports_global_counts(
     # The unassigned Vendor: global count 1, zero rows for the employee.
     assert checks_by_id["DQ-41"]["count"] == 1
     assert checks_by_id["DQ-41"]["violating_rows"] == []
-    assert "BIZ DATA" not in resp.text
+    assert "Demo Vendor" not in resp.text
 
     # Unscoped entities stay visible: the ownerless process row lists as-is.
     assert checks_by_id["DQ-01"]["count"] == 1

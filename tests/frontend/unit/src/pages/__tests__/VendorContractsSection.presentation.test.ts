@@ -17,8 +17,8 @@ function sampleContractDerived(
     overrides: Partial<VendorContractDerived> = {},
 ): VendorContractDerived {
     return {
-        vendor_name: 'BIZ DATA',
-        sub_outsourcing_chain: 'BIZ DATA → CLOUD OPS s.r.o. → DC HOSTING GmbH',
+        vendor_name: 'Demo Vendor',
+        sub_outsourcing_chain: 'Demo Vendor → CLOUD OPS s.r.o. → DC HOSTING GmbH',
         duplicate_check: 'OK',
         cif: 'Ano',
         inputs: {
@@ -35,7 +35,7 @@ function sampleContract(overrides: Partial<VendorContract> = {}): VendorContract
     return {
         id: 9,
         vendor_id: 4,
-        contract_reference: 'SML-2020-001',
+        contract_reference: 'DEMO-001',
         internal_contract_number: 'TAS-44821',
         records_system: 'TAS',
         arrangement_type: 'Rámcové (master)',
@@ -43,12 +43,12 @@ function sampleContract(overrides: Partial<VendorContract> = {}): VendorContract
         overarching_arrangement_reference: null,
         description: null,
         roi_scope: 'Ano',
-        start_date: '2020-01-01',
+        start_date: '2021-02-01',
         end_date: '9999-12-31',
-        notice_period_entity_days: 180,
-        notice_period_provider_days: 180,
+        notice_period_entity_days: 90,
+        notice_period_provider_days: 90,
         governing_law_country: 'CZ',
-        annual_cost: 4500000,
+        annual_cost: 123000,
         currency: 'CZK',
         note: null,
         is_archived: false,
@@ -80,18 +80,18 @@ describe('Vendor contracts section presentation helpers', () => {
     it('strips empty strings to nulls and drops untouched fields in write payloads', () => {
         expect(
             buildVendorContractPayload({
-                contract_reference: '  SML-2020-001 ',
+                contract_reference: '  DEMO-001 ',
                 internal_contract_number: '',
                 arrangement_type: 'Rámcové (master)',
-                notice_period_entity_days: 180,
+                notice_period_entity_days: 90,
                 annual_cost: null,
                 note: '',
             })
         ).toEqual({
-            contract_reference: 'SML-2020-001',
+            contract_reference: 'DEMO-001',
             internal_contract_number: null,
             arrangement_type: 'Rámcové (master)',
-            notice_period_entity_days: 180,
+            notice_period_entity_days: 90,
             annual_cost: null,
             note: null,
         });
@@ -147,7 +147,7 @@ describe('Vendor contracts section presentation helpers', () => {
 
         const referenceColumn = columns.find((column) => column.key === 'contract_reference');
         render(referenceColumn?.render?.(sampleContract(), 0) as ReactElement);
-        expect(screen.getByText('SML-2020-001')).toBeInTheDocument();
+        expect(screen.getByText('DEMO-001')).toBeInTheDocument();
 
         // GAP-C-09 / PM-4: the stored workbook code ('Rámcové (master)') is shown
         // through its translated closed-list label, never verbatim.
@@ -168,8 +168,8 @@ describe('Vendor contracts section presentation helpers', () => {
         // S9 (FR-P5-4): the term renders locale-formatted dates, never the raw ISO.
         const termColumn = columns.find((column) => column.key === 'term');
         render(termColumn?.render?.(sampleContract(), 0) as ReactElement);
-        expect(screen.getByText(/Jan 1, 2020/)).toBeInTheDocument();
-        expect(screen.queryByText(/2020-01-01/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Feb 1, 2021/)).toBeInTheDocument();
+        expect(screen.queryByText(/2021-02-01/)).not.toBeInTheDocument();
     });
 
     it('formats the term via the active locale and right-aligns tabular currency (S9 / FR-P5-4)', () => {
@@ -186,7 +186,7 @@ describe('Vendor contracts section presentation helpers', () => {
         const { container: enTerm } = render(
             termColumn?.render?.(sampleContract(), 0) as ReactElement,
         );
-        expect(within(enTerm).getByText(/Jan 1, 2020/)).toBeInTheDocument();
+        expect(within(enTerm).getByText(/Feb 1, 2021/)).toBeInTheDocument();
 
         // A different locale reformats the same ISO input (proves locale is wired).
         const csColumns = buildVendorContractColumns({
@@ -200,8 +200,8 @@ describe('Vendor contracts section presentation helpers', () => {
         const { container: csContainer } = render(
             csTerm?.render?.(sampleContract(), 0) as ReactElement,
         );
-        expect(within(csContainer).queryByText(/Jan 1, 2020/)).not.toBeInTheDocument();
-        expect(within(csContainer).getByText(/2020/)).toBeInTheDocument();
+        expect(within(csContainer).queryByText(/Feb 1, 2021/)).not.toBeInTheDocument();
+        expect(within(csContainer).getByText(/2021/)).toBeInTheDocument();
 
         // A null date renders the em-dash, never an empty string.
         const { container: emptyTerm } = render(
@@ -339,7 +339,7 @@ describe('Vendor contracts section presentation helpers', () => {
             ) as ReactElement
         );
         expect(screen.getByTestId('vendor-contract-chain-42')).toHaveTextContent(
-            'BIZ DATA → CLOUD OPS s.r.o. → DC HOSTING GmbH'
+            'Demo Vendor → CLOUD OPS s.r.o. → DC HOSTING GmbH'
         );
 
         // A row without its engine block renders placeholders, never crashes.

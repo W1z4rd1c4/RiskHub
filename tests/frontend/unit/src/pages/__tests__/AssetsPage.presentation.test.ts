@@ -18,7 +18,7 @@ function sampleAssetDerived(overrides: Partial<AssetDerived> = {}): AssetDerived
     return {
         is_complete: true,
         ciaa_value: 5,
-        primary_process_name: 'Sjednání pojištění – Online',
+        primary_process_name: 'Zadání požadavku – Online',
         primary_process_criticality: 'critical',
         inherited_impact_operations: 4,
         inherited_impact_financial: 4,
@@ -31,7 +31,7 @@ function sampleAssetDerived(overrides: Partial<AssetDerived> = {}): AssetDerived
         article8_classification: 'critical',
         cif: 'yes',
         cif_process_count: 1,
-        cif_process_names: ['Sjednání pojištění – Online'],
+        cif_process_names: ['Zadání požadavku – Online'],
         spof: 'yes',
         external_dependency: 'no',
         legacy: 'no',
@@ -72,7 +72,7 @@ function sampleAssetDerived(overrides: Partial<AssetDerived> = {}): AssetDerived
 function sampleAsset(overrides: Partial<Asset> = {}): Asset {
     return {
         id: 7,
-        name: 'Veris',
+        name: 'DemoCore',
         asset_type: 'application',
         asset_level: 'primary',
         description: null,
@@ -155,7 +155,7 @@ describe('Assets page presentation helpers', () => {
     it('strips empty strings to nulls and drops untouched fields in write payloads', () => {
         expect(
             buildAssetWritePayload({
-                name: 'Veris',
+                name: 'DemoCore',
                 asset_type: '',
                 business_owner_user_id: 11,
                 confidentiality_rating: 5,
@@ -164,7 +164,7 @@ describe('Assets page presentation helpers', () => {
                 notes: '',
             })
         ).toEqual({
-            name: 'Veris',
+            name: 'DemoCore',
             asset_type: null,
             business_owner_user_id: 11,
             confidentiality_rating: 5,
@@ -183,7 +183,7 @@ describe('Assets page presentation helpers', () => {
 
         const nameColumn = columns.find((column) => column.key === 'name');
         render(nameColumn?.render?.(sampleAsset(), 0) as ReactElement);
-        expect(screen.getByText('Veris')).toBeInTheDocument();
+        expect(screen.getByText('DemoCore')).toBeInTheDocument();
 
         // Ticket #48: the register shows the ENGINE-derived resulting class
         // (vysledna), not the entered preliminary input.

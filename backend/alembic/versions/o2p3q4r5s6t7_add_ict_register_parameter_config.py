@@ -68,7 +68,7 @@ ICT_PARAMETER_CONFIG_ROWS: tuple[dict[str, str], ...] = (
     _row("ict_register_vypadek", "24", "int", "P_Vypadek", "Materiality: outage > (h), documentary only"),
     _row("ict_register_gdpr_min_c", "3", "int", "P_GdprMinC", "GDPR asset: minimum confidentiality (C) >="),
     _row("ict_register_verze", "1.0", "string", "P_Verze", "Methodology version"),
-    _row("ict_register_entita", "Slavia pojišťovna a.s.", "string", "P_Entita", "Entity legal name"),
+    _row("ict_register_entita", "Demo Insurance a.s.", "string", "P_Entita", "Entity legal name"),
     _row("ict_register_lei", "LEI-DOPLNIT", "string", "P_LEI", "Entity LEI (placeholder until filled)"),
     _row("ict_register_ref_datum", "2026-07-03", "string", "P_RefDatum", "Reference date for EOL/deadline checks"),
     _row("ict_register_roi_datum", "2026-12-31", "string", "P_RoIDatum", "RoI as-of date"),

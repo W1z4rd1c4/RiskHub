@@ -22,7 +22,7 @@ function sampleDerived(overrides: Partial<VendorSubOutsourcingDerived> = {}): Ve
     return {
         contract_reference: 'SML-9',
         contract_vendor_id: 4,
-        contract_vendor_name: 'BIZ DATA',
+        contract_vendor_name: 'Demo Vendor',
         rank: 1,
         critical_service: 'Ne',
         chain_check: 'OK',

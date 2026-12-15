@@ -83,7 +83,7 @@ async def test_user_seeded_risk_manager(db_session: AsyncSession) -> User:
 
 def _vendor_payload(*, department_id: int, owner_user_id: int, **overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
-        "name": "BIZ DATA",
+        "name": "Demo Vendor",
         "process": "IT",
         "department_id": department_id,
         "outsourcing_owner_user_id": owner_user_id,
@@ -101,7 +101,7 @@ async def _create_vendor(client, *, department_id: int, owner_user_id: int, **ov
 
 
 async def _create_contract(client, vendor_id: int, **overrides: object) -> dict:
-    payload: dict[str, object] = {"contract_reference": "SML-2020-001"}
+    payload: dict[str, object] = {"contract_reference": "DEMO-001"}
     payload.update(overrides)
     response = await client.post(f"/api/v1/vendors/{vendor_id}/contracts", json=payload)
     assert response.status_code == 201, response.text
@@ -191,7 +191,7 @@ async def test_create_and_read_direct_entry_with_all_entered_fields(
         other_vendor = await _create_vendor(
             client, department_id=test_department.id, owner_user_id=test_user_cro.id, name="Druhý dodavatel"
         )
-        foreign_contract = await _create_contract(client, other_vendor["id"], contract_reference="SML-2021-007")
+        foreign_contract = await _create_contract(client, other_vendor["id"], contract_reference="DEMO-B-07")
         assert (
             await client.post(chain_url, json=_minimal_entry_payload(foreign_contract["id"]))
         ).status_code == 422
@@ -248,7 +248,7 @@ async def test_deeper_entries_chain_off_predecessors_and_list_at_full_depth(
     async with client_factory(user=test_user_cro) as client:
         vendor = await _create_vendor(client, department_id=test_department.id, owner_user_id=test_user_cro.id)
         contract = await _create_contract(client, vendor["id"])
-        second_contract = await _create_contract(client, vendor["id"], contract_reference="SML-2021-007")
+        second_contract = await _create_contract(client, vendor["id"], contract_reference="DEMO-B-07")
         chain_url = f"/api/v1/vendors/{vendor['id']}/sub-outsourcing"
 
         # Direct sub-outsourcer of the Contract (future rank 2)...
@@ -265,7 +265,7 @@ async def test_deeper_entries_chain_off_predecessors_and_list_at_full_depth(
                 predecessor_id=direct["id"],
                 sub_provider_name="DC HOSTING GmbH",
                 identifier_type="LEI",
-                identifier_value="529900T8BM49AURSDO55",
+                identifier_value="000000DEMO0000000348",
                 country="DE",
                 ict_service_code="S07",
             ),
@@ -315,7 +315,7 @@ async def test_predecessor_must_belong_to_the_same_vendor_and_contract(
     async with client_factory(user=test_user_cro) as client:
         vendor = await _create_vendor(client, department_id=test_department.id, owner_user_id=test_user_cro.id)
         contract = await _create_contract(client, vendor["id"])
-        second_contract = await _create_contract(client, vendor["id"], contract_reference="SML-2021-007")
+        second_contract = await _create_contract(client, vendor["id"], contract_reference="DEMO-B-07")
         chain_url = f"/api/v1/vendors/{vendor['id']}/sub-outsourcing"
         direct = (await client.post(chain_url, json=_minimal_entry_payload(contract["id"]))).json()
 
@@ -336,7 +336,7 @@ async def test_predecessor_must_belong_to_the_same_vendor_and_contract(
         other_vendor = await _create_vendor(
             client, department_id=test_department.id, owner_user_id=test_user_cro.id, name="Druhý dodavatel"
         )
-        other_contract = await _create_contract(client, other_vendor["id"], contract_reference="SML-2022-003")
+        other_contract = await _create_contract(client, other_vendor["id"], contract_reference="DEMO-C-03")
         other_entry = (
             await client.post(
                 f"/api/v1/vendors/{other_vendor['id']}/sub-outsourcing",
@@ -480,8 +480,8 @@ async def test_concurrent_opposite_predecessor_updates_cannot_commit_a_cycle(
 # the URL parent, never a payload column.
 DERIVED_SUB_OUTSOURCING_WRITES: dict[str, object] = {
     "rank": 2,
-    "contract_reference": "SML-2020-001",
-    "contract_vendor_name": "BIZ DATA",
+    "contract_reference": "DEMO-001",
+    "contract_vendor_name": "Demo Vendor",
     "critical_service": "Ano",
     "chain_check": "CHYBA ŘETĚZCE",
     "duplicate_check": "DUPLICITA",
@@ -653,7 +653,7 @@ async def test_entries_may_reference_an_archived_contract_of_an_active_vendor(
     async with client_factory(user=test_user_cro) as client:
         vendor = await _create_vendor(client, department_id=test_department.id, owner_user_id=test_user_cro.id)
         archived_contract = await _create_contract(client, vendor["id"])
-        active_contract = await _create_contract(client, vendor["id"], contract_reference="SML-2021-007")
+        active_contract = await _create_contract(client, vendor["id"], contract_reference="DEMO-B-07")
         chain_url = f"/api/v1/vendors/{vendor['id']}/sub-outsourcing"
         movable = (await client.post(chain_url, json=_minimal_entry_payload(active_contract["id"]))).json()
 

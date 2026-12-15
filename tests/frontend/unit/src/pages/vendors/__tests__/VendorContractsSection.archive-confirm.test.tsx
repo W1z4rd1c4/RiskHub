@@ -35,7 +35,7 @@ vi.mock('@/services/assetApi', () => ({
 const contract = {
     id: 5,
     vendor_id: 1,
-    contract_reference: 'SML-2026-05',
+    contract_reference: 'DEMO-D-05',
     arrangement_type: null,
     main_contract: null,
     roi_scope: null,
@@ -94,7 +94,7 @@ describe('VendorContractsSection archive confirmation (GAP-C-06)', () => {
         await waitFor(() => expect(vendorContractApi.archiveContract).toHaveBeenCalledWith(1, 5, ''));
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
         // D9: a direct archive is confirmed with a success toast naming the contract.
-        expect(await screen.findByText(i18n.t('common:outcome.archived', { name: 'SML-2026-05' }))).toBeInTheDocument();
+        expect(await screen.findByText(i18n.t('common:outcome.archived', { name: 'DEMO-D-05' }))).toBeInTheDocument();
     });
 
     it('requires the reason when approval applies and surfaces the queued request on the vendor', async () => {

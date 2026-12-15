@@ -143,7 +143,7 @@ def _process_payload(owner: User, **overrides: object) -> dict[str, object]:
 def _asset_payload(owner: User, **overrides: object) -> dict[str, object]:
     assert owner.department_id is not None
     payload: dict[str, object] = {
-        "name": "Veris",
+        "name": "DemoCore",
         "business_owner_user_id": owner.id,
         "ict_owner_user_id": owner.id,
         "owning_department_id": owner.department_id,
@@ -1352,7 +1352,7 @@ async def test_link_lists_embed_display_names_for_both_ends(
         assert process_rows[0]["process_name"] == "Správa pojistných smluv – Upisování"
 
         asset_rows = (await client.get(f"/api/v1/risks/{risk['id']}/asset-links")).json()
-        assert asset_rows[0]["asset_name"] == "Veris"
+        assert asset_rows[0]["asset_name"] == "DemoCore"
 
 
 @pytest.mark.asyncio
@@ -1510,8 +1510,8 @@ async def test_link_mutations_land_on_the_audit_trail(client_factory, test_user_
     } == {
         ("create", None, "process", None, "Správa pojistných smluv"),
         ("delete", "process", None, "Správa pojistných smluv", None),
-        ("create", None, "asset", None, "Veris"),
-        ("delete", "asset", None, "Veris", None),
+        ("create", None, "asset", None, "DemoCore"),
+        ("delete", "asset", None, "DemoCore", None),
     }
     raw_id_fields = {"target_id", "process_id", "asset_id", "risk_id"}
     assert all(

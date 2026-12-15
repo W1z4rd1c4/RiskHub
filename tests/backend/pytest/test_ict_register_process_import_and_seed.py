@@ -21,7 +21,7 @@ from scripts.seed_e2e_ict_register import E2E_PROCESSES
 
 def _workbook_row(**overrides: object) -> dict[str, object]:
     row: dict[str, object] = {
-        "l0": "Likvidace škod",
+        "l0": "Vyřízení žádosti",
         "l1": "Příjem hlášení",
         "l2": "FNOL",
         "owner": "Jana Example",

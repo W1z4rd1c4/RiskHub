@@ -114,7 +114,7 @@ async def _chain_scenario(
     )
     db_session.add(vendor)
     await db_session.commit()
-    contract = VendorContract(vendor_id=vendor.id, contract_reference="SML-2020-105")
+    contract = VendorContract(vendor_id=vendor.id, contract_reference="DEMO-105")
     db_session.add(contract)
     await db_session.commit()
     return vendor, contract

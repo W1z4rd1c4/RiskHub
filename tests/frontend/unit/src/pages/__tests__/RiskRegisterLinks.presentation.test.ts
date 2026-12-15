@@ -48,7 +48,7 @@ describe('Risk register-links presentation helpers', () => {
         expect(parseRegisterLinkTargetId(' 9 ')).toBe(9);
         expect(parseRegisterLinkTargetId('')).toBeNull();
         expect(parseRegisterLinkTargetId('-1')).toBeNull();
-        expect(parseRegisterLinkTargetId('Veris')).toBeNull();
+        expect(parseRegisterLinkTargetId('DemoCore')).toBeNull();
     });
 
     it('gates the per-row remove action on the backend capability for every link type', () => {

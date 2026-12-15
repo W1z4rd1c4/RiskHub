@@ -378,7 +378,7 @@ def load_ict_register_accountability_map(
     expected_process_count: int = CUTOVER_ACCOUNTABILITY_PROCESS_COUNT,
     expected_asset_count: int = CUTOVER_ACCOUNTABILITY_ASSET_COUNT,
 ) -> ICTRegisterAccountabilityMap:
-    """Validate the explicit synthetic Process-and-Asset accountability sidecar."""
+    """Validate the private Process and Asset map and its synthetic assignments."""
     contents = _read_accountability_map(path)
     digest = hashlib.sha256(contents).hexdigest()
     if digest != expected_digest:
@@ -589,6 +589,21 @@ async def resolve_ict_register_accountability(
     )
 
 
+def _workbook_support_areas(process_keys: tuple[ProcessKey, ...]) -> frozenset[str]:
+    """Resolve the three support areas by one-based row in the byte-pinned v2 map.
+
+    Only these areas matched the original workbook's classification rule. The
+    verified map fixes their order independently of the builder's row order.
+    Reconcile a new map against the workbook before accepting a new digest.
+    """
+    if len(process_keys) != CUTOVER_ACCOUNTABILITY_PROCESS_COUNT:
+        raise SystemExit("Unexpected process count for the private activity mapping")
+    areas = frozenset(process_keys[n - 1][0] for n in (14, 21, 146))
+    if len(areas) != 3 or sum(key[0] in areas for key in process_keys) != 18:
+        raise SystemExit("Private activity mapping does not match the reviewed workbook profile")
+    return areas
+
+
 def apply_ict_register_accountability(
     seed: AccountabilitySeed,
     mapping: ICTRegisterAccountabilityMap,
@@ -597,10 +612,16 @@ def apply_ict_register_accountability(
     owning_department_id: int,
 ) -> None:
     """Attach resolved canonical IDs to every manifest Process and Asset row."""
+    support_areas = (
+        _workbook_support_areas(tuple(mapping.process_source_owners))
+        if mapping.digest == CUTOVER_ACCOUNTABILITY_MAP_SHA256
+        else frozenset()
+    )
     for row in seed.SRC["processes"]:
         key = (str(row["l0"]), str(row["l1"]), _normalize_l2(row.get("l2")))
         if key not in mapping.process_source_owners:
             raise SystemExit(f"ICT Register accountability map is missing Process {key!r}")
+        row["_support_areas"] = support_areas
         row["process_owner_user_id"] = owner_user_id
         row["owning_department_id"] = owning_department_id
     for row in seed.SRC["assets"]:

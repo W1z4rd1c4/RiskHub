@@ -40,7 +40,7 @@ def _workbook_row(**overrides: object) -> dict[str, object]:
 def _seed(row: dict[str, object]) -> SimpleNamespace:
     return SimpleNamespace(
         SRC={"assets": [row]},
-        VERIS_OVERLAY={},
+        DEMOCORE_OVERLAY={},
         BIA_CRIT_TO_TRIDA={4: "Kritická"},
         OWNER_UTVAR_MAP={"Exact directory display name": "IT"},
     )

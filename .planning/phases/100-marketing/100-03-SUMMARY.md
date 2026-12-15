@@ -1,7 +1,7 @@
 # Phase 100-03 Summary: Optimalizace pro PDF a rozšíření obsahu
 
 ## Cíl
-Optimalizovat prezentaci pro tisk do PDF a výrazně rozšířit textový obsah pro lepší srozumitelnost všech funkcí v kontextu Slavia Pojišťovny.
+Optimalizovat prezentaci pro tisk do PDF a výrazně rozšířit textový obsah pro lepší srozumitelnost všech funkcí v kontextu ukázkové pojišťovny.
 
 ## Výsledky
 - **PDF-First Design**: Galerie screenshotů byla změněna na statický layout (obrázek + text pod ním). To zajišťuje, že při tisku nebo exportu do PDF jsou všechny popisy viditelné.

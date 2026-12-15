@@ -22,7 +22,7 @@ mutation. It records authorization, temporarily suspends only those scenarios,
 performs the service-layer import, restores the complete scenario snapshots,
 and records restoration plus an immutable full-state completion digest before
 the outer commit. The same transaction resolves and applies the explicit digest-pinned
-synthetic Process-and-Asset accountability map through stable User/Department
+private Process-and-Asset assignment map through stable User/Department
 identities. It supplies the Process Owner plus Asset Business Owner, ICT Owner,
 and Owning Department relationships required by the normal service layer. Its
 digest is attached to the window audits and bound into the completion marker,

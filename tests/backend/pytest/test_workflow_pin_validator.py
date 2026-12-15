@@ -60,7 +60,7 @@ MAKEFILE = REPO_ROOT / "scripts" / "Makefile"
 
 # Review the corresponding history before changing this digest. The rationale for
 # each group of exact, commit-specific entries lives alongside it in .gitleaksignore.
-GITLEAKS_HISTORY_SHA256 = "fd7ae8110c94338a7df9aa61894519e87fd8da4e98a33977f53753bd0d9e0c24"
+GITLEAKS_HISTORY_SHA256 = "630059fa03dc00aae8e6d1c35fdbb18c19bbe33d2806e625d6bc28a758aa3a01"
 
 
 def _load_validator_module():
@@ -1947,23 +1947,10 @@ def test_security_workflow_trivy_scans_share_one_explicit_scanner_version() -> N
     assert re.fullmatch(r"v\d+\.\d+\.\d+", version)
 
 
-def test_gitleaks_only_exempts_the_certified_asset_value_at_its_exact_path() -> None:
-    asset_map = "docs/dora-ict-register/ict-register-accountability-map.synthetic.json"
-    assert hashlib.sha256((REPO_ROOT / asset_map).read_bytes()).hexdigest() == (
-        "56eadf535139ce38815f1448c87b03b17faa46c44bb0057f385b5f2373e50a5a"
-    )
+def test_gitleaks_uses_the_default_rules_without_current_tree_exemptions() -> None:
     config = tomllib.loads(GITLEAKS_CONFIG.read_text(encoding="utf-8"))
     config.pop("title", None)
-    exception = {
-        "condition": "AND",
-        "paths": [r"^docs/dora-ict-register/ict-register-accountability-map\.synthetic\.json$"],
-        "regexTarget": "secret",
-        "regexes": ["^aquarius/profibank$"],
-    }
-    assert config == {
-        "extend": {"useDefault": True},
-        "rules": [{"id": "generic-api-key", "allowlists": [exception]}],
-    }
+    assert config == {"extend": {"useDefault": True}}
 
 
 def test_public_leak_audit_uses_readiness_scanner_pin() -> None:

@@ -111,7 +111,7 @@ ICT_WORKBOOK_PARAMETERS: tuple[IctWorkbookParameter, ...] = (
     _parameter("P_Vypadek", "vypadek", "int", 24, "Materiality: outage > (h), documentary only"),
     _parameter("P_GdprMinC", "gdpr_min_c", "int", 3, "GDPR asset: minimum confidentiality (C) >="),
     _parameter("P_Verze", "verze", "string", "1.0", "Methodology version"),
-    _parameter("P_Entita", "entita", "string", "Slavia pojišťovna a.s.", "Entity legal name"),
+    _parameter("P_Entita", "entita", "string", "Demo Insurance a.s.", "Entity legal name"),
     _parameter("P_LEI", "lei", "string", "LEI-DOPLNIT", "Entity LEI (placeholder until filled)"),
     _parameter("P_RefDatum", "ref_datum", "date", date(2026, 7, 3), "Reference date for EOL/deadline checks"),
     _parameter("P_RoIDatum", "roi_datum", "date", date(2026, 12, 31), "RoI as-of date"),

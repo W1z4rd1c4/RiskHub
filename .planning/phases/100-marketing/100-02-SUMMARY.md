@@ -1,7 +1,7 @@
 # Phase 100-02 Summary: Rozšíření Prezentace
 
 ## Cíl
-Rozšířit marketingovou prezentaci (`presentation.html`) o reálné screenshoty aplikace, technickou architekturu, roadmapu a sekci o autorovi, vše v profesionálním designu pro Slavia Pojišťovnu.
+Rozšířit marketingovou prezentaci (`presentation.html`) o reálné screenshoty aplikace, technickou architekturu, roadmapu a sekci o autorovi, vše v profesionálním designu pro ukázkovou pojišťovnu.
 
 ## Výsledky
 - **Single-File HTML**: Vytvořen 8.2MB soubor `presentation.html` bez externích závislostí.
@@ -11,7 +11,7 @@ Rozšířit marketingovou prezentaci (`presentation.html`) o reálné screenshot
   - **Architektura**: Technická sekce popisující React/FastAPI stack s 8K vizualizací.
   - **Roadmapa**: Časová osa zobrazující 15 dokončených fází projektu.
   - **Autor**: Sekce "O Projektu" (produktová architektura, Vánoce 2025, Systematic Vibe Coding).
-- **Design**: Premium "Silicon Valley" aesthetic (Glassmorphism, Dark mode, Slavia Red accents).
+- **Design**: Premium "Silicon Valley" aesthetic (Glassmorphism, Dark mode, red accents).
 
 ## Technické Detaily
 - Použit Python skript `build_presentation.py` pro sestavení HTML.

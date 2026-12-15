@@ -1,7 +1,7 @@
 """
 Phase 179-02: Cross-Department Risk Data
 Creates 15 risks with cross-department ownership for E2E testing.
-Based on Slavia Pojišťovna insurance operations.
+Based on fictional insurance operations.
 """
 
 import asyncio

@@ -546,7 +546,7 @@ async def test_run_import_stops_after_a_required_vendor_finding_before_contracts
         async with session_factory() as session:
             yield session
 
-    seed = SimpleNamespace(BIZ_DATA={"nazev": "Rejected required Vendor"})
+    seed = SimpleNamespace(PRIMARY_VENDOR={"nazev": "Rejected required Vendor"})
     real_contract_phase = importer.import_contracts
     contract_calls = 0
 

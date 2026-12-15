@@ -329,7 +329,7 @@ def _three_deep_chain_graph(*, prime_is_cif: bool) -> IctRegisterGraph:
         processes=(cif_process_row(1),),
         vendors=(vendor_row(1), vendor_row(11), vendor_row(12), vendor_row(13)),
         process_vendor_links=prime_links,
-        contracts=(contract_row(100, 1, contract_reference="SML-2020-001"),),
+        contracts=(contract_row(100, 1, contract_reference="DEMO-001"),),
         sub_outsourcing=(
             sub_row(31, 1, 100, sub_provider_name="X", sub_provider_vendor_id=11),
             sub_row(
@@ -465,15 +465,15 @@ def test_sub_outsourcing_duplicate_check_wins_over_chain_error():
 def test_sub_outsourcing_contract_lookups():
     """09!C/D/J/O are XLOOKUPs into 08 (builder :354-358, :366-368, :375-377)."""
     graph = IctRegisterGraph(
-        vendors=(vendor_row(1, name="BIZ DATA"),),
-        contracts=(contract_row(100, 1, contract_reference="SML-2020-001", roi_scope="Ano"),),
+        vendors=(vendor_row(1, name="Demo Vendor"),),
+        contracts=(contract_row(100, 1, contract_reference="DEMO-001", roi_scope="Ano"),),
         sub_outsourcing=(sub_row(31, 1, 100, sub_provider_name="X"),),
     )
     result = derive(graph)
     entry = result.sub_outsourcing[31]
-    assert entry.contract_reference == "SML-2020-001"
+    assert entry.contract_reference == "DEMO-001"
     assert entry.contract_vendor_id == 1
-    assert entry.contract_vendor_name == "BIZ DATA"
+    assert entry.contract_vendor_name == "Demo Vendor"
     assert entry.roi_scope == "Ano"
     assert entry.inputs.is_direct is True
 
@@ -616,7 +616,7 @@ def _complete_main_contract(cid: int = 100, vendor_id: int = 1) -> VendorContrac
     return contract_row(
         cid,
         vendor_id,
-        contract_reference="SML-2020-001",
+        contract_reference="DEMO-001",
         arrangement_type="Rámcové (master)",
         main_contract="Ano",
         start_date=date(2020, 1, 1),
@@ -638,7 +638,7 @@ def test_vendor_completeness_requires_identity_main_contract_subst_and_exit():
     assert complete.vendors[1].tier == "Standardní dodavatel"
     assert complete.vendors[1].is_complete is True
     assert complete.vendors[1].inputs.missing_for_completeness == ()
-    assert complete.vendors[1].main_contract_reference == "SML-2020-001"
+    assert complete.vendors[1].main_contract_reference == "DEMO-001"
     assert complete.vendors[1].main_contract_arrangement_type == "Rámcové (master)"
     assert complete.vendors[1].contract_count == 1
     assert complete.vendors[1].main_contract_count == 1
@@ -684,14 +684,14 @@ def test_vendor_main_contract_lookup_takes_the_first_main_in_row_order():
     """The block-B XLOOKUP over the hidden vendor-if-main column returns the
     FIRST match (builder :70-84); h_hlavni still counts both (DQ-39's feed)."""
     first = _complete_main_contract(100)
-    second = contract_row(200, 1, contract_reference="SML-2021-002", main_contract="Ano")
+    second = contract_row(200, 1, contract_reference="DEMO-B-02", main_contract="Ano")
     result = derive(
         IctRegisterGraph(
             vendors=(vendor_row(1, **_complete_vendor_kwargs()),),
             contracts=(first, second),
         )
     )
-    assert result.vendors[1].main_contract_reference == "SML-2020-001"
+    assert result.vendors[1].main_contract_reference == "DEMO-001"
     assert result.vendors[1].main_contract_count == 2
 
 
@@ -704,8 +704,8 @@ def _complete_asset_kwargs() -> dict[str, object]:
     return {
         "asset_type": "application",
         "asset_level": "primary",
-        "description": "Core pojistný systém",
-        "physical_location": "DC Praha",
+        "description": "Ukázková aplikace",
+        "physical_location": "Demo Site A",
         "deployment_model": "on_premise",
         "business_owner": "Vlastník B",
         "ict_owner": "Vlastník ICT",
@@ -790,11 +790,11 @@ def test_contract_vendor_name_lookup_and_unknown_fallback():
     """F = IFERROR(XLOOKUP($E, 07!A, 07!B, "?"),"?") (builder :267-269)."""
     result = derive(
         IctRegisterGraph(
-            vendors=(vendor_row(1, name="BIZ DATA"),),
+            vendors=(vendor_row(1, name="Demo Vendor"),),
             contracts=(contract_row(100, 1), contract_row(200, 999)),
         )
     )
-    assert result.contracts[100].vendor_name == "BIZ DATA"
+    assert result.contracts[100].vendor_name == "Demo Vendor"
     assert result.contracts[200].vendor_name == "?"
 
 
@@ -806,9 +806,9 @@ def test_contract_duplicate_reference_check_is_register_wide():
         IctRegisterGraph(
             vendors=(vendor_row(1), vendor_row(2)),
             contracts=(
-                contract_row(100, 1, contract_reference="SML-2020-001"),
-                contract_row(200, 2, contract_reference="SML-2020-001"),
-                contract_row(300, 1, contract_reference="SML-2021-002"),
+                contract_row(100, 1, contract_reference="DEMO-001"),
+                contract_row(200, 2, contract_reference="DEMO-001"),
+                contract_row(300, 1, contract_reference="DEMO-B-02"),
                 contract_row(400, 1),
                 contract_row(500, 2),
             ),
@@ -828,7 +828,7 @@ def test_contract_chain_display_renders_full_depth_by_rank_tier():
     deviation), so the rank-4 name appears in a third segment. Broken rows
     appear at no tier."""
     graph = IctRegisterGraph(
-        vendors=(vendor_row(1, name="BIZ DATA"),),
+        vendors=(vendor_row(1, name="Demo Vendor"),),
         contracts=(contract_row(100, 1),),
         sub_outsourcing=(
             sub_row(31, 1, 100, sub_provider_name="X"),
@@ -839,11 +839,11 @@ def test_contract_chain_display_renders_full_depth_by_rank_tier():
         ),
     )
     result = derive(graph)
-    assert result.contracts[100].sub_outsourcing_chain == "BIZ DATA → X, W → Y → Z"
+    assert result.contracts[100].sub_outsourcing_chain == "Demo Vendor → X, W → Y → Z"
     assert result.contracts[100].inputs.sub_outsourcing_count == 5
 
-    bare = derive(IctRegisterGraph(vendors=(vendor_row(1, name="BIZ DATA"),), contracts=(contract_row(100, 1),)))
-    assert bare.contracts[100].sub_outsourcing_chain == "BIZ DATA"
+    bare = derive(IctRegisterGraph(vendors=(vendor_row(1, name="Demo Vendor"),), contracts=(contract_row(100, 1),)))
+    assert bare.contracts[100].sub_outsourcing_chain == "Demo Vendor"
 
 
 # ===========================================================================
@@ -858,17 +858,17 @@ def test_transitive_expansion_counts_two_rows_per_vad_role_pattern():
     deduplicated by (process, vendor)."""
     graph = IctRegisterGraph(
         processes=(cif_process_row(1), low_process_row(2)),
-        assets=(asset_row(1, name="Veris"),),
+        assets=(asset_row(1, name="DemoCore"),),
         process_asset_links=(
             ProcessAssetLinkInput(process_id=1, asset_id=1, is_primary=True),
             ProcessAssetLinkInput(process_id=2, asset_id=1),
         ),
         # Two roles (Dodává S02 / Spravuje S14), one vendor — the seed shape.
         asset_vendor_links=(
-            vad(1, 10, "S02", vendor_name="BIZ DATA"),
-            vad(1, 10, "S14", vendor_name="BIZ DATA"),
+            vad(1, 10, "S02", vendor_name="Demo Vendor"),
+            vad(1, 10, "S14", vendor_name="Demo Vendor"),
         ),
-        vendors=(vendor_row(10, name="BIZ DATA"),),
+        vendors=(vendor_row(10, name="Demo Vendor"),),
     )
     result = derive(graph)
 
@@ -892,8 +892,8 @@ def test_transitive_expansion_counts_two_rows_per_vad_role_pattern():
     assert cif_link.process_name == "Proces 1"
     assert cif_link.process_cif == "Ano"
     assert cif_link.process_criticality == "Kritická"
-    assert cif_link.vendor_name == "BIZ DATA"
-    assert cif_link.via_asset_name == "Veris"
+    assert cif_link.vendor_name == "Demo Vendor"
+    assert cif_link.via_asset_name == "DemoCore"
 
     # The process-side view carries the same records, filtered.
     process_links = result.processes[1].transitive_vendor_links
@@ -931,7 +931,7 @@ async def _create_via_api(client, path: str, payload: dict[str, object]) -> dict
 
 async def _create_vendor(client, *, department_id: int, owner_user_id: int, **overrides: object) -> dict:
     payload: dict[str, object] = {
-        "name": "BIZ DATA",
+        "name": "Demo Vendor",
         "process": "IT",
         "department_id": department_id,
         "outsourcing_owner_user_id": owner_user_id,
@@ -1000,8 +1000,8 @@ async def test_vendor_domain_read_payloads_carry_the_derived_blocks(
         process = await _seed_cif_process(
             db_session,
             f_code="FDER-VENDOR-001",
-            l0_area="Prodej a distribuce",
-            l1_process="Sjednání pojištění",
+            l0_area="Služba Alfa",
+            l1_process="Zadání požadavku",
             l2_subprocess="Online",
             owner_user_id=test_user_cro.id,
             department_id=test_department.id,
@@ -1010,7 +1010,7 @@ async def test_vendor_domain_read_payloads_carry_the_derived_blocks(
             client,
             "/api/v1/assets",
             {
-                "name": "Veris",
+                "name": "DemoCore",
                 "business_owner_user_id": test_user_cro.id,
                 "ict_owner_user_id": test_user_cro.id,
                 "owning_department_id": test_department.id,
@@ -1038,11 +1038,11 @@ async def test_vendor_domain_read_payloads_carry_the_derived_blocks(
             client,
             f"/api/v1/vendors/{vendor['id']}/contracts",
             {
-                "contract_reference": "SML-2020-001",
+                "contract_reference": "DEMO-001",
                 "arrangement_type": "Rámcové (master)",
                 "main_contract": "Ano",
                 "roi_scope": "Ano",
-                "start_date": "2020-01-01",
+                "start_date": "2021-02-01",
                 "end_date": "9999-12-31",
             },
         )
@@ -1072,10 +1072,10 @@ async def test_vendor_domain_read_payloads_carry_the_derived_blocks(
         assert derived["tier"] == "critical"  # the cif_ret gate wins
         assert derived["country_category"] == "domestic"
         assert derived["linked_asset_count"] == 2
-        assert derived["h_rank"] == 4  # Veris is Kritická (CIF floor + primary)
+        assert derived["h_rank"] == 4  # DemoCore is Kritická (CIF floor + primary)
         assert derived["max_criticality"] == "critical"
         assert derived["chain_level"] == "A"
-        assert derived["main_contract_reference"] == "SML-2020-001"
+        assert derived["main_contract_reference"] == "DEMO-001"
         assert derived["contract_count"] == 1
         assert derived["main_contract_count"] == 1
         assert derived["direct_sub_provider_names"] == ["CLOUD OPS s.r.o."]
@@ -1091,18 +1091,18 @@ async def test_vendor_domain_read_payloads_carry_the_derived_blocks(
         transitive = derived["transitive_process_links"]
         assert len(transitive) == 2
         assert {row["process_id"] for row in transitive} == {process.id}
-        assert transitive[0]["process_name"] == "Sjednání pojištění – Online"
+        assert transitive[0]["process_name"] == "Zadání požadavku – Online"
         assert transitive[0]["process_cif"] == "yes"
-        assert transitive[0]["via_asset_name"] == "Veris"
+        assert transitive[0]["via_asset_name"] == "DemoCore"
 
         # --- Contract collection: F/S/U/W ride each row.
         contracts = await client.get(f"/api/v1/vendors/{vendor['id']}/contracts")
         assert contracts.status_code == 200
         [contract_read] = contracts.json()
-        assert contract_read["derived"]["vendor_name"] == "BIZ DATA"
+        assert contract_read["derived"]["vendor_name"] == "Demo Vendor"
         assert contract_read["derived"]["cif"] == "Ano"
         assert contract_read["derived"]["duplicate_check"] == "OK"
-        assert contract_read["derived"]["sub_outsourcing_chain"] == "BIZ DATA → CLOUD OPS s.r.o. → DC HOSTING GmbH"
+        assert contract_read["derived"]["sub_outsourcing_chain"] == "Demo Vendor → CLOUD OPS s.r.o. → DC HOSTING GmbH"
 
         # --- Sub-outsourcing collection: authoritative Ranks + uniform CIF.
         chain = await client.get(chain_url)
@@ -1114,8 +1114,8 @@ async def test_vendor_domain_read_payloads_carry_the_derived_blocks(
         for row in rows.values():
             assert row["derived"]["critical_service"] == "Ano"  # uniform, spec 2.3(3a)
             assert row["derived"]["chain_check"] == "OK"
-            assert row["derived"]["contract_reference"] == "SML-2020-001"
-            assert row["derived"]["contract_vendor_name"] == "BIZ DATA"
+            assert row["derived"]["contract_reference"] == "DEMO-001"
+            assert row["derived"]["contract_vendor_name"] == "Demo Vendor"
             assert row["derived"]["roi_scope"] == "Ano"
 
         # --- Process detail: dod_n now counts the §2 triples.
@@ -1128,8 +1128,8 @@ async def test_vendor_domain_read_payloads_carry_the_derived_blocks(
         process_transitive = process_derived["transitive_vendor_links"]
         assert len(process_transitive) == 2
         assert {row["vendor_id"] for row in process_transitive} == {vendor["id"]}
-        assert process_transitive[0]["vendor_name"] == "BIZ DATA"
-        assert process_transitive[0]["via_asset_name"] == "Veris"
+        assert process_transitive[0]["vendor_name"] == "Demo Vendor"
+        assert process_transitive[0]["via_asset_name"] == "DemoCore"
 
         # --- Asset detail: hotovo (deferred from #48) with the explain list.
         asset_detail = await client.get(f"/api/v1/assets/{asset['id']}")
@@ -1151,7 +1151,7 @@ async def test_vendor_derived_block_recomputes_on_read(
             db_session,
             f_code="FDER-VENDOR-002",
             l0_area="Finance",
-            l1_process="Regulatorní reporting",
+            l1_process="Ukázkový přehled",
             owner_user_id=test_user_cro.id,
             department_id=test_department.id,
         )
@@ -1219,7 +1219,7 @@ async def test_archived_predecessor_breaks_the_derived_chain(client_factory, tes
         contract = await _create_via_api(
             client,
             f"/api/v1/vendors/{vendor['id']}/contracts",
-            {"contract_reference": "SML-2020-001"},
+            {"contract_reference": "DEMO-001"},
         )
         chain_url = f"/api/v1/vendors/{vendor['id']}/sub-outsourcing"
         predecessor = await _create_via_api(

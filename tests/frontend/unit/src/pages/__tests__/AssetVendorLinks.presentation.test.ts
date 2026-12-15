@@ -15,7 +15,7 @@ function sampleLink(overrides: Partial<AssetVendorLink> = {}): AssetVendorLink {
         vendor_id: 4,
         vendor_role: 'Dodává',
         ict_service_code: 'S02',
-        contract_reference: 'SML-2020-001',
+        contract_reference: 'DEMO-001',
         reliance: 'Úplná závislost',
         note: null,
         capabilities: { can_delete: true },
@@ -54,7 +54,7 @@ describe('Asset vendor-links presentation helpers', () => {
 
     it('formats the link meta line from the entered link columns', () => {
         expect(formatAssetVendorLinkMeta(sampleLink())).toBe(
-            'Dodává · S02 · SML-2020-001 · Úplná závislost'
+            'Dodává · S02 · DEMO-001 · Úplná závislost'
         );
         expect(
             formatAssetVendorLinkMeta(
@@ -64,8 +64,8 @@ describe('Asset vendor-links presentation helpers', () => {
     });
 
     it('names the Vendor end from the server-embedded display name, never a raw id', () => {
-        expect(assetVendorLinkRowName(sampleLink({ vendor_name: 'BIZ DATA' }), 'Unknown vendor')).toBe(
-            'BIZ DATA'
+        expect(assetVendorLinkRowName(sampleLink({ vendor_name: 'Demo Vendor' }), 'Unknown vendor')).toBe(
+            'Demo Vendor'
         );
         expect(assetVendorLinkRowName(sampleLink(), 'Unknown vendor')).toBe('Unknown vendor');
     });

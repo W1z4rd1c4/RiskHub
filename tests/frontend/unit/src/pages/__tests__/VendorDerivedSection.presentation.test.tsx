@@ -36,9 +36,9 @@ function sampleDerived(overrides: Partial<VendorDerived> = {}): VendorDerived {
         direct_sub_provider_names: ['CLOUD OPS s.r.o.'],
         direct_sub_provider_count: 1,
         significance_outcome: 'no',
-        main_contract_reference: 'SML-2020-001',
+        main_contract_reference: 'DEMO-001',
         main_contract_arrangement_type: 'overarching_master',
-        main_contract_start_date: '2020-01-01',
+        main_contract_start_date: '2021-02-01',
         main_contract_end_date: '9999-12-31',
         contract_count: 1,
         main_contract_count: 1,
@@ -61,13 +61,13 @@ function sampleDerived(overrides: Partial<VendorDerived> = {}): VendorDerived {
         transitive_process_links: [
             {
                 process_id: 7,
-                process_name: 'Sjednání pojištění – Online',
+                process_name: 'Zadání požadavku – Online',
                 process_cif: 'yes',
                 process_criticality: 'critical',
                 vendor_id: 4,
-                vendor_name: 'BIZ DATA',
+                vendor_name: 'Demo Vendor',
                 via_asset_id: 11,
-                via_asset_name: 'Veris',
+                via_asset_name: 'DemoCore',
             },
         ],
         ...overrides,
@@ -110,8 +110,8 @@ describe('Vendor derived section (engine block, #49)', () => {
     it('renders the derived transitive process rows read-only, with the via-asset', () => {
         render(<VendorDerivedSection derived={sampleDerived()} />);
         const row = screen.getByTestId('vendor-derived-transitive-row-0');
-        expect(row).toHaveTextContent('Sjednání pojištění – Online');
-        expect(row).toHaveTextContent('Veris');
+        expect(row).toHaveTextContent('Zadání požadavku – Online');
+        expect(row).toHaveTextContent('DemoCore');
         // Read-only: the section renders no inputs or buttons.
         expect(screen.getByTestId('vendor-derived-section').querySelector('input')).toBeNull();
         expect(screen.getByTestId('vendor-derived-section').querySelector('button')).toBeNull();

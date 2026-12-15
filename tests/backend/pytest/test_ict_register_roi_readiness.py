@@ -68,7 +68,7 @@ from app.services._ict_register_reference.parameters import (
 # A filled entity LEI (20-char) standing in for a register whose P_LEI
 # placeholder has been replaced; the fresh-DB placeholder default is pinned
 # explicitly in the LEI tests below.
-REAL_LEI = "315700FFGL2JGHVWJC12"
+DEMO_LEI = "000000DEMO0000000154"
 
 
 def parameter_set(**overrides: IctParameterValue) -> IctWorkbookParameterSet:
@@ -255,7 +255,7 @@ def run_readiness(
 ):
     # The harness exercises a register whose entity LEI has been filled in; the
     # fresh-DB P_LEI placeholder default is pinned explicitly in the LEI tests.
-    params = parameters or parameter_set(P_LEI=REAL_LEI)
+    params = parameters or parameter_set(P_LEI=DEMO_LEI)
     resolved_graph = graph or IctRegisterGraph()
     return derive_roi_readiness(
         resolved_graph,
@@ -331,7 +331,7 @@ def _filled_vendor(vid: int, **overrides: object) -> VendorDerivationInput:
         "country": "CZ",
         "person_type": "Právnická osoba",
         "identifier_type": "LEI",
-        "identifier_value": "315700FFGL2JGHVWJC12",
+        "identifier_value": "000000DEMO0000000154",
         "substitutability": "Snadno nahraditelný",
     }
     defaults.update(overrides)
@@ -354,7 +354,7 @@ def test_b0601_export_row_maps_canonical_codes_to_regulatory_english():
         process,
         RoiProcessSupplement(f_code="F1", licensed_activity="support_functions"),
         derivation.processes[1],
-        entity_lei=REAL_LEI,
+        entity_lei=DEMO_LEI,
     )
 
     assert row["licensed_activity"] == "support functions"
@@ -451,7 +451,7 @@ def test_roi_scope_gate_feeds_only_ano_contracts_to_the_arrangement_templates():
     """Spec section 4: B_02.01/B_03.01/B_03.02/B_04.01 gate on 08!K="Ano";
     the VAD-fed templates ignore the flag entirely (the documented asymmetry)."""
     graph = IctRegisterGraph(
-        assets=(AssetDerivationInput(id=1, name="Veris"),),
+        assets=(AssetDerivationInput(id=1, name="DemoCore"),),
         vendors=(_filled_vendor(1),),
         asset_vendor_links=(
             AssetVendorLinkInput(
@@ -536,7 +536,7 @@ def test_b_02_02_cif_gated_fields_required_only_for_cif_links():
     graph = IctRegisterGraph(
         processes=(_cif_process(1), _process(2)),
         assets=(
-            AssetDerivationInput(id=1, name="Veris"),
+            AssetDerivationInput(id=1, name="DemoCore"),
             AssetDerivationInput(id=2, name="Datamart"),
         ),
         process_asset_links=(
@@ -582,7 +582,7 @@ def test_b_02_02_cif_gated_fields_required_only_for_cif_links():
     assert b0202.required_field_count == 21
     assert b0202.gap_row_count == 1
     (gap,) = b0202.gap_rows
-    assert gap.label == "Veris ↔ Dodavatel 1 (S02)"
+    assert gap.label == "DemoCore ↔ Dodavatel 1 (S02)"
     assert gap.route_entity_type == "asset"
     assert gap.route_entity_id == 1
     assert [missing.key for missing in gap.missing] == [
@@ -619,7 +619,7 @@ def test_b_02_02_function_identifier_requires_a_designated_primary_process():
     process (engine designation) and its F-code — no primary, no id."""
     graph = IctRegisterGraph(
         processes=(_process(1),),
-        assets=(AssetDerivationInput(id=1, name="Veris"),),
+        assets=(AssetDerivationInput(id=1, name="DemoCore"),),
         # Linked but NOT primary: the engine derives no primary process.
         process_asset_links=(ProcessAssetLinkInput(process_id=1, asset_id=1),),
         vendors=(_filled_vendor(1),),
@@ -655,7 +655,7 @@ def test_b_05_02_supply_chain_rows_rank_one_links_plus_sub_outsourcing_chain():
     Sub-outsourcing entry — a broken chain (dangling predecessor) gaps on the
     derived rank, exactly the engine's "?" sentinel."""
     graph = IctRegisterGraph(
-        assets=(AssetDerivationInput(id=1, name="Veris"),),
+        assets=(AssetDerivationInput(id=1, name="DemoCore"),),
         vendors=(_filled_vendor(1),),
         asset_vendor_links=(
             AssetVendorLinkInput(
@@ -724,7 +724,7 @@ def test_b_05_02_supply_chain_rows_rank_one_links_plus_sub_outsourcing_chain():
 
 def test_provider_identifier_legality_applies_to_b_02_02_and_b_05_02():
     graph = IctRegisterGraph(
-        assets=(AssetDerivationInput(id=1, name="Veris"),),
+        assets=(AssetDerivationInput(id=1, name="DemoCore"),),
         vendors=(_filled_vendor(1, identifier_type="VAT", identifier_value="VAT-1"),),
         asset_vendor_links=(
             AssetVendorLinkInput(
@@ -813,7 +813,7 @@ def test_b_05_02_accepts_business_individual_sub_provider_identifier():
 
 def test_b_07_01_reads_the_vendor_assessment_block_per_link():
     graph = IctRegisterGraph(
-        assets=(AssetDerivationInput(id=1, name="Veris"),),
+        assets=(AssetDerivationInput(id=1, name="DemoCore"),),
         vendors=(_filled_vendor(1, exit_plan_state=None),),
         asset_vendor_links=(
             AssetVendorLinkInput(
@@ -1023,7 +1023,7 @@ def _lei_probe_graph() -> IctRegisterGraph:
     one Asset<->Vendor link (B_02.02), one RoI-scope Contract (B_03.01/B_04.01)."""
     return IctRegisterGraph(
         processes=(_process(1),),
-        assets=(AssetDerivationInput(id=1, name="Veris"),),
+        assets=(AssetDerivationInput(id=1, name="DemoCore"),),
         vendors=(_filled_vendor(1),),
         asset_vendor_links=(
             AssetVendorLinkInput(
@@ -1085,7 +1085,7 @@ def test_replacing_the_placeholder_lei_fills_the_field_and_lifts_readiness():
         graph, supplement=supplement, parameters=parameter_set()
     )
     filled = run_readiness(
-        graph, supplement=supplement, parameters=parameter_set(P_LEI=REAL_LEI)
+        graph, supplement=supplement, parameters=parameter_set(P_LEI=DEMO_LEI)
     )
 
     assert _lei_gapped_templates(filled) == set()

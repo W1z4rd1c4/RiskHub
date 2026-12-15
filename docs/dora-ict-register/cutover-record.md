@@ -10,7 +10,22 @@ imported, from which workbook version, when, through which code path, the
 parameter derivations, the idempotency proof, and the full fidelity
 characterization against the workbook's documented profile.
 
-## Authoritative hardened certification (2026-08-11)
+## Handling the private inputs
+
+Use a restricted directory outside the checkout for the workbook, the builder
+and the assignment map. The map contains original asset and process labels
+and owner text. Only the user and department assignments are synthetic.
+Keep import logs, source exports and the unredacted evidence private too.
+The public tests generate a separate, full-size example. Its digest cannot
+authorize an import.
+
+This record uses fictional examples. The earlier certification applies to
+the original reviewed bytes. Rehearse the revised importer on a fresh isolated
+PostgreSQL target with approved private inputs before a new cutover. Check
+the first apply, unchanged replay, rollback, protected scenarios and the
+read-only fidelity report.
+
+## Historical cutover certification (2026-08-11)
 
 The authoritative atomicity, governed-policy-window, idempotency, transaction-
 failure logging, and fidelity certification is the immutable issue #53
@@ -42,28 +57,11 @@ SHA-256
 The map-backed read-only verification exited 0 with all 52 adjusted DQ checks
 and all 22 expected/actual non-zero checks matching. Product logs were clean.
 
-Released candidate18, commit
-`1119445512ee2f704cec9049d8084b621f4bec7f`, differs from candidate17 only
-through four evidence-document operations: this record and its folder-index
-link changed, the candidate13-named JSON was removed, and the candidate17 JSON
-was added. A later release successor may additionally differ in exactly
-`.gitleaksignore` and
-`tests/backend/pytest/test_workflow_pin_validator.py`. Those two non-runtime
-changes address the synthetic map natural-key false positive reported by
-GitHub Actions security workflow run `31526680432` through the exact history
-fingerprint
-`1119445512ee2f704cec9049d8084b621f4bec7f:docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524`
-and no-git fingerprint
-`docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524`.
-
-The Gitleaks correction does not alter cutover runtime, data,
-accountability-map, transaction, or import semantics. All candidate17 blobs
-that implement or supply the certified cutover—including its production
-services, backend scripts, data and accountability-map inputs, transaction
-boundaries, and importer paths—must remain byte-identical to candidate17. The
-PostgreSQL gate did not separately exercise the evidence-document or
-Gitleaks-only successor bytes, and this record makes no broader equality claim
-for every test or security blob.
+The original cutover evidence and its subsequent scanner review refer to
+the pre-redaction import. Identifying examples in this record have been
+replaced with fictional labels. The source map is private. The old
+certification does not extend to revised code or inputs. Repeat the
+PostgreSQL cutover checks before authorizing a new import.
 
 The gate preserves three evidence-harness limitations without treating them as
 product failures:
@@ -85,16 +83,16 @@ product failures:
 
 | Item | Value |
 |---|---|
-| Workbook | `DORA_registr_aktiv_a_dodavatelu.xlsx` **v6 (2026-07-07)**, 19 sheets, 1 058 390 bytes, modified 2026-07-07 15:31 |
+| Workbook | `private-register.xlsx` **v6 (2026-07-07)**, 19 sheets, 1 058 390 bytes, modified 2026-07-07 15:31 |
 | External path (read-only, NEVER committed) | `<external-workbook-export>/` |
 | Workbook SHA-256 | `29a364885cc7d1c1abbc389a988cc85487f5b081d63f75051478e27a78d4bf04` |
 | Machine-readable source actually read | the workbook **builder's data module** — `builder/seed.py` + `builder/source_data.json` — never the xlsx |
 | `builder/seed.py` SHA-256 | `9b635405b06668a45253a9bd5e977158a81ea23e6b391b94c048af89fd086110` |
 | `builder/source_data.json` SHA-256 | `0508dcd986d4780965ca3ea0f2f2b6fe97e58412c439ced8bbccffdd9f2c0d91` |
 | Expected profile | `builder/build_expected.json` SHA-256 `58d66b14227ee5dbb39e036c9ebce0a5a675826ca717bb394c993453284ab242` |
-| Synthetic ICT Register accountability sidecar | [`ict-register-accountability-map.synthetic.json`](./ict-register-accountability-map.synthetic.json), 148 exact Process plus 183 exact Asset natural keys and source-owner provenance, SHA-256 `56eadf535139ce38815f1448c87b03b17faa46c44bb0057f385b5f2373e50a5a` |
+| Private ICT Register accountability input | Store outside Git. Only the assigned owners are synthetic. The importer pins the original file digest. |
 | Historical pre-hardening import | **2026-07-10**, scratch PostgreSQL 16.13 (`riskhub_ict` @ 127.0.0.1:5433), branch `dora` @ `dd8ffe06` + this change |
-| Authoritative hardened certification | **2026-08-11**, immutable candidate17 `10a88424e3f596c95ef0bd6c9118a114d348bbe0`; see the [structured evidence record](./cutover-evidence-2026-08-11-candidate17.json) |
+| Historical hardened certification | **2026-08-11**, immutable candidate17 `10a88424e3f596c95ef0bd6c9118a114d348bbe0`; see the [structured evidence record](./cutover-evidence-2026-08-11-candidate17.json) |
 | Import actor | `risk.manager@riskhub.local` (seeded risk-manager, the #38 maintenance role); every row create/update is on the audit trail under this actor |
 
 The workbook binary was never opened: the builder generated the workbook FROM
@@ -159,14 +157,14 @@ the import also runs on a clean environment without openpyxl.
 | Register (workbook sheet) | created | updated | unchanged |
 |---|---:|---:|---:|
 | Parameter overlay (`global_config`) | 0 | 0 | 4 |
-| Vendors (07_Dodavatelé) — BIZ DATA full record + 29 faithful DOD stubs | **30** | 0 | 0 |
-| Contracts (08_Smlouvy) — SML-2020-001 | **1** | 0 | 0 |
+| Vendors (07_Dodavatelé) — Demo Vendor full record + 29 faithful DOD stubs | **30** | 0 | 0 |
+| Contracts (08_Smlouvy) — DEMO-001 | **1** | 0 | 0 |
 | Sub-outsourcing (09_Subdodávky) — ships empty | 0 | – | – |
 | Processes (03_Procesy) | **148** | 0 | 0 |
 | Assets (04_Aktiva) | **183** | 0 | 0 |
 | Process↔Asset links (05, significance `Neposouzeno`) | **1000** | 0 | 0 |
 | Asset↔Asset links (06) — ships empty | 0 | – | – |
-| Asset↔Vendor links (10) — Veris→BIZ DATA S02 + S14 | **2** | 0 | 0 |
+| Asset↔Vendor links (10) — DemoCore→Demo Vendor S02 + S14 | **2** | 0 | 0 |
 | Process↔Vendor §1 links (11, note `k revizi`) | **358** | 0 | 0 |
 | Threats (12_Hrozby) | **16** | 0 | 0 |
 | Risks (13_Rizika) | **8** | 0 | 0 |
@@ -202,7 +200,15 @@ TOTAL created: 0
 
 ## 4. Parameter cutover (ADR-008 config overlay)
 
-All 23 workbook parameters were cross-checked against the app's seeded
+The current build seeds a fictional organization in new installations. During
+an authorized import, the verified builder supplies the legal entity name
+(`P_Entita`). A conflicting configured entity stops the import. The importer
+resolves the primary vendor by its unique master contract and reads the
+asset key from the single named overlay in the builder. The private file
+digest fixes the order used to recover the original support classifications.
+Review those classifications together with any future change to that digest.
+
+In the original rehearsal all 23 workbook parameters were cross-checked against the app's seeded
 registry (`_ict_register_reference/parameters.py`): **19 match verbatim** and
 stay at their seeded defaults (including `P_RefDatum=2026-07-03`,
 `P_Entita`, `P_LEI=LEI-DOPLNIT`). The four risk-band parameters CANNOT be
@@ -242,14 +248,14 @@ pravděpodobnost as the probability factor).
 
 | Code | Subject (derived class → E) | zran×prob, účinnost | Workbook hrubé/čisté (band) | App gross/net | Verdict |
 |---|---|---|---|---|---|
-| RIZ-001 | Aktivum Veris (Kritická → 5) | 3×3, 60 % | 45 / 18 (Vysoké / Střední) | 3×3=9 / 3×1=3 | V toleranci |
-| RIZ-002 | Aktivum e-mail (Kritická → 5) | 4×4, 50 % | 80 / 40 (Kritické / Vysoké) | 4×4=16 / 4×2=8 | **NAD TOLERANCI** |
-| RIZ-003 | Aktivum LAN/internet (Kritická → 5) | 3×2, 50 % | 30 / 15 (Střední / Střední) | 2×3=6 / 2×2=4 | V toleranci |
-| RIZ-004 | Aktivum VPN (Kritická → 5) | 3×3, 50 % | 45 / 23 (Vysoké / Střední; Excel 22.5→23) | 3×3=9 / 3×2=6 | V toleranci |
-| RIZ-005 | Aktivum doménový server (Kritická → 5) | 3×2, 50 % | 30 / 15 (Střední / Střední) | 2×3=6 / 2×2=4 | V toleranci |
-| RIZ-006 | Dodavatel BIZ DATA (Kritický → 5) | 4×2, 50 % | 40 / 20 (Vysoké / Střední) | 2×4=8 / 2×2=4 | V toleranci |
-| RIZ-007 | Dodavatel BIZ DATA (Kritický → 5) | 4×3, 20 % | 60 / 48 (Vysoké / Vysoké) | 3×4=12 / 3×3=9 | **NAD TOLERANCI, accepted** (full trio: MŘR + představenstvo, odůvodnění, 2026-06-30) |
-| RIZ-008 | Proces DORA reporting (Nízká → 2) | 3×3, 30 % | 18 / 13 (Střední / Nízké) | 3×1=3 / 2×1=2 | V toleranci |
+| RIZ-001 | Aktivum DemoCore (Kritická → 5) | 3×3, 60 % | 45 / 18 (Vysoké / Střední) | 3×3=9 / 3×1=3 | V toleranci |
+| RIZ-002 | Aktivum Demo B (Kritická → 5) | 4×4, 50 % | 80 / 40 (Kritické / Vysoké) | 4×4=16 / 4×2=8 | **NAD TOLERANCI** |
+| RIZ-003 | Aktivum Demo C (Kritická → 5) | 3×2, 50 % | 30 / 15 (Střední / Střední) | 2×3=6 / 2×2=4 | V toleranci |
+| RIZ-004 | Aktivum Demo D (Kritická → 5) | 3×3, 50 % | 45 / 23 (Vysoké / Střední; Excel 22.5→23) | 3×3=9 / 3×2=6 | V toleranci |
+| RIZ-005 | Aktivum Demo E (Kritická → 5) | 3×2, 50 % | 30 / 15 (Střední / Střední) | 2×3=6 / 2×2=4 | V toleranci |
+| RIZ-006 | Dodavatel Demo Vendor (Kritický → 5) | 4×2, 50 % | 40 / 20 (Vysoké / Střední) | 2×4=8 / 2×2=4 | V toleranci |
+| RIZ-007 | Dodavatel Demo Vendor (Kritický → 5) | 4×3, 20 % | 60 / 48 (Vysoké / Vysoké) | 3×4=12 / 3×3=9 | **NAD TOLERANCI, accepted** (full trio: MŘR + představenstvo, odůvodnění, 2026-06-30) |
+| RIZ-008 | Proces Ukázkový výkaz (Nízká → 2) | 3×3, 30 % | 18 / 13 (Střední / Nízké) | 3×1=3 / 2×1=2 | V toleranci |
 
 Field dispositions: `net=ciste` (band-preserving, above); the acceptance trio
 maps to the #47 columns; entering the trio IS the "Akceptace" response and
@@ -270,9 +276,9 @@ plus those required fields — nothing else is invented.
 
 ### Synthetic Process and Asset accountability for the authorized demo cutover
 
-The workbook carries presentation-only `owner` text, not canonical User or
-Department identities. Issue #53 explicitly authorizes the committed synthetic
-sidecar for this demo cutover. Every one of the 148 exact Process natural keys
+The workbook stores display text in `owner`. The application requires canonical
+User and Department identities. Issue #53 explicitly authorizes the private assignment
+file for this demo cutover. Every one of the 148 exact Process natural keys
 and 183 exact Asset natural keys retains its original `source_owner` text in the
 sidecar. All Process Owner assignments and all Asset Business Owner and ICT Owner
 assignments map to the active, non-admin seeded Risk Manager
@@ -282,8 +288,8 @@ from those stable identities and still calls the normal Process and Asset
 service layers; no user, Department, approval request, schema, or runtime/API
 bypass is created.
 
-This mapping is synthetic accountability data. It is not evidence that the
-seeded Risk Manager is the real accountable owner of every Process or Asset.
+The synthetic assignments establish demo coverage only. They do not prove
+who owns the corresponding processes and assets.
 Because Process and Asset visibility and mutation authority can depend on
 accountable ownership and Department scope, a production adoption must replace
 it with approved real accountability data under separate governance. There is
@@ -327,8 +333,8 @@ asserted against `builder/build_expected.json` and the source profile.
 | Critical vendors (`n_krit_vendors`) | 26 | **26** |
 | Critical-vendor **identity** (DOD-01 + the 25 `krit_candidates`) | exact set | ✅ exact set match |
 | Derived §2 pairs (`pairs_total`) | 106 | **106** |
-| Veris resulting criticality / CIF | Kritická / Ano | ✅ |
-| BIZ DATA tier / main contract / country category | Kritický dodavatel / SML-2020-001 / ČR | ✅ |
+| DemoCore resulting criticality / CIF | Kritická / Ano | ✅ |
+| Demo Vendor tier / main contract / country category | Kritický dodavatel / DEMO-001 / ČR | ✅ |
 
 ### DQ profile — 51 of 52 checks exact
 
@@ -360,21 +366,22 @@ Deliberately **not** tuned away. Two honest resolutions, PM to choose:
    scope by the concurrency brief) and re-run the import — the importer and
    this check would then read 0.
 
-## 7. How the production cutover is run
+## 7. Approved offline import
+
+Run from `backend/` with the database credentials supplied by the approved
+secret store. Set `ICT_SOURCE` and `ICT_MAP` to private paths and `ICT_CRO` to
+the independent authorizer. Keep the map file outside the builder directory.
 
 ```bash
-cd backend
-DATABASE_URL=postgresql+asyncpg://<prod-db>  SECRET_KEY=<prod> \
-  ./venv/bin/python -m scripts.import_ict_register_workbook \
-  --source "<external-workbook-export>" \
-  --accountability-map "../docs/dora-ict-register/ict-register-accountability-map.synthetic.json" \
-  --cutover-authorized-by "<active-independent-CRO-email>" \
+./venv/bin/python -m scripts.import_ict_register_workbook \
+  --source "$ICT_SOURCE" \
+  --accountability-map "$ICT_MAP" \
+  --cutover-authorized-by "$ICT_CRO" \
   --authorization-reference '#53'
-# re-run the same command: must print "TOTAL created: 0"
-# then the one-time fidelity proof:
-DATABASE_URL=... SECRET_KEY=... ./venv/bin/python -m scripts.import_ict_register_workbook \
-  --source "..." \
-  --accountability-map "../docs/dora-ict-register/ict-register-accountability-map.synthetic.json" \
+
+./venv/bin/python -m scripts.import_ict_register_workbook \
+  --source "$ICT_SOURCE" \
+  --accountability-map "$ICT_MAP" \
   --verify
 ```
 

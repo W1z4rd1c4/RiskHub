@@ -69,7 +69,7 @@ describe('ICT Register DQ presentation helpers', () => {
         const row = {
             entity_type: 'contract',
             entity_id: 12,
-            label: 'SML-2020-001',
+            label: 'DEMO-001',
             route_entity_type: 'vendor',
             route_entity_id: 3,
         };
@@ -93,7 +93,7 @@ describe('ICT Register DQ presentation helpers', () => {
         // "Unknown <entity>"; the workbook "?" for the dangling end stays.
         expect(localizeRegisterRowLabel('{{unknown_contract}} → ?', t)).toBe('Unknown contract → ?');
         // Real business labels pass through untouched.
-        expect(localizeRegisterRowLabel('SML-2020-001', t)).toBe('SML-2020-001');
+        expect(localizeRegisterRowLabel('DEMO-001', t)).toBe('DEMO-001');
     });
 
     it('filters to findings and summarizes counts', () => {
@@ -107,7 +107,7 @@ describe('ICT Register DQ presentation helpers', () => {
                     {
                         entity_type: 'vendor',
                         entity_id: 3,
-                        label: 'BIZ DATA',
+                        label: 'Demo Vendor',
                         route_entity_type: 'vendor',
                         route_entity_id: 3,
                     },
@@ -666,7 +666,7 @@ describe('IctRegisterDqPage', () => {
                 {
                     entity_type: 'vendor',
                     entity_id: 3,
-                    label: 'BIZ DATA',
+                    label: 'Demo Vendor',
                     route_entity_type: 'vendor',
                     route_entity_id: 3,
                 },
@@ -697,7 +697,7 @@ describe('IctRegisterDqPage', () => {
                         {
                             entity_type: 'vendor',
                             entity_id: 3,
-                            label: 'BIZ DATA',
+                            label: 'Demo Vendor',
                             route_entity_type: 'vendor',
                             route_entity_id: 3,
                         },
@@ -731,7 +731,7 @@ describe('IctRegisterDqPage', () => {
         await waitFor(() => {
             expect(screen.getByTestId('dq-rows-DQ-16')).toBeInTheDocument();
         });
-        const link = screen.getByRole('link', { name: /BIZ DATA/ });
+        const link = screen.getByRole('link', { name: /Demo Vendor/ });
         expect(link).toHaveAttribute('href', '/vendors/3');
 
         // The findings-only filter hides the OK check.
@@ -744,7 +744,7 @@ describe('IctRegisterDqPage', () => {
                 {
                     entity_type: 'vendor',
                     entity_id: 3,
-                    label: 'BIZ DATA',
+                    label: 'Demo Vendor',
                     route_entity_type: 'vendor',
                     route_entity_id: 3,
                 },
@@ -767,7 +767,7 @@ describe('IctRegisterDqPage', () => {
                         {
                             entity_type: 'vendor',
                             entity_id: 3,
-                            label: 'BIZ DATA',
+                            label: 'Demo Vendor',
                             route_entity_type: 'vendor',
                             route_entity_id: 3,
                         },
@@ -788,7 +788,7 @@ describe('IctRegisterDqPage', () => {
         await waitFor(() => {
             expect(screen.getByTestId('dq-rows-DQ-16')).toBeInTheDocument();
         });
-        expect(await screen.findByRole('link', { name: /BIZ DATA/ })).toHaveAttribute(
+        expect(await screen.findByRole('link', { name: /Demo Vendor/ })).toHaveAttribute(
             'href',
             '/vendors/3'
         );
@@ -929,7 +929,7 @@ describe('IctRegisterDqPage', () => {
                         {
                             entity_type: 'vendor',
                             entity_id: 3,
-                            label: 'BIZ DATA',
+                            label: 'Demo Vendor',
                             route_entity_type: 'vendor',
                             route_entity_id: 3,
                         },
@@ -965,7 +965,7 @@ describe('IctRegisterDqPage', () => {
                         {
                             entity_type: 'vendor',
                             entity_id: 3,
-                            label: 'BIZ DATA',
+                            label: 'Demo Vendor',
                             route_entity_type: 'vendor',
                             route_entity_id: 3,
                         },
@@ -1040,7 +1040,7 @@ describe('IctRegisterDqPage', () => {
                         {
                             entity_type: 'vendor',
                             entity_id: 3,
-                            label: 'BIZ DATA',
+                            label: 'Demo Vendor',
                             route_entity_type: 'vendor',
                             route_entity_id: 3,
                         },

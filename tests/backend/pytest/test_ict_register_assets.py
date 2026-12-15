@@ -107,7 +107,7 @@ async def test_user_seeded_risk_manager(
 def _minimal_payload(owner: User, **overrides: object) -> dict[str, object]:
     assert owner.department_id is not None
     payload: dict[str, object] = {
-        "name": "Veris",
+        "name": "DemoCore",
         "business_owner_user_id": owner.id,
         "ict_owner_user_id": owner.id,
         "owning_department_id": owner.department_id,
@@ -117,15 +117,15 @@ def _minimal_payload(owner: User, **overrides: object) -> dict[str, object]:
 
 
 def _full_payload(owner: User, **overrides: object) -> dict[str, object]:
-    """Every entered 04_Aktiva field (spec section 1.2); values mirror the Veris seed row."""
+    """Every entered 04_Aktiva field (spec section 1.2); fictional example."""
     payload: dict[str, object] = {
-        "name": "Veris",
+        "name": "DemoCore",
         "asset_type": "application",
         "asset_level": "primary",
-        "description": "Jádrový pojistný systém.",
-        "physical_location": "Datové centrum Praha",
+        "description": "Ukázková aplikace.",
+        "physical_location": "Demo Site A",
         "deployment_model": "on_premise",
-        "alternative_names": "VERIS, Veris Core",
+        "alternative_names": "DEMOCORE, DemoCore Suite",
         "business_owner_user_id": owner.id,
         "ict_owner_user_id": owner.id,
         "owning_department_id": owner.department_id,
@@ -176,13 +176,13 @@ async def test_create_and_read_asset_with_all_entered_fields(
         assert created.status_code == 201, created.text
         body = created.json()
         assert body["id"] > 0
-        assert body["name"] == "Veris"
+        assert body["name"] == "DemoCore"
         assert body["asset_type"] == "application"
         assert body["asset_level"] == "primary"
-        assert body["description"] == "Jádrový pojistný systém."
-        assert body["physical_location"] == "Datové centrum Praha"
+        assert body["description"] == "Ukázková aplikace."
+        assert body["physical_location"] == "Demo Site A"
         assert body["deployment_model"] == "on_premise"
-        assert body["alternative_names"] == "VERIS, Veris Core"
+        assert body["alternative_names"] == "DEMOCORE, DemoCore Suite"
         assert body["business_owner_user_id"] == test_user_cro.id
         assert body["ict_owner_user_id"] == test_user_cro.id
         assert body["owning_department_id"] == test_user_cro.department_id
@@ -269,7 +269,7 @@ async def test_update_asset_round_trips_entered_fields(
         assert updated.json()["availability_rating"] == 3
         assert updated.json()["notes"] == "Po revizi."
         # Untouched fields stay untouched.
-        assert updated.json()["name"] == "Veris"
+        assert updated.json()["name"] == "DemoCore"
 
         # Clearing an optional field with null works; nulling the name does not.
         cleared = await client.patch(
@@ -514,9 +514,9 @@ async def test_archive_restore_lifecycle_and_register_listing(
     client_factory, test_user_cro: User
 ):
     async with client_factory(user=test_user_cro) as client:
-        veris = (
+        democore = (
             await client.post(
-                "/api/v1/assets", json=_minimal_payload(test_user_cro, name="Veris")
+                "/api/v1/assets", json=_minimal_payload(test_user_cro, name="DemoCore")
             )
         ).json()
         sap = (
@@ -529,7 +529,7 @@ async def test_archive_restore_lifecycle_and_register_listing(
         assert (await client.delete(f"/api/v1/assets/{sap['id']}")).status_code == 204
         default_list = (await client.get("/api/v1/assets")).json()
         assert default_list["total"] == 1
-        assert [item["id"] for item in default_list["items"]] == [veris["id"]]
+        assert [item["id"] for item in default_list["items"]] == [democore["id"]]
 
         with_archived = (await client.get("/api/v1/assets", params={"include_archived": True})).json()
         assert with_archived["total"] == 2
@@ -565,17 +565,17 @@ async def test_register_listing_supports_search_pagination_and_sorting(
     client_factory, test_user_cro: User
 ):
     async with client_factory(user=test_user_cro) as client:
-        for name in ("Veris", "SAP", "Datový sklad"):
+        for name in ("DemoCore", "SAP", "Datový sklad"):
             resp = await client.post(
                 "/api/v1/assets", json=_minimal_payload(test_user_cro, name=name)
             )
             assert resp.status_code == 201
 
         searched = (
-            await client.get("/api/v1/assets", params={"search": "veris"})
+            await client.get("/api/v1/assets", params={"search": "democore"})
         ).json()
         assert searched["total"] == 1
-        assert searched["items"][0]["name"] == "Veris"
+        assert searched["items"][0]["name"] == "DemoCore"
 
         paged = (
             await client.get("/api/v1/assets", params={"offset": 1, "limit": 1})
@@ -591,8 +591,8 @@ async def test_register_listing_supports_search_pagination_and_sorting(
             )
         ).json()
         assert [item["name"] for item in sorted_desc["items"]] == [
-            "Veris",
             "SAP",
+            "DemoCore",
             "Datový sklad",
         ]
 
@@ -965,7 +965,7 @@ async def test_primary_designation_has_a_db_level_partial_unique_index(db_sessio
 
     # Behavioral backstop: a second primary row for the same Asset is rejected
     # by the database even when the service layer is bypassed entirely.
-    asset = Asset(name="Veris")
+    asset = Asset(name="DemoCore")
     process_a = Process(l0_area="Provoz", l1_process="Správa smluv", f_code="F901")
     process_b = Process(l0_area="Provoz", l1_process="Upisování", f_code="F902")
     db_session.add_all([asset, process_a, process_b])
@@ -1012,9 +1012,9 @@ async def test_asset_asset_link_directional_round_trip(
 ):
     """AC: link Assets to Assets, manageable from the Asset detail; direction matters."""
     async with client_factory(user=test_user_cro) as client:
-        veris = (
+        democore = (
             await client.post(
-                "/api/v1/assets", json=_minimal_payload(test_user_cro, name="Veris")
+                "/api/v1/assets", json=_minimal_payload(test_user_cro, name="DemoCore")
             )
         ).json()
         db_asset = (
@@ -1024,9 +1024,9 @@ async def test_asset_asset_link_directional_round_trip(
         ).json()
 
         created = await client.post(
-            f"/api/v1/assets/{veris['id']}/asset-links",
+            f"/api/v1/assets/{democore['id']}/asset-links",
             json={
-                "dependent_asset_id": veris["id"],
+                "dependent_asset_id": democore["id"],
                 "supporting_asset_id": db_asset["id"],
                 "dependency_type": "Datová",
                 "spof": "Ano",
@@ -1035,14 +1035,14 @@ async def test_asset_asset_link_directional_round_trip(
         )
         assert created.status_code == 201, created.text
         link = created.json()
-        assert link["dependent_asset_id"] == veris["id"]
+        assert link["dependent_asset_id"] == democore["id"]
         assert link["supporting_asset_id"] == db_asset["id"]
         assert link["dependency_type"] == "Datová"
         assert link["spof"] == "Ano"
         assert link["note"] == "Primární datové úložiště."
 
         # Visible from both Assets' details (either end).
-        assert [row["id"] for row in (await client.get(f"/api/v1/assets/{veris['id']}/asset-links")).json()] == [
+        assert [row["id"] for row in (await client.get(f"/api/v1/assets/{democore['id']}/asset-links")).json()] == [
             link["id"]
         ]
         assert [
@@ -1052,19 +1052,19 @@ async def test_asset_asset_link_directional_round_trip(
         # The reverse direction is a distinct row, not a duplicate.
         reverse = await client.post(
             f"/api/v1/assets/{db_asset['id']}/asset-links",
-            json={"dependent_asset_id": db_asset["id"], "supporting_asset_id": veris["id"]},
+            json={"dependent_asset_id": db_asset["id"], "supporting_asset_id": democore["id"]},
         )
         assert reverse.status_code == 201
-        assert len((await client.get(f"/api/v1/assets/{veris['id']}/asset-links")).json()) == 2
+        assert len((await client.get(f"/api/v1/assets/{democore['id']}/asset-links")).json()) == 2
 
         # Remove from the Asset detail.
         assert (
-            await client.delete(f"/api/v1/assets/{veris['id']}/asset-links/{link['id']}")
+            await client.delete(f"/api/v1/assets/{democore['id']}/asset-links/{link['id']}")
         ).status_code == 204
         assert (
-            await client.delete(f"/api/v1/assets/{veris['id']}/asset-links/{link['id']}")
+            await client.delete(f"/api/v1/assets/{democore['id']}/asset-links/{link['id']}")
         ).status_code == 404
-        assert len((await client.get(f"/api/v1/assets/{veris['id']}/asset-links")).json()) == 1
+        assert len((await client.get(f"/api/v1/assets/{democore['id']}/asset-links")).json()) == 1
 
 
 @pytest.mark.asyncio
@@ -1072,9 +1072,9 @@ async def test_asset_asset_link_rejects_self_links_duplicates_and_bad_values(
     client_factory, test_user_cro: User
 ):
     async with client_factory(user=test_user_cro) as client:
-        veris = (
+        democore = (
             await client.post(
-                "/api/v1/assets", json=_minimal_payload(test_user_cro, name="Veris")
+                "/api/v1/assets", json=_minimal_payload(test_user_cro, name="DemoCore")
             )
         ).json()
         db_asset = (
@@ -1085,10 +1085,10 @@ async def test_asset_asset_link_rejects_self_links_duplicates_and_bad_values(
 
         # Self-links are rejected.
         self_link = await client.post(
-            f"/api/v1/assets/{veris['id']}/asset-links",
+            f"/api/v1/assets/{democore['id']}/asset-links",
             json={
-                "dependent_asset_id": veris["id"],
-                "supporting_asset_id": veris["id"],
+                "dependent_asset_id": democore["id"],
+                "supporting_asset_id": democore["id"],
             },
         )
         assert self_link.status_code == 422
@@ -1102,7 +1102,7 @@ async def test_asset_asset_link_rejects_self_links_duplicates_and_bad_values(
         unrelated = await client.post(
             f"/api/v1/assets/{third['id']}/asset-links",
             json={
-                "dependent_asset_id": veris["id"],
+                "dependent_asset_id": democore["id"],
                 "supporting_asset_id": db_asset["id"],
             },
         )
@@ -1110,14 +1110,14 @@ async def test_asset_asset_link_rejects_self_links_duplicates_and_bad_values(
 
         # Unique pair: the same ordered pair cannot be linked twice.
         payload = {
-            "dependent_asset_id": veris["id"],
+            "dependent_asset_id": democore["id"],
             "supporting_asset_id": db_asset["id"],
         }
         assert (
-            await client.post(f"/api/v1/assets/{veris['id']}/asset-links", json=payload)
+            await client.post(f"/api/v1/assets/{democore['id']}/asset-links", json=payload)
         ).status_code == 201
         assert (
-            await client.post(f"/api/v1/assets/{veris['id']}/asset-links", json=payload)
+            await client.post(f"/api/v1/assets/{democore['id']}/asset-links", json=payload)
         ).status_code == 400
 
         # Closed lists: dependency type is TypZavislostiAktiv, SPOF is AnoNe.
@@ -1132,8 +1132,8 @@ async def test_asset_asset_link_rejects_self_links_duplicates_and_bad_values(
         # Unknown other end 404s.
         assert (
             await client.post(
-                f"/api/v1/assets/{veris['id']}/asset-links",
-                json={"dependent_asset_id": veris["id"], "supporting_asset_id": 999999},
+                f"/api/v1/assets/{democore['id']}/asset-links",
+                json={"dependent_asset_id": democore["id"], "supporting_asset_id": 999999},
             )
         ).status_code == 404
 
@@ -1507,7 +1507,7 @@ async def test_asset_mutations_land_on_the_audit_trail(
             )
         ).json()
         await client.patch(
-            f"/api/v1/assets/{created['id']}", json={"notes": "Provozní úsek"}
+            f"/api/v1/assets/{created['id']}", json={"notes": "Tým Alfa"}
         )
         await client.delete(f"/api/v1/assets/{created['id']}")
         await client.post(f"/api/v1/assets/{created['id']}/restore")

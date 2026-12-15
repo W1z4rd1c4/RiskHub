@@ -28,7 +28,7 @@ Behavior under test, at the HTTP seam via ``client_factory``:
 
 Field inventory source: docs/dora-ict-register/dora-excel-functional-spec.md
 section 1.8 (link sheets 10/11). Expected values are spec literals (the
-Veris <-> BIZ DATA seed rows).
+DemoCore <-> Demo Vendor seed rows).
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ async def _create_asset(
     **overrides: object,
 ) -> dict:
     payload: dict[str, object] = {
-        "name": "Veris",
+        "name": "DemoCore",
         "business_owner_user_id": owner_user_id,
         "ict_owner_user_id": owner_user_id,
         "owning_department_id": department_id,
@@ -110,7 +110,7 @@ async def _create_process(client, **overrides: object) -> dict:
 
 async def _create_vendor(client, *, department_id: int, owner_user_id: int, **overrides: object) -> dict:
     payload: dict[str, object] = {
-        "name": "BIZ DATA",
+        "name": "Demo Vendor",
         "process": "IT",
         "department_id": department_id,
         "outsourcing_owner_user_id": owner_user_id,
@@ -122,12 +122,12 @@ async def _create_vendor(client, *, department_id: int, owner_user_id: int, **ov
 
 
 def _vendor_link_payload(vendor_id: int, **overrides: object) -> dict[str, object]:
-    """Every entered 10_VAD column; values mirror the Veris <-> BIZ DATA seed row."""
+    """Every entered 10_VAD column; values mirror the DemoCore <-> Demo Vendor seed row."""
     payload: dict[str, object] = {
         "vendor_id": vendor_id,
         "vendor_role": "Dodává",
         "ict_service_code": "S02",
-        "contract_reference": "SML-2020-001",
+        "contract_reference": "DEMO-001",
         "reliance": "Úplná závislost",
         "note": "Poznámka k vazbě.",
     }
@@ -159,7 +159,7 @@ async def test_asset_vendor_link_round_trip_readable_from_both_ends(
         assert link["vendor_id"] == vendor["id"]
         assert link["vendor_role"] == "Dodává"
         assert link["ict_service_code"] == "S02"
-        assert link["contract_reference"] == "SML-2020-001"
+        assert link["contract_reference"] == "DEMO-001"
         assert link["reliance"] == "Úplná závislost"
         assert link["note"] == "Poznámka k vazbě."
 
@@ -202,7 +202,7 @@ async def test_asset_vendor_link_enforces_unique_tuple_and_closed_lists(
 ):
     """AC: the S-code comes from the closed S01-S19 taxonomy; the identity
     tuple (asset, vendor, S-code) is unique — one Vendor may serve one Asset
-    with several typed services (the Veris seed carries S02 AND S14)."""
+    with several typed services (the DemoCore seed carries S02 AND S14)."""
     async with client_factory(user=test_user_cro) as client:
         asset = await _create_asset(
             client,
@@ -400,7 +400,7 @@ async def test_archived_ends_conflict_vendor_link_mutations(
         )
         vendor = await _create_vendor(client, department_id=test_department.id, owner_user_id=test_user_cro.id)
         other_vendor = await _create_vendor(
-            client, department_id=test_department.id, owner_user_id=test_user_cro.id, name="Veris s.r.o."
+            client, department_id=test_department.id, owner_user_id=test_user_cro.id, name="DemoCore s.r.o."
         )
 
         asset_link = (
@@ -825,9 +825,9 @@ async def test_asset_vendor_link_flips_ext_zavis_and_vendor_aggregates_on_read(
         after = (await client.get(f"/api/v1/assets/{asset['id']}")).json()["derived"]
         assert after["external_dependency"] == "yes"
         assert after["linked_vendor_count"] == 1
-        assert after["vendor_names"] == ["BIZ DATA"]
+        assert after["vendor_names"] == ["Demo Vendor"]
         assert after["ict_service_codes"] == ["S02"]
-        assert after["contract_references"] == ["SML-2020-001"]
+        assert after["contract_references"] == ["DEMO-001"]
 
         # The register listing recomputes the same way (compute-on-read).
         listing = (await client.get("/api/v1/assets")).json()["items"]

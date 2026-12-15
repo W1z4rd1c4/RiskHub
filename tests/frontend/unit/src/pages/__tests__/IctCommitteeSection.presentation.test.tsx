@@ -139,7 +139,7 @@ function samplePayload(): IctCommittee {
                     rank: 2,
                     risk_id: 3,
                     code: 'RIZ-003',
-                    subject_label: 'Veris',
+                    subject_label: 'DemoCore',
                     threat_label: null,
                     gross_score: 4,
                     net_score: 2,
@@ -152,7 +152,7 @@ function samplePayload(): IctCommittee {
                 {
                     rank: 1,
                     vendor_id: 4,
-                    name: 'BIZ DATA',
+                    name: 'Demo Vendor',
                     cif_process_count: 12,
                     tier: 'Kritický dodavatel',
                 },
@@ -351,8 +351,8 @@ describe('IctCommitteeSection', () => {
 
         // Top-5 vendor concentration drills down to the vendor.
         const topVendorRow = screen.getByTestId('committee-top-vendor-1');
-        expect(topVendorRow).toHaveTextContent('BIZ DATA');
-        expect(screen.getByRole('link', { name: /BIZ DATA/ })).toHaveAttribute('href', '/vendors/4');
+        expect(topVendorRow).toHaveTextContent('Demo Vendor');
+        expect(screen.getByRole('link', { name: /Demo Vendor/ })).toHaveAttribute('href', '/vendors/4');
         expect(screen.getByTestId('committee-top-vendor-empty-2')).toBeInTheDocument();
 
         // Narratives compose the five sentences from the structured values (EN).

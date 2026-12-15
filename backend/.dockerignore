@@ -36,3 +36,12 @@ security/
 !security/
 !security/apply_cpython_backport.py
 !security/verify_runtime_backports.py
+
+# Private ICT cutover inputs belong outside this repository.
+**/ict-register-accountability-map*.json
+**/*registr*aktiv*.xlsx
+**/*ict*register*.xlsx
+**/private-register.xlsx
+**/builder/seed.py
+**/builder/source_data.json
+**/builder/build_expected.json

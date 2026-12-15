@@ -1,7 +1,7 @@
 """One-time, OUT-OF-RUNTIME cutover import of the DORA ICT Register workbook (issue #53).
 
 Feeds the workbook's full register — Vendors (all 30 incl. the DOD stubs),
-the BIZ DATA master Contract, Processes, Assets, every Link relation
+the primary vendor master contract, Processes, Assets, every Link relation
 (05/06/10/11 §1), Threats, and the 8 ICT Risks — through the SERVICE LAYER
 (the lifecycle create/update/link functions with a real session and the
 seeded risk-manager user), never through raw model writes. No upload endpoint
@@ -22,12 +22,12 @@ never a silent skip.
 Usage (from backend/, DATABASE_URL required — the script refuses to guess):
 
     DATABASE_URL=postgresql+asyncpg://... ./venv/bin/python -m scripts.import_ict_register_workbook \
-        --source "/path/to/dora-registr-aktiv-2026" \
-        --accountability-map ../docs/dora-ict-register/ict-register-accountability-map.synthetic.json \
+        --source "/private/register-source" \
+        --accountability-map /private/ict/accountability.json \
         --cutover-authorized-by cro@riskhub.local \
         --authorization-reference '#53'
 
-    ... --accountability-map ../docs/dora-ict-register/ict-register-accountability-map.synthetic.json \
+    ... --accountability-map /private/ict/accountability.json \
         --verify   # post-import fidelity characterization (no writes):
                    # asserts the workbook's documented profile — row counts,
                    # 79 CIF processes, 26 critical vendors, 358 §1 pairs,
@@ -334,12 +334,48 @@ def _iso(value: str | None) -> date | None:
     return date.fromisoformat(value) if value else None
 
 
+def _primary_vendor(seed: ModuleType) -> dict[str, Any]:
+    """The pinned builder has one provider record with a master contract."""
+    records = [
+        value
+        for value in vars(seed).values()
+        if isinstance(value, dict) and {"nazev", "sml"} <= value.keys()
+    ]
+    if len(records) != 1 or not all(
+        isinstance(records[0][key], str) and records[0][key].strip() for key in ("nazev", "sml")
+    ):
+        raise SystemExit("Expected one primary vendor and contract in the verified builder")
+    return records[0]
+
+
+def _asset_overlay(seed: ModuleType) -> tuple[str, dict[str, Any]]:
+    """Read the unique <ASSET_KEY>_OVERLAY from the verified builder."""
+    overlays = [
+        (name.removesuffix("_OVERLAY").casefold(), value)
+        for name, value in vars(seed).items()
+        if name.endswith("_OVERLAY") and isinstance(value, dict)
+    ]
+    if len(overlays) != 1 or not overlays[0][0]:
+        raise SystemExit("Expected one primary asset overlay in the verified builder")
+    return overlays[0]
+
+
+def _primary_asset_name(seed: ModuleType) -> str:
+    key, _ = _asset_overlay(seed)
+    names = [row["display"] for row in seed.SRC["assets"] if row["key"] == key]
+    if len(names) != 1 or not isinstance(names[0], str) or not names[0].strip():
+        raise SystemExit("Primary asset overlay must match exactly one named source asset")
+    return names[0]
+
+
 def builder_parameter_values(seed: ModuleType) -> dict[str, object]:
     """All 23 workbook parameters from the builder, typed like the app registry."""
     values: dict[str, object] = {}
     for name, value, _comment in seed.PARAMS:
         values[name] = int(value)
     for name, value, _comment in seed.PARAM_TXT:
+        if name == "P_Entita" and not isinstance(value, str):
+            raise SystemExit("The verified builder must provide an entity name")
         values[name] = str(value)
     for name, value, _comment in seed.PARAM_DATE:
         values[name] = date.fromisoformat(value)
@@ -392,21 +428,24 @@ async def load_import_user(db) -> User:
 
 
 async def apply_parameter_overlay(db, seed: ModuleType, user: User, report: ImportReport) -> None:
-    """Cross-check all 23 builder parameters and seed the 4 scaled overrides.
+    """Cross-check methodology parameters and apply the private entity and scaled overrides.
 
-    Non-scaled parameters must equal the app registry's verbatim defaults —
+    Non-scaled methodology parameters must equal the app registry's verbatim defaults —
     a mismatch means the engine would derive against a different methodology
     than the workbook used, so the import aborts. The four risk-band
     parameters get proportional ``global_config`` overrides (ADR-008 pattern:
     seeded row wins over the code default).
     """
     builder_values = builder_parameter_values(seed)
+    entity = builder_values.get("P_Entita")
+    if not isinstance(entity, str) or not entity.strip():
+        raise SystemExit("The verified builder must provide an entity name")
     mismatches = []
     for name, builder_value in builder_values.items():
         registry = ICT_WORKBOOK_PARAMETERS_BY_NAME.get(name)
         if registry is None:
             mismatches.append(f"{name}: unknown to the app parameter registry")
-        elif registry.default != builder_value:
+        elif name != "P_Entita" and registry.default != builder_value:
             mismatches.append(f"{name}: builder={builder_value!r} app-default={registry.default!r}")
     if mismatches:
         raise SystemExit(
@@ -422,23 +461,25 @@ async def apply_parameter_overlay(db, seed: ModuleType, user: User, report: Impo
         "P_Tolerance": app_scale.tolerance,
     }
     counters = report.counters("parameter overlay (global_config)")
-    for name in SCALED_PARAMETER_NAMES:
+    for name in (*SCALED_PARAMETER_NAMES, "P_Entita"):
         parameter = ICT_WORKBOOK_PARAMETERS_BY_NAME[name]
-        value = str(scaled_values[name])
-        description = (
-            f"ICT Register cutover (#53): {name} scaled proportionally from the workbook default "
-            f"{builder_values[name]} on the 1-{workbook_max} three-factor scale to the app's "
-            f"1-{app_max} net-score scale. {parameter.meaning}"
-        )
+        value = entity if name == "P_Entita" else str(scaled_values[name])
+        description = parameter.meaning
+        if name != "P_Entita":
+            description = (
+                f"ICT Register cutover (#53): {name} scaled proportionally from the workbook default "
+                f"{builder_values[name]} on the 1-{workbook_max} three-factor scale to the app's "
+                f"1-{app_max} net-score scale. {parameter.meaning}"
+            )
         existing = (
-            await db.execute(select(GlobalConfig).where(GlobalConfig.key == parameter.config_key))
+            await db.execute(select(GlobalConfig).where(GlobalConfig.key == parameter.config_key).with_for_update())
         ).scalar_one_or_none()
         if existing is None:
             db.add(
                 GlobalConfig(
                     key=parameter.config_key,
                     value=value,
-                    value_type="int",
+                    value_type=parameter.value_type,
                     category=ICT_PARAMETER_CONFIG_CATEGORY,
                     display_name=f"ICT Register parameter {name}",
                     description=description,
@@ -448,6 +489,8 @@ async def apply_parameter_overlay(db, seed: ModuleType, user: User, report: Impo
             )
             counters.created += 1
         elif existing.value != value:
+            if name == "P_Entita" and existing.value != parameter.default:
+                raise SystemExit("Configured ICT entity differs from the verified source")
             existing.value = value
             existing.description = description
             existing.updated_by_id = user.id
@@ -460,7 +503,7 @@ async def apply_parameter_overlay(db, seed: ModuleType, user: User, report: Impo
         f"P_RizVys {workbook_scale.high_from}->{app_scale.high_from}, "
         f"P_RizKrit {workbook_scale.critical_from}->{app_scale.critical_from}, "
         f"P_Tolerance {workbook_scale.tolerance}->{app_scale.tolerance} "
-        f"(scale {workbook_max}->{app_max}); other 19 parameters match the registry defaults."
+        f"(scale {workbook_max}->{app_max}). Entity read from the verified source."
     )
 
 
@@ -489,8 +532,8 @@ def _differs(row: Any, target: dict[str, Any]) -> bool:
 
 
 def _vendor_rows(seed: ModuleType) -> list[tuple[str, dict[str, Any]]]:
-    """All 30 vendor payloads: DOD-01 (BIZ DATA, full record) + 29 faithful stubs."""
-    biz = seed.BIZ_DATA
+    """All 30 vendor payloads: DOD-01 (full record) + 29 faithful stubs."""
+    supplier = _primary_vendor(seed)
     exante_fields = (
         "ex_ante_operational",
         "ex_ante_legal",
@@ -502,33 +545,33 @@ def _vendor_rows(seed: ModuleType) -> list[tuple[str, dict[str, Any]]]:
         "ex_ante_provider_location",
         "ex_ante_ict_concentration",
     )
-    biz_payload: dict[str, Any] = {
-        "name": biz["nazev"],
-        "country": biz["zeme"],
-        "person_type": biz["osoba"],
-        "identifier_type": biz["typk"],
-        "identifier_value": biz["idk"],
-        "data_storage": biz["ulozeni"],
-        "service_country": biz["zposk"],
-        "data_location": biz["lokd"],
-        "processing_location": biz["lokz"],
-        "data_sensitivity": biz["citlivost"],
-        "replaceability": biz["subst"],
-        "substitutability_reason": biz["duvod"],
-        "last_audit_date": _iso(biz["audit"]),
-        "exit_plan_state": biz["exit"],
-        "reintegration": biz["reint"],
-        "service_disruption_impact": biz["dopad"],
-        "alternative_providers": biz["alt"],
-        "ctpp_designation": biz["ctpp"],
-        **dict(zip(exante_fields, biz["exante"], strict=True)),
-        "ex_ante_assessment_date": _iso(biz["exante_datum"]),
-        "assessment_phase": biz["faze"],
-        "due_diligence_state": biz["dd"],
-        "last_monitoring_date": _iso(biz["monitoring"]),
+    supplier_payload: dict[str, Any] = {
+        "name": supplier["nazev"],
+        "country": supplier["zeme"],
+        "person_type": supplier["osoba"],
+        "identifier_type": supplier["typk"],
+        "identifier_value": supplier["idk"],
+        "data_storage": supplier["ulozeni"],
+        "service_country": supplier["zposk"],
+        "data_location": supplier["lokd"],
+        "processing_location": supplier["lokz"],
+        "data_sensitivity": supplier["citlivost"],
+        "replaceability": supplier["subst"],
+        "substitutability_reason": supplier["duvod"],
+        "last_audit_date": _iso(supplier["audit"]),
+        "exit_plan_state": supplier["exit"],
+        "reintegration": supplier["reint"],
+        "service_disruption_impact": supplier["dopad"],
+        "alternative_providers": supplier["alt"],
+        "ctpp_designation": supplier["ctpp"],
+        **dict(zip(exante_fields, supplier["exante"], strict=True)),
+        "ex_ante_assessment_date": _iso(supplier["exante_datum"]),
+        "assessment_phase": supplier["faze"],
+        "due_diligence_state": supplier["dd"],
+        "last_monitoring_date": _iso(supplier["monitoring"]),
     }
-    _canonicalize_vendor_payload(biz_payload)
-    rows = [(biz["nazev"], biz_payload)]
+    _canonicalize_vendor_payload(supplier_payload)
+    rows = [(supplier["nazev"], supplier_payload)]
 
     for provider in seed.SRC["providers"]:
         rows.append(
@@ -588,33 +631,33 @@ async def import_vendors(db, seed: ModuleType, user: User, report: ImportReport)
 
 
 async def import_contracts(db, seed: ModuleType, user: User, vendor_ids: dict[str, int], report: ImportReport) -> None:
-    """08_Smlouvy — the single seeded BIZ DATA master contract."""
+    """08_Smlouvy — the primary vendor master contract."""
     counters = report.counters("contracts (08)")
-    biz = seed.BIZ_DATA
-    vendor_id = vendor_ids[biz["nazev"]]
+    supplier = _primary_vendor(seed)
+    vendor_id = vendor_ids[supplier["nazev"]]
     target: dict[str, Any] = {
-        "contract_reference": biz["sml"],
+        "contract_reference": supplier["sml"],
         "internal_contract_number": None,
         "records_system": None,
-        "arrangement_type": biz["ujedn"],
+        "arrangement_type": supplier["ujedn"],
         "main_contract": "Ano",
         "overarching_arrangement_reference": None,
-        "description": "Provoz a rozvoj core pojistného systému Veris",
+        "description": f"Provoz a rozvoj core pojistného systému {_primary_asset_name(seed)}",
         "roi_scope": "Ano",
-        "start_date": _iso(biz["start"]),
-        "end_date": _iso(biz["konec"]),
-        "notice_period_entity_days": biz["vyp_e"],
-        "notice_period_provider_days": biz["vyp_p"],
-        "governing_law_country": biz["pravo"],
-        "annual_cost": Decimal(biz["naklad"]),
-        "currency": biz["mena"],
+        "start_date": _iso(supplier["start"]),
+        "end_date": _iso(supplier["konec"]),
+        "notice_period_entity_days": supplier["vyp_e"],
+        "notice_period_provider_days": supplier["vyp_p"],
+        "governing_law_country": supplier["pravo"],
+        "annual_cost": Decimal(supplier["naklad"]),
+        "currency": supplier["mena"],
         "note": None,
     }
     existing = (
         await db.execute(
             select(VendorContract).where(
                 VendorContract.vendor_id == vendor_id,
-                VendorContract.contract_reference == biz["sml"],
+                VendorContract.contract_reference == supplier["sml"],
             )
         )
     ).scalar_one_or_none()
@@ -636,7 +679,7 @@ async def import_contracts(db, seed: ModuleType, user: User, vendor_ids: dict[st
         else:
             counters.unchanged += 1
     except DOMAIN_ERRORS as error:
-        report.finding(f"Contract {biz['sml']!r} rejected by the service layer: {error}")
+        report.finding(f"Contract {supplier['sml']!r} rejected by the service layer: {error}")
     print(f"   Contracts: {counters.line()} (09_Subdodávky ships empty — nothing to import)")
 
 
@@ -663,7 +706,9 @@ def _process_payload(
         "mtpd_hours": None,
         "preliminary_criticality": controlled("preliminary_criticality", row["src_class"]),
         "cif_override": controlled("cif_override", row["kdf_override"]),
-        "licensed_activity": controlled("licensed_activity", licensed_activity_for_l0(row["l0"])),
+        "licensed_activity": controlled(
+            "licensed_activity", licensed_activity_for_l0(row["l0"], row.get("_support_areas", frozenset()))
+        ),
         "rto_hours": None,
         "rpo_hours": None,
         "bcm_link": controlled("bcm_link", row["bcm"]),
@@ -800,11 +845,11 @@ def _asset_payload(
     ict_owner_user_id: int,
     owning_department_id: int,
 ) -> dict[str, Any]:
-    is_veris = row["key"] == "veris"
-    overlay = seed.VERIS_OVERLAY
+    primary_key, overlay = _asset_overlay(seed)
+    is_primary = row["key"] == primary_key
     payload: dict[str, Any] = {
         "name": row["display"],
-        "asset_type": overlay["typ"] if is_veris else row["typ"],
+        "asset_type": overlay["typ"] if is_primary else row["typ"],
         "asset_level": None,
         "description": None,
         "physical_location": None,
@@ -836,7 +881,7 @@ def _asset_payload(
         "review_state": "K revizi" if row["conflicts"] else None,
         "notes": None,
     }
-    if is_veris:
+    if is_primary:
         payload.update(
             {
                 "asset_level": overlay["uroven"],
@@ -993,13 +1038,14 @@ async def import_asset_vendor_links(
     asset_ids: dict[str, int],
     report: ImportReport,
 ) -> None:
-    """10_Vazby_aktivum_dodavatel — the two seeded Veris -> BIZ DATA service links."""
+    """10_Vazby_aktivum_dodavatel — the two primary asset and vendor service links."""
     counters = report.counters("asset-vendor links (10)")
-    biz_name = seed.BIZ_DATA["nazev"]
+    primary_key, _ = _asset_overlay(seed)
+    vendor = _primary_vendor(seed)
     # Builder sheets_vendors.py build_vad seeds exactly these two rows.
     seeded = [
-        ("veris", biz_name, "Dodává", "S02", "SML-2020-001", "Úplná závislost"),
-        ("veris", biz_name, "Spravuje", "S14", "SML-2020-001", "Úplná závislost"),
+        (primary_key, vendor["nazev"], "Dodává", "S02", vendor["sml"], "Úplná závislost"),
+        (primary_key, vendor["nazev"], "Spravuje", "S14", vendor["sml"], "Úplná závislost"),
     ]
     for asset_key, vendor_name, role, s_code, contract_ref, reliance in seeded:
         asset_id = asset_ids[asset_key]
@@ -1368,7 +1414,7 @@ async def import_risks(
             subject_display = asset_display[risk.subject_key]
             derived_label = derivation.assets[subject_id].resulting_criticality
         elif risk.subject_type == "Dodavatel":
-            subject_display = seed.BIZ_DATA["nazev"]
+            subject_display = _primary_vendor(seed)["nazev"]
             subject_id = vendor_ids[subject_display]
             derived_label = derivation.vendors[subject_id].tier
         else:
@@ -1618,6 +1664,8 @@ def _cutover_target_profile(
 ) -> CutoverTargetProfile:
     process_keys = {(row["l0"], row["l1"], normalize_l2(row["l2"])) for row in seed.SRC["processes"]}
     asset_name_by_key = {row["key"]: row["display"] for row in seed.SRC["assets"]}
+    primary_asset = _primary_asset_name(seed)
+    primary_vendor = _primary_vendor(seed)
     provider_name_by_key = {row["key"]: row["display"] for row in seed.SRC["providers"]}
     threats = {index: row[0] for index, row in enumerate(seed.THREATS, start=1)}
     risk_asset_links: set[tuple[object, ...]] = set()
@@ -1639,7 +1687,7 @@ def _cutover_target_profile(
                 )
             )
         else:
-            risk_vendor_links.add((risk.code, seed.BIZ_DATA["nazev"]))
+            risk_vendor_links.add((risk.code, primary_vendor["nazev"]))
 
     _, app_scale, _, _ = derive_scales(seed)
     parameter_values, fresh_parameter_values = _cutover_parameter_profiles(app_scale)
@@ -1647,7 +1695,7 @@ def _cutover_target_profile(
         "vendors": frozenset((name,) for name, _ in _vendor_rows(seed)),
         "processes": frozenset(process_keys),
         "assets": frozenset((name,) for name in asset_name_by_key.values()),
-        "contracts": frozenset({(seed.BIZ_DATA["nazev"], seed.BIZ_DATA["sml"])}),
+        "contracts": frozenset({(primary_vendor["nazev"], primary_vendor["sml"])}),
         "process_asset_links": frozenset(
             (
                 link["l0"],
@@ -1660,8 +1708,8 @@ def _cutover_target_profile(
         "asset_asset_links": frozenset(),
         "asset_vendor_links": frozenset(
             {
-                ("Veris", seed.BIZ_DATA["nazev"], "S02"),
-                ("Veris", seed.BIZ_DATA["nazev"], "S14"),
+                (primary_asset, primary_vendor["nazev"], "S02"),
+                (primary_asset, primary_vendor["nazev"], "S14"),
             }
         ),
         "process_vendor_links": frozenset(
@@ -1908,7 +1956,8 @@ async def run_verify(
 
         # Critical-vendor identity: the builder's DOD ids -> names -> app rows.
         vendor_id_by_name = {vendor.name: vendor.id for vendor in graph.vendors}
-        expected_names = {seed.BIZ_DATA["nazev"]}
+        primary_vendor = _primary_vendor(seed)
+        expected_names = {primary_vendor["nazev"]}
         provider_by_dod = {seed.dod_id_for_provider(p["key"]): p["display"] for p in seed.SRC["providers"]}
         for dod_id in expected["krit_candidates"]:
             expected_names.add(provider_by_dod[dod_id])
@@ -1916,16 +1965,21 @@ async def run_verify(
         check("critical vendor identity (DOD-01 + krit_candidates)", critical_vendor_ids, expected_critical_ids)
 
         # Key derived spot values — the builder verify-gate's assertions, in-app.
-        biz_vendor_id = vendor_id_by_name.get(seed.BIZ_DATA["nazev"])
-        veris_asset_id = next((asset.id for asset in graph.assets if asset.name == "Veris"), None)
-        if veris_asset_id is not None:
-            check("Veris resulting criticality", derivation.assets[veris_asset_id].resulting_criticality, "Kritická")
-            check("Veris CIF", derivation.assets[veris_asset_id].cif, "Ano")
-        if biz_vendor_id is not None:
-            biz = derivation.vendors[biz_vendor_id]
-            check("BIZ DATA tier", biz.tier, "Kritický dodavatel")
-            check("BIZ DATA main contract propagated", biz.main_contract_reference, seed.BIZ_DATA["sml"])
-            check("BIZ DATA country category", biz.country_category, "ČR")
+        primary_vendor_id = vendor_id_by_name.get(primary_vendor["nazev"])
+        primary_asset = _primary_asset_name(seed) if graph.assets else None
+        primary_asset_id = next((asset.id for asset in graph.assets if asset.name == primary_asset), None)
+        if primary_asset_id is not None:
+            check(
+                "Primary asset resulting criticality",
+                derivation.assets[primary_asset_id].resulting_criticality,
+                "Kritická",
+            )
+            check("Primary asset CIF", derivation.assets[primary_asset_id].cif, "Ano")
+        if primary_vendor_id is not None:
+            supplier = derivation.vendors[primary_vendor_id]
+            check("Primary vendor tier", supplier.tier, "Kritický dodavatel")
+            check("Primary vendor main contract propagated", supplier.main_contract_reference, primary_vendor["sml"])
+            check("Primary vendor country category", supplier.country_category, "ČR")
 
         print("-- ICT-linked risk bands (informative) --")
         for risk in dq_graph.risks:
@@ -2008,7 +2062,7 @@ def main() -> None:
         "--accountability-map",
         type=Path,
         default=None,
-        help="Explicit digest-pinned synthetic Process and Asset accountability sidecar",
+        help="Private digest-pinned Process and Asset map with synthetic owner assignments",
     )
     args = parser.parse_args()
 

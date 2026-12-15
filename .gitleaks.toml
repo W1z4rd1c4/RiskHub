@@ -2,14 +2,3 @@ title = "RiskHub Secret Detection"
 
 [extend]
 useDefault = true
-
-# Certified synthetic asset name. Only this exact value in this file can match.
-# The cutover record pins the source bytes. Reviewed 2026-12-15. Recheck by 2027-03-15.
-[[rules]]
-id = "generic-api-key"
-
-[[rules.allowlists]]
-condition = "AND"
-paths = ['''^docs/dora-ict-register/ict-register-accountability-map\.synthetic\.json$''']
-regexTarget = "secret"
-regexes = ['''^aquarius/profibank$''']

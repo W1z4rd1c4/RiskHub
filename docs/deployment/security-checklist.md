@@ -249,8 +249,8 @@ runner UID/GID before running the unchanged release gate. It preserves an explic
 environment allowlist and does not modify account or group membership. Initial
 normalization alone does not prove post-replacement readability: the complete installation and runtime checks must still pass. The lane installs the matching Playwright Chromium before
 rendered checks. Its full-tree Gitleaks audit uses pinned version 8.24.3 with
-the default rules. The full-tree scan uses the repository working directory
-and relative paths to match the certified ICT map's exact fingerprint.
+the default rules and no current-tree exceptions. Check that the private
+ICT cutover inputs are outside both the source checkout and the image context.
 Screenshots use browser-native animation handling under the actual CSP; failed
 login readiness retains diagnostic DOM state and an explicitly failed screenshot.
 Component frontend probes explicitly target their paired live backend (8010 for

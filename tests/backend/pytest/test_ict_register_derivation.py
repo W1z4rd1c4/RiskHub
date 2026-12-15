@@ -344,7 +344,7 @@ def test_process_completeness_flag_and_missing_field_list():
     require it — the engine input does not even carry the field.
     """
     complete_fields: dict[str, object] = {
-        "owner": "Provozní úsek",
+        "owner": "Tým Alfa",
         "impact_client": 4,
         "impact_market_operations": 3,
         "impact_regulatory": 2,
@@ -504,8 +504,8 @@ def derive_single_asset(
     return derive_ict_register(graph, params or parameter_set()).assets[row.id]
 
 
-def test_asset_worked_example_veris():
-    """The spec's golden path (spec 2.5): Veris-shaped asset, all values at once."""
+def test_asset_worked_example_democore():
+    """The spec's golden path (spec 2.5): DemoCore-shaped asset, all values at once."""
     derived = derive_single_asset(
         asset_row(
             6,
@@ -762,14 +762,14 @@ def test_asset_cif_any_true_across_all_linked_processes():
 
 def test_asset_cif_process_names_use_the_workbook_display_name():
     """Process names join as l1 [– l2], the workbook's lookup shape (spec 1.2)."""
-    cif_with_l2 = process_row(105, l1_process="Sjednání pojištění", l2_subprocess="Online", cif_override="yes")
+    cif_with_l2 = process_row(105, l1_process="Zadání požadavku", l2_subprocess="Online", cif_override="yes")
     derived = derive_single_asset(
         asset_row(1),
         processes=(cif_with_l2,),
         process_asset_links=(ProcessAssetLinkInput(process_id=105, asset_id=1, is_primary=True),),
     )
-    assert derived.cif_process_names == ("Sjednání pojištění – Online",)
-    assert derived.primary_process_name == "Sjednání pojištění – Online"
+    assert derived.cif_process_names == ("Zadání požadavku – Online",)
+    assert derived.primary_process_name == "Zadání požadavku – Online"
 
 
 def test_asset_spof_any_true_over_process_asset_links():
@@ -827,17 +827,17 @@ def test_asset_external_dependency_and_vendor_aggregates_run_over_emptiness():
             AssetVendorLinkInput(
                 asset_id=1,
                 vendor_id=7,
-                vendor_name="BIZ DATA",
+                vendor_name="Demo Vendor",
                 ict_service_code="S02",
-                contract_reference="SML-2020-001",
+                contract_reference="DEMO-001",
             ),
         ),
     )
     assert linked.external_dependency == "Ano"
     assert linked.linked_vendor_count == 1
-    assert linked.vendor_names == ("BIZ DATA",)
+    assert linked.vendor_names == ("Demo Vendor",)
     assert linked.ict_service_codes == ("S02",)
-    assert linked.contract_references == ("SML-2020-001",)
+    assert linked.contract_references == ("DEMO-001",)
 
 
 def test_asset_legacy_flag_from_state_or_support_end_before_reference_date():
@@ -977,7 +977,7 @@ async def test_process_read_payloads_carry_the_derived_block(client_factory, db_
         asset = await _create_via_api(
             client,
             "/api/v1/assets",
-            _accountable_asset_payload(test_user_cro, name="Veris"),
+            _accountable_asset_payload(test_user_cro, name="DemoCore"),
         )
         db_session.add(ProcessAssetLink(asset_id=asset["id"], process_id=process.id, is_primary=True))
         await db_session.commit()
@@ -1024,7 +1024,7 @@ async def test_process_derived_block_recomputes_on_read(client_factory, db_sessi
             test_user_cro,
             f_code="FDER002",
             l0_area="Finance",
-            l1_process="Regulatorní reporting",
+            l1_process="Ukázkový přehled",
             impact_client=4,
             impact_market_operations=4,
             impact_regulatory=4,
@@ -1091,8 +1091,8 @@ async def test_asset_read_payloads_carry_the_derived_block_with_explain(
             db_session,
             test_user_cro,
             f_code="FDER003",
-            l0_area="Prodej a distribuce",
-            l1_process="Sjednání pojištění",
+            l0_area="Služba Alfa",
+            l1_process="Zadání požadavku",
             l2_subprocess="Online",
             impact_client=5,
             impact_market_operations=4,
@@ -1118,7 +1118,7 @@ async def test_asset_read_payloads_carry_the_derived_block_with_explain(
             "/api/v1/assets",
             _accountable_asset_payload(
                 test_user_cro,
-                name="Veris",
+                name="DemoCore",
                 confidentiality_rating=5,
                 integrity_rating=5,
                 availability_rating=5,
@@ -1162,7 +1162,7 @@ async def test_asset_read_payloads_carry_the_derived_block_with_explain(
         assert derived["article8_classification"] == "critical"
         assert derived["cif"] == "yes"
         assert derived["cif_process_count"] == 1
-        assert derived["cif_process_names"] == ["Sjednání pojištění – Online"]
+        assert derived["cif_process_names"] == ["Zadání požadavku – Online"]
         assert derived["spof"] == "yes"
         assert derived["external_dependency"] == "no"  # Asset<->Vendor links arrive with #46
         assert derived["legacy"] == "no"
@@ -1173,7 +1173,7 @@ async def test_asset_read_payloads_carry_the_derived_block_with_explain(
         assert derived["contract_references"] == []
 
         # Primary-process lookups inherit from the ONE designated primary.
-        assert derived["primary_process_name"] == "Sjednání pojištění – Online"
+        assert derived["primary_process_name"] == "Zadání požadavku – Online"
         assert derived["primary_process_criticality"] == "critical"
         assert derived["inherited_impact_operations"] == 4
         assert derived["inherited_impact_financial"] == 4
@@ -1189,7 +1189,7 @@ async def test_asset_read_payloads_carry_the_derived_block_with_explain(
         assert inputs["rank_cif_floor"] == 2
 
         # The list payload carries the same derived block per row.
-        listing = await client.get("/api/v1/assets", params={"search": "Veris"})
+        listing = await client.get("/api/v1/assets", params={"search": "DemoCore"})
         assert listing.status_code == 200
         [row] = [item for item in listing.json()["items"] if item["id"] == asset["id"]]
         assert row["derived"]["resulting_criticality"] == "critical"

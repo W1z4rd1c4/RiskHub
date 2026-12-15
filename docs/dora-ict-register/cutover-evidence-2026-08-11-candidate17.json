@@ -27,7 +27,7 @@
     "source_data_sha256": "0508dcd986d4780965ca3ea0f2f2b6fe97e58412c439ced8bbccffdd9f2c0d91",
     "expected_profile_sha256": "58d66b14227ee5dbb39e036c9ebce0a5a675826ca717bb394c993453284ab242",
     "workbook_sha256": "29a364885cc7d1c1abbc389a988cc85487f5b081d63f75051478e27a78d4bf04",
-    "accountability_map_path": "docs/dora-ict-register/ict-register-accountability-map.synthetic.json",
+    "accountability_map_path": "<private-accountability-map>",
     "accountability_map_sha256": "56eadf535139ce38815f1448c87b03b17faa46c44bb0057f385b5f2373e50a5a",
     "accountability_map_processes": 148,
     "accountability_map_assets": 183,
@@ -64,7 +64,13 @@
     {
       "purpose": "migrate",
       "working_directory": "backend",
-      "argv": ["python3.13", "-m", "alembic", "upgrade", "head"],
+      "argv": [
+        "python3.13",
+        "-m",
+        "alembic",
+        "upgrade",
+        "head"
+      ],
       "environment": {
         "DATABASE_URL": "<isolated-postgresql-url>",
         "SECRET_KEY": "<redacted>",
@@ -75,7 +81,11 @@
     {
       "purpose": "canonical_seed",
       "working_directory": "backend",
-      "argv": ["python3.13", "-m", "app.db.seed"],
+      "argv": [
+        "python3.13",
+        "-m",
+        "app.db.seed"
+      ],
       "environment": {
         "DATABASE_URL": "<isolated-postgresql-url>",
         "SECRET_KEY": "<redacted>",
@@ -126,7 +136,13 @@
     {
       "purpose": "negative_completion_marker_and_collision_contracts",
       "working_directory": "backend",
-      "argv": ["python3.13", "-m", "pytest", "-q", "<seven-exact-parameterized-negative-contract-cases>"],
+      "argv": [
+        "python3.13",
+        "-m",
+        "pytest",
+        "-q",
+        "<seven-exact-parameterized-negative-contract-cases>"
+      ],
       "environment": {
         "TEST_DATABASE_URL": "<isolated-postgresql-test-url>",
         "DATABASE_URL": "<isolated-postgresql-test-url>",
@@ -143,7 +159,7 @@
         "--source",
         "<canonical-external-source-copy>/v6-2026-07-13",
         "--accountability-map",
-        "../docs/dora-ict-register/ict-register-accountability-map.synthetic.json",
+        "<private-accountability-map>",
         "--cutover-authorized-by",
         "cro@riskhub.local",
         "--authorization-reference",
@@ -165,7 +181,7 @@
         "--source",
         "<canonical-external-source-copy>/v6-2026-07-13",
         "--accountability-map",
-        "../docs/dora-ict-register/ict-register-accountability-map.synthetic.json",
+        "<private-accountability-map>",
         "--verify"
       ],
       "environment": {
@@ -191,8 +207,12 @@
       "passed": 7,
       "duration_seconds": 1.69
     },
-    "migration": {"exit_code": 0},
-    "canonical_seed": {"exit_code": 0},
+    "migration": {
+      "exit_code": 0
+    },
+    "canonical_seed": {
+      "exit_code": 0
+    },
     "product_log_scan": {
       "passed": true,
       "product_tracebacks": 0,
@@ -289,7 +309,10 @@
       "protected_vendor_edit"
     ],
     "seeded_requires_approval": true,
-    "seeded_approver_roles": ["risk_manager", "cro"],
+    "seeded_approver_roles": [
+      "risk_manager",
+      "cro"
+    ],
     "full_rows_equal_before_and_after_each_apply": true,
     "full_row_sha256_before_and_after": "0fb0b774e66e5f30ff0cb2c4b212eabf4dcaaaae84a8e25bb3304845a78384c3"
   },
@@ -315,9 +338,18 @@
     "nonzero_checks_expected": 22,
     "nonzero_checks_actual": 22,
     "selected_adjusted_findings": {
-      "DQ-20": {"expected": 1, "actual": 1},
-      "DQ-43": {"expected": 0, "actual": 0},
-      "DQ-44": {"expected": 0, "actual": 0}
+      "DQ-20": {
+        "expected": 1,
+        "actual": 1
+      },
+      "DQ-43": {
+        "expected": 0,
+        "actual": 0
+      },
+      "DQ-44": {
+        "expected": 0,
+        "actual": 0
+      }
     }
   },
   "evidence_artifacts": {
@@ -371,7 +403,6 @@
   },
   "release_binding": {
     "passing_code_candidate": "10a88424e3f596c95ef0bd6c9118a114d348bbe0",
-    "released_candidate18": "1119445512ee2f704cec9049d8084b621f4bec7f",
     "final_candidate_delta_classification": "evidence_document_and_exact_gitleaks_remediation_only",
     "permitted_post_certification_delta": [
       "docs/dora-ict-register/README.md",
@@ -383,13 +414,11 @@
     ],
     "post_release_gitleaks_remediation": {
       "trigger": "GitHub Actions security workflow run 31526680432",
-      "classification": "false_positive_in_synthetic_map_natural_key",
+      "classification": "false_positive_in_private_input",
       "permitted_paths": [
         ".gitleaksignore",
         "tests/backend/pytest/test_workflow_pin_validator.py"
       ],
-      "history_fingerprint": "1119445512ee2f704cec9049d8084b621f4bec7f:docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524",
-      "no_git_fingerprint": "docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524",
       "runtime_effect": "None. The exact fingerprint ignores and their contract test do not alter cutover runtime, data, accountability-map, transaction, or import semantics."
     },
     "postgresql_certification_scope": "The PostgreSQL certification exercised immutable candidate17 in full, including its code and data inputs. It did not exercise the later evidence-document or Gitleaks-only bytes, and this record makes no such claim.",
@@ -400,5 +429,6 @@
     "The PostgreSQL dump and detailed operator ledger are not repository artifacts; this record preserves their identities and hashes, not their contents.",
     "Released candidate18 differs from candidate17 only through the four named evidence-document operations needed to replace this certification record and update its two links; a later successor may additionally change only the two exact Gitleaks-remediation paths named in release_binding.",
     "This certification applies only while every candidate17 cutover production-service, backend-script, data, accountability-map, transaction-boundary, and importer blob remains byte-identical. The evidence-document and Gitleaks-only successor bytes were not separately exercised by the PostgreSQL gate."
-  ]
+  ],
+  "public_redaction": "Historical evidence only. Private inputs, direct commit references and obsolete scanner fingerprints have been redacted. Revalidate the revised importer before another cutover."
 }

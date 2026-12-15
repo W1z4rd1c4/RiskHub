@@ -85,7 +85,7 @@ def parameter_set(**overrides: IctParameterValue) -> IctWorkbookParameterSet:
 # A filled entity LEI standing in for a register whose P_LEI placeholder has
 # been replaced; the fresh-DB placeholder default gaps the LEI-bearing RoI
 # templates and is pinned in test_ict_register_roi_readiness.py.
-REAL_LEI = "315700FFGL2JGHVWJC12"
+DEMO_LEI = "000000DEMO0000000154"
 
 
 def run_committee(
@@ -113,7 +113,7 @@ def run_committee(
         ),
         # The harness exercises a register whose entity LEI has been filled in;
         # the fresh-DB placeholder default is pinned in the RoI-readiness tests.
-        parameters or parameter_set(P_LEI=REAL_LEI),
+        parameters or parameter_set(P_LEI=DEMO_LEI),
     )
 
 
@@ -123,7 +123,7 @@ def process_row(pid: int = 1, **overrides: object) -> ProcessDerivationInput:
         "id": pid,
         "l1_process": f"Proces {pid}",
         "owner": "Jana Nováková",
-        "owner_department": "Úsek IT",
+        "owner_department": "Tým Beta",
         "impact_client": 2,
         "impact_market_operations": 2,
         "impact_regulatory": 2,
@@ -162,7 +162,7 @@ def asset_row(aid: int = 1, **overrides: object) -> AssetDerivationInput:
         "asset_level": "supporting",
         "business_owner": "Petr Svoboda",
         "ict_owner": "IT Operations",
-        "owner_department": "Úsek IT",
+        "owner_department": "Tým Beta",
         "gdpr_relevance": "no",
         "ai_relevance": "no",
         "data_classification": "internal",
@@ -267,14 +267,14 @@ def test_register_state_tiles_reproduce_the_ten_dashboard_formulas():
             VendorContractInput(
                 id=1,
                 vendor_id=1,
-                contract_reference="SML-2020-001",
+                contract_reference="DEMO-001",
                 main_contract="Ano",
                 roi_scope="Ano",
             ),
             VendorContractInput(
                 id=2,
                 vendor_id=1,
-                contract_reference="SML-2020-002",
+                contract_reference="DEMO-002",
                 main_contract="Ne",
                 roi_scope="Ne",
             ),
@@ -662,7 +662,7 @@ def test_narrative_sentence_values_reproduce_the_five_live_formulas():
             VendorContractInput(
                 id=1,
                 vendor_id=5,
-                contract_reference="SML-2020-001",
+                contract_reference="DEMO-001",
                 main_contract="Ano",
             ),
         ),
@@ -1164,12 +1164,12 @@ async def test_committee_endpoint_over_an_api_seeded_register(
                 display_name="P_Tolerance",
                 is_editable=False,
             ),
-            # Replace the P_LEI placeholder with a real LEI through the ADR-008
+            # Replace the P_LEI placeholder with a valid example LEI through the ADR-008
             # config overlay: the entity LEI then counts as populated on the
             # LEI-bearing RoI templates (a fresh-DB placeholder would gap it).
             GlobalConfig(
                 key="ict_register_lei",
-                value="315700FFGL2JGHVWJC12",
+                value="000000DEMO0000000154",
                 value_type="string",
                 category="ict_register_parameters",
                 display_name="P_LEI",
@@ -1209,7 +1209,7 @@ async def test_committee_endpoint_over_an_api_seeded_register(
             vendor_resp = await client.post(
                 "/api/v1/vendors",
                 json={
-                    "name": "BIZ DATA",
+                    "name": "Demo Vendor",
                     "process": "IT",
                     "department_id": None,
                     "outsourcing_owner_user_id": test_user_cro.id,
@@ -1220,7 +1220,7 @@ async def test_committee_endpoint_over_an_api_seeded_register(
             asset_resp = await client.post(
                 "/api/v1/assets",
                 json={
-                    "name": "Veris",
+                    "name": "DemoCore",
                     "business_owner_user_id": test_user_cro.id,
                     "ict_owner_user_id": test_user_cro.id,
                     "owning_department_id": test_department.id,
@@ -1346,11 +1346,11 @@ async def test_committee_endpoint_over_an_api_seeded_register(
     assert top[0]["net_score"] == 25
     assert top[0]["net_band"] == "Vysoké"
     assert top[0]["vs_tolerance"] == "NAD TOLERANCI"
-    assert top[1]["subject_label"] == "Veris"
+    assert top[1]["subject_label"] == "DemoCore"
     assert top[1]["threat_label"] is None
 
     # Vendor concentration: the CIF cascade counts the §2 pair.
-    assert body["cro"]["top_vendors"][0]["name"] == "BIZ DATA"
+    assert body["cro"]["top_vendors"][0]["name"] == "Demo Vendor"
     assert body["cro"]["top_vendors"][0]["cif_process_count"] == 1
     assert body["cro"]["top_vendors"][0]["tier"] == "Kritický dodavatel"
 

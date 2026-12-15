@@ -21,9 +21,9 @@ function sampleDerived(
     overrides: Partial<VendorSubOutsourcingDerived> = {},
 ): VendorSubOutsourcingDerived {
     return {
-        contract_reference: 'SML-2020-001',
+        contract_reference: 'DEMO-001',
         contract_vendor_id: 4,
-        contract_vendor_name: 'BIZ DATA',
+        contract_vendor_name: 'Demo Vendor',
         rank: 2,
         critical_service: 'Ne',
         chain_check: 'OK',
@@ -138,11 +138,11 @@ describe('Vendor sub-outsourcing section presentation helpers', () => {
     });
 
     it('resolves contract labels from real payload labels, never a raw #id', () => {
-        const labels = new Map([[9, 'SML-2020-001']]);
+        const labels = new Map([[9, 'DEMO-001']]);
 
         // The contracts collection's label wins when the contract is known.
         expect(resolveSubOutsourcingContractLabel(sampleEntry(), labels, 'Unknown contract')).toBe(
-            'SML-2020-001'
+            'DEMO-001'
         );
 
         // A map miss falls back to the contract reference the entry's derived
@@ -153,7 +153,7 @@ describe('Vendor sub-outsourcing section presentation helpers', () => {
                 labels,
                 'Unknown contract'
             )
-        ).toBe('SML-2020-001');
+        ).toBe('DEMO-001');
 
         // With no real label anywhere the i18n'd unknown label renders —
         // the raw technical id never does.

@@ -40,23 +40,6 @@ _CRITICALITY_CLASSES = ("Nízká", "Střední", "Vysoká", "Kritická")
 _VENDOR_SUBJECT_VALUES = {"Kritický dodavatel": 5, "Významný dodavatel": 4}
 _VENDOR_SUBJECT_DEFAULT = 2
 
-# 03_Procesy seed-time licensed-activity rule, verbatim from builder
-# sheets_core.py:225-231 (the L0 tuple is inlined there, not in seed.py).
-# NOTE the rule's L0 spellings do not all match the imported L0 areas (e.g.
-# "BCM, DR a krizové řízení" vs the data's "BCM, DR, krizové řízení a
-# dostupnost") — the workbook shipped with that outcome, so the import
-# reproduces it; only 3 areas resolve to "Podpůrné funkce" under the data.
-_SUPPORT_FUNCTION_L0_AREAS = frozenset(
-    {
-        "IT provoz a bezpečnost",
-        "Data, integrace a reporting",
-        "Řízení dodavatelů a outsourcingu",
-        "BCM, DR a krizové řízení",
-        "HR, právní agenda a interní služby",
-        "Finance a účetnictví",
-        "Regulatorní reporting a compliance",
-    }
-)
 LICENSED_ACTIVITY_SUPPORT = "Podpůrné funkce"
 LICENSED_ACTIVITY_NON_LIFE = "Neživotní pojištění"
 
@@ -113,9 +96,9 @@ def join_aliases(aliases: list[str] | tuple[str, ...] | None) -> str | None:
     return "; ".join(aliases)
 
 
-def licensed_activity_for_l0(l0_area: str) -> str:
+def licensed_activity_for_l0(l0_area: str, support_areas: frozenset[str]) -> str:
     """The builder's seed-time licensed-activity prefill for a Process L0 area."""
-    if l0_area in _SUPPORT_FUNCTION_L0_AREAS:
+    if l0_area in support_areas:
         return LICENSED_ACTIVITY_SUPPORT
     return LICENSED_ACTIVITY_NON_LIFE
 

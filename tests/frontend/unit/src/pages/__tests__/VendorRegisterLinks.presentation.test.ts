@@ -12,10 +12,10 @@ function assetLink(overrides: Partial<AssetVendorLink> = {}): AssetVendorLink {
         id: 7,
         asset_id: 3,
         vendor_id: 4,
-        asset_name: 'Veris',
+        asset_name: 'DemoCore',
         vendor_role: 'Dodává',
         ict_service_code: 'S02',
-        contract_reference: 'SML-2020-001',
+        contract_reference: 'DEMO-001',
         reliance: 'Úplná závislost',
         note: null,
         capabilities: { can_delete: true },
@@ -58,9 +58,9 @@ describe('Vendor register-links presentation helpers', () => {
         );
         // The unresolved end reads the i18n'd unknown label — no #99 fallback
         // (docs/agent/FRONTEND_DISPLAY_GUARDRAILS.md).
-        expect(rows.map((row) => row.name)).toEqual(['Veris', 'Unknown asset']);
+        expect(rows.map((row) => row.name)).toEqual(['DemoCore', 'Unknown asset']);
         expect(rows.map((row) => row.meta)).toEqual([
-            'Dodává · S02 · SML-2020-001 · Úplná závislost',
+            'Dodává · S02 · DEMO-001 · Úplná závislost',
             'S14',
         ]);
     });

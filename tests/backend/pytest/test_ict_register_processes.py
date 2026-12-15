@@ -656,7 +656,7 @@ async def test_risk_manager_seed_grants_full_process_maintenance(
             "business_edit_blocked": False,
         }
 
-        assert (await client.patch(f"/api/v1/processes/{process_id}", json={"notes": "Úsek UW"})).status_code == 200
+        assert (await client.patch(f"/api/v1/processes/{process_id}", json={"notes": "Tým Gama"})).status_code == 200
 
         listing = (await client.get("/api/v1/processes")).json()
         assert listing["capabilities"] == {"can_create": True, "can_export": True}
@@ -3984,7 +3984,7 @@ async def test_process_mutations_land_on_the_audit_trail(client_factory, test_us
     """Register mutations are attributable via the activity log (spec story 39)."""
     async with client_factory(user=test_user_cro) as client:
         created = (await client.post("/api/v1/processes", json=_minimal_payload())).json()
-        await client.patch(f"/api/v1/processes/{created['id']}", json={"notes": "Provozní úsek"})
+        await client.patch(f"/api/v1/processes/{created['id']}", json={"notes": "Tým Alfa"})
         await client.delete(f"/api/v1/processes/{created['id']}")
         await client.post(f"/api/v1/processes/{created['id']}/restore")
 

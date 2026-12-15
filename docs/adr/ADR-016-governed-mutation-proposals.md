@@ -163,8 +163,8 @@ proposal submission, not a general privileged bypass. Apply mode exists only
 in the offline, manifest-pinned importer and is unreachable from API/runtime
 packages. It requires the seeded active Risk Manager as import actor, a
 distinct active CRO identified explicitly by email, and authorization
-reference `#53`. It also requires one explicit synthetic accountability
-sidecar with all 148 Process and 183 Asset rows. Its raw SHA-256,
+reference `#53`. It also requires one private accountability
+file with synthetic assignments for all 148 Process and 183 Asset rows. Its raw SHA-256,
 source-manifest identity, complete natural-key sets, and original
 `source_owner` text are pinned. The sidecar maps every Process Owner and every
 Asset Business Owner/ICT Owner to the active, non-admin seeded Risk Manager,

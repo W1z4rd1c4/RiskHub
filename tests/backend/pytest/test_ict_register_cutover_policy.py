@@ -22,6 +22,7 @@ from app.models import (
     ApprovalRequest,
     ApprovalScenario,
     Department,
+    GlobalConfig,
     Risk,
     Role,
     User,
@@ -42,6 +43,7 @@ from scripts._ict_register_cutover import (
     CUTOVER_SCENARIO_KEYS,
     CutoverTargetProfile,
     ICTRegisterAccountabilityMap,
+    _workbook_support_areas,
     apply_ict_register_accountability,
     classify_cutover_target,
     cutover_state_digest,
@@ -53,13 +55,6 @@ from scripts._ict_register_cutover import (
     validate_cutover_authorization,
 )
 from scripts._ict_register_import_helpers import RiskBandScale
-
-ACCOUNTABILITY_MAP_PATH = (
-    Path(__file__).resolve().parents[3]
-    / "docs"
-    / "dora-ict-register"
-    / "ict-register-accountability-map.synthetic.json"
-)
 
 
 def _process_row(
@@ -136,6 +131,80 @@ def _accountability_document(seed) -> dict[str, object]:
             for row in seed.SRC["assets"]
         ],
     }
+
+
+def test_private_input_identities_come_from_the_builder() -> None:
+    supplier = {"nazev": "Supplier Z", "sml": "EXAMPLE-9"}
+    seed = SimpleNamespace(
+        PROVIDER_Z=supplier,
+        EXAMPLE_Z_OVERLAY={"typ": "Aplikace"},
+        SRC={"assets": [{"key": "example_z", "display": "Fictional app"}]},
+    )
+    assert importer._primary_vendor(seed) == supplier
+    assert importer._asset_overlay(seed) == ("example_z", seed.EXAMPLE_Z_OVERLAY)
+    assert importer._primary_asset_name(seed) == "Fictional app"
+
+    seed.SRC["assets"].clear()
+    with pytest.raises(SystemExit, match="exactly one named source asset"):
+        importer._primary_asset_name(seed)
+    seed.DUPLICATE_OVERLAY = {}
+    with pytest.raises(SystemExit, match="one primary asset overlay"):
+        importer._asset_overlay(seed)
+    seed.OTHER = dict(supplier)
+    with pytest.raises(SystemExit, match="one primary vendor"):
+        importer._primary_vendor(seed)
+
+
+def test_private_builder_rejects_missing_or_incomplete_primary_records() -> None:
+    with pytest.raises(SystemExit, match="one primary asset overlay"):
+        importer._asset_overlay(SimpleNamespace())
+    for record in ({}, {"nazev": "Example"}, {"nazev": "Example", "sml": " "}):
+        with pytest.raises(SystemExit, match="one primary vendor"):
+            importer._primary_vendor(SimpleNamespace(EXAMPLE=record))
+
+
+def test_support_classification_is_bound_to_the_reviewed_map_profile() -> None:
+    keys = [(f"Area {n}", f"Process {n}", None) for n in range(1, 149)]
+    for group, row in enumerate((14, 21, 146)):
+        for i in [row - 1, *range(30 + group * 5, 35 + group * 5)]:
+            keys[i] = (f"Support {group}", keys[i][1], None)
+    assert _workbook_support_areas(tuple(keys)) == {"Support 0", "Support 1", "Support 2"}
+    with pytest.raises(SystemExit, match="process count"):
+        _workbook_support_areas(tuple(keys[:-1]))
+    keys[30] = ("Other", "Process 31", None)
+    with pytest.raises(SystemExit, match="reviewed workbook profile"):
+        _workbook_support_areas(tuple(keys))
+
+
+@pytest.mark.asyncio
+async def test_cutover_reads_the_private_entity_preserves_replay_and_refuses_a_mismatch(
+    db_session: AsyncSession, test_user: User
+) -> None:
+    seed = SimpleNamespace(
+        PARAMS=(("P_RizStr", 15, ""), ("P_RizVys", 40, ""), ("P_RizKrit", 80, ""), ("P_Tolerance", 39, "")),
+        PARAM_TXT=(("P_Entita", "Fictional insurance company", ""),),
+        PARAM_DATE=(),
+        ENUMS={"Skala15": (1, 2, 3, 4, 5), "TridyKrit": ("A", "B", "C", "D")},
+    )
+    await seed_ict_workbook_parameter_config(db_session)
+    await db_session.commit()
+    await importer.apply_parameter_overlay(db_session, seed, test_user, importer.ImportReport())
+    key = ICT_WORKBOOK_PARAMETERS_BY_NAME["P_Entita"].config_key
+    config = (await db_session.execute(select(GlobalConfig).where(GlobalConfig.key == key))).scalar_one()
+    assert config.value == "Fictional insurance company"
+    assert config.value_type == "string"
+    replay = importer.ImportReport()
+    await importer.apply_parameter_overlay(db_session, seed, test_user, replay)
+    assert replay.counters("parameter overlay (global_config)").unchanged == 5
+
+    seed.PARAM_TXT = (("P_Entita", "Other fictional company", ""),)
+    with pytest.raises(SystemExit, match="Configured ICT entity"):
+        await importer.apply_parameter_overlay(db_session, seed, test_user, importer.ImportReport())
+    assert config.value == "Fictional insurance company"
+    for missing in (" ", None):
+        seed.PARAM_TXT = (("P_Entita", missing, ""),)
+        with pytest.raises(SystemExit, match="entity name"):
+            await importer.apply_parameter_overlay(db_session, seed, test_user, importer.ImportReport())
 
 
 def test_old_process_only_accountability_schema_is_rejected(tmp_path: Path) -> None:
@@ -333,24 +402,33 @@ def test_process_accountability_map_accepts_the_exact_manifest_process_set(
     assert len(mapping.asset_source_owners) == 1
 
 
-def test_committed_synthetic_accountability_map_is_the_pinned_331_row_artifact() -> None:
-    contents = ACCOUNTABILITY_MAP_PATH.read_bytes()
-    document = json.loads(contents)
-    process_rows = document["processes"]
-    asset_rows = document["assets"]
+def _full_demo_map(tmp_path: Path) -> ICTRegisterAccountabilityMap:
+    """Exercise all 331 rows and the production parser using generated identities."""
+    seed = SimpleNamespace(
+        SRC={
+            "processes": [_process_row(f"Demo process {index}") for index in range(148)],
+            "assets": [_asset_row(f"Demo asset {index}") for index in range(183)],
+        }
+    )
+    contents = json.dumps(_accountability_document(seed)).encode()
+    path = tmp_path / "demo-assignments.json"
+    path.write_bytes(contents)
+    digest = hashlib.sha256(contents).hexdigest()
+    assert digest != CUTOVER_ACCOUNTABILITY_MAP_SHA256
+    with pytest.raises(SystemExit, match="digest|SHA-256"):
+        load_ict_register_accountability_map(path, seed=seed, expected_digest=CUTOVER_ACCOUNTABILITY_MAP_SHA256)
+    return load_ict_register_accountability_map(path, seed=seed, expected_digest=digest)
 
-    assert CUTOVER_ACCOUNTABILITY_MAP_SHA256 == hashlib.sha256(contents).hexdigest()
-    assert hashlib.sha256(importer.SOURCE_MANIFEST_PATH.read_bytes()).hexdigest() == (importer.SOURCE_MANIFEST_SHA256)
-    assert len(process_rows) == 148
-    assert len({(row["l0"], row["l1"], row["l2"]) for row in process_rows}) == 148
-    assert len(asset_rows) == 183
-    assert len({row["key"] for row in asset_rows}) == 183
-    assert document["metadata"]["synthetic"] is True
-    assert document["synthetic_owner_email"] == "risk.manager@riskhub.local"
-    assert document["owning_department"] == {
-        "code": "RISK",
-        "name": "Risk Management",
-    }
+
+def test_private_map_pin_and_generated_full_size_input(tmp_path: Path) -> None:
+    assert hashlib.sha256(importer.SOURCE_MANIFEST_PATH.read_bytes()).hexdigest() == importer.SOURCE_MANIFEST_SHA256
+    assert CUTOVER_ACCOUNTABILITY_MAP_SHA256 == "56eadf535139ce38815f1448c87b03b17faa46c44bb0057f385b5f2373e50a5a"
+    mapping = _full_demo_map(tmp_path)
+    assert len(mapping.process_source_owners) == 148
+    assert len(mapping.asset_source_owners) == 183
+    assert mapping.synthetic_owner_email == "risk.manager@riskhub.local"
+    assert mapping.owning_department_code == "RISK"
+    assert mapping.owning_department_name == "Risk Management"
 
 
 def test_map_aware_expected_dq_profile_derives_enrichment_and_risk_dispositions() -> None:
@@ -405,7 +483,7 @@ def test_map_aware_expected_dq_profile_derives_enrichment_and_risk_dispositions(
     assert sum(count > 0 for count in adjusted.values()) == 2
 
 
-def test_exact_synthetic_map_adjusts_the_pinned_workbook_dq_profile() -> None:
+def test_full_size_demo_map_adjusts_the_pinned_workbook_dq_profile(tmp_path: Path) -> None:
     raw_profile = {f"DQ-{number:02d}": 0 for number in range(1, 53)}
     raw_profile.update(
         {
@@ -434,15 +512,7 @@ def test_exact_synthetic_map_adjusts_the_pinned_workbook_dq_profile() -> None:
             "DQ-52": 26,
         }
     )
-    document = json.loads(ACCOUNTABILITY_MAP_PATH.read_bytes())
-    mapping = ICTRegisterAccountabilityMap(
-        digest=hashlib.sha256(ACCOUNTABILITY_MAP_PATH.read_bytes()).hexdigest(),
-        synthetic_owner_email=document["synthetic_owner_email"],
-        owning_department_code=document["owning_department"]["code"],
-        owning_department_name=document["owning_department"]["name"],
-        process_source_owners={(row["l0"], row["l1"], row["l2"]): row["source_owner"] for row in document["processes"]},
-        asset_source_owners={row["key"]: row["source_owner"] for row in document["assets"]},
-    )
+    mapping = _full_demo_map(tmp_path)
     risks = tuple(
         RiskDqInput(
             id=index,
@@ -549,7 +619,7 @@ async def _run_verify_with_persisted_riz002(
             },
             "providers": (),
         },
-        BIZ_DATA={"nazev": "BIZ DATA s.r.o.", "sml": "SML-2020-001"},
+        PRIMARY_VENDOR={"nazev": "Demo Vendor s.r.o.", "sml": "DEMO-001"},
         THREATS=(),
         dod_id_for_provider=lambda _key: "unused",
     )
@@ -949,7 +1019,7 @@ async def test_accountability_mapping_feeds_canonical_ids_to_asset_service(
 ) -> None:
     seed = SimpleNamespace(
         SRC={"processes": [_process_row("Claims")], "assets": [_asset_row("Claims app")]},
-        VERIS_OVERLAY={},
+        DEMOCORE_OVERLAY={},
         BIA_CRIT_TO_TRIDA={},
     )
     mapping = ICTRegisterAccountabilityMap(
@@ -1007,7 +1077,7 @@ def _target_profile(
 
 def test_target_must_be_fresh_or_an_exact_manifest_match() -> None:
     expected = _target_profile(
-        identities={"vendors": frozenset({("BIZ DATA s.r.o.",)})},
+        identities={"vendors": frozenset({("Demo Vendor s.r.o.",)})},
         parameter_values={"ict.medium": "3"},
     )
     fresh = _target_profile(
@@ -1046,7 +1116,7 @@ def test_empty_target_with_any_completion_marker_is_not_fresh(
     completion_map_digest: str | None,
 ) -> None:
     expected = _target_profile(
-        identities={"vendors": frozenset({("BIZ DATA s.r.o.",)})},
+        identities={"vendors": frozenset({("Demo Vendor s.r.o.",)})},
         parameter_values={"ict.medium": "3"},
     )
     marker_bearing_target = _target_profile(
@@ -1105,7 +1175,7 @@ async def test_public_target_profile_distinguishes_present_marker_from_absence(
 
     actual = await load_cutover_target_profile(db_session, parameter_keys=())
     expected = CutoverTargetProfile(
-        identities={"vendors": frozenset({("BIZ DATA s.r.o.",)})},
+        identities={"vendors": frozenset({("Demo Vendor s.r.o.",)})},
         parameter_values={},
         fresh_parameter_values={},
         accountability_map_digest="map-digest",
@@ -1190,7 +1260,7 @@ async def test_public_preflight_accepts_a_canonically_seeded_fresh_database(
 
 def test_exact_target_rejects_missing_or_stale_completion_digest() -> None:
     expected = _target_profile(
-        identities={"vendors": frozenset({("BIZ DATA s.r.o.",)})},
+        identities={"vendors": frozenset({("Demo Vendor s.r.o.",)})},
         parameter_values={"ict.medium": "3"},
     )
     missing = _target_profile(
@@ -1371,7 +1441,7 @@ async def test_exact_rerun_digest_rejects_same_keys_with_field_drift(
         updated_by_id=test_user_risk_manager.id,
     )
     vendor = Vendor(
-        name="BIZ DATA s.r.o.",
+        name="Demo Vendor s.r.o.",
         process="ICT registr",
         outsourcing_owner_user_id=test_user_risk_manager.id,
     )

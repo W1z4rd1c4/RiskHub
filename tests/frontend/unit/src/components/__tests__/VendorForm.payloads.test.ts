@@ -30,7 +30,7 @@ describe('VendorForm payload mapping', () => {
             has_alternative_providers: true,
             // ICT Register extension fields normalize the same way.
             identifier_type: '  LEI  ',
-            identifier_value: '  969500KN90DZLEVQ2X21  ',
+            identifier_value: '  000000DEMO0000000251  ',
             latin_name: '   ',
             last_audit_date: '2025-11-30',
             reference_occurrence_count: 12,
@@ -57,7 +57,7 @@ describe('VendorForm payload mapping', () => {
                 replaceability: 'easily_substitutable',
                 has_alternative_providers: true,
                 identifier_type: 'LEI',
-                identifier_value: '969500KN90DZLEVQ2X21',
+                identifier_value: '000000DEMO0000000251',
                 latin_name: null,
                 last_audit_date: '2025-11-30',
                 exit_plan_state: null,

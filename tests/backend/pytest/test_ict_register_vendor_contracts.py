@@ -98,7 +98,7 @@ async def test_user_seeded_risk_manager(db_session: AsyncSession) -> User:
 
 def _vendor_payload(*, department_id: int, owner_user_id: int, **overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
-        "name": "BIZ DATA",
+        "name": "Demo Vendor",
         "process": "IT",
         "department_id": department_id,
         "outsourcing_owner_user_id": owner_user_id,
@@ -116,28 +116,28 @@ async def _create_vendor(client, *, department_id: int, owner_user_id: int, **ov
 
 
 def _minimal_contract_payload(**overrides: object) -> dict[str, object]:
-    payload: dict[str, object] = {"contract_reference": "SML-2020-001"}
+    payload: dict[str, object] = {"contract_reference": "DEMO-001"}
     payload.update(overrides)
     return payload
 
 
 def _full_contract_payload(**overrides: object) -> dict[str, object]:
-    """Every entered 08_Smlouvy column (spec section 1.4); values mirror the BIZ DATA seed row."""
+    """Every entered 08_Smlouvy column (spec section 1.4); fictional example."""
     payload: dict[str, object] = {
-        "contract_reference": "SML-2020-001",
+        "contract_reference": "DEMO-001",
         "internal_contract_number": "TAS-44821",
         "records_system": "TAS",
         "arrangement_type": "Rámcové (master)",
         "main_contract": "Ano",
-        "overarching_arrangement_reference": "SML-2019-044",
+        "overarching_arrangement_reference": "DEMO-PARENT-44",
         "description": "Provoz jádrového pojistného systému.",
         "roi_scope": "Ano",
-        "start_date": "2020-01-01",
+        "start_date": "2021-02-01",
         "end_date": "9999-12-31",
-        "notice_period_entity_days": 180,
-        "notice_period_provider_days": 180,
+        "notice_period_entity_days": 90,
+        "notice_period_provider_days": 90,
         "governing_law_country": "CZ",
-        "annual_cost": 4500000,
+        "annual_cost": 123000,
         "currency": "CZK",
         "note": "Poznámka.",
     }
@@ -159,21 +159,21 @@ async def test_create_and_read_contract_with_all_entered_fields(
         body = created.json()
         assert body["id"] > 0
         assert body["vendor_id"] == vendor["id"]
-        assert body["contract_reference"] == "SML-2020-001"
+        assert body["contract_reference"] == "DEMO-001"
         assert body["internal_contract_number"] == "TAS-44821"
         assert body["records_system"] == "TAS"
         assert body["arrangement_type"] == "Rámcové (master)"
         assert body["main_contract"] == "Ano"
-        assert body["overarching_arrangement_reference"] == "SML-2019-044"
+        assert body["overarching_arrangement_reference"] == "DEMO-PARENT-44"
         assert body["description"] == "Provoz jádrového pojistného systému."
         assert body["roi_scope"] == "Ano"
-        assert body["start_date"] == "2020-01-01"
+        assert body["start_date"] == "2021-02-01"
         # The workbook's open-ended sentinel is a plain entered date.
         assert body["end_date"] == "9999-12-31"
-        assert body["notice_period_entity_days"] == 180
-        assert body["notice_period_provider_days"] == 180
+        assert body["notice_period_entity_days"] == 90
+        assert body["notice_period_provider_days"] == 90
         assert body["governing_law_country"] == "CZ"
-        assert Decimal(str(body["annual_cost"])) == Decimal("4500000")
+        assert Decimal(str(body["annual_cost"])) == Decimal("123000")
         assert body["currency"] == "CZK"
         assert body["note"] == "Poznámka."
         assert body["is_archived"] is False
@@ -182,7 +182,7 @@ async def test_create_and_read_contract_with_all_entered_fields(
         listed = await client.get(f"/api/v1/vendors/{vendor['id']}/contracts")
         assert listed.status_code == 200
         assert [row["id"] for row in listed.json()] == [body["id"]]
-        assert listed.json()[0]["contract_reference"] == "SML-2020-001"
+        assert listed.json()[0]["contract_reference"] == "DEMO-001"
 
         # A minimal contract leaves every optional column null.
         minimal = await client.post(
@@ -227,7 +227,7 @@ async def test_update_contract_round_trips_entered_fields(
         assert updated.json()["notice_period_entity_days"] == 90
         assert updated.json()["end_date"] == "2027-06-30"
         # Untouched columns stay untouched.
-        assert updated.json()["contract_reference"] == "SML-2020-001"
+        assert updated.json()["contract_reference"] == "DEMO-001"
         assert updated.json()["main_contract"] == "Ano"
 
         # Clearing an optional column with null works.
@@ -254,8 +254,8 @@ async def test_update_contract_round_trips_entered_fields(
 # hidden main/CIF/duplicity/vendor-exists helpers (V/W/X/Y). The vendor FK is
 # the URL parent, never a payload column.
 DERIVED_CONTRACT_WRITES: dict[str, object] = {
-    "vendor_name": "BIZ DATA",
-    "sub_outsourcing_chain": "BIZ DATA → Subdodavatel",
+    "vendor_name": "Demo Vendor",
+    "sub_outsourcing_chain": "Demo Vendor → Subdodavatel",
     "duplicate_check": "DUPLICITA",
     "main_vendor_helper": "DOD-01",
     "cif_helper": "Ano",
@@ -265,7 +265,7 @@ DERIVED_CONTRACT_WRITES: dict[str, object] = {
     # The hidden 08!W surfaces as `cif` on the engine block (#49) — still 422.
     "cif": "Ano",
     # The whole engine block is a read surface, never a write.
-    "derived": {"vendor_name": "BIZ DATA", "cif": "Ano"},
+    "derived": {"vendor_name": "Demo Vendor", "cif": "Ano"},
 }
 
 
@@ -294,7 +294,7 @@ async def test_writes_that_include_derived_columns_are_rejected(
         # The register did not silently change.
         unchanged = await client.get(f"/api/v1/vendors/{vendor['id']}/contracts")
         assert [row["id"] for row in unchanged.json()] == [existing["id"]]
-        assert unchanged.json()[0]["contract_reference"] == "SML-2020-001"
+        assert unchanged.json()[0]["contract_reference"] == "DEMO-001"
 
 
 @pytest.mark.asyncio
@@ -362,10 +362,10 @@ async def test_main_contract_flag_is_stored_as_entered_and_never_unique(
         contracts_url = f"/api/v1/vendors/{vendor['id']}/contracts"
 
         first = await client.post(
-            contracts_url, json=_minimal_contract_payload(contract_reference="SML-2020-001", main_contract="Ano")
+            contracts_url, json=_minimal_contract_payload(contract_reference="DEMO-001", main_contract="Ano")
         )
         second = await client.post(
-            contracts_url, json=_minimal_contract_payload(contract_reference="SML-2021-007", main_contract="Ano")
+            contracts_url, json=_minimal_contract_payload(contract_reference="DEMO-B-07", main_contract="Ano")
         )
         assert first.status_code == 201, first.text
         assert second.status_code == 201, second.text
@@ -390,7 +390,7 @@ async def test_contract_archive_restore_lifecycle_and_collection_listing(
         contracts_url = f"/api/v1/vendors/{vendor['id']}/contracts"
         keep = (await client.post(contracts_url, json=_minimal_contract_payload())).json()
         gone = (
-            await client.post(contracts_url, json=_minimal_contract_payload(contract_reference="SML-2021-007"))
+            await client.post(contracts_url, json=_minimal_contract_payload(contract_reference="DEMO-B-07"))
         ).json()
 
         # Archive hides the row from the default collection.
@@ -435,7 +435,7 @@ async def test_archived_vendor_conflicts_every_contract_mutation_but_stays_reada
         contracts_url = f"/api/v1/vendors/{vendor['id']}/contracts"
         active = (await client.post(contracts_url, json=_minimal_contract_payload())).json()
         archived = (
-            await client.post(contracts_url, json=_minimal_contract_payload(contract_reference="SML-2021-007"))
+            await client.post(contracts_url, json=_minimal_contract_payload(contract_reference="DEMO-B-07"))
         ).json()
         assert (await client.delete(f"{contracts_url}/{archived['id']}")).status_code == 204
 
@@ -470,20 +470,20 @@ def _vendor_register_extension_payload() -> dict[str, object]:
     """Every entered 07_Dodavatelé register column the base Vendor lacked (spec section 1.3)."""
     return {
         # A·IDENTIFIKACE
-        "latin_name": "BIZ DATA a.s.",
+        "latin_name": "Demo Vendor a.s.",
         "person_type": "legal_person",
         "identifier_type": "CRN",
-        "identifier_value": "12345678",
-        "address": "Na Příkopě 1, Praha 1",
-        "contact_person": "Jan Novák",
-        "contact": "jan.novak@bizdata.cz",
-        "ultimate_parent_name": "BIZ DATA Group SE",
-        "ultimate_parent_lei": "969500KN90DZLEVQ2X21",
+        "identifier_value": "00000000",
+        "address": "1 Example Street",
+        "contact_person": "Demo Contact",
+        "contact": "contact@vendor.example",
+        "ultimate_parent_name": "Demo Vendor Group SE",
+        "ultimate_parent_lei": "000000DEMO0000000251",
         # C·DATA A LOKACE
         "data_storage": "Vlastní datové centrum",
         "service_country": "CZ",
-        "data_location": "Praha",
-        "processing_location": "Praha",
+        "data_location": "Demo City",
+        "processing_location": "Demo City",
         "data_sensitivity": "high",
         # D·SUBSTITUCE A EXIT
         "replaceability": "not_substitutable",
@@ -549,11 +549,11 @@ async def test_vendor_register_extension_fields_round_trip(
         # The LEI identifier type is a TypKodu value like any other.
         patched = await client.patch(
             f"/api/v1/vendors/{body['id']}",
-            json={"identifier_type": "LEI", "identifier_value": "969500KN90DZLEVQ2X21"},
+            json={"identifier_type": "LEI", "identifier_value": "000000DEMO0000000251"},
         )
         assert patched.status_code == 200, patched.text
         assert patched.json()["identifier_type"] == "LEI"
-        assert patched.json()["identifier_value"] == "969500KN90DZLEVQ2X21"
+        assert patched.json()["identifier_value"] == "000000DEMO0000000251"
 
         # A vendor created without register fields leaves them all null.
         bare = await _create_vendor(

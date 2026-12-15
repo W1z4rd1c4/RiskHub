@@ -1,5 +1,9 @@
 # DORA Registr aktiv a dodavatelů — Functional Reproduction Spec
 
+> Organization, supplier, system, contract and process examples are fictional.
+> The importer reads the approved values from private inputs. Example labels
+> in this specification are unsuitable as source identifiers.
+
 Extracted from the openpyxl builder at
 `<external-workbook-export>/builder/`
 (`build.py`, `sheets_core.py`, `sheets_vendors.py`, `sheets_out.py`, `seed.py`,
@@ -63,11 +67,11 @@ bottom only — IDs are frozen, never renumbered):
 |---|---|---|---|---|
 | Procesy | `PROC_N` | 200 | 148 | 52 |
 | Aktiva | `AKT_N` | 250 | 183 | 67 |
-| Dodavatelé | `DOD_N` | 100 | 30 (1 BIZ DATA + 29 candidates) | 70 |
+| Dodavatelé | `DOD_N` | 100 | 30 (1 Demo Vendor + 29 candidates) | 70 |
 | Vazby_proces_aktivum | `VPA_N` | 1300 | 1000 | 300 |
 | Vazby_aktivum_aktivum | `VAA_N` | 500 | 0 (empty by design) | 500 |
-| Vazby_aktivum_dodavatel | `VAD_N` | 300 | 2 (Veris→BIZ DATA ×2 roles) | 298 |
-| Smlouvy | `SMLV_N` | 200 | 1 (BIZ DATA master contract) | 199 |
+| Vazby_aktivum_dodavatel | `VAD_N` | 300 | 2 (DemoCore→Demo Vendor ×2 roles) | 298 |
+| Smlouvy | `SMLV_N` | 200 | 1 (Demo Vendor master contract) | 199 |
 | Subdodávky | `SUB_N` | 300 | 0 (empty by design) | 300 |
 | Hrozby | `HRZ_N` | 30 | 16 (curated `THREATS`) | 14 |
 | Rizika | `RIZ_N` | 300 | 8 (curated `RISKS`) | 292 |
@@ -157,41 +161,41 @@ Field dict: `AKT_FIELDS`, `seed.py:463-496`. Blocks (`seed.py:505-517`):
 |---|---|---|---|
 | `id` | ID aktiva | D | `"AKT-"+row`, literal for the 183 imported, formula beyond |
 | `nazev` | Název aktiva | E | seeded from source `display` |
-| `typ` | Typ aktiva | E | list `TypAktiva`; seeded (Veris forced to `"Aplikace"` via overlay) |
-| `uroven` | Úroveň aktiva | E | list `UrovenAktiva` (A/B/C); **only Veris seeded** (`"A – primární"`) |
-| `popis` | Popis / účel | E | free text; only Veris seeded |
+| `typ` | Typ aktiva | E | list `TypAktiva`; seeded (DemoCore forced to `"Aplikace"` via overlay) |
+| `uroven` | Úroveň aktiva | E | list `UrovenAktiva` (A/B/C); **only DemoCore seeded** (`"A – primární"`) |
+| `popis` | Popis / účel | E | free text; only DemoCore seeded |
 | `klas8` | Klasifikace (čl. 8 odst. 1) | D | `"Kritické"` if `vysledna` ∈ {Kritická, Vysoká} else `"Nekritické"` — **not** the same axis as `klasdat` (data classification) or CIF |
-| `umisteni` | Umístění (fyzické) | E | free text; only Veris seeded |
-| `model` | Model nasazení | E | list `ModelNasazeni`; only Veris seeded (`"On-premise"`) |
-| `bus_vlastnik` | Business vlastník | E | seeded from source owner or Veris overlay |
+| `umisteni` | Umístění (fyzické) | E | free text; only DemoCore seeded |
+| `model` | Model nasazení | E | list `ModelNasazeni`; only DemoCore seeded (`"On-premise"`) |
+| `bus_vlastnik` | Business vlastník | E | seeded from source owner or DemoCore overlay |
 | `utvar` | Vlastnický útvar | E | list `VlastnickyUtvar`; deterministic prefill via `OWNER_UTVAR_MAP` |
-| `ict_vlastnik` | ICT vlastník | E | only Veris seeded |
+| `ict_vlastnik` | ICT vlastník | E | only DemoCore seeded |
 | `gdpr` | GDPR relevance | E | list `AnoNeNeurceno`; seeded from source |
 | `ai` | AI relevance | E | list `AnoNeNeurceno`; seeded from source |
-| `klasdat` | Klasifikace dat | E | list `KlasifikaceDat`; **only Veris seeded** (rest = DQ-46 queue) |
+| `klasdat` | Klasifikace dat | E | list `KlasifikaceDat`; **only DemoCore seeded** (rest = DQ-46 queue) |
 | `proc_id` | Primární proces (ID) | E* | list `ProcesniID`; **pre-seeded in Python** to the asset's single "primary process" — the most-critical process this asset was mapped to in the source, tie broken by first-seen row (`prep_source.py:157-165`). Not recomputed live. |
 | `proc_nazev` | Primární proces (název) | D | `XLOOKUP(proc_id → 03!l1 [& " – " & l2])` |
 | `proc_krit` | Kritičnost primárního procesu | D | `XLOOKUP(proc_id → 03!trida)` — inherits from the ONE primary process only, not an aggregate over all linked processes |
 | `cif` | Podporuje CIF – odvozeno | D | see §2.3 (ANY-true cascade over 05) |
 | `cif_pocet` | Počet CIF procesů | D | `COUNTIFS(05.asset=this, 05.processCIF="Ano")` |
 | `cif_vycet` | Podporované CIF procesy | D | `TEXTJOIN` of matching process names |
-| `c`,`i`,`a`,`au` | Důvěrnost/Integrita/Dostupnost/Autenticita (1–5) | E | only Veris seeded (5/5/5/5) |
+| `c`,`i`,`a`,`au` | Důvěrnost/Integrita/Dostupnost/Autenticita (1–5) | E | only DemoCore seeded (5/5/5/5) |
 | `hodnota` | Hodnota aktiva (CIAA) | D | `=MAX(c:au)` |
-| `d_klient` | Dopad na klienta (1–5) | E | only Veris seeded (5) |
-| `d_reg` | Regulatorní dopad (1–5) | E | only Veris seeded (5) |
+| `d_klient` | Dopad na klienta (1–5) | E | only DemoCore seeded (5) |
+| `d_reg` | Regulatorní dopad (1–5) | E | only DemoCore seeded (5) |
 | `d_provoz` | Provozní dopad (z procesu) | D | `XLOOKUP(proc_id → 03!d_trh)` — inherited from the ONE primary process |
 | `d_fin` | Finanční dopad (z procesu) | D | `XLOOKUP(proc_id → 03!d_fin)` |
 | `bus_krit` | Business kritičnost | D | class of `MAX(d_klient,d_reg,d_provoz,d_fin)` — see §2.2 |
-| `nahr` | Nahraditelnost (1–5) | E | only Veris seeded (5) |
-| `zavis` | Závislost na dodavateli (1–5) | E | only Veris seeded (4) |
+| `nahr` | Nahraditelnost (1–5) | E | only DemoCore seeded (5) |
+| `zavis` | Závislost na dodavateli (1–5) | E | only DemoCore seeded (4) |
 | `ext_zavis` | Externí závislost | D | `Ano` if `dod_n>0` else `Ne` |
 | `spof` | SPOF | D | `Ano` if any 05-link has SPOF=Ano |
-| `internet` | Vystaveno internetu | E | list `AnoNe`; only Veris seeded (`"Ne"`) |
+| `internet` | Vystaveno internetu | E | list `AnoNe`; only DemoCore seeded (`"Ne"`) |
 | `skore` | Vážené skóre aktiva | D | weighted formula, see §2.2 |
 | `krit_skore` | Kritičnost ze skóre | D | class of `skore` vs `P_AktNizka/Stredni/Vysoka` |
 | `predbezna` | Předběžná kritičnost | E | **pre-seeded** from `BIA_CRIT_TO_TRIDA[bia_crit]` (per-asset BIA triage aggregate) else source `src_class` (`sheets_core.py:451-453`) |
 | `vysledna` | Výsledná kritičnost | D | `CHOOSE(h_rank,...)` — the MAX aggregation, see §2.2 |
-| `stav` | Stav / životní cyklus | E | list `StavAktiva`; Veris=`"V provozu"` (overlay), others default `"V provozu"` |
+| `stav` | Stav / životní cyklus | E | list `StavAktiva`; DemoCore=`"V provozu"` (overlay), others default `"V provozu"` |
 | `konec_radne`,`konec_rozs`,`konec_prizp` | Konec řádné/rozšířené/přizpůsobené podpory | E | dates; none seeded |
 | `legacy` | Legacy systém | D | `Ano` if `stav="Legacy"` OR (`konec_radne` filled AND `<P_RefDatum`) |
 | `legacy_posl` | Poslední posouzení rizika legacy | E | date; none seeded |
@@ -214,19 +218,19 @@ Field dict: `DOD_FIELDS`, `seed.py:523-566`. Blocks (`seed.py:578-594`):
 **A·IDENTIFIKACE**, **B·SMLOUVA (odvozeno z listu 08)**, **C·DATA A LOKACE**,
 **D·SUBSTITUCE A EXIT**, **E·VAZBY A KLASIFIKACE (odvozeno)**,
 **F·POSOUZENÍ RIZIKA A VÝZNAMNOSTI**, **G·STAV A POZNÁMKY**.
-Row 1 (`DOD-01`) = BIZ DATA, the only fully-populated real vendor; rows
+Row 1 (`DOD-01`) = Demo Vendor, the only fully-populated real vendor; rows
 `DOD-02..DOD-30` = 29 "provider candidate" stubs (only `nazev`, `vyskyt`,
 `proc_orient` seeded); rows 31–100 fully open.
 
 | Key | Header | E/D | Meaning / seed behaviour |
 |---|---|---|---|
 | `id` | ID dodavatele | D | `"DOD-"+row` (2-digit, e.g. `DOD-01`) |
-| `nazev` | Právní název | E | seeded for BIZ DATA + all 29 candidates |
+| `nazev` | Právní název | E | seeded for Demo Vendor + all 29 candidates |
 | `latinka` | Název latinkou | E | none seeded |
-| `typ_osoby` | Typ osoby | E | list `TypOsoby`; BIZ DATA only |
-| `idk` | ID kód | E | BIZ DATA only (`"12345678"`) |
-| `typ_idk` | Typ ID kódu | E | list `TypKodu`; BIZ DATA only (`"IČO (CRN)"`) |
-| `zeme` | Země sídla (ISO) | E | list `ZemeList`; BIZ DATA only (`"CZ"`) |
+| `typ_osoby` | Typ osoby | E | list `TypOsoby`; Demo Vendor only |
+| `idk` | ID kód | E | primary vendor only |
+| `typ_idk` | Typ ID kódu | E | list `TypKodu`; Demo Vendor only (`"IČO (CRN)"`) |
+| `zeme` | Země sídla (ISO) | E | list `ZemeList`; Demo Vendor only (`"CZ"`) |
 | `kat_zeme` | Kategorie země | D | `INDEX(ZemeKategorie, MATCH(zeme, ZemeList))` — static CZ/EU/non-EU lookup, see §3.4 |
 | `adresa`,`kontakt_osoba`,`kontakt` | Adresa / kontaktní osoba / kontakt | E | **never seeded** — no contact register exists in the source (README) |
 | `up_nazev`,`up_lei` | Ultimate parent název/LEI | E | none seeded |
@@ -238,24 +242,24 @@ Row 1 (`DOD-01`) = BIZ DATA, the only fully-populated real vendor; rows
 | `pravo` | Rozhodné právo (ISO) | D | ditto |
 | `naklad` | Roční náklad | D | ditto |
 | `mena` | Měna (ISO 4217) | D | ditto |
-| `ulozeni`,`zeme_posk`,`lok_dat`,`lok_zprac`,`citlivost` | Uložení dat / Země poskytování / Lokace dat / Lokace zpracování / Citlivost dat | E | **entered directly on 07, NOT derived from 08** (moved into the "DATA A LOKACE" block in v6); BIZ DATA only |
-| `subst` | Substituovatelnost | E | list `Substituce`; BIZ DATA only (`"Nenahraditelný"`) |
-| `duvod_subst` | Důvod obtížné substituce | E | list `DuvodSubst`; BIZ DATA only |
-| `audit` | Poslední audit | E | date; BIZ DATA only |
-| `exit` | Exit plán – stav | E | list `ExitPlanStav`; BIZ DATA only (`"K revizi"`) |
-| `reint` | Možnost reintegrace | E | list `Reintegrace`; BIZ DATA only |
-| `dopad_sluzby` | Dopad přerušení služby | E | list `DopadSluzby`; BIZ DATA only |
-| `alt_posk`,`alt_nazev` | Alternativní poskytovatelé / název | E | list `AltPosk`; BIZ DATA only (`alt_posk="Ne"`) |
-| `ctpp` | CTPP dle ESA | E | list `AnoNeNeurceno`; BIZ DATA=`"Ne"` — ESA-designated status, informative only, **not** used in `tier` |
+| `ulozeni`,`zeme_posk`,`lok_dat`,`lok_zprac`,`citlivost` | Uložení dat / Země poskytování / Lokace dat / Lokace zpracování / Citlivost dat | E | **entered directly on 07, NOT derived from 08** (moved into the "DATA A LOKACE" block in v6); Demo Vendor only |
+| `subst` | Substituovatelnost | E | list `Substituce`; Demo Vendor only (`"Nenahraditelný"`) |
+| `duvod_subst` | Důvod obtížné substituce | E | list `DuvodSubst`; Demo Vendor only |
+| `audit` | Poslední audit | E | date; Demo Vendor only |
+| `exit` | Exit plán – stav | E | list `ExitPlanStav`; Demo Vendor only (`"K revizi"`) |
+| `reint` | Možnost reintegrace | E | list `Reintegrace`; Demo Vendor only |
+| `dopad_sluzby` | Dopad přerušení služby | E | list `DopadSluzby`; Demo Vendor only |
+| `alt_posk`,`alt_nazev` | Alternativní poskytovatelé / název | E | list `AltPosk`; Demo Vendor only (`alt_posk="Ne"`) |
+| `ctpp` | CTPP dle ESA | E | list `AnoNeNeurceno`; Demo Vendor=`"Ne"` — ESA-designated status, informative only, **not** used in `tier` |
 | `cif` | Podporuje CIF | D | see §2.3 |
 | `aktiva_n`,`proc_n`,`cif_proc_n` | Aktiva/Procesy/CIF procesy (počet) | D | link counts, see §2.3 |
 | `max_krit` | Max kritičnost aktiv | D | `CHOOSE(h_rank,...)` from `MAXIFS` over 10, see §2.3 |
 | `tier` | Klasifikace dodavatele | D | **the** vendor-tier rule, see §2.3 |
-| `ea_op..ea_konc` (9 fields) | Ex-ante: operační/právní/IKT/reputační/důvěrnost/dostupnost dat/lokace dat/lokace poskytovatele/koncentrace IKT | E | list `ExAnteHodn` (OK/Riziko/Nerelevantní); BIZ DATA fully seeded (8×OK, 1×Riziko) |
-| `ea_datum` | Ex-ante posouzení (datum) | E | BIZ DATA only |
-| `faze` | Fáze posouzení | E | list `Faze`; BIZ DATA=`"Průběžná"` |
-| `dd_stav` | Due diligence – stav | E | list `DueDiligenceStav`; BIZ DATA=`"Dokončeno s výhradami"` |
-| `monitoring` | Poslední monitoring (datum) | E | BIZ DATA only |
+| `ea_op..ea_konc` (9 fields) | Ex-ante: operační/právní/IKT/reputační/důvěrnost/dostupnost dat/lokace dat/lokace poskytovatele/koncentrace IKT | E | list `ExAnteHodn` (OK/Riziko/Nerelevantní); Demo Vendor fully seeded (8×OK, 1×Riziko) |
+| `ea_datum` | Ex-ante posouzení (datum) | E | Demo Vendor only |
+| `faze` | Fáze posouzení | E | list `Faze`; Demo Vendor=`"Průběžná"` |
+| `dd_stav` | Due diligence – stav | E | list `DueDiligenceStav`; Demo Vendor=`"Dokončeno s výhradami"` |
+| `monitoring` | Poslední monitoring (datum) | E | Demo Vendor only |
 | `hotovo` | Hotovo? | D | completeness flag, incl. ex-ante-date requirement for Kritický/Významný |
 | `poznamka` | Poznámka | E | free text |
 | `vyskyt` | Výskyt (orientačně) | E | **static import count**, seeded from source `occ` — a for-reference count from the original raw import, distinct from the live `aktiva_n`/`proc_n` |
@@ -277,7 +281,7 @@ contract fields are always derived from here, never entered directly.
 | Col | Header | E/D | Notes |
 |---|---|---|---|
 | A | ID smlouvy | D | `"SML-"+row`; row 1 hardcoded literal `"SML-001"` |
-| B | Ref. smlouvy (RoI) | E | seeded `"SML-2020-001"` for BIZ DATA's contract |
+| B | Ref. smlouvy (RoI) | E | seeded `"DEMO-001"` for Demo Vendor's contract |
 | C | Interní číslo smlouvy (TAS/SAP) | E | none seeded |
 | D | Systém evidence | E | list `SystemEvidence` (TAS/SAP/Jiné) |
 | E | Dodavatel (ID) | E | list `DodavateleID`; seeded `"DOD-01"` |
@@ -288,9 +292,9 @@ contract fields are always derived from here, never entered directly.
 | J | Předmět / popis | E | seeded |
 | K | Služba IKT v rozsahu RoI | E | list `AnoNe`; seeded `"Ano"` — **this flag gates which RoI B_02.01/B_02.03/B_03.x/B_04.01 rows get populated** (see §4) |
 | L, M | Zahájení / Ukončení | E | dates; seeded (`konec="9999-12-31"` = open-ended) |
-| N, O | Výpovědní doba entita/poskytovatel (dny) | E | seeded 180/180 |
+| N, O | Výpovědní doba entita/poskytovatel (dny) | E | supplied by the private contract |
 | P | Rozhodné právo (ISO) | E | seeded `"CZ"` |
-| Q | Roční náklad | E | seeded 4 500 000 |
+| Q | Roční náklad | E | supplied by the private contract |
 | R | Měna (ISO 4217) | E | seeded `"CZK"` |
 | S | Řetězec subdodávek (odvozeno) | D | `vendor & " → " & TEXTJOIN(rank-2 subs) & " → " & TEXTJOIN(rank-3 subs)` — **display only goes 2 tiers deep**, even though the underlying rank chain on 09 can recurse further |
 | T | Poznámka | E | |
@@ -396,12 +400,12 @@ cols, **0 rows seeded**): `ID vazby`(D), `Závislé aktivum (ID)`(E),
 feed DQ-37 "podpůrné úroveň < závislé úroveň" direction check).
 
 **`10_Vazby_aktivum_dodavatel`** (`VAD_COLS`, `sheets_vendors.py:400-405`,
-17 cols; 2 seed rows, both Veris↔BIZ DATA): `ID vazby`(D), `ID aktiva`(E),
+17 cols; 2 seed rows, both DemoCore↔Demo Vendor): `ID vazby`(D), `ID aktiva`(E),
 `ID dodavatele`(E), `Aktivum (název)`(D), `Dodavatel (název)`(D), `Role
 dodavatele`(E, list `RoleDodavatele`; seed = `Dodává`/`Spravuje`), `Typ ICT
 služby (S-kód)`(E, list `SKodyKod`; seed = `S02`/`S14`), `ICT služba
 (název)`(D, `INDEX/MATCH` into S-code table), `Ref. smlouvy`(E, list
-`SmlouvyRef`; seed `SML-2020-001`), `Míra závislosti (u CIF)`(E, list
+`SmlouvyRef`; seed `DEMO-001`), `Míra závislosti (u CIF)`(E, list
 `Reliance`; seed `"Úplná závislost"`), `Výsledná kritičnost aktiva`(D,
 XLOOKUP 04), `pomocný rank`(D, hidden, `MATCH` into `TridyKrit`),
 `Aktivum podporuje CIF`(D, XLOOKUP 04's `cif`), `Kontrola duplicit`(D),
@@ -425,7 +429,7 @@ sections on one sheet**:
   enumerated via nested `INDEX/MATCH/AGGREGATE` against the running
   cumulative count on 10. This is the **full transitive process↔vendor
   expansion**; `build.py:_pairs_total()` computes it in Python as `2 ×
-  (# of 05-rows for veris)` (only Veris has VAD seed rows) `= 106`,
+  (# of 05-rows for democore)` (only DemoCore has VAD seed rows) `= 106`,
   matching `build_expected.json.pairs_total`.
 
 ---
@@ -643,8 +647,8 @@ hodnota_subj = IF(typ_subj="Dodavatel",
 
 ### 2.5 Worked example (golden path — used by the builder's own gate-3 assertions, `verify.py:157-171`)
 
-**Veris** (asset `AKT-006`, primary process = *Prodej a distribuce › Sjednání
-pojištění › Česko (ČR) – online sjednání*): overlay sets `C=I=A=Au=5,
+**DemoCore** (asset `DEMO-A`, primary process = *Služba Alfa › Zadání
+požadavku › Ukázkový kanál*): overlay sets `C=I=A=Au=5,
 klient=reg=5, nahr=5, zavis=4` (`seed.py:235-241`).
 - `hodnota` = MAX(5,5,5,5) = **5**.
 - `skore` (weighted) = `5·0.1+5·0.1+5·0.2+5·0.1+5·0.2+5·0.2+5·0.05+4·0.05` =
@@ -654,11 +658,11 @@ klient=reg=5, nahr=5, zavis=4` (`seed.py:235-241`).
   is enough, regardless of the two process-inherited fields).
 - `h_rank` = MAX(proc_krit, 4, 4, 4, CIF-floor) = **4** ⇒ `vysledna` =
   **Kritická**. `klas8` = **Kritické**.
-- Asset `cif` = Ano (Veris is linked, via 05, to at least one of the 79
+- Asset `cif` = Ano (DemoCore is linked, via 05, to at least one of the 79
   CIF-flagged processes — confirmed by `build.py:58`:
-  `vendor_kdf = {"DOD-01"} if asset_kdf.get("veris") else set()`).
+  `vendor_kdf = {"DOD-01"} if asset_kdf.get("democore") else set()`).
 
-**BIZ DATA** (vendor `DOD-01`): via the 2 seeded VAD rows (Veris↔DOD-01,
+**Demo Vendor** (vendor `DOD-01`): via the 2 seeded VAD rows (DemoCore↔DOD-01,
 roles Dodává/Spravuje), `10!K` (Výsledná kritičnost aktiva) = Kritická,
 `10!M` (Aktivum podporuje CIF) = Ano ⇒ `07!cif`=Ano ⇒ `cif_ret`=Ano ⇒
 **`tier = "Kritický dodavatel"`**. Contract seed: `subst="Nenahraditelný"`,
@@ -730,7 +734,7 @@ migration, while neither deprecated value is offered for new UI selections.
 | `UrovenAktiva` | A – primární, B – podpůrné, C – infrastrukturní |
 | `TypZavislostiAktiv` | Běhová (runtime), Datová, Síťová / infrastrukturní, Bezpečnostní, Zálohovací / recovery, Provozní, Jiná |
 | `SystemEvidence` | TAS, SAP, Jiné |
-| `VlastnickyUtvar` | Obchodní úsek, UW, LPU, Provoz, Finance, Právní a compliance, Risk management, IT, HR, Marketing, Interní audit, Produkt |
+| `VlastnickyUtvar` | See the department choices in the reference service. |
 | `BcmVazba` | Ano, Ne, Neposouzeno, Nerelevantní |
 | `KlasifikaceDat` | Bez dat / nerelevantní, Veřejná data, Interní data, Důvěrná data, Vysoce důvěrná / regulovaná data, Neposouzeno |
 | `ModelNasazeni` | On-premise, Cloud, SaaS, PaaS, IaaS, Hybrid, Externě hostováno, Neposouzeno, Nerelevantní |
@@ -793,17 +797,7 @@ with `ZemeList` order (used via `INDEX(ZemeKategorie, MATCH(zeme,
 ZemeList))`, not a dictionary lookup in Excel):
 `CZ→ČR; SK,DE,AT,NL,PL,IE,FR,LU→EU; GB,US→mimo EU`.
 
-**`OWNER_UTVAR_MAP`** (`seed.py:167-180`) — deterministic free-text-owner →
-department prefill, used identically on both 03 and 04 (`sheets_core.py:219-223,
-437-441`); keys outside this map (role-style owners, "X / Y" combinations,
-"k ověření") are left blank by design (DQ-43/44 queue):
-```
-Úsek LPU→LPU · Úsek UW→UW · IT, Úsek IT, Vedoucí IT→IT ·
-Provozní úsek→Provoz · Úsek právní a compliance→Právní a compliance ·
-Úsek interního auditu→Interní audit · Finanční úsek→Finance ·
-Marketing→Marketing · Produktový úsek, Vývoj produktu→Produkt ·
-Obchodní úsek→Obchodní úsek · HR úsek→HR · Risk management→Risk management
-```
+**`OWNER_UTVAR_MAP`** is the private owner-to-department mapping used on both sheets. For example, a fictional “Team A” maps to “Department A”. Unmatched keys remain blank for DQ-43/44.
 
 **`BIA_CRIT_TO_TRIDA`** (`seed.py:182-185`) — BIA aggregate-criticality
 (`Kalkulačka_rizik_aktiv`, 3-tier scale `{1,3,4}`) → `predbezna` class:
@@ -963,8 +957,7 @@ implementation itself, not a data-quality gap for business users to fix.
 | `P_GdprMinC` | 3 | GDPR asset: minimum confidentiality (C) ≥ — proposal, pending MŘR sign-off |
 
 **Text parameters (`PARAM_TXT`)**: `P_Verze="1.0"` (methodology version —
-**not** wired to the `VerzeMet` enum list, see §8); `P_Entita="Slavia
-pojišťovna a.s."`; `P_LEI="LEI-DOPLNIT"` (placeholder, must be filled before
+**not** wired to the `VerzeMet` enum list, see §8); `P_Entita="Demo Insurance a.s."`; `P_LEI="LEI-DOPLNIT"` (placeholder, must be filled before
 submission).
 
 **Date parameters (`PARAM_DATE`)**: `P_RefDatum="2026-07-03"` (reference
@@ -1001,22 +994,17 @@ literally concatenate the current parameter value into explanatory prose).
 | Assets where BIA upgraded the criticality vs. the rough source mapping | 51 |
 
 Cross-checked against `build_expected.json`: `n_kdf=79` CIF processes,
-`n_krit_vendors=26` (25 candidates + BIZ DATA), `n_risks=8`,
-`pairs_total=106` derived process↔vendor pairs, `veris_id="AKT-006"`.
+`n_krit_vendors=26` (25 candidates + Demo Vendor), `n_risks=8`,
+`pairs_total=106` derived process↔vendor pairs, `democore_id="DEMO-A"`.
 
 ### 7.2 Curated overlays (`seed.py:235-254`)
 
-- **`VERIS_OVERLAY`** — the one asset with a full curated RTS-grade record:
+- **`DEMOCORE_OVERLAY`** — the one asset with a full curated RTS-grade record:
   `popis, umisteni, bus/ict vlastník, C=I=A=Au=5, klient=reg=5, nahr=5,
   zavis=4, internet=Ne, stav=V provozu, typ=Aplikace, uroven=A – primární,
   klasdat=Vysoce důvěrná / regulovaná data, nasazeni=On-premise`.
-- **`BIZ_DATA`** — the one vendor with a full curated record: legal
-  identity, `sml=SML-2020-001` (Rámcové/master, 2020-01-01→9999-12-31,
-  180/180-day notice, CZ law, 4 500 000 CZK/yr), data/location fields,
-  `citlivost=Vysoká, subst=Nenahraditelný, duvod=Obojí`, 9-field ex-ante
-  block (8×OK, 1×Riziko), `exit=K revizi, reint=Velmi složitá,
-  dopad=Vysoký, alt=Ne, ctpp=Ne`, `faze=Průběžná, dd=Dokončeno s
-  výhradami`.
+- The primary vendor has one full record, with identity, contract, location,
+  substitutability, audit, exit and due diligence fields in the private source.
 
 ### 7.3 `THREATS` — 16 curated catalog entries (`seed.py:256-289`)
 
@@ -1030,10 +1018,8 @@ integrity dat; Fyzická událost (požár, povodeň).
 
 ### 7.4 `RISKS` — 8 curated risk records (`seed.py:314-357`)
 
-5 asset risks (veris, e-mail, lan/internet, vpn, doménový server), 2 vendor
-risks (both `__bizdata__`, one accepted-above-tolerance with a full
-board-level acceptance rationale), 1 process risk (Regulatorní
-reporting/DORA reporting). This is the entirety of the seeded risk
+Five asset risks, two risks for the primary vendor (including a documented
+acceptance above tolerance), and one process risk. This is the entirety of the seeded risk
 register; `RIZ_N=300` leaves 292 open rows.
 
 ---

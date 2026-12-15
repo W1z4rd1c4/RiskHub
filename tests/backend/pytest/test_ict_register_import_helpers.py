@@ -78,16 +78,12 @@ class TestSmallMappers:
         assert join_aliases(None) is None
         assert join_aliases(["CCS", "Core Claims"]) == "CCS; Core Claims"
 
-    def test_licensed_activity_rule_is_the_builders_verbatim(self) -> None:
-        # Support-function areas (builder sheets_core.py:225-231).
-        assert licensed_activity_for_l0("IT provoz a bezpečnost") == LICENSED_ACTIVITY_SUPPORT
-        assert licensed_activity_for_l0("Finance a účetnictví") == LICENSED_ACTIVITY_SUPPORT
-        assert licensed_activity_for_l0("Řízení dodavatelů a outsourcingu") == LICENSED_ACTIVITY_SUPPORT
-        # Everything else is non-life — INCLUDING the rule/data spelling
-        # mismatches the workbook shipped with (fidelity over cleanup).
-        assert licensed_activity_for_l0("Likvidace škod") == LICENSED_ACTIVITY_NON_LIFE
-        assert licensed_activity_for_l0("BCM, DR, krizové řízení a dostupnost") == LICENSED_ACTIVITY_NON_LIFE
-        assert licensed_activity_for_l0("Regulatorní reporting") == LICENSED_ACTIVITY_NON_LIFE
+    def test_licensed_activity_uses_exact_private_area_membership(self) -> None:
+        areas = frozenset({"Demo A", "Demo B", "Demo C"})
+        for name in areas:
+            assert licensed_activity_for_l0(name, areas) == LICENSED_ACTIVITY_SUPPORT
+        assert licensed_activity_for_l0("Demo A and B", areas) == LICENSED_ACTIVITY_NON_LIFE
+        assert licensed_activity_for_l0("Demo D", areas) == LICENSED_ACTIVITY_NON_LIFE
 
     def test_asset_preliminary_criticality_bia_wins_then_source_class(self) -> None:
         bia_map = {1: "Nízká", 3: "Vysoká", 4: "Kritická"}

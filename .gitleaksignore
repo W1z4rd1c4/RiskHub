@@ -6,8 +6,8 @@
 c01491201c5136cfe68cad8b0a1e1f3fc14b0816:scripts/install_lib/doctor.py:generic-api-key:20
 697ece9e12e4ba0b3a0844a35f1fce5a5fdc8dbf:scripts/install_lib/doctor.py:generic-api-key:20
 
-# Historical workflow KEEP value is commit 125de63e7c482fe38f13df36c9ce9ef57d577cfa, not a credential.
-90d89d48af5e11442ef4867405e7cd177b89167a:.github/workflows/identity-obsolete-runs.yml:generic-api-key:27
+# Historical workflow KEEP value is commit 89cec715e2f48acf49f7a6951e1e1a49af46166b, not a credential.
+d3b7efdfa4609f0850ef2ab4b5fe0939dc99e6b0:.github/workflows/identity-obsolete-runs.yml:generic-api-key:27
 
 # Dummy TESTKEY text in legacy certificate fixtures.
 7adf0d1d5468f4e095307456a7edc961957b5331:tests/backend/pytest/test_deploy_cli_contracts.py:private-key:699

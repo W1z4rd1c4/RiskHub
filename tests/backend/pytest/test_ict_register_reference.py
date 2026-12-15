@@ -285,7 +285,7 @@ async def test_parameter_set_exposes_all_23_workbook_parameters_with_version(cli
 
     # Text and date parameters.
     assert parameters["P_Verze"]["value"] == "1.0"
-    assert parameters["P_Entita"]["value"] == "Slavia pojišťovna a.s."
+    assert parameters["P_Entita"]["value"] == "Demo Insurance a.s."
     assert parameters["P_LEI"]["value"] == "LEI-DOPLNIT"
     assert parameters["P_RefDatum"] == {
         "name": "P_RefDatum",

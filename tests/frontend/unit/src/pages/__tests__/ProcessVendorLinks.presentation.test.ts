@@ -52,8 +52,8 @@ describe('Process vendor-links presentation helpers', () => {
     });
 
     it('names the Vendor end from the server-embedded display name, never a raw id', () => {
-        expect(processVendorLinkRowName(sampleLink({ vendor_name: 'BIZ DATA' }), 'Unknown vendor')).toBe(
-            'BIZ DATA'
+        expect(processVendorLinkRowName(sampleLink({ vendor_name: 'Demo Vendor' }), 'Unknown vendor')).toBe(
+            'Demo Vendor'
         );
         expect(processVendorLinkRowName(sampleLink(), 'Unknown vendor')).toBe('Unknown vendor');
     });

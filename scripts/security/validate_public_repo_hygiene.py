@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import re
@@ -62,6 +63,55 @@ FORBIDDEN_TRACKED_PATHS = (
     "presentation.html",
 )
 
+# Block known private inputs even if renamed or added with git add --force.
+# These cover the v6 workbook, three builder files and the assignment map.
+PRIVATE_ICT_DIGESTS = frozenset({
+    "29a364885cc7d1c1abbc389a988cc85487f5b081d63f75051478e27a78d4bf04",
+    "9b635405b06668a45253a9bd5e977158a81ea23e6b391b94c048af89fd086110",
+    "0508dcd986d4780965ca3ea0f2f2b6fe97e58412c439ced8bbccffdd9f2c0d91",
+    "58d66b14227ee5dbb39e036c9ebce0a5a675826ca717bb394c993453284ab242",
+    "56eadf535139ce38815f1448c87b03b17faa46c44bb0057f385b5f2373e50a5a",
+})
+PRIVATE_ICT_NAMES = (
+    "ict-register-accountability-map*.json",
+    "*registr*aktiv*.xlsx",
+    "*ict*register*.xlsx",
+    "private-register.xlsx",
+)
+PRIVATE_ICT_BUILDER_FILES = {"seed.py", "source_data.json", "build_expected.json"}
+
+
+def _private_ict_path(path: Path) -> bool:
+    name = path.name.casefold()
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in PRIVATE_ICT_NAMES) or (
+        path.parent.name.casefold() == "builder" and name in PRIVATE_ICT_BUILDER_FILES
+    )
+
+
+def _private_ict_document(text: str) -> bool:
+    """Recognize reformatted exports and individual rows without printing them."""
+    if "source_owner" not in text and "vpd_direct" not in text and "\\u" not in text:
+        return False
+    try:
+        document = json.loads(text.lstrip("\ufeff"))
+    except (ValueError, RecursionError):
+        return False
+    pending = [document]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, list):
+            pending.extend(value)
+        elif isinstance(value, dict):
+            if {"assets", "processes", "providers", "vpa", "vpd_direct"} <= value.keys():
+                return True
+            if "source_owner" in value and (
+                {"l0", "l1", "l2"} <= value.keys() or {"key", "display"} <= value.keys()
+            ):
+                return True
+            pending.extend(value.values())
+    return False
+
+
 FORBIDDEN_CONTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "absolute local file URI",
@@ -117,12 +167,12 @@ def _run_git(*args: str) -> process.CompletedProcess[str]:
 
 
 def tracked_files() -> list[Path]:
-    result = _run_git("ls-files")
+    result = _run_git("ls-files", "-z")
     if result.returncode != 0:
         raise RuntimeError(
             f"git ls-files failed:\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
         )
-    return [Path(line) for line in result.stdout.splitlines() if line.strip()]
+    return [Path(line) for line in result.stdout.split("\0") if line]
 
 
 def _normalize_rel_path(raw_path: str) -> Path | None:
@@ -139,11 +189,17 @@ def _normalize_rel_path(raw_path: str) -> Path | None:
         return None
 
 
-def _decode_text(path: Path) -> str | None:
+def _file_findings(rel_path: Path) -> list[HygieneFinding]:
+    findings = path_findings(rel_path)
+    path = REPO_ROOT / rel_path
+    if path.is_symlink() or not path.is_file():
+        return findings
     raw = path.read_bytes()
-    if b"\0" in raw[:8192]:
-        return None
-    return raw.decode("utf-8", errors="replace")
+    if hashlib.sha256(raw).hexdigest() in PRIVATE_ICT_DIGESTS:
+        findings.append(HygieneFinding("content", "private ICT import input", rel_path.as_posix()))
+    elif b"\0" not in raw[:8192]:
+        findings.extend(content_findings(rel_path, raw.decode("utf-8", errors="replace")))
+    return findings
 
 
 def _trim_match(value: str) -> str:
@@ -192,6 +248,8 @@ def _line_findings(
 def path_findings(rel_path: Path) -> list[HygieneFinding]:
     path_posix = rel_path.as_posix()
     findings: list[HygieneFinding] = []
+    if _private_ict_path(rel_path):
+        findings.append(HygieneFinding("tracked_path", "private ICT import path", path_posix))
     if path_posix in FORBIDDEN_TRACKED_PATHS:
         findings.append(
             HygieneFinding(
@@ -215,6 +273,8 @@ def path_findings(rel_path: Path) -> list[HygieneFinding]:
 
 def content_findings(rel_path: Path, text: str) -> list[HygieneFinding]:
     findings: list[HygieneFinding] = []
+    if _private_ict_document(text):
+        return [HygieneFinding("content", "private ICT register data", rel_path.as_posix())]
     for line_no, line in enumerate(text.splitlines(), start=1):
         findings.extend(
             _line_findings(
@@ -231,15 +291,7 @@ def content_findings(rel_path: Path, text: str) -> list[HygieneFinding]:
 def scan_repo() -> list[HygieneFinding]:
     findings: list[HygieneFinding] = []
     for rel_path in tracked_files():
-        findings.extend(path_findings(rel_path))
-        abs_path = REPO_ROOT / rel_path
-        try:
-            text = _decode_text(abs_path)
-        except OSError:
-            continue
-        if text is None:
-            continue
-        findings.extend(content_findings(rel_path, text))
+        findings.extend(_file_findings(rel_path))
     return findings
 
 
@@ -256,14 +308,7 @@ def scan_paths(raw_paths: list[str]) -> list[HygieneFinding]:
         if not abs_path.exists() or abs_path.is_dir():
             continue
 
-        findings.extend(path_findings(rel_path))
-        try:
-            text = _decode_text(abs_path)
-        except OSError:
-            continue
-        if text is None:
-            continue
-        findings.extend(content_findings(rel_path, text))
+        findings.extend(_file_findings(rel_path))
     return findings
 
 
@@ -281,6 +326,10 @@ def scan_history_patch_output(output: str) -> list[HygieneFinding]:
         match = DIFF_HEADER_RE.match(line)
         if match:
             current_path = Path(match.group(2))
+            if current_commit and _private_ict_path(current_path):
+                findings.append(HygieneFinding(
+                    "tracked_path", "private ICT import path", current_path.as_posix(), commit=current_commit
+                ))
             continue
 
         if current_commit is None:

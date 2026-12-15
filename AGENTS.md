@@ -258,7 +258,8 @@ Canonical Source: `docs/deployment/security-checklist.md`, `docs/deployment/READ
 
 - Never commit real secrets or environment values.
 - Generate transient signing keys and private keys for tests. Keep all source and test files in scope for Gitleaks. Fix a flagged value at its source whenever possible. Rotate any exposed credential.
-- For an unavoidable historical false positive, document the reason and review date, then use an approved fingerprint for the exact commit, file, rule and line. Keep the certified ICT map exception tied to its exact path, literal identifier and verified file digest. Never exclude entire paths, directories or placeholder patterns.
+- For an unavoidable historical false positive, document the reason and review date, then use an approved fingerprint for the exact commit, file, rule and line. Never exclude entire paths, directories or placeholder patterns.
+- Keep ICT workbooks, builder files and ownership maps outside Git and build contexts. Only the assigned owners are synthetic. Use generated fixtures, fictional names and reserved example domains in code, tests and documentation.
 - Keep the API, scheduler and database task images non-root from startup. Prepare log volume permissions outside the containers.
 - Production defaults must keep:
   - `DEBUG=false`

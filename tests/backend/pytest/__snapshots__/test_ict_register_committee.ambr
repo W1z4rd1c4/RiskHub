@@ -180,7 +180,7 @@
           'rank': 2,
           'risk_id': 2,
           'status_label': None,
-          'subject_label': 'Veris',
+          'subject_label': 'DemoCore',
           'threat_label': None,
           'vs_tolerance': 'V toleranci',
         }),
@@ -188,7 +188,7 @@
       'top_vendors': list([
         dict({
           'cif_process_count': 1,
-          'name': 'BIZ DATA',
+          'name': 'Demo Vendor',
           'rank': 1,
           'tier': 'Kritický dodavatel',
           'vendor_id': 1,
@@ -289,7 +289,7 @@
             dict({
               'entity_id': 1,
               'entity_type': 'asset_vendor_link',
-              'label': 'Veris ↔ BIZ DATA (S02)',
+              'label': 'DemoCore ↔ Demo Vendor (S02)',
               'missing': list([
                 dict({
                   'code': None,
@@ -424,7 +424,7 @@
             dict({
               'entity_id': 1,
               'entity_type': 'vendor',
-              'label': 'BIZ DATA',
+              'label': 'Demo Vendor',
               'missing': list([
                 dict({
                   'code': None,
@@ -468,7 +468,7 @@
             dict({
               'entity_id': 1,
               'entity_type': 'asset_vendor_link',
-              'label': 'Veris ↔ BIZ DATA (S02)',
+              'label': 'DemoCore ↔ Demo Vendor (S02)',
               'missing': list([
                 dict({
                   'code': None,
@@ -528,7 +528,7 @@
             dict({
               'entity_id': 1,
               'entity_type': 'asset_vendor_link',
-              'label': 'Veris ↔ BIZ DATA (S02)',
+              'label': 'DemoCore ↔ Demo Vendor (S02)',
               'missing': list([
                 dict({
                   'code': None,

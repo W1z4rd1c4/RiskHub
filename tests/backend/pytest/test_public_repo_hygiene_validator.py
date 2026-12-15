@@ -214,3 +214,51 @@ def test_unreviewed_patch_fails_and_reports_the_full_count(
     report = json.loads(capsys.readouterr().out)
     assert report["finding_count"] == report["baseline"]["residual_count"] == 1
     assert report["baseline"]["accepted_count"] == 0
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "docs/private/ict-register-accountability-map.synthetic.json",
+        "PRIVATE-REGISTER.xlsx",
+        "inputs/ICT_Register_v6.xlsx",
+        "input/builder/source_data.json",
+        "builder/build_expected.json",
+        "origin/builder/seed.py",
+    ],
+)
+def test_private_import_paths_rejected_even_when_force_added(filename: str) -> None:
+    assert MODULE.path_findings(Path(filename))
+    output = f"{MODULE.PATCH_COMMIT_PREFIX}{'a' * 40}\ndiff --git a/{filename} b/{filename}\n"
+    assert MODULE.scan_history_patch_output(output)[0].commit == "a" * 40
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"assets": [{"source_owner": "demo", "key": "item-1", "display": "Example"}]},
+        [{"source_owner": "demo", "l0": "Area", "l1": "Action", "l2": None}],
+        {"assets": [], "processes": [], "providers": [], "vpa": [], "vpd_direct": []},
+    ],
+)
+def test_renamed_private_content_is_rejected_without_echoing_rows(body: object) -> None:
+    for indent in (None, 4):
+        findings = MODULE.content_findings(Path("arbitrary.data"), json.dumps(body, indent=indent))
+        assert [f.reason for f in findings] == ["private ICT register data"]
+        assert findings[0].match is None
+        assert "demo" not in MODULE.render_text(findings)
+
+
+def test_import_check_blocks_renamed_binary_and_allows_ordinary_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    monkeypatch.setattr(MODULE, "REPO_ROOT", tmp_path)
+    payload = b"demo\x00workbook"
+    monkeypatch.setattr(MODULE, "PRIVATE_ICT_DIGESTS", {hashlib.sha256(payload).hexdigest()})
+    (tmp_path / "copy.bin").write_bytes(payload)
+    (tmp_path / "normal.json").write_text('{"source_owner": "demo", "metadata": {}}', encoding="utf-8")
+    findings = MODULE.scan_paths(["copy.bin", "normal.json"])
+    assert [f.reason for f in findings] == ["private ICT import input"]
+    assert findings[0].path == "copy.bin"
