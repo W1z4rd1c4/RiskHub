@@ -360,11 +360,12 @@ The September dependency backlog has separate decisions for each migration.
 
 - [Runtime baselines: Node 26 / Python 3.14](https://github.com/W1z4rd1c4/RiskHub/issues/222).
 - [Frontend framework, styling and tooling migrations](https://github.com/W1z4rd1c4/RiskHub/issues/223).
-  The migration decisions are recorded on the issue. `eslint-plugin-react-hooks`
-  7.1 is in use and its React Compiler diagnostics are fixed in the source, not
-  disabled. `eslint-plugin-react-refresh` 0.5 is configured through its
-  `reactRefresh.configs.vite()` preset; its stricter export check keeps
-  non-component constants out of component modules.
+  The migration decisions are recorded on the issue. The lint configuration
+  uses the `eslint-plugin-react-hooks` 7.1 recommended preset. The existing
+  exception for `react-hooks/set-state-in-effect` remains because it flags page
+  resets. The migration fixed the newly reported diagnostics in source.
+  `eslint-plugin-react-refresh` 0.5 uses the `reactRefresh.configs.vite()` preset.
+  Its stricter export check keeps non-component constants out of component modules.
   Lint runs on ESLint 10 with `@eslint/js` 10 and `globals` 17.
   `eslint-plugin-jsx-a11y` 6.10.2, the latest release, still declares
   `eslint` `^3`-`^9` as its peer range, so `frontend/package.json` admits ESLint 10
