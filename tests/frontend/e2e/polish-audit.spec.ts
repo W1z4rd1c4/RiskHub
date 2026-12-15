@@ -17,6 +17,7 @@ import { loginAsDemoUser, DEMO_ACCOUNTS } from './helpers/login';
 import { expectPresentation, LOCALES, THEMES, withPresentation, type Locale, type Theme } from './helpers/presentation';
 import { waitForDataLoad } from './helpers/wait';
 import { navigateSpa } from './helpers/spaNavigate';
+import { waitForPreferencesHydration } from './helpers/waitForPreferencesHydration';
 
 type AuditRole = 'RISK_MANAGER' | 'CRO' | 'ADMIN';
 
@@ -262,6 +263,11 @@ test.describe('Polish Audit (page-by-page)', () => {
                                     current?.notes.push(`navigation: fell back to hard page.goto (SPA nav failed): ${reason}`);
                                 },
                             });
+                            // A hard navigation can finish before the new document restores its session.
+                            await waitForPreferencesHydration(page, timeoutMs);
+                            await expect(page.locator('#main-content')).toBeVisible({ timeout: timeoutMs });
+                            await expectPresentation(page, { theme, locale: language });
+                            await waitForDataLoad(page, timeoutMs);
                         }
 
                         current.finalUrl = page.url();
@@ -479,7 +485,7 @@ test.describe('Polish Audit (page-by-page)', () => {
                     await loginAsDemoUser(page, accountName);
                     await expectPresentation(page, { theme, locale: language });
 
-                    const authToken = await getDemoTokenByAccountName(accountName);
+                    const authToken = deepAudit ? await getDemoTokenByAccountName(accountName) : null;
 
                     // Post-login: core routes per role
                     const baseRoutes: string[] = role === 'ADMIN'
@@ -555,7 +561,7 @@ test.describe('Polish Audit (page-by-page)', () => {
                         }
 
                         // Expand dynamic routes from list pages (first discovered entity id).
-                        if (deepAudit) {
+                        if (authToken !== null) {
                             if (routePath === '/controls') {
                                 const id = await firstIdFromApi(page, authToken, routePath);
                                 if (id) {
