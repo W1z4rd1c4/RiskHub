@@ -76,6 +76,18 @@ async def test_trusted_host_blocks_unexpected_host_in_production_mode():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("configured", ["2001:db8::1", "[2001:db8::1]"])
+async def test_trusted_host_matches_only_the_configured_ipv6_address(configured: str):
+    app = create_app(_production_settings(allowed_hosts=[configured]))
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="https://[2001:db8::1]:9443") as client:
+        ok = await client.get("/api/v1/health")
+        assert ok.status_code == 200
+        blocked = await client.get("/api/v1/health", headers={"host": "[2001:db8::2]:9443"})
+        assert blocked.status_code == 400
+
+
+@pytest.mark.asyncio
 async def test_dev_auth_routes_are_unavailable_in_production_mode(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DEBUG", "false")
     monkeypatch.setenv("MOCK_AUTH_ENABLED", "false")

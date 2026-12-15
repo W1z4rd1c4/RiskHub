@@ -225,6 +225,11 @@ if [[ -z "$resolved_host" ]]; then
   die "Unable to resolve Host header. Provide --host-header, set SERVER_NAME in frontend env, or pass --backend-env with ALLOWED_HOSTS."
 fi
 
+# Match the bracketed IPv6 authority sent by browsers and forwarded by nginx.
+if [[ "$resolved_host" == *:*:* && "$resolved_host" != \[* ]]; then
+  resolved_host="[${resolved_host}]"
+fi
+
 if [[ "$VERBOSE" == "true" ]]; then
   log "Smoke Host header resolved: ${resolved_host} (source: ${host_source})"
 fi

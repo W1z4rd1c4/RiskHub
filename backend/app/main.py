@@ -254,7 +254,13 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(LoggingContextMiddleware, trusted_proxies=settings.trusted_proxies)
 
     if not settings.debug:
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+        # URL parsing returns bare IPv6 addresses. Starlette compares the
+        # bracketed HTTP Host literal after removing its optional port.
+        trusted_hosts = [
+            f"[{host}]" if host.count(":") > 1 and not host.startswith("[") else host
+            for host in settings.allowed_hosts
+        ]
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts)
 
     app.add_middleware(
         CORSMiddleware,

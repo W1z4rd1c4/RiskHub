@@ -455,27 +455,34 @@ class DeployConfig:
             return value
 
         public_url = require("PUBLIC_URL").rstrip("/")
-        parsed = urlparse(public_url)
+        try:
+            parsed = urlparse(public_url)
+            port = parsed.port
+        except ValueError as exc:
+            raise RenderError("PUBLIC_URL requires a valid host and port") from exc
         if (
             parsed.scheme != "https"
             or not parsed.hostname
             or parsed.path not in {"", "/"}
-            or parsed.username
-            or parsed.password
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.netloc.endswith(":")
+            or parsed.params
             or parsed.query
             or parsed.fragment
         ):
             raise RenderError(
                 "PUBLIC_URL must be an HTTPS origin only, for example https://riskhub.example.com"
             )
-        if "*" in parsed.hostname:
+        # nginx treats a leading dot as a wildcard for all subdomains.
+        if "*" in parsed.hostname or parsed.hostname.startswith("."):
             raise RenderError("PUBLIC_URL host must not contain wildcard entries")
-        if not re.fullmatch(r"[A-Za-z0-9.:-]+", parsed.hostname):
+        if ".." in parsed.hostname or not re.fullmatch(r"[A-Za-z0-9.:-]+", parsed.hostname):
             raise RenderError(
                 "PUBLIC_URL host must be an explicit DNS name or IP address"
             )
-        if parsed.port is not None:
-            _validate_port("PUBLIC_URL port", parsed.port)
+        if port is not None:
+            _validate_port("PUBLIC_URL port", port)
         for key, expected in (("CORS_ORIGINS", (public_url,)), ("ALLOWED_HOSTS", (parsed.hostname,))):
             if values.get(key) and _parse_json_string_list(key, values[key]) != expected:
                 raise RenderError(f"{key} must match the explicit PUBLIC_URL for this same-origin deployment")
@@ -713,6 +720,12 @@ class DeployConfig:
             raise RenderError("The public URL requires a hostname")
         return parsed.hostname
 
+    @property
+    def http_host(self) -> str:
+        """HTTP Host and nginx server_name use brackets around IPv6 literals."""
+        host = self.hostname
+        return f"[{host}]" if ":" in host else host
+
     def native_profile_inputs(
         self, secret_dir: Path | None
     ) -> NativeSecureProfileInputs:
@@ -849,7 +862,7 @@ class DeployConfig:
         values = {
             "FRONTEND_HOST_PORT": str(self.frontend_bind_port),
             "FRONTEND_CONTAINER_PORT": "80",
-            "SERVER_NAME": self.hostname,
+            "SERVER_NAME": self.http_host if target == "linux" else self.hostname,
         }
         if target == "docker":
             values["DOCKER_NETWORK_SUBNET"] = self.docker_network_subnet
@@ -869,7 +882,7 @@ class DeployConfig:
             "DIRECTORY_PROVIDER": self.directory_provider,
             "IDENTITY_CONTRACT_VERSION": str(IDENTITY_CONTRACT_VERSION),
             "PUBLIC_URL": self.public_url,
-            "SERVER_NAME": self.hostname,
+            "SERVER_NAME": self.http_host if target == "linux" else self.hostname,
             "CORS_ORIGINS_JSON": json.dumps([self.public_url]),
             "ALLOWED_HOSTS_JSON": json.dumps([self.hostname]),
             "TRUSTED_PROXIES_JSON": json.dumps(self.effective_trusted_proxies(target)),
@@ -921,7 +934,7 @@ def _render_linux_site(config_path: Path, release_root: str) -> str:
     return _render_template(
         TEMPLATES_DIR / "linux" / "nginx-site.conf.tmpl",
         {
-            "SERVER_NAME": config.hostname,
+            "SERVER_NAME": config.http_host,
             "FRONTEND_BIND_PORT": str(config.frontend_bind_port),
             "FRONTEND_ROOT": _template_value("--release-root", f"{release_root}/frontend/dist"),
             "BACKEND_UPSTREAM": "127.0.0.1:8000",

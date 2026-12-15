@@ -367,6 +367,28 @@ def test_renderer_rejects_wildcard_public_url_before_rendering_allowed_hosts() -
         assert "PUBLIC_URL host must not contain wildcard" in output
 
 
+@pytest.mark.parametrize(
+    "authority",
+    [".example.com", "risk..example.com", "@example.com", "example.com:", "example.com:bad"],
+)
+def test_renderer_requires_a_single_explicit_host(tmp_path: Path, authority: str) -> None:
+    config = tmp_path / "riskhub.env"
+    _write_config(config, PUBLIC_URL=f"https://{authority}")
+    render = _render_module()
+    with pytest.raises(render.RenderError, match="PUBLIC_URL"):
+        render.DeployConfig.from_env_file(config)
+
+
+def test_renderer_keeps_ipv6_brackets_at_the_http_boundary(tmp_path: Path) -> None:
+    config = tmp_path / "riskhub.env"
+    _write_config(config, PUBLIC_URL="https://[2001:db8::1]:9443")
+    render = _render_module()
+    parsed = render.DeployConfig.from_env_file(config)
+    assert parsed.hostname == "2001:db8::1"
+    assert "SERVER_NAME=2001:db8::1\n" in parsed.frontend_env("docker")
+    assert "server_name [2001:db8::1];" in render._render_linux_site(config, "/opt/riskhub")
+
+
 def test_renderer_passes_through_observability_settings() -> None:
     with tempfile.TemporaryDirectory(
         prefix="riskhub-deploy-render-observability-"
