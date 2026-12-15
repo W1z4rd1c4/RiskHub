@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import http.client
 import json
 import os
 import secrets
@@ -218,30 +217,25 @@ def _check_proxy_log(request_id: str) -> None:
 
 
 def check_proxy(root: Path, *, tls_port: int) -> None:
+    import httpx
+
     context = ssl.create_default_context(cafile=str(root / "edge.crt"))
     origin = f"https://127.0.0.1:{tls_port}"
     request_id = str(uuid.uuid4())
 
-    def request(
-        method: str, action: str, expected: int, headers: dict[str, str]
-    ) -> tuple[http.client.HTTPResponse, bytes]:
-        connection = http.client.HTTPSConnection(
-            "127.0.0.1", tls_port, timeout=15, context=context, source_address=("127.0.0.2", 0)
+    def request(method: str, action: str, expected: int, headers: dict[str, str]) -> httpx.Response:
+        # Preserve the source address checked in the API log. Each probe needs
+        # an empty cookie jar, including the deliberate missing-CSRF request.
+        transport = httpx.HTTPTransport(verify=context, trust_env=False, local_address="127.0.0.2")
+        with httpx.Client(transport=transport, trust_env=False, follow_redirects=False, timeout=15) as client:
+            response = client.request(method, f"{origin}/api/v1/auth/{action}", headers=headers)
+        _require(
+            response.status_code == expected,
+            f"Native HTTPS {action} returned {response.status_code}, expected {expected}",
         )
-        try:
-            connection.request(method, f"/api/v1/auth/{action}", headers=headers)
-            response = connection.getresponse()
-            body = response.read()
-            _require(
-                response.status == expected,
-                f"Native HTTPS {action} returned {response.status}, expected {expected}",
-            )
-            return response, body
-        finally:
-            connection.close()
+        return response
 
-    _, body = request("GET", "config", 200, {"X-Request-ID": request_id, "X-Forwarded-For": "192.0.2.1"})
-    config = json.loads(body)
+    config = request("GET", "config", 200, {"X-Request-ID": request_id, "X-Forwarded-For": "192.0.2.1"}).json()
     _require(
         config["auth_mode"] == "password"
         and config["identity"]["mode"] == "native"
@@ -254,8 +248,10 @@ def check_proxy(root: Path, *, tls_port: int) -> None:
     )
     _check_proxy_log(request_id)
     request("GET", "config", 400, {"Host": "invalid.example.com"})
-    response, _ = request("GET", "csrf", 204, {})
-    cookie = SimpleCookie(response.getheader("Set-Cookie", ""))
+    response = request("GET", "csrf", 204, {})
+    cookie = SimpleCookie()
+    for header in response.headers.get_list("set-cookie"):
+        cookie.load(header)
     token = cookie["riskhub_csrf_token"]
     _require(bool(token.value and token["secure"]), "Expected a Secure CSRF cookie")
     headers = {"Cookie": f"{token.key}={token.value}", "X-CSRF-Token": token.value}

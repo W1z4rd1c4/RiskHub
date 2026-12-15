@@ -182,6 +182,59 @@ def test_native_audit_rejects_an_unsafe_scaffold(tmp_path):
     assert not path.read_text()
 
 
+def test_native_proxy_uses_the_local_ca_and_isolates_each_cookie_jar(tmp_path, monkeypatch):
+    import secrets
+    import ssl
+
+    import httpx
+    from prod_readiness_audit import native_operator
+
+    context = ssl.create_default_context()
+    token = secrets.token_urlsafe(24)
+    requests = []
+    correlated = []
+
+    def local_context(*, cafile):
+        assert cafile == str(tmp_path / "edge.crt")
+        return context
+
+    def respond(request):
+        assert request.url.host == "127.0.0.1" and request.url.port == 12345
+        requests.append(request)
+        if request.headers["host"] == "invalid.example.com":
+            return httpx.Response(400)
+        if request.url.path == "/api/v1/auth/config":
+            return httpx.Response(200, json={
+                "auth_mode": "password",
+                "identity": {"mode": "native", "external_directory": "disabled"},
+                "local_mfa_policy": "required",
+                "password_login_enabled": True, "demo_login_enabled": False, "sso": {"enabled": False},
+            })
+        if request.url.path == "/api/v1/auth/csrf":
+            return httpx.Response(204, headers={"Set-Cookie": f"riskhub_csrf_token={token}; Path=/; Secure"})
+        assert request.url.path == "/api/v1/auth/refresh"
+        assert request.method == "POST"
+        if request.headers["origin"] != "https://127.0.0.1:12345" or "cookie" not in request.headers:
+            return httpx.Response(403)
+        assert request.headers["cookie"] == f"riskhub_csrf_token={token}"
+        assert request.headers["x-csrf-token"] == token
+        return httpx.Response(401)
+
+    def local_transport(*, verify, trust_env, local_address):
+        assert verify is context and verify.check_hostname
+        assert trust_env is False and local_address == "127.0.0.2"
+        return httpx.MockTransport(respond)
+
+    monkeypatch.setattr(ssl, "create_default_context", local_context)
+    monkeypatch.setattr(httpx, "HTTPTransport", local_transport)
+    monkeypatch.setattr(native_operator, "_check_proxy_log", correlated.append)
+    native_operator.check_proxy(tmp_path, tls_port=12345)
+    assert len(requests) == 6
+    assert correlated == [requests[0].headers["x-request-id"]]
+    assert "cookie" not in requests[4].headers
+    assert "x-csrf-token" not in requests[4].headers
+
+
 def test_native_proxy_evidence_requires_the_correlated_client(monkeypatch, capsys):
     from prod_readiness_audit.native_operator import _check_proxy_log
 

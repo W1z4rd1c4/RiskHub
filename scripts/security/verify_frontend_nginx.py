@@ -15,8 +15,6 @@ _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
-from riskhub_tools import process
-
 EXPECTED_HEADERS = {
     "x-frame-options": "DENY",
     "x-content-type-options": "nosniff",
@@ -33,6 +31,8 @@ EXPECTED_HEADERS = {
 
 
 def docker(*args: str) -> str:
+    from riskhub_tools import process
+
     return process.check_output(["docker", *args], text=True, stderr=process.STDOUT).strip()
 
 
@@ -96,8 +96,11 @@ def verify(image: str, output: Path) -> None:
             print(f"PASS {method} {path}: {status}, all security headers present exactly once", flush=True)
             return actual_headers, body
 
-        _, index = check("/", 200)
-        _, spa = check("/risks/42?tab=details", 200)
+        index_headers, index = check("/", 200)
+        spa_headers, spa = check("/risks/42?tab=details", 200)
+        for headers in (index_headers, spa_headers):
+            if "immutable" in ", ".join(headers.get("cache-control", [])) or "expires" in headers:
+                raise AssertionError("The SPA shell must not inherit the static asset cache policy")
         if spa != index:
             raise AssertionError("SPA fallback no longer serves index.html")
         check("/risks/42", 200, "HEAD")
