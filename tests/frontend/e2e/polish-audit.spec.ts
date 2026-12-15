@@ -255,6 +255,15 @@ test.describe('Polish Audit (page-by-page)', () => {
 
                         if (isPublicRoute) {
                             await page.goto(routePath);
+                            // Neither lazy public page shows a table loading marker while its module loads.
+                            if (routePath === '/landing') {
+                                const name = language === 'cs' ? 'Řízení podnikových rizik' : 'Enterprise Risk Management';
+                                await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible({ timeout: timeoutMs });
+                            } else {
+                                const picker = page.getByTestId('demo-persona-grid');
+                                await expect(picker.getByRole('button', { name: accountName })).toBeVisible({ timeout: timeoutMs });
+                            }
+                            await expectPresentation(page, { theme, locale: language });
                             await waitForDataLoad(page, timeoutMs);
                         } else {
                             await navigateSpa(page, routePath, {
