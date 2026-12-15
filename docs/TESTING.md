@@ -488,11 +488,12 @@ After each transition the probe verifies a loopback TLS certificate and sends
 requests through the shipped nginx and the rendered proxy policy. It checks the
 effective client address against the API log, native identity configuration, Host
 and Origin checks, Secure cookies and CSRF enforcement. Missing or failed evidence
-blocks release under `MC-13`. The two independent negative-network lanes cover
+blocks release under `MC-13`. Release parity checks the same three stage-specific
+success lines when it reads copied evidence. The two independent negative-network lanes cover
 both MFA policies. The operator audit uses local SMTP settings without sending mail.
 
 Run the full audit only on an isolated Linux Docker host with a local Docker Engine
-socket. The audit refuses pre-existing RiskHub service names and data volumes,
+socket. The audit refuses pre-existing RiskHub service names, network and data volumes,
 creates separate labelled storage for each method and gives a disposable
 operator access to the socket. See the [audit implementation](../scripts/security/prod_readiness_audit/README.md)
 for resource ownership and cleanup. For the offline regression tests run

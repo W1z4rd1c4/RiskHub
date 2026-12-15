@@ -15,6 +15,8 @@ import uuid
 from http.cookies import SimpleCookie
 from pathlib import Path
 
+from prod_readiness_audit.native_evidence import native_proxy_receipt
+
 
 def _replace_scaffold(path: Path, value: str) -> None:
     """Replace a placeholder without changing the owner or relaxing its mode."""
@@ -179,7 +181,9 @@ exec redis-cli --raw "$@"
         timeout=30,
     )
     expected = "OK" if stage == "deploy" else "retained"
-    _require(result.stdout.strip() == expected, f"Redis continuity check failed after {stage}")
+    # redis-cli can print an authentication error to stderr and still return
+    # a successful reply when the server does not require authentication.
+    _require(not result.stderr and result.stdout.strip() == expected, f"Redis continuity check failed after {stage}")
 
 
 def _check_proxy_log(request_id: str) -> None:
@@ -287,9 +291,7 @@ def main() -> None:
         _check_services(root, backend=args.backend_image, frontend=args.frontend_image, redis=args.redis_image)
         _check_redis_state(root, args.stage)
         check_proxy(root, tls_port=args.tls_port)
-        print(
-            f"Native HTTPS proxy passed after {args.stage} (images, Redis, client, auth, host, cookie, origin, CSRF)"
-        )
+        print(native_proxy_receipt(args.stage))
 
 
 if __name__ == "__main__":

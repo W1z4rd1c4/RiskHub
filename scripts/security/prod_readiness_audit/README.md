@@ -13,6 +13,7 @@ Folder for `scripts/security/prod_readiness_audit` implementation assets.
 - `cli.py`
 - `commands.py`
 - `docker_storage.py`
+- `native_evidence.py`
 - `native_operator.py`
 - `phases.py`
 - `run_state.py`

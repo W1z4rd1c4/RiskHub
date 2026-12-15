@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from prod_readiness_audit.artifacts import build_run_status, write_json, write_text
+from prod_readiness_audit.native_evidence import NATIVE_PROXY_STAGES, has_native_proxy_receipt
 from prod_readiness_audit.run_state import ProdReadinessRunState
 
 
@@ -304,14 +305,15 @@ def evaluate_mandatory_controls(
         )
 
     native_commands = {name: rc_by_id.get(name, 127) for name in NATIVE_LIFECYCLE_COMMAND_IDS}
-    missing_probes = [
-        stage
-        for stage in ("deploy", "upgrade", "rollback")
-        if not _log_contains(
-            state.log_dir / f"p3_native_proxy_after_{stage}.log",
-            f"Native HTTPS proxy passed after {stage}",
-        )
-    ]
+    missing_probes = []
+    for command_id, stage in NATIVE_PROXY_STAGES.items():
+        try:
+            with (state.log_dir / f"{command_id}.log").open(encoding="utf-8") as handle:
+                if has_native_proxy_receipt(handle, stage):
+                    continue
+        except (OSError, UnicodeError):
+            pass
+        missing_probes.append(stage)
     if any(native_commands.values()) or missing_probes:
         findings.append(
             _mandatory_control_finding(

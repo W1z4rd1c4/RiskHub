@@ -151,6 +151,8 @@ def _write_prod_readiness_artifact(
     command_ids: list[str] | None = None,
     security_probe_port: int = 29000,
 ) -> dict[str, object]:
+    from prod_readiness_audit.native_evidence import NATIVE_PROXY_STAGES, native_proxy_receipt
+
     reports_dir = artifact_root / "reports"
     reports_dir.mkdir(parents=True)
     logs_dir = artifact_root / "logs"
@@ -189,7 +191,9 @@ def _write_prod_readiness_artifact(
             else state.root_dir
         )
         log_path = logs_dir / f"{command_id}.log"
-        log_path.write_text(f"$ {command_text}\n\n", encoding="utf-8")
+        stage = NATIVE_PROXY_STAGES.get(command_id)
+        output = f"{native_proxy_receipt(stage)}\n" if stage else ""
+        log_path.write_text(f"$ {command_text}\n\n{output}", encoding="utf-8")
         result_path = logs_dir / f"{command_id}.result.json"
         command_rc = 1 if index < required_failures else 0
         result_path.write_text(
@@ -1490,6 +1494,21 @@ def test_release_parity_rejects_replaced_canonical_command_metadata(
         assert any(
             item["id"] == "P1-prod-readiness-evidence-invalid" for item in findings
         ), field
+
+
+@pytest.mark.parametrize("stage", ["deploy", "upgrade", "rollback"])
+def test_release_parity_rejects_truncated_or_misplaced_native_proxy_receipts(
+    tmp_path: Path, stage: str
+) -> None:
+    fingerprint = _valid_prod_readiness_fingerprint(tmp_path / "copied")
+    logs = Path(str(fingerprint["copied_to"])) / "logs"
+    path = logs / f"p3_native_proxy_after_{stage}.log"
+    header, receipt = path.read_text(encoding="utf-8").split("\n\n")
+    for invalid in ("", receipt.split(" (")[0], receipt.replace(stage, "other")):
+        path.write_text(f"{header}\n\n{invalid}", encoding="utf-8")
+        findings, decision = _evaluate_prod_readiness([fingerprint], tmp_path)
+        assert decision["decision"] == "NO-GO"
+        assert any(item["id"] == "P1-prod-readiness-evidence-invalid" for item in findings)
 
 
 def test_release_parity_prod_readiness_validation_does_not_probe_host_ports(

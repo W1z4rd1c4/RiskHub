@@ -93,7 +93,13 @@ def test_native_plan_rehearses_compatible_rollback_and_fails_closed(native_plan)
     assert failures()[0]["details"]["missing_probes"] == ["deploy", "upgrade", "rollback"]
     for stage in ("deploy", "upgrade", "rollback"):
         path = state.log_dir / f"p3_native_proxy_after_{stage}.log"
-        path.write_text(f"Native HTTPS proxy passed after {stage}\n")
+        receipt = (
+            f"Native HTTPS proxy passed after {stage} "
+            "(images, Redis, client, auth, host, cookie, origin, CSRF)\n"
+        )
+        path.write_text(receipt[: receipt.index(" (")])
+        assert stage in failures()[0]["details"]["missing_probes"]
+        path.write_text(receipt)
     assert not failures()
     for name in required:
         row = next(item for item in state.command_results if item["id"] == name)
@@ -231,6 +237,7 @@ def test_native_redis_value_survives_both_image_changes_and_is_removed(tmp_path,
     from prod_readiness_audit.native_operator import _check_redis_state
 
     store = {}
+    stderr = ""
 
     def redis(command, **_kwargs):
         assert command[:3] == ["docker", "exec", "riskhub-redis"]
@@ -244,7 +251,7 @@ def test_native_redis_value_survives_both_image_changes_and_is_removed(tmp_path,
         else:
             assert action == "GET"
             result = store.get(key, "")
-        return subprocess.CompletedProcess(command, 0, stdout=result)
+        return subprocess.CompletedProcess(command, 0, stdout=result, stderr=stderr)
 
     monkeypatch.setattr(subprocess, "run", redis)
     for stage in ("deploy", "upgrade", "rollback"):
@@ -252,6 +259,9 @@ def test_native_redis_value_survives_both_image_changes_and_is_removed(tmp_path,
     assert not store
     with pytest.raises(RuntimeError, match="Redis continuity"):
         _check_redis_state(tmp_path, "upgrade")
+    stderr = "AUTH failed"
+    with pytest.raises(RuntimeError, match="Redis continuity"):
+        _check_redis_state(tmp_path, "deploy")
 
 
 def test_audit_storage_rejects_foreign_names_and_switches_to_new_volumes(monkeypatch):

@@ -1789,6 +1789,7 @@ def test_prod_readiness_scoring_fails_protocol_probe_summary_regressions() -> No
 
 
 def test_prod_readiness_scoring_passes_semantic_mandatory_controls() -> None:
+    from prod_readiness_audit.native_evidence import native_proxy_receipt
     from prod_readiness_audit.run_state import build_run_state
     from prod_readiness_audit.scoring import NATIVE_LIFECYCLE_COMMAND_IDS, score_command_results
 
@@ -1837,7 +1838,7 @@ def test_prod_readiness_scoring_passes_semantic_mandatory_controls() -> None:
         ]
         for stage in ("deploy", "upgrade", "rollback"):
             (state.log_dir / f"p3_native_proxy_after_{stage}.log").write_text(
-                f"Native HTTPS proxy passed after {stage}\n", encoding="utf-8"
+                f"{native_proxy_receipt(stage)}\n", encoding="utf-8"
             )
 
         findings, _scorecard = score_command_results(state)

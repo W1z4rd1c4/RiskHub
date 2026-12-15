@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from prod_readiness_audit.native_evidence import NATIVE_PROXY_STAGES, has_native_proxy_receipt
 from prod_readiness_audit.phases import build_prod_readiness_phases
 from prod_readiness_audit.run_state import build_plan_state
 
@@ -380,6 +381,9 @@ def _prod_readiness_evidence_error(
         try:
             with copied_log.open(encoding="utf-8") as handle:
                 first_log_line = handle.readline().rstrip("\n")
+                stage = NATIVE_PROXY_STAGES.get(row["id"])
+                if stage and row["rc"] == 0 and not has_native_proxy_receipt(handle, stage):
+                    return f"production-readiness log lacks the native HTTPS receipt after {stage}"
         except (OSError, UnicodeError):
             return "production-readiness command matrix contains invalid log evidence"
         if first_log_line != f"$ {row['command']}":
