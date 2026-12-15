@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import importlib
 import pathlib
 
 import pytest
+
+from tests.backend.pytest._app_targets import app_module
 
 pytestmark = pytest.mark.contract
 
@@ -14,7 +15,7 @@ ADMIN = REPO_ROOT / "backend/app/api/v1/endpoints/admin"
 
 
 def _route_paths(module_name: str) -> set[str]:
-    mod = importlib.import_module(f"app.api.v1.endpoints.admin.{module_name}")
+    mod = app_module(f"app.api.v1.endpoints.admin.{module_name}")
     return {route.path for route in mod.router.routes}
 
 

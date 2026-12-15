@@ -34,14 +34,11 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 def test_core_logging_and_scheduler_facades_import_split_runtime_modules() -> None:
     import importlib
 
-    for module_name in (
-        "app.core.logging_config",
-        "app.core.logging_handlers",
-        "app.core.logging_runtime",
-        "app.core.scheduler_registry",
-        "app.core.scheduler_runtime",
-    ):
-        importlib.import_module(module_name)
+    importlib.import_module("app.core.logging_config")
+    importlib.import_module("app.core.logging_handlers")
+    importlib.import_module("app.core.logging_runtime")
+    importlib.import_module("app.core.scheduler_registry")
+    importlib.import_module("app.core.scheduler_runtime")
 
     logging_source = (REPO_ROOT / "backend" / "app" / "core" / "logging.py").read_text()
     assert "logging_config" in logging_source

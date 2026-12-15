@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._app_targets import app_module, app_object
 from tests.backend.pytest.architecture._private_api_boundary import (
     bound_object_violations,
     caller_violations,
@@ -99,35 +100,31 @@ IDENTITY_ROUTES = (
 @pytest.mark.parametrize("caller", IDENTITY_ROUTES)
 def test_identity_routes_hold_no_lifecycle_rule_object(caller: str) -> None:
     """The loaded route holds no lifecycle rule, whatever import path it could take (bound objects)."""
-    from importlib import import_module
-
-    assert bound_object_violations(import_module(caller), load_surfaces(ROOT)) == []
+    assert bound_object_violations(app_module(caller), load_surfaces(ROOT)) == []
 
 
 @pytest.mark.parametrize(
-    ("caller", "source"),
+    ("caller", "target"),
     [
-        # A public service re-exports the service-only rule; the import line names only that service.
-        ("app.api.v1.endpoints.access", "from app.services.ad_deprovision_service import flag_orphaned_items"),
-        ("app.api.v1.endpoints.users.detail", "from app.services.ad_deprovision_service import flag_orphaned_items"),
+        # A public service re-exports the service-only rule.
+        ("app.api.v1.endpoints.access", "app.services.ad_deprovision_service:flag_orphaned_items"),
+        ("app.api.v1.endpoints.users.detail", "app.services.ad_deprovision_service:flag_orphaned_items"),
         (
             "app.api.v1.endpoints.users.detail",
-            "from app.services._identity_access_lifecycle.policy import requires_break_glass_for_reenable",
+            "app.services._identity_access_lifecycle.policy:requires_break_glass_for_reenable",
         ),
         (
             "app.api.v1.endpoints.auth.refresh",
-            "import importlib\ncontain = importlib.import_module('app.services._auth_session.refresh')"
-            "._contain_rotated_refresh_replay",
+            "app.services._auth_session.refresh:_contain_rotated_refresh_replay",
         ),
     ],
 )
-def test_seeded_lifecycle_rule_reaching_a_route_by_any_path_fails(caller: str, source: str) -> None:
-    from importlib import import_module
+def test_seeded_lifecycle_rule_reaching_a_route_by_any_path_fails(caller: str, target: str) -> None:
     from types import ModuleType
 
     route = ModuleType(caller)
-    route.__dict__.update(vars(import_module(caller)))
-    exec(compile(source, caller, "exec"), route.__dict__)
+    vars(route).update(vars(app_module(caller)))
+    route.seeded_rule = app_object(target)
     assert bound_object_violations(route, load_surfaces(ROOT))
 
 

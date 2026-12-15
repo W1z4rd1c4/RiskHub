@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._app_targets import app_module
 from tests.backend.pytest.architecture._private_api_boundary import (
     declared_packages,
     load_surfaces,
@@ -54,9 +55,8 @@ def test_reachthrough_and_undeclared_planners_are_rejected(source, caller):
 
 @pytest.mark.parametrize("package", ["_register_listings", "_reporting"])
 def test_declared_root_exports_resolve_and_unknown_attribute_refuses(package):
-    from importlib import import_module
 
-    module = import_module("app.services." + package)
+    module = app_module("app.services." + package)
     assert module.__all__ == list(module.CALLER_EXPORTS)
     for name in module.__all__:
         assert getattr(module, name) is not None

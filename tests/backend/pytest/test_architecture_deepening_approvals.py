@@ -133,12 +133,11 @@ def _vendor_policy_authority_violations(source: str, module: str) -> list[str]:
 
 def _fixed_vendor_policy() -> tuple[str, str]:
     """The module behind the declared fixed-Vendor resolver, wherever the package keeps it."""
-    from importlib import import_module
 
     from app.services import _governed_mutations
 
     module = _governed_mutations.is_live_eligible_vendor_resolver.__module__
-    return inspect.getsource(import_module(module)), module
+    return inspect.getsource(inspect.getmodule(_governed_mutations.is_live_eligible_vendor_resolver)), module
 
 
 def test_fixed_vendor_policy_uses_canonical_approval_authority() -> None:

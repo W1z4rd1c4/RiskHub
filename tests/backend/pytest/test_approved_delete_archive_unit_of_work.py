@@ -23,6 +23,7 @@ from app.models import (
     Risk,
     User,
 )
+from tests.backend.pytest._app_targets import app_module
 from tests.backend.pytest.factories import create_test_control, create_test_kri, create_test_risk
 
 _MODELS = {"risk": Risk, "control": Control, "kri": KeyRiskIndicator}
@@ -42,16 +43,15 @@ def _fail_archive_audit(monkeypatch: pytest.MonkeyPatch, kind: str, replacement)
     is looked up; finding the binding by identity keeps this independent of which
     module inside the package holds the archive plan.
     """
-    import importlib
     import pkgutil
 
     from app.services import _entity_mutation_lifecycle as package
 
     module_name, function_name = _AUDIT_HOOKS[kind]
-    original = getattr(importlib.import_module(module_name), function_name)
+    original = getattr(app_module(module_name), function_name)
     patched = []
     for info in pkgutil.walk_packages(package.__path__, package.__name__ + "."):
-        module = importlib.import_module(info.name)
+        module = app_module(info.name)
         for local, value in list(vars(module).items()):
             if value is original:
                 monkeypatch.setattr(module, local, replacement)

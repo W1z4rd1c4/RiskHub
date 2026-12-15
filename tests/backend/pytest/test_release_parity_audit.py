@@ -2319,32 +2319,28 @@ def test_release_parity_audit_facade_imports_second_pass_modules() -> None:
     source = (
         REPO_ROOT / "scripts" / "security" / "release_parity_audit" / "audit.py"
     ).read_text()
-    for module_name in (
-        "cleanup",
-        "facade",
-        "fingerprints",
-        "screenshots",
-        "startup_preflight",
-        "toolchain",
+    for module in (
+        importlib.import_module("release_parity_audit.cleanup"),
+        importlib.import_module("release_parity_audit.facade"),
+        importlib.import_module("release_parity_audit.fingerprints"),
+        importlib.import_module("release_parity_audit.screenshots"),
+        importlib.import_module("release_parity_audit.startup_preflight"),
+        importlib.import_module("release_parity_audit.toolchain"),
     ):
-        importlib.import_module(f"release_parity_audit.{module_name}")
-        assert f"release_parity_audit.{module_name}" in source
+        assert module.__name__ in source
 
 
 def test_prod_readiness_shell_delegates_to_python_package() -> None:
     script_source = (
         REPO_ROOT / "scripts" / "security" / "run_prod_readiness_audit_local.sh"
     ).read_text()
-    for module_name in (
-        "artifacts",
-        "audit_inputs",
-        "cli",
-        "commands",
-        "phases",
-        "run_state",
-        "scoring",
-    ):
-        importlib.import_module(f"prod_readiness_audit.{module_name}")
+    importlib.import_module("prod_readiness_audit.artifacts")
+    importlib.import_module("prod_readiness_audit.audit_inputs")
+    importlib.import_module("prod_readiness_audit.cli")
+    importlib.import_module("prod_readiness_audit.commands")
+    importlib.import_module("prod_readiness_audit.phases")
+    importlib.import_module("prod_readiness_audit.run_state")
+    importlib.import_module("prod_readiness_audit.scoring")
     assert "prod_readiness_audit.cli" in script_source
 
 

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import importlib
 import types
+from inspect import getmodule
 
 import pytest
 
 from app.main import app
+from tests.backend.pytest._app_targets import app_module
 from tests.backend.pytest._route_inventory import find_api_route
 
 DASHBOARD_EDGES = [
@@ -71,7 +72,7 @@ def clone_with_binding(function, name, value):
 
 async def dashboard_edge(client_factory, actor, monkeypatch, edge, bypass=False):
     module_name, endpoint_name, symbol, path = edge
-    module = importlib.import_module("app.api.v1.endpoints.dashboard." + module_name)
+    module = app_module("app.api.v1.endpoints.dashboard." + module_name)
     endpoint = getattr(module, endpoint_name)
     canonical = getattr(module, symbol)
     called = []
@@ -122,7 +123,7 @@ async def monitoring_edge(client_factory, actor, monkeypatch, resource, bypass=F
         else "apply_kri_monitoring_rows"
     )
     builder = _reporting.get_export_builder(resource)
-    owner = importlib.import_module(builder.__module__)
+    owner = getmodule(builder)
     canonical = getattr(_monitoring_status, symbol)
     assert getattr(owner, symbol) is canonical
     called = []
@@ -133,7 +134,7 @@ async def monitoring_edge(client_factory, actor, monkeypatch, resource, bypass=F
 
     monkeypatch.setattr(owner, symbol, tracked)
     if bypass:
-        registry = importlib.import_module(_reporting.get_export_builder.__module__)
+        registry = getmodule(_reporting.get_export_builder)
         monkeypatch.setattr(
             registry,
             "EXPORT_BUILDERS",
@@ -195,9 +196,7 @@ async def test_cell_population_mutants_fail_the_unchanged_http_oracle(
         test_matrix_cell_opens_the_filtered_population_it_counted,
     )
 
-    implementation = importlib.import_module(
-        _dashboard_metrics.load_risks_by_cell.__module__
-    )
+    implementation = getmodule(_dashboard_metrics.load_risks_by_cell)
     if mutation == "range_bypass":
         monkeypatch.setattr(
             implementation, "build_risk_level_condition_from_ranges", lambda *args: None
@@ -257,9 +256,7 @@ async def test_cell_stale_threshold_mutant_fails_the_unchanged_update_oracle(
         test_cell_current_threshold_changes_use_existing_configuration_owner,
     )
 
-    implementation = importlib.import_module(
-        _dashboard_metrics.load_risks_by_cell.__module__
-    )
+    implementation = getmodule(_dashboard_metrics.load_risks_by_cell)
     original = implementation.get_configured_risk_level_ranges
     captured = None
 
@@ -300,9 +297,7 @@ async def test_cell_scope_bypass_mutant_fails_the_unchanged_read_authority_oracl
         test_cell_preserves_scoped_ownership_selected_department_and_permission,
     )
 
-    implementation = importlib.import_module(
-        _dashboard_metrics.load_risks_by_cell.__module__
-    )
+    implementation = getmodule(_dashboard_metrics.load_risks_by_cell)
 
     async def unrestricted(*args, **kwargs):
         return None
@@ -343,9 +338,7 @@ async def test_issue_population_mutants_fail_existing_dashboard_destination_orac
         test_existing_dashboard_destinations_match_their_counted_populations,
     )
 
-    implementation = importlib.import_module(
-        _dashboard_metrics.build_issue_summary_metrics.__module__
-    )
+    implementation = getmodule(_dashboard_metrics.build_issue_summary_metrics)
     if mutation == "department":
         original = implementation._load_scoped_issues
 
@@ -446,7 +439,7 @@ def test_monitoring_stale_time_mutants_are_detected(monkeypatch, resource):
     from app.services import _monitoring_status as monitoring
 
     projection = getattr(monitoring, "apply_" + resource + "_monitoring_rows")
-    owner = importlib.import_module(projection.__module__)
+    owner = getmodule(projection)
     symbol = "derive_" + resource + "_monitoring_snapshot"
     original = getattr(owner, symbol)
 

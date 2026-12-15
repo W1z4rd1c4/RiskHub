@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from importlib.util import resolve_name
 from pathlib import Path
 
+from tests.backend.pytest._app_targets import app_module
+
 from ._registry_policy import load_architecture_registry
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -846,11 +848,10 @@ _PRIMITIVES = (str, bytes, int, float, complex, bool, type(None))
 
 def exported_objects(surfaces: tuple[Surface, ...]) -> dict[int, list[tuple[Surface, str, object]]]:
     """`id(object)` -> every (surface, declared name, object) that exports it, from the loaded roots."""
-    from importlib import import_module
 
     result: dict[int, list[tuple[Surface, str, object]]] = {}
     for surface in surfaces:
-        package = import_module(surface.package)
+        package = app_module(surface.package)
         for name in surface.exports:
             value = getattr(package, name)
             if not isinstance(value, _PRIMITIVES):

@@ -9,6 +9,7 @@ from io import StringIO
 import pytest
 
 from app.models import Issue
+from tests.backend.pytest._app_targets import app_module
 from tests.backend.pytest.factories import create_test_kri, create_test_risk
 
 
@@ -219,7 +220,6 @@ async def _assert_http_listing_reaches_declared_canonical_planner(
             if getattr(module, canonical.__name__, None) is canonical:
                 monkeypatch.setattr(module, canonical.__name__, observed)
     if bypass_builder:
-        from importlib import import_module
         from types import FunctionType
 
         adapter_path, builder_name = {
@@ -227,7 +227,7 @@ async def _assert_http_listing_reaches_declared_canonical_planner(
             "kri": ("kris.crud.list", "build_kri_listing_plan"),
             "vendor": ("vendors.crud", "list_vendor_governance"),
         }[entity]
-        adapter = import_module("app.api.v1.endpoints." + adapter_path)
+        adapter = app_module("app.api.v1.endpoints." + adapter_path)
         builder = getattr(adapter, builder_name)
         # A realistic duplicate binding still returns the real plan and200 response,
         # while bypassing the package owner's canonical planner binding.

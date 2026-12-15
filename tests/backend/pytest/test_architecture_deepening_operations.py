@@ -12,13 +12,13 @@ their decisions, are listed in the "Family C tranche" section of
 from __future__ import annotations
 
 import ast
-import importlib
 import inspect
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
 
+from tests.backend.pytest._app_targets import app_module
 from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets, load_surfaces, violations
 
 pytestmark = pytest.mark.contract
@@ -35,8 +35,10 @@ def _dependency_rule_errors(
     module: ModuleType | SimpleNamespace | None = None,
 ) -> list[str]:
     """Import rule: `caller` takes `names` from `package`'s declared surface, not a leaf and not a copy."""
-    module = module or importlib.import_module(caller)
-    source = inspect.getsource(importlib.import_module(caller)) if source is None else source
+    if module is None or source is None:
+        owner = app_module(caller)
+        module = module or owner
+        source = inspect.getsource(owner) if source is None else source
     surfaces = load_surfaces(REPO_ROOT)
     surface = next(surface for surface in surfaces if surface.package == package)
     errors = violations(source, caller, surfaces)
@@ -46,7 +48,7 @@ def _dependency_rule_errors(
         if isinstance(node, ast.ImportFrom) and node.module == package
         for alias in node.names
     }
-    root = importlib.import_module(package)
+    root = app_module(package)
     for name in names:
         if name not in imported:
             errors.append(f"{caller} does not import {name} from {package}")
@@ -128,7 +130,7 @@ def _serialization_depends_on_lifecycle(source: str) -> bool:
 
 def test_issue_serialization_does_not_depend_on_workflow_lifecycle() -> None:
     """Dependency direction: lifecycle -> execution -> serialization, never back (no import cycle)."""
-    source = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
+    source = inspect.getsource(app_module(ISSUE_SERIALIZATION))
     assert not _serialization_depends_on_lifecycle(source)
 
 
@@ -150,7 +152,7 @@ def test_issue_serialization_does_not_depend_on_workflow_lifecycle() -> None:
     ],
 )
 def test_seeded_serialization_to_lifecycle_dependency_fails(seeded: str) -> None:
-    source = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
+    source = inspect.getsource(app_module(ISSUE_SERIALIZATION))
     assert _serialization_depends_on_lifecycle(source + "\n" + seeded + "\n")
 
 
@@ -162,7 +164,7 @@ def test_seeded_lifecycle_name_through_the_package_root_fails(tmp_path) -> None:
     initializer.write_text(
         f'_BINDINGS = {{"probe": lambda: import_module("{ISSUE_LIFECYCLE}").IssueWorkflowOutcome}}\n'
     )
-    serialization = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
+    serialization = inspect.getsource(app_module(ISSUE_SERIALIZATION))
     seeded = serialization + "\nfrom app.services._issue_workflow import probe\n"
     assert not forbidden_import_targets(seeded, ISSUE_SERIALIZATION, (ISSUE_LIFECYCLE,))
     assert forbidden_import_targets(seeded, ISSUE_SERIALIZATION, (ISSUE_LIFECYCLE,), root=sandbox)
@@ -176,5 +178,5 @@ def test_seeded_lifecycle_name_through_the_package_root_fails(tmp_path) -> None:
     ],
 )
 def test_serialization_may_import_lower_workflow_modules(seeded: str) -> None:
-    source = inspect.getsource(importlib.import_module(ISSUE_SERIALIZATION))
+    source = inspect.getsource(app_module(ISSUE_SERIALIZATION))
     assert not _serialization_depends_on_lifecycle(source + "\n" + seeded + "\n")

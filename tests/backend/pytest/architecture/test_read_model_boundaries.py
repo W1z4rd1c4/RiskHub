@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from importlib import import_module
 from inspect import getclosurevars
 from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._app_targets import app_module
 from tests.backend.pytest.architecture._private_api_boundary import (
     load_surfaces,
     move_implementation,
@@ -56,7 +56,7 @@ def test_new_read_model_boundaries_reject_leaf_and_role_bypasses(source, caller)
     "package", ["_dashboard_metrics", "_monitoring_status", "_quarterly_comparison"]
 )
 def test_new_root_declarations_resolve_without_module_escape_hatches(package):
-    root = import_module("app.services." + package)
+    root = app_module("app.services." + package)
     assert root.__all__ == list(root.CALLER_EXPORTS)
     for name in root.__all__:
         exported = getattr(root, name)
@@ -83,7 +83,7 @@ def test_root_wrapper_mutants_do_not_replace_canonical_implementation(
 ):
     from tests.backend.pytest import test_architecture_deepening_read_models as locks
 
-    root = import_module("app.services." + package)
+    root = app_module("app.services." + package)
     original = getattr(root, name)
 
     def forwarder(*args, **kwargs):
@@ -109,7 +109,7 @@ def test_adapter_copy_of_canonical_read_model_is_detected(monkeypatch, consumer,
 
     from tests.backend.pytest import test_architecture_deepening_read_models as locks
 
-    module = import_module(consumer)
+    module = app_module(consumer)
     canonical = getattr(module, name)
     copy = FunctionType(
         canonical.__code__,
@@ -306,7 +306,7 @@ def test_endpoint_owned_policy_fragments_still_fail_with_canonical_bindings(
 
     from tests.backend.pytest import test_architecture_deepening_read_models as locks
 
-    endpoint = import_module("app.api.v1.endpoints.dashboard." + module_name)
+    endpoint = app_module("app.api.v1.endpoints.dashboard." + module_name)
     original = inspect.getsource
     # Keep every canonical binding intact; an additional route-owned policy dependency must fail.
     locks.test_dashboard_metric_adapters_do_not_import_metric_policy()
@@ -333,7 +333,7 @@ def test_seeded_adapter_calling_a_local_copy_fails(mutation):
 
     adapter = "app.api.v1.endpoints.dashboard.summary"
     package, name = "app.services._dashboard_metrics", "build_dashboard_summary_metrics"
-    source = inspect.getsource(import_module(adapter))
+    source = inspect.getsource(app_module(adapter))
     assert locks.adapter_calls_declared_name(source, adapter, package, name)
     if "_local_summary" in mutation:
         assert source.count(name + "(") >= 1

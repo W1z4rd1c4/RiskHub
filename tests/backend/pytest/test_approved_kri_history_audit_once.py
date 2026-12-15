@@ -9,6 +9,7 @@ for the current-value change, whichever module emits them.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from inspect import getmodule
 
 import pytest
 from httpx import AsyncClient
@@ -155,13 +156,12 @@ async def test_approved_kri_history_correction_is_audited_once(
     test_role_employee,
     test_user_cro: User,
 ) -> None:
-    from importlib import import_module
 
     from app.services import _kri_history
     from app.services._kri_history import latest_closed_period_for_date
 
     # Patch the clock where the declared `today` lives, not at a pinned leaf path.
-    monkeypatch.setattr(import_module(_kri_history.today.__module__), "today", lambda: _SUBMISSION_DAY)
+    monkeypatch.setattr(getmodule(_kri_history.today), "today", lambda: _SUBMISSION_DAY)
     assert _kri_history.today() == _SUBMISSION_DAY
     await _grant(db_session, test_role_employee.id, "risks", "write")
     employee, kri = await _employee_kri(db_session, test_role_employee.id, code="CORRECT1")

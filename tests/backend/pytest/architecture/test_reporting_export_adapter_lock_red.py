@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._app_targets import app_module
+
 pytestmark = pytest.mark.contract
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -68,7 +70,7 @@ def test_adapter_identity_locks_reject_seeded_wrapper_bypass(monkeypatch, target
         check = listings.test_vendor_listing_orchestration_lives_in_register_listings_module
     else:
         endpoint = docs.SUMMARY_ENDPOINT if target == "summary" else docs.AUDIT_TRAIL_ENDPOINT
-        adapter = import_module("app.api.v1.endpoints.reports." + endpoint.stem)
+        adapter = app_module("app.api.v1.endpoints.reports." + endpoint.stem)
         name = "build_summary_export" if target == "summary" else "build_audit_trail_export"
         def check():
             docs.test_report_excel_endpoints_delegate_report_assembly_to_service(endpoint)

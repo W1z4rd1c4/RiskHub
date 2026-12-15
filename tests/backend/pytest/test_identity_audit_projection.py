@@ -1,6 +1,5 @@
 """#195: observe real revocations through existing complete public journeys."""
 
-import importlib
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +9,7 @@ from app.core import activity_logger
 from app.models import ActivityLog
 from app.services._auth_session_workflow.authority import invalidate_user_authority, invalidate_user_sessions
 from tests.backend.pytest import test_local_identity, test_local_recovery
+from tests.backend.pytest._app_targets import app_module
 
 MODULES = [
     "_local_auth.enrollment",
@@ -61,7 +61,7 @@ async def test_existing_security_journeys_project_actual_revocation_counts(
         name, observer = ("invalidate_user_authority", observe_authority) if module == "_local_auth.credentials" else (
             "invalidate_user_sessions", observe
         )
-        monkeypatch.setattr(importlib.import_module(f"app.services.{module}"), name, observer)
+        monkeypatch.setattr(app_module(f"app.services.{module}"), name, observer)
     monkeypatch.setattr(
         activity_logger, "audit_logger", SimpleNamespace(info=lambda event, **data: emitted.append(data))
     )

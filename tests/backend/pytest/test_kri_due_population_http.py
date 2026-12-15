@@ -1,7 +1,7 @@
 """ARCH-12 #245 red-first current-view due parity and reminder liveness."""
 
 from datetime import UTC, date, datetime
-from importlib import import_module
+from inspect import getmodule
 
 import pytest
 
@@ -16,7 +16,7 @@ from tests.backend.pytest.factories import create_test_control, create_test_kri,
 def freeze(monkeypatch, today):
     now = datetime.combine(today, datetime.min.time(), tzinfo=UTC)
     monkeypatch.setattr(clock, "today", lambda: today)
-    monkeypatch.setattr(import_module(build_quarterly_comparison.__module__), "utc_now", lambda: now, raising=True)
+    monkeypatch.setattr(getmodule(build_quarterly_comparison), "utc_now", lambda: now, raising=True)
     for module in [
         "app.services._register_listings.kris",
         "app.services.kri_deadline_service",

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._app_targets import app_module, app_object
 from tests.backend.pytest.architecture._private_api_boundary import (
     HTTP_ADAPTERS_OUTSIDE_API,
     PENDING_DECLARATIONS,
@@ -72,9 +73,8 @@ def test_real_endpoint_sources_reject_aliased_low_level_access(caller: str, viol
     declaration, not a list of banned substrings, decides what an endpoint may call.
     """
     import inspect
-    from importlib import import_module
 
-    source = inspect.getsource(import_module(caller))
+    source = inspect.getsource(app_module(caller))
     assert_sources(ROOT, {caller: source})
     with pytest.raises(AssertionError, match="private API"):
         assert_sources(ROOT, {caller: source + "\n" + violation})
@@ -159,15 +159,14 @@ def test_new_endpoint_may_use_declared_lifecycle_surface(source: str) -> None:
 
 
 def test_exports_resolve_without_implementation_location_pins() -> None:
-    from importlib import import_module
 
     for surface in load_surfaces(ROOT):
-        package = import_module(surface.package)
+        package = app_module(surface.package)
         assert package.__all__ == list(surface.exports)
         for name in surface.exports:
             assert getattr(package, name) is not None
         for facade_name in surface.facades:
-            facade = import_module(facade_name)
+            facade = app_module(facade_name)
             assert facade.__all__ == package.__all__
             for name in surface.exports:
                 assert getattr(facade, name) is getattr(package, name)
@@ -506,9 +505,8 @@ def test_private_api_declaration_registries_match_discovery() -> None:
 
 def _declared_leaf_probe(surface) -> tuple[str, str]:
     """A declared name and the implementation module that defines it, read from the loaded package."""
-    from importlib import import_module
 
-    package = import_module(surface.package)
+    package = app_module(surface.package)
     for name in sorted(surface.exports):
         value = getattr(package, name)
         module = getattr(value, "__module__", None)
@@ -518,7 +516,7 @@ def _declared_leaf_probe(surface) -> tuple[str, str]:
             continue
         if module[len(surface.package) + 1 :].split(".")[0] in surface.exports:
             continue  # A leaf named like a declared value would make the probe ambiguous.
-        if getattr(import_module(module), name, None) is value:
+        if getattr(app_module(module), name, None) is value:
             return name, module
     raise AssertionError(f"{surface.package} declares no name defined in an implementation module")
 
@@ -782,12 +780,28 @@ def test_required_registry_is_durable_and_fails_closed(tmp_path: Path, old: str,
         load_required_packages(path)
 
 
-def _loaded_caller(caller: str, source: str):
-    """A scratch module named `caller`, executed (not registered), as a caller would load it."""
+@pytest.mark.parametrize("target", ["os:getcwd", "app.main", "app.main:app.router", "app..main:app"])
+def test_seeded_targets_reject_external_modules_and_attribute_chains(target):
+    with pytest.raises(ValueError):
+        app_object(target)
+
+
+def test_import_must_belong_to_the_checkout_before_loading(tmp_path, monkeypatch):
+    import app
+
+    shadow = tmp_path / "shadowed_fixture.py"
+    shadow.write_text("raise AssertionError('The shadow module must not execute')\n")
+    monkeypatch.setattr(app, "__path__", [str(tmp_path), *app.__path__])
+    with pytest.raises(ImportError, match="Unexpected source"):
+        app_module("app.shadowed_fixture")
+
+
+def _loaded_caller(caller: str, target: str):
+    """Model the binding by identity on an unregistered caller, without executing source."""
     from types import ModuleType
 
     module = ModuleType(caller)
-    exec(compile(source, caller, "exec"), module.__dict__)
+    module.operation = app_object(target)
     return module
 
 
@@ -801,13 +815,12 @@ def endpoint_modules() -> list[str]:
 
 
 def _real_endpoint_holdings() -> list[str]:
-    from importlib import import_module
 
     surfaces = load_surfaces(ROOT)
     exported = exported_objects(surfaces)
     modules = endpoint_modules()
     assert len(modules) > 100
-    return [error for name in modules for error in bound_object_violations(import_module(name), surfaces, exported)]
+    return [error for name in modules for error in bound_object_violations(app_module(name), surfaces, exported)]
 
 
 def test_endpoints_hold_only_objects_declared_for_their_role() -> None:
@@ -838,7 +851,7 @@ def test_specialized_read_adapter_only_gets_its_declared_operation(
     assert violations(direct, caller, surfaces) == []
     assert violations(direct, other, surfaces)
     # The same object reaches the endpoint via the stable public module.
-    reexport = f"from app.services.{public_module} import {name} as operation"
+    reexport = f"app.services.{public_module}:{name}"
     assert bound_object_violations(_loaded_caller(caller, reexport), surfaces) == []
     assert bound_object_violations(_loaded_caller(other, reexport), surfaces)
 
@@ -897,14 +910,20 @@ def test_pinned_holdings_registry_fails_closed(tmp_path: Path, old: str, new: st
 
 
 @pytest.mark.parametrize(
-    ("caller", "source", "static"),
+    ("caller", "source", "target", "static"),
     [
         # A service-only or role-restricted name re-exported by a public service module:
         # the import statement names a public module, so only the bound object shows it.
-        ("app.api.v1.endpoints.kris.history", "from app.services.kri_deadline_service import KRIHistoryService", False),
+        (
+            "app.api.v1.endpoints.kris.history",
+            "from app.services.kri_deadline_service import KRIHistoryService",
+            "app.services.kri_deadline_service:KRIHistoryService",
+            False,
+        ),
         (
             "app.api.v1.endpoints.seeded_probe",
             "from app.services.ad_deprovision_service import flag_orphaned_items",
+            "app.services.ad_deprovision_service:flag_orphaned_items",
             False,
         ),
         # An undeclared implementation object reached by a dynamic import.
@@ -912,25 +931,26 @@ def test_pinned_holdings_registry_fails_closed(tmp_path: Path, old: str, new: st
             "app.api.v1.endpoints.seeded_probe",
             "import importlib\nflags = importlib.import_module('app.services._orphaned_items.governance')"
             ".orphan_capability_flags",
+            "app.services._orphaned_items.governance:orphan_capability_flags",
             True,
         ),
     ],
 )
-def test_seeded_object_laundered_past_its_role_is_caught(caller: str, source: str, static: bool) -> None:
+def test_seeded_object_laundered_past_its_role_is_caught(caller: str, source: str, target: str, static: bool) -> None:
     surfaces = load_surfaces(ROOT)
     assert bool(violations(source, caller, surfaces)) is static
-    assert bound_object_violations(_loaded_caller(caller, source), surfaces)
+    assert bound_object_violations(_loaded_caller(caller, target), surfaces)
 
 
 @pytest.mark.parametrize(
-    ("caller", "source"),
+    ("caller", "target"),
     [
-        ("app.api.v1.endpoints.kris.crud.due_soon", "from app.services.kri_deadline_service import KRIHistoryService"),
-        ("app.api.v1.endpoints.seeded_probe", "from app.services._orphaned_items import get_orphan_stats"),
+        ("app.api.v1.endpoints.kris.crud.due_soon", "app.services.kri_deadline_service:KRIHistoryService"),
+        ("app.api.v1.endpoints.seeded_probe", "app.services._orphaned_items:get_orphan_stats"),
     ],
 )
-def test_object_held_within_its_role_is_allowed(caller: str, source: str) -> None:
-    assert bound_object_violations(_loaded_caller(caller, source), load_surfaces(ROOT)) == []
+def test_object_held_within_its_role_is_allowed(caller: str, target: str) -> None:
+    assert bound_object_violations(_loaded_caller(caller, target), load_surfaces(ROOT)) == []
 
 
 def _reexport_sandbox(root: Path) -> Path:

@@ -7,11 +7,12 @@ scans, conditional thinness checks) keep their own test files.
 
 from __future__ import annotations
 
-import importlib
 import tomllib
 from pathlib import Path
 
 import pytest
+
+from tests.backend.pytest._app_targets import app_module
 
 pytestmark = pytest.mark.contract
 
@@ -43,11 +44,11 @@ def test_tombstone_holds(entry: dict) -> None:
 
     absent_attr = entry.get("absent_attr")
     if absent_attr is not None:
-        module = importlib.import_module(absent_attr["module"])
+        module = app_module(absent_attr["module"])
         assert not hasattr(module, absent_attr["name"]), f"{reason}: {absent_attr['name']} must stay deleted"
 
     canonical = entry.get("canonical")
     if canonical is not None:
-        module = importlib.import_module(canonical["module"])
+        module = app_module(canonical["module"])
         for attr in canonical["attrs"]:
             assert hasattr(module, attr), f"{reason}: canonical home lost {attr}"

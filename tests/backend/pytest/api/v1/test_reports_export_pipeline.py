@@ -22,6 +22,7 @@ from app.services._reporting.exports.pipeline import (
     apply_export_stages,
     render_export_pipeline,
 )
+from tests.backend.pytest._app_targets import app_module
 
 REPORT_ROUTES = "backend/app/api/v1/endpoints/reports/unified_exports/routes.py"
 
@@ -260,11 +261,10 @@ async def test_public_export_requests_dispatch_and_await_declared_builder(auth_c
     ("audit_trail_excel", "build_audit_trail_export", "audit-trail"),
 ])
 async def test_public_report_assembly_calls_declared_service(auth_client, monkeypatch, module_name, operation, path):
-    from importlib import import_module
 
     from app.services import _reporting
 
-    adapter = import_module(f"app.api.v1.endpoints.reports.{module_name}")
+    adapter = app_module(f"app.api.v1.endpoints.reports.{module_name}")
     canonical = getattr(_reporting, operation)
     assert getattr(adapter, operation) is canonical
     calls = []

@@ -19,11 +19,11 @@ from __future__ import annotations
 import ast
 import inspect
 from dataclasses import is_dataclass
-from importlib import import_module
 from pathlib import Path
 
 import pytest
 
+from tests.backend.pytest._app_targets import app_module
 from tests.backend.pytest.architecture._private_api_boundary import forbidden_import_targets, import_targets
 
 pytestmark = pytest.mark.contract
@@ -33,7 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 def _declared_read_model_implementation(package: str, name: str):
     """The declared root's binding, checked to be the package's one non-forwarding definition."""
-    root = import_module(package)
+    root = app_module(package)
     assert name in root.CALLER_EXPORTS
     implementation = getattr(root, name)
     assert implementation.__module__.startswith(package + ".")
@@ -117,7 +117,7 @@ def test_declared_read_models_bind_one_canonical_implementation() -> None:
     for package, name, consumers in CANONICAL_READ_MODELS:
         canonical = _declared_read_model_implementation(package, name)
         for consumer in consumers:
-            module = import_module(consumer)
+            module = app_module(consumer)
             assert getattr(module, name) is canonical, f"{consumer}.{name}"
             if consumer.startswith("app.api."):
                 assert adapter_calls_declared_name(inspect.getsource(module), consumer, package, name), (
@@ -209,7 +209,7 @@ def test_dashboard_metric_adapters_do_not_import_metric_policy() -> None:
     no SQLAlchemy query construct and no issue scope/exception policy (D)."""
     offenders = {}
     for name in DASHBOARD_METRIC_ADAPTERS:
-        module = import_module(_DASHBOARD + name)
+        module = app_module(_DASHBOARD + name)
         found = _metric_policy_imports(inspect.getsource(module), module.__name__)
         if found:
             offenders[module.__name__] = found

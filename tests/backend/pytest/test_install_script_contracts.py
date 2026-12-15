@@ -35,13 +35,10 @@ def test_install_runtime_modules_are_importable() -> None:
         assert result.returncode == 0, result.stderr
 
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
-    for module_name in (
-        "install_lib.diagnostics",
-        "install_lib.lifecycle",
-        "install_lib.runtime_adapters",
-        "install_lib.runtime_state",
-    ):
-        importlib.import_module(module_name)
+    importlib.import_module("install_lib.diagnostics")
+    importlib.import_module("install_lib.lifecycle")
+    importlib.import_module("install_lib.runtime_adapters")
+    importlib.import_module("install_lib.runtime_state")
 
     lifecycle_source = (REPO_ROOT / "scripts" / "install_lib" / "lifecycle.py").read_text(encoding="utf-8")
     assert "from install_lib import diagnostics" not in lifecycle_source

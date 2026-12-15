@@ -22,6 +22,7 @@ from app.models import (
     Vendor,
 )
 from app.models.user import AccessScope
+from tests.backend.pytest._app_targets import app_module
 
 FAMILIES = ("process", "process_extended", "asset", "vendor", "threat")
 
@@ -346,7 +347,6 @@ async def test_asset_corrupt_expiry_rechecks_locked_resolver_authority(
 
 
 def _family_module(family):
-    from importlib import import_module
 
     module = {
         "process": "resolution",
@@ -355,7 +355,7 @@ def _family_module(family):
         "vendor": "vendor_resolution",
         "threat": "threat_resolution",
     }[family]
-    return import_module(f"app.services._governed_mutations.{module}")
+    return app_module(f"app.services._governed_mutations.{module}")
 
 
 @pytest.mark.asyncio
