@@ -7,6 +7,14 @@ import { DEMO_ACCOUNTS, loginAsDemoUser } from './helpers/login';
 import { waitForDataLoad } from './helpers/wait';
 
 const OUTPUT_DIR = path.resolve(__dirname, '../../../docs/assets/readme');
+const PAGE_SCREENSHOTS = {
+    '/': path.join(OUTPUT_DIR, 'social-preview.png'),
+    '/risks': path.join(OUTPUT_DIR, 'risk-register.png'),
+    '/approvals': path.join(OUTPUT_DIR, 'approvals-workflow.png'),
+    '/governance': path.join(OUTPUT_DIR, 'governance-queue.png'),
+    '/risk-hub': path.join(OUTPUT_DIR, 'risk-hub-configuration.png'),
+    '/admin': path.join(OUTPUT_DIR, 'admin-console-ops.png'),
+} as const;
 const STANDARD_VIEWPORT = { width: 1600, height: 1000 };
 const HERO_VIEWPORT = { width: 1600, height: 1100 };
 const SOCIAL_VIEWPORT = { width: 1280, height: 640 };
@@ -65,7 +73,7 @@ async function assertIssueDashboardDataReady(response: Response) {
     expect(severityTotal, 'README dashboard captures require a non-empty issue severity chart').toBeGreaterThan(0);
 }
 
-async function capturePage(page: Page, url: string, fileName: string) {
+async function capturePage(page: Page, url: keyof typeof PAGE_SCREENSHOTS) {
     const overviewResponse = url === '/' ? waitForDashboardOverview(page) : null;
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await stabilizeForScreenshot(page);
@@ -73,7 +81,7 @@ async function capturePage(page: Page, url: string, fileName: string) {
         await assertIssueDashboardDataReady(await overviewResponse);
     }
     await page.screenshot({
-        path: path.join(OUTPUT_DIR, fileName),
+        path: PAGE_SCREENSHOTS[url],
         fullPage: false,
     });
 }
@@ -121,7 +129,7 @@ test.beforeAll(() => {
 test('capture social preview', async ({ page }) => {
     await page.setViewportSize(SOCIAL_VIEWPORT);
     await loginAsDemoUser(page, DEMO_ACCOUNTS.RISK_MANAGER, { retries: 4, timeout: 20000 });
-    await capturePage(page, '/', 'social-preview.png');
+    await capturePage(page, '/');
 });
 
 test('capture business workflow screenshots', async ({ page }) => {
@@ -132,7 +140,7 @@ test('capture business workflow screenshots', async ({ page }) => {
     await captureDashboardHero(page);
 
     await page.setViewportSize(STANDARD_VIEWPORT);
-    await capturePage(page, '/risks', 'risk-register.png');
+    await capturePage(page, '/risks');
 
     await page.goto('/risks', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await clickFirstTableRow(page, 'risk');
@@ -152,20 +160,20 @@ test('capture business workflow screenshots', async ({ page }) => {
         fullPage: false,
     });
 
-    await capturePage(page, '/approvals', 'approvals-workflow.png');
+    await capturePage(page, '/approvals');
 });
 
 test('capture governance workflow screenshots', async ({ page }) => {
     await page.setViewportSize(STANDARD_VIEWPORT);
     await loginAsDemoUser(page, DEMO_ACCOUNTS.CRO, { retries: 4, timeout: 20000 });
 
-    await capturePage(page, '/governance', 'governance-queue.png');
-    await capturePage(page, '/risk-hub', 'risk-hub-configuration.png');
+    await capturePage(page, '/governance');
+    await capturePage(page, '/risk-hub');
 });
 
 test('capture admin operations screenshot', async ({ page }) => {
     await page.setViewportSize(STANDARD_VIEWPORT);
     await loginAsDemoUser(page, DEMO_ACCOUNTS.ADMIN, { retries: 4, timeout: 20000 });
 
-    await capturePage(page, '/admin', 'admin-console-ops.png');
+    await capturePage(page, '/admin');
 });

@@ -493,6 +493,13 @@ describe('ui-consistency-ratchet fileFilter', () => {
     expect(countPattern(globalFilter, 'src/a.tsx', '@probe TODO')).toBe(1);
     expect(countPattern(globalFilter, 'src/b.tsx', '@probe TODO')).toBe(1);
   });
+
+  it('rejects counters that could silently count only the first occurrence', () => {
+    const partial = { ...probe, regex: /TODO/ };
+    expect(() => {
+      countPattern(partial, 'src/a.tsx', '// @probe\nTODO TODO');
+    }).toThrow(/global pattern/);
+  });
 });
 
 describe('ui-consistency-ratchet comparison', () => {

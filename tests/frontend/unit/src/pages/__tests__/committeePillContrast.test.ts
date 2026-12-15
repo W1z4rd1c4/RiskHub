@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+
+import { readHsl, readThemeBlocks, type Hsl, type ThemeTokens } from '../../../../helpers/themeTokens';
 
 import { buildIctCommitteePresentation } from '@/pages/ictRegisterCommittee/buildIctCommitteePresentation';
 import type { IctCommittee } from '@/types/ictRegisterCommittee';
@@ -25,9 +26,8 @@ import type { IctCommittee } from '@/types/ictRegisterCommittee';
  */
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../..');
-const indexCss = readFileSync(resolve(repoRoot, 'frontend/src/index.css'), 'utf8');
+const themeBlock = readThemeBlocks(resolve(repoRoot, 'frontend/src/index.css'));
 
-type Hsl = [number, number, number];
 type Rgb = [number, number, number];
 
 const AA_TEXT = 4.5;
@@ -38,21 +38,6 @@ function pillTokens(className: string): { bg: string; fg: string } {
     const fg = className.match(/(?:^|\s)text-([\w-]+)(?=\s|$)/)?.[1];
     if (!bg || !fg) throw new Error(`Not a token fill recipe: "${className}"`);
     return { bg, fg };
-}
-
-/** Every declaration body of the rule blocks for `selector`, joined. */
-function themeBlock(css: string, selector: string): string {
-    const re = new RegExp(`(?:^|[\\s,])${selector}\\s*\\{([^{}]*)\\}`, 'g');
-    const bodies = [...css.matchAll(re)].map((m) => m[1] ?? '');
-    const block = bodies.join('\n');
-    if (!block.includes('--success')) throw new Error(`No status-token block for "${selector}"`);
-    return block;
-}
-
-function readHsl(block: string, token: string): Hsl {
-    const m = block.match(new RegExp(`--${token}:\\s*([\\d.]+)\\s+([\\d.]+)%\\s+([\\d.]+)%`));
-    if (!m) throw new Error(`Missing --${token}`);
-    return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
 function hslToRgb([h, s, l]: Hsl): Rgb {
@@ -71,7 +56,7 @@ function hslToRgb([h, s, l]: Hsl): Rgb {
     return [(base[0] + m) * 255, (base[1] + m) * 255, (base[2] + m) * 255];
 }
 
-function resolveRgb(token: string, block: string): Rgb {
+function resolveRgb(token: string, block: ThemeTokens): Rgb {
     return hslToRgb(readHsl(block, token));
 }
 
@@ -92,8 +77,8 @@ function contrast(a: Rgb, b: Rgb): number {
 
 const THEMES = [
     { name: 'default (:root)', selector: ':root' },
-    { name: 'dark (.theme-dark)', selector: '\\.theme-dark' },
-    { name: 'light (.theme-light)', selector: '\\.theme-light' },
+    { name: 'dark (.theme-dark)', selector: '.theme-dark' },
+    { name: 'light (.theme-light)', selector: '.theme-light' },
 ] as const;
 
 const presentation = buildIctCommitteePresentation(
@@ -226,7 +211,7 @@ describe('committee status pills — WCAG AA text contrast in every theme (FR-P5
     );
 
     it.each(cases)('$name pill clears AA text (4.5:1) in $theme', ({ selector, className, theme, name }) => {
-        const block = themeBlock(indexCss, selector);
+        const block = themeBlock(selector);
         const tokens = pillTokens(className);
         const bg = resolveRgb(tokens.bg, block);
         const fg = resolveRgb(tokens.fg, block);

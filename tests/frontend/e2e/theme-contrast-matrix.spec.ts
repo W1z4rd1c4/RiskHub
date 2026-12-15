@@ -844,7 +844,7 @@ test.describe('UX-24 audited theme matrix', () => {
       throw new Error('No risk detail route was available for the link-confirmation check');
     }
     const riskId = Number(riskRoute.split('/').pop());
-    await page.route(new RegExp(`/api/v1/risks/${riskId}(?:\\?.*)?$`), async (route, request) => {
+    await page.route((url) => url.pathname === `/api/v1/risks/${riskId}`, async (route, request) => {
       if (request.method() !== 'GET') {
         await route.continue();
         return;
@@ -1124,7 +1124,7 @@ test.describe('UX-24 audited theme matrix', () => {
       throw new Error('No control detail route was available for the typography state check');
     }
     const controlId = Number(controlRoute.split('/').pop());
-    await page.route(new RegExp(`/api/v1/controls/${controlId}(?:\\?.*)?$`), async (route, request) => {
+    await page.route((url) => url.pathname === `/api/v1/controls/${controlId}`, async (route, request) => {
       if (request.method() !== 'GET') {
         await route.continue();
         return;

@@ -308,7 +308,7 @@ async function navigateWithinApp(page: Page, pathname: string) {
         window.history.pushState({}, '', nextPathname);
         window.dispatchEvent(new PopStateEvent('popstate'));
     }, pathname);
-    await expect(page).toHaveURL(new RegExp(`${pathname.replaceAll('/', '\\/')}$`));
+    await expect(page).toHaveURL((url) => url.pathname === pathname && !url.search && !url.hash);
 }
 
 test('desktop Go To and Evidence journey is localized, capability-safe, and request-bounded', async ({ browser }) => {

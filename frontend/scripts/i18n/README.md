@@ -16,11 +16,13 @@ Folder for `frontend/scripts/i18n` implementation assets.
 
 ## Notes
 
-- `scan-hardcoded-ui.mjs` flags single-word JSX text; `allowlist.json` holds global `tokenPatterns`
-  and file-local `scopedExceptions` (`path`, `text`, `reason`; stale entries fail).
+- `scan-hardcoded-ui.mjs` flags single-word JSX text. Use literal `tokens`, named `tokenPatterns`
+  (`iso-27001`, `code`, `symbols`) or file-local `scopedExceptions` in `allowlist.json`.
+  Stale scoped exceptions and unknown patterns fail the scan.
 - `validate-plurals.mjs` (`npm run i18n:validate:plurals`) requires `{{count}}` strings to be plural
-  families (`cs` `_one/_few/_other`, `en` `_one/_other`) with zero tolerance (no baseline);
-  `plural-allowlist.json` exempts count-free forms. `validate-key-usage.mjs` treats a plural family
+  families (`cs` `_one/_few/_other`, `en` `_one/_other`) with zero tolerance.
+  `plural-allowlist.json` names the `percentage`, `label-value` and `tally` forms and records
+  the reason for each exemption. `validate-key-usage.mjs` treats a plural family
   (`key_one`, `key_other`, ...) as an existing key. See `docs/LOCALIZATION.md`.
 
 Keep this README updated when responsibilities or structure in this folder change.

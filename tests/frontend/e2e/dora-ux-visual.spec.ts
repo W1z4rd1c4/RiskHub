@@ -22,12 +22,12 @@
  * a `storage` event on the `riskhub-theme` key, so dispatching one drives the
  * real theme code path (root class swap) without a server write.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
+import { readThemeBlocks } from '../helpers/themeTokens';
 import { test, expect } from './fixtures/auth.fixture';
 import type { Rgba } from './helpers/renderedContrast';
 import { waitForDataLoad } from './helpers/wait';
@@ -44,27 +44,8 @@ const SEARCH_TESTID = 'processes-search-input';
 const DISABLE_MOTION =
     '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}';
 
-// index.css is the token SSOT (P2a). Parse the first declaration block of each
-// theme selector and read the ThemedSelect-relevant custom properties from it.
-// The later `.theme-dark { … !important }` base/override rules carry no custom
-// properties, so a first-block match cannot pick them up.
-const INDEX_CSS_PATH = path.resolve(__dirname, '../../../frontend/src/index.css');
-
-function tokenBlock(css: string, selector: string): Record<string, string> {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const match = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
-    if (!match) {
-        throw new Error(`index.css: no declaration block found for "${selector}"`);
-    }
-    const out: Record<string, string> = {};
-    for (const decl of match[1].split(';')) {
-        const declMatch = decl.match(/(--[\w-]+)\s*:\s*(.+)/);
-        if (declMatch) {
-            out[declMatch[1].trim()] = declMatch[2].trim();
-        }
-    }
-    return out;
-}
+// Resolve the same theme declarations as the unit contrast checks.
+const tokenBlock = readThemeBlocks(path.resolve(__dirname, '../../../frontend/src/index.css'));
 
 interface ThemeTokens {
     input: string;
@@ -79,11 +60,10 @@ const THEME_SELECTOR: Record<ThemeKey, string> = {
 };
 
 const TOKENS: Record<ThemeKey, ThemeTokens> = (() => {
-    const css = fs.readFileSync(INDEX_CSS_PATH, 'utf8');
     const build = (selector: string): ThemeTokens => {
-        const block = tokenBlock(css, selector);
+        const block = tokenBlock(selector);
         const require = (key: string): string => {
-            const value = block[key];
+            const value = block.get(key);
             if (!value) {
                 throw new Error(`index.css: "${selector}" is missing ${key}`);
             }

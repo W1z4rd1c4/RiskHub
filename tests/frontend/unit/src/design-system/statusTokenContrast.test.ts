@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { readHsl, readThemeBlocks, type Hsl, type ThemeTokens } from '../../../helpers/themeTokens';
+
 /**
  * FR-P1-3 — WCAG AA contrast acceptance test for the semantic status tokens
  * (FR-P1-1 / FR-P1-2, ADR-015, spec N20).
@@ -22,37 +24,12 @@ const WCAG_AA_TEXT = 4.5;
 const WCAG_UI = 3;
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
-const indexCss = readFileSync(resolve(repoRoot, 'frontend/src/index.css'), 'utf8');
+const cssPath = resolve(repoRoot, 'frontend/src/index.css');
+const indexCss = readFileSync(cssPath, 'utf8');
+const themeBlock = readThemeBlocks(cssPath, indexCss);
 const tailwindConfig = readFileSync(resolve(repoRoot, 'frontend/tailwind.config.js'), 'utf8');
 
-type Hsl = [number, number, number];
 type Rgb = [number, number, number];
-
-/**
- * Return the declaration body of the (brace-free) rule block for `selector`
- * that defines the status tokens. Non-token blocks that share the selector
- * prefix (e.g. `.theme-dark .glass { … }`) are skipped by requiring the body
- * to contain `--success`.
- */
-function themeBlock(css: string, selector: string): string {
-  const re = new RegExp(`${selector}\\s*\\{([^{}]*)\\}`, 'g');
-  for (const match of css.matchAll(re)) {
-    const body = match[1] ?? '';
-    if (body.includes('--success')) return body;
-  }
-  throw new Error(`No status-token block found for selector "${selector}"`);
-}
-
-/** Parse an HSL custom property (`--name: <h> <s>% <l>%`) from a rule body. */
-function readHsl(block: string, token: string): Hsl {
-  const match = block.match(new RegExp(`--${token}:\\s*([\\d.]+)\\s+([\\d.]+)%\\s+([\\d.]+)%`));
-  if (!match) throw new Error(`Missing --${token} in theme block`);
-  const [, h, s, l] = match;
-  if (h === undefined || s === undefined || l === undefined) {
-    throw new Error(`Malformed --${token}: "${match[0]}"`);
-  }
-  return [Number(h), Number(s), Number(l)];
-}
 
 function hslToRgb([h, s, l]: Hsl): Rgb {
   const sat = s / 100;
@@ -103,8 +80,8 @@ function composite(foreground: Hsl, background: Hsl, alpha: number): Rgb {
 
 const THEMES = [
   { name: 'default (:root)', selector: ':root' },
-  { name: 'dark (.theme-dark)', selector: '\\.theme-dark' },
-  { name: 'light (.theme-light)', selector: '\\.theme-light' },
+  { name: 'dark (.theme-dark)', selector: '.theme-dark' },
+  { name: 'light (.theme-light)', selector: '.theme-light' },
 ] as const;
 
 const STATUS_TOKENS = ['destructive', 'success', 'warning', 'info'] as const;
@@ -147,10 +124,10 @@ const NEW_TOKENS = [
 ] as const;
 
 /** Parse a unitless numeric custom property (`--name: 0.7`) from a rule body. */
-function readNumber(block: string, token: string): number {
-  const match = block.match(new RegExp(`--${token}:\\s*([\\d.]+)\\s*;`));
-  if (!match?.[1]) throw new Error(`Missing --${token} in theme block`);
-  return Number(match[1]);
+function readNumber(block: ThemeTokens, token: string): number {
+  const value = block.get(`--${token}`);
+  if (!value || !/^\d+(?:\.\d+)?$/.test(value)) throw new Error(`Missing or malformed --${token}`);
+  return Number(value);
 }
 
 const SURFACE_TEXT_PAIRS = [
@@ -170,7 +147,7 @@ const cases = THEMES.flatMap(({ name, selector }) =>
 
 describe('semantic status tokens — WCAG AA contrast (FR-P1-3, N20)', () => {
   it.each(THEMES)('documents contrast-safe surface/foreground pairs in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
 
     for (const [surface, foreground] of SURFACE_TEXT_PAIRS) {
       const ratio = contrastRatio(readHsl(block, surface), readHsl(block, foreground));
@@ -182,9 +159,9 @@ describe('semantic status tokens — WCAG AA contrast (FR-P1-3, N20)', () => {
   });
 
   it.each(THEMES)('documents distinguishable control/icon semantics in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
 
-    expect(block, '--border').toContain('--border:');
+    expect(block.has('--border'), '--border').toBe(true);
 
     for (const token of UI_AGAINST_BASE) {
       const ratio = contrastRatio(readHsl(block, token), readHsl(block, 'background'));
@@ -196,7 +173,7 @@ describe('semantic status tokens — WCAG AA contrast (FR-P1-3, N20)', () => {
   });
 
   it.each(THEMES)('accent fill and standalone accent text are readable in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const accentFillRatio = contrastRatio(readHsl(block, 'accent'), readHsl(block, 'accent-foreground'));
     const accentHoverRatio = contrastRatio(readHsl(block, 'accent-hover'), readHsl(block, 'accent-foreground'));
     const accentTextRatio = contrastRatio(readHsl(block, 'accent-text'), readHsl(block, 'background'));
@@ -216,13 +193,13 @@ describe('semantic status tokens — WCAG AA contrast (FR-P1-3, N20)', () => {
   });
 
   it.each(THEMES)('focus ring is distinguishable from the $name background', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const ratio = contrastRatio(readHsl(block, 'ring'), readHsl(block, 'background'));
     expect(ratio, `--ring vs --background @ ${name} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_UI);
   });
 
   it.each(cases)('$token bg/fg pair clears AA text contrast in $theme', ({ selector, token, theme }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const bg = readHsl(block, token);
     const fg = readHsl(block, `${token}-foreground`);
     const ratio = contrastRatio(bg, fg);
@@ -234,46 +211,46 @@ describe('semantic status tokens — WCAG AA contrast (FR-P1-3, N20)', () => {
 
   it('defines every semantic status token (+foreground) in every theme', () => {
     for (const { selector } of THEMES) {
-      const block = themeBlock(indexCss, selector);
+      const block = themeBlock(selector);
       for (const token of STATUS_TOKENS) {
-        expect(block, `--${token}`).toContain(`--${token}:`);
-        expect(block, `--${token}-foreground`).toContain(`--${token}-foreground:`);
+        expect(block.has(`--${token}`), `--${token}`).toBe(true);
+        expect(block.has(`--${token}-foreground`), `--${token}-foreground`).toBe(true);
       }
     }
   });
 
   it('keeps --destructive as the canonical danger token (no rename, no danger token)', () => {
-    expect(themeBlock(indexCss, ':root')).toContain('--destructive:');
+    expect(themeBlock(':root').has('--destructive')).toBe(true);
     expect(indexCss).not.toContain('--danger:');
   });
 
   it.each(THEMES)('destructive text clears AA against the $name background', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const ratio = contrastRatio(readHsl(block, 'destructive'), readHsl(block, 'background'));
     expect(ratio, `text-destructive @ ${name} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
   });
 
   it.each(THEMES)('success-text clears AA against the $name background', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const ratio = contrastRatio(readHsl(block, 'success-text'), readHsl(block, 'background'));
     expect(ratio, `text-success-text @ ${name} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
   });
 
   it('defines --success-text in every theme and wires it into Tailwind', () => {
     for (const { selector } of THEMES) {
-      expect(themeBlock(indexCss, selector), '--success-text').toContain('--success-text:');
+      expect(themeBlock(selector).has('--success-text'), '--success-text').toBe(true);
     }
     expect(tailwindConfig).toContain('hsl(var(--success-text))');
   });
 
   it.each(THEMES)('warning-text clears AA against the $name background', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const ratio = contrastRatio(readHsl(block, 'warning-text'), readHsl(block, 'background'));
     expect(ratio, `text-warning-text @ ${name} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
   });
 
   it.each(THEMES)('warning-text clears AA against a 40% warning tint in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const warningTint = composite(readHsl(block, 'warning'), readHsl(block, 'background'), 0.4);
     const ratio = contrastRatioRgb(hslToRgb(readHsl(block, 'warning-text')), warningTint);
     expect(
@@ -283,7 +260,7 @@ describe('semantic status tokens — WCAG AA contrast (FR-P1-3, N20)', () => {
   });
 
   it.each(THEMES)('selected risk score foreground clears AA against every 40% band tint in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const foreground = hslToRgb(readHsl(block, 'foreground'));
 
     for (const token of RISK_SCORE_BAND_TOKENS) {
@@ -298,13 +275,13 @@ describe('semantic status tokens — WCAG AA contrast (FR-P1-3, N20)', () => {
 
   it('defines --warning-text in every theme and wires it into Tailwind', () => {
     for (const { selector } of THEMES) {
-      expect(themeBlock(indexCss, selector), '--warning-text').toContain('--warning-text:');
+      expect(themeBlock(selector).has('--warning-text'), '--warning-text').toBe(true);
     }
     expect(tailwindConfig).toContain('hsl(var(--warning-text))');
   });
 
   it.each(THEMES)('90% destructive hover fill clears AA against its foreground in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const hoverFill = composite(readHsl(block, 'destructive'), readHsl(block, 'background'), 0.9);
     const ratio = contrastRatioRgb(hoverFill, hslToRgb(readHsl(block, 'destructive-foreground')));
     expect(ratio, `hover:bg-destructive/90 @ ${name} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
@@ -325,11 +302,11 @@ describe('UI-contract token families — audit 2026-09-30 §4.2 / ADR-015 Addend
 
   it('declares every new token family in every theme and wires it into Tailwind', () => {
     for (const { selector } of THEMES) {
-      const block = themeBlock(indexCss, selector);
+      const block = themeBlock(selector);
       for (const token of NEW_TOKENS) {
-        expect(block, `--${token} @ ${selector}`).toMatch(new RegExp(`--${token}:`));
+        expect(block.has(`--${token}`), `--${token} @ ${selector}`).toBe(true);
       }
-      expect(block, `--overlay-alpha @ ${selector}`).toContain('--overlay-alpha:');
+      expect(block.has('--overlay-alpha'), `--overlay-alpha @ ${selector}`).toBe(true);
     }
     for (const token of NEW_TOKENS.filter((name) => name !== 'overlay')) {
       expect(tailwindConfig).toContain(`hsl(var(--${token}))`);
@@ -339,22 +316,22 @@ describe('UI-contract token families — audit 2026-09-30 §4.2 / ADR-015 Addend
 
   it('keeps --tint pure white in riskhub and a neutral 75% grey in True Dark (D3 parity)', () => {
     // riskhub never remapped the white-alpha utilities, so tint/N must stay white/N there.
-    expect(readHsl(themeBlock(indexCss, ':root'), 'tint'), ':root').toEqual([0, 0, 100]);
+    expect(readHsl(themeBlock(':root'), 'tint'), ':root').toEqual([0, 0, 100]);
     // True Dark dimmed them with !important remaps (bg-white/5 → 3%, /10 → 5%); the remaps
     // were deleted at Phase 2.3 (O6) and the grey base reproduces their rendered colour.
-    expect(readHsl(themeBlock(indexCss, '\\.theme-dark'), 'tint'), '.theme-dark').toEqual([0, 0, 75]);
-    const light = themeBlock(indexCss, '\\.theme-light');
+    expect(readHsl(themeBlock('.theme-dark'), 'tint'), '.theme-dark').toEqual([0, 0, 75]);
+    const light = themeBlock('.theme-light');
     expect(readHsl(light, 'tint'), 'light tint = navy foreground').toEqual(readHsl(light, 'foreground'));
   });
 
   it.each(THEMES)('gives the dialog overlay a real alpha in $name', ({ selector }) => {
-    const alpha = readNumber(themeBlock(indexCss, selector), 'overlay-alpha');
+    const alpha = readNumber(themeBlock(selector), 'overlay-alpha');
     expect(alpha).toBeGreaterThan(0);
     expect(alpha).toBeLessThanOrEqual(1);
   });
 
   it.each(THEMES)('every new fill token clears AA against its paired foreground in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     for (const token of FILL_PAIR_TOKENS) {
       const ratio = contrastRatio(readHsl(block, token), readHsl(block, `${token}-foreground`));
       expect(
@@ -365,7 +342,7 @@ describe('UI-contract token families — audit 2026-09-30 §4.2 / ADR-015 Addend
   });
 
   it.each(THEMES)('severity-high-text clears AA on every text surface and its soft badge in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const text = readHsl(block, 'severity-high-text');
     for (const surface of TEXT_SURFACES) {
       const ratio = contrastRatio(text, readHsl(block, surface));
@@ -381,7 +358,7 @@ describe('UI-contract token families — audit 2026-09-30 §4.2 / ADR-015 Addend
   });
 
   it.each(THEMES)('every chart series clears 3:1 against the chart surfaces in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     for (const token of CHART_TOKENS) {
       for (const surface of CHART_SURFACES) {
         const ratio = contrastRatio(readHsl(block, token), readHsl(block, surface));
@@ -391,7 +368,7 @@ describe('UI-contract token families — audit 2026-09-30 §4.2 / ADR-015 Addend
   });
 
   it.each(THEMES)('heat scale is sequential: heat-0 to heat-4 move monotonically toward --destructive in $name', ({ selector, name }) => {
-    const block = themeBlock(indexCss, selector);
+    const block = themeBlock(selector);
     const luminances = HEAT_TOKENS.map((token) => relativeLuminance(hslToRgb(readHsl(block, token))));
     const steps = luminances.slice(1).map((value, index) => Math.sign(value - (luminances[index] ?? value)));
     expect(new Set(steps).size, `heat luminance ${luminances.map((l) => l.toFixed(3)).join(' → ')} @ ${name}`).toBe(1);

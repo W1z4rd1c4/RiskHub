@@ -818,7 +818,7 @@ describe('VendorForm', () => {
         const localized = i18n.t('vendors:errors.request_reason_required');
         expect(localized).toBeTruthy();
         expect(localized).not.toContain('request_reason_required');
-        expect(reason).toHaveAccessibleDescription(containingText(localized));
+        expect(screen.getAllByRole('textbox', { description: containingText(localized) })).toContain(reason);
         await waitFor(() => expect(reason).toHaveFocus());
         expect(name).toHaveValue('Protected Vendor draft retained');
         expect(reason).toHaveValue('');

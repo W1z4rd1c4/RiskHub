@@ -49,7 +49,7 @@ async function visit(page: Page, path: string, theme: Theme): Promise<void> {
     await page.waitForLoadState('networkidle');
     await waitForDataLoad(page, 30_000);
     await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.locator('html')).toHaveClass(new RegExp(`theme-${theme}`));
+    await expect(page.locator('html')).toContainClass(`theme-${theme}`);
     // Entrance motion settles before colours are sampled.
     await page.getByRole('main').evaluate(async (main) => {
         await Promise.all(main.getAnimations({ subtree: true })
@@ -149,7 +149,7 @@ async function recordEnteredSearch(page: Page, theme: Theme, rows: InventoryRow[
 async function inventoryControl(page: Page, theme: Theme, rows: InventoryRow[]): Promise<void> {
     const path = await firstRecordPath(page, '/api/v1/controls?skip=0&limit=1', '/controls');
     // Error: the linked-risks request fails while the control itself loads.
-    const linkedRisks = new RegExp(`/api/v1${path}/risks(?:\\?.*)?$`);
+    const linkedRisks = (url: URL) => url.pathname === `/api/v1${path}/risks`;
     await page.route(linkedRisks, (route, request) => (
         request.method() === 'GET' ? route.fulfill({ status: 500, json: { detail: 'Injected failure' } }) : route.continue()
     ));

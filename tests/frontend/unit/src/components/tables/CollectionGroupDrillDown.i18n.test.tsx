@@ -117,8 +117,8 @@ describe('CollectionGroupDrillDown localization', () => {
     ) => {
         await i18n.changeLanguage(language);
         const { rerender } = renderLocalizedGroups();
-        expect(screen.getByRole('button', { name: new RegExp(criticalityLabel) })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: new RegExp(specialLabel) })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: (name) => name.includes(criticalityLabel) })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: (name) => name.includes(specialLabel) })).toBeInTheDocument();
 
         rerender(
             <CollectionGroupDrillDown

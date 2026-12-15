@@ -14,14 +14,11 @@ const DEFAULT_EXCLUDE = [
   /\/i18n\/locales\//,
 ];
 
-function globLikeToRegex(glob) {
-  const escaped = glob
-    .replaceAll('.', '\\.')
-    .replaceAll('**/', '(?:.*/)?')
-    .replaceAll('**', '.*')
-    .replaceAll('*', '[^/]*');
-  return new RegExp(`^${escaped}$`);
-}
+const TOKEN_PATTERNS = new Map([
+  ['iso-27001', /^ISO\s?27001$/],
+  ['code', /^[A-Z0-9_:-]{2,}$/],
+  ['symbols', /^[-+*/→•|:()\[\]{}.,\s0-9]+$/],
+]);
 
 function toLineCol(content, index) {
   const chunk = content.slice(0, index);
@@ -58,8 +55,8 @@ function isNoiseText(value, options = {}) {
   return false;
 }
 
-function matchesAnyPattern(text, regexes) {
-  return regexes.some((r) => r.test(text));
+function matchesAnyPattern(text, patterns) {
+  return patterns.some((item) => typeof item === 'string' ? text === item : item.test(text));
 }
 
 function getTextFromLiteral(node) {
@@ -156,8 +153,13 @@ async function walk(dir, acc = []) {
 
 async function main() {
   const allowlist = JSON.parse(await fs.readFile(ALLOWLIST_PATH, 'utf8'));
-  const pathAllowlist = (allowlist.pathPatterns || []).map(globLikeToRegex);
-  const tokenAllowlist = (allowlist.tokenPatterns || []).map((p) => new RegExp(p));
+  const pathAllowlist = allowlist.pathPatterns ?? [];
+  const tokenAllowlist = [...(allowlist.tokens ?? [])];
+  for (const name of allowlist.tokenPatterns ?? []) {
+    const pattern = TOKEN_PATTERNS.get(name);
+    if (!pattern) throw new Error(`Unknown allowlist token pattern: ${name}`);
+    tokenAllowlist.push(pattern);
+  }
   // File-scoped exceptions for genuine non-translatable text (e.g. a brand wordmark split
   // across styled elements). Each entry needs { path, text, reason } and matches exactly.
   const scopedExceptions = (allowlist.scopedExceptions || []).map((entry, index) => {
@@ -220,7 +222,7 @@ async function main() {
 
   for (const file of files) {
     const srcPath = file.replace(/^frontend\//, '');
-    if (matchesAnyPattern(srcPath, pathAllowlist)) continue;
+    if (pathAllowlist.some((glob) => path.posix.matchesGlob(srcPath, glob))) continue;
     const isProductionUiFile = srcPath.startsWith('src/pages/') || srcPath.startsWith('src/components/');
 
     const content = await fs.readFile(path.join(ROOT, srcPath), 'utf8');

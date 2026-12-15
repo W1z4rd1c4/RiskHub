@@ -33,12 +33,20 @@ export function flattenLeaves(obj, prefix = '', out = new Map()) {
   return out;
 }
 
+const INVARIANT_PATTERNS = new Map([
+  ['percentage', /\{\{count\}\}\s*%/g],
+  ['label-value', /:\s*\{\{count\}\}[).\s]*$/g],
+  ['tally', /\(\{\{count\}\}\)/g],
+]);
+
 export function compileInvariantPatterns(allowlist) {
   return (allowlist?.invariantValuePatterns ?? []).map((entry, index) => {
     if (!entry || typeof entry.pattern !== 'string' || !entry.reason) {
       throw new Error(`plural-allowlist invariantValuePatterns[${index}] requires pattern and reason`);
     }
-    return new RegExp(entry.pattern);
+    const pattern = INVARIANT_PATTERNS.get(entry.pattern);
+    if (!pattern) throw new Error(`Unknown plural invariant pattern: ${entry.pattern}`);
+    return pattern;
   });
 }
 
@@ -54,8 +62,7 @@ export function needsPluralForms(value, invariantPatterns = []) {
   let rest = value.replace(COUNT_PLACEHOLDER_RE, COUNT_TOKEN);
   if (!rest.includes(COUNT_TOKEN)) return false;
   for (const pattern of invariantPatterns) {
-    const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
-    rest = rest.replace(new RegExp(pattern.source, flags), '');
+    rest = rest.replaceAll(pattern, '');
   }
   return rest.includes(COUNT_TOKEN);
 }

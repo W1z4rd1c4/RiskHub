@@ -16,21 +16,13 @@ const allowlist = {
     'src/i18n/**',
     'src/types/**',
   ],
-  tokenPatterns: [
-    '^RiskHub$',
-    '^CZK$',
-    '^EUR$',
-    '^DORA$',
-    '^GDPR$',
-    '^ISO\\s?27001$',
-    '^[A-Z0-9_:-]{2,}$',
-    '^[-+*/→•|:()\\[\\]{}.,\\s0-9]+$',
-  ],
+  tokens: ['RiskHub', 'CZK', 'EUR', 'DORA', 'GDPR'],
+  tokenPatterns: ['iso-27001', 'code', 'symbols'],
 };
 
 type ScopedException = { path: string; text: string; reason: string };
 
-function runScanner(source: string, scopedExceptions?: ScopedException[]) {
+function runScanner(source: string, scopedExceptions?: ScopedException[], config = allowlist) {
   const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'riskhub-i18n-scan-'));
   const srcDir = path.join(tmpRoot, 'src', 'components');
   const scriptDir = path.join(tmpRoot, 'scripts', 'i18n');
@@ -38,7 +30,7 @@ function runScanner(source: string, scopedExceptions?: ScopedException[]) {
   mkdirSync(srcDir, { recursive: true });
   mkdirSync(scriptDir, { recursive: true });
 
-  const fixtureAllowlist = scopedExceptions ? { ...allowlist, scopedExceptions } : allowlist;
+  const fixtureAllowlist = scopedExceptions ? { ...config, scopedExceptions } : config;
   writeFileSync(path.join(scriptDir, 'allowlist.json'), `${JSON.stringify(fixtureAllowlist, null, 2)}\n`, 'utf8');
   writeFileSync(path.join(srcDir, 'Probe.tsx'), source, 'utf8');
 
@@ -52,6 +44,16 @@ function runScanner(source: string, scopedExceptions?: ScopedException[]) {
 }
 
 describe('scan-hardcoded-ui script regressions', () => {
+  it('treats tokens as literals and rejects unrecognized pattern names', () => {
+    const source = 'export const Probe = () => <button>Retry</button>;';
+    const literal = runScanner(source, [], { ...allowlist, tokens: ['.*'] });
+    expect(literal.status).toBe(1);
+    expect(literal.stderr).toContain('Retry');
+    const unknown = runScanner(source, [], { ...allowlist, tokenPatterns: ['.*'] });
+    expect(unknown.status).toBe(1);
+    expect(unknown.stderr).toContain('Unknown allowlist token pattern');
+  });
+
   it('detects short actionable JSX text', () => {
     const result = runScanner(`
       export function Probe() {

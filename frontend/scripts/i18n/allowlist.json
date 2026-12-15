@@ -8,17 +8,8 @@
     "src/i18n/**",
     "src/types/**"
   ],
-  "tokenPatterns": [
-    "^RiskHub$",
-    "^AD Emulator$",
-    "^CZK$",
-    "^EUR$",
-    "^DORA$",
-    "^GDPR$",
-    "^ISO\\s?27001$",
-    "^[A-Z0-9_:-]{2,}$",
-    "^[-+*/→•|:()\\[\\]{}.,\\s0-9]+$"
-  ],
+  "tokens": ["RiskHub", "AD Emulator", "CZK", "EUR", "DORA", "GDPR"],
+  "tokenPatterns": ["iso-27001", "code", "symbols"],
   "scopedExceptions": [
     {
       "path": "src/components/layout/BrandWordmark.tsx",

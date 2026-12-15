@@ -383,14 +383,14 @@ function appliesTo(pattern, relPath) {
 }
 
 function countRegex(text, regex) {
-  const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
-  return [...text.matchAll(new RegExp(regex.source, flags))].length;
+  if (!regex.global) throw new Error('Counting every UI occurrence requires a global pattern');
+  return text.match(regex)?.length ?? 0;
 }
 
 /** Number of matches of one pattern in one file's source (0 when the pattern does not apply). */
 export function countPattern(pattern, relPath, source) {
   if (!appliesTo(pattern, relPath)) return 0;
-  if (pattern.fileFilter && !new RegExp(pattern.fileFilter.source, pattern.fileFilter.flags.replace(/[gy]/g, '')).test(source)) {
+  if (pattern.fileFilter && source.search(pattern.fileFilter) === -1) {
     return 0;
   }
   if (!pattern.lineFilter) return countRegex(source, pattern.regex);

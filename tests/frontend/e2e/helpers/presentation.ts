@@ -57,8 +57,13 @@ export async function setLocale(page: Page, locale: Locale, theme: Theme = 'risk
     await withPresentation(page, { theme, locale });
 }
 
+export async function expectLocale(page: Page, locale: Locale): Promise<void> {
+    const language = { en: /^en(?:-|$)/, cs: /^cs(?:-|$)/ };
+    await expect(page.locator('html')).toHaveAttribute('lang', language[locale]);
+}
+
 /** Asserts the loaded document renders the requested theme class and language. */
 export async function expectPresentation(page: Page, { theme, locale }: Presentation): Promise<void> {
-    await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)theme-${theme}(\\s|$)`));
-    await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${locale}`));
+    await expect(page.locator('html')).toContainClass(`theme-${theme}`);
+    await expectLocale(page, locale);
 }

@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures/auth.fixture';
 import { getKRIByMetricName } from './helpers/api-auth';
+import { expectLocale } from './helpers/presentation';
 import { waitForDataLoad } from './helpers/wait';
 
 /**
@@ -114,7 +115,7 @@ async function visit(page: Page, path: string, locale: Locale): Promise<void> {
     await page.goto(path);
     await page.waitForLoadState('networkidle');
     await waitForDataLoad(page, 30_000);
-    await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${locale}`));
+    await expectLocale(page, locale);
 }
 
 /** Annotation text inside one rendered chart: size, containment and no horizontal scroll. */

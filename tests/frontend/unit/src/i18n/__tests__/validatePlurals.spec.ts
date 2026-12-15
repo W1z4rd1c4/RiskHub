@@ -13,9 +13,9 @@ import {
 
 const compiledPatterns: unknown = compileInvariantPatterns({
   invariantValuePatterns: [
-    { pattern: '\\{\\{count\\}\\}\\s*%', reason: 'percentage' },
-    { pattern: ':\\s*\\{\\{count\\}\\}[).\\s]*$', reason: 'label: value' },
-    { pattern: '\\(\\{\\{count\\}\\}\\)', reason: 'tally' },
+    { pattern: 'percentage', reason: 'percentage' },
+    { pattern: 'label-value', reason: 'label: value' },
+    { pattern: 'tally', reason: 'tally' },
   ],
 });
 if (!Array.isArray(compiledPatterns) || !compiledPatterns.every((pattern): pattern is RegExp => pattern instanceof RegExp)) {
@@ -86,6 +86,14 @@ describe('validate-plurals', () => {
 
   it('rejects allowlist patterns without a reason', () => {
     expect(() => { compileInvariantPatterns({ invariantValuePatterns: [{ pattern: '%' }] }); }).toThrow(/reason/);
+  });
+
+  it('rejects expressions outside the reviewed invariant list', () => {
+    expect(() => {
+      compileInvariantPatterns({
+        invariantValuePatterns: [{ pattern: '.*', reason: 'fixture' }],
+      });
+    }).toThrow(/Unknown plural invariant/);
   });
 
   describe('zero tolerance (no baseline)', () => {

@@ -258,10 +258,10 @@ test.describe('Governed protected Process relationships (#85)', () => {
                 relationshipPage,
                 vendorRemoveReason,
                 () => vendorRow.locator('[data-testid^="vendor-process-link-remove-"]').click(),
-                (response) => response.request().method() === 'DELETE'
-                    && new RegExp(`/api/v1/processes/${processId}/vendor-links/\\d+$`).test(
-                        new URL(response.url()).pathname,
-                    ),
+                (response) => {
+                    const match = /^\/api\/v1\/processes\/(\d+)\/vendor-links\/\d+$/.exec(new URL(response.url()).pathname);
+                    return response.request().method() === 'DELETE' && match?.[1] === String(processId);
+                },
             );
             await relationshipPage.goto(`/vendors/${vendor!.id}`);
             await waitForDataLoad(relationshipPage);

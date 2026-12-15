@@ -131,12 +131,12 @@ test.describe('ICT Register — Threats (Deterministic)', () => {
 
         // CISO owns the full Threat lifecycle, not creation alone.
         await cisoPage.getByTestId('threat-detail-edit').click();
-        await cisoPage.waitForURL(new RegExp(`/threats/${createdId}/edit(?:\\?.*)?$`));
+        await cisoPage.waitForURL((url) => url.pathname === `/threats/${createdId}/edit`);
         await cisoPage.getByTestId('threat-form-relevant-subject').fill('CISO-owned ICT service');
         await cisoPage.getByTestId('threat-form-category').click();
         await cisoPage.getByRole('option', { name: 'Integrity', exact: true }).click();
         await cisoPage.getByTestId('threat-form-submit').click();
-        await cisoPage.waitForURL(new RegExp(`/threats/${createdId}(?:\\?.*)?$`));
+        await cisoPage.waitForURL((url) => url.pathname === `/threats/${createdId}`);
         await expect(cisoPage.getByTestId('threat-detail-category')).toHaveText('Integrity');
         await expect(cisoPage.getByText('CISO-owned ICT service').first()).toBeVisible();
 
@@ -145,7 +145,7 @@ test.describe('ICT Register — Threats (Deterministic)', () => {
         await cisoPage.getByTestId('threat-detail-edit').click();
         await cisoPage.getByTestId('threat-form-steward-search').fill(backupCiso.email);
         await cisoPage.getByTestId('threat-form-steward').click();
-        await cisoPage.getByRole('option', { name: new RegExp(backupCiso.name) }).click();
+        await cisoPage.getByRole('option', { name: backupCiso.name }).click();
         await cisoPage.getByTestId('threat-form-submit').click();
         await expect(cisoPage.getByTestId('threat-form-request-reason'))
             .toHaveAttribute('aria-invalid', 'true');
@@ -388,7 +388,7 @@ test.describe('ICT Register — Threats (Deterministic)', () => {
         await riskManagerPage.getByRole('option', { name: 'Personnel', exact: true }).click();
         await riskManagerPage.getByTestId('threat-form-submit').click();
 
-        await riskManagerPage.waitForURL(new RegExp(`/threats/${created.id}(?:\\?.*)?$`));
+        await riskManagerPage.waitForURL((url) => url.pathname === `/threats/${created.id}`);
         // Fresh document proves persistence beyond any client-side state.
         await riskManagerPage.goto(`/threats/${created.id}`);
         await waitForDataLoad(riskManagerPage);
@@ -530,7 +530,7 @@ test.describe('ICT Register — Threats (Deterministic)', () => {
             .getByTestId('risk-acceptance-justification')
             .fill('E2E acceptance justification (round-trip).');
         await riskManagerPage.getByTestId('risk-form-submit-button').click();
-        await riskManagerPage.waitForURL(new RegExp(`/risks/${risk.id}(?:\\?.*)?$`));
+        await riskManagerPage.waitForURL((url) => url.pathname === `/risks/${risk.id}`);
 
         // Persistence proof at the API seam (risk manager updates apply
         // directly — no approval detour on the acceptance fields).

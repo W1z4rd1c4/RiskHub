@@ -10,10 +10,8 @@ export function objectContaining(sample: Record<string, unknown>): unknown {
     return expect.objectContaining(sample);
 }
 
-// jest-dom types the expected value of text matchers such as
-// toHaveAccessibleDescription as string | RegExp | the received element, so an
-// untyped asymmetric factory (expect.stringContaining) is an unsafe argument.
-// A RegExp with every special character escaped keeps the substring semantics.
-export function containingText(text: string): RegExp {
-    return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+// Testing Library passes the computed accessible name or description to
+// this predicate. Localized text and punctuation must match literally.
+export function containingText(text: string): (value: string) => boolean {
+    return (value) => value.includes(text);
 }

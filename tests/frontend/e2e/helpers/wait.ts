@@ -62,8 +62,7 @@ export async function waitForToast(
     const toastSelector = '[role="status"], .toast, [data-sonner-toast]';
 
     if (textPattern) {
-        const pattern = typeof textPattern === 'string' ? new RegExp(textPattern, 'i') : textPattern;
-        await expect(page.locator(toastSelector).filter({ hasText: pattern })).toBeVisible({ timeout });
+        await expect(page.locator(toastSelector).filter({ hasText: textPattern })).toBeVisible({ timeout });
     } else {
         await expect(page.locator(toastSelector).first()).toBeVisible({ timeout });
     }

@@ -127,7 +127,7 @@ async function seedHarness(page: Page, theme: AuditTheme): Promise<void> {
 }
 
 async function expectTheme(page: Page, theme: AuditTheme): Promise<void> {
-  await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)theme-${theme}(\\s|$)`));
+  await expect(page.locator('html')).toContainClass(`theme-${theme}`);
 }
 
 test.describe('G-RENDER rendered contrast (hard zero)', () => {
@@ -252,7 +252,7 @@ test.describe('G-RENDER rendered contrast (hard zero)', () => {
         const main = page.getByRole('main');
         if (view === 'auth-frame') {
           await expect(main).toHaveAttribute('data-theme-source', 'system');
-          await expect(main).toHaveClass(new RegExp(`(^|\\s)theme-${theme === 'light' ? 'light' : 'riskhub'}(\\s|$)`));
+          await expect(main).toContainClass(`theme-${theme === 'light' ? 'light' : 'riskhub'}`);
         } else {
           // A stored (signed-in) app theme wins over the OS scheme: the frame inherits <html>.
           await expect(main).toHaveAttribute('data-theme-source', 'app');
@@ -332,7 +332,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto('/login');
     const main = page.getByRole('main');
     await expect(main).toHaveAttribute('data-theme-source', 'system');
-    await expect(main).toHaveClass(new RegExp(`(^|\\s)theme-${colorScheme === 'light' ? 'light' : 'riskhub'}(\\s|$)`));
+    await expect(main).toContainClass(`theme-${colorScheme === 'light' ? 'light' : 'riskhub'}`);
     await expect(page.getByRole('button', { name: 'Continue with Microsoft' })).toBeVisible();
     await settle(page, main);
     const audit = await auditRenderedContrast(main);

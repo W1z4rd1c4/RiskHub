@@ -9,6 +9,7 @@ import {
     getKRIByMetricName,
     getRiskByCode,
 } from './helpers/api-auth';
+import { expectPresentation } from './helpers/presentation';
 import { waitForDataLoad } from './helpers/wait';
 
 /**
@@ -70,8 +71,7 @@ async function visit(page: Page, path: string, theme: Theme, locale: Locale): Pr
     await page.waitForLoadState('networkidle');
     await waitForDataLoad(page, 30_000);
     await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.locator('html')).toHaveClass(new RegExp(`theme-${theme}`));
-    await expect(page.locator('html')).toHaveAttribute('lang', new RegExp(`^${locale}`));
+    await expectPresentation(page, { theme, locale });
 }
 
 /** Resolves once the boxes stop moving (entrance motion, reflow and late sidecar loads have settled). */
@@ -504,8 +504,7 @@ function longDetailEdit(locale: Locale): (body: Record<string, unknown>) => void
     };
 }
 
-async function useDetailEdit(page: Page, path: string, edit: (body: Record<string, unknown>) => void): Promise<void> {
-    const pattern = new RegExp(`/api/v1${path}(?:\\?.*)?$`);
+async function useDetailEdit(page: Page, pattern: (url: URL) => boolean, edit: (body: Record<string, unknown>) => void): Promise<void> {
     await page.route(pattern, async (route, request) => {
         if (request.method() !== 'GET') return route.continue();
         const response = await route.fetch();
@@ -517,7 +516,7 @@ async function useDetailEdit(page: Page, path: string, edit: (body: Record<strin
 }
 
 /** Holds a request until `release()`; the page shows its loading presentation meanwhile. */
-async function holdRequests(page: Page, pattern: RegExp): Promise<() => Promise<void>> {
+async function holdRequests(page: Page, pattern: RegExp | ((url: URL) => boolean)): Promise<() => Promise<void>> {
     let open!: () => void;
     const gate = new Promise<void>((resolve) => { open = resolve; });
     await page.route(pattern, async (route) => {
@@ -565,11 +564,13 @@ for (const locale of LOCALES) {
         await expect(page.getByTestId('dashboard-stat-grid')).toBeVisible();
 
         for (const family of ['risk', 'control'] as const) {
-            const apiPath = paths[family];
-            const sidecar = family === 'risk' ? new RegExp(`/api/v1${apiPath}/(?:controls|vendors)(?:\\?.*)?$`) : new RegExp(`/api/v1${apiPath}/risks(?:\\?.*)?$`);
+            const apiPath = `/api/v1${paths[family]}`;
+            const detail = (url: URL) => url.pathname === apiPath;
+            const related = family === 'risk' ? ['controls', 'vendors'] : ['risks'];
+            const sidecar = (url: URL) => related.some((name) => url.pathname === `${apiPath}/${name}`);
 
             // Long labels and empty related regions.
-            await useDetailEdit(page, apiPath, longDetailEdit(locale));
+            await useDetailEdit(page, detail, longDetailEdit(locale));
             await page.route(sidecar, (route, request) => (request.method() === 'GET' ? route.fulfill({ json: [] }) : route.continue()));
             await page.setViewportSize(VIEWPORTS[2]);
             await visit(page, paths[family], theme, locale);
@@ -597,7 +598,7 @@ for (const locale of LOCALES) {
             await expectOverviewSectionRhythm(page, family, `${family} loading related ${locale}`);
             await expectNoHorizontalScroll(page, `${family} loading related ${locale}`);
             await releaseSidecar();
-            await page.unroute(new RegExp(`/api/v1${apiPath}(?:\\?.*)?$`));
+            await page.unroute(detail);
         }
     });
 }

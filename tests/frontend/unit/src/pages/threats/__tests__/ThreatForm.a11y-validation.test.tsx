@@ -512,7 +512,9 @@ describe('Threat governed rejection branch (#246)', () => {
         await waitFor(() => expect(mockUpdateThreat).toHaveBeenCalledTimes(1));
         const reason = screen.getByTestId('threat-form-request-reason');
         await waitFor(() => expect(reason).toHaveAttribute('aria-invalid', 'true'));
-        expect(reason).toHaveAccessibleDescription(containingText(i18n.t('threats:form.errors.request_reason_required')));
+        expect(screen.getAllByRole('textbox', {
+            description: containingText(i18n.t('threats:form.errors.request_reason_required')),
+        })).toContain(reason);
         await waitFor(() => expect(reason).toHaveFocus());
         expect(notes).toHaveValue('Retained review draft');
         expect(onSaved).not.toHaveBeenCalled();

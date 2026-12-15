@@ -95,8 +95,8 @@ async function resolveIds(): Promise<Ids> {
 }
 
 /** Matches only the single-record GET of `/api/v1/<collection>/<id>` (not its sub-resources). */
-function recordUrl(collection: string, id: number): RegExp {
-    return new RegExp(`/api/v1/${collection}/${id}(?:\\?[^/]*)?$`);
+function recordUrl(collection: string, id: number) {
+    return (url: URL) => url.pathname === `/api/v1/${collection}/${id}`;
 }
 
 function isGet(route: Route): boolean {
@@ -107,7 +107,7 @@ function isGet(route: Route): boolean {
  * One controllable outcome for the matching GETs: `hold()` parks them, `fail(status)` answers them
  * (including the parked ones) with that status, `pass()` lets them reach the backend.
  */
-async function controlRequests(page: Page, url: RegExp | string) {
+async function controlRequests(page: Page, url: string | ReturnType<typeof recordUrl>) {
     let mode: 'hold' | 'fail' | 'pass' = 'pass';
     let status = 500;
     let gate: Promise<void> = Promise.resolve();
@@ -136,7 +136,7 @@ async function controlRequests(page: Page, url: RegExp | string) {
 }
 
 /** Rewrites the JSON body of the matching GET. */
-async function rewriteJson(page: Page, url: RegExp | string, edit: (body: Record<string, unknown>) => void) {
+async function rewriteJson(page: Page, url: ReturnType<typeof recordUrl>, edit: (body: Record<string, unknown>) => void) {
     await page.route(url, async (route) => {
         if (!isGet(route)) return route.fallback();
         const response = await route.fetch();
@@ -265,7 +265,8 @@ test.describe('Scoped state presentation (#191)', { tag: '@ui-states' }, () => {
         // C2-S1: no fixed wait for the 30 s stale time; the route's own Refresh re-runs the record
         // query and that refetch fails, so the cached record is shown while its refresh failed.
         record.fail(500);
-        const refreshed = page.waitForResponse((response) => recordUrl('issues', ids.issue).test(response.url()));
+        const isIssue = recordUrl('issues', ids.issue);
+        const refreshed = page.waitForResponse((response) => isIssue(new URL(response.url())));
         await page.getByRole('button', { name: 'Refresh', exact: true }).click();
         expect((await refreshed).status(), 'the refresh request fails').toBe(500);
         const banner = page.getByRole('alert').filter({ hasText: COPY.en.staleTitle });

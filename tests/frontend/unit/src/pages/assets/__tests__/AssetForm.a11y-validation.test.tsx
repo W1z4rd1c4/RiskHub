@@ -762,7 +762,7 @@ describe('governed backend rejection (#246)', () => {
         const localized = i18n.t('assets:form.errors.request_reason_required');
         expect(localized).toBeTruthy();
         expect(localized).not.toContain('request_reason_required');
-        expect(reason).toHaveAccessibleDescription(containingText(localized));
+        expect(screen.getAllByRole('textbox', { description: containingText(localized) })).toContain(reason);
         await waitFor(() => expect(reason).toHaveFocus());
         expect(name).toHaveValue('Protected draft retained');
         expect(reason).toHaveValue('');

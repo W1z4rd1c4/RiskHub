@@ -140,7 +140,7 @@ async function resolveIds(): Promise<Ids> {
 /** Serves the real detail record with long title / identifier / metadata / description text. */
 async function interceptLongRecord(page: Page, family: FamilyCase, id: number, locale: Locale): Promise<void> {
     const copy = LONG_COPY[locale];
-    await page.route(new RegExp(`/api/v1/${family.collection}/${id}(?:\\?.*)?$`), async (route, request) => {
+    await page.route((url) => url.pathname === `/api/v1/${family.collection}/${id}`, async (route, request) => {
         if (request.method() !== 'GET') {
             await route.continue();
             return;

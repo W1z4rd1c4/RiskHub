@@ -39,10 +39,11 @@ This guide defines how localization works across UI, backend messages, reports, 
   different number than the one shown (`"{{shown}} of {{count}} users"`), pass the governing total
   as `count` and the other figure under another name. A string `count` (`'N/A'`) skips plural
   selection in i18next, so resolve the `_other` key explicitly for unavailable values.
-- `i18n:scan` flags single-word JSX text (`<span>Uncategorised</span>`, `Limit:`). Genuine
-  non-words go in `frontend/scripts/i18n/allowlist.json`: `tokenPatterns` for global tokens
-  (codes, units, symbols) and `scopedExceptions` (`path`, `text`, `reason`) for file-local cases
-  such as the split `Risk`+`Hub` wordmark; stale scoped exceptions fail the scan.
+- `i18n:scan` flags single-word JSX text (`<span>Uncategorised</span>`, `Limit:`). Record
+  global literals in `frontend/scripts/i18n/allowlist.json` under `tokens`. The `tokenPatterns`
+  list selects built-in matchers for codes and symbols. Use `scopedExceptions` (`path`, `text`,
+  `reason`) for file-local cases such as the split `Risk`+`Hub` wordmark. Stale scoped
+  exceptions fail the scan.
 - Run UI localization checks before merging (`npm run i18n:test` runs all of them):
 
 ```bash

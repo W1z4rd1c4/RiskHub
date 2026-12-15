@@ -1,15 +1,15 @@
 {
   "invariantValuePatterns": [
     {
-      "pattern": "\\{\\{count\\}\\}\\s*%",
+      "pattern": "percentage",
       "reason": "Percentage: the number does not govern a noun, so no plural form is selected."
     },
     {
-      "pattern": ":\\s*\\{\\{count\\}\\}[).\\s]*$",
+      "pattern": "label-value",
       "reason": "Label: value form ('Active filters: {{count}}') that ends the string; the count is a bare value with no noun agreement."
     },
     {
-      "pattern": "\\(\\{\\{count\\}\\}\\)",
+      "pattern": "tally",
       "reason": "Parenthesised tally after a heading ('Archived risks ({{count}})'); the number carries no noun agreement."
     }
   ],

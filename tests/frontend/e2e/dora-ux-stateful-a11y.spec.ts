@@ -650,13 +650,13 @@ async function driveUx157ApprovalsAndTheme(
     await page.keyboard.press('ArrowRight');
     const keyboardTheme = NEXT_THEME[config.theme];
     await expect(group.getByRole('radio', { name: themeLabels[keyboardTheme] })).toBeChecked();
-    await expect(page.locator('html')).toHaveClass(new RegExp(`theme-${keyboardTheme}`));
+    await expect(page.locator('html')).toContainClass(`theme-${keyboardTheme}`);
     await expect.poll(() => page.evaluate(() => localStorage.getItem('riskhub-theme'))).toBe(keyboardTheme);
 
     const pointerTheme = NEXT_THEME[keyboardTheme];
     await page.getByTestId(`theme-${pointerTheme}`).click({ timeout: 10000 });
     await expect(group.getByRole('radio', { name: themeLabels[pointerTheme] })).toBeChecked();
-    await expect(page.locator('html')).toHaveClass(new RegExp(`theme-${pointerTheme}`));
+    await expect(page.locator('html')).toContainClass(`theme-${pointerTheme}`);
     await expect.poll(() => page.evaluate(() => localStorage.getItem('riskhub-theme'))).toBe(pointerTheme);
     expect(themeUpdates).toEqual([keyboardTheme, pointerTheme]);
     await axeScanZero(page, ['main'], `UX-157 selected theme (${config.locale})`);
@@ -721,7 +721,7 @@ async function driveUx157Notifications(
     await link.focus();
     expect(mutations).toBe(0);
     await link.click();
-    await expect(page).toHaveURL(new RegExp(`/controls/${controlId}(?:\\?.*)?$`));
+    await expect(page).toHaveURL((url) => url.pathname === `/controls/${controlId}`);
     expect(mutations).toBe(0);
 
     await page.goto('/notifications');

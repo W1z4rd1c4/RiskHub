@@ -336,7 +336,7 @@ test.describe('Vendor Management (Deterministic)', () => {
         await riskManagerPage.getByTestId('vendor-form-name').fill('Owner-maintained Vendor');
         await riskManagerPage.getByRole('button', { name: /^(Save|Uložit)$/i }).click();
         await expect.poll(() => patchPayload).toEqual({ name: 'Owner-maintained Vendor' });
-        await expect(riskManagerPage).toHaveURL(new RegExp(`/vendors/${vendorId}(?:\\?.*)?$`));
+        await expect(riskManagerPage).toHaveURL((url) => url.pathname === `/vendors/${vendorId}`);
         await expect(riskManagerPage.getByRole('button', { name: /Link Existing|Propojit existující/i })).toHaveCount(0);
         await expect(riskManagerPage.getByRole('button', { name: /Add Risk|Přidat riziko/i })).toHaveCount(0);
         await expect(riskManagerPage.getByRole('button', { name: /Add Control|Přidat kontrolu/i })).toHaveCount(0);
@@ -423,7 +423,7 @@ test.describe('Vendor Management (Deterministic)', () => {
         });
         await croPage.getByTestId('orphan-owner-search').fill(originalOwnerEmail);
         expect((await ownerLookup).ok()).toBe(true);
-        const ownerOption = croPage.getByRole('radio', { name: new RegExp(originalOwnerEmail, 'i') });
+        const ownerOption = croPage.getByRole('radio', { name: originalOwnerEmail });
         await ownerOption.check();
         await expect(ownerOption).toBeChecked();
         await croPage.getByRole('button', { name: /Submit for approval/i }).click();
@@ -449,7 +449,9 @@ test.describe('Vendor Management (Deterministic)', () => {
         const requestLink = croPage.getByTestId('approval-queued-notice-link');
         await expect(requestLink).toHaveAttribute('href', `/approvals?tab=mine&approvalId=${approvalId}`);
         await requestLink.click();
-        await expect(croPage).toHaveURL(new RegExp(`/approvals\\?tab=mine&approvalId=${approvalId}$`));
+        await expect(croPage).toHaveURL((url) => (
+            url.pathname === '/approvals' && url.search === `?tab=mine&approvalId=${approvalId}` && !url.hash
+        ));
 
         const requesterApprovals = new ApprovalsPage(croPage);
         await requesterApprovals.waitForApprovalsReady();
@@ -502,7 +504,7 @@ test.describe('Vendor Management (Deterministic)', () => {
         await vendorsPage.search(E2E_VENDORS.ACTIVE_PRIMARY.name);
         await vendorsPage.openRowByText(E2E_VENDORS.ACTIVE_PRIMARY.name);
         await riskManagerPage.getByRole('button', { name: /^(Edit Vendor|Upravit dodavatele)$/i }).click();
-        await expect(riskManagerPage).toHaveURL(new RegExp(`/vendors/${vendorId}/edit(?:\\?.*)?$`));
+        await expect(riskManagerPage).toHaveURL((url) => url.pathname === `/vendors/${vendorId}/edit`);
         await expect(riskManagerPage.getByTestId('vendor-form-name')).toBeVisible();
         await expect(riskManagerPage.getByTestId('vendor-form-owner')).toBeEnabled();
     });
@@ -513,7 +515,7 @@ test.describe('Vendor Management (Deterministic)', () => {
         await riskManagerPage.goto(`/vendors/${vendorId}?tab=sla`);
         await waitForDataLoad(riskManagerPage);
 
-        await expect(riskManagerPage).toHaveURL(new RegExp(`/vendors/${vendorId}(?:\\?.*)?$`));
+        await expect(riskManagerPage).toHaveURL((url) => url.pathname === `/vendors/${vendorId}`);
         await expect(riskManagerPage.getByText(/Linked Controls|Navázané kontroly/i).first()).toBeVisible();
     });
 
@@ -554,7 +556,7 @@ test.describe('Vendor Management (Deterministic)', () => {
         const dialog = riskManagerPage.getByTestId('link-management-dialog');
         await expect(dialog).toBeVisible({ timeout: 15000 });
         await dialog.getByPlaceholder(/Search KRIs|Hledat KRI/i).fill(E2E_KRIS.ARCHIVE_ACTIVE_PAIR.metric_name);
-        await dialog.getByRole('button', { name: new RegExp(E2E_KRIS.ARCHIVE_ACTIVE_PAIR.metric_name, 'i') }).click();
+        await dialog.getByRole('button', { name: E2E_KRIS.ARCHIVE_ACTIVE_PAIR.metric_name }).click();
         await dialog.getByRole('button', { name: /Create Link|Vytvořit propojení/i }).click();
         await expect(dialog).not.toBeVisible({ timeout: 15000 });
 
@@ -586,9 +588,11 @@ test.describe('Vendor Management (Deterministic)', () => {
         const linkedKriSection = riskManagerPage.getByTestId('vendor-linked-kris-section');
         await linkedKriSection.getByTestId('vendor-linked-kris-add-kri').click();
 
-        await expect(riskManagerPage).toHaveURL(new RegExp(`/kris/new\\?vendor_id=${vendorId}`));
+        await expect(riskManagerPage).toHaveURL((url) => (
+            url.pathname === '/kris/new' && url.searchParams.get('vendor_id') === String(vendorId)
+        ));
         await expect(riskManagerPage.getByTestId('kri-vendor-context-banner')).toBeVisible({ timeout: 15000 });
-        await riskManagerPage.getByRole('button', { name: new RegExp(E2E_RISKS.ARCHIVE_ACTIVE_PAIR.name, 'i') }).click();
+        await riskManagerPage.getByRole('button', { name: E2E_RISKS.ARCHIVE_ACTIVE_PAIR.name }).click();
         await riskManagerPage.getByRole('button', { name: /Next|Další/i }).click();
         await riskManagerPage.getByPlaceholder(/Customer complaint rate|Míra stížností zákazníků/i).fill(metricName);
         await riskManagerPage.getByPlaceholder(/Describe what this KRI measures|Popište, co tento KRI měří/i).fill(
@@ -596,7 +600,7 @@ test.describe('Vendor Management (Deterministic)', () => {
         );
         await riskManagerPage.getByRole('button', { name: /Create KRI|Vytvořit KRI/i }).click();
 
-        await expect(riskManagerPage).toHaveURL(new RegExp(`/vendors/${vendorId}(?:\\?.*)?$`));
+        await expect(riskManagerPage).toHaveURL((url) => url.pathname === `/vendors/${vendorId}`);
         const successToast = riskManagerPage.getByRole('listitem').filter({
             hasText: /KRI created and linked to the vendor|KRI bylo vytvořeno a navázáno na dodavatele/i,
         });
