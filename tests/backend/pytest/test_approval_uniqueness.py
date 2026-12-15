@@ -3,13 +3,13 @@
 Verifies that the ux_approval_pending partial unique index correctly prevents
 duplicate PENDING/PENDING_PRIVILEGED approvals for the same (resource_type, resource_id, action_type).
 
-NOTE: Some tests require PostgreSQL and are skipped on SQLite because:
-
-1. pg_indexes system table doesn't exist in SQLite
-2. Partial unique indexes are created by Alembic migrations, not Base.metadata.create_all
-
-To run full test suite, use a PostgreSQL test database with migrations applied.
+Postgres gets the index from migration n8o9p0q1r2s3; SQLite gets it from the model's
+``__table_args__`` through Base.metadata.create_all. The behaviour tests therefore run on both
+dialects: the Postgres case is selected by the CI Postgres lane (``-m postgres``). The pg_indexes
+check is Postgres-only.
 """
+
+import re
 
 import pytest
 from sqlalchemy import text
@@ -22,20 +22,25 @@ from app.models.approval_request import (
     ApprovalStatus,
 )
 
+_ON_BOTH_DIALECTS = pytest.mark.parametrize(
+    "dialect", ["sqlite", pytest.param("postgresql", marks=pytest.mark.postgres)]
+)
 
-@pytest.mark.postgres
+
+def _skip_other_dialect(db_session, dialect: str) -> None:
+    if db_session.bind.dialect.name != dialect:
+        pytest.skip(f"{dialect} case runs only against a {dialect} test database")
+
+
 @pytest.mark.asyncio
-async def test_duplicate_pending_approval_blocked_at_db_level(db_session, test_user):
+@_ON_BOTH_DIALECTS
+async def test_duplicate_pending_approval_blocked_at_db_level(db_session, test_user, dialect):
     """Test that database blocks duplicate pending approvals for same resource/action.
 
     This tests the ux_approval_pending partial unique index directly.
     The index should prevent two PENDING approvals for the same triple.
-
-    Requires PostgreSQL: partial unique index is created by migrations, not metadata.create_all.
     """
-    dialect_name = db_session.bind.dialect.name
-    if dialect_name != "postgresql":
-        pytest.skip(f"Requires PostgreSQL partial unique index (current: {dialect_name})")
+    _skip_other_dialect(db_session, dialect)
 
     # Create first pending approval
     approval1 = ApprovalRequest(
@@ -72,16 +77,11 @@ async def test_duplicate_pending_approval_blocked_at_db_level(db_session, test_u
     await db_session.rollback()
 
 
-@pytest.mark.postgres
 @pytest.mark.asyncio
-async def test_pending_privileged_also_blocked(db_session, test_user):
-    """Test that PENDING_PRIVILEGED status is also covered by uniqueness constraint.
-
-    Requires PostgreSQL: partial unique index is created by migrations, not metadata.create_all.
-    """
-    dialect_name = db_session.bind.dialect.name
-    if dialect_name != "postgresql":
-        pytest.skip(f"Requires PostgreSQL partial unique index (current: {dialect_name})")
+@_ON_BOTH_DIALECTS
+async def test_pending_privileged_also_blocked(db_session, test_user, dialect):
+    """Test that PENDING_PRIVILEGED status is also covered by uniqueness constraint."""
+    _skip_other_dialect(db_session, dialect)
 
     # Create PENDING_PRIVILEGED approval
     approval1 = ApprovalRequest(
@@ -149,16 +149,11 @@ async def test_different_action_types_allowed(db_session, test_user):
     assert edit_approval.id is not None
 
 
-@pytest.mark.postgres
 @pytest.mark.asyncio
-async def test_resolved_approval_allows_new_pending(db_session, test_user, test_user_cro):
-    """Test that after resolving an approval, a new pending one can be created.
-
-    Requires PostgreSQL: partial unique index is created by migrations, not metadata.create_all.
-    """
-    dialect_name = db_session.bind.dialect.name
-    if dialect_name != "postgresql":
-        pytest.skip(f"Requires PostgreSQL partial unique index (current: {dialect_name})")
+@_ON_BOTH_DIALECTS
+async def test_resolved_approval_allows_new_pending(db_session, test_user, test_user_cro, dialect):
+    """Test that after resolving an approval, a new pending one can be created."""
+    _skip_other_dialect(db_session, dialect)
 
     # Create and resolve first approval
     approval1 = ApprovalRequest(
@@ -197,11 +192,10 @@ async def test_resolved_approval_allows_new_pending(db_session, test_user, test_
 @pytest.mark.postgres
 @pytest.mark.asyncio
 async def test_index_exists_in_database(db_session):
-    """Verify the ux_approval_pending index actually exists in the database.
+    """Verify the migrated ux_approval_pending index exists and matches the model declaration.
 
-    This test requires PostgreSQL because:
-    - It queries pg_indexes (PostgreSQL system table)
-    - Partial unique indexes are created by Alembic migrations, not metadata.create_all
+    Requires PostgreSQL: it queries pg_indexes. The model copy is what SQLite test schemas
+    get, so it must keep the migration's columns, uniqueness and pending-status predicate.
     """
     dialect_name = db_session.bind.dialect.name
     if dialect_name != "postgresql":
@@ -223,3 +217,15 @@ async def test_index_exists_in_database(db_session):
     # Verify the predicate covers all pending statuses
     assert "pending" in index_def
     assert "unique" in index_def
+
+    model_index = next(
+        index for index in ApprovalRequest.__table__.indexes if index.name == "ux_approval_pending"
+    )
+    live_def = rows[0][1]
+    live_columns = re.search(r"USING btree \(([^)]*)\)", live_def).group(1).split(", ")
+    assert [column.name for column in model_index.columns] == live_columns
+    assert model_index.unique is True and live_def.startswith("CREATE UNIQUE INDEX")
+    live_statuses = set(re.findall(r"'([^']+)'::approval_status", live_def))
+    for dialect_name in ("postgresql", "sqlite"):
+        model_predicate = str(model_index.dialect_options[dialect_name]["where"])
+        assert set(re.findall(r"'([^']+)'", model_predicate)) == live_statuses

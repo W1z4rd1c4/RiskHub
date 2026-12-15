@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum as PyEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,6 +47,9 @@ class ApprovalActionType(str, PyEnum):
     CREATE = "create"
 
 
+_PENDING_QUEUE_STATUS_PREDICATE = "status IN ('PENDING', 'PENDING_PRIVILEGED', 'pending_privileged')"
+
+
 class ApprovalRequest(Base):
     """
     Tracks approval requests for deletions and edits.
@@ -55,10 +58,11 @@ class ApprovalRequest(Base):
     an ApprovalRequest is created. Risk Manager must approve before
     the action is executed.
 
-    IMPORTANT: A partial unique index `ux_approval_pending` exists in the database
-    to prevent duplicate PENDING/PENDING_PRIVILEGED approvals for the same
+    IMPORTANT: The partial unique index `ux_approval_pending` prevents duplicate
+    PENDING/PENDING_PRIVILEGED approvals for the same
     (resource_type, resource_id, action_type). This is enforced at DB level.
-    See migration: h2i3j4k5l6m7_add_partial_unique_index_approval_pending.py
+    Migration n8o9p0q1r2s3_restore_ux_approval_pending.py creates it on Postgres;
+    ``__table_args__`` declares the same index so SQLite test schemas enforce it too.
     """
 
     __tablename__ = "approval_requests"
@@ -131,8 +135,6 @@ class ApprovalRequest(Base):
     )
 
     # Indexes for efficient queries
-    # Note: ux_approval_pending partial unique index is created via migration,
-    # not declaratively (SQLAlchemy doesn't support partial indexes well)
     __table_args__ = (
         CheckConstraint(
             "(resource_id IS NULL AND resource_type IN ('PROCESS', 'ASSET', 'VENDOR') AND action_type = 'CREATE') "
@@ -145,4 +147,15 @@ class ApprovalRequest(Base):
         Index("ix_approval_requests_status_created_at", "status", "created_at"),
         Index("ix_approval_requested_by", "requested_by_id"),
         Index("ix_approval_action_type", "action_type"),
+        # Same columns and predicate as migration n8o9p0q1r2s3. 'pending_privileged' is a
+        # legacy Postgres enum label, so the predicate is raw SQL, not an Enum comparison.
+        Index(
+            "ux_approval_pending",
+            "resource_type",
+            "resource_id",
+            "action_type",
+            unique=True,
+            postgresql_where=text(_PENDING_QUEUE_STATUS_PREDICATE),
+            sqlite_where=text(_PENDING_QUEUE_STATUS_PREDICATE),
+        ),
     )
