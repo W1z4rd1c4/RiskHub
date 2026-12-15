@@ -785,9 +785,9 @@ describe('VendorForm', () => {
         fireEvent.change(editor.getByTestId('vendor-form-name'), { target: { value: 'Edited Vendor' } });
         fireEvent.click(editor.getByRole('button', { name: 'actions.save' }));
         expect(reason).toBeDisabled();
-        await act(async () => rejectSave(new ApiClientError({
+        await act(() => Promise.resolve(rejectSave(new ApiClientError({
             status: 422, code: 'governed_mutation_reason_required', messageKey: 'errors.request_failed',
-        })));
+        }))));
         expect(reason).toBeEnabled();
         expect(reason).toHaveAttribute('aria-invalid', 'true');
         await waitFor(() => expect(reason).toHaveFocus());
