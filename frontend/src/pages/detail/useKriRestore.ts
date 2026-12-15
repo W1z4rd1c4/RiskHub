@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { ApiClientError } from '@/services/apiClient';
@@ -35,14 +35,17 @@ export function useKriRestore({ kri, resourceId, setResource, refresh }: Restore
     const generationRef = useRef(0);
     const activeSession = session.bootstrapStatus === 'authenticated' && session.user !== null && !session.logoutPending;
 
-    // Committed with the render, like the other detail owner refs, so a
-    // response that settles before passive effects run is checked against B.
+    // A restore lock and its outcome belong to one record and session. Reset
+    // both before a different record paints, even when the hook stays mounted.
     useLayoutEffect(() => {
+        const reset = () => {
+            busyRef.current = false;
+            setOutcome('idle');
+            setIsReconciling(false);
+            setReconciliationFailed(false);
+        };
         ownerRef.current = resourceId;
-        return () => { ownerRef.current = null; };
-    }, [resourceId]);
-
-    useEffect(() => {
+        reset();
         let previous = getSessionSnapshot();
         let previousOwner = getSessionOwnershipSnapshot();
         const unsubscribe = subscribeSessionSnapshot(() => {
@@ -52,15 +55,13 @@ export function useKriRestore({ kri, resourceId, setResource, refresh }: Restore
                 || next.bootstrapStatus !== previous.bootstrapStatus
                 || next.logoutPending !== previous.logoutPending) {
                 generationRef.current += 1;
-                busyRef.current = false;
-                setOutcome('idle');
-                setIsReconciling(false);
-                setReconciliationFailed(false);
+                reset();
             }
             previous = next;
             previousOwner = getSessionOwnershipSnapshot();
         });
         return () => {
+            ownerRef.current = null;
             generationRef.current += 1;
             unsubscribe();
         };
@@ -86,6 +87,7 @@ export function useKriRestore({ kri, resourceId, setResource, refresh }: Restore
         if (!kri || !canSubmit || busyRef.current) return;
         const ownerId = kri.id;
         const isCurrentRestoreContext = captureRestoreContext();
+        if (!isCurrentRestoreContext()) return;
         busyRef.current = true;
         setOutcome('pending');
         try {
@@ -114,6 +116,7 @@ export function useKriRestore({ kri, resourceId, setResource, refresh }: Restore
     const reconcile = async () => {
         if (!activeSession || !kri || busyRef.current) return;
         const isCurrentRestoreContext = captureRestoreContext();
+        if (!isCurrentRestoreContext()) return;
         busyRef.current = true;
         setIsReconciling(true);
         setReconciliationFailed(false);

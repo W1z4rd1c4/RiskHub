@@ -246,6 +246,28 @@ describe('KRI restore outcomes', () => {
         expect(restoreKri).toHaveBeenCalledTimes(1);
     });
 
+    it('does not carry a pending A restore or its late result onto B in a reused hook', async () => {
+        const first = deferred<ReturnType<typeof record>>();
+        const second = deferred<ReturnType<typeof record>>();
+        restoreKri.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        const router = createMemoryRouter([{ path: '/kris/:id', element: <UnkeyedKriRestore /> }],
+            { initialEntries: ['/kris/1'] });
+        render(<QueryClientProvider client={createTestQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+
+        await screen.findByRole('heading', { name: 'Liquidity 1' });
+        fireEvent.click(screen.getByRole('button', { name: 'restore-kri' }));
+        expect(screen.getByText('restore:pending')).toBeInTheDocument();
+        await act(async () => router.navigate('/kris/2'));
+        await screen.findByRole('heading', { name: 'Liquidity 2' });
+        expect(screen.getByText('restore:idle')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'restore-kri' }));
+        await act(() => Promise.resolve(first.resolve(record(1, false))));
+        expect(screen.getByText('restore:pending')).toBeInTheDocument();
+        await act(() => Promise.resolve(second.resolve(record(2, false))));
+        expect(await screen.findByText('restore:success')).toBeInTheDocument();
+        expect(restoreKri.mock.calls).toEqual([[1], [2]]);
+    });
+
     it('applies the B restore when one reused hook instance moved from A to B', async () => {
         restoreKri.mockImplementation((id: number) => Promise.resolve(record(id, false)));
         const router = createMemoryRouter([{ path: '/kris/:id', element: <UnkeyedKriRestore /> }],
