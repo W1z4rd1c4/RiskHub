@@ -40,7 +40,6 @@
     "add_control": "Add control",
     "mark_all_read": "Mark all as read",
     "request_correction": "Request correction",
-    "deleting": "Deleting...",
     "retry": "Retry",
     "stay": "Stay",
     "leave": "Leave",
@@ -234,7 +233,6 @@
     "delete_message": "Are you sure you want to delete this item? This action cannot be undone.",
     "unsaved_title": "Unsaved changes",
     "unsaved_changes": "You have unsaved changes. Are you sure you want to leave?",
-    "archive_title": "Archive {{type}}",
     "archive_reversible": "This action can be undone by an administrator."
   },
   "confirm": {
@@ -301,7 +299,6 @@
     "showing": "Showing",
     "to": "to",
     "entries": "entries",
-    "per_page": "per page",
     "go_to_page": "Go to page {{page}}",
     "previous_page": "Previous page",
     "next_page": "Next page",
@@ -309,12 +306,7 @@
   },
   "date": {
     "today": "Today",
-    "yesterday": "Yesterday",
-    "this_week": "This Week",
-    "this_month": "This Month",
-    "last_30_days": "Last 30 Days",
-    "last_90_days": "Last 90 Days",
-    "custom_range": "Custom Range"
+    "yesterday": "Yesterday"
   },
   "views": {
     "all": "All",
@@ -325,7 +317,6 @@
     "by_risk_type": "By Risk Type",
     "by_risk": "By Risk",
     "by_vendor": "By Vendor",
-    "by_flag": "By Flag",
     "label": "Register view"
   },
   "hero": {
@@ -366,32 +357,21 @@
     "no_activity_logs": "No activity logs found",
     "no_executions": "No execution records found",
     "no_linked_risks": "No linked risks",
-    "no_linked_controls": "No linked controls",
-    "no_recent_executions": "No recent control executions",
     "no_documentation": "No Documentation Available",
     "no_description": "No description available",
     "no_connections": "No existing connections found.",
-    "no_kris_breach": "No KRIs are currently in breach across the organization.",
-    "no_kris_due": "No KRIs due in the next 7 days.",
     "no_critical_risks": "No critical risks at this time",
-    "no_exposure_data": "No department exposure data",
-    "no_recent_activity": "No recent significant activity",
     "no_users_found": "No users found",
     "no_owners_found": "No owners found matching criteria",
     "no_permissions": "No permissions",
     "no_manager": "No manager",
     "no_kris_configured": "No Key Risk Indicators (KRIs) configured for this risk.",
     "no_risk_info": "No detailed risk information available",
-    "no_sync_runs": "No sync runs recorded yet.",
     "no_risks_found": "No risks found",
     "no_controls_found": "No controls found",
     "no_kris_found": "No KRIs found",
-    "no_controls_department": "No controls found for this department.",
-    "no_kris_department": "No KRIs found for this department.",
-    "no_users_department": "No users found for this department.",
     "all_caught_up": "All caught up!",
     "nothing_to_show": "Nothing to show yet",
-    "no_high_risk_items": "No high-risk items found.",
     "no_history_available": "No history available",
     "unknown_group": "Unknown group"
   },
@@ -409,7 +389,6 @@
   },
   "tooltips": {
     "refresh_log": "Refresh log",
-    "export_summary_excel": "Export summary CSV",
     "view_changes": "View changes",
     "cancel_request": "Cancel request"
   },
@@ -637,7 +616,6 @@
   "documentation": {
     "no_manuals_seeded": "No manuals are seeded yet.",
     "back_to_library": "Back to library",
-    "platform_manual": "Platform manual",
     "audience_admin": "Admin documentation",
     "audience_user": "User documentation",
     "library_title": "Documentation Library",

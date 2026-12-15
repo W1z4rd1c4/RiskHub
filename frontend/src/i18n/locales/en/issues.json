@@ -98,7 +98,6 @@
   },
   "detail": {
     "loading": "Loading issue data…",
-    "not_found_title": "Issue Not Found",
     "tabs": {
       "overview": "Overview",
       "workflow": "Workflow",
@@ -118,7 +117,6 @@
       "exceptions": "Exceptions"
     },
     "messages": {
-      "select_issue": "Select an issue to see remediation workflow and linked context.",
       "no_description": "No description provided.",
       "no_linked_entities": "No linked entities.",
       "no_exceptions": "No exceptions recorded.",

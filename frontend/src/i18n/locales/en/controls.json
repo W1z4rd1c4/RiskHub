@@ -4,7 +4,6 @@
   "new_control": "New control",
   "create_control": "Create control",
   "edit_control": "Edit control",
-  "view_control": "View control",
   "delete_control": "Delete control",
   "fields": {
     "name": "Control Name",
@@ -64,7 +63,6 @@
   "execution": {
     "title": "Control Execution",
     "log_execution": "Log execution",
-    "execution_date": "Execution Date",
     "result": "Result",
     "notes": "Execution Notes",
     "evidence": "Evidence",
@@ -79,9 +77,7 @@
   },
   "filters": {
     "all_types": "All Types",
-    "all_frequencies": "All Frequencies",
     "all_departments": "All Departments",
-    "all_owners": "All Owners",
     "all_statuses": "All Statuses",
     "overdue_only": "Overdue Only",
     "search_placeholder": "Search by name, description, risk or department..."
@@ -116,15 +112,13 @@
     "risk_level": "Risk Level",
     "status": "Status",
     "pending": "Pending",
-    "pending_changes_title": "Changes Pending Approval",
     "risk_level_value": "{{level}} / 5"
   },
   "actions": {
     "link_risk": "Link risk",
     "unlink": "Unlink",
     "unarchive": "Unarchive",
-    "export": "Export",
-    "export_excel": "Export CSV"
+    "export": "Export"
   },
   "audit_trail": {
     "title": "Control Execution History",
@@ -208,7 +202,6 @@
     "view_pending_approvals": "View pending approvals in the",
     "section_suffix": "section.",
     "back_to_catalog": "Back to catalog",
-    "edit_requires_approval": "Edit as Control Owner (requires approval)",
     "execution_history": "Execution History",
     "standard_configuration": "Standard Configuration",
     "control_form": "Control Form",
@@ -226,9 +219,6 @@
     "manage_risk_linkage": "Manage risk linkage",
     "execution_audit_trail": "Execution Audit Trail",
     "fetching_risk_details": "Fetching Risk Details",
-    "effectiveness_optimal": "Optimal",
-    "effectiveness_effective": "Effective",
-    "effectiveness_ineffective": "Ineffective",
     "control_badge": "Control",
     "level_min": "Min",
     "level_max": "Max"

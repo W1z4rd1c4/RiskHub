@@ -89,12 +89,10 @@
         "profile": "Profile",
         "settings": "Settings",
         "help": "Help & Support",
-        "logout": "Log Out",
-        "switch_account": "Switch Account"
+        "logout": "Log Out"
     },
     "breadcrumb": {
-        "home": "Home",
-        "back_to_list": "Back to list"
+        "home": "Home"
     },
     "header": {
         "notifications": "Notifications",

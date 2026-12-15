@@ -40,7 +40,6 @@
     "add_control": "Přidat kontrolu",
     "mark_all_read": "Označit vše jako přečtené",
     "request_correction": "Požádat o opravu",
-    "deleting": "Mazání...",
     "retry": "Zkusit znovu",
     "stay": "Zůstat",
     "leave": "Odejít",
@@ -234,7 +233,6 @@
     "delete_message": "Opravdu chcete smazat tuto položku? Tuto akci nelze vrátit zpět.",
     "unsaved_title": "Neuložené změny",
     "unsaved_changes": "Máte neuložené změny. Opravdu chcete odejít?",
-    "archive_title": "Archivovat {{type}}",
     "archive_reversible": "Tuto akci může administrátor vrátit zpět."
   },
   "confirm": {
@@ -301,7 +299,6 @@
     "showing": "Zobrazeno",
     "to": "až",
     "entries": "záznamů",
-    "per_page": "na stránku",
     "go_to_page": "Přejít na stránku {{page}}",
     "previous_page": "Předchozí stránka",
     "next_page": "Další stránka",
@@ -309,12 +306,7 @@
   },
   "date": {
     "today": "Dnes",
-    "yesterday": "Včera",
-    "this_week": "Tento týden",
-    "this_month": "Tento měsíc",
-    "last_30_days": "Posledních 30 dní",
-    "last_90_days": "Posledních 90 dní",
-    "custom_range": "Vlastní rozsah"
+    "yesterday": "Včera"
   },
   "views": {
     "all": "Vše",
@@ -325,7 +317,6 @@
     "by_risk_type": "Dle typu rizika",
     "by_risk": "Dle rizika",
     "by_vendor": "Dle dodavatele",
-    "by_flag": "Dle příznaku",
     "label": "Zobrazení registru"
   },
   "hero": {
@@ -366,32 +357,21 @@
     "no_activity_logs": "Žádné záznamy aktivity",
     "no_executions": "Žádné záznamy vykonání",
     "no_linked_risks": "Žádná propojená rizika",
-    "no_linked_controls": "Žádné propojené kontroly",
-    "no_recent_executions": "Žádné nedávné vykonání kontrol",
     "no_documentation": "Žádná dokumentace k dispozici",
     "no_description": "Bez popisu",
     "no_connections": "Žádná existující propojení",
-    "no_kris_breach": "Žádné KRI nejsou aktuálně v porušení v celé organizaci.",
-    "no_kris_due": "Žádné KRI nejsou splatné v příštích 7 dnech.",
     "no_critical_risks": "Žádná kritická rizika v tuto chvíli",
-    "no_exposure_data": "Žádná data o expozici oddělení",
-    "no_recent_activity": "Žádná významná nedávná aktivita",
     "no_users_found": "Nebyli nalezeni žádní uživatelé",
     "no_owners_found": "Nebyli nalezeni žádní vlastníci odpovídající kritériím",
     "no_permissions": "Žádná oprávnění",
     "no_manager": "Bez vedoucího",
     "no_kris_configured": "Žádné KRI nejsou nakonfigurovány pro toto riziko.",
     "no_risk_info": "Žádné podrobné informace o riziku",
-    "no_sync_runs": "Zatím nebyly zaznamenány žádné synchronizace.",
     "no_risks_found": "Nebyly nalezeny žádné rizika",
     "no_controls_found": "Nebyly nalezeny žádné kontroly",
     "no_kris_found": "Nebyla nalezena žádná KRI",
-    "no_controls_department": "Pro toto oddělení nebyly nalezeny žádné kontroly.",
-    "no_kris_department": "Pro toto oddělení nebyly nalezeny žádné KRI.",
-    "no_users_department": "Pro toto oddělení nebyli nalezeni žádní uživatelé.",
     "all_caught_up": "Vše přečteno!",
     "nothing_to_show": "Zatím nic k zobrazení",
-    "no_high_risk_items": "Nebyly nalezeny žádné položky s vysokým rizikem.",
     "no_history_available": "Žádná historie není k dispozici",
     "unknown_group": "Neznámá skupina"
   },
@@ -409,7 +389,6 @@
   },
   "tooltips": {
     "refresh_log": "Obnovit záznamy",
-    "export_summary_excel": "Exportovat souhrn do CSV",
     "view_changes": "Zobrazit změny",
     "cancel_request": "Zrušit požadavek"
   },
@@ -637,7 +616,6 @@
   "documentation": {
     "no_manuals_seeded": "Zatím nejsou připravené žádné manuály.",
     "back_to_library": "Zpět do knihovny",
-    "platform_manual": "Manuál platformy",
     "audience_admin": "Administrátorská dokumentace",
     "audience_user": "Uživatelská dokumentace",
     "library_title": "Knihovna dokumentace",

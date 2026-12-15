@@ -180,13 +180,10 @@
   "filters": {
     "all_categories": "Všechny kategorie",
     "all_departments": "Všechna oddělení",
-    "all_owners": "Všichni vlastníci",
     "all_statuses": "Všechny stavy",
     "all_types": "Všechny typy",
     "priority_only": "Prioritní rizika",
-    "search_placeholder": "Hledat podle názvu, procesu nebo kategorie...",
-    "critical_only_clear": "Pouze kritické (kliknutím zrušíte)",
-    "breached_only_clear": "Pouze překročené (kliknutím zrušíte)"
+    "search_placeholder": "Hledat podle názvu, procesu nebo kategorie..."
   },
   "register": {
     "snapshot_net_band": "Pásmo rizika z metodiky",
@@ -204,9 +201,7 @@
     "unlinked_vendor": "Bez propojeného dodavatele"
   },
   "empty_state": {
-    "no_risks": "Nebyla nalezena žádná rizika odpovídající kritériím.",
-    "no_linked_controls": "Žádné propojené kontroly",
-    "no_linked_kris": "Žádné propojené KRI"
+    "no_risks": "Nebyla nalezena žádná rizika odpovídající kritériím."
   },
   "errors": {
     "load_failed": "Nepodařilo se načíst rizika. Zkontrolujte prosím připojení.",
@@ -236,10 +231,8 @@
   },
   "actions": {
     "link_control": "Propojit kontrolu",
-    "link_kri": "Propojit KRI",
     "unarchive": "Obnovit z archivu",
     "export": "Export",
-    "export_excel": "Exportovat CSV",
     "back_to_register": "Zpět na rizika"
   },
   "form": {

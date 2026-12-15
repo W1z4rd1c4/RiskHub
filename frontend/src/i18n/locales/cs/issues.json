@@ -98,7 +98,6 @@
   },
   "detail": {
     "loading": "Načítání dat nálezu…",
-    "not_found_title": "Nález nenalezen",
     "tabs": {
       "overview": "Přehled",
       "workflow": "Workflow",
@@ -118,7 +117,6 @@
       "exceptions": "Výjimky"
     },
     "messages": {
-      "select_issue": "Vyberte nález pro zobrazení workflow nápravy a navázaného kontextu.",
       "no_description": "Popis není k dispozici.",
       "no_linked_entities": "Žádné navázané entity.",
       "no_exceptions": "Nebyly zaznamenány žádné výjimky.",

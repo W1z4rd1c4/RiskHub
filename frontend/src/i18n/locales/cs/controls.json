@@ -4,7 +4,6 @@
   "new_control": "Nová kontrola",
   "create_control": "Vytvořit kontrolu",
   "edit_control": "Upravit kontrolu",
-  "view_control": "Zobrazit kontrolu",
   "delete_control": "Smazat kontrolu",
   "fields": {
     "name": "Název kontroly",
@@ -64,7 +63,6 @@
   "execution": {
     "title": "Exekuce kontrol",
     "log_execution": "Zaznamenat exekuci",
-    "execution_date": "Datum exekuce",
     "result": "Výsledek",
     "notes": "Poznámky k exekuci",
     "evidence": "Důkaz",
@@ -79,9 +77,7 @@
   },
   "filters": {
     "all_types": "Všechny typy",
-    "all_frequencies": "Všechny frekvence",
     "all_departments": "Všechna oddělení",
-    "all_owners": "Všichni vlastníci",
     "all_statuses": "Všechny stavy",
     "overdue_only": "Pouze opožděné",
     "search_placeholder": "Hledat podle názvu, popisu, rizika nebo oddělení..."
@@ -116,15 +112,13 @@
     "risk_level": "Úroveň rizika",
     "status": "Stav",
     "pending": "Čeká",
-    "pending_changes_title": "Změny čekají na schválení",
     "risk_level_value": "{{level}} / 5"
   },
   "actions": {
     "link_risk": "Propojit riziko",
     "unlink": "Odpojit",
     "unarchive": "Obnovit z archivu",
-    "export": "Export",
-    "export_excel": "Exportovat CSV"
+    "export": "Export"
   },
   "audit_trail": {
     "title": "Historie provedení kontrol",
@@ -208,7 +202,6 @@
     "view_pending_approvals": "Čekající schválení zobrazíte v",
     "section_suffix": "sekci.",
     "back_to_catalog": "Zpět do katalogu",
-    "edit_requires_approval": "Upravit jako vlastník kontroly (vyžaduje schválení)",
     "execution_history": "Historie vykonání",
     "standard_configuration": "Standardní konfigurace",
     "control_form": "Forma kontroly",
@@ -226,9 +219,6 @@
     "manage_risk_linkage": "Spravovat propojení rizik",
     "execution_audit_trail": "Auditní stopa vykonání",
     "fetching_risk_details": "Načítání detailu rizika",
-    "effectiveness_optimal": "Optimální",
-    "effectiveness_effective": "Efektivní",
-    "effectiveness_ineffective": "Neefektivní",
     "control_badge": "Kontrola",
     "level_min": "Min",
     "level_max": "Max"

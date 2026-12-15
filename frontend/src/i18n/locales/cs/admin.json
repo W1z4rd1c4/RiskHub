@@ -206,9 +206,6 @@
     "break_glass_reason": "Důvod",
     "break_glass_success": "{{name}} byl povolen přes break-glass přístup.",
     "create_user": "Vytvořit uživatele",
-    "edit_user": "Upravit uživatele",
-    "delete_user": "Smazat uživatele",
-    "sync_ad": "Synchronizovat z AD",
     "fields": {
       "name": "Jméno",
       "email": "E-mail",
@@ -238,7 +235,6 @@
   "departments": {
     "title": "Správa oddělení",
     "create_department": "Vytvořit oddělení",
-    "edit_department": "Upravit oddělení",
     "delete_department": "Smazat oddělení",
     "fields": {
       "name": "Název oddělení",
@@ -254,16 +250,13 @@
     "general": "Obecná nastavení",
     "thresholds": "Schvalovací prahy",
     "risk_types": "Typy rizik",
-    "notifications": "Nastavení oznámení",
-    "total_asset_value": "Celková hodnota aktiv"
+    "notifications": "Nastavení oznámení"
   },
   "logs": {
     "title": "Systémové logy",
     "application_logs": "Aplikační logy",
     "audit_logs": "Auditní logy",
-    "log_level": "Úroveň logování",
-    "log_rotation": "Rotace logů",
-    "recent_logs": "Nedávné logy"
+    "log_level": "Úroveň logování"
   },
   "documentation": {
     "title": "Správa dokumentace",
@@ -285,8 +278,6 @@
   "access": {
     "title": "Správa přístupu",
     "subtitle": "Správa přístupu uživatelů, rolí a oprávnění na platformě.",
-    "directory_sync_denied": "Nemáte oprávnění spravovat synchronizaci adresáře.",
-    "permission_matrix": "Matice oprávnění",
     "access_scope": "Rozsah přístupu",
     "add_user": "Přidat uživatele",
     "search_placeholder": "Hledat podle jména nebo e-mailu...",

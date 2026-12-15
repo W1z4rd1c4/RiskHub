@@ -180,13 +180,10 @@
   "filters": {
     "all_categories": "All Categories",
     "all_departments": "All Departments",
-    "all_owners": "All Owners",
     "all_statuses": "All Statuses",
     "all_types": "All Types",
     "priority_only": "Priority Risks",
-    "search_placeholder": "Search by name, process or category...",
-    "critical_only_clear": "Critical Only (click to clear)",
-    "breached_only_clear": "Breached Only (click to clear)"
+    "search_placeholder": "Search by name, process or category..."
   },
   "register": {
     "snapshot_net_band": "Workbook Risk band",
@@ -204,9 +201,7 @@
     "unlinked_vendor": "Unlinked Vendor"
   },
   "empty_state": {
-    "no_risks": "No risks found matching your criteria.",
-    "no_linked_controls": "No linked controls",
-    "no_linked_kris": "No linked KRIs"
+    "no_risks": "No risks found matching your criteria."
   },
   "errors": {
     "load_failed": "Failed to load risks. Please check your connection.",
@@ -236,10 +231,8 @@
   },
   "actions": {
     "link_control": "Link control",
-    "link_kri": "Link KRI",
     "unarchive": "Unarchive",
     "export": "Export",
-    "export_excel": "Export CSV",
     "back_to_register": "Back to risks"
   },
   "form": {

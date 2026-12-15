@@ -21,7 +21,6 @@
   },
   "create_kri": "Create KRI",
   "edit_kri": "Edit KRI",
-  "view_kri": "View KRI",
   "fields": {
     "name": "KRI Name",
     "description": "Description",
@@ -75,15 +74,10 @@
     "original_value": "Original Value"
   },
   "thresholds": {
-    "title": "Thresholds",
-    "tolerance_limits": "Tolerance Limits",
-    "early_warning": "Early Warning System",
-    "breach_level": "Breach Level"
+    "title": "Thresholds"
   },
   "filters": {
-    "all_frequencies": "All Frequencies",
     "all_departments": "All Departments",
-    "all_owners": "All Owners",
     "all": "All",
     "within": "Within",
     "breach": "Breach",
@@ -98,10 +92,7 @@
   },
   "empty_state": {
     "no_kris": "No KRIs found matching your criteria.",
-    "no_due_soon_kris": "No KRIs are due soon for reporting.",
-    "no_values": "No value history",
-    "no_linked_risk": "No linked risk",
-    "no_group": "No KRIs in this group."
+    "no_linked_risk": "No linked risk"
   },
   "grouping": {
     "unlinked_vendor": "Unlinked Vendor"
@@ -120,17 +111,11 @@
     "link_risk": "Link risk",
     "add_kri": "Add KRI",
     "unarchive": "Unarchive",
-    "export": "Export",
-    "export_excel": "Export CSV"
+    "export": "Export"
   },
   "errors": {
     "title": "Error Loading KRIs",
     "try_again": "Try Again"
-  },
-  "alerts": {
-    "breach_alert": "Breach Alert",
-    "value_breached": "This KRI has breached its limits",
-    "overdue_alert": "Value submission overdue"
   },
   "form": {
     "validation": {
@@ -177,7 +162,6 @@
     "all_readable_risks": "All readable risks",
     "risk_linked_to_vendor": "Risk already linked to vendor",
     "risk_not_linked_to_vendor": "Risk not linked to vendor",
-    "no_vendor_risks_available": "This vendor does not currently have any readable linked risks.",
     "no_vendor_risks": "No linked vendor risks match the current filters.",
     "mismatch_dialog": {
       "title": "Selected risk is not linked to this vendor",
@@ -205,8 +189,7 @@
     "days_overdue": "{{count}} days overdue",
     "days_overdue_one": "{{count}} day overdue",
     "days_overdue_few": "{{count}} days overdue",
-    "days_overdue_other": "{{count}} days overdue",
-    "last_submission": "Last submission: {{date}}"
+    "days_overdue_other": "{{count}} days overdue"
   },
   "labels": {
     "archived": "Archived",

@@ -206,9 +206,6 @@
         "break_glass_reason": "Reason",
         "break_glass_success": "{{name}} enabled through break-glass access.",
         "create_user": "Create user",
-    "edit_user": "Edit user",
-    "delete_user": "Delete user",
-    "sync_ad": "Sync from AD",
     "fields": {
       "name": "Name",
       "email": "Email",
@@ -238,7 +235,6 @@
   "departments": {
     "title": "Department Management",
     "create_department": "Create department",
-    "edit_department": "Edit department",
     "delete_department": "Delete department",
     "fields": {
       "name": "Department Name",
@@ -254,16 +250,13 @@
     "general": "General Settings",
     "thresholds": "Approval Thresholds",
     "risk_types": "Risk Types",
-    "notifications": "Notification Settings",
-    "total_asset_value": "Total Asset Value"
+    "notifications": "Notification Settings"
   },
   "logs": {
     "title": "System Logs",
     "application_logs": "Application Logs",
     "audit_logs": "Audit Logs",
-    "log_level": "Log level",
-    "log_rotation": "Log rotation",
-    "recent_logs": "Recent Logs"
+    "log_level": "Log level"
   },
   "documentation": {
     "title": "Documentation Management",
@@ -285,8 +278,6 @@
   "access": {
     "title": "Access Management",
     "subtitle": "Manage user access, roles, and permissions across the platform.",
-    "directory_sync_denied": "You do not have permission to manage directory sync.",
-    "permission_matrix": "Permission Matrix",
     "access_scope": "Access Scope",
     "add_user": "Add user",
     "search_placeholder": "Search by name or email...",

@@ -44,8 +44,6 @@
         "entity_name": "Název entity",
         "requested_by": "Žádal",
         "requested_at": "Datum žádosti",
-        "reviewed_by": "Schválil",
-        "reviewed_at": "Datum schválení",
         "status": "Stav",
         "changes": "Změny",
         "reason": "Důvod"
@@ -54,15 +52,11 @@
         "approve": "Schválit",
         "reject": "Zamítnout",
         "cancel": "Zrušit žádost",
-        "view_details": "Zobrazit podrobnosti",
         "view_changes": "Zobrazit změny"
     },
     "dialogs": {
         "approve_title": "Schválit žádost",
-        "approve_message": "Opravdu chcete schválit tuto žádost?",
         "reject_title": "Zamítnout žádost",
-        "reject_message": "Uveďte prosím důvod zamítnutí:",
-        "reject_reason_placeholder": "Zadejte důvod zamítnutí...",
         "cancel_title": "Zrušit žádost",
         "cancel_message": "Opravdu chcete zrušit tuto žádost?",
         "resolution_placeholder": "Zadejte poznámky k rozhodnutí...",
@@ -71,11 +65,8 @@
     },
     "workflow": {
         "title": "Schvalovací workflow",
-        "4_eyes_principle": "Princip čtyř očí",
-        "tiered_approval": "Víceúrovňové schvalování",
         "primary_approver": "Primární schvalovatel",
-        "privileged_approver": "Privilegovaný schvalovatel",
-        "self_approval_prohibited": "Vlastní schválení není povoleno"
+        "privileged_approver": "Privilegovaný schvalovatel"
     },
     "changes": {
         "field": "Pole",
@@ -84,9 +75,7 @@
         "no_changes": "Žádné změny"
     },
     "empty_state": {
-        "no_pending": "Žádná čekající schválení",
         "no_history": "Žádná historie schvalování",
-        "no_requests": "Žádné žádosti o schválení",
         "all_caught_up": "Vše zpracováno",
         "no_matching": "Neexistují žádné žádosti odpovídající aktuálnímu filtru.",
         "no_questionnaires": "Momentálně nemáte žádné otevřené dotazníky k vyplnění."

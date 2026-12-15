@@ -34,10 +34,7 @@
     "theme_dark_desc": "Skutečný tmavý režim pro OLED displeje",
     "theme_riskhub": "RiskHub motiv",
     "theme_riskhub_desc": "Prémiový podpisový motiv",
-    "theme_system": "Systémový",
     "density": "Hustota zobrazení",
-    "density_comfortable": "Pohodlné",
-    "density_compact": "Kompaktní",
     "persistence_note": "Po přihlášení se motiv synchronizuje s vaším účtem. Volby bez přihlášení zůstanou v tomto zařízení."
   },
   "notifications": {
@@ -46,7 +43,6 @@
     "section_approval": "Schvalovací notifikace",
     "section_kri": "KRI notifikace",
     "section_questionnaires": "Notifikace dotazníků",
-    "section_vendors": "Notifikace dodavatelů",
     "approval_pending": "Nové žádosti o schválení",
     "approval_pending_desc": "Když nová žádost vyžaduje vaše schválení",
     "approval_resolved": "Výsledky žádostí",
@@ -86,10 +82,7 @@
     "language": "Jazyk rozhraní",
     "language_description": "Vyberte preferovaný jazyk pro rozhraní RiskHub.",
     "date_format": "Formát data",
-    "number_format": "Formát čísla",
     "timezone": "Časové pásmo",
-    "coming_soon": "Již brzy",
-    "coming_soon_message": "Plný překlad je v současné době ve vývoji. Vaše preference bude uložena a automaticky aplikována, jakmile budou překlady k dispozici.",
     "current_preference": "Aktuální jazyková preference:",
     "active_translation": "Aktivní překlad",
     "active_translation_message": "Čeština je nyní aktivní. Rozhraní se postupně překládá do vybraného jazyka.",
@@ -107,8 +100,7 @@
     "cs": "Čeština"
   },
   "actions": {
-    "save_changes": "Uložit změny",
-    "reset_defaults": "Obnovit výchozí"
+    "save_changes": "Uložit změny"
   },
   "messages": {
     "saved": "Nastavení bylo úspěšně uloženo",
@@ -206,8 +198,6 @@
     "back": "Zpět na dokumentaci",
     "empty_title": "Dokumentace není dostupná",
     "empty_subtitle": "Dokumentace bude dostupná v budoucích aktualizacích.",
-      "version_info": "RiskHub v1.0 • Dokumentace bude rozšířena v budoucích aktualizacích",
-      "user_guide": "Uživatelská příručka",
       "library_footer": "Knihovna dokumentace"
     }
   }

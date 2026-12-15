@@ -34,10 +34,7 @@
     "theme_dark_desc": "True dark mode for OLED displays",
     "theme_riskhub": "RiskHub Theme",
     "theme_riskhub_desc": "Premium signature theme",
-    "theme_system": "System",
     "density": "Display Density",
-    "density_comfortable": "Comfortable",
-    "density_compact": "Compact",
     "persistence_note": "When signed in, your theme syncs with your account. Signed-out choices stay on this device."
   },
   "notifications": {
@@ -46,7 +43,6 @@
     "section_approval": "Approval Notifications",
     "section_kri": "KRI Notifications",
     "section_questionnaires": "Questionnaire Notifications",
-    "section_vendors": "Vendor Notifications",
     "approval_pending": "New approval requests",
     "approval_pending_desc": "When a new request needs your approval",
     "approval_resolved": "Request resolutions",
@@ -86,10 +82,7 @@
     "language": "Display Language",
     "language_description": "Select your preferred language for the RiskHub interface.",
     "date_format": "Date Format",
-    "number_format": "Number Format",
     "timezone": "Timezone",
-    "coming_soon": "Coming Soon",
-    "coming_soon_message": "Full language translation is currently in development. Your preference will be saved and applied automatically once translations are available.",
     "current_preference": "Current language preference:",
     "active_translation": "Active Translation",
     "active_translation_message": "Language switching is now active. The interface will be progressively translated.",
@@ -107,8 +100,7 @@
     "cs": "Czech"
   },
   "actions": {
-    "save_changes": "Save changes",
-    "reset_defaults": "Reset to defaults"
+    "save_changes": "Save changes"
   },
   "messages": {
     "saved": "Settings saved successfully",
@@ -206,8 +198,6 @@
     "back": "Back to documentation",
     "empty_title": "No Documentation Available",
     "empty_subtitle": "Documentation will be available in future updates.",
-      "version_info": "RiskHub v1.0 • Documentation will be expanded in future updates",
-      "user_guide": "User guide",
       "library_footer": "Documentation library"
     }
   }

@@ -21,7 +21,6 @@
   },
   "create_kri": "Vytvořit KRI",
   "edit_kri": "Upravit KRI",
-  "view_kri": "Zobrazit KRI",
   "fields": {
     "name": "Název KRI",
     "description": "Popis",
@@ -75,15 +74,10 @@
     "original_value": "Původní hodnota"
   },
   "thresholds": {
-    "title": "Hranice",
-    "tolerance_limits": "Hranice tolerance",
-    "early_warning": "Systém včasného varování",
-    "breach_level": "Kritický limit"
+    "title": "Hranice"
   },
   "filters": {
-    "all_frequencies": "Všechny frekvence",
     "all_departments": "Všechna oddělení",
-    "all_owners": "Všichni vlastníci",
     "all": "Vše",
     "within": "V limitu",
     "breach": "Překročení",
@@ -98,10 +92,7 @@
   },
   "empty_state": {
     "no_kris": "Nebyly nalezeny žádné KRI odpovídající kritériím.",
-    "no_due_soon_kris": "Žádné KRI nejsou brzy splatné k nahlášení.",
-    "no_values": "Žádná historie hodnot",
-    "no_linked_risk": "Žádné propojené riziko",
-    "no_group": "Žádné KRI v této skupině."
+    "no_linked_risk": "Žádné propojené riziko"
   },
   "grouping": {
     "unlinked_vendor": "Bez propojeného dodavatele"
@@ -120,17 +111,11 @@
     "link_risk": "Propojit riziko",
     "add_kri": "Přidat KRI",
     "unarchive": "Obnovit z archivu",
-    "export": "Export",
-    "export_excel": "Exportovat CSV"
+    "export": "Export"
   },
   "errors": {
     "title": "Chyba při načítání KRI",
     "try_again": "Zkusit znovu"
-  },
-  "alerts": {
-    "breach_alert": "Upozornění na překročení",
-    "value_breached": "Tento KRI překročil své limity",
-    "overdue_alert": "Odeslání hodnoty je opožděno"
   },
   "form": {
     "validation": {
@@ -177,7 +162,6 @@
     "all_readable_risks": "Všechna dostupná rizika",
     "risk_linked_to_vendor": "Riziko už je navázáno na dodavatele",
     "risk_not_linked_to_vendor": "Riziko není navázáno na dodavatele",
-    "no_vendor_risks_available": "Tento dodavatel aktuálně nemá žádná čitelná navázaná rizika.",
     "no_vendor_risks": "Žádná navázaná vendor rizika neodpovídají aktuálním filtrům.",
     "mismatch_dialog": {
       "title": "Vybrané riziko není navázáno na tohoto dodavatele",
@@ -205,8 +189,7 @@
     "days_overdue": "{{count}} dní po termínu",
     "days_overdue_one": "{{count}} den po termínu",
     "days_overdue_few": "{{count}} dny po termínu",
-    "days_overdue_other": "{{count}} dní po termínu",
-    "last_submission": "Poslední odeslání: {{date}}"
+    "days_overdue_other": "{{count}} dní po termínu"
   },
   "labels": {
     "archived": "Archivováno",

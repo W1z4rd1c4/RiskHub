@@ -44,8 +44,6 @@
         "entity_name": "Entity Name",
         "requested_by": "Requested By",
         "requested_at": "Requested At",
-        "reviewed_by": "Reviewed By",
-        "reviewed_at": "Reviewed At",
         "status": "Status",
         "changes": "Changes",
         "reason": "Reason"
@@ -54,15 +52,11 @@
         "approve": "Approve",
         "reject": "Reject",
         "cancel": "Cancel request",
-        "view_details": "View details",
         "view_changes": "View changes"
     },
     "dialogs": {
         "approve_title": "Approve request",
-        "approve_message": "Are you sure you want to approve this request?",
         "reject_title": "Reject request",
-        "reject_message": "Please provide a reason for rejection:",
-        "reject_reason_placeholder": "Enter rejection reason...",
         "cancel_title": "Cancel request",
         "cancel_message": "Are you sure you want to cancel this request?",
         "resolution_placeholder": "Enter resolution notes...",
@@ -71,11 +65,8 @@
     },
     "workflow": {
         "title": "Approval Workflow",
-        "4_eyes_principle": "Four-Eyes Principle",
-        "tiered_approval": "Tiered Approval",
         "primary_approver": "Primary Approver",
-        "privileged_approver": "Privileged Approver",
-        "self_approval_prohibited": "Self-approval is not permitted"
+        "privileged_approver": "Privileged Approver"
     },
     "changes": {
         "field": "Field",
@@ -84,9 +75,7 @@
         "no_changes": "No changes"
     },
     "empty_state": {
-        "no_pending": "No pending approvals",
         "no_history": "No approval history",
-        "no_requests": "No approval requests",
         "all_caught_up": "All Caught Up",
         "no_matching": "There are no approval requests matching your current filter.",
         "no_questionnaires": "There are no open questionnaires assigned to you right now."
