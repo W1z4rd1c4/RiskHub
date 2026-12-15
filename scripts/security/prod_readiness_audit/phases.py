@@ -18,6 +18,17 @@ class ProdReadinessPhase:
     commands: tuple[ProdReadinessCommand, ...]
 
 
+def _trivy_image_command(image: str, audit_python: str, report_path: str) -> str:
+    # Stream results to the host so the raw image environment never reaches the
+    # artifact directory. A scanner failure must propagate through the pipeline.
+    return (
+        "set -o pipefail; docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "
+        f"{TRIVY_IMAGE} image --severity HIGH,CRITICAL --scanners vuln,secret "
+        f"--image-config-scanners secret --exit-code 1 --format json {image} | "
+        f"{audit_python} scripts/security/prod_readiness_audit/trivy_report.py > {report_path}"
+    )
+
+
 def _graceful_container_cleanup(container: str) -> str:
     return (
         f"docker stop --time 30 {container} >/dev/null 2>&1 || true; "
@@ -747,19 +758,15 @@ def build_prod_readiness_phases(
                 ),
                 ProdReadinessCommand(
                     "p4_trivy_backend",
-                    (
-                        "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "
-                        f"-v {reports_dir}:/out {TRIVY_IMAGE} image --severity HIGH,CRITICAL "
-                        f"--format json -o /out/trivy-backend.json {backend_image_upgrade}"
+                    _trivy_image_command(
+                        backend_image_upgrade, audit_python, f"{reports_dir}/trivy-backend.json"
                     ),
                     timeout_sec=1800,
                 ),
                 ProdReadinessCommand(
                     "p4_trivy_frontend",
-                    (
-                        "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "
-                        f"-v {reports_dir}:/out {TRIVY_IMAGE} image --severity HIGH,CRITICAL "
-                        f"--format json -o /out/trivy-frontend.json {frontend_image_upgrade}"
+                    _trivy_image_command(
+                        frontend_image_upgrade, audit_python, f"{reports_dir}/trivy-frontend.json"
                     ),
                     timeout_sec=1800,
                 ),
@@ -805,11 +812,11 @@ def build_prod_readiness_phases(
                 ProdReadinessCommand(
                     "p4_gitleaks_scan",
                     (
-                        f"docker run --rm -v {root_dir}:/repo -v {reports_dir}:/out -w /repo --entrypoint /bin/sh "
+                        f"docker run --rm -v {root_dir}:/repo:ro -v {reports_dir}:/out -w /repo --entrypoint /bin/sh "
                         f"{GITLEAKS_IMAGE} -lc "
                         + shlex.quote(
                             "gitleaks detect --source . --no-git --config .gitleaks.toml "
-                            "--report-format json --report-path /out/gitleaks-report.json --exit-code 1"
+                            "--redact=100 --report-format json --report-path /out/gitleaks-report.json --exit-code 1"
                         )
                     ),
                     timeout_sec=1200,

@@ -18,8 +18,15 @@ Folder for `scripts/security/prod_readiness_audit` implementation assets.
 - `phases.py`
 - `run_state.py`
 - `scoring.py`
+- `trivy_report.py`
 
 ## Notes
+
+Trivy scans the filesystem and image configuration before the report is saved.
+The audit retains image identity, operating system, digests and every finding.
+It omits raw image environment values and build commands from uploaded artifacts.
+The full-tree Gitleaks check includes generated reports and redacts matched values.
+Both gates fail on scanner errors.
 
 Run the full audit on a disposable Linux Docker host. A preflight guard refuses
 existing RiskHub service containers, this run's database or registry names,

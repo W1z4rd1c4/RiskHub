@@ -1342,8 +1342,68 @@ def test_prod_readiness_detached_tree_gitleaks_scan_uses_no_git_mode_and_fails_c
 
     assert "-w /repo" in scan.command
     assert "--source . --no-git" in scan.command
+    assert "--redact=100" in scan.command
     assert "--exit-code 1" in scan.command
     assert scan.required is True
+
+
+@pytest.mark.parametrize("scanner_status", [0, 23])
+def test_readiness_trivy_keeps_findings_without_raw_build_inputs(tmp_path, scanner_status):
+    from prod_readiness_audit.phases import _trivy_image_command
+
+    report = {
+        "Metadata": {
+            "ImageID": "image-under-test",
+            "ImageConfig": {
+                "config": {"Env": ["GPG_KEY=public-fingerprint"]},
+                "history": [{"created_by": "ENV GPG_KEY=public-fingerprint"}],
+            },
+        },
+        "Results": [
+            {"Vulnerabilities": [{"Severity": "HIGH"}]},
+            {"Secrets": [{"RuleID": "synthetic", "Severity": "CRITICAL"}]},
+        ],
+    }
+    docker = tmp_path / "docker"
+    docker.write_text('#!/bin/sh\nprintf "%s" "$TEST_REPORT"\nexit "$TEST_STATUS"\n')
+    docker.chmod(0o700)
+    target = tmp_path / "scan report.json"
+    command = _trivy_image_command(
+        "image-under-test", shlex.quote(sys.executable), shlex.quote(str(target))
+    )
+    assert "--scanners vuln,secret" in command
+    assert "--image-config-scanners secret" in command
+    assert "--exit-code 1" in command
+    result = subprocess.run(
+        ["bash", "-c", command],
+        cwd=REPO_ROOT,
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "TEST_REPORT": json.dumps(report),
+            "TEST_STATUS": str(scanner_status),
+        },
+        check=False,
+        capture_output=True,
+    )
+    assert result.returncode == scanner_status
+    assert b"public-fingerprint" not in result.stdout + result.stderr
+    del report["Metadata"]["ImageConfig"]
+    assert json.loads(target.read_text()) == report
+
+
+@pytest.mark.parametrize("payload", ["", "{}", '{"Metadata": {}, "Results": [null]}'])
+def test_readiness_rejects_malformed_trivy_output(payload):
+    result = subprocess.run(
+        [sys.executable, "scripts/security/prod_readiness_audit/trivy_report.py"],
+        cwd=REPO_ROOT,
+        input=payload,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert not result.stdout
 
 
 def test_grype_policy_runtime_exceptions_are_valid_and_unexpired() -> None:
