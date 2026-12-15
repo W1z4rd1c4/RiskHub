@@ -298,6 +298,42 @@ Before release changes:
 - take a database backup or ensure PITR is available
 - keep the non-secret runtime backup created by `install.sh upgrade` for rollback and forensic context
 
+### Redis upgrades
+
+A Docker upgrade keeps Redis running when its pinned digest is unchanged. Before
+changing the image, the installer verifies the managed container labels, network,
+named data volume, read-only password mount and authenticated connection. It stops
+writers first, requires a clean Redis shutdown and reuses `riskhub-redis-data`.
+The replacement must answer an authenticated ping before migrations start.
+Use compatible Redis versions in both directions. Check the persistence format
+and restore procedure before considering a rollback.
+
+An older installation may have no ownership labels. To change its Redis image,
+first review the original installation records and inspect the container without
+printing credentials.
+
+```bash
+docker container inspect --format '{{.Id}} {{.Config.Image}} {{.HostConfig.NetworkMode}} {{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}' riskhub-redis
+```
+
+Proceed only after confirming that this is your RiskHub-managed Redis on
+`riskhub-network`, with `riskhub-redis-data` mounted at `/data` and the original
+protected password file available. Leave external or unfamiliar containers alone.
+
+1. Drain traffic and stop all writers. Stop the reviewed container by full ID with
+   `docker stop --time 30 <id>`. Verify a clean exit with
+   `docker container inspect --format '{{.State.Status}}:{{.State.ExitCode}}' <id>`
+   (expect `exited:0`). Back up and verify the stopped data volume and escrow the
+   current password file separately.
+2. Keep the stopped container with `docker rename <id> riskhub-redis-before-migration`.
+   Keep the volume and password file in place. Never run two Redis processes
+   against that volume.
+3. Run the full Docker upgrade above with the compatible pinned release. The
+   installer creates a labelled Redis container using the same volume and mounts
+   only its password file. Check the new image, volume, application readiness and
+   smoke results before reopening traffic. If any check fails, keep writers stopped
+   and recover using the verified backup and a compatible build.
+
 ## 7. Rollback
 
 **Native Docker** requires the full [upgrade procedure](#6-upgrade) with the four

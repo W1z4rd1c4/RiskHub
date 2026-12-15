@@ -77,6 +77,54 @@ docker_image_for_container() {
   docker container inspect --format '{{.Config.Image}}' "$1" 2>/dev/null || true
 }
 
+# A fixed name alone does not establish ownership. Legacy and external containers
+# stay untouched. An unchanged pinned digest also needs no Redis restart.
+docker_redis_upgrade_target() {
+  local requested_image="$1" id image ownership credential
+  id="$(docker container ls --all --no-trunc --quiet --filter 'name=^/riskhub-redis$')" ||
+    die "Cannot determine the active Redis container"
+  [[ -n "$id" ]] || return 0
+  [[ "$id" =~ ^[0-9a-f]{64}$ ]] || die "Ambiguous Redis container identity"
+  image="$(docker_image_for_container "$id")"
+  [[ -n "$image" ]] || die "Cannot inspect the current Redis image"
+  [[ "${image##*@}" != "${requested_image##*@}" ]] || return 0
+
+  ownership="$(docker container inspect --format '{{index .Config.Labels "com.riskhub.managed_by"}}|{{index .Config.Labels "com.riskhub.role"}}|{{.HostConfig.NetworkMode}}|{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}|{{.Name}}|{{.RW}}{{end}}{{end}}' "$id")" ||
+    die "Cannot verify managed Redis ownership"
+  if [[ "$ownership" != "scripts/prod|redis|riskhub-network|volume|riskhub-redis-data|true" ]]; then
+    die "Redis image change requires verified managed ownership and persistent data. See docs/deployment/production.md (Redis upgrades)."
+  fi
+  credential="${SECRET_DIR}/redis_password"
+  [[ -f "$credential" && ! -L "$credential" ]] || die "Expected a regular managed Redis password file"
+  local bind
+  bind="$(docker container inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}|{{.Destination}}|{{.RW}}{{end}}{{end}}' "$id")" ||
+    die "Cannot verify the Redis credential mount"
+  [[ "$bind" == "$credential|$credential|false" ]] || die "Redis credential mount needs operator review"
+
+  # Compare the mounted credential byte for byte before replacing the process.
+  # Nothing sensitive goes into argv, the Docker config, or deployment logs.
+  # shellcheck disable=SC2016
+  if [[ "$DRY_RUN" != "true" ]] && ! docker exec -i "$id" sh -ec '
+      cmp -s "$RISKHUB_REDIS_PASSWORD_FILE" -
+      REDISCLI_AUTH="$(tr -d "\r\n" < "$RISKHUB_REDIS_PASSWORD_FILE")"
+      export REDISCLI_AUTH
+      [ "$(redis-cli --raw PING)" = PONG ]
+    ' <"$credential" >/dev/null 2>&1; then
+    die "Redis credential or readiness check failed. Reconcile Redis before changing the image."
+  fi
+  printf '%s\n' "$id"
+}
+
+docker_stop_managed_redis() {
+  local id="$1"
+  # Target only the verified ID, even if the name has been reused in the meantime.
+  run docker stop --time 30 "$id"
+  if [[ "$DRY_RUN" != "true" && "$(docker container inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$id")" != "exited:0" ]]; then
+    die "Redis did not shut down cleanly. Keep the container and inspect its persistent data before retrying."
+  fi
+  run docker rm "$id"
+}
+
 docker_deploy_or_upgrade() {
   local action="$1"
   local config_path="$2"
@@ -164,7 +212,9 @@ docker_deploy_or_upgrade() {
     run docker run --platform linux/amd64 --rm --add-host host.docker.internal:host-gateway \
       "${SECRET_MOUNT_ARGS[@]}" -v "${runtime_dir}/redis_url:${RUNTIME_DIR}/redis_url:ro" \
       --env-file "$backend_env" "$DOCKER_BACKEND_DB_IMAGE" python -m scripts.identity_preflight --restore-contract 1
+    local redis_target=""
     if [[ "$action" == "upgrade" ]]; then
+      redis_target="$(docker_redis_upgrade_target "$DOCKER_REDIS_IMAGE")"
       log "Stopping API and scheduler writers before schema and identity changes..."
       if [[ "$backend_exists" == "true" ]]; then run docker stop riskhub-backend; fi
       if [[ "$scheduler_exists" == "true" ]]; then run docker stop riskhub-backend-scheduler; fi
@@ -178,8 +228,14 @@ docker_deploy_or_upgrade() {
     if [[ "$AUTH_MODE" == "password" ]]; then
       prepare_native_handoff_directory
     fi
+    if [[ -n "$redis_target" ]]; then
+      docker_stop_managed_redis "$redis_target"
+    fi
     run env RISKHUB_DEFAULT_SECRET_DIR="$SECRET_DIR" RISKHUB_RUNTIME_DIR="$RUNTIME_DIR" \
       "${REPO_ROOT}/scripts/prod/install_redis.sh" --backend-env "$backend_env" --redis-image "$DOCKER_REDIS_IMAGE" "${prod_common[@]}"
+    if [[ -n "$redis_target" && "$DRY_RUN" != "true" && "$(docker_image_for_container riskhub-redis)" != "$DOCKER_REDIS_IMAGE" ]]; then
+      die "Expected the selected Redis image to be running before migrations"
+    fi
     run env RISKHUB_DEFAULT_SECRET_DIR="$SECRET_DIR" RISKHUB_RUNTIME_DIR="$RUNTIME_DIR" \
       "${REPO_ROOT}/scripts/prod/run_migrations.sh" --backend-env "$backend_env" --backend-db-image "$DOCKER_BACKEND_DB_IMAGE" "${prod_common[@]}"
     run env RISKHUB_DEFAULT_SECRET_DIR="$SECRET_DIR" RISKHUB_RUNTIME_DIR="$RUNTIME_DIR" \

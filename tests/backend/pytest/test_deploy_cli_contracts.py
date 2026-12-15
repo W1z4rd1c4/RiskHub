@@ -506,6 +506,96 @@ printf '%s\n' "$1" >"$RISKHUB_EDITOR_LOG"
         assert not buffer_path.parent.exists()
 
 
+def test_managed_redis_upgrade_requires_proven_ownership_and_clean_shutdown(tmp_path):
+    """Run the exact decision/stop helpers without touching a host's Redis."""
+    docker = tmp_path / "docker"
+    filename = tmp_path / "redis_password"
+    filename.write_text('fixture # "with spaces"\n')
+    log = tmp_path / "mutations"
+    previous = "b" * 64
+    _write_exec(
+        docker,
+        r"""#!/usr/bin/env bash
+set -euo pipefail
+case "$1 $2" in
+  'container ls')
+    [[ "$*" == *'name=^/riskhub-redis$'* ]]
+    printf '%s\n' "$CURRENT_ID"
+    ;;
+  'container inspect')
+    [[ "$5" == "$CURRENT_ID" ]]
+    case "$4" in
+      *Config.Image*) echo "$CURRENT_IMAGE" ;;
+      *Config.Labels*) echo "$OWNERSHIP" ;;
+      *Mounts*) echo "$BIND" ;;
+      *State.Status*) echo "$EXIT_STATE" ;;
+      *) exit 69 ;;
+    esac
+    ;;
+  'exec -i')
+    [[ "$3" == "$CURRENT_ID" ]]
+    cmp -s "$RISKHUB_DEFAULT_SECRET_DIR/redis_password" -
+    exit "$PING_RC"
+    ;;
+  *) echo "$*" >> "$MUTATIONS" ;;
+esac
+""",
+    )
+    owned = "scripts/prod|redis|riskhub-network|volume|riskhub-redis-data|true"
+    mount = f"{filename}|{filename}|false"
+
+    def rehearse(**overrides):
+        log.write_text("")
+        result = subprocess.run(
+            [
+                "bash",
+                "-ec",
+                """
+source scripts/deploy/lib/common.sh
+source scripts/deploy/lib/docker.sh
+target="$(docker_redis_upgrade_target "$1")"
+if [[ -n "$target" ]]; then docker_stop_managed_redis "$target"; fi
+""",
+                "bash",
+                _image("riskhub-redis"),
+            ],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            env={
+                **os.environ,
+                "PATH": f"{tmp_path}:{os.environ['PATH']}",
+                "RISKHUB_DEFAULT_SECRET_DIR": str(tmp_path),
+                "MUTATIONS": str(log),
+                "CURRENT_ID": previous,
+                "CURRENT_IMAGE": f"example.test/redis@sha256:{previous}",
+                "OWNERSHIP": owned,
+                "BIND": mount,
+                "PING_RC": "0",
+                "EXIT_STATE": "exited:0",
+                **overrides,
+            },
+        )
+        assert filename.read_text().strip() not in result.stderr + result.stdout + log.read_text()
+        return result.returncode, log.read_text().splitlines()
+
+    assert rehearse(CURRENT_ID="") == (0, [])
+    assert rehearse(CURRENT_IMAGE=_image("riskhub-redis", "legacy"), OWNERSHIP="") == (0, [])
+    for change in (
+        {"CURRENT_ID": "ambiguous"},
+        {"OWNERSHIP": ""},
+        {"OWNERSHIP": owned.replace("riskhub-redis-data", "foreign")},
+        {"OWNERSHIP": owned.replace("scripts/prod", "other")},
+        {"BIND": mount.replace("false", "true")},
+        {"BIND": "other|other|false"},
+        {"PING_RC": "1"},
+    ):
+        assert rehearse(**change) == (1, [])
+    stop = f"stop --time 30 {previous}"
+    assert rehearse(EXIT_STATE="exited:137") == (1, [stop])
+    assert rehearse() == (0, [stop, f"rm {previous}"])
+
+
 def test_docker_cli_supports_preflight_deploy_upgrade_and_rollback_dry_run() -> None:
     with tempfile.TemporaryDirectory(prefix="riskhub-deploy-docker-") as td:
         tmp = Path(td)
@@ -753,6 +843,7 @@ def test_docker_deploy_propagates_bootstrap_failure_before_app_install() -> None
         ("db_preflight", " python -", "--name riskhub-redis", 73),
         ("identity_compatibility", "scripts.identity_preflight", "--name riskhub-redis", 73),
         ("redis", "--name riskhub-redis", "alembic upgrade head", 73),
+        ("redis_readiness", "exec riskhub-redis sh -ec", "alembic upgrade head", 1),
         ("migration", "alembic upgrade head", "scripts.seed_roles_permissions", 73),
         (
             "identity",

@@ -68,6 +68,7 @@ network_subnet="$(envfile_get "$BACKEND_ENV" "DOCKER_NETWORK_SUBNET" || true)"
 ensure_network "$NETWORK_NAME" "$network_subnet"
 ensure_volume "$REDIS_DATA_VOLUME"
 require_dir "$SECRET_DIR"
+require_file "${SECRET_DIR}/redis_password"
 
 if container_exists "$REDIS_CONTAINER"; then
   if [[ "$replace" != "true" ]]; then
@@ -84,11 +85,27 @@ run_redacted \
   --name "$REDIS_CONTAINER" \
   --restart unless-stopped \
   --security-opt no-new-privileges \
+  --label com.riskhub.managed_by=scripts/prod \
+  --label com.riskhub.role=redis \
   --network "$NETWORK_NAME" \
   --network-alias redis \
   -e "RISKHUB_REDIS_PASSWORD_FILE=${SECRET_DIR}/redis_password" \
-  -v "${SECRET_DIR}:${SECRET_DIR}:ro" \
+  -v "${SECRET_DIR}/redis_password:${SECRET_DIR}/redis_password:ro" \
   -v "${REDIS_DATA_VOLUME}:/data" \
   "$redis_image"
 
-log "Redis install: OK"
+if [[ "$DRY_RUN" != "true" ]]; then
+  for _ in {1..30}; do
+    # shellcheck disable=SC2016
+    if docker exec "$REDIS_CONTAINER" sh -ec '
+        REDISCLI_AUTH="$(tr -d "\r\n" < "$RISKHUB_REDIS_PASSWORD_FILE")"
+        export REDISCLI_AUTH
+        [ "$(redis-cli --raw PING)" = PONG ]
+      ' >/dev/null 2>&1; then
+      log "Redis install: OK"
+      exit 0
+    fi
+    sleep 1
+  done
+  die "Redis failed its authenticated readiness check before migrations"
+fi
