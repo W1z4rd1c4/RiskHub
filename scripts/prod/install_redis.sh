@@ -70,9 +70,27 @@ ensure_volume "$REDIS_DATA_VOLUME"
 require_dir "$SECRET_DIR"
 require_file "${SECRET_DIR}/redis_password"
 
+wait_for_redis() {
+  [[ "$DRY_RUN" != "true" ]] || return 0
+  for _ in {1..30}; do
+    # shellcheck disable=SC2016
+    if docker exec "$REDIS_CONTAINER" sh -ec '
+        REDISCLI_AUTH="$(tr -d "\r\n" < "${RISKHUB_REDIS_PASSWORD_FILE:-/etc/riskhub/secrets/redis_password}")"
+        export REDISCLI_AUTH
+        [ "$(redis-cli --raw PING)" = PONG ]
+      ' >/dev/null 2>&1; then
+      log "Redis install: OK"
+      return 0
+    fi
+    sleep 1
+  done
+  die "Redis failed its authenticated readiness check before migrations"
+}
+
 if container_exists "$REDIS_CONTAINER"; then
   if [[ "$replace" != "true" ]]; then
-    log "Redis container already exists: $REDIS_CONTAINER (use --replace to recreate)"
+    log "Checking existing Redis container: $REDIS_CONTAINER"
+    wait_for_redis
     exit 0
   fi
   rm_container_if_exists "$REDIS_CONTAINER"
@@ -94,18 +112,4 @@ run_redacted \
   -v "${REDIS_DATA_VOLUME}:/data" \
   "$redis_image"
 
-if [[ "$DRY_RUN" != "true" ]]; then
-  for _ in {1..30}; do
-    # shellcheck disable=SC2016
-    if docker exec "$REDIS_CONTAINER" sh -ec '
-        REDISCLI_AUTH="$(tr -d "\r\n" < "$RISKHUB_REDIS_PASSWORD_FILE")"
-        export REDISCLI_AUTH
-        [ "$(redis-cli --raw PING)" = PONG ]
-      ' >/dev/null 2>&1; then
-      log "Redis install: OK"
-      exit 0
-    fi
-    sleep 1
-  done
-  die "Redis failed its authenticated readiness check before migrations"
-fi
+wait_for_redis

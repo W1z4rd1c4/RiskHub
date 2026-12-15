@@ -1011,3 +1011,42 @@ def test_redis_wrapper_honors_non_default_secret_dir_override() -> None:
                 capture_output=True,
                 text=True,
             )
+
+
+def test_existing_redis_retry_requires_authenticated_readiness(tmp_path: Path) -> None:
+    secret_dir = tmp_path / "secrets"
+    runtime_dir = tmp_path / "runtime"
+    backend_env = tmp_path / "backend.env"
+    _write_secret_runtime(secret_dir, runtime_dir)
+    _write_backend_env(backend_env, runtime_dir, secret_dir)
+    docker = tmp_path / "docker"
+    docker.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+case "$1" in
+  ps|network|volume|container) exit 0 ;;
+  exec)
+    [[ "$2" == riskhub-redis && "$*" == *REDISCLI_AUTH* && "$*" == *PING* ]]
+    exit "$PING_RC" ;;
+  *) exit 88 ;;
+esac
+"""
+    )
+    docker.chmod(0o755)
+    sleep = tmp_path / "sleep"
+    sleep.write_text("#!/usr/bin/env bash\nexit 0\n")
+    sleep.chmod(0o755)
+    for ping_rc in ("1", "0"):
+        result = _run_script(
+            "install_redis.sh",
+            ["--backend-env", str(backend_env), "--redis-image", "fixture", "--yes"],
+            {
+                **os.environ,
+                "PATH": f"{tmp_path}:{os.environ['PATH']}",
+                "RISKHUB_DEFAULT_SECRET_DIR": str(secret_dir),
+                "RISKHUB_RUNTIME_DIR": str(runtime_dir),
+                "PING_RC": ping_rc,
+            },
+        )
+        assert result.returncode == int(ping_rc)
+        assert ("authenticated readiness check" in result.stderr) == (ping_rc == "1")
