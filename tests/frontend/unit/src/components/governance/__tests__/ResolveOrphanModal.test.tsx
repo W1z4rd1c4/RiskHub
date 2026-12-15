@@ -330,6 +330,7 @@ describe('ResolveOrphanModal', () => {
         fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
 
         const reason = await screen.findByTestId('resolve-orphan-request-reason');
+        await waitFor(() => expect(reason).toHaveFocus());
         expect(reason).toBeRequired();
         expect(screen.getAllByText('A reason is required for this governed reassignment.')).not.toHaveLength(0);
         fireEvent.change(reason, { target: { value: 'Policy changed while this queue was open' } });

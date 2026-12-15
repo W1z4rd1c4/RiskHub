@@ -64,6 +64,8 @@ The SQLAlchemy 2.1 migration (#224, #330) retypes authz-adjacent queries without
 
 ## Architecture exception review
 
+2026-12-15: Vendor, Process, Asset and Threat forms focus validation failures within the submitting form once its controls are enabled. Orphan resolution waits for the reason control to mount. A backend rejection still requires a reason even if the earlier capability snapshot did not. No authorization, lookup scope, payload or approval policy changed.
+
 2026-12-15: Removed unused permission aliases, uncalled directory and questionnaire helpers, and obsolete KRI, register and approval paths. Notification list and count continue to apply the shared visibility predicate in SQL. Strict validation receives only the caller's linked approval IDs. The permission checks, 403 responses, capability values and visible rows are unchanged. The notification HTTP regressions check candidate IDs and query counts with different inbox sizes.
 
 2026-12-14: The #254/#255 family B tranche declares the directory-identity, identity-access, auth-session and orphaned-items caller names; only orphan repair, the access roster and the login helper get narrow roles. Import-only: permissions, 403 details, capability values and row visibility are unchanged.

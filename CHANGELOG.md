@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When a save requires a reason, the form now focuses its own reason field once editing is available again. Archive prompts now apply to both controls and risks.
+
 - Desktop pages now share header spacing, control sizes, chart labels and dialog widths. Dialogs return focus to their opener even when a child takes focus immediately. Switching KRIs during a restore no longer blocks actions on the next record.
 - [The dependency inventory](docs/reports/third-party-dependency-report.html) now lists the locked Python and npm packages, declared licenses and container sources. Maintainers can [refresh it offline](docs/reports/README.md).
 - Security scanning now generates and checks the backend and DB-task SBOMs with Syft 1.57.2 and Grype 0.122.1, and GitHub releases are published with action-gh-release 3.0.5. The frontend image now builds with Node 24.24.0 on Alpine 3.25; Node 24.24.0 is a Node.js security release (four High-severity CVEs in HTTP/2, TLS and crypto), so it was adopted before the usual 7-day wait for new releases.

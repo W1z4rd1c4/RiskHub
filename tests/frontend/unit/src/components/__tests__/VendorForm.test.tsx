@@ -773,6 +773,26 @@ describe('VendorForm', () => {
     });
     afterEach(async () => { realTranslation.locale = null; await i18n.changeLanguage('en'); });
 
+    it('focuses a rejected reason only in the submitting form once its fields are enabled', async () => {
+        renderWithQueryClient(<VendorForm onSaved={vi.fn()} />);
+        const { container } = renderWithQueryClient(
+            <VendorForm initialData={nonProtectedVendor} isEdit onSaved={vi.fn()} />,
+        );
+        const editor = within(container);
+        const reason = editor.getByTestId('vendor-form-request-reason');
+        let rejectSave!: (error: ApiClientError) => void;
+        updateVendorMock.mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; }));
+        fireEvent.change(editor.getByTestId('vendor-form-name'), { target: { value: 'Edited Vendor' } });
+        fireEvent.click(editor.getByRole('button', { name: 'actions.save' }));
+        expect(reason).toBeDisabled();
+        await act(async () => rejectSave(new ApiClientError({
+            status: 422, code: 'governed_mutation_reason_required', messageKey: 'errors.request_failed',
+        })));
+        expect(reason).toBeEnabled();
+        expect(reason).toHaveAttribute('aria-invalid', 'true');
+        await waitFor(() => expect(reason).toHaveFocus());
+    });
+
     it.each([['en', 'critical'], ['cs', 'critical'], ['en', 'significant'], ['cs', 'significant']])('flags backend reason rejection for protected Vendor in %s (%s)', async (locale, tier) => {
         realTranslation.locale = locale;
         await i18n.changeLanguage(locale);

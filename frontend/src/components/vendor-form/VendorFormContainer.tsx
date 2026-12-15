@@ -9,6 +9,7 @@ import { IMPACT_DESCRIPTIONS, formatFinancialRange } from '@/constants/riskScore
 import { useTotalAssetsValue } from '@/hooks/useRiskHubConfig';
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
+import { useSubmitErrorFocus } from '@/hooks/useFocusFirstInvalidField';
 import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 
@@ -30,22 +31,6 @@ import { useVendorLookups } from './useVendorLookups';
 import { useVendorSubmit } from './useVendorSubmit';
 import type { VendorFormField, VendorFormProps } from './vendorForm.types';
 
-function focusVendorValidationField(field: VendorFormField | 'request_reason') {
-    const testIdByField: Partial<Record<typeof field, string>> = {
-        name: 'vendor-form-name',
-        process: 'vendor-form-process',
-        department_id: 'vendor-form-department',
-        outsourcing_owner_user_id: 'vendor-form-owner',
-        request_reason: 'vendor-form-request-reason',
-    };
-    const testId = testIdByField[field];
-    if (testId) {
-        requestAnimationFrame(() => {
-            document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
-        });
-    }
-}
-
 export function VendorFormContainer({
     initialData,
     isEdit = false,
@@ -56,6 +41,7 @@ export function VendorFormContainer({
     const { t } = useTranslation('vendors');
     const { totalAssets } = useTotalAssetsValue();
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const { formRef, focusInvalidField } = useSubmitErrorFocus(isSubmitting);
     const [error, setError] = useState<string | null>(null);
     const [requestReason, setRequestReason] = useState('');
     const [requestReasonError, setRequestReasonError] = useState<string | null>(null);
@@ -116,7 +102,7 @@ export function VendorFormContainer({
         onAccepted: acceptCurrentSnapshot,
         onValidationError: (field) => {
             setInvalidField(field === 'request_reason' ? null : field);
-            focusVendorValidationField(field);
+            focusInvalidField();
         },
         setError,
         setRequestReasonError,
@@ -148,6 +134,7 @@ export function VendorFormContainer({
 
     return (
         <form
+            ref={formRef}
             onSubmit={accountabilityScenarioUnavailable
                 ? (event) => event.preventDefault()
                 : handleSubmit}

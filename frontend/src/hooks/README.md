@@ -22,7 +22,9 @@ Folder for `frontend/src/hooks` implementation assets.
 - `useFocusFirstInvalidField.ts` — audit §4.8 / AX-04 "focus on the first invalid field": returns a
   container ref and, whenever its trigger changes to a truthy value (a failed-check counter or the
   error of that check — never on edits), focuses the first `[aria-invalid="true"]` control inside
-  it. The Risk, Control and KRI wizards use it.
+  it. The Risk, Control and KRI wizards use it. `useSubmitErrorFocus` records a failed
+  attempt and waits until submission finishes before focusing the invalid control in the
+  Vendor, Process, Asset or Threat form.
 - `useFeedback.ts` — toast feedback channel (audit §4.16, D9): `success` /
   `info` / `warning` (polite) and `error` (assertive, `messageKey` translated
   through `translateUiMessage`), `dismiss(id?)`; stable API. Reads the

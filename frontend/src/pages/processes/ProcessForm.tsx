@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
+import { useSubmitErrorFocus } from '@/hooks/useFocusFirstInvalidField';
 import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { ictRegisterKeys } from '@/lib/queryKeys';
@@ -146,6 +147,7 @@ export function ProcessForm({
     const { t } = useTranslation('processes');
     const [fields, setFields] = useState<FormFields>(() => initialFields(initialData));
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const { formRef, focusInvalidField } = useSubmitErrorFocus(isSubmitting);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof FormFields, string>>>({});
     const [ownerSearch, setOwnerSearch] = useState('');
@@ -404,7 +406,7 @@ export function ProcessForm({
                     ...current,
                     request_reason: t('form.errors.request_reason_required'),
                 }));
-                requestAnimationFrame(() => fieldRefs.current.request_reason?.focus());
+                focusInvalidField();
             } else {
                 setError(t('form.errors.save_failed'));
             }
@@ -419,7 +421,7 @@ export function ProcessForm({
         options: Array<{ value: string; label: string }>,
         testId: string,
     ) => (
-        <Field label={label} error={fieldErrors[field]}>
+        <Field key={field} label={label} error={fieldErrors[field]}>
             {(control) => (
                 <ThemedSelect
                     {...control}
@@ -462,7 +464,7 @@ export function ProcessForm({
     const hasFieldErrors = Object.keys(fieldErrors).length > 0;
 
     return (
-        <form noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-6">
+        <form ref={formRef} noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-6">
             <fieldset disabled={isSubmitting} className="min-w-0 space-y-6 border-0 p-0">
             {error || hasFieldErrors ? (
                 <FormErrorSummary message={error ?? t('form.errors.fix_fields')} />

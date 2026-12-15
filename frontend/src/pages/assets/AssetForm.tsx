@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
+import { useSubmitErrorFocus } from '@/hooks/useFocusFirstInvalidField';
 import { useTranslation } from '@/i18n/hooks';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { assetApi } from '@/services/assetApi';
@@ -160,6 +161,7 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
     const { t } = useTranslation('assets');
     const [fields, setFields] = useState<FormFields>(() => initialFields(initialData));
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const { formRef, focusInvalidField } = useSubmitErrorFocus(isSubmitting);
     const [error, setError] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof FormFields, string>>>({});
     const [businessOwnerSearch, setBusinessOwnerSearch] = useState('');
@@ -346,7 +348,7 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
             if (rejection.field === 'request_reason') {
                 setError(null);
                 setFieldErrors((current) => ({ ...current, request_reason: t('form.errors.request_reason_required') }));
-                requestAnimationFrame(() => fieldRefs.current.request_reason?.focus());
+                focusInvalidField();
             } else {
                 setError(t(`form.errors.${rejection.message}`));
             }
@@ -404,7 +406,7 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
     const hasFieldErrors = Object.keys(fieldErrors).length > 0;
 
     return (
-        <form noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-6">
+        <form ref={formRef} noValidate onSubmit={(event) => void handleSubmit(event)} className="space-y-6">
             <fieldset disabled={isSubmitting} className="min-w-0 space-y-6 border-0 p-0">
             {error || hasFieldErrors ? (
                 <FormErrorSummary message={error ?? t('form.errors.fix_fields')} />

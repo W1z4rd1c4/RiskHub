@@ -163,7 +163,7 @@
     "no_results": "No results found",
     "archiving": "Archiving",
     "archive_reason": "Reason for archiving",
-    "archive_reason_placeholder": "e.g., control is no longer needed, superseded by new process...",
+    "archive_reason_placeholder": "e.g., a new process made this record obsolete",
     "control": "Control",
     "risk": "Risk",
     "results": "results",

@@ -82,6 +82,13 @@ export function useResolveOrphanWorkflow({
     const departmentRequestRef = useRef(0);
     const modalGenerationRef = useRef(0);
 
+    // A server-side policy change can mount the reason control for the first time.
+    useEffect(() => {
+        if (isOpen && requestReasonRequired && requestReasonInvalid && !isSubmitting) {
+            requestReasonRef.current?.focus();
+        }
+    }, [isOpen, isSubmitting, requestReasonInvalid, requestReasonRequired]);
+
     // Primitive keys so the loaders' memoization tracks exactly what they read.
     const orphanItemType = orphan?.item_type;
     const orphanItemId = orphan?.item_id;
@@ -349,7 +356,6 @@ export function useResolveOrphanWorkflow({
                 setReasonRequiredOverride(true);
                 setRequestReasonInvalid(true);
                 setErrorKey(null);
-                requestAnimationFrame(() => requestReasonRef.current?.focus());
             } else {
                 setErrorKey(apiClient.toUiMessageKey(err));
             }
