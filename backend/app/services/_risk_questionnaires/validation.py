@@ -26,21 +26,11 @@ REQUIRED_KEYS_V1: set[str] = {
     "risk_assessment.q9_mitigation_actions",
 }
 
-QUESTION_KEYS_V2: list[str] = [
-    *QUESTION_KEYS_V1,
-    "risk_assessment.q11_likelihood_12m",
-    "risk_assessment.q12_worst_case_impact",
-]
 REQUIRED_KEYS_V2: set[str] = {
     *REQUIRED_KEYS_V1,
     "risk_assessment.q11_likelihood_12m",
     "risk_assessment.q12_worst_case_impact",
 }
-
-
-def validate_submit_answers_v1(answers: dict[str, object]) -> set[str]:
-    keys = set(answers.keys())
-    return REQUIRED_KEYS_V1.difference(keys)
 
 
 def validate_submit_answers(

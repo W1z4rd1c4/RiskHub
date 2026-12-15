@@ -18,8 +18,10 @@ that step's record.
 ## Declaration and compatibility
 
 Each package owns one literal `CALLER_EXPORTS` map. Its keys generate `__all__`.
-All 38 Questionnaire and 21 Control-execution pre-existing exports remain available
-to service callers as an explicit compatibility decision. This is not a claim that
+All 35 Questionnaire and 21 Control-execution pre-existing exports remain available
+to service callers as an explicit compatibility decision. The pilot declared 38
+Questionnaire names; three that nothing called were later deleted (see
+"Pre-existing root exports"). This is not a claim that
 the surface has been minimized or that low-level operations are endpoint-safe.
 The Questionnaire compatibility facade shares the declaration and actual bindings.
 
@@ -199,8 +201,13 @@ caller, test, script or doc anywhere, so it was deleted rather than declared. Th
 same rule later removed `_dashboard_metrics.load_control_dashboard_metrics`,
 `load_kri_dashboard_metrics` and `load_risk_dashboard_metrics`,
 `_directory_identity.normalize_directory_user_record`,
-`_orphaned_items.get_pending_orphans`, `_riskhub_config.ConfigEntityDefinition`
-and `_governed_mutations.JsonArrayLength`, together with their declarations and
+`_orphaned_items.get_pending_orphans`, `_riskhub_config.ConfigEntityDefinition`,
+`_governed_mutations.JsonArrayLength`,
+`_directory_identity.DirectoryProfileUpdateOutcome`,
+`_identity_access_lifecycle.AccessProfileUpdateOutcome` and `AccessScopePlan`, and
+`_risk_questionnaires.can_submit_questionnaire`, `QUESTION_KEYS_V2` and
+`validate_submit_answers_v1` (also dropped from the
+`risk_questionnaire_service` facade), together with their declarations and
 bindings. Names that callers inside the package still use stay declared.
 
 ### Registries and pinned lists

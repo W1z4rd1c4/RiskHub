@@ -17,7 +17,6 @@ from .contracts import (
     sso_session_outcome,
 )
 from .cookies import apply_session_cookie_plan
-from .jit import resolve_jit_user as _resolve_sso_user
 from .refresh import lock_refresh_rotation_user, resolve_refresh_session
 from .sso_challenges import resolve_sso_exchange, resolve_sso_start
 from .sso_identity import verify_sso_identity
@@ -34,7 +33,6 @@ __all__ = [
     "SsoSessionOutcome",
     "SsoStartResolution",
     "SsoStatus",
-    "_resolve_sso_user",
     "apply_session_cookie_plan",
     "record_session_audit_plan",
     "refresh_session_context_outcome",

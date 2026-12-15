@@ -7,9 +7,6 @@ from app.services._risk_questionnaires import (
     QUESTION_KEYS_V1 as QUESTION_KEYS_V1,
 )
 from app.services._risk_questionnaires import (
-    QUESTION_KEYS_V2 as QUESTION_KEYS_V2,
-)
-from app.services._risk_questionnaires import (
     QUESTIONNAIRE_TEMPLATE_KEY as QUESTIONNAIRE_TEMPLATE_KEY,
 )
 from app.services._risk_questionnaires import (
@@ -42,9 +39,6 @@ from app.services._risk_questionnaires import (
 )
 from app.services._risk_questionnaires import (
     can_send_questionnaire as can_send_questionnaire,
-)
-from app.services._risk_questionnaires import (
-    can_submit_questionnaire as can_submit_questionnaire,
 )
 from app.services._risk_questionnaires import (
     count_questionnaire_inbox as count_questionnaire_inbox,
@@ -111,7 +105,4 @@ from app.services._risk_questionnaires import (
 )
 from app.services._risk_questionnaires import (
     validate_submit_answers as validate_submit_answers,
-)
-from app.services._risk_questionnaires import (
-    validate_submit_answers_v1 as validate_submit_answers_v1,
 )

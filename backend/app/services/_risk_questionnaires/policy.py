@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import can_read_risk_id
-from app.models import Risk, RiskQuestionnaire, User
+from app.models import RiskQuestionnaire, User
 from app.models.risk_questionnaire import RiskQuestionnaireStatus
 from app.models.role import RoleType
 
@@ -10,17 +10,6 @@ from .validation import OPEN_QUESTIONNAIRE_STATUSES
 
 def _role_name(user: User) -> str | None:
     return getattr(getattr(user, "role", None), "name", None)
-
-
-def can_submit_questionnaire(current_user: User, risk: Risk) -> bool:
-    if risk.owner_id == current_user.id:
-        return True
-    role_name = _role_name(current_user)
-    return (
-        role_name == RoleType.DEPARTMENT_HEAD
-        and current_user.department_id is not None
-        and current_user.department_id == risk.department_id
-    )
 
 
 def can_send_questionnaire(current_user: User) -> bool:

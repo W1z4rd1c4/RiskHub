@@ -38,9 +38,6 @@ from .policy import (
     can_send_questionnaire as can_send_questionnaire,
 )
 from .policy import (
-    can_submit_questionnaire as can_submit_questionnaire,
-)
-from .policy import (
     questionnaire_capabilities as questionnaire_capabilities,
 )
 from .repository import (
@@ -71,9 +68,6 @@ from .validation import (
     QUESTION_KEYS_V1 as QUESTION_KEYS_V1,
 )
 from .validation import (
-    QUESTION_KEYS_V2 as QUESTION_KEYS_V2,
-)
-from .validation import (
     QUESTIONNAIRE_TEMPLATE_KEY as QUESTIONNAIRE_TEMPLATE_KEY,
 )
 from .validation import (
@@ -87,9 +81,6 @@ from .validation import (
 )
 from .validation import (
     validate_submit_answers as validate_submit_answers,
-)
-from .validation import (
-    validate_submit_answers_v1 as validate_submit_answers_v1,
 )
 from .workflow import (
     create_questionnaire_instance as create_questionnaire_instance,
@@ -119,14 +110,12 @@ CALLER_EXPORTS = {
     "QUESTIONNAIRE_TEMPLATE_KEY": ("service",),
     "QUESTIONNAIRE_TEMPLATE_VERSION": ("service",),
     "QUESTION_KEYS_V1": ("service",),
-    "QUESTION_KEYS_V2": ("service",),
     "REQUIRED_KEYS_V1": ("service",),
     "REQUIRED_KEYS_V2": ("service",),
     "can_act_on_questionnaire": ("service",),
     "can_read_questionnaire": ("service", "query_adapter"),
     "can_request_questionnaire_clarification": ("service",),
     "can_send_questionnaire": ("service", "send_adapter"),
-    "can_submit_questionnaire": ("service",),
     "count_questionnaire_inbox": ("service", "query_adapter"),
     "create_questionnaire_instance": ("service",),
     "find_open_questionnaire_for_risk": ("service",),
@@ -152,7 +141,6 @@ CALLER_EXPORTS = {
     "submit_questionnaire_for_user": ("service",),
     "submit_questionnaire_detail": ("service", "endpoint"),
     "validate_submit_answers": ("service",),
-    "validate_submit_answers_v1": ("service",),
 }
 
 CALLER_ROLES = {

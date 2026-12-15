@@ -1,7 +1,5 @@
 """Declared caller surface; implementation modules remain package-private."""
 
-from .lifecycle import AccessProfileUpdateOutcome as AccessProfileUpdateOutcome
-from .lifecycle import AccessScopePlan as AccessScopePlan
 from .lifecycle import IdentityImportOutcome as IdentityImportOutcome
 from .lifecycle import create_user_profile as create_user_profile
 from .lifecycle import import_directory_identity as import_directory_identity
@@ -14,8 +12,6 @@ from .policy import effective_platform_admin_ids as effective_platform_admin_ids
 # types. The access roster adapter additionally reads the effective platform-admin
 # set; no other endpoint may recompute that policy input.
 CALLER_EXPORTS = {
-    "AccessProfileUpdateOutcome": ("service", "endpoint"),
-    "AccessScopePlan": ("service", "endpoint"),
     "IdentityImportOutcome": ("service", "endpoint"),
     "create_user_profile": ("service", "endpoint"),
     "effective_platform_admin_ids": ("service", "access_roster_adapter"),

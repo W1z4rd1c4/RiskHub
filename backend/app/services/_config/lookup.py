@@ -43,16 +43,6 @@ def parse_global_config_value(value: str, value_type: str) -> Any:
     return value
 
 
-def serialize_global_config_value(value: Any, value_type: str) -> str:
-    if value_type == "int":
-        return str(int(value))
-    if value_type == "bool":
-        return "true" if value else "false"
-    if value_type == "json":
-        return json.dumps(value)
-    return str(value)
-
-
 async def get_risk_thresholds(db: "AsyncSession") -> tuple[int, int, int]:
     medium = await get_config_int(db, "medium_risk_min_net_score", ConfigDefaults.MEDIUM_RISK_MIN_NET_SCORE)
     high = await get_config_int(db, "high_risk_min_net_score", ConfigDefaults.HIGH_RISK_MIN_NET_SCORE)

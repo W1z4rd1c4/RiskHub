@@ -16,7 +16,6 @@ from app.services._config.lookup import (
     get_config_value,
     get_risk_thresholds,
     parse_global_config_value,
-    serialize_global_config_value,
 )
 
 if TYPE_CHECKING:
@@ -72,10 +71,6 @@ class GlobalConfig(Base):
     def get_typed_value(self):
         """Return the value parsed according to value_type."""
         return parse_global_config_value(self.value, self.value_type)
-
-    def set_typed_value(self, value):
-        """Set the value, serializing according to value_type."""
-        self.value = serialize_global_config_value(value, self.value_type)
 
     def __repr__(self) -> str:
         return f"<GlobalConfig(key='{self.key}', value='{self.value}')>"

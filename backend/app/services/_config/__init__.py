@@ -7,7 +7,6 @@ from app.services._config.lookup import (
     get_config_value,
     get_risk_thresholds,
     parse_global_config_value,
-    serialize_global_config_value,
 )
 
 __all__ = [
@@ -19,5 +18,4 @@ __all__ = [
     "get_config_value",
     "get_risk_thresholds",
     "parse_global_config_value",
-    "serialize_global_config_value",
 ]

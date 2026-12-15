@@ -134,17 +134,6 @@ async def visible_notification_clause(db: AsyncSession, current_user: User) -> C
     )
 
 
-async def can_view_notification_resource(
-    db: AsyncSession,
-    current_user: User,
-    notification: Notification,
-) -> bool:
-    """Return whether the linked notification payload is still visible to the actor."""
-    clause = await visible_notification_clause(db, current_user)
-    result = await db.execute(select(Notification.id).where(Notification.id == notification.id, clause))
-    return result.scalar_one_or_none() is not None
-
-
 async def paginate_visible_notifications(
     db: AsyncSession,
     current_user: User,

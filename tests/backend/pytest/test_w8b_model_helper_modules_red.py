@@ -13,13 +13,12 @@ def test_kri_breach_classification_lives_in_monitoring_service():
 
 
 def test_global_config_typed_value_helpers_live_in_config_service():
-    from app.services._config.lookup import parse_global_config_value, serialize_global_config_value
+    from app.services._config.lookup import parse_global_config_value
 
     assert parse_global_config_value("42", "int") == 42
     assert parse_global_config_value("true", "bool") is True
     assert parse_global_config_value('{"a": 1}', "json") == {"a": 1}
     assert parse_global_config_value("raw", "string") == "raw"
-    assert serialize_global_config_value({"a": 1}, "json") == '{"a": 1}'
 
     config = GlobalConfig(
         key="example",
@@ -29,8 +28,8 @@ def test_global_config_typed_value_helpers_live_in_config_service():
         display_name="Example",
     )
     assert config.get_typed_value() == 1
-    config.set_typed_value(2)
-    assert config.value == "2"
+    config.value = "2"
+    assert config.get_typed_value() == 2
 
 
 def test_approval_scenario_role_helpers_live_in_riskhub_config_service():

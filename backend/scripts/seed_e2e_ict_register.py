@@ -715,10 +715,6 @@ _ASSET_VENDOR_LINK_CLOSED_LIST_FIELDS = {
     "reliance": "Reliance",
 }
 
-_THREAT_CLOSED_LIST_FIELDS = {
-    "category": "KategorieHrozeb",
-}
-
 # Sheet-10 Asset<->Vendor links onto the E2E ICT vendor. The identity tuple
 # is (asset, vendor, S-code). The S17 (cloud IaaS) link makes the vendor tier
 # derivation deterministic: A1's derived CIF is Ano, so the vendor's two-path

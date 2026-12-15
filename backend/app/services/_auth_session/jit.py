@@ -185,6 +185,3 @@ async def resolve_jit_user(
         )
 
     return await _jit_provision_sso_user(db, identity=identity), None
-
-
-_resolve_sso_user = resolve_jit_user

@@ -57,11 +57,6 @@ def is_role(user: User, role: RoleType) -> bool:
     return bool(getattr(getattr(user, "role", None), "name", None) == role)
 
 
-def has_any_role(user: User, roles: set[RoleType]) -> bool:
-    role_name = getattr(getattr(user, "role", None), "name", None)
-    return bool(role_name in roles)
-
-
 def can_resolve_approvals(user: User) -> bool:
     """
     Check if user can approve/reject approval requests.

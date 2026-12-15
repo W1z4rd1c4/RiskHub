@@ -1,11 +1,11 @@
 """Tests for notification API endpoints."""
 
-import inspect
 from datetime import timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import event, func, select
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -36,21 +36,6 @@ from app.services._governed_mutations.process_identity import (
 )
 from app.services.kri_deadline_service import KRIDeadlineService
 from app.services.notification_service import NotificationService
-
-
-def test_governed_notification_visibility_bounds_strict_validation_to_candidate_ids() -> None:
-    from app.services import notification_visibility
-
-    source = inspect.getsource(notification_visibility.visible_notification_clause)
-    assert "valid_asset_approval_ids" in source
-    assert "valid_vendor_approvals" in source
-    assert "valid_threat_approvals" in source
-    assert source.count("approval_ids=notification_approval_ids") >= 3
-    assert "if approval_id in notification_approval_ids" not in source
-
-    approval_clause = inspect.getsource(notification_visibility._approval_exists_clause)
-    assert "_asset_approval_visibility_clause" not in approval_clause
-    assert "_vendor_approval_visibility_clause" not in approval_clause
 
 
 @pytest.mark.asyncio
@@ -124,7 +109,18 @@ async def test_asset_notification_resolver_queries_only_candidate_approval_ids(
 
 
 @pytest.mark.asyncio
-async def test_threat_notification_validation_receives_exactly_callers_candidate_ids(
+@pytest.mark.parametrize(
+    ("resource_type", "validator"),
+    [
+        (ApprovalResourceType.PROCESS, "valid_extended_process_approval_ids"),
+        (ApprovalResourceType.ASSET, "valid_asset_approval_ids"),
+        (ApprovalResourceType.VENDOR, "valid_vendor_approvals"),
+        (ApprovalResourceType.THREAT, "valid_threat_approvals"),
+    ],
+)
+async def test_notification_validation_receives_exactly_callers_candidate_ids(
+    resource_type: ApprovalResourceType,
+    validator: str,
     monkeypatch: pytest.MonkeyPatch,
     db_session: AsyncSession,
     client: AsyncClient,
@@ -132,38 +128,37 @@ async def test_threat_notification_validation_receives_exactly_callers_candidate
     test_user_employee: User,
 ) -> None:
     from app.services import notification_visibility
-    from app.services._approval_queue.threat import (
-        valid_threat_approvals as real_valid_threat_approvals,
-    )
 
+    spy = AsyncMock(wraps=getattr(notification_visibility, validator))
+    monkeypatch.setattr(notification_visibility, validator, spy)
     candidate = ApprovalRequest(
         id=910_001,
-        resource_type=ApprovalResourceType.THREAT,
+        resource_type=resource_type,
         resource_id=1,
-        resource_name="Candidate Threat",
+        resource_name="Candidate",
         action_type=ApprovalActionType.EDIT,
         requested_by_id=test_user_cro.id,
-        reason="Candidate threat notification approval",
+        reason="Candidate notification approval",
         status=ApprovalStatus.PENDING,
     )
     historical = ApprovalRequest(
         id=910_002,
-        resource_type=ApprovalResourceType.THREAT,
+        resource_type=resource_type,
         resource_id=2,
-        resource_name="Historical Threat",
+        resource_name="Historical",
         action_type=ApprovalActionType.EDIT,
         requested_by_id=test_user_cro.id,
-        reason="Threat approval with no linked notification",
+        reason="Approval with no linked notification",
         status=ApprovalStatus.PENDING,
     )
     other_callers = ApprovalRequest(
         id=910_003,
-        resource_type=ApprovalResourceType.THREAT,
+        resource_type=resource_type,
         resource_id=3,
-        resource_name="Other Caller Threat",
+        resource_name="Other Caller",
         action_type=ApprovalActionType.EDIT,
         requested_by_id=test_user_cro.id,
-        reason="Threat approval notified to a different user",
+        reason="Approval notified to a different user",
         status=ApprovalStatus.PENDING,
     )
     db_session.add_all([candidate, historical, other_callers])
@@ -172,8 +167,8 @@ async def test_threat_notification_validation_receives_exactly_callers_candidate
         db=db_session,
         user_id=test_user_employee.id,
         notification_type=NotificationType.GOVERNED_APPROVAL_ACTION_REQUIRED,
-        title="Candidate Threat approval",
-        message="Only this approval id may reach Threat validation",
+        title="Candidate approval",
+        message="Only this approval id may reach validation",
         resource_type="approval",
         resource_id=candidate.id,
     )
@@ -181,20 +176,12 @@ async def test_threat_notification_validation_receives_exactly_callers_candidate
         db=db_session,
         user_id=test_user_cro.id,
         notification_type=NotificationType.GOVERNED_APPROVAL_ACTION_REQUIRED,
-        title="Other caller Threat approval",
+        title="Other caller approval",
         message="Another caller's approval id must not leak in",
         resource_type="approval",
         resource_id=other_callers.id,
     )
     await db_session.commit()
-
-    captured: list[dict[str, object]] = []
-
-    async def spy(db, **kwargs):
-        captured.append(dict(kwargs))
-        return await real_valid_threat_approvals(db, **kwargs)
-
-    monkeypatch.setattr(notification_visibility, "valid_threat_approvals", spy)
 
     response = await client.get(
         "/api/v1/notifications",
@@ -202,25 +189,9 @@ async def test_threat_notification_validation_receives_exactly_callers_candidate
     )
     assert response.status_code == 200, response.text
 
-    expected_candidate_ids = set(
-        (
-            await db_session.execute(
-                select(Notification.resource_id).where(
-                    Notification.user_id == test_user_employee.id,
-                    func.lower(Notification.resource_type) == "approval",
-                    Notification.resource_id.is_not(None),
-                )
-            )
-        ).scalars()
-    )
-    assert expected_candidate_ids == {candidate.id}
-    assert captured, "valid_threat_approvals was never called"
-    for kwargs in captured:
-        assert "approval_ids" in kwargs, "Threat validation was not bounded to candidate ids"
-        received = set(kwargs["approval_ids"])
-        assert received == expected_candidate_ids
-        assert historical.id not in received
-        assert other_callers.id not in received
+    spy.assert_awaited()
+    for call in spy.await_args_list:
+        assert set(call.kwargs["approval_ids"]) == {candidate.id}
 
 
 @pytest.mark.asyncio
@@ -734,24 +705,10 @@ async def test_global_scope_does_not_bypass_issue_notification_read_permission(
 async def test_notification_list_and_count_do_not_use_per_row_visibility_checks(
     db_session: AsyncSession,
     client: AsyncClient,
-    monkeypatch: pytest.MonkeyPatch,
-    test_user_cro,
-    test_user_employee,
-):
-    hidden_risk = await _create_hidden_risk_for_employee(
-        db_session,
-        owner_id=test_user_cro.id,
-    )
-    for index in range(25):
-        await NotificationService.create_notification(
-            db=db_session,
-            user_id=test_user_employee.id,
-            notification_type=NotificationType.APPROVAL_PENDING,
-            title=f"Hidden linked risk {index}",
-            message="This linked resource is no longer visible",
-            resource_type="risk",
-            resource_id=hidden_risk.id,
-        )
+    test_user_cro: User,
+    test_user_employee: User,
+) -> None:
+    hidden_risk = await _create_hidden_risk_for_employee(db_session, owner_id=test_user_cro.id)
     await NotificationService.create_notification(
         db=db_session,
         user_id=test_user_employee.id,
@@ -759,33 +716,45 @@ async def test_notification_list_and_count_do_not_use_per_row_visibility_checks(
         title="Visible generic reminder",
         message="Visible user-owned reminder",
     )
-    await db_session.commit()
 
-    async def fail_per_row_visibility(*_args, **_kwargs) -> bool:
-        raise AssertionError(
-            "list/count paths must use set-based notification visibility"
-        )
+    async def query_count_after_adding_hidden_rows(rows: int) -> int:
+        for index in range(rows):
+            await NotificationService.create_notification(
+                db=db_session,
+                user_id=test_user_employee.id,
+                notification_type=NotificationType.APPROVAL_PENDING,
+                title=f"Hidden linked risk {index}",
+                message="This linked resource is no longer visible",
+                resource_type="risk",
+                resource_id=hidden_risk.id,
+            )
+        await db_session.commit()
+        headers = _headers_for(test_user_employee)
+        reads = 0
 
-    monkeypatch.setattr(
-        "app.services.notification_visibility.can_view_notification_resource",
-        fail_per_row_visibility,
-    )
+        def count_reads(_conn, _cursor, statement, _params, _context, _executemany):
+            nonlocal reads
+            if statement.lstrip().upper().startswith("SELECT"):
+                reads += 1
 
-    response = await client.get(
-        "/api/v1/notifications?limit=1", headers=_headers_for(test_user_employee)
-    )
+        engine = db_session.bind.sync_engine
+        event.listen(engine, "before_cursor_execute", count_reads)
+        try:
+            response = await client.get("/api/v1/notifications?limit=1", headers=headers)
+            count_response = await client.get("/api/v1/notifications/unread/count", headers=headers)
+        finally:
+            event.remove(engine, "before_cursor_execute", count_reads)
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["total"] == 1
-    assert data["unread_count"] == 1
-    assert [item["title"] for item in data["items"]] == ["Visible generic reminder"]
+        assert response.status_code == count_response.status_code == 200
+        data = response.json()
+        assert data["total"] == data["unread_count"] == 1
+        assert [item["title"] for item in data["items"]] == ["Visible generic reminder"]
+        assert count_response.json() == {"count": 1}
+        return reads
 
-    count_response = await client.get(
-        "/api/v1/notifications/unread/count", headers=_headers_for(test_user_employee)
-    )
-    assert count_response.status_code == 200
-    assert count_response.json() == {"count": 1}
+    one_hidden = await query_count_after_adding_hidden_rows(1)
+    many_hidden = await query_count_after_adding_hidden_rows(24)
+    assert 0 < many_hidden <= one_hidden
 
 
 @pytest.mark.asyncio

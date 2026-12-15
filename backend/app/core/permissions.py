@@ -27,7 +27,6 @@ from ._permissions.evaluation import (
     can_view_risk_committee,
     ensure_business_view_access,
     get_effective_permissions,
-    has_any_role,
     has_permission,
     is_platform_admin,
     is_role,
@@ -57,7 +56,6 @@ from ._permissions.scoping import (
     get_user_department_ids,
     is_privileged_user,
     is_vendor_owner,
-    redact_name_if_no_access,
 )
 from ._permissions.sensitive import (
     has_sensitive_field_changes,
@@ -81,7 +79,6 @@ __all__ = [
     "is_vendor_owner",
     "has_permission",
     "can_access_department_id",
-    "redact_name_if_no_access",
     "can_read_risk_id",
     "can_read_control_id",
     "can_read_vendor_id",
@@ -100,7 +97,6 @@ __all__ = [
     "ensure_business_view_access",
     "is_role",
     "is_platform_admin",
-    "has_any_role",
     "can_resolve_approvals",
     "can_view_risk_committee",
     "is_high_risk_for_approval",

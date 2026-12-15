@@ -37,23 +37,10 @@ def test_callers_share_cacheable_boolean_sql_predicate() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "predicate",
-    [
-        pytest.param(ProcessCanonicalUuid4, id="process"),
-    ],
-)
-async def test_sql_predicate_rejects_misplaced_hyphen(
-    db_session: AsyncSession,
-    predicate,
-) -> None:
-    assert await db_session.scalar(select(predicate(literal(MISPLACED_HYPHEN_UUID)))) is False
-
-
-@pytest.mark.asyncio
 async def test_canonical_uuid4_text_matrix(db_session: AsyncSession) -> None:
     cases = [
         ("canonical", VALID_UUID, True),
+        ("misplaced_hyphen", MISPLACED_HYPHEN_UUID, False),
         ("zero_hex", "00000000-0000-4000-8000-000000000000", True),
         ("sql_null", None, None),
         ("empty", "", False),

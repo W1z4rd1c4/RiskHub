@@ -385,11 +385,6 @@ ROI_TEMPLATE_REGISTRY: tuple[RoiTemplate, ...] = (
     ),
 )
 
-_REGISTRY_BY_CODE: Mapping[str, RoiTemplate] = {
-    template.code: template for template in ROI_TEMPLATE_REGISTRY
-}
-
-
 # ---------------------------------------------------------------------------
 # Supplementary feed — entered register columns the engine graph omits.
 # ---------------------------------------------------------------------------
@@ -534,10 +529,6 @@ class RoiReadiness:
 # ---------------------------------------------------------------------------
 # Computation.
 # ---------------------------------------------------------------------------
-
-# The B_07.01 exit-plan "Yes" set — the workbook's own literals (functional
-# spec section 4), identical to DQ-17's functional-exit set.
-_EXIT_PLAN_YES_STATES: tuple[str, ...] = ("Schválen", "Testován", "K revizi")
 
 
 def _filled(value: object) -> bool:

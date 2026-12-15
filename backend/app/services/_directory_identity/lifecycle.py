@@ -19,13 +19,6 @@ class DirectoryIdentityConflictError(ValueError):
 
 
 @dataclass(frozen=True)
-class DirectoryProfileUpdateOutcome:
-    status: Literal["applied", "local_sso_field_blocked", "conflict"]
-    user: User
-    reason: str | None = None
-
-
-@dataclass(frozen=True)
 class DirectoryReenableOutcome:
     status: Literal["allowed", "blocked_by_directory", "break_glass_required"]
     user: User
@@ -213,24 +206,3 @@ async def apply_directory_profile(
     db.add(user)
     await db.flush()
     return user
-
-
-async def apply_directory_profile_outcome(
-    db: AsyncSession,
-    *,
-    user: User,
-    directory_user: DirectoryUserRead,
-    sync_business_role: bool = False,
-    seed_department: bool = False,
-) -> DirectoryProfileUpdateOutcome:
-    try:
-        updated_user = await apply_directory_profile(
-            db,
-            user=user,
-            directory_user=directory_user,
-            sync_business_role=sync_business_role,
-            seed_department=seed_department,
-        )
-    except DirectoryIdentityConflictError as exc:
-        return DirectoryProfileUpdateOutcome(status="conflict", user=user, reason=str(exc))
-    return DirectoryProfileUpdateOutcome(status="applied", user=updated_user)

@@ -81,13 +81,6 @@ VENDOR_GROUP_INSIGNIFICANT_VENDOR = "__insignificant_vendor__"
 
 
 @dataclass(frozen=True)
-class VendorListingGovernance:
-    criteria: Any
-    group_by: str | None = None
-    drilldown_group: str | None = None
-
-
-@dataclass(frozen=True)
 class VendorListCriteria:
     offset: int = 0
     limit: int = 50

@@ -79,6 +79,3 @@ async def verify_sso_identity(
         return None, SsoFailure(status_code=status_code_value, detail="Invalid SSO token", code=code)
 
     return identity, None
-
-
-_log_failed_sso = log_failed_sso

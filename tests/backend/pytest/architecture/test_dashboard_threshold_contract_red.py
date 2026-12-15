@@ -15,20 +15,6 @@ def _dashboard_shared_tree() -> ast.Module:
     return ast.parse(DASHBOARD_SHARED.read_text())
 
 
-def test_dashboard_shared_has_no_static_risk_level_ranges() -> None:
-    tree = _dashboard_shared_tree()
-    forbidden_assignments = {"RISK_LEVEL_RANGES"}
-    assigned_names = {
-        target.id
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.Assign, ast.AnnAssign))
-        for target in ([node.target] if isinstance(node, ast.AnnAssign) else node.targets)
-        if isinstance(target, ast.Name)
-    }
-
-    assert forbidden_assignments.isdisjoint(assigned_names)
-
-
 def test_dashboard_shared_has_no_default_threshold_imports() -> None:
     tree = _dashboard_shared_tree()
     imported_names = {

@@ -1,7 +1,6 @@
 """Declared caller surface; implementation modules remain package-private."""
 
 from .lifecycle import DirectoryIdentityConflictError as DirectoryIdentityConflictError
-from .lifecycle import DirectoryProfileUpdateOutcome as DirectoryProfileUpdateOutcome
 from .lifecycle import DirectoryReenableOutcome as DirectoryReenableOutcome
 from .lifecycle import apply_directory_profile as apply_directory_profile
 from .lifecycle import has_auto_deprovision_reason as has_auto_deprovision_reason
@@ -18,7 +17,6 @@ from .lifecycle import resolve_safe_default_role as resolve_safe_default_role
 # resolve the safe default role and nothing else.
 CALLER_EXPORTS = {
     "DirectoryIdentityConflictError": ("service",),
-    "DirectoryProfileUpdateOutcome": ("service",),
     "DirectoryReenableOutcome": ("service",),
     "apply_directory_profile": ("service",),
     "has_auto_deprovision_reason": ("service",),

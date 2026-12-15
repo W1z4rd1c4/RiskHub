@@ -58,12 +58,6 @@ def test_kri_archive_response_uses_status_constant() -> None:
     assert "status.HTTP_204_NO_CONTENT" in archive_plans
 
 
-def test_kri_breach_notification_warning_message_is_bounded() -> None:
-    direct_application = _read("backend/app/services/_kri_history/direct_application.py")
-    assert "MAX_KRI_BREACH_NOTIFICATION_WARNING_LENGTH" in direct_application
-    assert "format_kri_breach_notification_warning" in direct_application
-
-
 def test_audit_log_activity_return_type_is_not_any() -> None:
     audit_types = _read("backend/app/core/audit/types.py")
     assert "Awaitable[Any]" not in audit_types

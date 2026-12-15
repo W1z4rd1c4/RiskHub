@@ -63,8 +63,3 @@ async def get_writable_issue_or_404(db: AsyncSession, issue_id: int, current_use
     if not await can_write_issue_id(db, current_user, issue_id):
         raise NotFoundError("Issue not found")
     return issue
-
-
-_get_issue_with_relations = get_issue_with_relations
-_get_readable_issue_or_404 = get_readable_issue_or_404
-_get_writable_issue_or_404 = get_writable_issue_or_404

@@ -127,7 +127,3 @@ def can_access_department_id(user: User, dept_id: int | None) -> bool:
     if dept_id is None:
         return False
     return dept_id in dept_ids
-
-
-def redact_name_if_no_access(name: str | None, allowed: bool) -> str | None:
-    return name if allowed else None

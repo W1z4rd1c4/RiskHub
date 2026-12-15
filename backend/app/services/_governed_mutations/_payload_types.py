@@ -22,10 +22,8 @@ from __future__ import annotations
 from typing import Any, NotRequired, TypedDict
 
 __all__ = [
-    "CreateProposedChanges",
     "EditProposedChanges",
     "RelationshipOperation",
-    "RelationshipProposedChanges",
 ]
 
 
@@ -33,13 +31,6 @@ class EditProposedChanges(TypedDict):
     """Edit/archive proposal payload: proposed updates plus expected pre-image."""
 
     before: dict[str, Any]
-    after: dict[str, Any]
-    triggered_scenarios: NotRequired[list[str]]
-
-
-class CreateProposedChanges(TypedDict):
-    """Creation proposal payload: the validated create dump under ``after``."""
-
     after: dict[str, Any]
     triggered_scenarios: NotRequired[list[str]]
 
@@ -57,10 +48,3 @@ class RelationshipOperation(TypedDict):
     related_resource_name: NotRequired[str | None]
     link_id: NotRequired[int | None]
     demoted_process_id: NotRequired[int | None]
-
-
-class RelationshipProposedChanges(TypedDict):
-    """Relationship proposal payload: one operation envelope per proposal."""
-
-    operation: RelationshipOperation
-    triggered_scenarios: NotRequired[list[str]]

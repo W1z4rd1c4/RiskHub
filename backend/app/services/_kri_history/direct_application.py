@@ -22,8 +22,6 @@ from .governance import (
 )
 from .projection import serialize_kri_history_response
 
-MAX_KRI_BREACH_NOTIFICATION_WARNING_LENGTH = 500
-
 
 def visible_linked_vendors(current_user: User, vendor_links) -> list[LinkedVendorRead]:
     can_read_vendors = check_permission(current_user, "vendors", "read")
@@ -38,15 +36,6 @@ def visible_linked_vendors(current_user: User, vendor_links) -> list[LinkedVendo
         and can_read_vendors
         and can_read_vendor(link.vendor, current_user)
     ]
-
-
-def format_kri_breach_notification_warning(warning_messages: list[str]) -> str:
-    message = "Failed to create KRI breach notifications"
-    if warning_messages:
-        message = f"{message}: {'; '.join(warning_messages)}"
-    if len(message) <= MAX_KRI_BREACH_NOTIFICATION_WARNING_LENGTH:
-        return message
-    return f"{message[: MAX_KRI_BREACH_NOTIFICATION_WARNING_LENGTH - 3]}..."
 
 
 def _kri_breach_transition(

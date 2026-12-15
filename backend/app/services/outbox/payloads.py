@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal, TypeAlias
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -79,22 +79,6 @@ class LocalAuthDeliveryPayload(OutboxPayloadModel):
     delivery_id: str
 
 
-OutboxPayload: TypeAlias = (
-    LocalAuthDeliveryPayload
-    | ApprovalRequestCreatedPayload
-    | ApprovalRequestResolvedPayload
-    | ApprovalRequestCancelledPayload
-    | ApprovalRequestExpiredPayload
-    | IssueAssignedPayload
-    | IssueExceptionRequestedPayload
-    | IssueExceptionApprovedPayload
-    | QuestionnaireSentPayload
-    | QuestionnaireSubmittedPayload
-    | QuestionnaireClarificationRequestedPayload
-    | KriBreachDetectedPayload
-)
-
-
 OUTBOX_PAYLOAD_MODELS: dict[str, type[OutboxPayloadModel]] = {
     "local_auth.deliver": LocalAuthDeliveryPayload,
     "approval.request_created": ApprovalRequestCreatedPayload,
@@ -127,7 +111,6 @@ def validate_outbox_payload(event_type: str, payload: OutboxPayloadModel | dict)
 
 
 __all__ = [
-    "OutboxPayload",
     "ActorPayloadModel",
     "OutboxPayloadModel",
     "ApprovalRequestCreatedPayload",
