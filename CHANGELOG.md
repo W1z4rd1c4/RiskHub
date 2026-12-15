@@ -3,6 +3,9 @@
 ## Unreleased
 
 - When a save requires a reason, the form now focuses its own reason field once editing is available again. Archive prompts now apply to both controls and risks.
+- Docker upgrades now apply changes to the pinned Redis image while retaining the data volume. For older installations without ownership labels, follow the [Redis upgrade procedure](docs/deployment/production.md#redis-upgrades).
+- Native key rotation preserves the service account’s access and the original private file mode, including when a root operator replaces the keyring. See the [key rotation procedure](docs/security/identity-recovery.md).
+- Native release checks now exercise sign-in, session cookies and request protections over HTTPS after installation, upgrade and rollback. Release evidence must include a successful check at each stage.
 
 - Desktop pages now share header spacing, control sizes, chart labels and dialog widths. Dialogs keep focus inside while a decision is pending and return it to their opener even when a child takes focus immediately. Switching KRIs during a restore no longer blocks actions on the next record.
 - [The dependency inventory](docs/reports/third-party-dependency-report.html) now lists the locked Python and npm packages, declared licenses and container sources. Maintainers can [refresh it offline](docs/reports/README.md).

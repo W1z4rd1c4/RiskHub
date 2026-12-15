@@ -151,6 +151,32 @@ Run these commands with the installed non-debug native configuration and mainten
 confirmation. Their stdout is one JSON result; audit logs remain on stderr and in
 configured audit files. Never place raw key material in arguments or logs.
 
+Drain traffic and stop all writers. Verify the backup and escrow the current
+keyring separately before changing it. On managed Docker the secrets directory
+is root-owned (0750) and the keyring is service-owned (normally 10001:10001,
+0400). Keep those permissions. Only the maintenance container needs the
+directory writable so it can lock and atomically replace the keyring. Use the
+verified, digest-pinned DB-task image and the installed absolute paths.
+
+```bash
+docker run --rm --user 0:0 --network riskhub-network \
+  --security-opt no-new-privileges --add-host host.docker.internal:host-gateway \
+  --entrypoint /usr/local/bin/python \
+  -e PYTHONPATH=/home/riskhub/.local/lib/python3.13/site-packages \
+  --env-file /etc/riskhub/runtime/backend.env \
+  -v /etc/riskhub/runtime:/etc/riskhub/runtime:ro \
+  -v /etc/riskhub/secrets:/etc/riskhub/secrets:rw \
+  VERIFIED_DB_TASK_IMAGE -m scripts.local_auth_keys --maintenance-confirmed verify
+```
+
+For each operation below replace the arguments after `--maintenance-confirmed`.
+The keyring must be a regular, single-link file with mode 0400 or 0600. The
+command preserves its owner, group and mode. Keep ordinary API and scheduler
+mounts read-only. Recreate both containers with the
+[managed upgrade](../deployment/production.md#6-upgrade) and the same compatible
+image pins after rotation. Existing single-file mounts can still point to the
+previous keyring. Verify access from the new runtime before restoring traffic.
+
 ```bash
 python -m scripts.local_auth_keys --maintenance-confirmed verify
 python -m scripts.local_auth_keys --maintenance-confirmed add --purpose totp --key-id v2
@@ -180,9 +206,14 @@ The protected backup inventory for retirement is explicit:
 ]}
 ```
 
-Use the real inventory, including offline copies. An empty list means there are no
-retained backups requiring any key. The integrated backup/restore tooling is owned
-by #207; until it exists, operations maintains and verifies this inventory.
+Include every retained backup, including offline copies. For each
+[verified, signed backup](identity-restore.md#backup-and-validation), use its
+identifier and the complete `payload.key_ids` from its manifest. Keep old keys
+if any inventory entry is missing or unverified. Only use an empty list when no
+retained backup requires any key. On Docker, mount the protected inventory
+read-only for retirement by adding
+`-v /secure/retained-backups.json:/app/retained-backups.json:ro` before the
+image reference.
 
 ```bash
 python -m scripts.local_auth_keys --maintenance-confirmed retire --purpose totp --key-id v1 \

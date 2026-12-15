@@ -9,6 +9,7 @@ import fcntl
 import json
 import os
 import secrets
+import stat
 import tempfile
 from pathlib import Path
 
@@ -21,15 +22,33 @@ from app.services._local_auth.key_rotation import reencrypt_batch, reference_cou
 from app.services._local_auth.keys import LocalKeyring, read_secret_file
 
 
-def atomic_keyring(path: str, data: dict) -> None:
+def _keyring_access(path: str) -> os.stat_result:
+    installed = os.stat(path, follow_symlinks=False)
+    if (
+        not stat.S_ISREG(installed.st_mode)
+        or installed.st_nlink != 1
+        or stat.S_IMODE(installed.st_mode) not in {0o400, 0o600}
+    ):
+        raise invalid_proof()
+    return installed
+
+
+def atomic_keyring(path: str, data: dict, installed: os.stat_result) -> None:
     target = Path(path)
     fd, temporary = tempfile.mkstemp(prefix=".local-keyring-", dir=target.parent)
     try:
         with os.fdopen(fd, "w") as stream:
             json.dump(data, stream, sort_keys=True)
             stream.flush()
+            LocalKeyring.load(temporary)
+            # Root owns the managed directory, but only the service account
+            # should read the installed keyring. Preserve access before publish.
+            os.fchown(stream.fileno(), installed.st_uid, installed.st_gid)
+            os.fchmod(stream.fileno(), stat.S_IMODE(installed.st_mode))
             os.fsync(stream.fileno())
-        LocalKeyring.load(temporary)
+        current = _keyring_access(path)
+        if not os.path.samestat(installed, current) or installed.st_ctime_ns != current.st_ctime_ns:
+            raise invalid_proof()
         os.replace(temporary, path)
         directory = os.open(target.parent, os.O_RDONLY)
         try:
@@ -56,6 +75,7 @@ async def run(args: argparse.Namespace) -> dict:
         await redis.ping()
         async with session_context(settings) as db:
             ctx = await build_context(db, settings=settings, redis=redis, source="key-maintenance")
+            installed = _keyring_access(path)
             data = json.loads(read_secret_file(path))
             if args.command == "verify":
                 counts = await verify_key_material(db, installation_id=ctx.installation_id, keys=ctx.keys)
@@ -94,7 +114,7 @@ async def run(args: argparse.Namespace) -> dict:
                     ):
                         raise invalid_proof()
                 del entry["keys"][args.key_id]
-            atomic_keyring(path, data)
+            atomic_keyring(path, data, installed)
             return {"status": args.command + "-completed", "purpose": args.purpose, "key_id": args.key_id}
     finally:
         await redis.aclose()

@@ -563,6 +563,61 @@ async def test_recovery_approval_abuse_cases(tmp_path):
             verify_approvals(envelope.model_copy(update=change), signatures, str(trust))
 
 
+@pytest.mark.parametrize("mode", [0o400, 0o600])
+async def test_key_rotation_preserves_installed_owner_and_mode(native_context, mode):
+    import json
+    import stat
+    from pathlib import Path
+
+    from scripts.local_auth_keys import _keyring_access, atomic_keyring
+
+    path = Path(native_context.local_auth_keyring_file)
+    path.chmod(mode)
+    installed = _keyring_access(str(path))
+    data = json.loads(path.read_bytes())
+    atomic_keyring(str(path), data, installed)
+    current = path.stat()
+    assert current.st_ino != installed.st_ino
+    assert (current.st_uid, current.st_gid, stat.S_IMODE(current.st_mode)) == (
+        installed.st_uid, installed.st_gid, mode
+    )
+    assert json.loads(path.read_bytes()) == data
+
+
+@pytest.mark.parametrize("change", ["symlink", "hardlink", "group_readable", "changed_inode", "chown_failed"])
+async def test_key_rotation_rejects_unsafe_replacements(native_context, monkeypatch, change):
+    import json
+    import os
+    from pathlib import Path
+
+    from app.core.exceptions import AuthenticationError
+    from scripts.local_auth_keys import _keyring_access, atomic_keyring
+
+    path = Path(native_context.local_auth_keyring_file)
+    installed = _keyring_access(str(path))
+    original = path.read_bytes()
+    if change == "symlink":
+        actual = path.rename(path.with_suffix(".original"))
+        path.symlink_to(actual)
+    elif change == "hardlink":
+        path.with_suffix(".alias").hardlink_to(path)
+    elif change == "group_readable":
+        path.chmod(0o440)
+    elif change == "changed_inode":
+        path.rename(path.with_suffix(".original"))
+        path.write_bytes(original)
+        path.chmod(0o600)
+    else:
+        def deny_owner_change(fd, uid, gid):
+            raise PermissionError("cannot restore service ownership")
+
+        monkeypatch.setattr(os, "fchown", deny_owner_change)
+    with pytest.raises(PermissionError if change == "chown_failed" else AuthenticationError):
+        atomic_keyring(str(path), json.loads(original), installed)
+    assert path.read_bytes() == original
+    assert not list(path.parent.glob(".local-keyring-*"))
+
+
 async def test_key_rotation_cli_preserves_factor_state(
     native_context,
     client_factory,
