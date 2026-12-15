@@ -25,9 +25,7 @@ interface RiskQuickViewModalProps {
 
 /**
  * The shell stays mounted while closed (and while the risk is still loading), so
- * it records the control that opened it and returns focus there on close. A shell
- * first mounted already open captured its opener only on mount, and StrictMode's
- * effect replay lost it: focus fell to `<body>` on close.
+ * it can track the opener even while the risk data is being fetched.
  */
 export function RiskQuickViewModal({ risk, isOpen, onClose }: RiskQuickViewModalProps) {
     const titleId = useId();

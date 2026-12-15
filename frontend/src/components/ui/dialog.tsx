@@ -156,7 +156,13 @@ function DialogShellRoot({
     const dialogRef = useRef<HTMLDivElement>(null);
     const openerRef = useRef<HTMLElement | null>(null);
     const openerStableIdentityRef = useRef<{ id?: string; testId?: string; ariaLabel?: string }>({});
-    const lastFocusedWhileClosedRef = useRef<HTMLElement | null>(null);
+    // A conditionally mounted shell has no closed-state focus listener yet.
+    // Capture the opener before a child ref or autofocus runs during commit.
+    const lastFocusedWhileClosedRef = useRef<HTMLElement | null>(
+        isOpen && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null,
+    );
     const describedBy = descriptionIds.filter(Boolean).join(' ') || undefined;
     const isCloseBlocked = closeDisabled || isBusy;
     const requestLocalLeave = dirtyGuard?.requestLocalLeave;

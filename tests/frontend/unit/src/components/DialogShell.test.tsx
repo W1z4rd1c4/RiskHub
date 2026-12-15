@@ -1,6 +1,6 @@
 import * as axe from 'axe-core';
 import { act } from '@testing-library/react';
-import { useRef, useState } from 'react';
+import { StrictMode, useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -135,6 +135,32 @@ describe('DialogShell — focus trap + Esc + restoration (FR-P2c-3 / N10)', () =
         expect(onClose).toHaveBeenCalledTimes(1);
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         await waitFor(() => expect(launch).toHaveFocus());
+    });
+
+    it('restores focus when a child takes focus on mount under StrictMode', async () => {
+        function ConditionalDialog() {
+            const [open, setOpen] = useState(false);
+            return (
+                <>
+                    <button type="button" onClick={() => setOpen(true)}>Open details</button>
+                    {open && (
+                        <DialogShell isOpen onClose={() => setOpen(false)} titleId="conditional-title">
+                            <h2 id="conditional-title">Details</h2>
+                            <button type="button" ref={(node) => node?.focus()}>Action</button>
+                        </DialogShell>
+                    )}
+                </>
+            );
+        }
+
+        const user = userEvent.setup();
+        renderWithoutProviders(<StrictMode><ConditionalDialog /></StrictMode>);
+        const opener = screen.getByRole('button', { name: 'Open details' });
+        await user.click(opener);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Action' })).toHaveFocus());
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        await waitFor(() => expect(opener).toHaveFocus());
     });
 
     it('defers Escape to an active portalled ThemedSelect layer', async () => {
