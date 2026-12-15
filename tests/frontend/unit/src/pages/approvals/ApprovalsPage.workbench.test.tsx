@@ -520,6 +520,7 @@ describe('ApprovalsPage workbench continuity', () => {
         const submit = within(dialog).getByRole('button', { name: 'Approve' });
         await user.type(notes, 'Retain this decision note');
 
+        submit.focus();
         act(() => {
             submit.click();
             submit.click();
@@ -530,6 +531,7 @@ describe('ApprovalsPage workbench continuity', () => {
         expect(submit).toBeDisabled();
         expect(within(dialog).getByRole('button', { name: 'Processing...' })).toBe(submit);
         expect(notes).toBeDisabled();
+        expect(dialog).toHaveFocus();
         fireEvent.click(document.querySelector('[data-dialog-backdrop="true"]')!);
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(screen.getByRole('dialog')).toBe(dialog);
@@ -540,6 +542,7 @@ describe('ApprovalsPage workbench continuity', () => {
         expect(within(dialog).getByText('F-0007 · Payments')).toBeInTheDocument();
         expect(within(dialog).getByText('Improve resilience')).toBeInTheDocument();
         expect(notes).toHaveValue('Retain this decision note');
+        expect(dialog.contains(document.activeElement)).toBe(true);
         expect(notes).toBeEnabled();
         expect(close).toBeEnabled();
         expect(submit).toBeEnabled();
@@ -583,6 +586,8 @@ describe('ApprovalsPage workbench continuity', () => {
     });
 
     it.each([
+        [403, 'You do not have permission to perform this action.'],
+        [409, 'Something went wrong. Please try again.'],
         [422, 'Some fields are invalid. Please review and try again.'],
         [500, 'Server error'],
     ] as const)(

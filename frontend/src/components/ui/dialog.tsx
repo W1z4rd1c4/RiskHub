@@ -364,6 +364,18 @@ function DialogShellRoot({
         };
     }, [focusInitialElement, isOpen]);
 
+    useLayoutEffect(() => {
+        const dialog = dialogRef.current;
+        if (!isOpen || !isBusy || !dialog || !isTopmostModal(dialog)) return;
+
+        // Disabling the submitter can drop focus to body without a focusin event.
+        // Leave enabled controls and any portalled select in charge of their focus.
+        const active = document.activeElement;
+        if (active === document.body || (dialog.contains(active) && active?.matches(':disabled'))) {
+            dialog.focus();
+        }
+    }, [isBusy, isOpen]);
+
     useEffect(() => {
         if (!isOpen || typeof document === 'undefined') return undefined;
 

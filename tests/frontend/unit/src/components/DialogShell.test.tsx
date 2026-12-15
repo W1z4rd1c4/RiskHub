@@ -188,6 +188,59 @@ describe('DialogShell — focus trap + Esc + restoration (FR-P2c-3 / N10)', () =
         }
     });
 
+    it.each(['disabled submitter', 'body'] as const)(
+        'keeps focus on the dialog during submission when the browser leaves focus on the %s',
+        (target) => {
+            const renderDialog = (busy: boolean) => (
+                <DialogShell isOpen isBusy={busy} onClose={() => {}} titleId="decision-title">
+                    <h2 id="decision-title">Decision</h2>
+                    <textarea aria-label="Notes" disabled={busy} />
+                    <button type="button" disabled={busy}>Submit decision</button>
+                </DialogShell>
+            );
+            const { rerender } = renderWithoutProviders(renderDialog(false));
+            const dialog = screen.getByRole('dialog');
+            const submit = screen.getByRole('button', { name: 'Submit decision' });
+            submit.focus();
+            expect(submit).toHaveFocus();
+            // Disabling a focused control can blur to body without sending focusin.
+            if (target === 'body') submit.blur();
+            rerender(renderDialog(true));
+            expect(submit).toBeDisabled();
+            expect(dialog).toHaveFocus();
+
+            rerender(renderDialog(false));
+            expect(submit).toBeEnabled();
+            expect(dialog).toHaveFocus();
+        },
+    );
+
+    it('preserves active controls and portalled select focus when a dialog becomes busy', () => {
+        const renderDialog = (busy: boolean) => (
+            <DialogShell isOpen isBusy={busy} onClose={() => {}} titleId="progress-title">
+                <h2 id="progress-title">Progress</h2>
+                <button type="button">View details</button>
+            </DialogShell>
+        );
+        const { rerender } = renderWithoutProviders(renderDialog(false));
+        const details = screen.getByRole('button', { name: 'View details' });
+        details.focus();
+        rerender(renderDialog(true));
+        expect(details).toHaveFocus();
+        rerender(renderDialog(false));
+
+        const option = document.createElement('button');
+        option.className = 'themed-select-content';
+        document.body.append(option);
+        try {
+            option.focus();
+            rerender(renderDialog(true));
+            expect(option).toHaveFocus();
+        } finally {
+            option.remove();
+        }
+    });
+
     it('does not steal immediate portal focus in delayed initial-focus guards', () => {
         vi.useFakeTimers();
         const selectPortal = document.createElement('div');
