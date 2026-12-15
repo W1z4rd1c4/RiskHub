@@ -175,11 +175,13 @@ jobs:
         working-directory: frontend
         run: npx playwright install --with-deps --only-shell chromium
       - name: Native login, MFA, policy transition, revocation and browser egress
+        env:
+          MFA_POLICY: ${{ matrix.mfa_policy }}
         # Fresh fixture per spec; a failing run keeps its protected fixtures in
         # RUNNER_TEMP, which are never uploaded.
         run: |
           set -euo pipefail
-          python tests/frontend/e2e/setup/native_acceptance.py --mfa-policy "${{ matrix.mfa_policy }}" \
+          python tests/frontend/e2e/setup/native_acceptance.py --mfa-policy "$MFA_POLICY" \
             --database-url postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/postgres \
             --redis-url redis://localhost:6379/14 \
             --work-root "$RUNNER_TEMP/native-acceptance"

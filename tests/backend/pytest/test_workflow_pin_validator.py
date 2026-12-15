@@ -696,7 +696,7 @@ def test_pr_workflow_keeps_exact_head_checks_and_a_merge_result_build() -> None:
     merge_job = text[merge_job_start:merge_job_end]
     assert "if: github.event_name == 'pull_request'" in merge_job
     assert "ref: ${{ github.sha }}" in merge_job
-    assert 'test "$(git rev-parse HEAD)" = "${{ github.sha }}"' in merge_job
+    assert 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"' in merge_job
     assert "npm ci" in merge_job
     assert "npm run build" in merge_job
 
@@ -1616,7 +1616,8 @@ def test_e2e_workflow_shards_serial_playwright_runs_behind_one_required_check() 
     assert "matrix:" in shard_job
     assert "shard: [1, 2, 3, 4]" in shard_job
     assert "--workers=1" in shard_job
-    assert "--shard=${{ matrix.shard }}/4" in shard_job
+    assert "E2E_SHARD: ${{ matrix.shard }}" in shard_job
+    assert '--shard="$E2E_SHARD/4"' in shard_job
     assert "if: always()" in shard_job
     assert "playwright-report-shard-${{ matrix.shard }}" in shard_job
     assert "test-artifacts-shard-${{ matrix.shard }}" in shard_job
@@ -1662,6 +1663,8 @@ def test_e2e_workflow_prefers_system_chrome_with_bounded_browser_fallback() -> N
     assert "npm run e2e:a11y:collect" in run_step
     assert "--project=ci" in run_step
     assert "--project=chromium" not in run_step
+    assert "SYSTEM_CHROME_AVAILABLE: ${{ steps.system-chrome.outputs.available }}" in run_step
+    assert 'if [ "$SYSTEM_CHROME_AVAILABLE" != "true" ]; then' in run_step
     assert "unset PLAYWRIGHT_CHROMIUM_CHANNEL" in run_step
     assert "PLAYWRIGHT_CHROMIUM_CHANNEL: chrome" in text
     required_job = text[

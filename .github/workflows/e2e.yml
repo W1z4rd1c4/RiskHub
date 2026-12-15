@@ -206,8 +206,9 @@ jobs:
         env:
           CI: 'true'
           PLAYWRIGHT_CHROMIUM_CHANNEL: chrome
+          SYSTEM_CHROME_AVAILABLE: ${{ steps.system-chrome.outputs.available }}
         run: |
-          if [ "${{ steps.system-chrome.outputs.available }}" != "true" ]; then
+          if [ "$SYSTEM_CHROME_AVAILABLE" != "true" ]; then
             unset PLAYWRIGHT_CHROMIUM_CHANNEL
           fi
           npx playwright test -c playwright.config.ts ../tests/frontend/e2e/dashboard-export-ownership.spec.ts \
@@ -218,15 +219,17 @@ jobs:
       - name: Run E2E tests
         working-directory: frontend
         env:
+          E2E_SHARD: ${{ matrix.shard }}
           CI: 'true'
           PLAYWRIGHT_CHROMIUM_CHANNEL: chrome
+          SYSTEM_CHROME_AVAILABLE: ${{ steps.system-chrome.outputs.available }}
         run: |
-          if [ "${{ steps.system-chrome.outputs.available }}" != "true" ]; then
+          if [ "$SYSTEM_CHROME_AVAILABLE" != "true" ]; then
             unset PLAYWRIGHT_CHROMIUM_CHANNEL
           fi
           npm run e2e:a11y:collect
           npm run e2e:dora:collect
-          npx playwright test -c playwright.config.ts --project=ci --workers=1 --shard=${{ matrix.shard }}/4
+          npx playwright test -c playwright.config.ts --project=ci --workers=1 --shard="$E2E_SHARD/4"
 
       - name: Upload test results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

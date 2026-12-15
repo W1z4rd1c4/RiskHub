@@ -363,7 +363,7 @@ if [[ -n "$LAN_IP" ]]; then
   [[ "$LAN_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "--lan requires a host IPv4 address"
   IFS=. read -r -a lan_octets <<< "$LAN_IP"
   for octet in "${lan_octets[@]}"; do
-    (( 10#$octet <= 255 )) || die "--lan requires a host IPv4 address"
+    [ "$octet" -le 255 ] || die "--lan requires a host IPv4 address"
     [[ "$octet" == "0" || "$octet" != 0* ]] || die "--lan requires a canonical host IPv4 address"
   done
   [[ "${lan_octets[0]}" != "0" && "${lan_octets[0]}" != "127" && "${lan_octets[0]}" -lt 224 ]] || die "--lan requires a non-loopback unicast host IPv4 address"

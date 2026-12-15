@@ -499,7 +499,7 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm \
-            -v "${{ github.workspace }}:/repo" \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
             -w /repo \
             --entrypoint /bin/sh \
             zricethezav/gitleaks:v8.18.2@sha256:eadfe256fa18d6a78a717abc9ed454c8e03865d1c46d627bca83977f4424901a \

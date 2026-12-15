@@ -92,7 +92,7 @@ node_version_meets_floor() {
         *.*) minor="${minor%%.*}" ;;
         *) return 1 ;;
     esac
-    [ "$major" = "$NODE_MAJOR_REQUIRED" ] && [ "$((10#$minor))" -ge "$NODE_MINOR_MINIMUM" ]
+    [ "$major" = "$NODE_MAJOR_REQUIRED" ] && [ "$minor" -ge "$NODE_MINOR_MINIMUM" ]
 }
 
 add_required_node_bin_dir_if_valid() {

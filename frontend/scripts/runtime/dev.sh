@@ -32,7 +32,7 @@ node_version_meets_floor() {
   [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]] || return 1
   major="${BASH_REMATCH[1]}"
   minor="${BASH_REMATCH[2]}"
-  [[ "$major" == "$NODE_MAJOR_REQUIRED" ]] && (( 10#$minor >= NODE_MINOR_MINIMUM ))
+  [[ "$major" == "$NODE_MAJOR_REQUIRED" ]] && [ "$minor" -ge "$NODE_MINOR_MINIMUM" ]
 }
 
 require_node_major_runtime() {
