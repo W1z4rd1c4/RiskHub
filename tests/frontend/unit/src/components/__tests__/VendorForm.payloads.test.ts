@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     buildVendorPayload,
     buildVendorUpdatePayload,
-    validateVendorForm,
+    validateVendorFormFields,
 } from '@/components/vendor-form/vendorForm.mappers';
 import type { Vendor } from '@/types/vendor';
 
@@ -121,11 +121,15 @@ describe('VendorForm payload mapping', () => {
 
     it('returns the translated validation key for missing required fields', () => {
         const t = (key: string) => key;
-        expect(validateVendorForm({}, t)).toBe('errors.name_required');
-        expect(validateVendorForm({ name: 'Vendor' }, t)).toBe('errors.process_required');
-        expect(validateVendorForm({ name: 'Vendor', process: 'Claims' }, t)).toBe('errors.department_required');
-        expect(
-            validateVendorForm({ name: 'Vendor', process: 'Claims', department_id: 3 }, t),
-        ).toBe('errors.owner_required');
+        expect(validateVendorFormFields({}, t)).toEqual({ field: 'name', message: 'errors.name_required' });
+        expect(validateVendorFormFields({ name: 'Vendor' }, t)).toEqual({
+            field: 'process', message: 'errors.process_required',
+        });
+        expect(validateVendorFormFields({ name: 'Vendor', process: 'Claims' }, t)).toEqual({
+            field: 'department_id', message: 'errors.department_required',
+        });
+        expect(validateVendorFormFields({ name: 'Vendor', process: 'Claims', department_id: 3 }, t)).toEqual({
+            field: 'outsourcing_owner_user_id', message: 'errors.owner_required',
+        });
     });
 });

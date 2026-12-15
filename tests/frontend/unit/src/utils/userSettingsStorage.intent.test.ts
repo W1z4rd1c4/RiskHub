@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { preferencesApi } from '@/services/preferencesApi';
 import {
-    getLocalLanguage,
+    LANGUAGE_KEY,
     getLocalTheme,
     saveLanguageToServer,
     saveThemeToServer,
@@ -39,7 +39,7 @@ describe('preference hydration intent ordering', () => {
         await hydrationPromise;
 
         expect(getLocalTheme()).toBe('light');
-        expect(getLocalLanguage()).toBe('cs');
+        expect(localStorage.getItem(LANGUAGE_KEY)).toBe('cs');
         expect(i18n.language).toBe('cs');
     });
 });

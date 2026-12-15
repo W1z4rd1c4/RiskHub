@@ -1060,6 +1060,7 @@
     "tests/backend/pytest/test_activity_log.py",
     "tests/backend/pytest/test_global_config_usage.py",
     "tests/frontend/unit/src/components/riskhub/__tests__/RiskHubConfigPanels.test.tsx",
+    "tests/frontend/unit/src/components/riskhub/__tests__/RiskHubConfigResource.test.tsx",
     "tests/frontend/unit/src/components/riskhub/__tests__/RiskQuestionnairesPanel.test.tsx",
     "tests/frontend/unit/src/components/riskhub/__tests__/RolesPanel.test.tsx"
    ],
@@ -1084,6 +1085,7 @@
     "tests/backend/pytest/test_riskhub_departments.py",
     "tests/frontend/unit/src/pages/__tests__/DepartmentDetailPage.operational-tabs.test.tsx",
     "tests/frontend/unit/src/pages/departments/DepartmentRegisterScope.test.tsx",
+    "tests/frontend/unit/src/pages/shared/eightRegisterCollectionIdentity.test.tsx",
     "tests/frontend/unit/src/pages/shared/registerListQuery.test.ts",
     "tests/frontend/unit/src/pages/processes/__tests__/useProcessesPageState.sharedState.test.tsx",
     "tests/frontend/unit/src/pages/departments/departmentSnapshotExportScope.contract.test.ts",

@@ -399,8 +399,23 @@ describe('eight-register collection query identity', () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it.each(REGISTERS.filter(({ name }) => ['Issue', 'KRI', 'Asset', 'Process', 'Vendor'].includes(name)))(
+        '$name preserves the URL department filter outside a scoped register',
+        async ({ fetchMock, name, path, useCollectionState }) => {
+            const filters = ['KRI', 'Issue'].includes(name)
+                ? { department_id: 999 }
+                : { department_ids: [999, 1000] };
+            renderHook(useCollectionState, {
+                wrapper: routeWrapper(`${path}?filters=${encodeURIComponent(JSON.stringify(filters))}`),
+            });
+            await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+            expect(fetchMock.mock.lastCall?.[0]).toMatchObject(filters);
+        },
+    );
+
     it.each(REGISTERS.filter(({ name }) => name !== 'Threat'))('$name responds only to effective department scope changes', async ({ fetchMock, path, useCollectionState }) => {
-        const Wrapper = routeWrapper(path);
+        const conflictingFilters = { department_id: 999, department_ids: [999, 1000] };
+        const Wrapper = routeWrapper(`${path}?filters=${encodeURIComponent(JSON.stringify(conflictingFilters))}`);
         const content = (departmentId: number, departmentName: string) => (
             <Wrapper>
                 <DepartmentRegisterScopeProvider value={{ departmentId, departmentName }}>
@@ -410,6 +425,8 @@ describe('eight-register collection query identity', () => {
         );
         const view = render(content(7, 'Finance'));
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        const initial = fetchMock.mock.lastCall?.[0];
+        expect(initial?.department_id ?? initial?.department_ids).toEqual(initial?.department_id ? 7 : [7]);
         await actAndFlush(() => view.rerender(content(7, 'Renamed department')));
         expect(fetchMock).toHaveBeenCalledTimes(1);
         await actAndFlush(() => view.rerender(content(8, 'Operations')));

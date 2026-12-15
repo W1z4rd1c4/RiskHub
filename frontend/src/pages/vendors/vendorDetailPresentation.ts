@@ -1,5 +1,5 @@
 import type { SafeTFunction } from '@/i18n/hooks';
-import type { Vendor, VendorOwnerRead, VendorOwnershipStatus } from '@/types/vendor';
+import type { VendorOwnerRead, VendorOwnershipStatus } from '@/types/vendor';
 
 export type VendorDetailMode = 'view' | 'edit' | 'new';
 export type VendorDetailFlashTone = 'danger' | 'success' | 'warn';
@@ -107,13 +107,6 @@ export function coerceVendorContext(vendorIdRaw: string | null, returnToRaw: str
         vendorId,
         returnTo: safeReturnTo,
     };
-}
-
-export function canEditVendorByOwnership(
-    vendor: Vendor | null,
-    currentUserId: number | null | undefined,
-): boolean {
-    return Boolean(vendor && currentUserId === vendor.outsourcing_owner_user_id);
 }
 
 export function vendorOwnerDisplayName(

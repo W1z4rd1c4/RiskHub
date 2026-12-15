@@ -111,6 +111,25 @@ describe('VendorDetailPage issue entry', () => {
         }))));
     });
 
+    it.each([
+        { owner: 2, canUpdate: false },
+        { owner: 7, canUpdate: true },
+    ])('follows can_update=$canUpdate even when the owner is $owner', async ({ owner, canUpdate }) => {
+        mockGetVendor.mockResolvedValueOnce(vendorFixture({
+            id: 31,
+            name: 'Atlas Cloud Services',
+            outsourcing_owner_user_id: owner,
+            capabilities: { can_update: canUpdate },
+        }));
+
+        render(<VendorDetailPage />);
+
+        await screen.findByRole('heading', { level: 1, name: 'Atlas Cloud Services' });
+        const edit = screen.queryByRole('button', { name: 'Edit vendor' });
+        if (canUpdate) expect(edit).toBeVisible();
+        else expect(edit).not.toBeInTheDocument();
+    });
+
     it('shows create-issue action and opens contextual modal with vendor name', async () => {
         render(<VendorDetailPage />);
 

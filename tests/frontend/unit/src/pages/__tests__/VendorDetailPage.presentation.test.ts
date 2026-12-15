@@ -1,9 +1,7 @@
-import { vendorFixture } from './pageFixtures';
 import { describe, expect, it } from 'vitest';
 
 import {
     buildVendorDetailPath,
-    canEditVendorByOwnership,
     coerceVendorContext,
     getVendorDetailScrollTargetId,
     normalizeVendorDetailSearch,
@@ -13,14 +11,6 @@ describe('Vendor detail presentation helpers', () => {
     it('builds the vendor detail path and preserves optional tab parameters', () => {
         expect(buildVendorDetailPath(42)).toBe('/vendors/42');
         expect(buildVendorDetailPath(42, 'operations', 'sla')).toBe('/vendors/42?tab=operations&section=sla');
-    });
-
-    it('grants ownership edit access only to the outsourcing owner', () => {
-        const vendor = vendorFixture({ outsourcing_owner_user_id: 7 });
-
-        expect(canEditVendorByOwnership(vendor, 7)).toBe(true);
-        expect(canEditVendorByOwnership(vendor, 3)).toBe(false);
-        expect(canEditVendorByOwnership(null, 7)).toBe(false);
     });
 
     it('sanitizes vendor-context query params for routed create flows', () => {

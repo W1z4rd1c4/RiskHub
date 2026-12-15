@@ -74,10 +74,6 @@ export function filterSuggestions(items: string[], query: string | null | undefi
     return items.filter((item) => item.toLowerCase().includes(normalizedQuery));
 }
 
-export function validateVendorForm(formData: VendorFormData, t: SafeTFunction): string | null {
-    return validateVendorFormFields(formData, t).message;
-}
-
 export function validateVendorFormFields(
     formData: VendorFormData,
     t: SafeTFunction,

@@ -57,11 +57,6 @@ export function setLocalTheme(theme: string): void {
     localStorage.setItem(THEME_KEY, theme);
 }
 
-export function getLocalLanguage(): string {
-    if (typeof window === 'undefined') return 'en';
-    return localStorage.getItem(LANGUAGE_KEY) || 'en';
-}
-
 export function setLocalLanguage(lang: string): void {
     localStorage.setItem(LANGUAGE_KEY, lang);
 }

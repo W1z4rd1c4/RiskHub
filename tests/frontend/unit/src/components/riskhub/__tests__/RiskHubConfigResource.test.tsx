@@ -6,10 +6,8 @@ import { applyBootstrappedSession } from '@/services/session';
 import { mockAuthUser } from '@test/mocks/handlers';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-    buildRiskHubConfigActionModel,
-    useRiskHubConfigResource,
-} from '@/components/riskhub/useRiskHubConfigResource';
+import { useRiskHubConfigResource } from '@/components/riskhub/useRiskHubConfigResource';
+import { riskHubCapabilityEnabled } from '@/components/riskhub/useRiskHubCapabilities';
 
 vi.mock('@/services/apiClient', () => ({
     apiClient: {
@@ -90,19 +88,13 @@ function renderResourceHarness(
 }
 
 describe('useRiskHubConfigResource', () => {
-    it('builds shared action models with create authority and disabled reasons', () => {
-        expect(buildRiskHubConfigActionModel({
-            can_create: false,
-            can_delete: true,
-            can_restore: false,
-            can_update: true,
-        })).toMatchObject({
-            canCreate: false,
-            canDelete: true,
-            canRestore: false,
-            canUpdate: true,
-            disabledReason: 'create_disabled',
-        });
+    it('reads each Risk Hub action from its own capability and denies missing metadata', () => {
+        const capabilities = { can_create: false, can_delete: true, can_restore: false, can_update: true };
+        expect(riskHubCapabilityEnabled(capabilities, 'can_create')).toBe(false);
+        expect(riskHubCapabilityEnabled(capabilities, 'can_delete')).toBe(true);
+        expect(riskHubCapabilityEnabled(capabilities, 'can_restore')).toBe(false);
+        expect(riskHubCapabilityEnabled(capabilities, 'can_update')).toBe(true);
+        expect(riskHubCapabilityEnabled<typeof capabilities>(undefined, 'can_create')).toBe(false);
     });
 
     it('keeps delete confirmation open and sets the UI error key when delete fails', async () => {
