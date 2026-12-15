@@ -97,6 +97,13 @@ async function firstEditableKriId(): Promise<number> {
     throw new Error('No editable KRI for the risk manager');
 }
 
+/** The opening scale affects bounding boxes even when the form has finished loading. */
+async function waitForDialogEntrance(dialog: Locator): Promise<void> {
+    await expect
+        .poll(() => dialog.evaluate((element) => getComputedStyle(element).transform))
+        .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+}
+
 /** Visible, inside the viewport and the top-most element at its centre (not covered). */
 async function expectReachable(control: Locator, label: string): Promise<void> {
     await expect(control, `${label} visible`).toBeVisible();
@@ -123,9 +130,7 @@ test.describe('dialog geometry at 1024×600 (#189)', () => {
         await opener.click();
         const dialog = page.getByRole('dialog', { name: 'Edit KRI' });
         await expect(dialog).toBeVisible();
-        await expect
-            .poll(() => dialog.evaluate((element) => getComputedStyle(element).transform))
-            .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+        await waitForDialogEntrance(dialog);
 
         const surface = (await dialog.boundingBox())!;
         expect(Math.round(surface.width), 'the long edit form uses the wide purpose width').toBe(WIDE_DIALOG_PX);
@@ -195,6 +200,7 @@ test.describe('dialog geometry at 1024×600 (#189)', () => {
         const dialog = page.getByRole('dialog', { name: 'Vytvořit kontrolu' });
         await expect(dialog).toBeVisible();
         await expect(dialog.getByTestId('control-form-lookups-ready')).toBeAttached({ timeout: 30_000 });
+        await waitForDialogEntrance(dialog);
         expect(Math.round((await dialog.boundingBox())!.width), 'workspace purpose width').toBe(WORKSPACE_DIALOG_PX);
         const next = dialog.getByTestId('control-form-next-button');
 
@@ -237,6 +243,7 @@ test.describe('dialog geometry at 1024×600 (#189)', () => {
         await page.getByRole('button', { name: 'Zaznamenat hodnotu', exact: true }).click();
         const dialog = page.getByRole('dialog', { name: 'Zaznamenat hodnotu' });
         await expect(dialog).toBeVisible();
+        await waitForDialogEntrance(dialog);
         const footer = dialog.getByRole('button', { name: 'Zrušit', exact: true });
         await expectUsableStep(dialog, footer, 'record value');
         await expectReachable(dialog.getByRole('button', { name: 'Zavřít', exact: true }), 'close button');
@@ -259,8 +266,7 @@ test.describe('dialog geometry at 1024×600 (#189)', () => {
                 await page.getByRole('button', { name: locale === 'en' ? 'Archive' : 'Archivovat', exact: true }).click();
                 const dialog = page.getByRole('alertdialog');
                 await expect(dialog, `${label}: confirm opens`).toBeVisible();
-                await expect.poll(() => dialog.evaluate((element) => getComputedStyle(element).transform))
-                    .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+                await waitForDialogEntrance(dialog);
                 const reason = dialog.locator('textarea');
                 const confirm = dialog.locator('button[type="submit"]');
                 const cancel = dialog.getByRole('button', { name: locale === 'en' ? 'Cancel' : 'Zrušit', exact: true });
