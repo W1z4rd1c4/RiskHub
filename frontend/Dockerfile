@@ -47,6 +47,7 @@ RUN apk upgrade --no-cache && \
 
 # Keep the root-owned config readable by nginx even with a restrictive checkout umask.
 COPY --chmod=0644 nginx.conf /etc/nginx/nginx.conf
+COPY --chmod=0755 nginx/40-riskhub-server-name.sh /docker-entrypoint.d/40-riskhub-server-name.sh
 COPY --chmod=0644 nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 
 # Copy built static files from builder
@@ -67,7 +68,7 @@ USER riskhub
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:80/ || exit 1
+    CMD ["wget", "-Y", "off", "-q", "--spider", "http://127.0.0.1/nginx-health"]
 
 # Expose port
 EXPOSE 80

@@ -74,6 +74,7 @@ fi
 network_subnet="$(envfile_get "$FRONTEND_ENV" "DOCKER_NETWORK_SUBNET" || true)"
 ensure_network "$NETWORK_NAME" "$network_subnet"
 
+server_name="$(envfile_get "$FRONTEND_ENV" "SERVER_NAME" || true)"
 host_port="$(envfile_get "$FRONTEND_ENV" "FRONTEND_HOST_PORT" || true)"
 container_port="$(envfile_get "$FRONTEND_ENV" "FRONTEND_CONTAINER_PORT" || true)"
 if [[ -z "$container_port" ]]; then
@@ -97,6 +98,7 @@ run docker run -d \
   --security-opt no-new-privileges \
   --cap-drop ALL \
   --cap-add NET_BIND_SERVICE \
+  --env "RISKHUB_SERVER_NAME=${server_name}" \
   "${label_args[@]}" \
   --network "$NETWORK_NAME" \
   -p "${host_port}:${container_port}" \

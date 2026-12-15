@@ -2,6 +2,17 @@
 
 ## Ownership
 
+The image entrypoint reads `RISKHUB_SERVER_NAME` from the production installer.
+It writes the validated name to the nginx cache directory as the image user.
+Only that virtual host can proxy API requests. The local Compose demo accepts
+loopback, the frontend service name and the optional `LAN_HOST` as well.
+The listener rejects other hosts with HTTP 400. Its local `/nginx-health` path
+remains available to the direct loopback health check.
+
+The API uses ordinary HTTP. nginx sends the configured server name upstream and
+removes the client's protocol-upgrade headers. Keep this policy aligned with
+the Linux site template and the backend's host allowlist.
+
 `security-headers.conf` owns the shared response-security header policy for the
 frontend container. [The nginx configuration](../nginx.conf) includes it at HTTP
 scope and in the static-asset location, whose local `add_header Cache-Control`

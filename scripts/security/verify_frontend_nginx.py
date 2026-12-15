@@ -6,10 +6,16 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
-import subprocess
+import sys
 import time
 from html.parser import HTMLParser
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from riskhub_tools import process
 
 EXPECTED_HEADERS = {
     "x-frame-options": "DENY",
@@ -27,7 +33,7 @@ EXPECTED_HEADERS = {
 
 
 def docker(*args: str) -> str:
-    return subprocess.check_output(["docker", *args], text=True, stderr=subprocess.STDOUT).strip()
+    return process.check_output(["docker", *args], text=True, stderr=process.STDOUT).strip()
 
 
 class AssetParser(HTMLParser):
@@ -125,6 +131,8 @@ def verify(image: str, output: Path) -> None:
         if body != b"healthy\n" or headers.get("content-type") != ["text/plain"]:
             raise AssertionError("Unexpected nginx health body or content type")
         check("/nginx-health", 200, "HEAD")
+        # A request with an unrelated authority must stop before the upstream.
+        check("/api/v1/readyz", 400, headers={"Host": "untrusted.invalid"})
         check("/.git/config", 403)
     finally:
         (output / "responses.json").write_text(json.dumps(evidence, indent=2) + "\n")

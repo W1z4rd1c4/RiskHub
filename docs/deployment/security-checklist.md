@@ -159,13 +159,16 @@ reverse proxy or load balancer. The public RiskHub listener is the frontend
 on `127.0.0.1:8000`, so terminate TLS upstream and proxy plaintext to that
 frontend port.
 
-Minimal nginx example (adjust `server_name`, cert paths, and the `proxy_pass`
-port to match `FRONTEND_BIND_PORT`):
+This nginx example assumes RiskHub listens on port 8080 behind a proxy on the
+same host. Match `server_name` to RiskHub's `SERVER_NAME`, set the certificate
+paths and use the actual `FRONTEND_BIND_PORT` in `proxy_pass`. Reserve port 80
+for the redirect.
 
 ```nginx
 server {
     listen 443 ssl;
     server_name riskhub.example.com;
+    if ($host != $server_name) { return 400; }
 
     ssl_certificate     /etc/ssl/riskhub/fullchain.pem;
     ssl_certificate_key /etc/ssl/riskhub/privkey.pem;
@@ -173,11 +176,13 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
 
     location / {
-        proxy_pass http://127.0.0.1:80;
+        proxy_pass http://127.0.0.1:8080;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
+        proxy_set_header Upgrade "";
+        proxy_set_header HTTP2-Settings "";
+        proxy_set_header Host $server_name;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Authorization $http_authorization;
         proxy_read_timeout 300s;
@@ -188,7 +193,8 @@ server {
 server {
     listen 80;
     server_name riskhub.example.com;
-    return 308 https://$host$request_uri;
+    if ($host != $server_name) { return 400; }
+    return 308 https://$server_name$request_uri;
 }
 ```
 

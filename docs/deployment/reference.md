@@ -97,7 +97,11 @@ These are rendered by the managed deploy tooling and are not operator-edited in 
 
 - `CORS_ORIGINS`
 - `TRUSTED_PROXIES`
-- `SERVER_NAME`
+- `SERVER_NAME` comes from the hostname in `PUBLIC_URL`. The Docker installer
+  passes it to nginx as `RISKHUB_SERVER_NAME`. An external proxy must send
+  requests with that host, including API readiness probes. For a direct
+  `scripts/prod/install_frontend.sh` installation, set the public hostname
+  without a port in `frontend.env`. Omitting it selects the local demo hosts.
 - `DATABASE_URL_FILE`
 - `SECRET_KEY_FILE`
 - `ENTRA_CLIENT_SECRET_FILE` or

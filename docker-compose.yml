@@ -141,13 +141,15 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: riskhub-frontend
+    environment:
+      RISKHUB_LAN_HOST: "${LAN_HOST:-localhost}"
     ports:
       - "${RISKHUB_DEMO_BIND_HOST:-127.0.0.1}:80:80"
     depends_on:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1/"]
+      test: ["CMD", "wget", "-Y", "off", "-q", "--spider", "http://127.0.0.1/nginx-health"]
       interval: 30s
       timeout: 10s
       retries: 3

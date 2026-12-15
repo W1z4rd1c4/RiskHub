@@ -164,6 +164,18 @@ preflight_frontend_env() {
   local allow_port_in_use="${2:-false}" # true|false
   require_file "$frontend_env"
 
+  # Reject names that nginx cannot use before replacing the running container.
+  local server_name
+  server_name="$(envfile_get "$frontend_env" "SERVER_NAME" || true)"
+  if [[ -n "$server_name" ]]; then
+    if [[ "$server_name" == *:* ]]; then
+      [[ "$server_name" == *:*:* && "$server_name" =~ ^[0-9a-fA-F:]+$ ]] ||
+        die "SERVER_NAME must be a hostname or IP address without a port"
+    elif [[ ! "$server_name" =~ ^[a-zA-Z0-9-][a-zA-Z0-9.-]*$ || "$server_name" == *..* ]]; then
+      die "SERVER_NAME must be an explicit hostname or IP address"
+    fi
+  fi
+
   envfile_require_nonempty "$frontend_env" "FRONTEND_HOST_PORT"
   local host_port
   host_port="$(envfile_get "$frontend_env" "FRONTEND_HOST_PORT" || true)"
