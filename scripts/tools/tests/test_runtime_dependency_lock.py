@@ -123,6 +123,17 @@ class RuntimeLockTests(unittest.TestCase):
             (directory / f"requirements-{lane}.lock").write_text(lock.lock_text(data["packages"], {"pip": set()}))
         return manifest
 
+    def test_manifest_rejects_stale_process_launcher(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            manifest = self.fixture(directory)
+            launcher = "scripts/riskhub_tools/process.py"
+            self.assertEqual(manifest["sources"][launcher], lock.digest(lock.ROOT / launcher))
+            manifest["sources"][launcher] = "0" * 64
+            (directory / "manifest.json").write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "stale or incompatible lock provenance"):
+                lock.validate(directory)
+
     def test_manifest_rejects_stale_source_hash_and_wrong_platform(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

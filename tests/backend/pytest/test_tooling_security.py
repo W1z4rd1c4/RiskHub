@@ -153,6 +153,16 @@ def test_http_does_not_follow_redirects_or_forward_credentials(open_http, monkey
             thread.join(timeout=3)
 
 
+def test_committed_runtime_locks_match_the_process_launcher():
+    # The dedicated Alpine job is path-filtered. Exercise its offline preflight
+    # even when the only change was a shared tool imported by the resolver.
+    subprocess.run(
+        [sys.executable, "scripts/tools/runtime_dependency_lock.py", "preflight"],
+        cwd=ROOT,
+        check=True,
+    )
+
+
 def _tracked_tooling_and_application_files():
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "*.py"], cwd=ROOT, text=True)
     return [path for path in tracked.split("\0") if path and not path.startswith(("tests/", "scripts/tools/tests/"))]

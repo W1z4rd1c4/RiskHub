@@ -122,6 +122,10 @@ Validation is offline and can run on other platforms. It checks the requirements
 and baseline fingerprints, generator fingerprint, Docker image identity, platform
 markers, exact pins, extras-aware transitive closure, no unreachable dev packages,
 canonical hashes, and the identical runtime subset within the DB-task graph.
+The manifest also binds the shared process launcher and its package initializer
+under `scripts/riskhub_tools/`. Regenerate the manifest when either file changes
+and run `python scripts/tools/runtime_dependency_lock.py preflight` from the
+repository root to check the committed inputs before pushing.
 Generation and verification fail before package access on the wrong platform.
 The generated pip lane must match the independently reviewed bootstrap hash.
 All hashed installs force artifact consumption, even when the same version is

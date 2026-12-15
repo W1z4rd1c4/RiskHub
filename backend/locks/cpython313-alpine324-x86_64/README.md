@@ -9,6 +9,12 @@ records the imported artifact and verification requirements. CI compares every
 generated input byte-for-byte with fresh native output. This README is the sole
 documentation exception to that directory comparison.
 
+## Resolver provenance update, 2026-12-15
+
+The resolver now uses the shared process launcher. The regenerated manifest
+records the generator hash and both imported launcher files. The three
+`requirements-*.lock` files, resolved packages and wheel hashes are unchanged.
+
 ## uvicorn and OpenTelemetry refresh: 2026-12-14 (Refs #341, #344)
 
 This compatible refresh takes the part of the grouped Dependabot update that

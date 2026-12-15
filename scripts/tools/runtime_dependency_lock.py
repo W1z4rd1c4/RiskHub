@@ -132,7 +132,12 @@ def bootstrap_hash() -> str:
 
 
 def sources() -> dict[str, str]:
-    return {name: digest(BACKEND / name) for name in [*INPUTS.values(), BASELINE, BOOTSTRAP]}
+    inputs = {name: digest(BACKEND / name) for name in [*INPUTS.values(), BASELINE, BOOTSTRAP]}
+    # The generator delegates all pip invocations to the shared launcher. Bind
+    # that code to the same provenance as the resolver and its package inputs.
+    for path in ("scripts/riskhub_tools/__init__.py", "scripts/riskhub_tools/process.py"):
+        inputs[path] = digest(ROOT / path)
+    return inputs
 
 
 def pip_command(python: Path | str, *args: str) -> None:
