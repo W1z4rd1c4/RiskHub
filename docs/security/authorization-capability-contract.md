@@ -1,5 +1,12 @@
 # Authorization Capability Contract
 
+On 2026-12-15, 19 service packages switched to fixed import targets for
+their lazy exports. All 459 exported names still resolve to the same
+objects. The user seed script now counts users in the database after
+commit and no longer loads every user record for its summary. The changes
+preserve role assignments, ownership checks, approval decisions and API
+capabilities.
+
 On 2026-12-15, session, approval and register checks began enforcing their
 required inputs even when Python runs with optimization. An ownership bridge
 must resolve both foreign keys before use. Unknown or invalid password hashes

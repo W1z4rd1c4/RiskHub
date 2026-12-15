@@ -3,6 +3,7 @@
  "last_reviewed": "2026-10-02",
  "last_architecture_refactor_reviewed": "2026-12-15",
  "architecture_refactor_notes": [
+  "2026-12-15 — Fixed import targets preserve all 459 lazy exports across 19 service packages. The seed script counts users in the database after commit. Role assignments, ownership checks, approval decisions and API capabilities are unchanged.",
   "2026-12-15 — Refresh migration grace accepts only signed, unexpired refresh tokens lacking both audience and issuer. Partial claims fail closed. Production grace remains disabled.",
   "2026-12-15 — Session, approval and register invariants remain active under Python optimization. Both ownership bridge keys are required. The per-process dummy hash uses the current password cost and cannot authorize login. SQLAlchemy JSON queries preserve exact process approval matching on both databases. No permissions, ownership filters or capability fields change.",
   "2026-12-15 — Sidebar scroll hints keep authorized links stationary through a click. getGroupedSidebarNav, route permissions, badge visibility and server authorization are unchanged.",
