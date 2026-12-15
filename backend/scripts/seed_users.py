@@ -7,7 +7,7 @@ Run this after seeding roles, permissions, and departments.
 import asyncio
 import secrets
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.core.email import email_equals
@@ -238,9 +238,7 @@ async def seed_users():
 
             await db.commit()
 
-            # Get final count
-            result = await db.execute(select(User))
-            total_users = len(result.scalars().all())
+            total_users = await db.scalar(select(func.count()).select_from(User))
 
             print("\n✅ User seeding complete!")
             print(f"   Total users: {total_users}")

@@ -66,6 +66,7 @@ import httpx
 import pytest
 from msal.authority import WELL_KNOWN_AUTHORITY_HOSTS, WELL_KNOWN_B2C_HOSTS
 
+from tests import _postgres_databases
 from tests.backend.pytest import _native_network_boundary as boundary_module
 from tests.backend.pytest._native_egress_recorder import MICROSOFT_IDENTITY_SUFFIXES, is_microsoft_identity_host
 from tests.backend.pytest._native_network_boundary import (
@@ -1320,9 +1321,9 @@ async def _database(admin_url: str, name: str, *, drop: bool = False) -> None:
     connection = await asyncpg.connect(admin_url)
     try:
         if drop:
-            await connection.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+            await _postgres_databases.drop_database(connection, name, missing_ok=True)
         else:
-            await connection.execute(f'CREATE DATABASE "{name}"')
+            await _postgres_databases.create_database(connection, name)
     finally:
         await connection.close()
 
@@ -1358,7 +1359,7 @@ def _establish_boundary(policy: str, database_url: str, redis_url: str) -> tuple
 
 
 def _lane_cleanup_steps(lane: NativeLane | None, boundary: DockerNetworkBoundary | None,
-                        drop_database: Callable[[], object]) -> list[tuple[str, Callable[[], object]]]:
+                        drop_database: Callable[[], object] | None) -> list[tuple[str, Callable[[], object]]]:
     """Every teardown step of a lane run, in order; ``run_cleanup`` runs each even if one fails.
 
     After the journeys the boundary is probed again and its rules re-checked, so PASS needs
@@ -1380,7 +1381,8 @@ def _lane_cleanup_steps(lane: NativeLane | None, boundary: DockerNetworkBoundary
                 raise RuntimeError(f"boundary teardown left {leftovers}")
 
         steps += [("re-probe boundary after the journeys", recheck), ("tear down boundary", teardown)]
-    steps.append(("drop lane database", drop_database))
+    if drop_database is not None:
+        steps.append(("drop lane database", drop_database))
     return steps
 
 
@@ -1406,17 +1408,21 @@ def test_native_lane_makes_zero_microsoft_identity_connection_attempts(tmp_path,
     summary: dict = {}
     error: BaseException | None = None
     lane: NativeLane | None = None
-    # Everything after the boundary exists runs inside this try, so a failure anywhere
-    # (database creation included) still tears the boundary, containers and database down.
+    # Always tear down the boundary. Only remove a database this run created.
+    database_created = False
     try:
         asyncio.run(_database(admin_url, name))
+        database_created = True
         lane = NativeLane(root, policy, lane_url, redis_url, boundary)
         summary = _drive_native_journey(lane)
     except BaseException as exc:
         error = exc
     finally:
+        def drop_owned_database() -> None:
+            asyncio.run(_database(admin_url, name, drop=True))
+
         cleanup_errors = run_cleanup(
-            _lane_cleanup_steps(lane, boundary, lambda: asyncio.run(_database(admin_url, name, drop=True)))
+            _lane_cleanup_steps(lane, boundary, drop_owned_database if database_created else None)
         )
     if lane is None:
         reason = f"lane setup failed: {type(error).__name__}: {error}" + (

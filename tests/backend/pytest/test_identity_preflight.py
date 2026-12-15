@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from app.models import LocalAuthFactor, User
 from app.services._local_auth.bootstrap import bootstrap_native
@@ -144,7 +144,7 @@ async def test_managed_bootstrap_resumes_explicitly_reissued_handoff(
     )
     assert result[0] == 0, result
     assert Path(new_path).read_bytes() == before
-    assert len((await db_session.scalars(select(User))).all()) == 2
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 2
     target = await db_session.scalar(
         select(LocalBootstrapTarget).where(LocalBootstrapTarget.slot == "admin")
     )

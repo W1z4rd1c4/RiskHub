@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 from pwdlib.hashers.bcrypt import BcryptHasher
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.datetime_utils import utc_now
 from app.core.security import password_hash_needs_update, verify_password
@@ -164,14 +164,10 @@ async def test_native_legacy_bcrypt_upgrade_or_controlled_reset_required(
             assert verify_password(password, user.hashed_password) and not password_hash_needs_update(
                 user.hashed_password
             )
-            assert (
-                len(
-                    (await db_session.execute(select(RefreshToken).where(RefreshToken.user_id == user.id)))
-                    .scalars()
-                    .all()
-                )
-                == 1
+            token_count = await db_session.scalar(
+                select(func.count()).select_from(RefreshToken).where(RefreshToken.user_id == user.id)
             )
+            assert token_count == 1
         else:
             assert user.hashed_password == old_hash
             assert not client.cookies.get("riskhub_refresh_token")

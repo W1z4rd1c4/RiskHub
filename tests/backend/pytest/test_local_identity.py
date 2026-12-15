@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 
 import pytest
 from sqlalchemy import select
@@ -11,7 +12,7 @@ from app.core.datetime_utils import utc_now
 from app.core.security import get_password_hash, verify_password
 from app.models import User
 
-PASSWORD = "A distinct local passphrase 74!"
+PASSWORD = f"Local fixture 74! {secrets.token_urlsafe(18)}"
 
 
 def test_new_password_hash_is_argon2id():

@@ -6,7 +6,7 @@ import json
 import pytest
 import pytest_asyncio
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models import User
 
@@ -218,7 +218,7 @@ async def test_failed_handoff_resumes_same_committed_grant(
     assert resumed["status"] == "admin-enrollment-pending"
     payload = json.loads(Path(bootstrap_request.cro_file).read_text())
     assert payload["grant_id"] == cro["grant_id"]
-    assert len((await db_session.scalars(select(User))).all()) == 2
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 2
     grants = (await db_session.scalars(select(LocalAuthGrant))).all()
     assert len(grants) == 2 and all(
         grant.secret_hash != payload["credential"] for grant in grants
@@ -376,7 +376,7 @@ async def test_concurrent_real_cli_bootstrap_is_idempotent_or_rejects_conflict(
         first,
         second,
     )
-    assert len((await db_session.scalars(select(User))).all()) == 2
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 2
     for filepath in (bootstrap_request.admin_file, bootstrap_request.cro_file):
         payload = json.loads(Path(filepath).read_text())
         assert all(
@@ -522,7 +522,7 @@ async def test_principal_commit_interruption_never_creates_duplicate_accounts(
         db_session, bootstrap_context, bootstrap_request
     )
     assert result["status"] == "admin-enrollment-pending"
-    assert len((await db_session.scalars(select(User))).all()) == 2
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 2
 
 
 @pytest.mark.asyncio
@@ -623,7 +623,7 @@ async def test_abort_revokes_before_removing_only_verified_handoffs(
     assert result["cleanup_failed"] == (["cro"] if replace_file else [])
     assert not Path(bootstrap_request.admin_file).exists()
     assert cro_file.exists() is replace_file
-    assert len((await db_session.scalars(select(User))).all()) == 2
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 2
     grants = (await db_session.scalars(select(LocalAuthGrant))).all()
     assert len(grants) == 2 and all(grant.revoked_at is not None for grant in grants)
 
@@ -674,7 +674,7 @@ async def test_unknown_existing_user_is_never_adopted_or_elevated(
         await bootstrap_native(db_session, bootstrap_context, bootstrap_request)
     existing = await db_session.get(User, user_id, populate_existing=True)
     assert existing.role_id == role_id
-    assert len((await db_session.scalars(select(User))).all()) == 1
+    assert await db_session.scalar(select(func.count()).select_from(User)) == 1
 
 
 @pytest.mark.asyncio

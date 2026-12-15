@@ -209,6 +209,43 @@ def test_bandit_reports_no_findings_outside_tests():
         assert scan.returncode == 0
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "name",
+    ["postgres", "riskhub", "riskhub_native_e2e_", "riskhub_native_e2e_" + "a" * 45,
+     'riskhub_native_e2e_bad"name', "riskhub_test_negnet_required_12345678_unknown"],
+)
+async def test_scratch_database_rejects_unscoped_or_truncated_names_before_sql(name):
+    from tests._postgres_databases import create_database, drop_database
+
+    for action in (create_database, drop_database):
+        with pytest.raises(ValueError, match="disposable"):
+            await action(object(), name)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://example.invalid/riskhub_native_e2e_test",
+        "postgresql://localhost/postgres",
+        "postgresql://localhost/riskhub_native_e2e_test?host=example.invalid",
+        "postgresql://localhost/riskhub_native_e2e_" + "a" * 45,
+    ],
+)
+async def test_browser_database_setup_and_cleanup_share_loopback_checks(monkeypatch, url):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/frontend/e2e/setup"))
+    import native_fixture
+
+    def unexpected_connection(*args, **kwargs):
+        pytest.fail("Unsafe fixture URL reached the database driver")
+
+    monkeypatch.setattr(native_fixture.asyncpg, "connect", unexpected_connection)
+    for action in (native_fixture.fresh_database, native_fixture.drop_browser_database):
+        with pytest.raises(ValueError, match="loopback"):
+            await action(url)
+
+
 def test_native_fixture_uses_only_private_application_settings(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "tests/frontend/e2e/setup"))
     import native_fixture

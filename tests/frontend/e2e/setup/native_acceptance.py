@@ -33,8 +33,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-import asyncpg
-from native_fixture import ROOT, SERVER_COMMAND, prepare, server_environment
+from native_fixture import ROOT, SERVER_COMMAND, drop_browser_database, prepare, server_environment
 
 FRONTEND = ROOT / "frontend"
 SPECS = ("native-account", "native-admin", "native-sessions", "native-policy-transition")
@@ -74,15 +73,6 @@ def stop(process: subprocess.Popen | None) -> None:
     except subprocess.TimeoutExpired:
         os.killpg(process.pid, signal.SIGKILL)
         process.wait(timeout=10)
-
-
-async def drop_database(server_url: str, name: str) -> None:
-    parsed = urlsplit(server_url.replace("postgresql+asyncpg://", "postgresql://", 1))
-    connection = await asyncpg.connect(urlunsplit(parsed._replace(path="/postgres")))
-    try:
-        await connection.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-    finally:
-        await connection.close()
 
 
 def main() -> int:
@@ -126,7 +116,7 @@ def main() -> int:
                 name = f"riskhub_native_e2e_{run_id}_{re.sub(r'[^a-z0-9]', '_', spec)}"
                 database_url = urlunsplit(urlsplit(args.database_url)._replace(path=f"/{name}"))
                 fixture = work / spec
-                databases.append(name)
+                databases.append(database_url)
                 # Keep the database and Redis URLs out of child command lines.
                 prepare(argparse.Namespace(
                     root=fixture, database_url=database_url, redis_url=args.redis_url,
@@ -170,8 +160,8 @@ def main() -> int:
     print(json.dumps(summary, sort_keys=True))
     passed = len(outcomes) == len(args.spec or SPECS) and not any(outcomes.values())
     if passed:
-        for name in databases:
-            asyncio.run(drop_database(args.database_url, name))
+        for database_url in databases:
+            asyncio.run(drop_browser_database(database_url))
         shutil.rmtree(work)
     else:
         print(f"Kept fixtures and logs for diagnosis in {work}", file=sys.stderr)

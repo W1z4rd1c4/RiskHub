@@ -23,6 +23,9 @@ import asyncpg
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 ROOT = Path(__file__).resolve().parents[4]
+# This fixture also runs directly as a script outside the pytest import path.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 def private_json(path: Path, payload: dict) -> None:
@@ -31,18 +34,41 @@ def private_json(path: Path, payload: dict) -> None:
         json.dump(payload, stream)
 
 
-async def fresh_database(raw: str) -> None:
+def browser_database(raw: str) -> tuple[str, str]:
     parsed = urlsplit(raw.replace("postgresql+asyncpg://", "postgresql://", 1))
     database = parsed.path.removeprefix("/")
-    if parsed.hostname not in {"localhost", "127.0.0.1"} or not re.fullmatch(
-        r"riskhub_native_e2e_[a-z0-9_]+", database
+    if (
+        parsed.scheme != "postgresql"
+        or parsed.hostname not in {"localhost", "127.0.0.1"}
+        or parsed.query
+        or parsed.fragment
+        or len(database) > 63
+        or not re.fullmatch(r"riskhub_native_e2e_[a-z0-9_]+", database)
     ):
         raise ValueError("Use a loopback database named riskhub_native_e2e_<unique_run>")
-    connection = await asyncpg.connect(urlunsplit(parsed._replace(path="/postgres")))
+    return urlunsplit(parsed._replace(path="/postgres")), database
+
+
+async def fresh_database(raw: str) -> None:
+    from tests._postgres_databases import create_database
+
+    admin_url, database = browser_database(raw)
+    connection = await asyncpg.connect(admin_url)
     try:
         if await connection.fetchval("SELECT 1 FROM pg_database WHERE datname=$1", database):
             raise ValueError("Fixture database already exists; choose a fresh run name")
-        await connection.execute(f'CREATE DATABASE "{database}"')
+        await create_database(connection, database)
+    finally:
+        await connection.close()
+
+
+async def drop_browser_database(raw: str) -> None:
+    from tests._postgres_databases import drop_database
+
+    admin_url, database = browser_database(raw)
+    connection = await asyncpg.connect(admin_url)
+    try:
+        await drop_database(connection, database, missing_ok=True)
     finally:
         await connection.close()
 

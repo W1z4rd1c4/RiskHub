@@ -17,6 +17,7 @@ from app.core.tokens import create_refresh_token, decode_refresh_token
 from app.db.session import session_context
 from app.models import InstallationIdentity, LocalAuthFactor, LocalAuthGrant, Risk, User
 from app.services._identity_restore.postgres import dump_database, restore_database
+from tests._postgres_databases import create_database, drop_database
 from tests.backend.pytest.test_identity_foundations_postgres import require_postgres
 from tests.backend.pytest.test_local_recovery import run_cli
 
@@ -63,9 +64,11 @@ async def test_real_cli_restores_backup_without_reviving_later_token_or_old_pass
     validation_url = seed_url.set(database=validation_name).render_as_string(hide_password=False)
     admin = await asyncpg.connect(admin_url)
     redis = Redis.from_url(os.environ["TEST_REDIS_URL"])
+    owned_databases = []
     try:
         for name in (target_name, validation_name):
-            await admin.execute(f'CREATE DATABASE "{name}"')
+            await create_database(admin, name)
+            owned_databases.append(name)
         import pyotp
 
         from app.services._local_auth.keys import LocalKeyring
@@ -193,8 +196,8 @@ async def test_real_cli_restores_backup_without_reviving_later_token_or_old_pass
                     migration_config=Path(__file__).resolve().parents[3] / "backend/alembic.ini",
                 )
                 assert verified.key_ids["action"] == ["v1"]
-            await admin.execute(f'DROP DATABASE "{validation_name}" WITH (FORCE)')
-            await admin.execute(f'CREATE DATABASE "{validation_name}"')
+            await drop_database(admin, validation_name)
+            await create_database(admin, validation_name)
             await reject_incompatible_backups(
                 root,
                 env,
@@ -323,8 +326,8 @@ async def test_real_cli_restores_backup_without_reviving_later_token_or_old_pass
             text = (root / evidence).read_text()
             assert key.read_text() not in text and "password_hash" not in text and "encrypted_seed" not in text
     finally:
-        for name in (target_name, validation_name):
-            await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        for name in owned_databases:
+            await drop_database(admin, name, missing_ok=True)
         await admin.close()
         await redis.aclose()
 
@@ -411,8 +414,8 @@ async def reject_incompatible_backups(
     )
     assert result[0] != 0
     assert (root / "installed" / "signing-key").read_bytes() == before_key
-    await admin.execute(f'DROP DATABASE "{validation_name}" WITH (FORCE)')
-    await admin.execute(f'CREATE DATABASE "{validation_name}"')
+    await drop_database(admin, validation_name)
+    await create_database(admin, validation_name)
 
 
 async def recover_existing_admin(root, env, settings, cli, client_factory, *, admin_id, admin_email, ordinary_id):
