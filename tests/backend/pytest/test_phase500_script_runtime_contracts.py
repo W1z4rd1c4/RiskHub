@@ -1019,6 +1019,8 @@ def test_existing_redis_retry_requires_authenticated_readiness(tmp_path: Path) -
     backend_env = tmp_path / "backend.env"
     _write_secret_runtime(secret_dir, runtime_dir)
     _write_backend_env(backend_env, runtime_dir, secret_dir)
+    # Execute the real in-container probe via a local transport stub. A Redis
+    # configured without a password can produce PONG and an AUTH error together.
     docker = tmp_path / "docker"
     docker.write_text(
         """#!/usr/bin/env bash
@@ -1026,17 +1028,32 @@ set -euo pipefail
 case "$1" in
   ps|network|volume|container) exit 0 ;;
   exec)
-    [[ "$2" == riskhub-redis && "$*" == *REDISCLI_AUTH* && "$*" == *PING* ]]
-    exit "$PING_RC" ;;
+    [[ "$2" == riskhub-redis ]]
+    shift 2
+    exec "$@" ;;
   *) exit 88 ;;
 esac
 """
     )
     docker.chmod(0o755)
+    redis_cli = tmp_path / "redis-cli"
+    redis_cli.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+[[ "$*" == "--raw PING" && -n "$REDISCLI_AUTH" ]]
+if [[ "$CASE" == no_password ]]; then echo "AUTH failed" >&2; fi
+if [[ "$CASE" == unavailable ]]; then exit 1; fi
+echo PONG
+"""
+    )
+    redis_cli.chmod(0o755)
     sleep = tmp_path / "sleep"
     sleep.write_text("#!/usr/bin/env bash\nexit 0\n")
     sleep.chmod(0o755)
-    for ping_rc in ("1", "0"):
+    password = (secret_dir / "redis_password").read_text()
+    mounted = tmp_path / "mounted_password"
+    for case in ("unavailable", "stale", "no_password", "healthy"):
+        mounted.write_text("stale-credential\n" if case == "stale" else password)
         result = _run_script(
             "install_redis.sh",
             ["--backend-env", str(backend_env), "--redis-image", "fixture", "--yes"],
@@ -1045,8 +1062,11 @@ esac
                 "PATH": f"{tmp_path}:{os.environ['PATH']}",
                 "RISKHUB_DEFAULT_SECRET_DIR": str(secret_dir),
                 "RISKHUB_RUNTIME_DIR": str(runtime_dir),
-                "PING_RC": ping_rc,
+                "RISKHUB_REDIS_PASSWORD_FILE": str(mounted),
+                "CASE": case,
             },
         )
-        assert result.returncode == int(ping_rc)
-        assert ("authenticated readiness check" in result.stderr) == (ping_rc == "1")
+        assert result.returncode == (0 if case == "healthy" else 1)
+        assert ("authenticated readiness check" in result.stderr) == (case != "healthy")
+        assert password.strip() not in result.stdout + result.stderr
+        assert mounted.read_text().strip() not in result.stdout + result.stderr

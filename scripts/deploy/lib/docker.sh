@@ -87,32 +87,26 @@ docker_redis_upgrade_target() {
   [[ "$id" =~ ^[0-9a-f]{64}$ ]] || die "Ambiguous Redis container identity"
   image="$(docker_image_for_container "$id")"
   [[ -n "$image" ]] || die "Cannot inspect the current Redis image"
-  [[ "${image##*@}" != "${requested_image##*@}" ]] || return 0
-
-  ownership="$(docker container inspect --format '{{index .Config.Labels "com.riskhub.managed_by"}}|{{index .Config.Labels "com.riskhub.role"}}|{{.HostConfig.NetworkMode}}|{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}|{{.Name}}|{{.RW}}{{end}}{{end}}' "$id")" ||
-    die "Cannot verify managed Redis ownership"
-  if [[ "$ownership" != "scripts/prod|redis|riskhub-network|volume|riskhub-redis-data|true" ]]; then
-    die "Redis image change requires verified managed ownership and persistent data. See docs/deployment/production.md (Redis upgrades)."
-  fi
   credential="${SECRET_DIR}/redis_password"
-  [[ -f "$credential" && ! -L "$credential" ]] || die "Expected a regular managed Redis password file"
-  local bind
-  bind="$(docker container inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}|{{.Destination}}|{{.RW}}{{end}}{{end}}' "$id")" ||
-    die "Cannot verify the Redis credential mount"
-  [[ "$bind" == "$credential|$credential|false" ]] || die "Redis credential mount needs operator review"
-
-  # Compare the mounted credential byte for byte before replacing the process.
-  # Nothing sensitive goes into argv, the Docker config, or deployment logs.
-  # shellcheck disable=SC2016
-  if [[ "$DRY_RUN" != "true" ]] && ! docker exec -i "$id" sh -ec '
-      cmp -s "$RISKHUB_REDIS_PASSWORD_FILE" -
-      REDISCLI_AUTH="$(tr -d "\r\n" < "$RISKHUB_REDIS_PASSWORD_FILE")"
-      export REDISCLI_AUTH
-      [ "$(redis-cli --raw PING)" = PONG ]
-    ' <"$credential" >/dev/null 2>&1; then
-    die "Redis credential or readiness check failed. Reconcile Redis before changing the image."
+  local changed=false
+  if [[ "${image##*@}" != "${requested_image##*@}" ]]; then
+    changed=true
+    ownership="$(docker container inspect --format '{{index .Config.Labels "com.riskhub.managed_by"}}|{{index .Config.Labels "com.riskhub.role"}}|{{.HostConfig.NetworkMode}}|{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}|{{.Name}}|{{.RW}}{{end}}{{end}}' "$id")" ||
+      die "Cannot verify managed Redis ownership"
+    if [[ "$ownership" != "scripts/prod|redis|riskhub-network|volume|riskhub-redis-data|true" ]]; then
+      die "Redis image change requires verified managed ownership and persistent data. See docs/deployment/production.md (Redis upgrades)."
+    fi
+    local bind
+    bind="$(docker container inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}|{{.Destination}}|{{.RW}}{{end}}{{end}}' "$id")" ||
+      die "Cannot verify the Redis credential mount"
+    [[ "$bind" == "$credential|$credential|false" ]] || die "Redis credential mount needs operator review"
   fi
-  printf '%s\n' "$id"
+  if [[ "$DRY_RUN" != "true" ]] && ! redis_password_ready "$id" "$credential"; then
+    die "Redis credential or readiness check failed. Reconcile Redis before upgrading."
+  fi
+  if [[ "$changed" == "true" ]]; then
+    printf '%s\n' "$id"
+  fi
 }
 
 docker_stop_managed_redis() {

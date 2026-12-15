@@ -117,6 +117,10 @@ fi
 if [[ "${DOCKER_FAIL_BOOTSTRAP:-0}" == "1" && " $* " == *" scripts.bootstrap_sso_user "* ]]; then
   exit 37
 fi
+if [[ "$subcmd" == "exec" && "${1:-}" == "riskhub-redis" ]]; then
+  sha256sum < "$RISKHUB_DEFAULT_SECRET_DIR/redis_password"
+  exit 0
+fi
 container_is_fake_created() {
   [[ -n "${DOCKER_STATE_FILE:-}" && -f "$DOCKER_STATE_FILE" ]] && grep -Fxq "$1" "$DOCKER_STATE_FILE"
 }
@@ -532,9 +536,9 @@ case "$1 $2" in
       *) exit 69 ;;
     esac
     ;;
-  'exec -i')
-    [[ "$3" == "$CURRENT_ID" ]]
-    cmp -s "$RISKHUB_DEFAULT_SECRET_DIR/redis_password" -
+  'exec '*)
+    [[ "$2" == "$CURRENT_ID" ]]
+    sha256sum < "$RISKHUB_DEFAULT_SECRET_DIR/redis_password"
     exit "$PING_RC"
     ;;
   *) echo "$*" >> "$MUTATIONS" ;;
@@ -582,6 +586,7 @@ if [[ -n "$target" ]]; then docker_stop_managed_redis "$target"; fi
     assert rehearse(CURRENT_ID="") == (0, [])
     assert rehearse(CURRENT_IMAGE=_image("riskhub-redis", "legacy"), OWNERSHIP="") == (0, [])
     for change in (
+        {"CURRENT_IMAGE": _image("riskhub-redis", "legacy"), "PING_RC": "1"},
         {"CURRENT_ID": "ambiguous"},
         {"OWNERSHIP": ""},
         {"OWNERSHIP": owned.replace("riskhub-redis-data", "foreign")},
@@ -1877,6 +1882,9 @@ def test_public_installer_resumes_bootstrap_failure_before_containers_exist(tmp_
     _write_exec(curl, "#!/usr/bin/env bash\nprintf '{\"ready\":true,\"database\":\"connected\"}\\n200\\n'\n")
     docker = fake_bin / "docker"
     docker_source = docker.read_text().replace('  run)\n', """  exec)
+    # Consume the piped Python probe as docker exec -i does. Returning before
+    # the writer finishes can produce SIGPIPE under the smoke check's pipefail.
+    if [[ "$1" == "-i" ]]; then cat >/dev/null; fi
     if [[ "$*" == *"http://localhost:8000/"* ]]; then
       printf '404\\n'
     else

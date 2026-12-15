@@ -73,12 +73,7 @@ require_file "${SECRET_DIR}/redis_password"
 wait_for_redis() {
   [[ "$DRY_RUN" != "true" ]] || return 0
   for _ in {1..30}; do
-    # shellcheck disable=SC2016
-    if docker exec "$REDIS_CONTAINER" sh -ec '
-        REDISCLI_AUTH="$(tr -d "\r\n" < "${RISKHUB_REDIS_PASSWORD_FILE:-/etc/riskhub/secrets/redis_password}")"
-        export REDISCLI_AUTH
-        [ "$(redis-cli --raw PING)" = PONG ]
-      ' >/dev/null 2>&1; then
+    if redis_password_ready "$REDIS_CONTAINER" "${SECRET_DIR}/redis_password"; then
       log "Redis install: OK"
       return 0
     fi
