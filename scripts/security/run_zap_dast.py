@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import http.client
 import json
 import os
 import re
@@ -11,8 +10,10 @@ import secrets
 import ssl
 import sys
 import tempfile
+from http.client import HTTPMessage
 from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.request import HTTPSHandler, OpenerDirector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -42,7 +43,7 @@ ROUTES = {
 LEVELS = ("Informational", "Low", "Medium", "High")
 
 
-def check_headers(path: str, headers: http.client.HTTPMessage) -> list[str]:
+def check_headers(path: str, headers: HTTPMessage) -> list[str]:
     """Keep repeated fields separate. A dict would silently discard duplicates."""
     errors = []
     expected = dict(EXPECTED_HEADERS)
@@ -83,17 +84,16 @@ def check_headers(path: str, headers: http.client.HTTPMessage) -> list[str]:
 
 
 def check_responses(port: int, cert: Path) -> dict:
+    # Trust only the ephemeral certificate and contact loopback directly.
+    # An HTTPS-only opener preserves 401 and redirect responses as received.
     context = ssl.create_default_context(cafile=str(cert))
+    opener = OpenerDirector()
+    opener.add_handler(HTTPSHandler(context=context))
     results = {}
-    for path in ROUTES:
-        conn = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=10)
-        try:
-            conn.request("GET", path)
-            response = conn.getresponse()
+    for path, expected in ROUTES.items():
+        with opener.open(f"https://127.0.0.1:{port}{path}", timeout=10) as response:
             errors = check_headers(path, response.headers)
-            results[path] = {"status": response.status, "expected": ROUTES[path], "errors": errors}
-        finally:
-            conn.close()
+            results[path] = {"status": response.status, "expected": expected, "errors": errors}
     return results
 
 
