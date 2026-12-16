@@ -5,7 +5,6 @@ import hashlib
 import importlib.util
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -40,7 +39,7 @@ class RuntimeLockTests(unittest.TestCase):
                 (vendor / "__init__.py").write_text(f"def where(): return {str(fixtures / root)!r}\n")
                 with patch.dict(os.environ, {"PYTHONPATH": str(directory)}):
                     if compromised:
-                        with self.assertRaises(subprocess.CalledProcessError):
+                        with self.assertRaises(lock.process.CalledProcessError):
                             lock.verify_pip_trust_bundle(sys.executable)
                     else:
                         lock.verify_pip_trust_bundle(sys.executable)
@@ -205,12 +204,18 @@ class RuntimeLockTests(unittest.TestCase):
     def test_builder_platform_guard_rejects_unsupported_targets_before_package_access(self):
         content = (lock.BACKEND / "Dockerfile").read_text()
         guard = content.split("ARG TARGETPLATFORM\n", 1)[1].split("\n\n", 1)[0]
-        self.assertTrue(guard.startswith("RUN "))
+        # Run only the reviewed shell guard, even when testing a modified Dockerfile.
+        self.assertEqual(
+            " ".join(line.strip() for line in guard.split("\\\n")),
+            'RUN test "$TARGETPLATFORM" = "linux/amd64" || { '
+            "echo 'RiskHub backend locks require --platform linux/amd64; ARM hosts need amd64 emulation.' >&2; "
+            "exit 1; }",
+        )
         for target in ["linux/amd64", "linux/arm64", "linux/386", ""]:
             with self.subTest(target=target):
-                result = subprocess.run(["sh", "-c", guard[4:]],
-                                        env={**os.environ, "TARGETPLATFORM": target},
-                                        capture_output=True, text=True, timeout=10)
+                result = lock.process.run(["sh", "-c", guard[4:]],
+                                          env={**os.environ, "TARGETPLATFORM": target},
+                                          capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 0 if target == "linux/amd64" else 1)
                 if target != "linux/amd64":
                     self.assertIn("locks require --platform linux/amd64", result.stderr)
@@ -318,8 +323,8 @@ class RuntimeLockTests(unittest.TestCase):
             env = {**os.environ, "lock_dir": str(committed), "RUNNER_TEMP": str(root)}
 
             def compare():
-                return subprocess.run(["sh", "-c", comparison], env=env,
-                                      capture_output=True, text=True, timeout=10)
+                return lock.process.run(["sh", "-c", comparison], env=env,
+                                        capture_output=True, text=True, timeout=10)
 
             result = compare()
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -347,14 +352,14 @@ class RuntimeLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             environment = directory / "venv"
-            subprocess.run([sys.executable, "-I", "-m", "venv", str(environment)],
-                           check=True, capture_output=True, text=True, timeout=30)
+            lock.process.run([sys.executable, "-I", "-m", "venv", str(environment)],
+                             check=True, capture_output=True, text=True, timeout=30)
             python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-            details = json.loads(subprocess.check_output(
+            details = json.loads(lock.process.run(
                 [str(python), "-I", "-c",
                  "import importlib.metadata, json, sys; "
                  "print(json.dumps([sys.prefix, sys.base_prefix, importlib.metadata.version('pip')]))"],
-                text=True, timeout=30))
+                check=True, stdout=lock.process.PIPE, text=True, timeout=30).stdout)
             self.assertEqual(Path(details[0]).resolve(), environment.resolve())
             self.assertNotEqual(details[0], details[1])
             version = details[2]
@@ -370,16 +375,16 @@ class RuntimeLockTests(unittest.TestCase):
                        "--find-links", str(directory), "--require-hashes", "--only-binary=:all:", "-r", str(requirements)]
             env = {key: value for key, value in os.environ.items() if not key.startswith("PIP_")}
             env.update(PIP_CONFIG_FILE=os.devnull, PIP_DISABLE_PIP_VERSION_CHECK="1")
-            bypass = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30)
+            bypass = lock.process.run(command, env=env, capture_output=True, text=True, timeout=30)
             self.assertEqual(bypass.returncode, 0, bypass.stderr)
-            rejected = subprocess.run([*command, "--force-reinstall"], env=env,
-                                      capture_output=True, text=True, timeout=30)
+            rejected = lock.process.run([*command, "--force-reinstall"], env=env,
+                                        capture_output=True, text=True, timeout=30)
             self.assertNotEqual(rejected.returncode, 0)
             self.assertIn("Expected sha256", rejected.stderr)
             expected = hashlib.sha256(wheel.read_bytes()).hexdigest()
             requirements.write_text(f"pip=={version} --hash=sha256:{expected}\n")
-            accepted = subprocess.run([*command, "--force-reinstall"], env=env,
-                                      capture_output=True, text=True, timeout=30)
+            accepted = lock.process.run([*command, "--force-reinstall"], env=env,
+                                        capture_output=True, text=True, timeout=30)
             self.assertEqual(accepted.returncode, 0, accepted.stderr)
 
     def test_wrong_platform_fails_before_resolution(self):
