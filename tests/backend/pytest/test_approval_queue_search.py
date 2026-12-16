@@ -190,6 +190,29 @@ async def test_approval_queue_search_uses_only_resource_and_requester_display_na
 
 
 @pytest.mark.asyncio
+async def test_approval_queue_search_matches_czech_and_slovak_display_names(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_approval_requester: User,
+    test_user_cro: User,
+) -> None:
+    test_user_approval_requester.name = "Jana Králová"
+    approval = _pending_approval(
+        resource_id=930_119,
+        resource_name="Ľudské zdroje",
+        requester=test_user_approval_requester,
+        created_at=datetime(2026, 8, 30, 12, 0, tzinfo=UTC),
+    )
+    db_session.add(approval)
+    await db_session.commit()
+    async with client_factory(current_user=test_user_cro) as client:
+        for query in ("  KRALOVA ", "králová", "ludske", "ĽUDSKÉ"):
+            response = await client.get("/api/v1/approvals", params={"q": query})
+            assert response.status_code == 200
+            assert [item["id"] for item in response.json()["items"]] == [approval.id]
+
+
+@pytest.mark.asyncio
 async def test_approval_queue_search_preserves_actor_scope_before_count_and_pagination(
     client_factory,
     db_session: AsyncSession,

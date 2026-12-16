@@ -1,5 +1,6 @@
 import { CheckCircle2 } from 'lucide-react';
 
+import { useTranslation } from '@/i18n/hooks';
 import { cn } from '@/lib/utils';
 
 export interface Step {
@@ -30,8 +31,16 @@ export function StepIndicator({
     isStepClickable,
     onStepClick,
 }: StepIndicatorProps) {
+    const { t } = useTranslation('common');
     return (
         <div className="flex justify-between items-center px-4">
+            <span className="sr-only" aria-live="polite" aria-atomic="true">
+                {t('labels.step_progress', {
+                    step: currentStep + 1,
+                    total: steps.length,
+                    title: steps[currentStep]?.title ?? '',
+                })}
+            </span>
             {steps.map((step, idx) => {
                 const isClickable = isStepClickable(idx);
                 const isActive = currentStep === idx;

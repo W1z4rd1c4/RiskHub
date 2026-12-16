@@ -221,8 +221,15 @@ test.describe('Supported desktop resilience (#156)', () => {
         await visit(riskManagerPage, '/users');
         const navigation = riskManagerPage.getByRole('navigation', { name: 'Primary navigation' });
         const cue = riskManagerPage.getByText('More destinations below', { exact: true });
-        await expect(cue).toBeVisible();
         await riskManagerPage.evaluate(() => document.fonts.ready);
+        // Deep linking to the last entry reveals it, including after the cue reserves space.
+        const current = navigation.locator('a[aria-current="page"]');
+        await expect(current).toHaveAttribute('href', '/users');
+        await expect(cue).toBeHidden();
+        await expectContained(current, navigation, 'active user directory link');
+        // Restore the original offscreen starting position for the first-click check.
+        await navigation.evaluate((element) => { element.scrollTop = 0; });
+        await expect(cue).toBeVisible();
         const height = await navigation.evaluate((element) => element.clientHeight);
 
         // Scrolling the link into view must not move it between pointer down and pointer up.

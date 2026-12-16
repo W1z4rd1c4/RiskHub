@@ -732,6 +732,21 @@ async def test_mock_login_enabled_in_debug_mode(
 
 
 @pytest.mark.asyncio
+async def test_lookup_owner_names_ignore_accents_and_trim_whitespace(
+    db_session: AsyncSession, client_cro: AsyncClient, test_user_employee: User
+):
+    test_user_employee.name = "Jiří DVOŘÁK"
+    await db_session.commit()
+    for path in ("risk-owners", "control-owners"):
+        for term in ("  Dvorak ", "dvořák", "JIRI", "dvor\u030ca\u0301k"):
+            response = await client_cro.get(f"/api/v1/users/lookup/{path}", params={"q": term})
+            assert response.status_code == 200
+            assert [(user["id"], user["name"]) for user in response.json()] == [
+                (test_user_employee.id, "Jiří DVOŘÁK")
+            ]
+
+
+@pytest.mark.asyncio
 async def test_lookup_paging_determinism(auth_client: AsyncClient, db_session: AsyncSession, test_role):
     """Test that user lookup paging is deterministic (no overlap between pages)."""
     from app.models import Department

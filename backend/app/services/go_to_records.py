@@ -14,6 +14,7 @@ from app.core.permissions import (
     kri_visibility_clause,
     risk_visibility_clause,
 )
+from app.core.sql_lookup import name_matches
 from app.models import Asset, Control, Issue, KeyRiskIndicator, Process, Risk, Threat, User, Vendor
 from app.models._archivable import archived_clause
 from app.schemas.go_to import GoToRecordRead
@@ -44,20 +45,20 @@ def _record_select(
     clauses: Sequence[ColumnElement[bool]],
 ):
     normalized_identifier = func.lower(func.trim(func.coalesce(cast(business_identifier, String), "")))
-    normalized_name = func.lower(func.trim(cast(display_name, String)))
+    trimmed_name = func.trim(cast(display_name, String))
     escaped_query = _escape_like(normalized_query)
     prefix_pattern = f"{escaped_query}%"
     substring_pattern = f"%{escaped_query}%"
     matches = or_(
         normalized_identifier.like(substring_pattern, escape=_LIKE_ESCAPE),
-        normalized_name.like(substring_pattern, escape=_LIKE_ESCAPE),
+        name_matches(trimmed_name, normalized_query),
     )
     match_rank = case(
         (normalized_identifier == normalized_query, 0),
         (
             or_(
                 normalized_identifier.like(prefix_pattern, escape=_LIKE_ESCAPE),
-                normalized_name.like(prefix_pattern, escape=_LIKE_ESCAPE),
+                name_matches(trimmed_name, normalized_query, prefix=True),
             ),
             1,
         ),
@@ -72,7 +73,7 @@ def _record_select(
         match_rank.label("match_rank"),
         literal(entity_order).label("entity_order"),
         normalized_identifier.label("normalized_identifier"),
-        normalized_name.label("normalized_name"),
+        func.lower(trimmed_name).label("normalized_name"),
         internal_id.label("internal_id"),
     ).where(*clauses, matches)
 

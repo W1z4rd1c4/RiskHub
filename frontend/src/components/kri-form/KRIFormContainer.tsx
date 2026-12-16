@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { WizardStepFields } from '@/components/ui/WizardStepFields';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import { useTranslation } from '@/i18n/hooks';
@@ -163,7 +164,7 @@ export function KRIFormContainer({
                     {visibleError ? <KriFormErrorBanner error={visibleError} /> : null}
                     {vendorContext ? <KriVendorContextBanner vendorName={vendorContext.vendorName} /> : null}
 
-                    <fieldset disabled={state.isSubmitting} className="min-w-0 flex-1 space-y-8">
+                    <WizardStepFields currentStep={state.currentStep} disabled={state.isSubmitting} className="min-w-0 flex-1 space-y-8">
                         <KriFormStepContent
                             currentStep={state.currentStep}
                             filteredRisks={filteredRisks}
@@ -200,7 +201,7 @@ export function KRIFormContainer({
                             vendorOptions={lookups.vendorOptions}
                             vendorSearch={state.vendorSearch}
                         />
-                    </fieldset>
+                    </WizardStepFields>
 
                     <KriFormFooter
                         cancelLabel={cancelLabel}

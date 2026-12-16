@@ -72,6 +72,36 @@ const SelectScrollDownButton = React.forwardRef<
 SelectScrollDownButton.displayName =
   SelectPrimitive.ScrollDownButton.displayName
 
+// Radix hides background branches from assistive technology while the listbox
+// is open. Keep the same branches out of the tab order, leaving live regions
+// and any pre-existing inert state alone. A closed viewport lives off-document.
+function guardSelectBackground(viewport: HTMLDivElement | null) {
+  if (!viewport?.isConnected) return
+  const { body } = viewport.ownerDocument
+  const guarded = new Set<Element>()
+  const sync = (element: Element) => {
+    if (element.matches('[data-aria-hidden="true"][aria-hidden="true"]')) {
+      if (!element.hasAttribute("inert") && !element.contains(viewport)) {
+        element.setAttribute("inert", "")
+        guarded.add(element)
+      }
+    } else if (guarded.delete(element)) {
+      element.removeAttribute("inert")
+    }
+  }
+  const observer = new MutationObserver((changes) => {
+    for (const change of changes) {
+      if (change.target instanceof Element) sync(change.target)
+    }
+  })
+  observer.observe(body, { subtree: true, attributeFilter: ["data-aria-hidden", "aria-hidden"] })
+  body.querySelectorAll("[data-aria-hidden]").forEach(sync)
+  return () => {
+    observer.disconnect()
+    guarded.forEach((element) => element.removeAttribute("inert"))
+  }
+}
+
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
@@ -96,6 +126,7 @@ const SelectContent = React.forwardRef<
     >
       <SelectScrollUpButton />
       <SelectPrimitive.Viewport
+        ref={guardSelectBackground}
         className={cn(
           "p-1",
           position === "popper" &&

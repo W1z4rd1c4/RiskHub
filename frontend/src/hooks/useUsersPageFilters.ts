@@ -1,4 +1,6 @@
 import { useState, useMemo } from 'react';
+
+import { searchText } from '@/lib/searchText';
 import type { AccessUserRead } from '@/types/access';
 import type { UserDirectoryEntry } from '@/types/user';
 
@@ -72,9 +74,9 @@ export function useUsersPageFilters({
 
     // Filter logic for access mode
     const filteredAccessUsers = useMemo(() => {
+        const query = searchText(searchTerm);
         return accessUsers.filter(user => {
-            const matchesSearch = user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                user.email.toLowerCase().includes(searchTerm.toLowerCase());
+            const matchesSearch = searchText(user.name).includes(query) || searchText(user.email).includes(query);
             const matchesRole = roleFilter === 'all' || user.role.name === roleFilter;
             const matchesScope = scopeFilter === 'all' || user.access_scope === scopeFilter;
             const matchesPerm = hasPermission(user.effective_permissions, permResourceFilter, permActionFilter);

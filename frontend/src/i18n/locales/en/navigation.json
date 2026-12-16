@@ -12,10 +12,9 @@
         "destinations": "Destinations",
         "records": "Records",
         "blank_prompt": "Type at least one character to search destinations.",
-        "empty": "No available destinations match your search.",
+        "empty": "No matching destinations or records.",
         "records_prompt": "Type at least two characters to search records.",
         "records_searching": "Searching records…",
-        "records_empty": "No records found.",
         "records_unavailable": "Records unavailable.",
         "records_retry": "Retry record search",
         "record_types": {

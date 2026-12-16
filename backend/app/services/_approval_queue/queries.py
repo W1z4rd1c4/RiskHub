@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.sql_lookup import name_matches
 from app.models import (
     ApprovalRequest,
     ApprovalResourceType,
@@ -54,15 +55,9 @@ def _approval_queue_search_clause(query: str | None) -> ColumnElement[bool] | No
     if not normalized_query:
         return None
 
-    escaped_query = (
-        normalized_query.replace("\\", "\\\\")
-        .replace("%", "\\%")
-        .replace("_", "\\_")
-    )
-    pattern = f"%{escaped_query}%"
     return or_(
-        ApprovalRequest.resource_name.ilike(pattern, escape="\\"),
-        ApprovalRequest.requested_by.has(User.name.ilike(pattern, escape="\\")),
+        name_matches(ApprovalRequest.resource_name, normalized_query),
+        ApprovalRequest.requested_by.has(name_matches(User.name, normalized_query)),
     )
 
 

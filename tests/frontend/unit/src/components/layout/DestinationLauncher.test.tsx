@@ -127,7 +127,8 @@ describe('DestinationLauncher', () => {
 
         expect(queries).toEqual(['risk']);
         expect(fanOut).not.toHaveBeenCalled();
-        expect(screen.getByText('No records found.')).toBeVisible();
+        expect(screen.getByRole('option', { name: 'Risks' })).toBeVisible();
+        expect(screen.queryByText('No matching destinations or records.')).not.toBeInTheDocument();
 
         queries.length = 0;
         await user.clear(search);
@@ -182,6 +183,7 @@ describe('DestinationLauncher', () => {
         expect(await screen.findByRole('option', {
             name: `${displayName} ${riskLabel} RSK-007 ${activeLabel}`,
         })).toBeVisible();
+        expect(within(listbox).queryByRole('heading')).not.toBeInTheDocument();
         const records = within(listbox).getByRole('group', {
             name: language === 'en' ? 'Records' : 'Záznamy',
         });
@@ -334,7 +336,7 @@ describe('DestinationLauncher', () => {
         const unavailable = await screen.findByText('Records unavailable.');
         expect(unavailable).toBeVisible();
         expect(unavailable).toHaveAttribute('role', 'status');
-        expect(screen.queryByText('No records found.')).not.toBeInTheDocument();
+        expect(screen.queryByText('No matching destinations or records.')).not.toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(requestedQueries).toEqual(['gap']);
 
@@ -372,7 +374,10 @@ describe('DestinationLauncher', () => {
 
         expect(await screen.findByRole('option', {
             name: 'Visible risk Risk RSK-007 Active',
-        })).toBeVisible();
+        }, { timeout: 3000 })).toBeVisible();
+        expect(screen.getByRole('group', { name: 'Records' })).toBeVisible();
+        expect(screen.queryByText('No matching destinations or records.')).not.toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Records' })).not.toBeInTheDocument();
         expect(screen.queryByRole('option', { name: /Control/ })).not.toBeInTheDocument();
         expect(recordRequestCount).toBe(1);
         expect(fanOut).not.toHaveBeenCalled();
@@ -380,7 +385,7 @@ describe('DestinationLauncher', () => {
 
     it.each([
         ['en', 'Go to', 'Search destinations and records', 'Destinations', 'appetite', 'KRIs', 'Risk appetite monitoring'],
-        ['cs', 'Přejít na', 'Hledat cíle navigace a záznamy', 'Cíle navigace', 'apetitu', 'KRI', 'Sledování rizikového apetitu'],
+        ['cs', 'Přejít na', 'Hledat cíle navigace a záznamy', 'Cíle navigace', '  rizikoveho  ', 'KRI', 'Sledování rizikového apetitu'],
     ])('uses canonical %s labels and supporting terms from the route map', async (
         language,
         triggerLabel,
@@ -426,9 +431,9 @@ describe('DestinationLauncher', () => {
 
         await user.clear(search);
         await user.type(search, 'Controls');
-        const emptyStatus = screen.getByText('No available destinations match your search.');
+        const emptyStatus = await screen.findByText('No matching destinations or records.');
         expect(emptyStatus).toHaveAttribute('role', 'status');
-        expect(emptyStatus).toHaveTextContent('No available destinations match your search.');
+        expect(emptyStatus).toHaveTextContent('No matching destinations or records.');
         expect(search.getAttribute('aria-describedby')).toContain(emptyStatus.id);
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(screen.queryAllByRole('option')).toHaveLength(0);

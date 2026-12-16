@@ -1,3 +1,4 @@
+import { searchText } from '@/lib/searchText';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import type { ControlRiskLink } from '@/types/control';
 import type { OrphanedItem } from '@/types/orphanedItem';
@@ -66,15 +67,15 @@ export function filterRisks(
     searchQuery: string,
     selectedRiskDepartment: string,
 ): RiskSummary[] {
-    const normalizedSearch = searchQuery.trim().toLowerCase();
+    const normalizedSearch = searchText(searchQuery);
     return risks.filter((risk) => {
         const matchesSearch = !normalizedSearch
-            || risk.name?.toLowerCase().includes(normalizedSearch)
-            || risk.risk_id_code?.toLowerCase().includes(normalizedSearch)
-            || risk.process?.toLowerCase().includes(normalizedSearch)
-            || risk.category?.toLowerCase().includes(normalizedSearch)
-            || risk.description?.toLowerCase().includes(normalizedSearch)
-            || risk.department_name?.toLowerCase().includes(normalizedSearch);
+            || searchText(risk.name).includes(normalizedSearch)
+            || searchText(risk.risk_id_code).includes(normalizedSearch)
+            || searchText(risk.process).includes(normalizedSearch)
+            || searchText(risk.category).includes(normalizedSearch)
+            || searchText(risk.description).includes(normalizedSearch)
+            || searchText(risk.department_name).includes(normalizedSearch);
         const matchesDepartment = !selectedRiskDepartment || risk.department_name === selectedRiskDepartment;
         return matchesSearch && matchesDepartment;
     });
@@ -90,11 +91,11 @@ export function sortedAssignableUsers(
     selectedDepartmentFilter: string | null,
     orphanDepartmentName: string | null,
 ): OrphanUserOption[] {
-    const normalizedSearch = searchQuery.trim().toLowerCase();
+    const normalizedSearch = searchText(searchQuery);
     const filteredUsers = users.filter((user) => {
         const matchesSearch = !normalizedSearch
-            || user.name.toLowerCase().includes(normalizedSearch)
-            || user.email.toLowerCase().includes(normalizedSearch);
+            || searchText(user.name).includes(normalizedSearch)
+            || searchText(user.email).includes(normalizedSearch);
         const matchesDepartment = !selectedDepartmentFilter || user.department_name === selectedDepartmentFilter;
         return matchesSearch && matchesDepartment;
     });

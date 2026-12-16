@@ -189,7 +189,10 @@ describe('RiskCommitteeSection', () => {
         expect(screen.getByText('3 Risks')).toBeInTheDocument();
         expect(screen.getByRole('progressbar', { name: 'Operations: 18; 3 Risks' })).toHaveAttribute('aria-valuenow', '18');
         expect(screen.queryByText(/Critical|High/)).not.toBeInTheDocument();
-        expect(screen.getByText('Risk approval')).toBeInTheDocument();
+        const activity = screen.getByRole('region', { name: 'sections.recent_activity' });
+        expect(activity).toContainElement(screen.getByText('Risk approval'));
+        // In jsdom the list fits. Only an overflowing list should add a tab stop.
+        expect(activity).toHaveAttribute('tabindex', '-1');
         expect(screen.getByText('3 days ago')).toBeInTheDocument();
 
         // D1: severity-coloured scores carry their band label (configured thresholds 20/12/6).

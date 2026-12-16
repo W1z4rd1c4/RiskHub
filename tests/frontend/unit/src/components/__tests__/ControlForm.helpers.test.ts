@@ -74,6 +74,13 @@ describe('Control form helpers', () => {
         ).toHaveLength(1);
     });
 
+    it('matches pasted names without accents without changing the owner or the role filter', () => {
+        const owner = createUser({ name: 'Tereza Dvořáková' });
+        const users = [owner, createUser({ id: 2, name: 'Dan Dvorak', role_name: 'Analyst' })];
+        expect(filterUsers(users, { ownerSearch: '  DvORAk ', roleFilter: 'Manager' })).toEqual([owner]);
+        expect(owner.name).toBe('Tereza Dvořáková');
+    });
+
     it('filters owners by role and selected department', () => {
         const users = [
             createUser(),

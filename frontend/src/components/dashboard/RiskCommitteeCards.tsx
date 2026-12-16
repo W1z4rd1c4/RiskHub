@@ -261,6 +261,20 @@ function DepartmentExposureCard({ summary, t }: { summary: DashboardCommitteeSum
     );
 }
 
+/** A scroll region needs its own tab stop only while content is clipped. */
+function watchActivityHeight(region: HTMLDivElement | null) {
+    if (!region) return;
+    const measure = () => {
+        region.tabIndex = region.scrollHeight > region.clientHeight ? 0 : -1;
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(region);
+    if (region.firstElementChild) observer.observe(region.firstElementChild);
+    return () => observer.disconnect();
+}
+
 function RecentActivityCard({ summary, t }: { summary: DashboardCommitteeSummary; t: SafeTFunction }) {
     // PG-39: relative dates come from the shared locale-aware formatter.
     const format = useFormat();
@@ -271,28 +285,35 @@ function RecentActivityCard({ summary, t }: { summary: DashboardCommitteeSummary
             {summary.recent_activity.length === 0 ? (
                 <EmptyState layout="section" title={t('risk_committee.no_recent_significant_activity')} className="py-6" />
             ) : (
-                <div className="space-y-3 max-h-80 overflow-y-auto">
-                    {summary.recent_activity.map((activity) => (
-                        <div
-                            key={activity.id}
-                            className="bg-tint/5 rounded-xl p-3 border border-border"
-                        >
-                            <div className="flex items-start gap-2">
-                                <Badge tone={ACTION_TONES[activity.action] ?? 'neutral'} size="sm">
-                                    {translateCode(t, 'risk_committee.actions', activity.action)}
-                                </Badge>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-xs text-foreground font-medium truncate">
-                                        {activity.entity_name}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                                        <Clock aria-hidden="true" className="h-3 w-3" />
-                                        <time dateTime={activity.created_at}>{format.relative(activity.created_at)}</time>
-                                    </p>
+                <div
+                    role="region"
+                    aria-label={t('sections.recent_activity')}
+                    ref={watchActivityHeight}
+                    className="max-h-80 overflow-y-auto rounded-lg focus-ring"
+                >
+                    <ul className="space-y-3">
+                        {summary.recent_activity.map((activity) => (
+                            <li
+                                key={activity.id}
+                                className="bg-tint/5 rounded-xl p-3 border border-border"
+                            >
+                                <div className="flex items-start gap-2">
+                                    <Badge tone={ACTION_TONES[activity.action] ?? 'neutral'} size="sm">
+                                        {translateCode(t, 'risk_committee.actions', activity.action)}
+                                    </Badge>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-xs text-foreground font-medium truncate">
+                                            {activity.entity_name}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
+                                            <Clock aria-hidden="true" className="h-3 w-3" />
+                                            <time dateTime={activity.created_at}>{format.relative(activity.created_at)}</time>
+                                        </p>
+                                    </div>
                                 </div>
-                            </div>
-                        </div>
-                    ))}
+                            </li>
+                        ))}
+                    </ul>
                 </div>
             )}
         </Card>

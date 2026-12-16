@@ -406,8 +406,8 @@ async function expectCitedMutedForegrounds(
   const statusWidget = page.getByRole('region', { name: 'KRI Status' });
   for (const metadata of [
     statusWidget.getByText(/^quarterly$/i),
-    // The view-all action navigates, so it is a link (W9).
-    statusWidget.getByRole('link', { name: /View All/i }),
+    // The link targets the active tab and describes its filter.
+    statusWidget.getByRole('link', { name: /^View upcoming KRIs$/i }),
   ]) {
     await expect(metadata, `${theme} KRI status metadata`).toBeVisible();
     expect(await metadata.evaluate((element) => getComputedStyle(element).color))
@@ -773,7 +773,7 @@ test.describe('UX-24 audited theme matrix', () => {
     expect(await dueStateLabel.evaluate((element) => getComputedStyle(element).color))
       .toBe(lightWarningText);
     await expectReadableTypography(dueSoonCard.getByText(/^quarterly$/i), 'KRI frequency label');
-    await expectReadableTypography(dueSoonCard.getByRole('link', { name: /View All/i }), 'KRI view-all action');
+    await expectReadableTypography(dueSoonCard.getByRole('link', { name: /^View upcoming KRIs$/i }), 'KRI upcoming action');
     // D8 / #187: the status views are the shared content Tabs primitive (compact density, role="tab").
     const upcomingTab = kriStatusWidget.getByRole('tab', { name: 'Upcoming', exact: true });
     const overdueTab = kriStatusWidget.getByRole('tab', { name: 'Overdue', exact: true });
@@ -785,6 +785,7 @@ test.describe('UX-24 audited theme matrix', () => {
       { message: 'inactive KRI status tab reaches the readable hover foreground' },
     ).toBe(lightForeground);
     await overdueTab.click();
+    await expect(kriStatusWidget.getByRole('link', { name: /^View all overdue$/i })).toBeVisible();
     await page.mouse.move(0, 0);
     await expect.poll(
       () => overdueTab.evaluate((element) => getComputedStyle(element).borderBottomColor),
@@ -1800,11 +1801,11 @@ test.describe('UX-24 audited theme matrix', () => {
       .evaluate((element) => getComputedStyle(element).color)).toBe(lightForeground);
     const governanceCardLabels = [
       ['risk', 'Risks', 'Action Required'],
-      ['control', 'Controls', 'Critical'],
-      ['kri', 'KRIs', 'Needs Linkage'],
-      ['threat', 'Threats', 'Action Required'],
-      ['process', 'Processes', 'Action Required'],
-      ['asset', 'Assets', 'Action Required'],
+      ['control', 'Controls', 'No action needed'],
+      ['kri', 'KRIs', 'No action needed'],
+      ['threat', 'Threats', 'No action needed'],
+      ['process', 'Processes', 'No action needed'],
+      ['asset', 'Assets', 'No action needed'],
       ['vendor', 'Vendors', 'Action Required'],
       ['total', 'Total', 'Grand Total'],
     ] as const;

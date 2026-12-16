@@ -1,5 +1,11 @@
 # Authorization Capability Contract
 
+Directory, owner, department, approval and Go to searches match Czech
+and Slovak names with or without accents. Matching applies within the
+existing visibility and capability predicates. Results retain the original
+names and identifiers. A match never authorizes a record update or an
+approval decision.
+
 Dashboard totals, committee links and data quality results refer to records
 visible to the signed-in user. Committee process totals include archived
 processes. Changing a filter, opening a result or returning to a saved

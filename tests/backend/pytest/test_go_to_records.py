@@ -578,6 +578,23 @@ async def test_go_to_records_excludes_processes_from_platform_admin(
 
 
 @pytest.mark.asyncio
+async def test_go_to_records_preserves_spelling_and_prefix_rank_after_accent_folding(
+    db_session: AsyncSession, client_factory, test_department: Department, test_user_cro: User,
+) -> None:
+    names = ["Řízení změn", "Aplikace pro řízení změn", "Test [*?]", "Test XYZ"]
+    db_session.add_all([
+        _asset(name=name, department_id=test_department.id, owner_id=test_user_cro.id) for name in names
+    ])
+    await db_session.commit()
+    async with client_factory(current_user=test_user_cro) as client:
+        for query in ("  rizeni ", "ŘÍZENÍ", "rizeni zmen", "[*?]"):
+            response = await client.get("/api/v1/go-to/records", params={"q": query})
+            assert response.status_code == 200
+            expected = names[2:3] if query == "[*?]" else names[:2]
+            assert [item["display_name"] for item in response.json()] == expected
+
+
+@pytest.mark.asyncio
 async def test_go_to_records_treats_wildcards_and_backslash_as_literal_text(
     db_session: AsyncSession,
     client_factory,

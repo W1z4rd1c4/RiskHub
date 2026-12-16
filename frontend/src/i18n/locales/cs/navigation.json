@@ -12,10 +12,9 @@
         "destinations": "Cíle navigace",
         "records": "Záznamy",
         "blank_prompt": "Pro vyhledání zadejte alespoň jeden znak.",
-        "empty": "Vašemu hledání neodpovídá žádný dostupný cíl.",
+        "empty": "Žádné cíle navigace ani záznamy neodpovídají hledání.",
         "records_prompt": "Pro hledání záznamů zadejte alespoň dva znaky.",
         "records_searching": "Vyhledávání záznamů…",
-        "records_empty": "Nebyly nalezeny žádné záznamy.",
         "records_unavailable": "Záznamy nejsou dostupné.",
         "records_retry": "Opakovat hledání záznamů",
         "record_types": {

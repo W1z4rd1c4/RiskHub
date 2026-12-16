@@ -56,6 +56,8 @@ export default {
 			},
 			// DS-27: named stacking layers; never `z-[N]`.
 			zIndex: {
+				'table-column': '1',
+				'table-header': '2',
 				sidebar: '40',
 				header: '45',
 				skiplink: '60',

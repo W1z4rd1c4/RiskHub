@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
 from app.core.pagination import MAX_LOOKUP_SIZE
+from app.core.sql_lookup import lookup_matches
 from app.db.session import get_db
 from app.models import Department, User
 from app.schemas.asset import AssetDepartmentLookup
@@ -34,11 +35,8 @@ async def lookup_vendor_owning_departments(
     """Return active Departments for an authorized Vendor create/edit form."""
     await assert_vendor_assignment_lookup_allowed(db, current_user=current_user)
     query = select(Department).where(Department.is_active.is_(True))
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(
-            or_(Department.name.ilike(search_term), Department.code.ilike(search_term))
-        )
+    if q and q.strip():
+        query = query.where(lookup_matches(Department.name, Department.code, q))
     departments = (
         await db.execute(
             query.order_by(Department.name.asc(), Department.id.asc()).limit(
@@ -59,11 +57,8 @@ async def lookup_process_owning_departments(
     """Return active canonical Departments for Process ownership assignment."""
     await assert_process_assignment_lookup_allowed(db, current_user=current_user)
     query = select(Department).where(Department.is_active.is_(True))
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(
-            or_(Department.name.ilike(search_term), Department.code.ilike(search_term))
-        )
+    if q and q.strip():
+        query = query.where(lookup_matches(Department.name, Department.code, q))
     departments = (
         await db.execute(
             query.order_by(Department.name.asc(), Department.id.asc()).limit(
@@ -84,11 +79,8 @@ async def lookup_asset_owning_departments(
     """Return active canonical Departments for Asset ownership assignment."""
     await assert_asset_assignment_lookup_allowed(db, current_user=current_user)
     query = select(Department).where(Department.is_active.is_(True))
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(
-            or_(Department.name.ilike(search_term), Department.code.ilike(search_term))
-        )
+    if q and q.strip():
+        query = query.where(lookup_matches(Department.name, Department.code, q))
     departments = (
         await db.execute(
             query.order_by(Department.name.asc(), Department.id.asc()).limit(

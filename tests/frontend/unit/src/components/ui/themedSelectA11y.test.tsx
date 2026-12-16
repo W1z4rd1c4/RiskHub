@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 
 import { Field } from '@/components/ui/field';
 import { ThemedSelect, type SelectOption } from '@/components/ui/ThemedSelect';
-import { render, renderWithoutProviders, screen, userEvent, within } from '@test/render';
+import { render, renderWithoutProviders, screen, userEvent, waitFor, within } from '@test/render';
 
 /**
  * FR-P2a-3 / FR-P2a-4 (ADR-015, spec N13, findings C1 + S6) — tokenized
@@ -170,6 +170,28 @@ describe('select.tsx — tokenization (S6 / FR-P2a-3)', () => {
 });
 
 describe('ThemedSelect — stateful OPEN-listbox axe sweep (N10)', () => {
+    it('makes the hidden background inert only until the listbox closes', async () => {
+        const user = userEvent.setup();
+        const { unmount } = renderWithoutProviders(
+            <ThemedSelect value="" onValueChange={() => {}} options={OPTIONS} placeholder="Environment" />,
+        );
+        const trigger = screen.getByRole('combobox');
+        await user.click(trigger);
+        const listbox = await screen.findByRole('listbox');
+        await waitFor(() => expect(trigger.closest('[inert][data-aria-hidden]')).toBeTruthy());
+        expect(listbox.closest('[inert]')).toBeNull();
+
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(trigger).toHaveFocus());
+        expect(trigger.closest('[inert]')).toBeNull();
+
+        await user.click(trigger);
+        await waitFor(() => expect(trigger.closest('[inert]')).toBeTruthy());
+        const background = trigger.closest('[inert]');
+        unmount();
+        expect(background).not.toHaveAttribute('inert');
+    });
+
     it.each(THEMES)('closed trigger has no axe violations — $name', async ({ className }) => {
         const { container } = render(
             <div className={className}>

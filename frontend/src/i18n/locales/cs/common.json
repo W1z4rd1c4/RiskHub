@@ -124,6 +124,7 @@
     }
   },
   "labels": {
+    "step_progress": "Krok {{step}} z {{total}} – {{title}}",
     "name": "Název",
     "baseline": "Výchozí",
     "current": "Aktuální",

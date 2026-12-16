@@ -1,3 +1,4 @@
+import { searchText } from '@/lib/searchText';
 import type { UserLookupItem } from '@/services/lookupApi';
 import type { RiskSummary } from '@/types/risk';
 
@@ -23,16 +24,16 @@ export function collectRiskFilterOptions(risks: RiskSummary[]) {
 }
 
 export function filterRisks(risks: RiskSummary[], filters: RiskFilterState): RiskSummary[] {
-    const normalizedSearch = filters.riskSearch.trim().toLowerCase();
+    const normalizedSearch = searchText(filters.riskSearch);
 
     return risks.filter((risk) => {
         const matchesSearch =
             !normalizedSearch ||
-            risk.risk_id_code?.toLowerCase().includes(normalizedSearch) ||
-            risk.name?.toLowerCase().includes(normalizedSearch) ||
-            risk.process.toLowerCase().includes(normalizedSearch) ||
-            risk.category?.toLowerCase().includes(normalizedSearch) ||
-            risk.department_name?.toLowerCase().includes(normalizedSearch);
+            searchText(risk.risk_id_code).includes(normalizedSearch) ||
+            searchText(risk.name).includes(normalizedSearch) ||
+            searchText(risk.process).includes(normalizedSearch) ||
+            searchText(risk.category).includes(normalizedSearch) ||
+            searchText(risk.department_name).includes(normalizedSearch);
 
         const matchesDepartment = !filters.selectedDept || risk.department_name === filters.selectedDept;
         const matchesProcess = !filters.selectedProcess || risk.process === filters.selectedProcess;
@@ -43,13 +44,13 @@ export function filterRisks(risks: RiskSummary[], filters: RiskFilterState): Ris
 }
 
 export function filterUsers(users: UserLookupItem[], filters: UserFilterState): UserLookupItem[] {
-    const normalizedSearch = filters.ownerSearch.trim().toLowerCase();
+    const normalizedSearch = searchText(filters.ownerSearch);
 
     return users.filter((user) => {
         const matchesSearch =
             !normalizedSearch ||
-            user.name?.toLowerCase().includes(normalizedSearch) ||
-            user.email?.toLowerCase().includes(normalizedSearch);
+            searchText(user.name).includes(normalizedSearch) ||
+            searchText(user.email).includes(normalizedSearch);
         const matchesRole = !filters.roleFilter || user.role_name === filters.roleFilter;
         const matchesDepartment = !filters.departmentId || user.department_id === filters.departmentId;
 

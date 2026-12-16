@@ -4,6 +4,7 @@ import { Info, User, Activity } from 'lucide-react';
 import { translateUiMessage, useTranslation } from '@/i18n/hooks';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { StepIndicator } from '@/components/ui/StepIndicator';
+import { WizardStepFields } from '@/components/ui/WizardStepFields';
 import { WizardFooter } from '@/components/ui/WizardFooter';
 import type { Risk } from '@/types/risk';
 import { useFocusFirstInvalidField } from '@/hooks/useFocusFirstInvalidField';
@@ -115,7 +116,7 @@ export function RiskForm({
                     </InlineMessage>
                 )}
 
-                <fieldset disabled={isSubmitting} className="min-w-0 flex-1 space-y-6">
+                <WizardStepFields currentStep={currentStep} disabled={isSubmitting} className="min-w-0 flex-1 space-y-6">
                     {currentStep === 0 && (
                         <RiskFormIdentityStep
                             t={t}
@@ -162,7 +163,7 @@ export function RiskForm({
                         />
                     )}
 
-                </fieldset>
+                </WizardStepFields>
 
                 <WizardFooter
                     className="mt-12 pt-8"

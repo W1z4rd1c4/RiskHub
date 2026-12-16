@@ -7,7 +7,8 @@ import { DialogHeader, DialogShell } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ENTITY_ICONS } from '@/constants/entityIcons';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { useFormat, useTranslation } from '@/i18n/hooks';
+import { useTranslation } from '@/i18n/hooks';
+import { searchText } from '@/lib/searchText';
 import { cn } from '@/lib/utils';
 import type { SidebarNavRoute } from '@/routing';
 import { goToApi } from '@/services/goToApi';
@@ -39,7 +40,6 @@ const OPTION_CLASS = 'h-auto w-full justify-start gap-3 whitespace-normal rounde
 
 export function DestinationLauncher({ routes }: DestinationLauncherProps) {
     const { t } = useTranslation('navigation');
-    const format = useFormat();
     const navigate = useNavigate();
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -71,12 +71,12 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
     const trimmedQuery = query.trim();
     const recordQueryToken = `${recordQueryRevision}\u0000${trimmedQuery}`;
     const debouncedRecordQueryToken = useDebouncedValue(recordQueryToken);
-    const normalizedQuery = trimmedQuery.toLocaleLowerCase(format.locale);
+    const normalizedQuery = searchText(trimmedQuery);
     const filteredDestinations = normalizedQuery.length === 0
         ? []
         : destinations.filter((destination) => (
-            destination.label.toLocaleLowerCase(format.locale).includes(normalizedQuery)
-            || destination.supportingTerm?.toLocaleLowerCase(format.locale).includes(normalizedQuery)
+            searchText(destination.label).includes(normalizedQuery)
+            || searchText(destination.supportingTerm).includes(normalizedQuery)
         ));
     const destinationOptions = filteredDestinations.map((destination) => ({
         id: `${listboxId}-destination-${destination.key}`,
@@ -90,7 +90,7 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
     const activeOptionId = options[activeIndex]?.id;
     const destinationStatusMessage = normalizedQuery.length === 0
         ? t('go_to.blank_prompt')
-        : filteredDestinations.length === 0
+        : recordSearchState === 'success' && options.length === 0
             ? t('go_to.empty')
             : '';
     const recordStatusMessage = trimmedQuery.length < 2
@@ -99,9 +99,7 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
             ? t('go_to.records_searching')
             : recordSearchState === 'error'
                 ? t('go_to.records_unavailable')
-                : recordSearchState === 'success' && records.length === 0
-                    ? t('go_to.records_empty')
-                    : '';
+                : '';
 
     useEffect(() => {
         if (!isOpen || trimmedQuery.length < 2 || debouncedRecordQueryToken !== recordQueryToken) return;
@@ -269,10 +267,8 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
                         >
                                 {filteredDestinations.length > 0 ? (
                                     <div role="group" aria-labelledby={destinationsTitleId} className="space-y-1">
-                                        <div role="presentation">
-                                            <h3 id={destinationsTitleId} className="mb-2 text-sm font-semibold text-foreground">
-                                                {t('go_to.destinations')}
-                                            </h3>
+                                        <div id={destinationsTitleId} role="presentation" className="mb-2 text-sm font-semibold text-foreground">
+                                            {t('go_to.destinations')}
                                         </div>
                                         {filteredDestinations.map((destination, index) => (
                                             <Button
@@ -308,10 +304,8 @@ export function DestinationLauncher({ routes }: DestinationLauncherProps) {
 
                                 {records.length > 0 ? (
                                     <div role="group" aria-labelledby={recordsTitleId} className="space-y-1">
-                                        <div role="presentation">
-                                            <h3 id={recordsTitleId} className="mb-2 text-sm font-semibold text-foreground">
-                                                {t('go_to.records')}
-                                            </h3>
+                                        <div id={recordsTitleId} role="presentation" className="mb-2 text-sm font-semibold text-foreground">
+                                            {t('go_to.records')}
                                         </div>
                                         {records.map((record, index) => {
                                             const optionIndex = filteredDestinations.length + index;

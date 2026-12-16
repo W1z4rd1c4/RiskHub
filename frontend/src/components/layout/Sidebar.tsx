@@ -157,6 +157,29 @@ export function Sidebar() {
         };
     }, [measureNavigationOverflow, navigationContentSignature]);
 
+    // Deep links and Go to can select an item below the visible sidebar.
+    // Scroll this region alone so the page's heading or restored row keeps focus.
+    useEffect(() => {
+        const nav = navigationRef.current;
+        const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+        if (!nav || !active) return;
+        const revealActiveLink = () => {
+            const region = nav.getBoundingClientRect();
+            const item = active.getBoundingClientRect();
+            if (item.top < region.top) nav.scrollTop += item.top - region.top - 4;
+            else if (item.bottom > region.bottom) nav.scrollTop += item.bottom - region.bottom + 4;
+            measureNavigationOverflow();
+        };
+        revealActiveLink();
+        // Reserving space for the overflow cue can shrink the viewport after
+        // the first measurement. Recheck on resize, never on manual scroll.
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(revealActiveLink);
+        observer.observe(nav);
+        observer.observe(active);
+        return () => observer.disconnect();
+    }, [activeHref, navigationContentSignature, measureNavigationOverflow]);
+
     const handleNavItemFocus = (element: HTMLElement) => {
         element.scrollIntoView({ block: 'nearest' });
         measureNavigationOverflow();

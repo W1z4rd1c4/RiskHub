@@ -1,3 +1,4 @@
+import { searchText } from '@/lib/searchText';
 import type { RiskSummary } from '@/types/risk';
 
 import type { KRIFormVendorContext } from './kriForm.types';
@@ -83,15 +84,15 @@ export function filterRisksForSelection({
     vendorContext,
     vendorLinkedRiskIds,
 }: KriFilterArgs): RiskSummary[] {
-    const loweredSearch = riskSearch.toLowerCase();
+    const loweredSearch = searchText(riskSearch);
 
     return displayedRisks.filter((risk) => {
         const matchesSearch = !loweredSearch
-            || risk.risk_id_code?.toLowerCase().includes(loweredSearch)
-            || risk.name?.toLowerCase().includes(loweredSearch)
-            || risk.process.toLowerCase().includes(loweredSearch)
-            || risk.category?.toLowerCase().includes(loweredSearch)
-            || risk.department_name?.toLowerCase().includes(loweredSearch);
+            || searchText(risk.risk_id_code).includes(loweredSearch)
+            || searchText(risk.name).includes(loweredSearch)
+            || searchText(risk.process).includes(loweredSearch)
+            || searchText(risk.category).includes(loweredSearch)
+            || searchText(risk.department_name).includes(loweredSearch);
 
         const matchesDept = !selectedDeptId || String(risk.department_id ?? '') === selectedDeptId;
         const matchesProcess = !selectedProcess || risk.process === selectedProcess;

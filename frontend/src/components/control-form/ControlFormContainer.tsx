@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { StepIndicator } from '@/components/ui/StepIndicator';
+import { WizardStepFields } from '@/components/ui/WizardStepFields';
 import { WizardFooter } from '@/components/ui/WizardFooter';
 import { useFormStepNavigation } from '@/components/forms/FormStepContext';
 import type { Control } from '@/types/control';
@@ -249,7 +250,7 @@ export function ControlForm({
                     </InlineMessage>
                 )}
 
-                <fieldset disabled={isSubmitting} className="min-w-0 flex-1 space-y-6">
+                <WizardStepFields currentStep={currentStep} disabled={isSubmitting} className="min-w-0 flex-1 space-y-6">
                     {currentStep === 0 && (
                         <ControlFormIdentityStep formData={formData} fieldErrors={fieldErrors} handleInputChange={handleInputChange} t={t} />
                     )}
@@ -290,7 +291,7 @@ export function ControlForm({
                             </ControlRiskLinkStepProvider>
                         </div>
                     )}
-                </fieldset>
+                </WizardStepFields>
 
                 <WizardFooter
                     className="mt-12 pt-8"

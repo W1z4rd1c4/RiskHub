@@ -20,8 +20,8 @@ export type TableDensity = 'default' | 'compact';
 export type TableSortDirection = 'asc' | 'desc' | null;
 export type TableCellAlign = 'left' | 'center' | 'right';
 
-export const PINNED_NAME_CLASS = 'sticky left-0 z-[1] w-60 min-w-52 max-w-60 border-r border-border bg-card [overflow-wrap:anywhere]';
-export const STICKY_HEADER_CLASS = 'sticky top-0 z-[2] bg-card shadow-sm';
+export const PINNED_NAME_CLASS = 'sticky left-0 z-table-column w-60 min-w-52 max-w-60 border-r border-border bg-card [overflow-wrap:anywhere]';
+export const STICKY_HEADER_CLASS = 'sticky top-0 z-table-header bg-card shadow-sm';
 
 const CELL_PADDING: Readonly<Record<TableDensity, string>> = {
     default: 'px-6 py-4',

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -10,6 +10,7 @@ from app.core.exceptions import AuthorizationError
 from app.core.pagination import MAX_LOOKUP_SIZE
 from app.core.permissions import can_manage_users, has_permission, is_platform_admin
 from app.core.security import require_permission
+from app.core.sql_lookup import lookup_matches
 from app.db.session import get_db
 from app.models import Role, User
 from app.models.role import RoleType
@@ -52,9 +53,8 @@ async def _lookup_assignable_owners(
             Role.name != RoleType.ADMIN,
         )
     )
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(or_(User.name.ilike(search_term), User.email.ilike(search_term)))
+    if q and q.strip():
+        query = query.where(lookup_matches(User.name, User.email, q))
 
     result = await db.execute(
         query.order_by(User.name.asc(), User.id.asc()).limit(min(limit, MAX_LOOKUP_SIZE))
@@ -132,9 +132,8 @@ async def lookup_users(
         query = query.where(User.is_active.is_(True))
 
     # Apply text search
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(or_(User.name.ilike(search_term), User.email.ilike(search_term)))
+    if q and q.strip():
+        query = query.where(lookup_matches(User.name, User.email, q))
 
     # Deterministic ordering for stable paging
     if exact_ids:
@@ -211,11 +210,8 @@ async def lookup_vendor_owners(
         .options(selectinload(User.role), selectinload(User.department))
         .where(User.is_active.is_(True))
     )
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(
-            or_(User.name.ilike(search_term), User.email.ilike(search_term))
-        )
+    if q and q.strip():
+        query = query.where(lookup_matches(User.name, User.email, q))
     users = (
         await db.execute(
             query.order_by(User.name.asc(), User.id.asc()).limit(
@@ -255,9 +251,8 @@ async def lookup_process_owners(
             ~User.role.has(Role.name == RoleType.ADMIN),
         )
     )
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(or_(User.name.ilike(search_term), User.email.ilike(search_term)))
+    if q and q.strip():
+        query = query.where(lookup_matches(User.name, User.email, q))
     users = (
         await db.execute(
             query.order_by(User.name.asc(), User.id.asc()).limit(
@@ -292,11 +287,8 @@ async def lookup_asset_owners(
         .options(selectinload(User.role), selectinload(User.department))
         .where(User.is_active.is_(True))
     )
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(
-            or_(User.name.ilike(search_term), User.email.ilike(search_term))
-        )
+    if q and q.strip():
+        query = query.where(lookup_matches(User.name, User.email, q))
     users = (
         await db.execute(
             query.order_by(User.name.asc(), User.id.asc()).limit(
@@ -349,9 +341,8 @@ async def lookup_threat_stewards(
             Role.is_active.is_(True),
         )
     )
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(or_(User.name.ilike(search_term), User.email.ilike(search_term)))
+    if q and q.strip():
+        query = query.where(lookup_matches(User.name, User.email, q))
 
     result = await db.execute(query.order_by(User.name.asc(), User.id.asc()).limit(min(limit, MAX_LOOKUP_SIZE)))
     return [

@@ -209,7 +209,7 @@ export function SortableTable<T extends object>({
     const pinnedCell = (col: Column<T>) => cn(
         identity && density === 'compact' && 'px-2.5 py-2.5',
         col.identity && PINNED_NAME_CLASS,
-        col.actionAvailable && 'sticky right-0 z-[1] w-px border-l border-border bg-card',
+        col.actionAvailable && 'sticky right-0 z-table-column w-px border-l border-border bg-card',
     );
     // Link-only rows keep the 40px chevron column; row actions shrink-wrap their buttons.
     const trailingCellWidth = getRowActions ? 'w-px whitespace-nowrap' : 'w-[40px]';

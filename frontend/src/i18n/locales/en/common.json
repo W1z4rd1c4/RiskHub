@@ -124,6 +124,7 @@
     }
   },
   "labels": {
+    "step_progress": "Step {{step}} of {{total}} – {{title}}",
     "name": "Name",
     "baseline": "Baseline",
     "current": "Current",

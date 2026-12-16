@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api import deps
 from app.core.pagination import MAX_LOOKUP_SIZE
 from app.core.permissions import has_permission, is_platform_admin
+from app.core.sql_lookup import lookup_matches
 from app.db.session import get_db
 from app.models import Role, User
 from app.schemas.user import (
@@ -43,9 +44,8 @@ def _apply_directory_filters(
     if not include_inactive:
         query = query.where(User.is_active.is_(True))
 
-    if q:
-        search_term = f"%{q}%"
-        query = query.where(or_(User.name.ilike(search_term), User.email.ilike(search_term)))
+    if q and q.strip():
+        query = query.where(lookup_matches(User.name, User.email, q))
 
     if role_name:
         query = query.where(User.role.has(Role.name == role_name))
