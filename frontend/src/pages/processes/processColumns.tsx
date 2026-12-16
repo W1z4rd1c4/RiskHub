@@ -47,12 +47,12 @@ export function buildProcessColumns({
         },
         {
             key: 'l1_process',
+            identity: true,
             label: t('processes:columns.process'),
             sortable: true,
-            className: 'w-[340px] min-w-[240px]',
-            render: (process) => (
+            render: (process, _index, nameLink) => (
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-bold text-foreground">{process.l1_process}</span>
+                    <span className="text-sm font-bold text-foreground">{nameLink ?? process.l1_process}</span>
                     {process.l2_subprocess ? (
                         <span className="text-xs text-muted-foreground">{process.l2_subprocess}</span>
                     ) : null}

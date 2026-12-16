@@ -34,6 +34,25 @@ describe('register filter chips', () => {
         expect(buildFilterChip(t, 'status', 'Status', 'Closed').label).toBe('Status: Closed');
     });
 
+    it('returns to the same option after refresh unless the user has moved on', async () => {
+        const user = userEvent.setup();
+        const card = (values: string[]) => (
+            <RegisterFilterCard removeLabel="Remove Owner" onRemove={vi.fn()}>
+                {values.map((value) => <input type="checkbox" key={value} aria-label={value} value={value} />)}
+            </RegisterFilterCard>
+        );
+        const { rerender } = renderWithoutProviders(card(['First', 'Second']));
+        await user.click(screen.getByRole('checkbox', { name: 'First' }));
+        rerender(card([]));
+        rerender(card(['Second', 'First']));
+        expect(screen.getByRole('checkbox', { name: 'First' })).toHaveFocus();
+        await user.click(screen.getByRole('checkbox', { name: 'First' }));
+        rerender(card([]));
+        screen.getByRole('button', { name: 'Remove Owner' }).focus();
+        rerender(card(['Second', 'First']));
+        expect(screen.getByRole('button', { name: 'Remove Owner' })).toHaveFocus();
+    });
+
     it('renders the added-filter card with a named remove button', async () => {
         const user = userEvent.setup();
         const onRemove = vi.fn();

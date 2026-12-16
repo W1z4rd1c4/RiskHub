@@ -5,6 +5,8 @@
       "pending_change_exists": "Změna již čeká na vyřízení. Před odesláním další změny ji zrušte nebo vyřešte."
   },
   "actions": {
+    "back_to_quality": "Zpět na kvalitu dat",
+    "back_to_executions": "Zpět na historii provedení kontrol",
     "save": "Uložit",
     "cancel": "Zrušit",
     "delete": "Smazat",
@@ -295,6 +297,7 @@
     "confirm": "Zrušit žádost"
   },
   "pagination": {
+    "single_result": "1 výsledek",
     "page": "Stránka",
     "of": "z",
     "showing": "Zobrazeno",
@@ -394,6 +397,9 @@
     "cancel_request": "Zrušit požadavek"
   },
   "filters": {
+    "remove_control": "Odebrat pole filtru {{label}}",
+    "collapse": "Skrýt pole filtrů",
+    "expand": "Zobrazit pole filtrů",
     "all": "Vše",
     "all_departments": "Všechna oddělení",
     "all_statuses": "Všechny stavy",
@@ -643,6 +649,8 @@
     "critical": "Kritická"
   },
   "tables": {
+    "more_columns_left": "Další sloupce vlevo",
+    "compact": "Kompaktní řádky",
     "items": "Položky",
     "active": "Aktivní",
     "items_count": "{{count}} položek",

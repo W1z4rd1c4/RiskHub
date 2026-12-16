@@ -20,6 +20,9 @@ export type TableDensity = 'default' | 'compact';
 export type TableSortDirection = 'asc' | 'desc' | null;
 export type TableCellAlign = 'left' | 'center' | 'right';
 
+export const PINNED_NAME_CLASS = 'sticky left-0 z-[1] w-60 min-w-52 max-w-60 border-r border-border bg-card [overflow-wrap:anywhere]';
+export const STICKY_HEADER_CLASS = 'sticky top-0 z-[2] bg-card shadow-sm';
+
 const CELL_PADDING: Readonly<Record<TableDensity, string>> = {
     default: 'px-6 py-4',
     compact: 'px-4 py-3',
@@ -42,20 +45,25 @@ interface TableViewportProps {
     regionLabel: string;
     continuationLabel: string;
     className?: string;
+    bounded?: boolean;
 }
 
-function TableViewport({ children, regionLabel, continuationLabel, className }: TableViewportProps) {
+function TableViewport({ children, regionLabel, continuationLabel, className, bounded }: TableViewportProps) {
     const viewportRef = React.useRef<HTMLDivElement>(null);
     const cueId = React.useId();
     const [hasOverflow, setHasOverflow] = React.useState(false);
+    const [canScrollLeft, setCanScrollLeft] = React.useState(false);
     const [canScrollRight, setCanScrollRight] = React.useState(false);
 
+    const { t } = useTranslation('common');
     const measure = React.useCallback(() => {
         const viewport = viewportRef.current;
         if (!viewport) return;
-        const nextHasOverflow = viewport.scrollWidth > viewport.clientWidth + 1;
+        const overflowsHorizontally = viewport.scrollWidth > viewport.clientWidth + 1;
+        const nextHasOverflow = overflowsHorizontally || viewport.scrollHeight > viewport.clientHeight + 1;
         setHasOverflow(nextHasOverflow);
-        setCanScrollRight(nextHasOverflow && viewport.scrollLeft + viewport.clientWidth < viewport.scrollWidth - 1);
+        setCanScrollLeft(overflowsHorizontally && viewport.scrollLeft > 1);
+        setCanScrollRight(overflowsHorizontally && viewport.scrollLeft + viewport.clientWidth < viewport.scrollWidth - 1);
     }, []);
 
     React.useEffect(() => {
@@ -86,7 +94,7 @@ function TableViewport({ children, regionLabel, continuationLabel, className }: 
         if (!viewport) return;
         viewport.tabIndex = hasOverflow ? 0 : -1;
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (!hasOverflow || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+            if (!hasOverflow || event.target !== viewport || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
             event.preventDefault();
             const direction = event.key === 'ArrowRight' ? 1 : -1;
             const next = viewport.scrollLeft + direction * Math.max(120, viewport.clientWidth * 0.75);
@@ -101,20 +109,22 @@ function TableViewport({ children, regionLabel, continuationLabel, className }: 
         <div className={cn('relative', className)}>
             <div
                 ref={viewportRef}
+                data-table-viewport=""
                 role="region"
                 aria-label={regionLabel}
-                aria-describedby={canScrollRight ? cueId : undefined}
-                className="w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                aria-describedby={canScrollLeft || canScrollRight ? cueId : undefined}
+                className={cn(
+                    'w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
+                    bounded && 'max-h-[min(74dvh,64rem)] scroll-pt-20 scroll-pb-10 scroll-pl-[min(16rem,40%)] scroll-pr-16',
+                )}
             >
                 {children}
             </div>
-            {canScrollRight ? (
-                <span
-                    id={cueId}
-                    className="pointer-events-none absolute bottom-2 right-2 rounded-md border border-border bg-background/95 py-1 px-2 text-xs font-medium text-foreground shadow-lg"
-                >
-                    {continuationLabel}
-                </span>
+            {canScrollLeft || canScrollRight ? (
+                <div id={cueId} className="flex min-h-7 items-center gap-2 border-t border-border px-3 py-1 text-xs text-muted-foreground">
+                    {canScrollLeft ? <span>{t('tables.more_columns_left')}</span> : null}
+                    {canScrollRight ? <span className="ml-auto">{continuationLabel}</span> : null}
+                </div>
             ) : null}
         </div>
     );
@@ -127,14 +137,17 @@ export interface TableProps extends React.TableHTMLAttributes<HTMLTableElement> 
     regionLabel?: string;
     /** Classes for the outer scroll wrapper (the `<table>` takes `className`). */
     containerClassName?: string;
+    /** Let long registers scroll vertically with their column headings in view. */
+    bounded?: boolean;
 }
 
-export function Table({ density = 'default', regionLabel, containerClassName, className, ...props }: TableProps) {
+export function Table({ density = 'default', regionLabel, bounded, containerClassName, className, ...props }: TableProps) {
     const { t } = useTranslation('common');
     return (
         <TableDensityContext.Provider value={density}>
             <TableViewport
                 className={containerClassName}
+                bounded={bounded}
                 regionLabel={regionLabel ?? t('tables.horizontal_scroll_region')}
                 continuationLabel={t('tables.more_columns_right')}
             >

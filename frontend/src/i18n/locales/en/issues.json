@@ -1,5 +1,7 @@
 {
   "title": "Issues",
+  "overdue": "Overdue",
+  "active_exception": "Active exception",
   "page_subtitle": "Track remediation, exceptions, and closure validation.",
   "new_page": {
     "title": "Create Issue"

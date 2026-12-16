@@ -31,12 +31,12 @@ export function buildThreatColumns({
     return [
         {
             key: 'name',
+            identity: true,
             label: t('threats:columns.name'),
             sortable: true,
-            className: 'w-[300px] min-w-[220px]',
-            render: (threat) => (
+            render: (threat, _index, nameLink) => (
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-bold text-foreground">{threat.name}</span>
+                    <span className="text-sm font-bold text-foreground">{nameLink ?? threat.name}</span>
                     {threat.description ? (
                         // P9 (FR-P5-4): truncated cell exposes the full value on
                         // hover via `title`, with `cursor-help` as the hover cue.

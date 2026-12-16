@@ -91,7 +91,7 @@ function RemoteMultiFilter({ definition, label, onChange, selectedIds, testIdPre
                     const checked = selectedIds.includes(option.id);
                     return (
                         <label key={option.id} className="flex items-start gap-2 rounded p-1.5 text-xs text-foreground hover:bg-tint/5">
-                            <Checkbox
+                            <Checkbox value={option.id}
                                 checked={checked}
                                 disabled={option.disabled && !checked}
                                 onChange={() => onChange(checked
@@ -131,7 +131,7 @@ function FacetMultiFilter({ definition, label, onChange, options, selected, test
                     return (
                         <label key={option.value} className="flex items-center justify-between gap-2 rounded p-1.5 text-xs text-foreground hover:bg-tint/5">
                             <span className="flex items-center gap-2">
-                                <Checkbox
+                                <Checkbox value={option.value}
                                     checked={checked}
                                     disabled={option.disabled && !checked}
                                     onChange={() => onChange(checked
@@ -286,7 +286,7 @@ export function ProcessRegisterFilterBar({
                 <ThemedSelect
                     value={filters.lifecycle}
                     onValueChange={(value) => onFilterChange('lifecycle', value as ProcessLifecycleFilter)}
-                    triggerAriaLabel={t('register.filters.lifecycle')}
+                    showTriggerLabel triggerAriaLabel={t('register.filters.lifecycle')}
                     triggerTestId="processes-status-filter-trigger"
                     contentTestId="processes-status-filter-content"
                     optionTestIdPrefix="processes-status-filter-option"
@@ -323,7 +323,7 @@ export function ProcessRegisterFilterBar({
                 const definition = PROCESS_REGISTER_CONFIG.filters.find((candidate) => candidate.key === key);
                 if (!definition) return null;
                 return (
-                    <RegisterFilterCard key={key} removeLabel={t('register.filters.remove', { label: labels[key] })} onRemove={() => removeFilter(key)}>
+                    <RegisterFilterCard key={key} removeLabel={t('common:filters.remove_control', { label: labels[key] })} onRemove={() => removeFilter(key)}>
                         {renderControl(definition)}
                     </RegisterFilterCard>
                 );

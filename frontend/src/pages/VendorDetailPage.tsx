@@ -94,7 +94,7 @@ export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
     const announceApprovalQueued = useApprovalQueued();
     useNormalizeLegacyVendorDetailSearch(location, navigate);
     useVendorDeepLinkScroll(location);
-    const { returnTo, openArchive, loadState, staleWarning, pendingChangePanel, pendingCancellationDialog, archiveDialog } = useProtectedDetailShell({
+    const { returnTo, recordBack, openArchive, loadState, staleWarning, pendingChangePanel, pendingCancellationDialog, archiveDialog } = useProtectedDetailShell({
         entity: 'vendor', namespace: 'vendors', resource: vendor, resourceId: vendorId,
         targetName: vendor?.name ?? '', loadOutcome, isRetrying, refresh: fetchVendor,
         archive: (id, reason) => vendorApi.archiveVendor(id, reason ?? ''), archiveReason: vendor ? governedReasonRequirement(vendor) : 'unavailable',
@@ -243,7 +243,8 @@ export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
                 canCreateIssue={canCreateIssue}
                 canRestore={canRestore}
                 onArchive={openArchive}
-                onBack={() => navigate(returnTo)}
+                backLabel={recordBack.label}
+                onBack={recordBack.onClick}
                 registerHref={returnTo}
                 onOpenIssueModal={openIssueModal}
                 onEdit={() => navigate(appendRegisterReturnTo(`/vendors/${vendor.id}/edit`, returnTo))}

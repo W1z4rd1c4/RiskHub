@@ -1,5 +1,16 @@
 # Authorization Capability Contract
 
+Dashboard totals, committee links and data quality results refer to records
+visible to the signed-in user. Committee process totals include archived
+processes. Changing a filter, opening a result or returning to a saved
+position never grants access. The destination checks its own permissions.
+
+Register actions and pending change badges use the capabilities on each
+returned row. A pending archive can coexist with an active record. Clearing
+an access filter restores the caller's visible directory. Changing a link
+search requires a fresh selection before confirmation. None of these display
+or navigation changes alter role permissions or approval decisions.
+
 On 2026-12-16, `GET /api/v1/auth/csrf` began returning the double-submit
 proof in `X-CSRF-Token` on its uncached 204 response. The matching cookie is
 HttpOnly. The browser sends the two values together for the protected write.

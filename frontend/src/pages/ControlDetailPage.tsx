@@ -32,6 +32,7 @@ import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 import { useDetailQuery } from '@/pages/detail/useDetailQuery';
 import { useControlDetailWorkflow } from '@/pages/controls/useControlDetailWorkflow';
 import { CONTROL_STATUS_LABEL_KEYS, getControlDisplayStatus, getControlStatusColor } from '@/pages/controls/controlsPagePresentation';
+import { useRecordBack } from '@/pages/shared/useRecordBack';
 import { appendRegisterReturnTo, resolveRegisterReturnTo } from '@/pages/shared/registerReturnContext';
 import { LoadingState } from '@/components/ui/state';
 
@@ -47,6 +48,7 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
     const [searchParams] = useSearchParams();
     const returnTo = resolveRegisterReturnTo(searchParams.get('return_to'), '/controls');
     const { t } = useTranslation(['common', 'controls', 'errorKeys']);
+    const back = useRecordBack(returnTo, t('controls:detail.back_to_catalog'));
     const { t: tIssues } = useTranslation('issues');
     const loadControl = useCallback(
         (controlId: number, signal?: AbortSignal) => controlApi.getControl(controlId, { signal }),
@@ -75,9 +77,9 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
     if (loadOutcome === 'unavailable' || !control) {
         return (
             <DetailLoadUnavailableState
-                backLabel={t('controls:detail.back_to_catalog')}
+                backLabel={back.label}
                 isRetrying={isRetrying}
-                onBack={() => navigate(returnTo)}
+                onBack={back.onClick}
                 onRetry={controlId === null ? undefined : () => void fetchControl()}
             />
         );
@@ -119,7 +121,7 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
             )}
 
             <EntityDetailHeader
-                back={{ label: t('controls:detail.back_to_catalog'), onClick: () => void navigate(returnTo) }}
+                back={back}
                 breadcrumbs={[{ label: t('navigation:sidebar.controls'), to: returnTo }, { label: control.name }]}
                 title={control.name}
                 statuses={(

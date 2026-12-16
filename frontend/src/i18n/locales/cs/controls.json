@@ -122,7 +122,7 @@
   },
   "audit_trail": {
     "title": "Historie provedení kontrol",
-    "subtitle": "Globální přehled všech exekucí kontrol a kontroly shody.",
+    "subtitle": "Provedení kontrol a ověření souladu, ke kterým máte přístup.",
     "open_control": "Otevřít kontrolu {{name}}",
     "export_csv": "Exportovat CSV",
     "all_results": "Všechny výsledky",
@@ -137,8 +137,7 @@
       "risk": "Riziko",
       "executor": "Provedl",
       "result": "Výsledek",
-      "key_finding": "Klíčové zjištění",
-      "action": "Akce"
+      "key_finding": "Klíčové zjištění"
     },
     "no_records_help": "Pro vybrané filtry nebyly nalezeny žádné auditní záznamy.",
     "no_findings": "Žádná zjištění nebyla zaznamenána."
@@ -225,7 +224,7 @@
   },
   "executions": {
     "log_to_start": "Začněte zaznamenáním provedení.",
-    "issues_found": "Zjištěné problémy",
+    "issues_found": "Varování – zjištěné problémy",
     "next": "Další",
     "findings_evidence": "Zjištění a důkazy",
     "additional_notes": "Doplňující poznámky",

@@ -70,7 +70,7 @@ function parseSort(raw: string | null): RegisterSortState | null {
     return direction === 'asc' || direction === 'desc' ? { field, direction } : null;
 }
 
-function parsePage(raw: string | null): number {
+export function parseRegisterPage(raw: string | null): number {
     if (raw === null || !/^\d+$/.test(raw)) return 1;
     const page = Number(raw);
     return Number.isSafeInteger(page) && page > 0 ? page : 1;
@@ -116,7 +116,7 @@ export function parseRegisterUrlState(
     const requestedView = params.get('view') || defaultView;
     return {
         filters: parseFilters(params.get('filters')),
-        page: parsePage(params.get('page')),
+        page: parseRegisterPage(params.get('page')),
         search: params.get('q') ?? '',
         selectedGroupValue: params.get('group') || null,
         sort: parseSort(params.get('sort')),

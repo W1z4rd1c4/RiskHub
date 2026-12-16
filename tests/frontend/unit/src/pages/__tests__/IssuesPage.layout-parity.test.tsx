@@ -68,7 +68,7 @@ describe('IssuesPage layout parity', () => {
 
         const filterBar = searchInput.closest('.glass');
         expect(filterBar).not.toBeNull();
-        expect(filterBar).toHaveClass('space-y-4');
+        expect(filterBar).toHaveClass('space-y-3');
         expect(screen.getByTestId('issues-register-shell')).toBeInTheDocument();
 
         expect(container.textContent).not.toContain('Department ID');

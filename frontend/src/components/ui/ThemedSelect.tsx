@@ -12,6 +12,8 @@ import { useTranslation } from "@/i18n/hooks"
 export interface SelectOption {
     value: string
     label: string
+    /** Short display value when option labels contain menu-only context such as counts. */
+    triggerLabel?: string
     disabled?: boolean
 }
 
@@ -25,6 +27,7 @@ interface ThemedSelectBaseProps {
     /** Show empty option that clears selection */
     allowEmpty?: boolean
     emptyLabel?: string
+    showTriggerLabel?: boolean
     triggerTestId?: string
     contentTestId?: string
     optionTestIdPrefix?: string
@@ -93,6 +96,7 @@ export function ThemedSelect({
     disabled = false,
     allowEmpty = false,
     emptyLabel,
+    showTriggerLabel = false,
     triggerTestId,
     contentTestId,
     optionTestIdPrefix,
@@ -136,7 +140,8 @@ export function ThemedSelect({
     // #186 c5: a long selected value (a "Name — email · Department" owner, a long Czech label)
     // may truncate inside a fixed-width trigger; the trigger's title keeps the full value
     // available on hover and to assistive technology.
-    const selectedLabel = allOptions.find((option) => option.value === internalValue)?.label
+    const selectedOption = allOptions.find((option) => option.value === internalValue)
+    const selectedLabel = selectedOption?.triggerLabel ?? selectedOption?.label
 
     const optionTestIdForValue = (optionValue: string): string | undefined => {
         if (!optionTestIdPrefix) {
@@ -151,7 +156,7 @@ export function ThemedSelect({
             <SelectTrigger
                 ref={triggerRef}
                 id={id}
-                className={cn("min-w-[130px]", className)}
+                className={cn("min-w-[130px]", showTriggerLabel && "gap-2 px-3", className)}
                 data-testid={triggerTestId}
                 title={selectedLabel}
                 aria-label={resolvedTriggerAriaLabel}
@@ -160,7 +165,8 @@ export function ThemedSelect({
                 aria-invalid={ariaInvalid}
                 aria-required={ariaRequired}
             >
-                <SelectValue placeholder={resolvedPlaceholder} />
+                {showTriggerLabel ? <span aria-hidden="true" className="shrink-0 text-xs font-medium text-muted-foreground">{triggerAriaLabel}</span> : null}
+                <SelectValue placeholder={resolvedPlaceholder}>{selectedOption?.triggerLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent data-testid={contentTestId}>
                 {allOptions.map((option) => (

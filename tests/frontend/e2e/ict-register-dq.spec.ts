@@ -260,6 +260,12 @@ test.describe('ICT Register — Data Quality page (Deterministic)', () => {
         await expect(rows).toBeVisible();
         const drilldown = rows.locator(`a[href="/vendors/${vendor!.id}"]`);
         await expect(drilldown).toContainText(BROKEN_SUB_LABEL);
+        const source = riskManagerPage.url();
+        await drilldown.click();
+        await riskManagerPage.getByRole('button', { name: /Back to data quality|Zpět na kvalitu dat/ }).click();
+        await expect(riskManagerPage).toHaveURL(source);
+        await expect(drilldown).toBeFocused();
+        await expect(drilldown).toBeInViewport();
     });
 
     test('?check=DQ-38 deep link auto-expands the producing check', async ({ riskManagerPage }) => {

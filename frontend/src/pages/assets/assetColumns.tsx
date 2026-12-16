@@ -32,12 +32,12 @@ export function buildAssetColumns({
     return [
         {
             key: 'name',
+            identity: true,
             label: t('assets:columns.name'),
             sortable: true,
-            className: 'w-[300px] min-w-[220px]',
-            render: (asset) => (
+            render: (asset, _index, nameLink) => (
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-bold text-foreground">{asset.name}</span>
+                    <span className="text-sm font-bold text-foreground">{nameLink ?? asset.name}</span>
                     {asset.asset_level ? (
                         <span className="text-xs text-muted-foreground">{t(`assets:values.asset_level.${asset.asset_level}`)}</span>
                     ) : null}

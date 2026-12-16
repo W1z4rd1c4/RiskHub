@@ -119,8 +119,8 @@ export function KriRegisterFilterBar({
         filterCountLabel={t('register.filters.active_count', { count: chips.length })}
         filtersLabel={t('register.filters.add')}
         isLoading={isLoading}
-        lifecycleControl={<div className="flex flex-wrap gap-3">
-            <ThemedSelect value={filters.lifecycle} onValueChange={(value) => onFilterChange('lifecycle', value as KRILifecycle)} triggerAriaLabel={t('register.filters.lifecycle')} triggerTestId="kris-lifecycle-filter-trigger" contentTestId="kris-lifecycle-filter-content" optionTestIdPrefix="kris-lifecycle-filter-option" options={['active', 'archived', 'all'].map((value) => ({ value, label: t(`register.lifecycle.${value}`) }))} />
+        lifecycleControl={<div className="flex flex-wrap gap-2">
+            <ThemedSelect value={filters.lifecycle} onValueChange={(value) => onFilterChange('lifecycle', value as KRILifecycle)} showTriggerLabel triggerAriaLabel={t('register.filters.lifecycle')} triggerTestId="kris-lifecycle-filter-trigger" contentTestId="kris-lifecycle-filter-content" optionTestIdPrefix="kris-lifecycle-filter-option" options={['active', 'archived', 'all'].map((value) => ({ value, label: t(`register.lifecycle.${value}`) }))} />
             <ThemedSelect value={filters.monitoring_status} onValueChange={(value) => onFilterChange('monitoring_status', value as KriRegisterFilters['monitoring_status'])} allowEmpty emptyLabel={t('filters.all')} triggerAriaLabel={t('columns.status')} triggerTestId="kris-monitoring-filter-trigger" contentTestId="kris-monitoring-filter-content" optionTestIdPrefix="kris-monitoring-filter-option" options={(facets.monitoring_status?.length ? facets.monitoring_status : DEFAULT_MONITORING.map((value) => ({ value, label: value, count: 0, selected: false, disabled: false }))).map((option) => ({ value: option.value, label: facets.monitoring_status?.length ? `${t(`monitoring.${option.value}`, option.label)} (${option.count})` : t(`monitoring.${option.value}`, option.label), disabled: option.disabled }))} />
             <label className="flex h-10 items-center gap-2 rounded-lg border border-border bg-tint/5 px-3 text-sm text-foreground"><Checkbox checked={filters.timeliness_status === 'due_soon'} onCheckedChange={(checked) => onFilterChange('timeliness_status', checked ? 'due_soon' : '')} data-testid="kris-due-soon-filter" />{t('filters.due_soon')}</label>
         </div>}
@@ -137,6 +137,6 @@ export function KriRegisterFilterBar({
     >
         {/* PG-25: the monitoring ThemedSelect above is the only status control; the
             duplicate pill row (whose "All" also wiped unrelated filters) is gone. */}
-        {activeKeys.map((key) => <RegisterFilterCard key={key} removeLabel={t('register.filters.remove', { label: labels[key] })} onRemove={() => remove(key)}>{renderOptional(key)}</RegisterFilterCard>)}
+        {activeKeys.map((key) => <RegisterFilterCard key={key} removeLabel={t('common:filters.remove_control', { label: labels[key] })} onRemove={() => remove(key)}>{renderOptional(key)}</RegisterFilterCard>)}
     </RegisterListToolbar>;
 }

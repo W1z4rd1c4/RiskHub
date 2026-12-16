@@ -68,7 +68,7 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
         setAsset,
     } = useAssetDetailState({ mode });
 
-    const { returnTo, openArchive, loadState, staleWarning, pendingChangePanel, pendingCancellationDialog, archiveDialog } = useProtectedDetailShell({
+    const { returnTo, recordBack, openArchive, loadState, staleWarning, pendingChangePanel, pendingCancellationDialog, archiveDialog } = useProtectedDetailShell({
         entity: 'asset', namespace: 'assets', resource: asset, resourceId: assetId,
         targetName: asset?.name ?? '', loadOutcome, isRetrying, refresh: fetchAsset,
         archive: (id, reason) => assetApi.archiveAsset(id, reason ?? ''),
@@ -220,7 +220,7 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
             {asset.ownership_status === 'pending_governance' ? ownershipAlert() : null}
 
             <EntityDetailHeader
-                back={{ ...backToRegister, testId: 'asset-detail-back' }}
+                back={{ ...recordBack, testId: 'asset-detail-back' }}
                 breadcrumbs={[{ label: t('title'), to: returnTo }, { label: asset.name }]}
                 title={asset.name}
                 statuses={<Badge tone={getAssetStatusTone(status)}>{t(`status.${status}`)}</Badge>}

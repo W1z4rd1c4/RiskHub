@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { RegisterListShell } from '@/components/ict-register/RegisterListShell';
@@ -22,7 +23,12 @@ export function IssuesPage() {
     // PG-35: one normalized UI language (the value LanguageProvider reports).
     const format = useFormat();
     const state = useIssuesPageState(format.locale);
-    const columns = buildIssueColumns({ format, t });
+    const [now, setNow] = useState(Date.now);
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const columns = buildIssueColumns({ format, t, now });
     const views = ISSUE_REGISTER_CONFIG.views.filter((view) => view.value !== 'vendor' || resolveCapabilityFlag(state.capabilities, 'can_view_vendor_contexts'));
 
     return <RegisterListShell<IssueSummary, IssueRegisterView>

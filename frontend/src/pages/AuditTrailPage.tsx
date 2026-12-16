@@ -1,11 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthz } from '@/authz/useAuthz';
 import { translateUiMessage, useFormat, useTranslation } from '@/i18n/hooks';
 import {
     ClipboardCheck,
     Filter,
-    ChevronRight,
     User,
     History,
     Sheet,
@@ -15,8 +14,9 @@ import {
 import { executionApi } from '@/services/executionApi';
 import { reportApi } from '@/services/reportApi';
 import type { ExecutionAuditItem, ExecutionListCapabilities, ExecutionResult } from '@/types/execution';
+import { reportOrigin } from '@/pages/shared/useRecordBack';
+import { parseRegisterPage } from '@/pages/shared/registerListQuery';
 import { Pagination } from '@/components/tables';
-import { RowActionButton } from '@/components/tables/RowActionButton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/badge';
@@ -25,7 +25,7 @@ import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AccessDeniedState, EmptyState, ErrorState, LoadingState, Skeleton } from '@/components/ui/state';
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { PINNED_NAME_CLASS, STICKY_HEADER_CLASS, Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { getExecutionResultMeta } from '@/lib/executionResult';
@@ -53,8 +53,27 @@ export function AuditTrailPage() {
         setIsLoading,
     } = useCollectionDataState<ExecutionAuditItem, ExecutionListCapabilities>();
     const { beginRequest, isCurrentRequest } = useLatestRequestGuard();
-    const [resultFilter, setResultFilter] = useState<ExecutionResult | ''>('');
-    const [currentPage, setCurrentPage] = useState(1);
+    const location = useLocation();
+    const { currentPage, resultFilter, reportState } = useMemo(() => {
+        const search = new URLSearchParams(location.search);
+        const result = search.get('result');
+        const resultFilter: ExecutionResult | '' =
+            result === 'passed' || result === 'failed' || result === 'warning' || result === 'not_applicable'
+                ? result : '';
+        return {
+            currentPage: parseRegisterPage(search.get('page')),
+            resultFilter,
+            reportState: reportOrigin('history', search),
+        };
+    }, [location.search]);
+    const setView = (value: string, nextPage = 1) => {
+        const next = new URLSearchParams(location.search);
+        if (value) next.set('result', value);
+        else next.delete('result');
+        if (nextPage > 1) next.set('page', String(nextPage));
+        else next.delete('page');
+        void navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash });
+    };
     const [isCsvExporting, setIsCsvExporting] = useState(false);
     const [csvError, setCsvError] = useState<{ result?: ExecutionResult } | null>(null);
     const limit = 50;
@@ -118,11 +137,6 @@ export function AuditTrailPage() {
             setIsCsvExporting(false);
         }
     }, []);
-
-    // Reset page when filter changes
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [resultFilter]);
 
     useEffect(() => {
         beginQuery(queryKey);
@@ -211,7 +225,7 @@ export function AuditTrailPage() {
                         <ThemedSelect
                             {...field}
                             value={resultFilter}
-                            onValueChange={(v) => setResultFilter(v as ExecutionResult | '')}
+                            onValueChange={(value) => setView(value)}
                             placeholder={t('audit_trail.all_results')}
                             allowEmpty
                             emptyLabel={t('audit_trail.all_results')}
@@ -219,7 +233,7 @@ export function AuditTrailPage() {
                             options={[
                                 { value: 'passed', label: t('results.passed') },
                                 { value: 'failed', label: t('results.failed') },
-                                { value: 'warning', label: t('results.warning') },
+                                { value: 'warning', label: t('executions.issues_found') },
                                 { value: 'not_applicable', label: t('results.not_applicable') },
                             ]}
                         />
@@ -232,23 +246,22 @@ export function AuditTrailPage() {
             </Card>
 
             <Card padding="none" className="overflow-hidden">
-                <Table>
-                    <THead>
+                <Table bounded density="compact">
+                    <THead className={STICKY_HEADER_CLASS}>
                         <TR>
                             <TH>{t('audit_trail.columns.date_time')}</TH>
-                            <TH>{t('audit_trail.columns.control')}</TH>
+                            <TH className={PINNED_NAME_CLASS}>{t('audit_trail.columns.control')}</TH>
+                            <TH align="center">{t('audit_trail.columns.result')}</TH>
                             <TH>{t('audit_trail.columns.owner')}</TH>
                             <TH>{t('audit_trail.columns.risk')}</TH>
                             <TH>{t('audit_trail.columns.executor')}</TH>
-                            <TH align="center">{t('audit_trail.columns.result')}</TH>
                             <TH>{t('audit_trail.columns.key_finding')}</TH>
-                            <TH align="right">{t('audit_trail.columns.action')}</TH>
                         </TR>
                     </THead>
                     <TBody key={resultFilter}>
                         {isLoading ? (
                             <TR>
-                                <TD colSpan={8} className="p-0">
+                                <TD colSpan={7} className="p-0">
                                     <LoadingState
                                         label={t('common:loading.data')}
                                         skeleton={(
@@ -265,7 +278,7 @@ export function AuditTrailPage() {
                             </TR>
                         ) : outcome.kind === 'empty' ? (
                             <TR>
-                                <TD colSpan={8} className="p-0">
+                                <TD colSpan={7} className="p-0">
                                     <EmptyState
                                         layout="section"
                                         kind={resultFilter ? 'no-results' : 'no-data'}
@@ -283,7 +296,8 @@ export function AuditTrailPage() {
                                     <TR
                                         key={exec.id}
                                         className="group cursor-pointer"
-                                        onClick={() => navigate(`/controls/${exec.control_id}`)}
+                                        data-register-row={exec.id}
+                                        onClick={() => navigate(`/controls/${exec.control_id}`, { state: reportState })}
                                     >
                                         <TD>
                                             <div className="flex flex-col">
@@ -295,10 +309,22 @@ export function AuditTrailPage() {
                                                 </span>
                                             </div>
                                         </TD>
-                                        <TD>
-                                            <span className="block max-w-[200px] truncate text-sm font-bold text-foreground transition-colors group-hover:text-accent-text">
+                                        <TD className={PINNED_NAME_CLASS}>
+                                            <Link
+                                                to={`/controls/${exec.control_id}`}
+                                                state={reportState}
+                                                data-row-detail=""
+                                                onClick={(event) => event.stopPropagation()}
+                                                aria-label={t('audit_trail.open_control', { name: controlName })}
+                                                className="block max-w-[200px] text-sm font-bold text-foreground underline underline-offset-4 group-hover:text-accent-text focus-ring"
+                                            >
                                                 {controlName}
-                                            </span>
+                                            </Link>
+                                        </TD>
+                                        <TD align="center">
+                                            <Badge tone={resultMeta.tone} icon={resultMeta.icon}>
+                                                {t(resultMeta.labelKey)}
+                                            </Badge>
                                         </TD>
                                         <TD>
                                             <div className="flex items-center gap-2">
@@ -328,22 +354,10 @@ export function AuditTrailPage() {
                                                 <span className="text-xs font-bold text-muted-foreground">{exec.executed_by_name || exec.executed_by?.name || t('common:fallbacks.system')}</span>
                                             </div>
                                         </TD>
-                                        <TD align="center">
-                                            <Badge tone={resultMeta.tone} icon={resultMeta.icon}>
-                                                {t(resultMeta.labelKey)}
-                                            </Badge>
-                                        </TD>
                                         <TD>
                                             <p className="text-xs text-muted-foreground font-medium line-clamp-1 italic max-w-xs">
                                                 "{exec.findings || t('audit_trail.no_findings')}"
                                             </p>
-                                        </TD>
-                                        <TD align="right">
-                                            <RowActionButton
-                                                icon={ChevronRight}
-                                                label={t('audit_trail.open_control', { name: controlName })}
-                                                onClick={() => void navigate(`/controls/${exec.control_id}`)}
-                                            />
                                         </TD>
                                     </TR>
                                 );
@@ -359,7 +373,7 @@ export function AuditTrailPage() {
                 totalPages={Math.ceil(totalCount / limit) || 1}
                 totalItems={totalCount}
                 itemsPerPage={limit}
-                onPageChange={setCurrentPage}
+                onPageChange={(value) => setView(resultFilter, value)}
             />
         </PageContainer>
     );

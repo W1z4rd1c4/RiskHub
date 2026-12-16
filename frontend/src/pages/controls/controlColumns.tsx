@@ -23,14 +23,16 @@ export function buildControlColumns({
     onRestore,
     translate,
 }: BuildControlColumnsOptions): Column<ControlSummary>[] {
+    const canRestore = (control: ControlSummary) => Boolean(control.is_archived && resolveCapabilityFlag(control.capabilities, 'can_restore'));
     return [
         {
             key: 'name',
+            identity: true,
             label: translate('columns.name'),
             sortable: true,
-            render: (control) => (
+            render: (control, _index, nameLink) => (
                 <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-foreground">{control.name}</span>
+                    <span className="text-sm font-bold text-foreground">{nameLink ?? control.name}</span>
                     {pendingChangeKind(control.capabilities) ? (
                         <PendingChangeBadge data-testid={`control-pending-${control.id}`} />
                     ) : null}
@@ -95,9 +97,10 @@ export function buildControlColumns({
         {
             key: 'actions',
             label: '',
+            actionAvailable: canRestore,
             render: (control) => (
                 <div className="text-right flex items-center justify-end gap-2">
-                    {control.is_archived && resolveCapabilityFlag(control.capabilities, 'can_restore') ? (
+                    {canRestore(control) ? (
                         <RowRestoreButton
                             itemName={control.name}
                             onClick={(event) => onRestore(control.id, event)}

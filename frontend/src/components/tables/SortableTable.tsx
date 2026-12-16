@@ -4,7 +4,7 @@
  * Centralizes the accessible table contract (issue #61, spec §4 Phase 3, N16–N18;
  * audit 2026-09-30 §4.13, D14):
  *   - FR-P3-1 keyboard access: sort headers are real buttons inside
- *     `<th scope="col" aria-sort>` (`ui/table` `TH`); an optional trailing chevron
+ *     `<th scope="col" aria-sort>` (`ui/table` `TH`); the identity or a trailing chevron
  *     is a focusable `<Link aria-label="View …">` (the keyboard path to detail).
  *   - D14 / AX-02 row activation: `onRowActivate` (in-page selection) renders a
  *     named button in the first cell (native Enter/Space); a row click
@@ -28,6 +28,8 @@ import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n/hooks';
 import { TableErrorState, useTableErrorContract } from '@/components/tables/tableError';
 import {
+    PINNED_NAME_CLASS,
+    STICKY_HEADER_CLASS,
     TBody,
     TD,
     TH,
@@ -47,7 +49,11 @@ export interface Column<T> {
     key: keyof T | string;
     label: string;
     sortable?: boolean;
-    render?: (item: T, index: number) => React.ReactNode;
+    /** Pin this column and supply its renderer with the named detail link. */
+    identity?: boolean;
+    /** Omit a dedicated action column when no visible row can use it. */
+    actionAvailable?: (item: T) => boolean;
+    render?: (item: T, index: number, nameLink?: React.ReactNode) => React.ReactNode;
     className?: string;
     headerClassName?: string;
 }
@@ -76,7 +82,7 @@ interface SortableTableProps<T> {
     /** Placeholder row count for the loading skeleton (default 5). */
     skeletonRowCount?: number;
     // Keyboard detail path (FR-P3-1, N18).
-    /** Detail-route builder; when set, a focusable trailing `<Link>` chevron is rendered per row. */
+    /** Detail-route builder for the named cell link or fallback chevron. */
     rowHref?: (item: T) => string;
     /** Accessible entity name for the `View …` link label (used with `rowHref`). */
     rowLabel?: (item: T) => string;
@@ -120,7 +126,7 @@ function getItemValue<T extends object>(item: T, key: string): unknown {
 
 export function SortableTable<T extends object>({
     data,
-    columns,
+    columns: suppliedColumns,
     keyExtractor,
     onRowClick,
     className,
@@ -196,14 +202,22 @@ export function SortableTable<T extends object>({
     const hasData = data.length > 0;
     const errorContract = useTableErrorContract({ isError, hasData });
 
-    const hasTrailingCell = Boolean(rowHref || getRowActions);
+    const columns = suppliedColumns.filter((column) => !column.actionAvailable || data.some(column.actionAvailable));
+    const identity = columns.find((col) => col.identity);
+    const linkInName = identity && rowHref && rowLabel && !onRowActivate;
+    const hasTrailingCell = Boolean((rowHref && !linkInName) || getRowActions);
+    const pinnedCell = (col: Column<T>) => cn(
+        identity && density === 'compact' && 'px-2.5 py-2.5',
+        col.identity && PINNED_NAME_CLASS,
+        col.actionAvailable && 'sticky right-0 z-[1] w-px border-l border-border bg-card',
+    );
     // Link-only rows keep the 40px chevron column; row actions shrink-wrap their buttons.
     const trailingCellWidth = getRowActions ? 'w-px whitespace-nowrap' : 'w-[40px]';
     const surfaceClassName = surface === 'card' ? cn(cardClassName({ padding: 'none' }), 'overflow-hidden') : undefined;
     const rowActivationHandler = onRowActivate ?? onRowClick;
 
     const renderHeader = () => (
-        <THead>
+        <THead className={identity && STICKY_HEADER_CLASS}>
             <TR>
                 {columns.map((col) => {
                     const key = String(col.key);
@@ -211,11 +225,13 @@ export function SortableTable<T extends object>({
                     return (
                         <TH
                             key={key}
-                            className={col.headerClassName}
+                            className={cn(col.headerClassName, pinnedCell(col))}
                             onSort={col.sortable ? () => handleSort(key) : undefined}
                             sortDirection={isActiveSort ? currentSortDirection ?? null : null}
                         >
-                            {col.sortable ? col.label : <span className="inline-flex items-center gap-2">{col.label}</span>}
+                            {col.actionAvailable ? <span className="sr-only">{t('tables.row_actions')}</span> : (
+                                col.sortable ? col.label : <span className="inline-flex items-center gap-2">{col.label}</span>
+                            )}
                         </TH>
                     );
                 })}
@@ -244,7 +260,7 @@ export function SortableTable<T extends object>({
                 aria-busy="true"
                 data-testid="sortable-table-skeleton"
             >
-                <Table density={density} regionLabel={resolvedHorizontalRegionLabel}>
+                <Table density={density} bounded={Boolean(identity)} regionLabel={resolvedHorizontalRegionLabel}>
                     {renderHeader()}
                     <TBody>
                         {Array.from({ length: skeletonRowCount }, (_, rowIndex) => (
@@ -272,9 +288,19 @@ export function SortableTable<T extends object>({
     }
 
     const renderCell = (item: T, col: Column<T>, index: number, colIndex: number) => {
+        const nameLink = col === identity && linkInName ? (
+            <Link
+                to={rowHref(item)}
+                aria-label={t('tables.view_entity', { entity: rowLabel(item) })}
+                data-row-detail=""
+                className="rounded-sm underline decoration-muted-foreground/50 underline-offset-4 hover:text-accent-text hover:decoration-current focus-ring"
+            >
+                {rowLabel(item)}
+            </Link>
+        ) : null;
         const content = col.render
-            ? col.render(item, index)
-            : String(getItemValue(item, String(col.key)) ?? '');
+            ? col.render(item, index, nameLink)
+            : nameLink ?? String(getItemValue(item, String(col.key)) ?? '');
         if (colIndex !== 0 || !onRowActivate) return content;
         return (
             <TableRowButton
@@ -288,7 +314,7 @@ export function SortableTable<T extends object>({
     };
 
     const renderTrailingCell = (item: T) => {
-        const link = rowHref ? (
+        const link = rowHref && !linkInName ? (
             <Link
                 to={rowHref(item)}
                 onClick={(event) => event.stopPropagation()}
@@ -320,13 +346,14 @@ export function SortableTable<T extends object>({
         // `Table` scroll container lets dense/wide columns scroll at `>= lg`
         // instead of being clipped.
         <div className={cn(surfaceClassName, className)}>
-            <Table density={density} regionLabel={resolvedHorizontalRegionLabel}>
+            <Table density={density} bounded={Boolean(identity)} regionLabel={resolvedHorizontalRegionLabel}>
                 {renderHeader()}
                 <TBody>
                     {sortedData.map((item, index) => (
                         <TR
                             key={keyExtractor(item)}
-                            className={cn(rowActivationHandler && 'cursor-pointer')}
+                            className={cn(rowActivationHandler && 'cursor-pointer', identity && 'group/record')}
+                            data-register-row={linkInName ? keyExtractor(item) : undefined}
                             onClick={
                                 rowActivationHandler
                                     ? (event) => {
@@ -337,7 +364,10 @@ export function SortableTable<T extends object>({
                             }
                         >
                             {columns.map((col, colIndex) => (
-                                <TD key={String(col.key)} className={col.className}>
+                                <TD key={String(col.key)} className={cn(
+                                    col.className, pinnedCell(col),
+                                    (col.identity || col.actionAvailable) && 'group-hover/record:bg-popover group-focus-within/record:bg-popover',
+                                )}>
                                     {renderCell(item, col, index, colIndex)}
                                 </TD>
                             ))}

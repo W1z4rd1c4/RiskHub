@@ -31,16 +31,17 @@ export function buildRiskColumns({
     getScoreColor,
     handleRestoreRisk,
 }: BuildRiskColumnsParams): Column<RiskSummary>[] {
+    const canRestore = (risk: RiskSummary) => Boolean(risk.is_archived && resolveCapabilityFlag(risk.capabilities, 'can_restore'));
     return [
         {
             key: 'name',
+            identity: true,
             label: t('columns.name'),
-            className: 'w-[450px] min-w-[300px]',
             sortable: true,
-            render: (risk) => (
+            render: (risk, _index, nameLink) => (
                 <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-foreground">{risk.name}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-foreground">{nameLink ?? risk.name}</span>
                         {risk.is_priority && <RiskPriorityBadge />}
                         {pendingChangeKind(risk.capabilities) && (
                             <PendingChangeBadge data-testid={`risk-pending-${risk.id}`} />
@@ -165,9 +166,10 @@ export function buildRiskColumns({
         {
             key: 'actions',
             label: '',
+            actionAvailable: canRestore,
             render: (risk) => (
                 <div className="text-right flex items-center justify-end gap-2">
-                    {risk.is_archived && resolveCapabilityFlag(risk.capabilities, 'can_restore') && (
+                    {canRestore(risk) && (
                         <RowRestoreButton
                             itemName={risk.name}
                             onClick={(e) => handleRestoreRisk(risk.id, e)}

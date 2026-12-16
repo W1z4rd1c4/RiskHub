@@ -26,6 +26,7 @@ import { DetailEditButton } from '@/pages/detail/DetailEditButton';
 import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 import { useRiskDetailState } from '@/pages/detail/useRiskDetailState';
 import { getRiskDisplayStatus } from '@/pages/risks/risksPagePresentation';
+import { useRecordBack } from '@/pages/shared/useRecordBack';
 import { appendRegisterReturnTo, resolveRegisterReturnTo } from '@/pages/shared/registerReturnContext';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { LoadingState } from '@/components/ui/state';
@@ -42,6 +43,7 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
     const [searchParams] = useSearchParams();
     const returnTo = resolveRegisterReturnTo(searchParams.get('return_to'), '/risks');
     const { t } = useTranslation('common');
+    const back = useRecordBack(returnTo, t('risks:actions.back_to_register'));
     const { t: tIssues } = useTranslation('issues');
     const { getColor, getDisplayName } = useRiskTypes();
     const {
@@ -96,9 +98,9 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
     if (loadOutcome === 'unavailable' || !risk) {
         return (
             <DetailLoadUnavailableState
-                backLabel={t('risks:actions.back_to_register')}
+                backLabel={back.label}
                 isRetrying={isRetrying}
-                onBack={() => navigate(returnTo)}
+                onBack={back.onClick}
                 onRetry={resourceId === null ? undefined : () => void refreshData()}
             />
         );
@@ -143,7 +145,7 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
             )}
 
             <EntityDetailHeader
-                back={{ label: t('risks:actions.back_to_register'), onClick: () => void navigate(returnTo) }}
+                back={back}
                 breadcrumbs={[{ label: t('navigation:sidebar.risks'), to: returnTo }, { label: risk.name }]}
                 identifier={risk.risk_id_code}
                 title={risk.name}

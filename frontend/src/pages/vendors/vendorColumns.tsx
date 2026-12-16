@@ -18,14 +18,16 @@ interface BuildVendorColumnsOptions {
 }
 
 export function buildVendorColumns({ onRestore, t }: BuildVendorColumnsOptions): Column<Vendor>[] {
+    const canRestore = (vendor: Vendor) => Boolean(resolveCapabilityFlag(vendor.capabilities, 'can_restore'));
     return [
         {
             key: 'name',
+            identity: true,
             label: t('vendors:columns.name'),
             sortable: true,
-            render: (vendor) => (
+            render: (vendor, _index, nameLink) => (
                 <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-bold text-foreground">{vendor.name}</span>
+                    <span className="text-sm font-bold text-foreground">{nameLink ?? vendor.name}</span>
                     <span className="text-xs text-muted-foreground">
                         {vendor.process || t('vendors:grouping.no_process')}
                     </span>
@@ -104,10 +106,11 @@ export function buildVendorColumns({ onRestore, t }: BuildVendorColumnsOptions):
         {
             key: 'id',
             label: '',
+            actionAvailable: canRestore,
             sortable: false,
             render: (vendor) => (
                 <div className="flex items-center justify-end gap-2">
-                    {resolveCapabilityFlag(vendor.capabilities, 'can_restore') ? (
+                    {canRestore(vendor) ? (
                         <RowRestoreButton
                             itemName={vendor.name}
                             onClick={(event) => onRestore(vendor.id, event)}

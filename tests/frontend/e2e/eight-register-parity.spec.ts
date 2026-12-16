@@ -286,6 +286,8 @@ test.describe('ICT Register — eight-register parity contract (#83)', () => {
                 .getByRole('link', { name: /^(View|Zobrazit) /i })
                 .first();
             await expect(detailLink).toBeVisible();
+            await expect(detailLink).toHaveAttribute('data-row-detail', '');
+            await expect(detailLink).not.toHaveText('');
             const href = await detailLink.getAttribute('href');
             expect(href).toBeTruthy();
             expect(new URL(href!, 'http://riskhub.local').searchParams.get('return_to')).toBe(returnPath);
@@ -312,6 +314,8 @@ test.describe('ICT Register — eight-register parity contract (#83)', () => {
             await waitForRegisterReady(riskManagerPage, contract);
             await expect(riskManagerPage.getByRole('button', { name: /Next|Další/i })).toBeDisabled();
             await expect(riskManagerPage.locator('tbody tr').first()).toBeVisible();
+            await expect(detailLink).toBeFocused();
+            await expect(detailLink).toBeInViewport();
         });
     }
 });

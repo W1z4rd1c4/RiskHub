@@ -5,6 +5,7 @@ import { Pagination } from '@/components/tables/Pagination';
 
 const translations: Record<string, string> = {
     'pagination.showing': 'Showing',
+    'pagination.single_result': '1 result',
     'pagination.to': 'to',
     'pagination.of': 'of',
     'pagination.page': 'Page',
@@ -37,6 +38,11 @@ describe('Pagination', () => {
 
         expect(screen.getByText('No results found')).toBeInTheDocument();
         expect(screen.queryByText('Showing')).not.toBeInTheDocument();
+    });
+
+    it('uses the singular form instead of a one-to-one range for a single result', () => {
+        render(<Pagination currentPage={1} totalPages={1} totalItems={1} itemsPerPage={10} onPageChange={vi.fn()} />);
+        expect(screen.getByText('1 result')).toBeInTheDocument();
     });
 
     it('shows range summary when items exist', () => {

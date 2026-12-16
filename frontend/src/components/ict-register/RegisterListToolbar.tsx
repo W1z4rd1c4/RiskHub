@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
-import { Filter, RefreshCw, Search, X } from 'lucide-react';
+import { Children, useId, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronUp, Filter, RefreshCw, Search, X } from 'lucide-react';
 
+import { useTranslation } from '@/i18n/hooks';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -60,10 +61,16 @@ export function RegisterListToolbar({
     searchPlaceholder,
     testIdPrefix,
 }: RegisterListToolbarProps) {
+    const { t } = useTranslation('common');
+    const [expanded, setExpanded] = useState(true);
+    const filtersId = useId();
+    const hasFields = Children.toArray(children).length > 0;
+    const toggleLabel = expanded ? t('filters.collapse') : t('filters.expand');
+
     return (
-        <Card as="section" className="space-y-4" aria-label={filtersLabel}>
-            <div className="flex flex-col items-start gap-4 xl:flex-row">
-                <label className="relative block w-full min-w-0 flex-1">
+        <Card as="section" padding="compact" className="@container space-y-3" aria-label={filtersLabel}>
+            <div className="flex flex-wrap items-start gap-2">
+                <label className="relative block min-w-48 flex-1">
                     <span className="sr-only">{searchPlaceholder}</span>
                     <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-icon-muted" aria-hidden="true" />
                     <Input
@@ -75,7 +82,7 @@ export function RegisterListToolbar({
                         className="pl-10"
                     />
                 </label>
-                <div className="flex flex-wrap items-start gap-3">
+                <div className="flex max-w-full flex-wrap items-start gap-2 [&_[role=combobox]]:w-auto">
                     {lifecycleControl}
                     <label className="glass relative flex h-10 items-center gap-2 rounded-lg px-3 text-sm text-foreground focus-within:outline-hidden focus-within:ring-1 focus-within:ring-ring">
                         <Filter className="h-4 w-4" aria-hidden="true" />
@@ -91,7 +98,10 @@ export function RegisterListToolbar({
                             aria-label={filtersLabel}
                             value=""
                             onChange={(event) => {
-                                if (event.target.value) onAddFilter(event.target.value);
+                                if (event.target.value) {
+                                    setExpanded(true);
+                                    onAddFilter(event.target.value);
+                                }
                             }}
                         >
                             <option value="">{filtersLabel}</option>
@@ -100,6 +110,19 @@ export function RegisterListToolbar({
                             ))}
                         </NativeSelect>
                     </label>
+                    {hasFields ? (
+                        <Button
+                            variant="secondary"
+                            size="icon"
+                            aria-label={toggleLabel}
+                            title={toggleLabel}
+                            aria-expanded={expanded}
+                            aria-controls={filtersId}
+                            onClick={() => setExpanded(!expanded)}
+                        >
+                            {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+                        </Button>
+                    ) : null}
                     <Button
                         variant="secondary"
                         size="icon"
@@ -114,7 +137,13 @@ export function RegisterListToolbar({
                 </div>
             </div>
 
-            {children ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{children}</div> : null}
+            {hasFields ? (
+                <div id={filtersId} hidden={!expanded}>
+                    <div className="grid items-start gap-2 @lg:grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-4">
+                        {children}
+                    </div>
+                </div>
+            ) : null}
 
             {chips.length > 0 ? (
                 <div className="flex flex-wrap items-center gap-2" aria-live="polite">

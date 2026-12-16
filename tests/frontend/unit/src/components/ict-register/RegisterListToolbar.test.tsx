@@ -28,7 +28,9 @@ function renderToolbar(isLoading = false) {
             search=""
             searchPlaceholder="Search risks"
             testIdPrefix="risks"
-        />,
+        >
+            <label><input type="checkbox" />Optional field</label>
+        </RegisterListToolbar>,
     );
     return { onAddFilter, onRefresh, onRemoveFilter };
 }
@@ -56,6 +58,19 @@ describe('RegisterListToolbar public contract', () => {
 
         expect(addFilter).toHaveFocus();
         expect(visibleControl!.matches(':focus-within')).toBe(true);
+    });
+
+    it('keeps active chips visible when fields are hidden and expands on adding a filter', async () => {
+        const user = userEvent.setup();
+        renderToolbar();
+        const toggle = screen.getByRole('button', { name: 'Hide filter fields' });
+        await user.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Remove Status: Active' })).toBeVisible();
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Add filter' }), 'owner');
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('checkbox')).toBeVisible();
     });
 
     it('uses the shared loading contract for refresh and preserves named chip actions', () => {

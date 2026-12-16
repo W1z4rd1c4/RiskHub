@@ -125,6 +125,7 @@ function PagedSummary({ currentPage, totalPages, totalItems, itemsPerPage }: Pag
     if (totalItems <= 0) {
         return <>{t('labels.no_results')}</>;
     }
+    if (totalItems === 1) return <>{t('pagination.single_result')}</>;
     const startItem = (currentPage - 1) * itemsPerPage + 1;
     const endItem = Math.min(currentPage * itemsPerPage, totalItems);
     return (

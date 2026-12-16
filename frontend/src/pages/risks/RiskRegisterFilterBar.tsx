@@ -90,7 +90,7 @@ export function RiskRegisterFilterBar({
         if (key === 'has_breach' || key === 'critical' || key === 'net_band') setActiveKeys((current) => current.filter((item) => item !== key));
     };
     const facetOption = (option: CollectionFacetOption, label: string) => ({
-        value: option.value, label: `${label} (${option.count})`, disabled: option.disabled,
+        value: option.value, triggerLabel: label, label: `${label} (${option.count})`, disabled: option.disabled,
     });
     const renderOptional = (key: OptionalRiskFilter) => {
         if (key === 'critical') {
@@ -137,7 +137,7 @@ export function RiskRegisterFilterBar({
             filterCountLabel={t('register.filters.active_count', { count: chips.length })}
             filtersLabel={t('register.filters.add')}
             isLoading={isLoading}
-            lifecycleControl={<ThemedSelect value={isPopulationLocked ? 'all' : filters.lifecycle} disabled={isPopulationLocked} onValueChange={(value) => onFilterChange('lifecycle', value as RiskLifecycleFilter)} triggerAriaLabel={t('register.filters.lifecycle')} triggerTestId="risks-lifecycle-filter-trigger" contentTestId="risks-lifecycle-filter-content" optionTestIdPrefix="risks-lifecycle-filter-option" options={['active', 'archived', 'all'].map((value) => ({ value, label: t(`register.lifecycle.${value}`) }))} />}
+            lifecycleControl={<ThemedSelect value={isPopulationLocked ? 'all' : filters.lifecycle} disabled={isPopulationLocked} onValueChange={(value) => onFilterChange('lifecycle', value as RiskLifecycleFilter)} showTriggerLabel triggerAriaLabel={t('register.filters.lifecycle')} triggerTestId="risks-lifecycle-filter-trigger" contentTestId="risks-lifecycle-filter-content" optionTestIdPrefix="risks-lifecycle-filter-option" options={['active', 'archived', 'all'].map((value) => ({ value, label: t(`register.lifecycle.${value}`) }))} />}
             onAddFilter={(key) => setActiveKeys((current) => [...new Set([...current, key as OptionalRiskFilter])])}
             onClearAll={() => { setActiveKeys([]); onClearAll(); }}
             onRefresh={onRefresh}
@@ -149,13 +149,13 @@ export function RiskRegisterFilterBar({
             searchPlaceholder={t('filters.search_placeholder')}
             testIdPrefix="risks"
         >
-            <ThemedSelect value={isPopulationLocked ? '' : filters.status} disabled={isPopulationLocked} onValueChange={(value) => onFilterChange('status', value as RiskRegisterFilters['status'])} allowEmpty emptyLabel={t('filters.all_statuses')} triggerAriaLabel={t('fields.status')} triggerTestId="risks-status-filter-trigger" contentTestId="risks-status-filter-content" optionTestIdPrefix="risks-status-filter-option" options={(facets.status ?? [
+            <ThemedSelect value={isPopulationLocked ? '' : filters.status} disabled={isPopulationLocked} onValueChange={(value) => onFilterChange('status', value as RiskRegisterFilters['status'])} allowEmpty emptyLabel={t('filters.all_statuses')} showTriggerLabel triggerAriaLabel={t('fields.status')} triggerTestId="risks-status-filter-trigger" contentTestId="risks-status-filter-content" optionTestIdPrefix="risks-status-filter-option" options={(facets.status ?? [
                 { value: 'active', label: t('status.active'), count: 0, selected: false, disabled: false },
                 { value: 'emerging', label: t('status.emerging'), count: 0, selected: false, disabled: false },
             ]).filter((option) => option.value !== 'archived').map((option) => facetOption(option, t(`status.${option.value}`, option.label)))} />
             <ThemedSelect value={filters.risk_type} onValueChange={(value) => onFilterChange('risk_type', value)} allowEmpty emptyLabel={t('filters.all_types')} triggerAriaLabel={t('fields.type')} triggerTestId="risks-type-filter-trigger" contentTestId="risks-type-filter-content" optionTestIdPrefix="risks-type-filter-option" options={(facets.risk_type?.length ? facets.risk_type.map((option) => facetOption(option, riskTypeLabel(option.value, option.label))) : riskTypes.map((type) => ({ value: type.code, label: riskTypeLabel(type.code, type.display_name) })))} />
             <label className="flex h-10 items-center gap-2 rounded-lg border border-border bg-tint/5 px-3 text-sm font-medium text-foreground"><Checkbox checked={filters.is_priority === true} onCheckedChange={(checked) => onFilterChange('is_priority', checked ? true : null)} data-testid="risks-priority-filter" />{t('filters.priority_only')}</label>
-            {activeKeys.map((key) => <RegisterFilterCard key={key} removeLabel={t('register.filters.remove', { label: labels[key] })} onRemove={() => remove(key)}>{renderOptional(key)}</RegisterFilterCard>)}
+            {activeKeys.map((key) => <RegisterFilterCard key={key} removeLabel={t('common:filters.remove_control', { label: labels[key] })} onRemove={() => remove(key)}>{renderOptional(key)}</RegisterFilterCard>)}
         </RegisterListToolbar>
     );
 }

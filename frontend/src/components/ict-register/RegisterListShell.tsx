@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Download, Plus } from 'lucide-react';
+import { Download, Plus, Rows3 } from 'lucide-react';
 
 import {
     CollectionGroupDrillDown,
@@ -15,6 +15,28 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useTranslation } from '@/i18n/hooks';
 import type { CollectionGroup } from '@/types/collection';
 import type { RegisterListWorkingSet } from '@/pages/shared/useRegisterUrlWorkingSet';
+
+// A display setting for this tab only. Never persist search terms or record identifiers.
+const DENSITY_KEY = 'riskhub-register-density';
+
+function useRegisterDensity() {
+    const [compact, setCompact] = useState(() => {
+        try {
+            return window.sessionStorage.getItem(DENSITY_KEY) !== 'default';
+        } catch {
+            return true;
+        }
+    });
+    function toggle() {
+        setCompact(!compact);
+        try {
+            window.sessionStorage.setItem(DENSITY_KEY, compact ? 'default' : 'compact');
+        } catch {
+            // The control still works in a browser with storage blocked.
+        }
+    }
+    return { compact, toggle };
+}
 
 export interface RegisterViewOption<TView extends string> {
     value: TView;
@@ -110,6 +132,7 @@ export function RegisterListShell<TItem extends object, TView extends string>({
     views,
 }: RegisterListShellProps<TItem, TView>) {
     const { t } = useTranslation('common');
+    const { compact, toggle } = useRegisterDensity();
     const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
     const { currentPage, viewMode: view, setCurrentPage: onPageChange, updateViewMode: onViewChange } = workingSet;
 
@@ -130,6 +153,7 @@ export function RegisterListShell<TItem extends object, TView extends string>({
 
     const renderTable = (rows: TItem[]) => (
         <SortableTable
+            density={compact ? 'compact' : 'default'}
             data={rows}
             columns={columns}
             keyExtractor={table.keyExtractor}
@@ -206,7 +230,7 @@ export function RegisterListShell<TItem extends object, TView extends string>({
 
     return (
         <>
-            <PageContainer data-testid={`${testIdPrefix}-register-shell`}>
+            <PageContainer className="space-y-4" data-testid={`${testIdPrefix}-register-shell`}>
                 <PageHeader
                     title={title}
                     description={subtitle}
@@ -240,17 +264,30 @@ export function RegisterListShell<TItem extends object, TView extends string>({
                 />
 
                 {/* #187: the register view is a view setting, so the shared segmented control. */}
-                <SegmentedControl
-                    aria-label={t('views.label')}
-                    options={views.map((option) => ({
-                        value: option.value,
-                        label: option.label,
-                        testId: `${testIdPrefix}-view-${option.value}`,
-                    }))}
-                    value={view}
-                    onValueChange={onViewChange}
-                    className="flex w-fit"
-                />
+                <div className="@container grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                    <SegmentedControl
+                        aria-label={t('views.label')}
+                        options={views.map((option) => ({
+                            value: option.value,
+                            label: option.label,
+                            testId: `${testIdPrefix}-view-${option.value}`,
+                        }))}
+                        value={view}
+                        onValueChange={onViewChange}
+                        className="flex w-fit @max-4xl:[&_button]:px-2"
+                    />
+                    <Button
+                        variant="secondary"
+                        size="compact"
+                        aria-pressed={compact}
+                        title={t('tables.compact')}
+                        onClick={toggle}
+                        className="mt-1 aria-pressed:border-accent/40 aria-pressed:bg-accent/10 aria-pressed:text-accent-text"
+                    >
+                        <Rows3 aria-hidden="true" />
+                        <span className="@max-4xl:sr-only">{t('tables.compact')}</span>
+                    </Button>
+                </div>
 
                 {toolbar}
                 {content}

@@ -17,6 +17,7 @@ interface VendorDetailHeaderProps {
     canEdit: boolean;
     canRestore: boolean;
     onArchive: () => void;
+    backLabel?: string;
     onBack: () => void;
     onEdit: () => void;
     onOpenIssueModal: () => void;
@@ -32,6 +33,7 @@ export function VendorDetailHeader({
     canEdit,
     canRestore,
     onArchive,
+    backLabel,
     onBack,
     onEdit,
     onOpenIssueModal,
@@ -46,7 +48,7 @@ export function VendorDetailHeader({
 
     return (
         <EntityDetailHeader
-            back={{ label: t('actions.back_to_register'), onClick: onBack }}
+            back={{ label: backLabel ?? t('actions.back_to_register'), onClick: onBack }}
             breadcrumbs={[{ label: t('title'), to: registerHref }, { label: vendor.name }]}
             identifier={vendor.registration_id}
             title={vendor.name}

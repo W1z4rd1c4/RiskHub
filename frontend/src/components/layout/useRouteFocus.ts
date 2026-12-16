@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useRecordReturnFocus } from './useRecordReturnFocus';
 
 /** Marker on the page `h1` (`PageHeader`, `EntityDetailHeader`). */
 const PAGE_TITLE_SELECTOR = '[data-page-title]';
@@ -89,5 +90,6 @@ export function useRouteFocus(mainRef: RefObject<HTMLElement | null>): string {
         };
     }, [mainRef, pathname]);
 
+    useRecordReturnFocus(mainRef);
     return announcement;
 }

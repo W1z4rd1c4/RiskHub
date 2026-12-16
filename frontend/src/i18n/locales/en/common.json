@@ -5,6 +5,8 @@
       "pending_change_exists": "A change is already pending. Cancel or resolve it before submitting another."
   },
   "actions": {
+    "back_to_quality": "Back to data quality",
+    "back_to_executions": "Back to execution history",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -295,6 +297,7 @@
     "confirm": "Cancel request"
   },
   "pagination": {
+    "single_result": "1 result",
     "page": "Page",
     "of": "of",
     "showing": "Showing",
@@ -394,6 +397,9 @@
     "cancel_request": "Cancel request"
   },
   "filters": {
+    "remove_control": "Remove filter control for {{label}}",
+    "collapse": "Hide filter fields",
+    "expand": "Show filter fields",
     "all": "All",
     "all_departments": "All Departments",
     "all_statuses": "All Statuses",
@@ -643,6 +649,8 @@
     "critical": "Critical"
   },
   "tables": {
+    "more_columns_left": "More columns to the left",
+    "compact": "Compact rows",
     "items": "Items",
     "active": "Active",
     "items_count": "{{count}} items",

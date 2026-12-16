@@ -28,14 +28,16 @@ export function buildKriColumns({
     onRestore: (kriId: number, event: MouseEvent) => void | Promise<void>;
     t: SafeTFunction;
 }): Column<KeyRiskIndicator>[] {
+    const canRestore = (kri: KeyRiskIndicator) => Boolean(kri.is_archived && resolveCapabilityFlag(kri.capabilities, 'can_restore'));
     const formatNumber = (value: number) => formatMetricNumberValue(value, language);
     return [
         {
             key: 'metric_name',
+            identity: true,
             label: t('kris:columns.metric'),
             sortable: true,
-            render: (kri) => <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-foreground">{kri.metric_name}</span>
+            render: (kri, _index, nameLink) => <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-foreground">{nameLink ?? kri.metric_name}</span>
                 {hasPendingKriApproval(kri) ? <PendingChangeBadge data-testid={`kri-pending-${kri.id}`} /> : null}
             </div>,
         },
@@ -91,8 +93,9 @@ export function buildKriColumns({
         {
             key: 'actions',
             label: '',
+            actionAvailable: canRestore,
             render: (kri) => <div className="flex items-center justify-end gap-2">
-                {kri.is_archived && resolveCapabilityFlag(kri.capabilities, 'can_restore') ? <RowRestoreButton
+                {canRestore(kri) ? <RowRestoreButton
                     itemName={kri.metric_name}
                     onClick={(event) => onRestore(kri.id, event)}
                     data-testid={`kri-unarchive-${kri.id}`}

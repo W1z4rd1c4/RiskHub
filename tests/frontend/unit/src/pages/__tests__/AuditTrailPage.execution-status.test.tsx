@@ -183,7 +183,7 @@ describe('AuditTrailPage execution status rendering', () => {
         screen.getAllByRole('columnheader').forEach((header) => expect(header).toHaveAttribute('scope', 'col'));
         expect(screen.getByText('controls:executions.issues_found').closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
         // AX-02: the row is also reachable by keyboard through the named chevron action.
-        expect(screen.getByRole('button', { name: 'audit_trail.open_control' })).toHaveAttribute('type', 'button');
+        expect(screen.getByRole('link', { name: 'audit_trail.open_control' })).toHaveAttribute('href', '/controls/9');
     });
 
     it('marks the CSV action busy while the download runs (FB-02)', async () => {
@@ -427,7 +427,7 @@ describe('AuditTrailPage execution status rendering', () => {
 
         expect(await screen.findByRole('alert')).toHaveTextContent('common:export.errors.failed');
         expect(screen.getByRole('combobox', { name: 'audit_trail.columns.result' })).toHaveTextContent('results.failed');
-        expect(screen.getByTestId('location')).toHaveTextContent('/audit-trail?source=audit#history');
+        expect(screen.getByTestId('location')).toHaveTextContent('/audit-trail?source=audit&result=failed#history');
 
         await userEvent.click(screen.getByRole('button', { name: 'common:actions.retry' }));
         await waitFor(() => expect(downloadAuditTrailCsvMock).toHaveBeenCalledTimes(2));
@@ -577,7 +577,25 @@ describe('AuditTrailPage execution status rendering', () => {
         expect(await screen.findByText('Recovered Review Control')).toBeInTheDocument();
     });
 
-    it('opens the control from the named row chevron with the keyboard (AX-01/AX-02)', async () => {
+    it('restores page and result from a link and resets pagination when a different result is chosen', async () => {
+        getExecutionsMock.mockResolvedValue(executionResponse());
+        render(
+            <MemoryRouter initialEntries={['/audit-trail?result=warning&page=2']}>
+                <AuditTrailPage />
+                <LocationProbe />
+            </MemoryRouter>,
+        );
+        await screen.findByText('Quarterly Review Control');
+        expect(getExecutionsMock).toHaveBeenLastCalledWith({ limit: 50, skip: 50, result: 'warning' });
+        const result = screen.getByRole('combobox', { name: 'audit_trail.columns.result' });
+        expect(result).toHaveTextContent('executions.issues_found');
+        await userEvent.click(result);
+        await userEvent.click(screen.getByText('results.passed'));
+        await waitFor(() => expect(getExecutionsMock).toHaveBeenLastCalledWith({ limit: 50, skip: 0, result: 'passed' }));
+        expect(screen.getByTestId('location').textContent).toBe('/audit-trail?result=passed');
+    });
+
+    it('opens the control from the named row link with the keyboard (AX-01/AX-02)', async () => {
         getExecutionsMock.mockResolvedValue(executionResponse());
         const user = userEvent.setup();
 
@@ -588,9 +606,9 @@ describe('AuditTrailPage execution status rendering', () => {
             </MemoryRouter>,
         );
 
-        const chevron = await screen.findByRole('button', { name: 'audit_trail.open_control' });
-        expect(chevron).toHaveAttribute('type', 'button');
-        chevron.focus();
+        const link = await screen.findByRole('link', { name: 'audit_trail.open_control' });
+        expect(link).toHaveAttribute('href', '/controls/9');
+        link.focus();
         await user.keyboard('{Enter}');
 
         expect(screen.getByTestId('location')).toHaveTextContent('/controls/9');

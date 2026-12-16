@@ -74,10 +74,9 @@ export function IssuesFilterBar({ facets, filters, isLoading, onClearAll, onFilt
         filterCountLabel={t('register.filters.active_count', { count: chips.length })}
         filtersLabel={t('register.filters.add')}
         isLoading={isLoading}
-        lifecycleControl={<div className="flex flex-wrap gap-3">
+        lifecycleControl={<div className="flex flex-wrap gap-2">
             <ThemedSelect value={filters.status} onValueChange={(value) => onFilterChange('status', value as IssueStatus | '')} allowEmpty emptyLabel={t('filters.all_statuses')} triggerAriaLabel={t('columns.status')} triggerTestId="issues-status-filter-trigger" contentTestId="issues-status-filter-content" optionTestIdPrefix="issues-status-filter-option" options={issueStatusFacetOptions(facets.status, filters.status).map((option) => ({ value: option.value, label: `${t(`status.${option.value}`, option.label)} (${option.count})`, disabled: option.disabled }))} />
             <ThemedSelect value={filters.severity} onValueChange={(value) => onFilterChange('severity', value as IssueSeverityFilter | '')} allowEmpty emptyLabel={t('filters.all_severities')} triggerAriaLabel={t('columns.severity')} triggerTestId="issues-severity-filter-trigger" contentTestId="issues-severity-filter-content" optionTestIdPrefix="issues-severity-filter-option" options={issueSeverityFacetOptions(facets.severity, filters.severity).map((option) => ({ value: option.value, label: `${t(`severity.${option.value}`, option.label)} (${option.count})`, disabled: option.disabled }))} />
-            <label className="flex h-10 items-center gap-2 rounded-lg border border-border bg-tint/5 px-3 text-sm text-foreground"><Checkbox checked={filters.include_closed} onCheckedChange={(checked) => onFilterChange('include_closed', checked)} data-testid="issues-include-closed-filter" />{t('filters.include_closed')}</label>
         </div>}
         onAddFilter={(key) => setActiveKeys((current) => [...new Set([...current, key as OptionalIssueFilter])])}
         onClearAll={() => { setActiveKeys([]); onClearAll(); }}
@@ -90,9 +89,10 @@ export function IssuesFilterBar({ facets, filters, isLoading, onClearAll, onFilt
         searchPlaceholder={t('filters.search_placeholder')}
         testIdPrefix="issues"
     >
-        <label className="flex items-center gap-2 rounded-xl border border-border bg-nested p-3 text-sm text-foreground"><Checkbox checked={filters.overdue} onCheckedChange={(checked) => onFilterChange('overdue', checked)} data-testid="issues-overdue-filter" />{t('filters.overdue_only')}</label>
-        <label className="flex items-center gap-2 rounded-xl border border-border bg-nested p-3 text-sm text-foreground"><Checkbox checked={filters.exclude_active_exceptions} onCheckedChange={(checked) => onFilterChange('exclude_active_exceptions', checked)} data-testid="issues-exclude-exceptions-filter" />{t('filters.exclude_active_exceptions')}</label>
-        {activeKeys.map((key) => <RegisterFilterCard key={key} removeLabel={t('register.filters.remove', { label: labels[key] })} onRemove={() => remove(key)}>
+        <label className="flex h-full min-h-10 items-center gap-2 rounded-lg border border-border bg-nested px-3 py-1 text-sm text-foreground"><Checkbox checked={filters.include_closed} onCheckedChange={(checked) => onFilterChange('include_closed', checked)} data-testid="issues-include-closed-filter" />{t('filters.include_closed')}</label>
+        <label className="flex h-full min-h-10 items-center gap-2 rounded-lg border border-border bg-nested px-3 py-1 text-sm text-foreground"><Checkbox checked={filters.overdue} onCheckedChange={(checked) => onFilterChange('overdue', checked)} data-testid="issues-overdue-filter" />{t('filters.overdue_only')}</label>
+        <label className="flex h-full min-h-10 items-center gap-2 rounded-lg border border-border bg-nested px-3 py-1 text-sm text-foreground"><Checkbox checked={filters.exclude_active_exceptions} onCheckedChange={(checked) => onFilterChange('exclude_active_exceptions', checked)} data-testid="issues-exclude-exceptions-filter" />{t('filters.exclude_active_exceptions')}</label>
+        {activeKeys.map((key) => <RegisterFilterCard key={key} removeLabel={t('common:filters.remove_control', { label: labels[key] })} onRemove={() => remove(key)}>
             <ThemedSelect value={String(filters[key] ?? '')} onValueChange={(value) => key === 'remediation_status' ? onFilterChange('remediation_status', value as IssueRegisterFilters['remediation_status']) : onFilterChange(key, value ? Number(value) : null)} allowEmpty emptyLabel={t('common:filters.all')} triggerAriaLabel={labels[key]} options={withCounts(facetFor(key)).map((option) => key === 'remediation_status' ? { ...option, label: t(`remediation_status.${option.value}`, option.label) } : option)} />
         </RegisterFilterCard>)}
     </RegisterListToolbar>;

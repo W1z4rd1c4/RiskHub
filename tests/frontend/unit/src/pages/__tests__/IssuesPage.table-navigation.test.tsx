@@ -67,7 +67,10 @@ describe('IssuesPage table navigation', () => {
 
         const rowTitle = await screen.findByText('Patch Vulnerability');
         expect(await screen.findByText('Control Evidence Review')).toBeInTheDocument();
-        fireEvent.click(rowTitle);
+        const row = rowTitle.closest('tr');
+        expect(rowTitle.closest('a')).toHaveAttribute('href', '/issues/42?return_to=%2Fissues');
+        if (!row) throw new Error('Missing issue row');
+        fireEvent.click(row);
 
         expect(mockNavigate).toHaveBeenCalledWith('/issues/42?return_to=%2Fissues');
     });

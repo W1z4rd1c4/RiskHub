@@ -84,7 +84,7 @@ function RemoteMultiFilter({ definition, label, onChange, selectedIds }: RemoteM
                     const checked = selectedIds.includes(option.id);
                     return (
                         <label key={option.id} className="flex items-start gap-2 rounded p-1.5 text-xs text-foreground hover:bg-tint/5">
-                            <Checkbox
+                            <Checkbox value={option.id}
                                 checked={checked}
                                 disabled={option.disabled && !checked}
                                 data-testid={`threats-filter-${definition.key}-option-${option.id}`}
@@ -128,7 +128,7 @@ function FacetMultiFilter({
                     return (
                         <label key={option.value} className="flex items-center justify-between gap-2 rounded p-1.5 text-xs text-foreground hover:bg-tint/5">
                             <span className="flex items-center gap-2">
-                                <Checkbox
+                                <Checkbox value={option.value}
                                     checked={checked}
                                     disabled={option.disabled && !checked}
                                     onChange={() => onChange(checked
@@ -276,7 +276,7 @@ export function ThreatRegisterFilterBar({
                 <ThemedSelect
                     value={filters.lifecycle}
                     onValueChange={(value) => onFilterChange('lifecycle', value as ThreatLifecycleFilter)}
-                    triggerAriaLabel={t('register.filters.lifecycle')}
+                    showTriggerLabel triggerAriaLabel={t('register.filters.lifecycle')}
                     triggerTestId="threats-status-filter-trigger"
                     contentTestId="threats-status-filter-content"
                     optionTestIdPrefix="threats-status-filter-option"
@@ -310,7 +310,7 @@ export function ThreatRegisterFilterBar({
                 const definition = THREAT_REGISTER_CONFIG.filters.find((candidate) => candidate.key === key);
                 if (!definition) return null;
                 return (
-                    <RegisterFilterCard key={key} removeLabel={t('register.filters.remove', { label: labels[key] })} onRemove={() => removeFilter(key)}>
+                    <RegisterFilterCard key={key} removeLabel={t('common:filters.remove_control', { label: labels[key] })} onRemove={() => removeFilter(key)}>
                         {renderControl(definition)}
                     </RegisterFilterCard>
                 );

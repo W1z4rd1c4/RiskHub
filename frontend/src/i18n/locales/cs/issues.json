@@ -1,5 +1,7 @@
 {
   "title": "Nálezy",
+  "overdue": "Po termínu",
+  "active_exception": "Aktivní výjimka",
   "page_subtitle": "Sledujte nápravu, výjimky a validaci uzavření.",
   "new_page": {
     "title": "Vytvořit nález"

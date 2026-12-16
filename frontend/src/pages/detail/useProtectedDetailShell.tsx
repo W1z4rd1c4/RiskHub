@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { useRecordBack } from '@/pages/shared/useRecordBack';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -118,6 +119,7 @@ export function useProtectedDetailShell({
         current.epoch === owner.epoch ? { ...current, value: { ...current.value, ...patch } } : current
     ));
     const messages = protectedDetailMessages(t, namespace, dialogs.archive?.name ?? '');
+    const recordBack = useRecordBack(returnTo, messages.backToRegister);
     const feedback = useFeedback();
     const announceApprovalQueued = useApprovalQueued();
 
@@ -175,13 +177,14 @@ export function useProtectedDetailShell({
     const pending = resource?.pending_change;
     return {
         returnTo,
+        recordBack,
         openArchive: () => {
             if (resource) update({ archive: { id: resource.id, name: targetName }, archiveError: null });
         },
         loadState: loadOutcome === 'loading' ? (loading ?? <LoadingState layout="page" label={tCommon('loading.generic')} />)
             : loadOutcome === 'unavailable' || (loadOutcome !== 'disabled' && !resource) ? (
-                <DetailLoadUnavailableState backLabel={messages.backToRegister} isRetrying={isRetrying}
-                    onBack={() => navigate(returnTo)} onRetry={resourceId === null ? undefined : () => void refresh()} />
+                <DetailLoadUnavailableState backLabel={recordBack.label} isRetrying={isRetrying}
+                    onBack={recordBack.onClick} onRetry={resourceId === null ? undefined : () => void refresh()} />
             ) : null,
         staleWarning: loadOutcome === 'stale-with-error'
             ? <DetailStaleWarning isRetrying={isRetrying} onRetry={() => void refresh()} /> : null,

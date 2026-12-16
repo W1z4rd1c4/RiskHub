@@ -145,6 +145,9 @@ async function expectTableKeyboardReach(page: Page, route: '/risks' | '/threats'
         await page.keyboard.press('ArrowRight');
     }
 
+    const name = viewport.locator('a[data-row-detail]').first();
+    await expectContained(name, viewport, `${route} pinned name after keyboard scroll`);
+    await expect(page.getByText('More columns to the left')).toBeVisible();
     const finalColumn = viewport.getByRole('columnheader').last();
     await expectContained(finalColumn, viewport, `${route} final column after keyboard scroll`);
     await expect(page.getByText('More columns to the right')).toHaveCount(0);
@@ -339,14 +342,20 @@ test.describe('Supported desktop resilience (#156)', () => {
     test('updates the Risks table overflow contract across live resizes without reload', async ({ riskManagerPage }) => {
         await setLocale(riskManagerPage, 'en');
         await riskManagerPage.setViewportSize({ width: 2600, height: 900 });
-        await visit(riskManagerPage, '/risks');
+        // Use one result to isolate horizontal overflow from a tall, vertically scrollable page.
+        await visit(riskManagerPage, `/risks?q=${encodeURIComponent(E2E_RISKS.ARCHIVE_ACTIVE_PAIR.name)}`);
+        await expect(riskManagerPage.locator('tbody a[data-row-detail]')).toHaveCount(1);
         const viewport = riskManagerPage.getByRole('region', { name: 'Scrollable data table' });
         await expect(viewport).toHaveAttribute('tabindex', '-1');
         await expect(riskManagerPage.getByText('More columns to the right')).toHaveCount(0);
 
-        await riskManagerPage.setViewportSize({ width: 1440, height: 900 });
+        await riskManagerPage.setViewportSize({ width: 1024, height: 900 });
         await expect(viewport).toHaveAttribute('tabindex', '0');
         await expect(riskManagerPage.getByText('More columns to the right')).toBeVisible();
+
+        await riskManagerPage.setViewportSize({ width: 1440, height: 900 });
+        await expect(viewport).toHaveAttribute('tabindex', '-1');
+        await expect(riskManagerPage.getByText('More columns to the right')).toHaveCount(0);
 
         await riskManagerPage.setViewportSize({ width: 2600, height: 900 });
         await expect(viewport).toHaveAttribute('tabindex', '-1');
@@ -355,13 +364,13 @@ test.describe('Supported desktop resilience (#156)', () => {
 
     test('reveals the final seeded Risks column using literal Arrow keys', async ({ riskManagerPage }) => {
         await setLocale(riskManagerPage, 'en');
-        await riskManagerPage.setViewportSize({ width: 1440, height: 900 });
+        await riskManagerPage.setViewportSize({ width: 1024, height: 900 });
         await expectTableKeyboardReach(riskManagerPage, '/risks');
     });
 
     test('reveals the final seeded Threats column using literal Arrow keys', async ({ riskManagerPage }) => {
         await setLocale(riskManagerPage, 'en');
-        await riskManagerPage.setViewportSize({ width: 1440, height: 900 });
+        await riskManagerPage.setViewportSize({ width: 1024, height: 900 });
         await expectTableKeyboardReach(riskManagerPage, '/threats');
     });
 

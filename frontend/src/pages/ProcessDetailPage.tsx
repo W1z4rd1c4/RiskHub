@@ -92,7 +92,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
         setProcess,
     } = useProcessDetailState({ mode });
 
-    const { returnTo, openArchive, loadState, staleWarning, pendingChangePanel, pendingCancellationDialog, archiveDialog } = useProtectedDetailShell({
+    const { returnTo, recordBack, openArchive, loadState, staleWarning, pendingChangePanel, pendingCancellationDialog, archiveDialog } = useProtectedDetailShell({
         entity: 'process', namespace: 'processes', resource: process, resourceId: processId,
         targetName: process?.l1_process ?? '', loadOutcome, isRetrying, refresh: fetchProcess,
         archive: (id, reason) => processApi.archiveProcess(id, reason ?? ''),
@@ -266,7 +266,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
             {ownershipAlert()}
 
             <EntityDetailHeader
-                back={{ ...backToRegister, testId: 'process-detail-back' }}
+                back={{ ...recordBack, testId: 'process-detail-back' }}
                 breadcrumbs={[{ label: t('title'), to: returnTo }, { label: process.l1_process }]}
                 identifier={process.f_code}
                 title={process.l1_process}

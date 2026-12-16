@@ -88,7 +88,7 @@ function RemoteMultiFilter({ definition, label, onChange, selectedIds }: RemoteP
                     const checked = selectedIds.includes(option.id);
                     return (
                         <label key={option.id} className="flex items-start gap-2 rounded p-1.5 text-xs text-foreground hover:bg-tint/5">
-                            <Checkbox checked={checked} disabled={option.disabled && !checked}
+                            <Checkbox value={option.id} checked={checked} disabled={option.disabled && !checked}
                                 data-testid={`assets-filter-${definition.key}-option-${option.id}`}
                                 onChange={() => onChange(checked ? selectedIds.filter((id) => id !== option.id) : [...selectedIds, option.id])}
                                 className="mt-0.5" />
@@ -115,7 +115,7 @@ function FacetMultiFilter({ definition, label, onChange, options, selected }: {
                 {options.map((option) => {
                     const checked = selected.includes(option.value);
                     return <label key={option.value} className="flex items-center justify-between gap-2 rounded p-1.5 text-xs text-foreground hover:bg-tint/5">
-                        <span className="flex items-center gap-2"><Checkbox checked={checked} disabled={option.disabled && !checked}
+                        <span className="flex items-center gap-2"><Checkbox value={option.value} checked={checked} disabled={option.disabled && !checked}
                             onChange={() => onChange(checked ? selected.filter((value) => value !== option.value) : [...selected, option.value])}
                             />{option.label}</span>
                         <span className="tabular-nums text-muted-foreground">{option.count}</span>
@@ -181,7 +181,7 @@ export function AssetRegisterFilterBar({ facets, filters, isLifecycleLocked = fa
         availableFilters={ASSET_REGISTER_CONFIG.filters.filter(({ key }) => !activeKeys.includes(key)).map(({ key }) => ({ value: key, label: labels[key] }))}
         chips={chips} clearAllLabel={t('register.filters.clear_all')} filterCountLabel={t('register.filters.active_count', { count: chips.length })}
         filtersLabel={t('register.filters.add')} isLoading={isLoading}
-        lifecycleControl={<ThemedSelect value={isLifecycleLocked ? 'all' : filters.lifecycle} disabled={isLifecycleLocked} onValueChange={(value) => onFilterChange('lifecycle', value as AssetLifecycleFilter)} triggerAriaLabel={t('register.filters.lifecycle')} triggerTestId="assets-status-filter-trigger" contentTestId="assets-status-filter-content" optionTestIdPrefix="assets-status-filter-option"
+        lifecycleControl={<ThemedSelect value={isLifecycleLocked ? 'all' : filters.lifecycle} disabled={isLifecycleLocked} onValueChange={(value) => onFilterChange('lifecycle', value as AssetLifecycleFilter)} showTriggerLabel triggerAriaLabel={t('register.filters.lifecycle')} triggerTestId="assets-status-filter-trigger" contentTestId="assets-status-filter-content" optionTestIdPrefix="assets-status-filter-option"
             options={['active', 'archived', 'all'].map((value) => ({ value, label: t(`register.lifecycle.${value}`), disabled: value === 'all' ? false : Boolean(facets.lifecycle?.find((item) => item.value === value)?.disabled && filters.lifecycle !== value) }))} />}
         onAddFilter={(key) => setActiveKeys((current) => [...new Set([...current, key as AssetFilterKey])])}
         onClearAll={() => { setActiveKeys([]); onClearAll(); }} onRefresh={onRefresh} onRemoveFilter={removeFilter}
@@ -189,7 +189,7 @@ export function AssetRegisterFilterBar({ facets, filters, isLifecycleLocked = fa
         search={search} searchPlaceholder={t('filters.search_placeholder')} testIdPrefix="assets">
         {activeKeys.map((key) => {
             const definition = ASSET_REGISTER_CONFIG.filters.find((item) => item.key === key);
-            return definition ? <RegisterFilterCard key={key} removeLabel={t('register.filters.remove', { label: labels[key] })} onRemove={() => removeFilter(key)}>
+            return definition ? <RegisterFilterCard key={key} removeLabel={t('common:filters.remove_control', { label: labels[key] })} onRemove={() => removeFilter(key)}>
                 {renderControl(definition)}
             </RegisterFilterCard> : null;
         })}

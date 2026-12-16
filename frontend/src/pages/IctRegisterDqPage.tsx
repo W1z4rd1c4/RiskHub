@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, CircleDashed } from 'lucide-react';
 
+import { reportOrigin } from '@/pages/shared/useRecordBack';
 import { RegisterExportLink } from '@/components/ict-register/RegisterExportLink';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -95,12 +96,17 @@ function ViolatingRows({
     onPage: (offset: number) => void;
 }) {
     const { t } = useTranslation('ictRegisterDq');
-    const rows = detail?.page?.items ?? check.violating_rows;
+    const [search] = useSearchParams();
+    const origin = reportOrigin('quality', search);
     const page = detail?.page;
-    const showRows = !detail?.isLoading && !detail?.hasError;
+    // The catalog contains a preview, not necessarily the requested page. Do
+    // not expose a link that disappears when the detail request starts.
+    const pending = !detail || detail.isLoading;
+    const rows = page?.items ?? [];
+    const showRows = !pending && !detail?.hasError;
     return (
         <div className="mt-3 border-t border-tint/10 pt-3 space-y-1.5">
-            {detail?.isLoading ? (
+            {pending ? (
                 <p role="status" className="text-muted-foreground text-sm">
                     {t('rows_loading')}
                 </p>
@@ -132,11 +138,14 @@ function ViolatingRows({
                       return (
                           <div
                               key={`${row.entity_type}-${row.entity_id}-${index}`}
+                              data-register-row={`${check.check_id}-${row.entity_type}-${row.entity_id}`}
                               className="text-sm"
                           >
                               {path ? (
                                   <Link
                                       to={path}
+                                      data-row-detail=""
+                                      state={origin}
                                       className="text-foreground hover:text-accent-text transition-colors underline decoration-border hover:decoration-accent"
                                   >
                                       {label}
