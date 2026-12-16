@@ -106,10 +106,14 @@ test.describe('desktop control-system geometry (#155)', () => {
                         const context = document.createElement('canvas').getContext('2d');
                         if (!(element instanceof HTMLInputElement) || !context) throw new Error('Cannot measure search hint');
                         context.font = style.font;
+                        // Search inputs can exclude padding from clientWidth. Start at the
+                        // rendered border box so each inset is deducted exactly once.
+                        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+                        const borders = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
                         return {
                             text: element.placeholder,
                             required: context.measureText(element.placeholder).width,
-                            available: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                            available: element.getBoundingClientRect().width - borders - padding,
                         };
                     });
                     await expect(search).toHaveAccessibleName(hint.text);
