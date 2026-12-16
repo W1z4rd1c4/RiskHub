@@ -43,6 +43,54 @@ def native_plan(tmp_path):
     }
 
 
+def test_native_operator_prepares_a_nonlogin_nginx_worker_before_install(native_plan):
+    _, steps = native_plan
+    command = steps["p3_native_operator"].command
+    # Each privileged operation must target only the disposable container.
+    prefix = command[command.index("docker exec "):].split(" apk add", 1)[0]
+    assert prefix.startswith('docker exec "$(grep -Ex "[0-9a-f]{64}" ')
+    setup = command[command.index(prefix):].split("; ")
+    assert setup == [
+        f"{prefix} apk add --no-cache bash curl docker-cli openssl shadow",
+        f"{prefix} groupadd --system nginx",
+        f"{prefix} useradd --system --gid nginx --no-create-home --home-dir /var/lib/nginx --shell /bin/false nginx",
+        f"{prefix} apk add --no-cache nginx",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("args", "docker_rc", "expected"),
+    [
+        ("/home/riskhub/.local/bin/uvicorn app.main:app --workers 1", 0, True),
+        ("uvicorn another.app:app", 0, False),
+        ("uvicorn app.main:app --workers 1", 1, False),
+    ],
+)
+def test_scheduler_checks_live_processes_without_in_image_ps(native_plan, args, docker_rc, expected):
+    from prod_readiness_audit.phases import build_prod_readiness_phases
+
+    state, _ = native_plan
+    step, = (
+        step for phase in build_prod_readiness_phases(state) for step in phase.commands
+        if step.command_id == "p3_scheduler_ps"
+    )
+    assert step.required
+    stub = """docker() {
+        [[ "$*" == "top riskhub-backend-scheduler -eo pid,comm,args" ]] || return 99
+        echo "PID COMMAND COMMAND"
+        echo "100 python $TEST_ARGS"
+        return "$TEST_DOCKER_RC"
+    }
+    """
+    result = subprocess.run(
+        ["bash", "-c", stub + step.command],
+        capture_output=True,
+        env={**os.environ, "TEST_ARGS": args, "TEST_DOCKER_RC": str(docker_rc)},
+        timeout=10,
+    )
+    assert (result.returncode == 0) is expected
+
+
 def test_native_plan_rehearses_compatible_rollback_and_fails_closed(native_plan):
     from prod_readiness_audit.scoring import evaluate_mandatory_controls
 

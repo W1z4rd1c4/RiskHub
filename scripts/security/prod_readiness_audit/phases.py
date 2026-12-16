@@ -226,7 +226,13 @@ def _native_lifecycle(
                 '-v "$volume:$root" -e RISKHUB_RUNTIME_DIR="$root/runtime" '
                 "-e PYTHONPATH=/app:/work/scripts/security -e PYTHONUSERBASE=/home/riskhub/.local "
                 "--entrypoint /bin/sleep riskhub-backend-db:verify-prod-install-scripts 10800; "
-                f"{command} apk add --no-cache bash curl docker-cli nginx openssl",
+                # Alpine's nginx installer assumes BusyBox adduser/addgroup.
+                # Prepare a locked worker identity only in the disposable operator.
+                f"{command} apk add --no-cache bash curl docker-cli openssl shadow; "
+                f"{command} groupadd --system nginx; "
+                f"{command} useradd --system --gid nginx --no-create-home "
+                "--home-dir /var/lib/nginx --shell /bin/false nginx; "
+                f"{command} apk add --no-cache nginx",
                 timeout_sec=600,
             ),
             ProdReadinessCommand(
@@ -710,8 +716,9 @@ def build_prod_readiness_phases(
                 ),
                 ProdReadinessCommand(
                     "p3_scheduler_ps",
-                    "docker exec riskhub-backend-scheduler sh -lc "
-                    + shlex.quote("ps -eo pid,comm,args | grep uvicorn | grep -v grep"),
+                    # Inspect actual processes without requiring ps in the image.
+                    "set -o pipefail; docker top riskhub-backend-scheduler -eo pid,comm,args "
+                    "| grep -F 'uvicorn app.main:app'",
                 ),
                 ProdReadinessCommand(
                     "p3_frontend_uid", "docker exec riskhub-frontend id -u"
