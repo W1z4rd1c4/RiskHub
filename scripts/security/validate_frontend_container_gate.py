@@ -77,10 +77,10 @@ EXPECTED_PRODUCTION_STEP_NAMES = [
 ]
 EXPECTED_BACKEND_RUN_STEP_SHA256 = {
     "Generate Backend SBOM (Syft)": (
-        "aeb2a763e8b61ffe5a892c4cb960671af04fd95cd144e108df88080db96945ee"
+        "f99d7777552c592abf0244a8143bc4ab050cc4773b0fefa05c0122c107fb0508"
     ),
     "Run Grype on Backend SBOM": (
-        "cf0de02ad896a7cc09efe88c5955e14ceca4ea445feeac508e207d8bb382d147"
+        "02e5d36225d7d7c357184afa916396008ef6867382dd1532fbe642076dbc618e"
     ),
     "Fail on unresolved Grype HIGH/CRITICAL": (
         "168646568c5ce6ce70ecab7051066616e1b1a6ea9f4a54e45e9250be11689edb"
@@ -90,7 +90,7 @@ EXPECTED_BACKEND_RUN_STEP_SHA256 = {
 # Grype table or the --fail-on high exit (redirects, wrappers, filters, attach flags).
 EXPECTED_DBTASKS_RUN_STEP_SHA256 = {
     "Generate and Scan Backend DB Tasks SBOM": (
-        "9e486d4f45ad30ff3f41375857546c5153d06d1db1f6f7d306a8cc129b914f92"
+        "06bb441f2c18d8f9e3131936adec009915c3bc53bb77ecb64f3e0451dc114260"
     ),
 }
 EXPECTED_STATUS_RECORD_COMMAND = (
@@ -123,6 +123,7 @@ EXPECTED_PRODUCTION_ARTIFACT_PATHS = frozenset(
         "trivy-frontend-status.json",
         "sbom-backend.json",
         "grype-backend.json",
+        "cpython-backend.vex.json",
     }
 )
 EXPECTED_INJECTED_ARTIFACT_PATHS = frozenset(
@@ -144,7 +145,7 @@ EXPECTED_INJECTED_RECORD_COMMAND = (
     "--output trivy-frontend-injected-status.json"
 )
 EXPECTED_PRODUCTION_EVIDENCE_VERIFIER_SHA256 = (
-    "2a8ef03c72faed256ccd285e192960b789c968b8dd46fde973b7628be1ebc476"
+    "836acaab6a45381ad9702b8393ca4a46a391ed4b2221e352faa04abbe0c4d1b3"
 )
 EXPECTED_INJECTED_EVIDENCE_VERIFIER_SHA256 = (
     "8f560b30e108f5b52b1be9879f12d3673425e57102a8307db6d9613a52ed245d"

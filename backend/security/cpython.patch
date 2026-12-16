@@ -1,0 +1,29 @@
+# https://github.com/python/cpython/commit/b234a2b67539f787e191d2ef19a7cbdce32874e7
+--- a/Lib/poplib.py
++++ b/Lib/poplib.py
+@@ -124,2 +124,4 @@
+         line = bytes(line, self.encoding)
++        if re.search(b'[\x00-\x1F\x7F]', line):
++            raise ValueError('Control characters not allowed in commands')
+         self._putline(line)
+# https://github.com/python/cpython/commit/8dde46eaa6baf5f027a7234845b20d50b509624e
+--- a/Lib/ssl.py
++++ b/Lib/ssl.py
+@@ -1518,7 +1518,8 @@
+                            ca_certs=None, timeout=_GLOBAL_DEFAULT_TIMEOUT):
+     """Retrieve the certificate from the server at the specified address,
+     and return it as a PEM-encoded string.
+-    If 'ca_certs' is specified, validate the server cert against it.
++    If 'ca_certs' is specified, validate the server cert against it and
++    check that it matches the hostname.
+     If 'ssl_version' is specified, use it in the connection attempt.
+     If 'timeout' is specified, use it in the connection attempt.
+     """
+@@ -1530,6 +1531,7 @@
+         cert_reqs = CERT_NONE
+     context = _create_stdlib_context(ssl_version,
+                                      cert_reqs=cert_reqs,
++                                     check_hostname=ca_certs is not None,
+                                      cafile=ca_certs)
+     with create_connection(addr, timeout=timeout) as sock:
+         with context.wrap_socket(sock, server_hostname=host) as sslsock:

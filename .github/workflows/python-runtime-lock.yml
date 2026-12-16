@@ -6,6 +6,7 @@ on:
       - 'backend/requirements*.txt'
       - 'backend/locks/**'
       - 'backend/Dockerfile'
+      - 'backend/security/**'
       - 'docker-compose.yml'
       - 'scripts/deploy/lib/docker.sh'
       - 'scripts/prod/**'
@@ -18,6 +19,7 @@ on:
       - 'backend/requirements*.txt'
       - 'backend/locks/**'
       - 'backend/Dockerfile'
+      - 'backend/security/**'
       - 'docker-compose.yml'
       - 'scripts/deploy/lib/docker.sh'
       - 'scripts/prod/**'
@@ -130,7 +132,8 @@ jobs:
     name: ARM host amd64 Docker compatibility
     runs-on: ubuntu-24.04-arm
     needs: [alpine-lock]
-    timeout-minutes: 30
+    # This job also compiles the patched interpreter under amd64 emulation.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -11,5 +11,5 @@ while IFS= read -r requirement; do
   set -- "$@" "$requirement"
 done < "$work/retained"
 test "$#" -gt 0
-/sbin/apk add --no-network --virtual .riskhub-python-rundeps "$@"
+/sbin/apk add --no-cache --no-network --virtual .riskhub-python-rundeps "$@"
 /sbin/apk del --no-network .python-rundeps

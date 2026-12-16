@@ -505,6 +505,14 @@ file. It touches every one of these places in the same change:
   exact `run:` text); confirm that swapping the old refs back into the new text
   reproduces the previous hashes, so only the image changed.
 
+Before each scan, the pipeline tags the image with its Docker ID and checks
+that Syft recorded the same image and the expected Python binary. It runs the
+[CPython regression checks](../../backend/security/README.md) inside that image
+and retains the resulting `cpython-<lane>.vex.json` with the SBOM. Grype applies
+only the proven fixes for that image and Python component. The report retains
+them under `ignoredMatches` with VEX status `fixed`. To inspect the raw version
+matches, run Grype against the same SBOM without `--vex`.
+
 Both Grype lanes print every match, at every severity and including matches that
 `backend/security/grype-ignore.yaml` suppresses, as a table in the job log and have Grype
 write the JSON report itself (`--show-suppressed -o table -o json=/repo/grype-<lane>.json`),

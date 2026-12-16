@@ -55,7 +55,10 @@ guarded production Dockerfile with its freshly rendered candidate.
 
 Generation and install verification require native CPython **3.13.18**, **Alpine
 3.24**, **musl**, **linux/amd64**, and pip **26.3.1** in the digest-pinned Python
-image already used by `backend/Dockerfile`. The current release workflows build
+image already used by `backend/Dockerfile`. Both production images use the
+same CPython release and ABI with [verified security backports](../../backend/security/README.md).
+The native lock workflow compares both installed inventories with the locks and
+checks binary imports on amd64 and under emulation. The current release workflows build
 on amd64 Ubuntu runners without a multi-platform matrix. This lock makes no
 claim about arm64, Windows, macOS, or the separate glibc Linux release bundle.
 Those platforms need their own resolution, artifact hashes, and install evidence.

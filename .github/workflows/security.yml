@@ -336,10 +336,13 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
+          image_id=$(docker image inspect --format '{{.Id}}' riskhub-backend:scan)
+          docker image tag "$image_id" "riskhub-cpython:${image_id#sha256:}"
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${PWD}:/repo" \
-            anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a riskhub-backend:scan -o json > sbom-backend.json
+            anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a "riskhub-cpython:${image_id#sha256:}" -o json > sbom-backend.json
+          python3 scripts/security/cpython_vex.py "$image_id" sbom-backend.json cpython-backend.vex.json
 
       - name: Run Grype on Backend SBOM
         if: always()
@@ -350,6 +353,7 @@ jobs:
             -w /repo \
             anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
             sbom:/repo/sbom-backend.json \
+            --vex /repo/cpython-backend.vex.json \
             --config /repo/backend/security/grype-ignore.yaml \
             --show-suppressed -o table -o json=/repo/grype-backend.json
 
@@ -408,6 +412,7 @@ jobs:
           test -f trivy-frontend-status.json
           test -f sbom-backend.json
           test -f grype-backend.json
+          test -s cpython-backend.vex.json
 
       - name: Upload Container Security Reports
         if: always()
@@ -420,6 +425,7 @@ jobs:
             trivy-frontend-status.json
             sbom-backend.json
             grype-backend.json
+            cpython-backend.vex.json
           retention-days: 30
           if-no-files-found: error
 
@@ -452,15 +458,19 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
+          image_id=$(docker image inspect --format '{{.Id}}' riskhub-dbtasks:scan)
+          docker image tag "$image_id" "riskhub-cpython:${image_id#sha256:}"
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${PWD}:/repo" \
-            anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a riskhub-dbtasks:scan -o json > sbom-dbtasks.json
+            anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a "riskhub-cpython:${image_id#sha256:}" -o json > sbom-dbtasks.json
+          python3 scripts/security/cpython_vex.py "$image_id" sbom-dbtasks.json cpython-dbtasks.vex.json
           docker run --rm \
             -v "${PWD}:/repo" \
             -w /repo \
             anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
             sbom:/repo/sbom-dbtasks.json \
+            --vex /repo/cpython-dbtasks.vex.json \
             --config /repo/backend/security/grype-ignore.yaml \
             --fail-on high --show-suppressed -o table -o json=/repo/grype-dbtasks.json
 
@@ -471,6 +481,7 @@ jobs:
           test -s trivy-dbtasks.sarif
           test -s sbom-dbtasks.json
           test -s grype-dbtasks.json
+          test -s cpython-dbtasks.vex.json
 
       - name: Upload DB Tasks Container Security Reports
         if: always()
@@ -481,6 +492,7 @@ jobs:
             trivy-dbtasks.sarif
             sbom-dbtasks.json
             grype-dbtasks.json
+            cpython-dbtasks.vex.json
           retention-days: 30
           if-no-files-found: error
 

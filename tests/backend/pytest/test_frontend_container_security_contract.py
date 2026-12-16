@@ -1210,6 +1210,7 @@ def test_contract_validator_requires_each_artifact_evidence_file(
             "          test -f trivy-frontend-status.json\n"
             "          test -f sbom-backend.json\n"
             "          test -f grype-backend.json\n"
+            "          test -s cpython-backend.vex.json\n"
         )
         required_line = "          test -f trivy-frontend-status.json\n"
 

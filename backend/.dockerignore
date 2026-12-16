@@ -30,12 +30,13 @@ pip-audit-report.json
 # Docs and local security artifacts not required in runtime image
 README.md
 docs/
-security/
-
-# Verified upstream security backports used during image construction.
-!security/
-!security/apply_cpython_backport.py
-!security/verify_runtime_backports.py
+security/*
+!security/build_cpython.sh
+!security/cpython.patch
+!security/strip_unused_sqlite.py
+!security/strip_unused_sqlite.sh
+!security/verify_cpython.py
+!security/verify_runtime_security.py
 
 # Private ICT cutover inputs belong outside this repository.
 **/ict-register-accountability-map*.json

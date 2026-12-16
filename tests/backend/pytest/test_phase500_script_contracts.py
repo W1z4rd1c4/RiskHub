@@ -298,14 +298,12 @@ def test_backend_dockerfile_keeps_builder_pip_out_of_runtime_images() -> None:
 
     assert any(
         line.startswith("FROM python:3.13.18-alpine3.24@sha256:")
-        and line.endswith(" AS runtime")
+        and line.endswith(" AS runtime-os")
         for line in dockerfile_lines
     )
-    assert any(
-        line.startswith("FROM python:3.13.18-alpine3.24@sha256:")
-        and line.endswith(" AS dbtasks")
-        for line in dockerfile_lines
-    )
+    assert "FROM runtime-os AS dbtasks-os" in dockerfile_lines
+    assert "rm -rf /usr/local/bin /usr/local/include /usr/local/lib" in stage_bodies["runtime-os"]
+    assert "pip install" not in stage_bodies["runtime-os"] + stage_bodies["dbtasks-os"]
     assert "COPY --from=builder-runtime" in text
     assert "COPY --from=builder-dbtasks" in text
     lock_path = "locks/cpython313-alpine324-x86_64"
@@ -338,15 +336,21 @@ def test_backend_dockerfile_keeps_builder_pip_out_of_runtime_images() -> None:
     for runtime_stage in ("runtime", "dbtasks"):
         runtime_body = stage_bodies[runtime_stage]
         assert "pip install" not in runtime_body
-        assert "python -m pip uninstall --yes pip" in runtime_body
-        assert "rm -rf /usr/local/lib/python3.13/ensurepip" in runtime_body
+        assert f"FROM scratch AS {runtime_stage}" in dockerfile_lines
+        assert f"COPY --from={runtime_stage}-os / /" in runtime_body
+        assert "COPY --from=builder-cpython /output/usr/local/ /usr/local/" in runtime_body
+        assert "python -IB /checks/verify_runtime_security.py" in runtime_body
     assert "pip==26.1.1" not in text
     assert "FROM runtime AS final" in text
-    for script_name in EXPECTED_PROD_BOOTSTRAP_SCRIPTS:
-        assert (
-            f"COPY --chown=riskhub:riskhub scripts/{script_name} ./scripts/{script_name}"
-            in text
-        )
+    copies = re.findall(
+        r"^COPY --chown=riskhub:riskhub +(scripts/.*) +\./scripts/$",
+        stage_bodies["dbtasks"].replace("\\\n", ""),
+        re.MULTILINE,
+    )
+    assert len(copies) == 1
+    assert sorted(copies[0].split()) == sorted(
+        f"scripts/{name}" for name in EXPECTED_PROD_BOOTSTRAP_SCRIPTS
+    )
 
     assert text.count("libpq") == 1
     assert "\n    curl\n" not in text

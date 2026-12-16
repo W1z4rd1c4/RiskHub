@@ -328,6 +328,7 @@ def test_ci_contract_governs_native_runtime_lock_candidate_workflow():
         "backend/requirements*.txt",
         "backend/locks/**",
         "backend/Dockerfile",
+        "backend/security/**",
         "docker-compose.yml",
         "scripts/deploy/lib/docker.sh",
         "scripts/prod/**",
@@ -360,7 +361,8 @@ def test_ci_contract_governs_native_runtime_lock_candidate_workflow():
     assert arm["job_name"] == "ARM host amd64 Docker compatibility"
     assert arm["continue_on_error"] is False
     assert arm["required_on_protected_main"] is False
-    assert arm["timeout_minutes"] == 30
+    assert arm["timeout_minutes"] == 90
+    assert arm["runtime_budget"] == "8-90 min"
     workflow_data = module._load_workflow(REPO_ROOT / workflow)
     arm_job = workflow_data["jobs"]["arm-host-compatibility"]
     assert arm_job["runs-on"] == "ubuntu-24.04-arm"

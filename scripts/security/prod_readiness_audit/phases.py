@@ -773,9 +773,14 @@ def build_prod_readiness_phases(
                 ProdReadinessCommand(
                     "p4_syft_backend",
                     (
+                        "image_id=$(docker image inspect --format '{{.Id}}' "
+                        f"{backend_image_upgrade}) && "
+                        'docker image tag "$image_id" "riskhub-cpython:${image_id#sha256:}" && '
                         "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "
-                        f"-v {reports_dir}:/out {SYFT_IMAGE} {backend_image_upgrade} "
-                        "-o json=/out/sbom-backend.json"
+                        f"-v {reports_dir}:/out {SYFT_IMAGE} "
+                        '"riskhub-cpython:${image_id#sha256:}" -o json=/out/sbom-backend.json && '
+                        f'{audit_python} scripts/security/cpython_vex.py "$image_id" '
+                        f"{reports_dir}/sbom-backend.json {reports_dir}/cpython-backend.vex.json"
                     ),
                     timeout_sec=1800,
                 ),
@@ -791,6 +796,7 @@ def build_prod_readiness_phases(
                     (
                         f"docker run --rm -v {root_dir}:/repo -v {reports_dir}:/out -w /repo "
                         f"{GRYPE_IMAGE} sbom:/out/sbom-backend.json "
+                        "--vex /out/cpython-backend.vex.json --show-suppressed "
                         "--config /repo/backend/security/grype-ignore.yaml "
                         "-o json=/out/grype-backend.json"
                     ),

@@ -1,4 +1,4 @@
-"""Fail-closed image-build checks for the official Python/Alpine security fixes."""
+"""Fail-closed image-build checks for the production Python/Alpine runtimes."""
 
 import ctypes
 import importlib.util
@@ -30,6 +30,22 @@ def verify_sqlite_absent() -> None:
         raise RuntimeError("The replacement Python shared library dependencies are missing")
     if "P:sqlite-libs" in packages:
         raise RuntimeError("Production images must not include the SQLite package")
+
+
+def verify_runtime_tools() -> None:
+    # CVE-2025-60876. Check the package inventory and the filesystem independently.
+    packages = Path("/lib/apk/db/installed").read_text(encoding="utf-8").splitlines()
+    if {"P:busybox", "P:busybox-binsh", "P:ssl_client"}.intersection(packages):
+        raise RuntimeError("BusyBox packages must not be installed")
+    for name in ("busybox", "wget", "ssl_client", "pip", "pip3"):
+        if shutil.which(name):
+            raise RuntimeError(f"Unexpected production command: {name}")
+    for name in ("pip", "ensurepip"):
+        if importlib.util.find_spec(name) is not None:
+            raise RuntimeError(f"Unexpected production module: {name}")
+    for name in ("sh", "id", "mkdir", "mktemp", "rm", "chgrp", "chmod", "stat", "find"):
+        if not shutil.which(name):
+            raise RuntimeError(f"Missing production command: {name}")
 
 
 def verify_zlib_linkage() -> None:
@@ -161,6 +177,7 @@ def verify_tarfile_filters() -> None:
 if __name__ == "__main__":
     verify_python_release()
     verify_sqlite_absent()
+    verify_runtime_tools()
     verify_zlib_linkage()
     verify_ssl_hostname_validation()
     verify_ssl_sni_context_release()

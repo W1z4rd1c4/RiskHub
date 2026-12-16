@@ -1762,7 +1762,8 @@ def test_backend_dockerfile_pins_python_alpine_base_digest() -> None:
         "9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"
     }
     digest = digests.pop()
-    assert text.count(f"FROM python:3.13.18-alpine3.24@sha256:{digest}") == 3
+    assert text.count(f"FROM python:3.13.18-alpine3.24@sha256:{digest}") == 2
+    assert re.findall(r"^FROM scratch AS (\S+)", text, re.MULTILINE) == ["runtime", "dbtasks"]
     assert not re.search(
         r"FROM python:[^\s@]+\s", text
     ), "unpinned base image stage found"
@@ -1918,7 +1919,12 @@ def test_security_workflow_scans_the_actual_dbtasks_target() -> None:
     assert trivy["with"]["exit-code"] == "1"
     grype = steps["Generate and Scan Backend DB Tasks SBOM"]
     assert not grype.get("continue-on-error", False)
-    assert "riskhub-dbtasks:scan -o json > sbom-dbtasks.json" in grype["run"]
+    # The inventory and fix evidence must use the exact image inspected by Trivy.
+    assert "image_id=$(docker image inspect --format '{{.Id}}' riskhub-dbtasks:scan)" in grype["run"]
+    assert 'docker image tag "$image_id" "riskhub-cpython:${image_id#sha256:}"' in grype["run"]
+    assert '"riskhub-cpython:${image_id#sha256:}" -o json > sbom-dbtasks.json' in grype["run"]
+    assert 'cpython_vex.py "$image_id" sbom-dbtasks.json cpython-dbtasks.vex.json' in grype["run"]
+    assert "--vex /repo/cpython-dbtasks.vex.json" in grype["run"]
     assert "sbom:/repo/sbom-dbtasks.json" in grype["run"]
     assert "--fail-on high" in grype["run"]
     assert steps["Upload DB Tasks Container Security Reports"]["with"][

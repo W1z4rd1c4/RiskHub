@@ -22,6 +22,19 @@ RUN apk upgrade --no-cache && apk add --no-cache \
     openssl-dev \
     postgresql-dev
 
+# Keep the release ABI used to resolve the wheels. Only the production
+# interpreter is rebuilt, with pinned backports from CPython (see security/).
+FROM builder-base AS builder-cpython
+RUN apk add --no-cache bzip2-dev expat-dev findutils gdbm-dev linux-headers \
+    ncurses-dev patch readline-dev util-linux-dev xz-dev zlib-dev
+WORKDIR /usr/src/python
+ADD --checksum=sha256:abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68 \
+    https://www.python.org/ftp/python/3.13.18/Python-3.13.18.tar.xz /tmp/cpython.tar.xz
+ADD --checksum=sha256:efb5500ad241df147b57690a31fa69227e2db2d1e560c1b58acae33f14229db8 \
+    https://codeload.github.com/python/cpython/tar.gz/c710551691189c331c5e0f58b88195fcfb7f82ee /tmp/backports.tar.gz
+COPY security/build_cpython.sh security/cpython.patch /tmp/
+RUN --network=none sh /tmp/build_cpython.sh
+
 FROM builder-base AS builder-runtime
 
 COPY locks/cpython313-alpine324-x86_64/requirements-pip.lock ./requirements-pip.lock
@@ -39,27 +52,38 @@ RUN python -m pip install --force-reinstall --no-cache-dir --require-hashes --on
     python -m pip check
 
 # =============================================================================
-# Stage 2: Production runtime
+# Stage 2: Assemble the production filesystem, separately from the build tools.
 # =============================================================================
-FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS runtime
-
-WORKDIR /app
-
-RUN python -m pip uninstall --yes pip && \
-    rm -rf /usr/local/lib/python3.13/ensurepip
-RUN apk upgrade --no-cache && apk add --no-cache "zlib>=1.3.2-r1"
-
-# Production PostgreSQL lanes do not ship the unused SQLite interpreter or library.
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS runtime-os
+RUN apk upgrade --no-cache && apk add --no-cache "zlib>=1.3.2-r1" \
+    libexpat bash uutils-coreutils findutils grep sed gawk
 COPY security/strip_unused_sqlite.py security/strip_unused_sqlite.sh /tmp/
-RUN sh /tmp/strip_unused_sqlite.sh && rm /tmp/strip_unused_sqlite.py /tmp/strip_unused_sqlite.sh
-
-COPY security/verify_runtime_security.py /tmp/verify_runtime_security.py
-RUN python /tmp/verify_runtime_security.py && rm /tmp/verify_runtime_security.py
-
-# Create non-root user with a stable uid/gid for host-mounted secret readability.
+# Retain the official image's non-SQLite shared libraries. Discard its complete
+# Python prefix (including pip) before installing the patched interpreter.
+RUN sh /tmp/strip_unused_sqlite.sh && \
+    rm /tmp/strip_unused_sqlite.py /tmp/strip_unused_sqlite.sh && \
+    rm -rf /usr/local/bin /usr/local/include /usr/local/lib /usr/local/share/man
 RUN addgroup -S -g 10001 riskhub && adduser -S -D -u 10001 -G riskhub riskhub
 
-# Copy Python packages from builder
+# Switch Alpine's /bin/sh dependency to bash, then remove BusyBox (including
+# wget and ssl_client) and the applet links created by its install trigger.
+RUN apk add --no-cache --no-network --virtual /bin/sh bash && \
+    ln -sfn /bin/bash /bin/sh && apk del --no-network busybox && \
+    find /bin /sbin /usr/bin /usr/sbin -type l -lname /bin/busybox -delete
+
+FROM runtime-os AS dbtasks-os
+RUN apk add --no-cache libpq postgresql16-client
+
+# Copy only the prepared filesystems. No layer of either final image should
+# contain the old interpreter, BusyBox, SQLite or build-time packages.
+FROM scratch AS runtime
+COPY --from=runtime-os / /
+COPY --from=builder-cpython /output/usr/local/ /usr/local/
+WORKDIR /app
+ENV LANG=C.UTF-8
+RUN --network=none --mount=type=bind,source=security,target=/checks \
+    python -IB /checks/verify_runtime_security.py && python -IB /checks/verify_cpython.py
+
 COPY --from=builder-runtime /root/.local /home/riskhub/.local
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
@@ -93,28 +117,14 @@ EXPOSE 8000
 # Run the application
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
 
-# =============================================================================
-# Stage 3: DB tasks runtime
-# =============================================================================
-FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS dbtasks
-
+FROM scratch AS dbtasks
+COPY --from=dbtasks-os / /
+COPY --from=builder-cpython /output/usr/local/ /usr/local/
 WORKDIR /app
-
-RUN python -m pip uninstall --yes pip && \
-    rm -rf /usr/local/lib/python3.13/ensurepip
-RUN apk upgrade --no-cache && apk add --no-cache \
-    "zlib>=1.3.2-r1" \
-    libpq \
-    postgresql16-client
-
-# Production PostgreSQL lanes do not ship the unused SQLite interpreter or library.
-COPY security/strip_unused_sqlite.py security/strip_unused_sqlite.sh /tmp/
-RUN sh /tmp/strip_unused_sqlite.sh && rm /tmp/strip_unused_sqlite.py /tmp/strip_unused_sqlite.sh
-
-COPY security/verify_runtime_security.py /tmp/verify_runtime_security.py
-RUN python /tmp/verify_runtime_security.py && rm /tmp/verify_runtime_security.py
-
-RUN addgroup -S -g 10001 riskhub && adduser -S -D -u 10001 -G riskhub riskhub
+ENV LANG=C.UTF-8
+RUN --network=none --mount=type=bind,source=security,target=/checks \
+    python -IB /checks/verify_runtime_security.py && python -IB /checks/verify_cpython.py
+RUN pg_dump --version && pg_restore --version
 
 COPY --from=builder-dbtasks /root/.local /home/riskhub/.local
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
@@ -122,17 +132,19 @@ COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY --chown=riskhub:riskhub app ./app
 COPY --chown=riskhub:riskhub alembic ./alembic
 COPY --chown=riskhub:riskhub alembic.ini ./alembic.ini
-COPY --chown=riskhub:riskhub scripts/__init__.py ./scripts/__init__.py
-COPY --chown=riskhub:riskhub scripts/seed_roles_permissions.py ./scripts/seed_roles_permissions.py
-COPY --chown=riskhub:riskhub scripts/seed_departments.py ./scripts/seed_departments.py
-COPY --chown=riskhub:riskhub scripts/bootstrap_sso_user.py ./scripts/bootstrap_sso_user.py
-COPY --chown=riskhub:riskhub scripts/bootstrap_local_users.py ./scripts/bootstrap_local_users.py
-COPY --chown=riskhub:riskhub scripts/identity_preflight.py ./scripts/identity_preflight.py
-COPY --chown=riskhub:riskhub scripts/identity_restore.py ./scripts/identity_restore.py
-COPY --chown=riskhub:riskhub scripts/identity_installation.py ./scripts/identity_installation.py
-COPY --chown=riskhub:riskhub scripts/local_recovery.py ./scripts/local_recovery.py
-COPY --chown=riskhub:riskhub scripts/local_auth_keys.py ./scripts/local_auth_keys.py
-COPY --chown=riskhub:riskhub scripts/revoke_refresh_sessions.py ./scripts/revoke_refresh_sessions.py
+COPY --chown=riskhub:riskhub \
+    scripts/__init__.py \
+    scripts/seed_roles_permissions.py \
+    scripts/seed_departments.py \
+    scripts/bootstrap_sso_user.py \
+    scripts/bootstrap_local_users.py \
+    scripts/identity_preflight.py \
+    scripts/identity_restore.py \
+    scripts/identity_installation.py \
+    scripts/local_recovery.py \
+    scripts/local_auth_keys.py \
+    scripts/revoke_refresh_sessions.py \
+    ./scripts/
 
 # Bootstrap can be the first container to mount the shared log volume.
 RUN find /app -name '.DS_Store' -delete && mkdir -p /app/logs && \

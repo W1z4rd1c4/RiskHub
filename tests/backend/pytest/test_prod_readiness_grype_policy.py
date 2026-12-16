@@ -415,7 +415,8 @@ def test_repository_grype_policy_has_no_retired_backport_exceptions() -> None:
     validate_grype_policy(GRYPE_IGNORE)
     assert policy["ignore"] == []
     dockerfile = (GRYPE_IGNORE.parents[1] / "Dockerfile").read_text()
-    assert dockerfile.count("RUN python /tmp/verify_runtime_security.py") == 2
+    assert dockerfile.count("python -IB /checks/verify_runtime_security.py") == 2
+    assert dockerfile.count("python -IB /checks/verify_cpython.py") == 2
     assert "builder-security" not in dockerfile
     assert "apply_cpython_backport.py" not in dockerfile
 

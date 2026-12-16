@@ -43,19 +43,38 @@ def test_sqlite_removal_only_retains_verified_upstream_dependencies() -> None:
 def test_all_backend_image_lanes_require_fixed_official_packages() -> None:
     dockerfile = (REPO_ROOT / "backend" / "Dockerfile").read_text()
     images = re.findall(r"^FROM (python:\S+) AS (\S+)$", dockerfile, re.MULTILINE)
-    assert images == [
-        (FIXED_IMAGE, "builder-base"),
-        (FIXED_IMAGE, "runtime"),
-        (FIXED_IMAGE, "dbtasks"),
-    ]
+    assert images == [(FIXED_IMAGE, "builder-base"), (FIXED_IMAGE, "runtime-os")]
     assert dockerfile.rstrip().endswith("FROM runtime AS final")
-    for stage in ("builder-base", "runtime", "dbtasks"):
-        body = dockerfile.split(f" AS {stage}\n", maxsplit=1)[1].split(
-            "\nFROM ", maxsplit=1
-        )[0]
-        assert '"zlib>=1.3.2-r1"' in body
-        if stage != "builder-base":
-            assert "RUN python /tmp/verify_runtime_security.py" in body
+
+    def stage(name):
+        return dockerfile.split(f" AS {name}\n", 1)[1].split("\nFROM ", 1)[0]
+
+    for name in ("builder-base", "runtime-os"):
+        assert '"zlib>=1.3.2-r1"' in stage(name)
+    assert "FROM runtime-os AS dbtasks-os" in dockerfile
+    assert "postgresql16-client" in stage("dbtasks-os")
+    assert "apk del --no-network busybox" in stage("runtime-os")
+    assert "apk add --no-cache --no-network --virtual /bin/sh bash" in stage("runtime-os")
+    assert "uutils-coreutils" in stage("runtime-os")
+    assert "sh /tmp/strip_unused_sqlite.sh" in stage("runtime-os")
+    for lane in ("runtime", "dbtasks"):
+        body = stage(lane)
+        assert f"FROM scratch AS {lane}" in dockerfile
+        assert body.startswith(f"COPY --from={lane}-os / /\n")
+        assert "COPY --from=builder-cpython /output/usr/local/ /usr/local/" in body
+        assert "python -IB /checks/verify_runtime_security.py" in body
+        assert "python -IB /checks/verify_cpython.py" in body
+        assert "RUN --network=none --mount=type=bind,source=security,target=/checks" in body
+    sources = re.findall(r"^ADD --checksum=sha256:([a-f0-9]{64})", stage("builder-cpython"), re.MULTILINE)
+    assert sources == [
+        "abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68",
+        "efb5500ad241df147b57690a31fa69227e2db2d1e560c1b58acae33f14229db8",
+    ]
+    assert "RUN --network=none sh /tmp/build_cpython.sh" in stage("builder-cpython")
+    build = (SECURITY_DIR / "build_cpython.sh").read_text()
+    assert "patch -p1 --batch --fuzz=0" in build
+    assert "--without-ensurepip" in build
+    assert "_sqlite3" in build
     assert "builder-security" not in dockerfile
     assert (
         "COPY --from=builder-base /usr/local/lib/python3.13/tarfile.py"
@@ -127,3 +146,20 @@ def test_production_verifier_rejects_sqlite_modules(monkeypatch, module) -> None
     )
     with pytest.raises(RuntimeError, match="SQLite Python modules"):
         verifier.verify_sqlite_absent()
+
+
+@pytest.mark.parametrize("package", ["busybox", "busybox-binsh", "ssl_client"])
+def test_runtime_verifier_rejects_busybox_even_without_wget(monkeypatch, package):
+    verifier = _runtime_verifier()
+    monkeypatch.setattr(Path, "read_text", lambda *args, **kwargs: f"P:bash\nP:{package}\n")
+    with pytest.raises(RuntimeError, match="BusyBox packages"):
+        verifier.verify_runtime_tools()
+
+
+@pytest.mark.parametrize("command", ["busybox", "wget", "ssl_client", "pip", "pip3"])
+def test_runtime_verifier_rejects_unmanaged_commands(monkeypatch, command):
+    verifier = _runtime_verifier()
+    monkeypatch.setattr(Path, "read_text", lambda *args, **kwargs: "P:bash")
+    monkeypatch.setattr(verifier.shutil, "which", lambda name: name if name == command else None)
+    with pytest.raises(RuntimeError, match="Unexpected production command"):
+        verifier.verify_runtime_tools()
