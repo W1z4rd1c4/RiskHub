@@ -1,3 +1,5 @@
+import type { SafeTFunction } from '@/i18n/hooks';
+import { getRoleLabel } from '@/lib/roleLabels';
 import type { Asset, AssetOwnerRead, AssetWritePayload } from '@/types/asset';
 
 export type AssetDisplayStatus = 'active' | 'archived';
@@ -108,9 +110,9 @@ export function assetOwnerDisplayName(owner: AssetOwnerRead | null | undefined):
     return owner?.name?.trim() || null;
 }
 
-export function assetOwnerMetadata(owner: AssetOwnerRead | null | undefined): string | null {
+export function assetOwnerMetadata(t: SafeTFunction, owner: AssetOwnerRead | null | undefined): string | null {
     if (!owner) return null;
-    return [owner.department_name, owner.role_name].filter(Boolean).join(' · ') || null;
+    return [owner.department_name, getRoleLabel(owner.role_name, t)].filter(Boolean).join(' · ') || null;
 }
 
 export function assetDepartmentDisplay(asset: Pick<Asset, 'owning_department'>): string | null {

@@ -28,6 +28,16 @@ export function useRecordBack(register: string, registerLabel: string) {
     const location = useLocation();
     const navigate = useNavigate();
     const { t } = useTranslation('common');
+    // Only same-tab relationship links set this marker. Returning one history
+    // entry also restores the originating record's filters and report context.
+    const state: unknown = location.state;
+    const from = state && typeof state === 'object' && 'relatedFrom' in state ? state.relatedFrom : null;
+    if (/^\/(assets|processes|vendors)\/[1-9]\d*$/.test(location.pathname)
+        && (from === 'assets' || from === 'processes' || from === 'vendors')) {
+        const label = from === 'assets' ? t('actions.back_to_asset')
+            : from === 'processes' ? t('actions.back_to_process') : t('actions.back_to_vendor');
+        return { label, onClick: () => void navigate(-1) };
+    }
     const report = recordReportDestination(location.pathname, location.state);
     return {
         label: !report ? registerLabel : report.history ? t('actions.back_to_executions') : t('actions.back_to_quality'),

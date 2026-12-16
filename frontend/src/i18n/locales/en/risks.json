@@ -169,6 +169,7 @@
     "net_risk": "Net Risk",
     "cell_title": "P:{{probability}} × I:{{impact}} = {{score}}",
     "choice_label": "Probability {{probability}}, impact {{impact}}, score {{score}}",
+    "score_calculation": "Probability {{probability}} × impact {{impact}} = {{score}}",
     "score_label": "Score: {{score}}"
   },
   "scoring": {

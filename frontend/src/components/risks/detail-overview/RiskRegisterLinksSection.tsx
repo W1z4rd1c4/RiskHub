@@ -237,6 +237,7 @@ function LinkBlock({
                             options={options}
                             placeholder={selectPlaceholder}
                             linkSearch={linkSearch}
+                            disabled={isAddPending}
                             searchValue={searchValue}
                             onSearchChange={onSearchChange}
                             triggerTestId={`${testIdPrefix}-select`}
@@ -384,7 +385,8 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
         mutationFn: ({ ownerId, threatId }: { ownerId: number; threatId: number }) =>
             riskRegisterLinksApi.addThreatLink(ownerId, threatId),
         onSuccess: (_result, { ownerId }) => {
-            if (threatLinksLane.unavailableRef.current) return;
+            if (ownerRef.current !== ownerId || threatLinksLane.unavailableRef.current) return;
+            setThreatSearch('');
             return invalidateOwnedLinks(ownerId, ictRegisterKeys.riskThreatLinks(ownerId));
         },
         onError: (error, { ownerId }) => {
@@ -409,6 +411,7 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
         onSuccess: async (outcome, { ownerId }) => {
             if (ownerRef.current !== ownerId || processLinksLane.unavailableRef.current) return;
             setPendingProcessAction(null);
+            setProcessSearch('');
             if (outcome.kind === 'pending') {
                 announceApprovalQueued({ approvalId: outcome.approvalId });
                 return;
@@ -441,6 +444,7 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
         onSuccess: async (outcome, { ownerId }) => {
             if (ownerRef.current !== ownerId || assetLinksLane.unavailableRef.current) return;
             setPendingAssetAction(null);
+            setAssetSearch('');
             if (outcome.kind === 'pending') {
                 announceApprovalQueued({ approvalId: outcome.approvalId });
                 return;

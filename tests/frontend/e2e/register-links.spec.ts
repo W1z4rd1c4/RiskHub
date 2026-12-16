@@ -119,6 +119,10 @@ async function withDirectAssetVendorMechanics(run: () => Promise<void>): Promise
     }
 }
 
+// Both ends show localized role and reliance labels and the original code and reference.
+const seededHostingLink = E2E_ASSET_VENDOR_LINKS.CLAIMS_SYSTEM_S17;
+const hostingMetadata = `Hosts · ${seededHostingLink.ict_service_code} · ${seededHostingLink.contract_reference} · Material reliance`;
+
 test.describe('ICT Register — Link relations (Deterministic)', () => {
     test('Asset detail renders the seeded Vendors subsection with S-code metadata', async ({ riskManagerPage }) => {
         const assetId = await requireAssetId(E2E_ASSETS.CORE_CLAIMS_SYSTEM.name);
@@ -130,14 +134,8 @@ test.describe('ICT Register — Link relations (Deterministic)', () => {
         // column in the meta line: role · S-code · contract ref · reliance.
         const vendorLinks = riskManagerPage.getByTestId('asset-vendor-links');
         await expect(vendorLinks).toBeVisible();
-        await expect(vendorLinks.getByText(E2E_ICT_VENDOR.name).first()).toBeVisible();
-        const seeded = E2E_ASSET_VENDOR_LINKS.CLAIMS_SYSTEM_S17;
-        await expect(
-            vendorLinks.getByText(
-                `${seeded.vendor_role} · ${seeded.ict_service_code} · ${seeded.contract_reference} · ${seeded.reliance}`,
-                { exact: true },
-            ),
-        ).toBeVisible();
+        await expect(vendorLinks.getByRole('link', { name: E2E_ICT_VENDOR.name, exact: true })).toBeVisible();
+        await expect(vendorLinks.getByText(hostingMetadata, { exact: true })).toBeVisible();
     });
 
     test('Asset-end add and remove with the verbatim 19-code S-code taxonomy', async ({ riskManagerPage }) => {
@@ -295,9 +293,7 @@ test.describe('ICT Register — Link relations (Deterministic)', () => {
         const assetLinks = riskManagerPage.getByTestId('vendor-asset-links');
         await expect(assetLinks.getByText(E2E_ASSETS.CORE_CLAIMS_SYSTEM.name).first()).toBeVisible();
         await expect(assetLinks.getByText(E2E_ASSETS.CLAIMS_DATABASE.name).first()).toBeVisible();
-        await expect(
-            assetLinks.getByText(new RegExp(E2E_ASSET_VENDOR_LINKS.CLAIMS_SYSTEM_S17.ict_service_code)).first(),
-        ).toBeVisible();
+        await expect(assetLinks.getByText(hostingMetadata, { exact: true })).toBeVisible();
 
         // Linked-Processes block: the seeded §1 pair with its description.
         const processLinks = riskManagerPage.getByTestId('vendor-process-links');

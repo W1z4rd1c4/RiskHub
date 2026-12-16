@@ -1,3 +1,4 @@
+import { getRoleLabel } from '@/lib/roleLabels';
 import type { ProcessWritePayload } from '@/types/process';
 import type { Process } from '@/types/process';
 
@@ -91,7 +92,7 @@ export function processOwnerContextDisplayLabel(
 ): string {
     const context = [
         process.process_owner?.department_name?.trim(),
-        process.process_owner?.role_name?.trim(),
+        getRoleLabel(process.process_owner?.role_name?.trim(), t),
     ].filter((value): value is string => Boolean(value));
     return context.length > 0
         ? context.join(' · ')

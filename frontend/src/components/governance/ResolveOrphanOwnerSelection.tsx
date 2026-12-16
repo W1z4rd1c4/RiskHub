@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { EmptyState } from '@/components/ui/state';
+import { getRoleLabel } from '@/lib/roleLabels';
 import { useTranslation } from '@/i18n/hooks';
 
 import type { OrphanUserOption } from './resolveOrphanHelpers';
@@ -98,7 +99,7 @@ export function ResolveOrphanOwnerSelection({
                                             )}
                                         </span>{' '}
                                         <span className="block truncate text-xs font-normal text-muted-foreground">
-                                            {[user.email, user.department_name, user.role_name].filter(Boolean).join(' · ')}
+                                            {[user.email, user.department_name, getRoleLabel(user.role_name, t)].filter(Boolean).join(' · ')}
                                         </span>
                                     </span>
                                 </span>

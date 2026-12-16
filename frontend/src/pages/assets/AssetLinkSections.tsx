@@ -18,7 +18,7 @@ import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
-import { closedListOptions } from '@/lib/closedListLabels';
+import { closedListLabel, closedListOptions } from '@/lib/closedListLabels';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { assetApi } from '@/services/assetApi';
 import { logError } from '@/services/logger';
@@ -32,6 +32,7 @@ import {
     processBusinessEditBlocked,
 } from '@/pages/processes/processProtectedEdit';
 
+import { RelatedRegisterName, type RegisterAccess } from '../detail/RelatedRegisterName';
 import { DetailSection } from '../detail/DetailSection';
 import {
     assetVendorLinkRowName,
@@ -41,6 +42,7 @@ import {
 } from './assetVendorLinksPresentation';
 
 interface AssetLinkSectionsProps {
+    access?: RegisterAccess;
     asset: Asset;
     canManageLinks: boolean;
     onLinksChanged?: () => void | Promise<void>;
@@ -63,7 +65,7 @@ type PendingProcessAction =
     | { kind: 'update'; processId: number }
     | { kind: 'remove'; processId: number };
 
-function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: AssetLinkSectionsProps) {
+function AssetLinkSectionsContent({ access, asset, canManageLinks, onLinksChanged }: AssetLinkSectionsProps) {
     const { t } = useTranslation(['assets', 'common']);
     // D12 / PM-2: approval-routed link changes keep the user on the asset.
     const announceApprovalQueued = useApprovalQueued();
@@ -255,14 +257,15 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
         onSuccess: async (outcome, _variables, isCurrent) => {
             setLinkError(null);
             setPendingProcessAction(null);
+            setProcessToLink('');
+            setProcessSearch('');
+            setProcessLinkSignificance('');
+            setProcessLinkSpof('');
+            setProcessLinkIsPrimary(false);
             if (outcome.kind === 'pending') {
                 announceApprovalQueued({ approvalId: outcome.approvalId });
                 return;
             }
-            setProcessToLink('');
-            setProcessLinkSignificance('');
-            setProcessLinkSpof('');
-            setProcessLinkIsPrimary(false);
             await refreshLinks(isCurrent);
         },
         onError: handleMutationError,
@@ -310,13 +313,14 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
         onSuccess: async (outcome, _variables, isCurrent) => {
             setLinkError(null);
             setPendingAssetAction(null);
+            setAssetToLink('');
+            setAssetSearch('');
+            setAssetLinkDependencyType('');
+            setAssetLinkSpof('');
             if (outcome.kind === 'pending') {
                 announceApprovalQueued({ approvalId: outcome.approvalId });
                 return;
             }
-            setAssetToLink('');
-            setAssetLinkDependencyType('');
-            setAssetLinkSpof('');
             await refreshLinks(isCurrent);
         },
         onError: handleMutationError,
@@ -355,15 +359,16 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
         onSuccess: async (outcome, _variables, isCurrent) => {
             setLinkError(null);
             setPendingAssetAction(null);
-            if (outcome.kind === 'pending') {
-                announceApprovalQueued({ approvalId: outcome.approvalId });
-                return;
-            }
             setVendorToLink('');
+            setVendorSearch('');
             setVendorLinkServiceCode('');
             setVendorLinkRole('');
             setVendorLinkReliance('');
             setVendorLinkContractRef('');
+            if (outcome.kind === 'pending') {
+                announceApprovalQueued({ approvalId: outcome.approvalId });
+                return;
+            }
             await refreshLinks(isCurrent);
         },
         onError: handleMutationError,
@@ -460,7 +465,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                 <InlineMessage tone="danger">{linkError}</InlineMessage>
             ) : null}
 
-            <DetailSection title={t('links.processes.title')} icon={Workflow}>
+            <DetailSection id="asset-processes" title={t('links.processes.title')} icon={Workflow}>
                 <div className="space-y-4">
                     {processLinksQuery.isLoading ? (
                         <LoadingState layout="inline" />
@@ -512,7 +517,16 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                         ) : undefined}
                                     >
                                         <div className="flex items-center gap-2">
-                                            <span className="truncate text-sm font-bold text-foreground">{processName}</span>
+                                            <RelatedRegisterName
+                                                access={access}
+                                                from="assets"
+                                                resource="processes"
+                                                recordId={link.process_id}
+                                                name={link.process_name}
+                                                fallback={processName}
+                                                rowKey={`asset-process-${link.id}`}
+                                                className="text-sm font-bold text-foreground"
+                                            />
                                             {link.is_primary ? (
                                                 <Badge
                                                     tone="warning"
@@ -525,7 +539,10 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                             ) : null}
                                         </div>
                                         <p className="text-xs text-muted-foreground">
-                                            {[link.significance, link.spof ? `${t('links.spof')}: ${link.spof}` : null]
+                                            {[
+                                                link.significance && closedListLabel(t, 'VyznamVazby', link.significance),
+                                                link.spof && `${t('links.spof')}: ${closedListLabel(t, 'AnoNe', link.spof)}`,
+                                            ]
                                                 .filter(Boolean)
                                                 .join(' · ') || t('links.processes.no_metadata')}
                                         </p>
@@ -618,7 +635,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                 </div>
             </DetailSection>
 
-            <DetailSection title={t('links.assets.title')} icon={Link2}>
+            <DetailSection id="asset-dependencies" title={t('links.assets.title')} icon={Link2}>
                 <div className="space-y-4">
                     {assetLinksQuery.isLoading ? (
                         <LoadingState layout="inline" />
@@ -651,10 +668,22 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                     >
                                         <span className="text-sm text-foreground">
                                             {t(isDependent ? 'links.assets.depends_on' : 'links.assets.supports')}{' '}
-                                            <span className="font-bold text-foreground">{otherAssetName}</span>
+                                            <RelatedRegisterName
+                                                access={access}
+                                                from="assets"
+                                                resource="assets"
+                                                recordId={isDependent ? link.supporting_asset_id : link.dependent_asset_id}
+                                                name={isDependent ? link.supporting_asset_name : link.dependent_asset_name}
+                                                fallback={otherAssetName}
+                                                rowKey={`asset-dependency-${link.id}`}
+                                                className="font-bold text-foreground"
+                                            />
                                         </span>
                                         <p className="text-xs text-muted-foreground">
-                                            {[link.dependency_type, link.spof ? `${t('links.spof')}: ${link.spof}` : null]
+                                            {[
+                                                link.dependency_type && closedListLabel(t, 'TypZavislostiAktiv', link.dependency_type),
+                                                link.spof && `${t('links.spof')}: ${closedListLabel(t, 'AnoNe', link.spof)}`,
+                                            ]
                                                 .filter(Boolean)
                                                 .join(' · ') || t('links.assets.no_metadata')}
                                         </p>
@@ -741,7 +770,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                 </div>
             </DetailSection>
 
-            <DetailSection title={t('links.vendors.title')} icon={Building2}>
+            <DetailSection id="asset-vendors" title={t('links.vendors.title')} icon={Building2}>
                 <div className="space-y-4">
                     {vendorLinksQuery.isLoading ? (
                         <LoadingState layout="inline" />
@@ -769,9 +798,18 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                             />
                                         ) : undefined}
                                     >
-                                        <span className="truncate text-sm font-bold text-foreground">{vendorName}</span>
+                                        <RelatedRegisterName
+                                            access={access}
+                                            from="assets"
+                                            resource="vendors"
+                                            recordId={link.vendor_id}
+                                            name={link.vendor_name}
+                                            fallback={vendorName}
+                                            rowKey={`asset-vendor-${link.id}`}
+                                            className="text-sm font-bold text-foreground"
+                                        />
                                         <p className="text-xs text-muted-foreground">
-                                            {formatAssetVendorLinkMeta(link) || t('links.vendors.no_metadata')}
+                                            {formatAssetVendorLinkMeta(link, (list, value) => closedListLabel(t, list, value)) || t('links.vendors.no_metadata')}
                                         </p>
                                     </LinkedItemRow>
                                 );
@@ -781,7 +819,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
 
                     {canManageLinks ? (
                         <div className="space-y-3 border-t border-border pt-4">
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                                 <Field label={t('links.vendors.select_label')}>
                                     {(field) => (
                                         <SearchableEntitySelect

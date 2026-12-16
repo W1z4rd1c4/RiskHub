@@ -2,6 +2,7 @@ import { Building2, Mail, Shield } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { TD, TR } from '@/components/ui/table';
+import { getRoleLabel } from '@/lib/roleLabels';
 import { useTranslation } from '@/i18n/hooks';
 import type { UserDirectoryEntry } from '@/types/user';
 
@@ -32,7 +33,7 @@ export function DirectoryUserRow({ user }: DirectoryUserRowProps) {
                 <div className="space-y-1">
                     <p className="text-sm text-foreground flex items-center gap-1.5">
                         <Shield aria-hidden="true" className="h-3.5 w-3.5 text-chart-2" />
-                        {user.role_display_name || user.role_name || t('common:fallbacks.unknown')}
+                        {user.role_display_name || getRoleLabel(user.role_name, t) || t('common:fallbacks.unknown')}
                     </p>
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                         <Building2 aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />

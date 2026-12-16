@@ -29,11 +29,12 @@ interface DashboardSummarySectionsProps {
     summary: DashboardSummary | null;
 }
 
-/** Choose balanced rows using the available content width, including with a collapsed sidebar. */
+/** Keep the 11rem card minimum and balance rows using the available content width. */
 function statGridColumns(count: number) {
-    if (count === 6) return 'grid-cols-2 @min-[36rem]:grid-cols-3 @min-[67rem]:grid-cols-6';
-    if (count === 5) return 'grid-cols-6 @max-[56rem]:[&>*]:col-span-2 @max-[56rem]:[&>*:nth-child(n+4)]:col-span-3 @min-[56rem]:grid-cols-5';
-    if (count === 4) return 'grid-cols-2 @min-[45rem]:grid-cols-4';
+    // At 68rem, six cards leave 2rem for five gutters. Restore the full gap at 70rem.
+    if (count === 6) return 'grid-cols-2 @min-[36rem]:grid-cols-3 @min-[68rem]:grid-cols-6 @min-[68rem]:gap-x-1.5 @min-[70rem]:gap-x-3';
+    if (count === 5) return 'grid-cols-6 @max-[58rem]:[&>*]:col-span-2 @max-[58rem]:[&>*:nth-child(n+4)]:col-span-3 @min-[58rem]:grid-cols-5';
+    if (count === 4) return 'grid-cols-2 @min-[47rem]:grid-cols-4';
     return 'grid-cols-3';
 }
 /** #183.7: the Issues summary side column (17–20rem) beside the issue chart pair from `xl`. */

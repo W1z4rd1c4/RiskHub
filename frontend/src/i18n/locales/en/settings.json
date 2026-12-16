@@ -83,9 +83,6 @@
     "language_description": "Select your preferred language for the RiskHub interface.",
     "date_format": "Date Format",
     "timezone": "Timezone",
-    "current_preference": "Current language preference:",
-    "active_translation": "Active Translation",
-    "active_translation_message": "Language switching is now active. The interface will be progressively translated.",
     "preference_persistence_note": "When signed in, your language syncs with your account. Signed-out choices stay on this device."
   },
   "sync": {
@@ -97,7 +94,7 @@
   },
   "languages": {
     "en": "English",
-    "cs": "Czech"
+    "cs": "Čeština"
   },
   "actions": {
     "save_changes": "Save changes"

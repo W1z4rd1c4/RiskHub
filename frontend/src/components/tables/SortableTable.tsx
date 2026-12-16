@@ -105,7 +105,7 @@ interface SortableTableProps<T> {
      * for tables that already sit inside a card (never nest glass in glass).
      */
     surface?: 'card' | 'none';
-    /** Cell padding: `default` px-6 py-4 · `compact` px-4 py-3. */
+    /** Default cells use px-6 py-4. Compact registers use p-2.5 and other compact tables use px-4 py-3. */
     density?: TableDensity;
 }
 

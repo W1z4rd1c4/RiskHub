@@ -86,13 +86,14 @@ function restore(main: HTMLElement, position: RowPosition) {
 }
 
 /**
- * One in-memory return point per mounted shell. Never persist search terms or
- * row keys. Require the exact list URL and an immediate return from the record.
+ * Keep a short trail in the mounted shell so returning through a relationship
+ * restores the link and then the original register row. Require an exact URL
+ * match on every return. No search terms or row keys are persisted.
  */
 export function useRecordReturnFocus(mainRef: RefObject<HTMLElement | null>) {
     const { pathname, search, hash } = useLocation();
     const previousPath = useRef(pathname);
-    const position = useRef<RowPosition | null>(null);
+    const trail = useRef<RowPosition[]>([]);
 
     useEffect(() => {
         const previous = previousPath.current;
@@ -100,15 +101,19 @@ export function useRecordReturnFocus(mainRef: RefObject<HTMLElement | null>) {
         const main = mainRef.current;
         if (!main) return;
         const source = pathname + search + hash;
-        const saved = position.current;
-        const stop = saved && saved.source === source && saved.destination === previous
-            ? restore(main, saved) : undefined;
-        if (saved && pathname !== saved.destination) position.current = null;
+        const saved = trail.current.at(-1);
+        let stop: (() => void) | undefined;
+        if (saved && saved.source === source && saved.destination === previous) {
+            trail.current.pop();
+            stop = restore(main, saved);
+        } else if (saved && pathname !== saved.destination) {
+            trail.current = [];
+        }
 
         function remember(event: MouseEvent) {
             if (!main) return;
             const next = capture(event, main, source);
-            if (next) position.current = next;
+            if (next) trail.current = [...trail.current.slice(-7), next];
         }
         main.addEventListener('click', remember, true);
         return () => {

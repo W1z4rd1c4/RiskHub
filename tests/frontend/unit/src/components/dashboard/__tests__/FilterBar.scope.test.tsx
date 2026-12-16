@@ -47,8 +47,13 @@ describe('FilterBar population scope', () => {
 
         const expander = screen.getByRole('button', { name: 'dashboard:filters.title' });
         expect(expander).toHaveAttribute('aria-expanded', 'false');
+        const panel = document.getElementById(expander.getAttribute('aria-controls')!);
+        expect(panel).toBeInTheDocument();
+        expect(panel).toBeEmptyDOMElement();
         await user.click(expander);
         expect(expander).toHaveAttribute('aria-expanded', 'true');
+        expect(document.getElementById(expander.getAttribute('aria-controls')!)).toBe(panel);
+        expect(panel).toContainElement(screen.getByRole('group', { name: 'dashboard:filters.risk_level' }));
         const highToggle = screen.getByRole('button', { name: 'dashboard:risk_levels.high' });
         expect(highToggle).toHaveAttribute('aria-pressed', 'false');
         await user.click(highToggle);

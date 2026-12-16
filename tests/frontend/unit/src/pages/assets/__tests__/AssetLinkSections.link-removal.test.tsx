@@ -389,6 +389,38 @@ describe('AssetLinkSections link removal (FR-P4-8 / P6)', () => {
         expect(assetApi.addAssetLink).not.toHaveBeenCalled();
     });
 
+    it('clears a queued link draft and search without displaying it as an approved relationship', async () => {
+        assetApi.getAssets.mockResolvedValueOnce({ items: [], total: 0, offset: 0, limit: 100 })
+            .mockResolvedValueOnce({
+                items: [makeAsset({ id: 2, name: 'Payments platform' })], total: 1, offset: 0, limit: 100,
+            });
+        assetApi.addAssetLink.mockResolvedValueOnce({
+            status: 'approval_required', message: 'Queued', approval_id: 186, action_type: 'edit',
+            pending_fields: ['relationship'], proposal_id: 'proposal-asset-186', proposal_version: 1,
+        });
+        renderSection();
+        const search = screen.getByTestId('asset-asset-link-select-search');
+        const select = screen.getByTestId('asset-asset-link-select');
+        const add = screen.getByTestId('asset-asset-link-add');
+        fireEvent.change(search, { target: { value: 'Payments' } });
+        await waitFor(() => expect(select).toBeEnabled());
+        fireEvent.click(select);
+        fireEvent.click(await screen.findByRole('option', { name: 'Payments platform' }));
+        fireEvent.click(add);
+
+        const dialog = screen.getByRole('alertdialog');
+        fireEvent.change(within(dialog).getByRole('textbox', { name: /request reason/i }), {
+            target: { value: 'Queue new dependency for review' },
+        });
+        fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('assets:link_approval.continue') }));
+        await waitFor(() => expect(search).toHaveValue(''));
+        expect(add).toBeDisabled();
+        expect(select).toHaveTextContent(i18n.t('assets:links.assets.select_placeholder'));
+        expect(assetApi.addAssetLink).toHaveBeenCalledTimes(1);
+        expect(assetApi.getAssetLinks).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
     it('keeps a rejected Asset-link addition error and rationale inside the dialog', async () => {
         vi.mocked(assetApi).getAssets.mockResolvedValue({
             items: [makeAsset({ id: 2, name: 'Payments platform' })],

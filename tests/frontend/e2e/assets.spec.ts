@@ -146,8 +146,8 @@ test.describe('ICT Register — Assets (Deterministic)', () => {
                 });
                 await expect(ownership).toContainText(E2E_ASSETS.OWNER_SCOPED_ACTIVE.business_owner_name);
                 await expect(ownership).toContainText(E2E_ASSETS.OWNER_SCOPED_ACTIVE.ict_owner_name);
-                await expect(ownership).toContainText('Operations · employee');
-                await expect(ownership).toContainText('IT · employee');
+                await expect(ownership).toContainText('Operations · Employee');
+                await expect(ownership).toContainText('IT · Employee');
                 await expect(ownership).toContainText('Finance (FIN)');
                 await expect(ownership).not.toContainText(/@riskhub\.local/i);
                 await expect(ownership).not.toContainText(/\b(?:user|owner|department)\s*#?\d+\b/i);
@@ -486,6 +486,18 @@ test.describe('ICT Register — Assets (Deterministic)', () => {
         await expect(derivedSection).toBeVisible();
         await expect(derivedSection.getByTestId('asset-derived-resulting-criticality')).toContainText('Critical');
         await expect(derivedSection.getByTestId('asset-derived-cif')).toHaveText('Yes');
+
+        const jump = riskManagerPage.locator('nav button[aria-controls="asset-processes"]');
+        await jump.press('Enter');
+        await expect(riskManagerPage.locator('#asset-processes h2')).toBeFocused();
+        const processLink = processLinks.locator(`a[href="/processes/${primaryProcess!.id}"]`);
+        await expect(processLink).toContainText(E2E_PROCESSES.CLAIMS_INTAKE.l1_process);
+        await processLink.press('Enter');
+        await expect(riskManagerPage).toHaveURL(`/processes/${primaryProcess!.id}`);
+        await riskManagerPage.getByRole('button', { name: 'Back to asset', exact: true }).click();
+        await expect(riskManagerPage).toHaveURL(`/assets/${asset!.id}`);
+        await expect(processLink).toBeFocused();
+        await expect(processLink).toBeInViewport();
     });
 
     test('Non-protected Process links add, swap primary, and remove without governed reasons', async ({
@@ -533,7 +545,7 @@ test.describe('ICT Register — Assets (Deterministic)', () => {
 
         const processLinks = riskManagerPage.getByTestId('asset-process-links');
         await expect(processLinks.getByText(E2E_PROCESSES.POLICY_ADMIN.l1_process).first()).toBeVisible();
-        await expect(processLinks.getByText('BCM/DR vazba').first()).toBeVisible();
+        await expect(processLinks.getByText('BCM/DR link', { exact: true }).first()).toBeVisible();
         await expect(riskManagerPage.locator(PRIMARY_BADGE_SELECTOR)).toHaveCount(0);
 
         await riskManagerPage.getByTestId('asset-process-link-select').click();
@@ -640,7 +652,7 @@ test.describe('ICT Register — Assets (Deterministic)', () => {
             await expect(linkRow).toBeVisible();
             // Directional: this asset is the dependent side of the new link.
             await expect(linkRow.getByText(/Depends on|Závisí na/)).toBeVisible();
-            await expect(linkRow.getByText('Datová', { exact: true })).toBeVisible();
+            await expect(linkRow.getByText('Data', { exact: true })).toBeVisible();
 
             const removeButton = linkRow.locator('[data-testid^="asset-asset-link-remove-"]');
             const linkId = (await removeButton.getAttribute('data-testid'))!.replace('asset-asset-link-remove-', '');

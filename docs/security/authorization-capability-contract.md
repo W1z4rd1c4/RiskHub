@@ -1,5 +1,12 @@
 # Authorization Capability Contract
 
+Asset, Process and Vendor detail pages link a related record when the
+relationship includes a resolved name and the user has read access to
+that register. An unresolved link stays descriptive and never exposes a
+raw identifier as a substitute for a name. The destination still checks
+access to the record. Returning to the source restores the user's place
+without changing access or approval state.
+
 Directory, owner, department, approval and Go to searches match Czech
 and Slovak names with or without accents. Matching applies within the
 existing visibility and capability predicates. Results retain the original

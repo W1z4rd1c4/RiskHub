@@ -1,4 +1,5 @@
 import type { SafeTFunction } from '@/i18n/hooks';
+import { getRoleLabel } from '@/lib/roleLabels';
 import type { VendorOwnerRead, VendorOwnershipStatus } from '@/types/vendor';
 
 export type VendorDetailMode = 'view' | 'edit' | 'new';
@@ -120,6 +121,6 @@ export function vendorOwnerDisplayName(
 
 export function vendorOwnerMetadata(owner: VendorOwnerRead | null | undefined, t: SafeTFunction): string {
     if (!owner) return t('vendors:ownership.context_unknown');
-    return [owner.email, owner.department_name, owner.role_name].filter(Boolean).join(' · ')
+    return [owner.email, owner.department_name, getRoleLabel(owner.role_name, t)].filter(Boolean).join(' · ')
         || t('vendors:ownership.context_unknown');
 }

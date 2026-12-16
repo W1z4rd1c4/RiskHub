@@ -124,8 +124,8 @@ export function VendorFormContainer({
         [formData.process, formData.subprocess, lookups.subprocessesByProcess],
     );
     const ownerOptions = useMemo(
-        () => withCurrentOwnerOption(lookups.ownerOptions, initialData),
-        [initialData, lookups.ownerOptions],
+        () => withCurrentOwnerOption(t, lookups.ownerOptions, initialData),
+        [initialData, lookups.ownerOptions, t],
     );
     const departmentOptions = useMemo(
         () => withCurrentDepartmentOption(lookups.departmentOptions, initialData),

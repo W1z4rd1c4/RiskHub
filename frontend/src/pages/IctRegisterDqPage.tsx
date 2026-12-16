@@ -506,7 +506,7 @@ export function IctRegisterDqPage() {
                                     <span className="font-mono text-xs text-muted-foreground shrink-0">
                                         {check.check_id}
                                     </span>
-                                    <span className="text-foreground font-semibold truncate" title={checkTitle}>
+                                    <span className="min-w-0 break-words font-semibold text-foreground" title={checkTitle}>
                                         {checkTitle}
                                     </span>
                                 </div>

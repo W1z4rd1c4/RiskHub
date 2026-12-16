@@ -22,6 +22,7 @@ import { vendorApi } from '@/services/vendorApi';
 import type { Process } from '@/types/process';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 
+import { RelatedRegisterName, type RegisterAccess } from '../detail/RelatedRegisterName';
 import { DetailSection } from '../detail/DetailSection';
 
 import {
@@ -32,13 +33,14 @@ import {
 } from './processVendorLinksPresentation';
 
 interface ProcessVendorLinksSectionProps {
+    access?: RegisterAccess;
     process: Process;
     canManageLinks: boolean;
     onLinksChanged?: () => void | Promise<void>;
 }
 
 /** The manual Process<->Vendor Link relations (sheet 11 §1, issue #46). */
-function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChanged }: ProcessVendorLinksSectionProps) {
+function ProcessVendorLinksSectionContent({ access, process, canManageLinks, onLinksChanged }: ProcessVendorLinksSectionProps) {
     const { t } = useTranslation(['processes', 'common']);
     // D12 / PM-2: approval-routed changes keep the user on this page with
     // the pending notice plus a success toast.
@@ -92,12 +94,13 @@ function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChan
         onSuccess: async (outcome, _variables, isCurrent) => {
             setLinkError(null);
             setPendingAction(null);
+            setVendorToLink('');
+            setVendorSearch('');
+            setServiceDescription('');
             if (outcome.kind === 'pending') {
                 announceApprovalQueued({ approvalId: outcome.approvalId });
                 return;
             }
-            setVendorToLink('');
-            setServiceDescription('');
             await refreshLinks(isCurrent);
         },
         onError: handleMutationError,
@@ -136,7 +139,7 @@ function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChan
     const linkSummary = vendorTarget && linkPayload ? `${processName} ↔ ${vendorTarget.label}` : null;
 
     return (
-        <DetailSection title={t('links.vendors.title')} icon={Building2} testId="process-vendor-links-section">
+        <DetailSection id="process-vendors" title={t('links.vendors.title')} icon={Building2} testId="process-vendor-links-section">
             {linkError && pendingAction === null ? (
                 <InlineMessage tone="danger" className="mb-4">{linkError}</InlineMessage>
             ) : null}
@@ -167,7 +170,16 @@ function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChan
                                         />
                                     ) : undefined}
                                 >
-                                    <span className="truncate text-sm font-bold text-foreground">{rowName}</span>
+                                    <RelatedRegisterName
+                                        access={access}
+                                        from="processes"
+                                        resource="vendors"
+                                        recordId={link.vendor_id}
+                                        name={link.vendor_name}
+                                        fallback={rowName}
+                                        rowKey={`process-vendor-${link.id}`}
+                                        className="text-sm font-bold text-foreground"
+                                    />
                                     <p className="text-xs text-muted-foreground">
                                         {formatProcessVendorLinkMeta(link) || t('links.vendors.no_metadata')}
                                     </p>

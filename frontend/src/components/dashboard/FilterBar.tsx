@@ -144,7 +144,7 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
                 size="compact"
                 onClick={() => setIsExpanded(!isExpanded)}
                 aria-expanded={isExpanded}
-                aria-controls={isExpanded ? panelId : undefined}
+                aria-controls={panelId}
                 className="justify-self-start text-sm"
             >
                 <Filter aria-hidden="true" />
@@ -156,61 +156,56 @@ export function FilterBar({ canUseDepartmentFilter, filterScope }: FilterBarProp
                     </Badge>
                 )}
             </Button>
-            <WidgetShell title={t('dashboard:filters.title')} className="col-span-full empty:hidden">
+            <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+                {/* Keep the last chip mounted for its exit transition. */}
+                <AnimatePresence>
+                    {activeFilterChips.map(chip => (
+                        <motion.div
+                            key={chip.key}
+                            initial={reduceMotion ? false : { opacity: 1, scale: 0.8 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.8 }}
+                            transition={disclosureTransition}
+                            className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent/10 py-0.5 pl-3 pr-0.5 text-xs font-bold text-accent-text whitespace-nowrap"
+                        >
+                            {chip.label}
+                            <Button
+                                variant="ghost"
+                                size="iconCompact"
+                                onClick={chip.onRemove}
+                                aria-label={t('dashboard:filters.remove', { label: chip.label })}
+                                className="size-6 rounded-full text-accent-text hover:bg-accent/20 hover:text-accent-text"
+                            >
+                                <X aria-hidden="true" />
+                            </Button>
+                        </motion.div>
+                    ))}
+                </AnimatePresence>
                 {hasActiveFilters || activeFilterChips.length > 0 ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        {/* Active Filter Chips */}
-                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                            <AnimatePresence mode="popLayout">
-                                {activeFilterChips.map(chip => (
-                                    <motion.div
-                                        key={chip.key}
-                                        initial={reduceMotion ? false : { opacity: 1, scale: 0.8 }}
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        exit={{ opacity: 0, scale: 0.8 }}
-                                        transition={disclosureTransition}
-                                        className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent/10 py-0.5 pl-3 pr-0.5 text-xs font-bold text-accent-text whitespace-nowrap"
-                                    >
-                                        {chip.label}
-                                        <Button
-                                            variant="ghost"
-                                            size="iconCompact"
-                                            onClick={chip.onRemove}
-                                            aria-label={t('dashboard:filters.remove', { label: chip.label })}
-                                            className="size-6 rounded-full text-accent-text hover:bg-accent/20 hover:text-accent-text"
-                                        >
-                                            <X aria-hidden="true" />
-                                        </Button>
-                                    </motion.div>
-                                ))}
-                            </AnimatePresence>
-                        </div>
-
-                        <Button variant="ghost" size="compact" onClick={resetFilters} className="text-muted-foreground">
-                            <RotateCcw aria-hidden="true" />
-                            {t('dashboard:filters.clear_all')}
-                        </Button>
-                    </div>
+                    <Button variant="ghost" size="compact" onClick={resetFilters} className="ms-auto text-muted-foreground">
+                        <RotateCcw aria-hidden="true" />
+                        {t('dashboard:filters.clear_all')}
+                    </Button>
                 ) : null}
-
                 {hasRiskOrControlFilter && unaffectedPanelLabels ? (
-                    <p className="mt-3 text-xs text-muted-foreground" data-testid="dashboard-filter-scope-note">
+                    <p className="w-full text-xs text-muted-foreground" data-testid="dashboard-filter-scope-note">
                         {t('dashboard:filters.unaffected_scope', { panels: unaffectedPanelLabels })}
                     </p>
                 ) : null}
+            </div>
 
-                {/* Expanded Filter Panel */}
+            {/* The toggle always identifies the panel. Keep active chips outside the disclosure. */}
+            <WidgetShell id={panelId} title={t('dashboard:filters.title')} className="col-span-full empty:hidden">
                 <AnimatePresence>
                     {isExpanded && (
                         <motion.div
-                            id={panelId}
                             initial={reduceMotion ? false : { height: 0, opacity: 1 }}
                             animate={{ height: 'auto', opacity: 1 }}
                             exit={{ height: 0, opacity: 0 }}
                             transition={disclosureTransition}
                             className="overflow-hidden"
                         >
-                            <Card padding="compact" className="mt-2 grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-4">
+                            <Card padding="compact" className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-4">
                                 {canUseDepartmentFilter && (
                                     <div className="space-y-2">
                                         <Field label={fieldLabel(Building2, t('dashboard:filters.department'))}>

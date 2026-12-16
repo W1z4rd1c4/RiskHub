@@ -80,7 +80,13 @@ vi.mock('@/pages/assets/AssetForm', () => ({
 }));
 
 vi.mock('@/pages/assets/AssetLinkSections', () => ({
-    AssetLinkSections: () => <div data-testid="asset-link-sections" />,
+    AssetLinkSections: () => (
+        <div data-testid="asset-link-sections">
+            <section id="asset-processes" />
+            <section id="asset-dependencies" />
+            <section id="asset-vendors" />
+        </div>
+    ),
 }));
 
 import { AssetDetailPage } from '@/pages/AssetDetailPage';
@@ -357,8 +363,8 @@ describe('AssetDetailPage ownership resolution', () => {
 
         expect(screen.getByText('Business Owner', { exact: true })).toBeInTheDocument();
         expect(screen.getByText('ICT Owner', { exact: true })).toBeInTheDocument();
-        expect(screen.getByText('Retail Banking · business_user', { exact: true })).toBeInTheDocument();
-        expect(screen.getByText('Technology · ict_user', { exact: true })).toBeInTheDocument();
+        expect(screen.getByText('Retail Banking · Business user', { exact: true })).toBeInTheDocument();
+        expect(screen.getByText('Technology · Ict user', { exact: true })).toBeInTheDocument();
         expect(screen.getByText('Technology (TECH)', { exact: true })).toBeInTheDocument();
 
         expect(screen.queryByText('9137', { exact: true })).not.toBeInTheDocument();

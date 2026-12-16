@@ -70,8 +70,12 @@ export function RegisterListToolbar({
     return (
         <Card as="section" padding="compact" className="@container space-y-3" aria-label={filtersLabel}>
             <div className="flex flex-wrap items-start gap-2">
-                <label className="relative block min-w-48 flex-1">
-                    <span className="sr-only">{searchPlaceholder}</span>
+                <label className="relative block min-w-48 max-w-full flex-auto">
+                    {/* The accessible label sizes the field for its localized hint, icon and clear button.
+                        Wrap the controls when needed and keep the field stable while typing. */}
+                    <span className="block h-0 overflow-hidden pl-10 pr-8 text-sm whitespace-nowrap">
+                        {searchPlaceholder}
+                    </span>
                     <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-icon-muted" aria-hidden="true" />
                     <Input
                         data-testid={`${testIdPrefix}-search-input`}

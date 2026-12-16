@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
 
 interface WidgetShellProps {
+    id?: string;
     title: string;
     isLoading?: boolean;
     error?: Error | null;
@@ -23,6 +24,7 @@ interface WidgetShellProps {
  * `error.message`.
  */
 export function WidgetShell({
+    id,
     title,
     isLoading = false,
     error = null,
@@ -49,5 +51,5 @@ export function WidgetShell({
             <EmptyState layout="section" title={emptyLabel ?? t('empty.no_data')} testId="widget-empty" />
         );
     }
-    return <section aria-label={title} className={className}>{children}</section>;
+    return <section id={id} aria-label={title} className={className}>{children}</section>;
 }

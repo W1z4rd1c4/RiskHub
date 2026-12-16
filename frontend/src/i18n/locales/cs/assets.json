@@ -11,7 +11,7 @@
         "restore": "Obnovit",
         "retry": "Zkusit znovu",
         "back_to_register": "Zpět na aktiva",
-        "export": "Export"
+        "export": "Exportovat"
     },
     "filters": {
         "search_placeholder": "Hledat podle názvu, typu nebo vlastníka...",
@@ -238,19 +238,21 @@
         "linked_vendor_count": "Dodavatelé (počet)",
         "linked_asset_names": "Vazby na jiná aktiva (odvozeno)",
         "inputs": {
-            "title": "Proč — signály h_rank za výslednou kritičností",
+            "title": "Jak se počítá kritičnost",
+            "workbook_fields": "Pole v sešitu",
+            "workbook_note": "Nejvyšší stupeň odpovídá poli h_rank. Referenční datum vychází z parametru P_RefDatum.",
             "rank_primary": "Třída primárního procesu (rank)",
             "rank_score": "Třída z váženého skóre (rank)",
             "rank_preliminary": "Předběžná kritičnost (rank)",
             "rank_business": "Business kritičnost (rank)",
             "rank_cif_floor": "CIF minimum (rank)",
-            "h_rank": "h_rank (MAX)",
-            "reference_date": "Referenční datum (P_RefDatum)",
+            "h_rank": "Nejvyšší stupeň kritičnosti",
+            "reference_date": "Referenční datum",
             "thresholds": "Prahy skóre (Nízká / Střední / Vysoká)",
             "none": "Nic",
             "missing": "Chybí pro úplnost"
         },
-        "is_complete": "Hotovo?",
+        "is_complete": "Úplnost",
         "complete": "Kompletní",
         "incomplete": "Nekompletní"
     },

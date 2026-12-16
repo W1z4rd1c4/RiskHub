@@ -17,7 +17,7 @@ import { useAuthz } from '@/authz/useAuthz';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
-import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { RelatedRegisterName } from '../detail/RelatedRegisterName';
 import { closedListLabel } from '@/lib/closedListLabels';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { assetApi } from '@/services/assetApi';
@@ -35,6 +35,7 @@ import {
 import {
     buildVendorAssetLinkRows,
     buildVendorProcessLinkRows,
+    vendorRegisterLinkAccess,
 } from './vendorRegisterLinksPresentation';
 
 interface VendorRegisterLinksSectionProps {
@@ -78,23 +79,8 @@ function VendorRegisterLinksSectionContent({ vendorId, vendorName, capabilities 
     const debouncedAssetSearch = useDebouncedValue(assetSearch);
     const debouncedProcessSearch = useDebouncedValue(processSearch);
 
-    const backendCanViewAssetLinks = capabilities == null
-        ? null
-        : resolveCapabilityFlag(capabilities, 'can_view_asset_links');
-    const backendCanManageAssetLinks = capabilities == null
-        ? null
-        : resolveCapabilityFlag(capabilities, 'can_manage_asset_links');
-    const backendCanManageProcessLinks = capabilities == null
-        ? null
-        : resolveCapabilityFlag(capabilities, 'can_manage_process_links');
-    const localCanReadAssetLinks = authz.can('read', 'assets');
-    const localCanReadProcessLinks = authz.can('read', 'processes');
-    const canReadAssetLinks = backendCanViewAssetLinks ?? localCanReadAssetLinks;
-    const canReadProcessLinks = localCanReadProcessLinks || backendCanManageProcessLinks === true;
-    const canManageAssetLinks = backendCanManageAssetLinks
-        ?? (localCanReadAssetLinks && authz.can('write', 'assets'));
-    const canManageProcessLinks = backendCanManageProcessLinks
-        ?? (localCanReadProcessLinks && authz.can('write', 'processes'));
+    const { canReadAssetLinks, canReadProcessLinks, canManageAssetLinks, canManageProcessLinks } =
+        vendorRegisterLinkAccess(authz, capabilities);
 
     const assetLinksQuery = useQuery({
         queryKey: ictRegisterKeys.vendorAssetLinks(vendorId),
@@ -157,12 +143,13 @@ function VendorRegisterLinksSectionContent({ vendorId, vendorName, capabilities 
         onSuccess: async (outcome) => {
             setSectionError(null);
             setPendingAssetAction(null);
+            setAssetToLink('');
+            setAssetSearch('');
+            setAssetLinkServiceCode('');
             if (outcome.kind === 'pending') {
                 announceApprovalQueued({ approvalId: outcome.approvalId });
                 return;
             }
-            setAssetToLink('');
-            setAssetLinkServiceCode('');
             await refreshLinks();
         },
         onError: handleMutationError,
@@ -192,11 +179,12 @@ function VendorRegisterLinksSectionContent({ vendorId, vendorName, capabilities 
         onSuccess: async (outcome) => {
             setSectionError(null);
             setPendingProcessAction(null);
+            setProcessToLink('');
+            setProcessSearch('');
             if (outcome.kind === 'pending') {
                 announceApprovalQueued({ approvalId: outcome.approvalId });
                 return;
             }
-            setProcessToLink('');
             await refreshLinks();
         },
         onError: handleMutationError,
@@ -326,7 +314,16 @@ function VendorRegisterLinksSectionContent({ vendorId, vendorName, capabilities 
                                         />
                                     ) : undefined}
                                 >
-                                    <span className="truncate text-sm font-bold text-foreground">{row.name}</span>
+                                    <RelatedRegisterName
+                                        access={authz}
+                                        from="vendors"
+                                        resource="assets"
+                                        recordId={row.link.asset_id}
+                                        name={row.link.asset_name}
+                                        fallback={row.name}
+                                        rowKey={`vendor-asset-${row.link.id}`}
+                                        className="text-sm font-bold text-foreground"
+                                    />
                                     <p className="text-xs text-muted-foreground">
                                         {row.meta || t('register_links.no_metadata')}
                                     </p>
@@ -421,7 +418,16 @@ function VendorRegisterLinksSectionContent({ vendorId, vendorName, capabilities 
                                         />
                                     ) : undefined}
                                 >
-                                    <span className="truncate text-sm font-bold text-foreground">{row.name}</span>
+                                    <RelatedRegisterName
+                                        access={authz}
+                                        from="vendors"
+                                        resource="processes"
+                                        recordId={row.link.process_id}
+                                        name={row.link.process_name}
+                                        fallback={row.name}
+                                        rowKey={`vendor-process-${row.link.id}`}
+                                        className="text-sm font-bold text-foreground"
+                                    />
                                     <p className="text-xs text-muted-foreground">
                                         {row.meta || t('register_links.no_metadata')}
                                     </p>

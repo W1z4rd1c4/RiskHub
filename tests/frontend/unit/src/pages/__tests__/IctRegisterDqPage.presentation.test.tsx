@@ -581,7 +581,7 @@ describe('IctRegisterDqPage', () => {
         expect(controlledPanel).not.toHaveAttribute('hidden');
     });
 
-    it('keeps an ellipsized check title readable through its tooltip (#182 matrix)', async () => {
+    it('lets long check names wrap while retaining the complete tooltip (#182 matrix)', async () => {
         getDataQuality.mockResolvedValue({
             checks: [sampleCheck({ check_id: 'DQ-16', status: DQ_STATUS_FINDING, count: 1, visible_count: 1 })],
             finding_count: 1,
@@ -600,6 +600,7 @@ describe('IctRegisterDqPage', () => {
         const label = titled[0].textContent?.trim() ?? '';
         expect(label.length).toBeGreaterThan(0);
         expect(titled[0]).toHaveAttribute('title', label);
+        expect(titled[0]).not.toHaveClass('truncate');
     });
 
     it('restores a deep-linked page offset and supports loading, retry, and empty states', async () => {

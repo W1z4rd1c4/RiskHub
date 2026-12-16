@@ -96,6 +96,7 @@ function ThreatRiskLinksSectionContent({ threat, canManageLinks, onLinksChanged 
         onSuccess: async (_outcome, _variables, isCurrent) => {
             setLinkError(null);
             setRiskToLink('');
+            setRiskSearch('');
             await refreshLinks(isCurrent);
         },
         onError: handleMutationError,
@@ -164,6 +165,7 @@ function ThreatRiskLinksSectionContent({ threat, canManageLinks, onLinksChanged 
                                     onValueChange={setRiskToLink}
                                     options={riskOptions}
                                     linkSearch={riskSearchState}
+                                    disabled={addRiskLink.isPending}
                                     placeholder={t('links.risks.select_placeholder')}
                                     searchValue={riskSearch}
                                     onSearchChange={setRiskSearch}

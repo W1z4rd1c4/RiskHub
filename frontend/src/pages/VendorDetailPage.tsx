@@ -252,6 +252,7 @@ export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
             />
 
             <VendorOverviewTab
+                access={authz}
                 vendor={vendor}
                 canLinkControl={canLinkControl}
                 canLinkKri={canLinkKri}

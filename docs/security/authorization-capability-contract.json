@@ -3,6 +3,7 @@
  "last_reviewed": "2026-10-02",
  "last_architecture_refactor_reviewed": "2026-12-16",
  "architecture_refactor_notes": [
+  "2026-12-16 — Asset, Process and Vendor detail navigation uses resolved names and target read permissions. Record checks, editing rights and approval rules are unchanged.",
   "2026-12-16 — Czech and Slovak name matching in authorized lookups, approvals and Go to preserves row visibility, existing identifiers and write checks.",
   "2026-12-16 — Dashboard and committee drilldowns describe the caller's visible scope. The committee process population includes archived rows. Register restores, approval badges, directory filtering and link selection continue to rely on the returned records and capabilities. Returning to a register or report restores the visible location and conveys no access.",
   "2026-12-16 — The CSRF seed endpoint returns X-CSRF-Token alongside an HttpOnly cookie. Origin checks and matching double-submit values remain mandatory on protected writes. Session eligibility, roles and capability projections are unchanged.",

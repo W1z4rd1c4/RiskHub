@@ -11,6 +11,7 @@ interface DetailSectionProps {
     description?: CardHeaderProps['description'];
     actions?: CardHeaderProps['actions'];
     children: ReactNode;
+    id?: string;
     testId?: string;
     className?: string;
 }
@@ -20,9 +21,9 @@ interface DetailSectionProps {
  * §4.14): a `Card` (D5) with a `CardHeader` whose title is the section `h2`.
  * Put `DetailFieldList` / `DetailField` rows or a link list inside.
  */
-export function DetailSection({ title, icon, description, actions, children, testId, className }: DetailSectionProps) {
+export function DetailSection({ title, icon, description, actions, children, id, testId, className }: DetailSectionProps) {
     return (
-        <Card as="section" data-testid={testId} className={cn('min-w-0', className)}>
+        <Card as="section" id={id} data-testid={testId} className={cn('min-w-0', id && 'scroll-mt-5', className)}>
             <CardHeader title={title} icon={icon} description={description} actions={actions} />
             {children}
         </Card>

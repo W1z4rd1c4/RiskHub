@@ -7,6 +7,7 @@ import { useTranslation } from '@/i18n/hooks';
 import { humanizeCode } from '@/lib/humanizeCode';
 import { vendorValueLabel } from '@/lib/vendorValues';
 import type { VendorDerived } from '@/types/vendor';
+import { RelatedRegisterName, type RegisterAccess } from '../detail/RelatedRegisterName';
 
 import { DetailField, DetailFieldList } from '../detail/DetailField';
 import { DetailSection } from '../detail/DetailSection';
@@ -20,7 +21,7 @@ import { CardTitle } from '@/components/ui/card';
  * explain inputs behind it all. Values arrive computed on read — nothing
  * here is editable, mirroring the workbook's locked formula cells.
  */
-export function VendorDerivedSection({ derived }: { derived: VendorDerived }) {
+export function VendorDerivedSection({ derived, access }: { derived: VendorDerived; access?: RegisterAccess }) {
     const { t } = useTranslation('vendors');
 
     const completeness = derived.is_complete ? t('derived.complete') : t('derived.incomplete');
@@ -110,7 +111,17 @@ export function VendorDerivedSection({ derived }: { derived: VendorDerived }) {
                                     className="text-sm"
                                     data-testid={`vendor-derived-transitive-row-${index}`}
                                 >
-                                    <TD className="font-medium text-foreground">{link.process_name}</TD>
+                                    <TD className="font-medium text-foreground">
+                                        <RelatedRegisterName
+                                            access={access}
+                                            from="vendors"
+                                            resource="processes"
+                                            recordId={link.process_id}
+                                            name={link.process_name}
+                                            fallback={t('common:fallbacks.unknown_process')}
+                                            rowKey={`vendor-derived-process-${link.process_id}-${link.via_asset_id}`}
+                                        />
+                                    </TD>
                                     <TD className="text-foreground">{vendorValueLabel(t, 'cif', link.process_cif)}</TD>
                                     <TD>
                                         <CriticalityClassPill
@@ -118,7 +129,17 @@ export function VendorDerivedSection({ derived }: { derived: VendorDerived }) {
                                             displayValue={vendorValueLabel(t, 'max_criticality', link.process_criticality)}
                                         />
                                     </TD>
-                                    <TD className="text-foreground">{link.via_asset_name}</TD>
+                                    <TD className="text-foreground">
+                                        <RelatedRegisterName
+                                            access={access}
+                                            from="vendors"
+                                            resource="assets"
+                                            recordId={link.via_asset_id}
+                                            name={link.via_asset_name}
+                                            fallback={t('common:fallbacks.unknown_asset')}
+                                            rowKey={`vendor-derived-via_asset-${link.process_id}-${link.via_asset_id}`}
+                                        />
+                                    </TD>
                                 </TR>
                             ))}
                         </TBody>

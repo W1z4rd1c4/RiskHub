@@ -8,11 +8,11 @@ import { Field } from '@/components/ui/field';
 import { Input, type InputProps } from '@/components/ui/input';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { Textarea } from '@/components/ui/textarea';
-import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import { useSubmitErrorFocus } from '@/hooks/useFocusFirstInvalidField';
 import { useTranslation } from '@/i18n/hooks';
+import { getRoleLabel } from '@/lib/roleLabels';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { assetApi } from '@/services/assetApi';
 import { lookupApi, type UserLookupItem } from '@/services/lookupApi';
@@ -21,6 +21,7 @@ import type { Asset } from '@/types/asset';
 import { type ProcessApprovalQueuedResponse } from '@/types/process';
 
 import { FormActions, FormErrorSummary, FormLoadFailedNotice, FormSection } from '../shared/EntityFormChrome';
+import { RegisterChoiceField } from '../shared/RegisterChoiceField';
 import { ASSET_CONTROLLED_CODES, buildAssetWritePayload } from './assetsPagePresentation';
 
 interface AssetFormProps {
@@ -257,10 +258,10 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
     const ownerOptions = useCallback((data: UserLookupItem[] | undefined, currentId: number | null | undefined, currentOwner: Asset['business_owner']) => {
         const options = (data ?? []).map((user) => ({
             value: String(user.id),
-            label: [`${user.name} — ${user.email}`, user.department_name ?? t('form.owner_no_department'), user.role_name ?? t('form.owner_no_role')].join(' · '),
+            label: [`${user.name} — ${user.email}`, user.department_name ?? t('form.owner_no_department'), getRoleLabel(user.role_name, t) || t('form.owner_no_role')].join(' · '),
         }));
         if (currentId && currentOwner && !options.some((option) => option.value === String(currentId))) {
-            options.push({ value: String(currentId), label: [currentOwner.name, currentOwner.department_name ?? t('form.owner_no_department'), currentOwner.role_name].join(' · ') });
+            options.push({ value: String(currentId), label: [currentOwner.name, currentOwner.department_name ?? t('form.owner_no_department'), getRoleLabel(currentOwner.role_name, t) || t('form.owner_no_role')].join(' · ') });
         }
         return options;
     }, [t]);
@@ -274,7 +275,7 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
         return options;
     }, [departmentQuery.data, initialData]);
 
-    const setField = (field: keyof FormFields, value: string) => {
+    const setField = useCallback((field: keyof FormFields, value: string) => {
         setFields((current) => ({ ...current, [field]: value }));
         setFieldErrors((current) => {
             if (!current[field]) return current;
@@ -282,7 +283,7 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
             delete next[field];
             return next;
         });
-    };
+    }, []);
 
     const setBusinessOwner = (value: string) => {
         const selected = (businessOwnerQuery.data ?? []).find((owner) => String(owner.id) === value);
@@ -363,20 +364,17 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
         options: Array<{ value: string; label: string }>,
         testId: string,
     ) => (
-        <Field label={label} error={fieldErrors[field]}>
-            {(control) => (
-                <ThemedSelect
-                    {...control}
-                    value={fields[field]}
-                    onValueChange={(value) => setField(field, value)}
-                    options={options}
-                    allowEmpty
-                    emptyLabel={t('form.not_set')}
-                    placeholder={t('form.not_set')}
-                    triggerTestId={testId}
-                />
-            )}
-        </Field>
+        <RegisterChoiceField
+            key={field}
+            field={field}
+            label={label}
+            value={fields[field]}
+            error={fieldErrors[field]}
+            options={options}
+            emptyLabel={t('form.not_set')}
+            testId={testId}
+            onChange={setField}
+        />
     );
 
     const textField = (
@@ -448,7 +446,7 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
             </FormSection>
 
             <FormSection title={t('form.sections.ownership')}>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                     <Field label={t('form.business_owner')} required error={fieldErrors.business_owner_user_id}>
                         {(control) => <SearchableEntitySelect {...control} value={fields.business_owner_user_id} onValueChange={setBusinessOwner} options={businessOwnerOptions} searchValue={businessOwnerSearch} onSearchChange={setBusinessOwnerSearch} placeholder={t('form.business_owner_placeholder')} searchPlaceholder={t('form.owner_search')} triggerTestId="asset-form-business-owner" triggerRef={registerFieldRef('business_owner_user_id')} />}
                     </Field>

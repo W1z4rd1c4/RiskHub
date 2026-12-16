@@ -23,7 +23,7 @@ const ROLE_LABEL_KEYS: Readonly<Record<string, string>> = {
     viewer: 'common:roles.viewer',
 };
 
-export function getRoleLabel(role: string | null | undefined, t: SafeTFunction): string {
+export function getRoleLabel(role: string | null | undefined, t: (key: string) => string): string {
     if (!role) return '';
     const key = ROLE_LABEL_KEYS[role];
     // Custom roles have no key: `it_ops` reads "It ops" instead of the raw code.

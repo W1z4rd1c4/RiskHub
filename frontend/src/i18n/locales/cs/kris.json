@@ -111,7 +111,7 @@
     "link_risk": "Propojit riziko",
     "add_kri": "Přidat KRI",
     "unarchive": "Obnovit z archivu",
-    "export": "Export"
+    "export": "Exportovat"
   },
   "errors": {
     "title": "Chyba při načítání KRI",

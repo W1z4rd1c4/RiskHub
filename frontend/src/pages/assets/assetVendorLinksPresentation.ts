@@ -37,9 +37,19 @@ export function buildAssetVendorLinkPayload(
     };
 }
 
-/** One meta line per link row: role · S-code · contract ref · reliance. */
-export function formatAssetVendorLinkMeta(link: AssetVendorLink): string {
-    return [link.vendor_role, link.ict_service_code, link.contract_reference, link.reliance]
+export type ClosedListLabeler = (list: string, value: string) => string;
+
+/** Both ends of the relationship translate only the role and reliance codes. */
+export function formatAssetVendorLinkMeta(
+    link: AssetVendorLink,
+    label: ClosedListLabeler = (_list, value) => value,
+): string {
+    return [
+        link.vendor_role && label('RoleDodavatele', link.vendor_role),
+        link.ict_service_code,
+        link.contract_reference,
+        link.reliance && label('Reliance', link.reliance),
+    ]
         .filter(Boolean)
         .join(' · ');
 }

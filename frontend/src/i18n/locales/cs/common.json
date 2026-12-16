@@ -5,6 +5,9 @@
       "pending_change_exists": "Změna již čeká na vyřízení. Před odesláním další změny ji zrušte nebo vyřešte."
   },
   "actions": {
+    "back_to_asset": "Zpět na aktivum",
+    "back_to_process": "Zpět na proces",
+    "back_to_vendor": "Zpět na dodavatele",
     "back_to_quality": "Zpět na kvalitu dat",
     "back_to_executions": "Zpět na historii provedení kontrol",
     "save": "Uložit",
@@ -84,7 +87,7 @@
     "stale_description": "Nejnovější data záznamu se nepodařilo načíst. Poslední úspěšná verze zůstává viditelná."
   },
   "export": {
-    "button": "Export",
+    "button": "Exportovat",
     "title": "Export dat",
     "fields": {
       "format": "Formát",
@@ -124,6 +127,7 @@
     }
   },
   "labels": {
+    "jump_to_section": "Přejít na",
     "step_progress": "Krok {{step}} z {{total}} – {{title}}",
     "name": "Název",
     "baseline": "Výchozí",
@@ -315,13 +319,13 @@
   },
   "views": {
     "all": "Vše",
-    "by_category": "Dle kategorie",
-    "by_department": "Dle oddělení",
-    "by_process": "Dle procesu",
-    "by_type": "Dle typu",
-    "by_risk_type": "Dle typu rizika",
-    "by_risk": "Dle rizika",
-    "by_vendor": "Dle dodavatele",
+    "by_category": "Podle kategorie",
+    "by_department": "Podle oddělení",
+    "by_process": "Podle procesu",
+    "by_type": "Podle typu",
+    "by_risk_type": "Podle typu rizika",
+    "by_risk": "Podle rizika",
+    "by_vendor": "Podle dodavatele",
     "label": "Zobrazení registru"
   },
   "hero": {
@@ -795,6 +799,16 @@
     "no_vendors_in_scope": "Žádní dodavatelé v rozsahu"
   },
   "sections": {
+    "ownership": "Vlastnictví",
+    "calculations": "Výpočty",
+    "lifecycle": "Životní cyklus",
+    "impacts": "Dopady",
+    "continuity": "Kontinuita",
+    "assessment": "Hodnocení",
+    "processes": "Procesy",
+    "assets": "Aktiva",
+    "vendors": "Dodavatelé",
+    "register_links": "Vazby v registru",
     "recent_activity": "Nedávná aktivita",
     "risk_exposure_by_dept": "Riziková expozice podle oddělení"
   },

@@ -169,6 +169,7 @@
     "net_risk": "Čisté riziko",
     "cell_title": "P:{{probability}} × D:{{impact}} = {{score}}",
     "choice_label": "Pravděpodobnost {{probability}}, dopad {{impact}}, skóre {{score}}",
+    "score_calculation": "Pravděpodobnost {{probability}} × dopad {{impact}} = {{score}}",
     "score_label": "Skóre: {{score}}"
   },
   "scoring": {
@@ -232,7 +233,7 @@
   "actions": {
     "link_control": "Propojit kontrolu",
     "unarchive": "Obnovit z archivu",
-    "export": "Export",
+    "export": "Exportovat",
     "back_to_register": "Zpět na rizika"
   },
   "form": {

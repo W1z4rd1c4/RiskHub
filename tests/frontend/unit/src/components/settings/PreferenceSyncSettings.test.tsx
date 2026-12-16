@@ -131,11 +131,13 @@ describe('account preference synchronization', () => {
 
         const group = screen.getByRole('radiogroup', { name: 'Display Language' });
         const english = within(group).getByRole('radio', { name: 'English' });
-        const czech = within(group).getByRole('radio', { name: 'Czech' });
+        const czech = within(group).getByRole('radio', { name: 'Čeština' });
         expect(english).toBeChecked();
         expect(czech).not.toBeChecked();
         // The flag emoji is decorative: it is not part of the radio's accessible name.
-        expect(czech).toHaveAccessibleName('Czech');
+        expect(czech).toHaveAccessibleName('Čeština');
+        expect(screen.getAllByText('English')).toHaveLength(1);
+        expect(screen.getByText('Čeština')).toHaveAttribute('lang', 'cs');
         expect(group.querySelectorAll('[aria-hidden="true"]').length).toBeGreaterThanOrEqual(2);
 
         await user.click(czech);
@@ -231,7 +233,7 @@ describe('account preference synchronization', () => {
 
         expect(instance.language).toBe('cs-CZ');
         expect(screen.getByTestId('language-cs')).toBeChecked();
-        expect(screen.getByText('Czech (Čeština)')).toBeInTheDocument();
+        expect(screen.getByTestId('language-cs')).toHaveAccessibleName('Čeština');
         expect(screen.queryByText('English (English)')).not.toBeInTheDocument();
     });
 

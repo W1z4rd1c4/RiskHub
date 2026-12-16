@@ -23,6 +23,8 @@ import { EntityDetailHeader } from '@/pages/detail/EntityDetailHeader';
 import { DetailField, DetailFieldList } from './detail/DetailField';
 import { useProtectedDetailShell } from './detail/useProtectedDetailShell';
 import { DetailSection } from './detail/DetailSection';
+import { DetailSectionNav } from './detail/DetailSectionNav';
+import { RelatedRegisterName } from './detail/RelatedRegisterName';
 import { EditBlockedState } from './detail/EditBlockedState';
 import { OwnershipGovernanceAlert } from './detail/OwnershipGovernanceAlert';
 import { FormCapabilityGateState } from './shared/FormCapabilityGateState';
@@ -265,6 +267,15 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
                 )}
             />
 
+            <DetailSectionNav sections={[
+                ['asset-ownership', tCommon('sections.ownership')],
+                ['asset-calculations', tCommon('sections.calculations'), Boolean(asset.derived)],
+                ['asset-lifecycle', tCommon('sections.lifecycle')],
+                ['asset-processes', tCommon('sections.processes')],
+                ['asset-dependencies', tCommon('sections.assets')],
+                ['asset-vendors', tCommon('sections.vendors')],
+            ]} />
+
             <DetailSection title={t('form.sections.identity')}>
                 <DetailFieldList className="md:grid-cols-3">
                     <DetailField label={t('form.asset_type')} value={asset.asset_type ? t(`values.asset_type.${asset.asset_type}`) : null} />
@@ -275,12 +286,12 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
                 </DetailFieldList>
             </DetailSection>
 
-            <DetailSection title={t('form.sections.ownership')}>
+            <DetailSection id="asset-ownership" title={t('form.sections.ownership')}>
                 <DetailFieldList className="md:grid-cols-3">
                     <DetailField label={t('form.business_owner')} value={assetOwnerDisplayName(asset.business_owner) ?? t('detail.unknown_owner')} />
-                    <DetailField label={t('form.business_owner_department')} value={assetOwnerMetadata(asset.business_owner)} />
+                    <DetailField label={t('form.business_owner_department')} value={assetOwnerMetadata(t, asset.business_owner)} />
                     <DetailField label={t('form.ict_owner')} value={assetOwnerDisplayName(asset.ict_owner) ?? t('detail.unknown_owner')} />
-                    <DetailField label={t('form.ict_owner_department')} value={assetOwnerMetadata(asset.ict_owner)} />
+                    <DetailField label={t('form.ict_owner_department')} value={assetOwnerMetadata(t, asset.ict_owner)} />
                     <DetailField label={t('form.owner_department')} value={assetDepartmentDisplay(asset) ?? t('detail.unknown_department')} />
                     <DetailField label={t('form.gdpr_relevance')} value={asset.gdpr_relevance ? t(`values.gdpr_relevance.${asset.gdpr_relevance}`) : null} />
                     <DetailField label={t('form.ai_relevance')} value={asset.ai_relevance ? t(`values.ai_relevance.${asset.ai_relevance}`) : null} />
@@ -298,7 +309,7 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
             </DetailSection>
 
             {asset.derived ? (
-                <DetailSection title={t('derived.title')} testId="asset-derived-section">
+                <DetailSection id="asset-calculations" title={t('derived.title')} testId="asset-derived-section">
                     <div className="space-y-5">
                         <DetailFieldList className="grid-cols-2 md:grid-cols-4">
                             <DetailField label={t('derived.ciaa_value')} value={asset.derived.ciaa_value} />
@@ -374,7 +385,16 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
                         <DetailFieldList className="grid-cols-2 border-t border-border pt-4 md:grid-cols-3">
                             <DetailField
                                 label={t('derived.primary_process_name')}
-                                value={asset.derived.primary_process_name}
+                                value={asset.derived.primary_process_name ? (
+                                    <RelatedRegisterName
+                                        access={authz}
+                                        from="assets"
+                                        resource="processes"
+                                        recordId={asset.primary_process_id}
+                                        name={asset.derived.primary_process_name}
+                                        rowKey="asset-primary-process"
+                                    />
+                                ) : null}
                             />
                             <DetailField
                                 label={t('derived.primary_process_criticality')}
@@ -465,6 +485,12 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
                             </DetailFieldList>
                         </div>
                         <p className="text-xs text-muted-foreground">{t('detail.derived_fields_note')}</p>
+                        <details className="text-sm text-muted-foreground">
+                            <summary className="w-fit cursor-pointer rounded-sm text-accent-text focus-ring">
+                                {t('derived.inputs.workbook_fields')}
+                            </summary>
+                            <p className="mt-2">{t('derived.inputs.workbook_note')}</p>
+                        </details>
                     </div>
                 </DetailSection>
             ) : null}
@@ -480,7 +506,7 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
                 </DetailFieldList>
             </DetailSection>
 
-            <DetailSection title={t('form.sections.lifecycle')}>
+            <DetailSection id="asset-lifecycle" title={t('form.sections.lifecycle')}>
                 <DetailFieldList className="grid-cols-2 md:grid-cols-3">
                     <DetailField label={t('form.lifecycle_state')} value={asset.lifecycle_state ? t(`values.lifecycle_state.${asset.lifecycle_state}`) : null} />
                     <DetailField label={t('form.standard_support_end_date')} value={format.date(asset.standard_support_end_date)} />
@@ -497,6 +523,7 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
             </DetailSection>
 
             <AssetLinkSections
+                access={authz}
                 asset={asset}
                 canManageLinks={canEdit === true && !resolveCapabilityFlag(asset.capabilities, 'business_edit_blocked')}
                 onLinksChanged={() => fetchAsset()}

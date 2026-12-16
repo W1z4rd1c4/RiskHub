@@ -462,6 +462,8 @@ test.describe('ICT Register — Threats (Deterministic)', () => {
         const riskLinks = riskManagerPage.getByTestId('threat-risk-links');
         await expect(riskLinks.getByText(riskOptionLabel, { exact: true })).toBeVisible();
 
+        // A successful add clears the narrow search so another risk can be linked.
+        await expect(riskManagerPage.getByTestId('threat-risk-link-select-search')).toHaveValue('');
         // The linked risk leaves the add dropdown (unique pair).
         await riskManagerPage.getByTestId('threat-risk-link-select').click();
         await expect(

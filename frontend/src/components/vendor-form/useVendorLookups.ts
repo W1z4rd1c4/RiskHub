@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
+import { useTranslation } from '@/i18n/hooks';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { lookupApi } from '@/services/lookupApi';
@@ -14,6 +15,7 @@ import {
 import type { DepartmentLookup } from './vendorForm.types';
 
 export function useVendorLookups({ accountabilityEnabled }: { accountabilityEnabled: boolean }) {
+    const { t } = useTranslation('vendors');
     const [ownerSearch, setOwnerSearch] = useState('');
     const [departments, setDepartments] = useState<DepartmentLookup[]>([]);
     const [existingProcesses, setExistingProcesses] = useState<string[]>([]);
@@ -67,7 +69,7 @@ export function useVendorLookups({ accountabilityEnabled }: { accountabilityEnab
     }, [accountabilityEnabled]);
 
     const users: UserLookupItem[] = useMemo(() => ownerQuery.data ?? [], [ownerQuery.data]);
-    const ownerOptions = useMemo(() => buildOwnerOptions(users), [users]);
+    const ownerOptions = useMemo(() => buildOwnerOptions(t, users), [t, users]);
     const departmentOptions = useMemo(() => buildDepartmentOptions(departments), [departments]);
 
     return {

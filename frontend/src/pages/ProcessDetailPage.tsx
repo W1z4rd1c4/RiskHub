@@ -22,6 +22,8 @@ import type { Process } from '@/types/process';
 import { DetailField, DetailFieldList } from './detail/DetailField';
 import { useProtectedDetailShell } from './detail/useProtectedDetailShell';
 import { DetailSection } from './detail/DetailSection';
+import { DetailSectionNav } from './detail/DetailSectionNav';
+import { RelatedRegisterName } from './detail/RelatedRegisterName';
 import { EditBlockedState } from './detail/EditBlockedState';
 import { DetailEditButton } from './detail/DetailEditButton';
 import { EntityDetailHeader } from './detail/EntityDetailHeader';
@@ -315,7 +317,16 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                 )}
             />
 
-            <DetailSection title={t('form.sections.ownership')}>
+            <DetailSectionNav sections={[
+                ['process-ownership', tCommon('sections.ownership')],
+                ['process-impacts', tCommon('sections.impacts')],
+                ['process-calculations', tCommon('sections.calculations'), Boolean(process.derived)],
+                ['process-continuity', tCommon('sections.continuity')],
+                ['process-assessment', tCommon('sections.assessment')],
+                ['process-vendors', tCommon('sections.vendors')],
+            ]} />
+
+            <DetailSection id="process-ownership" title={t('form.sections.ownership')}>
                 <DetailFieldList className="md:grid-cols-3">
                     <DetailField
                         label={t('form.owner')}
@@ -336,7 +347,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                 </DetailFieldList>
             </DetailSection>
 
-            <DetailSection title={t('form.sections.impacts')}>
+            <DetailSection id="process-impacts" title={t('form.sections.impacts')}>
                 <DetailFieldList className="grid-cols-2 md:grid-cols-3">
                     <DetailField label={t('form.impact_client')} value={process.impact_client} />
                     <DetailField label={t('form.impact_market_operations')} value={process.impact_market_operations} />
@@ -361,7 +372,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
             </DetailSection>
 
             {process.derived ? (
-                <DetailSection title={t('derived.title')} testId="process-derived-section">
+                <DetailSection id="process-calculations" title={t('derived.title')} testId="process-derived-section">
                     <div className="space-y-5">
                         <DetailFieldList className="grid-cols-2 md:grid-cols-4">
                             <DetailField
@@ -431,8 +442,28 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                                                 key={`${link.vendor_id}-${link.via_asset_id}-${index}`}
                                                 data-testid={`process-derived-transitive-row-${index}`}
                                             >
-                                                <TD className="font-medium text-foreground">{link.vendor_name}</TD>
-                                                <TD>{link.via_asset_name}</TD>
+                                                <TD className="font-medium text-foreground">
+                                                    <RelatedRegisterName
+                                                        access={authz}
+                                                        from="processes"
+                                                        resource="vendors"
+                                                        recordId={link.vendor_id}
+                                                        name={link.vendor_name}
+                                                        fallback={tCommon('fallbacks.unknown_vendor')}
+                                                        rowKey={`via-asset-vendor-${link.vendor_id}-${link.via_asset_id}`}
+                                                    />
+                                                </TD>
+                                                <TD>
+                                                    <RelatedRegisterName
+                                                        access={authz}
+                                                        from="processes"
+                                                        resource="assets"
+                                                        recordId={link.via_asset_id}
+                                                        name={link.via_asset_name}
+                                                        fallback={tCommon('fallbacks.unknown_asset')}
+                                                        rowKey={`via-asset-${link.vendor_id}-${link.via_asset_id}`}
+                                                    />
+                                                </TD>
                                             </TR>
                                         ))}
                                     </TBody>
@@ -514,7 +545,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                 </DetailSection>
             ) : null}
 
-            <DetailSection title={t('form.sections.continuity')}>
+            <DetailSection id="process-continuity" title={t('form.sections.continuity')}>
                 <DetailFieldList className="grid-cols-2 md:grid-cols-3">
                     <DetailField label={t('form.rto_hours')} value={process.rto_hours} />
                     <DetailField label={t('form.rpo_hours')} value={process.rpo_hours} />
@@ -530,7 +561,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                 </DetailFieldList>
             </DetailSection>
 
-            <DetailSection title={t('form.sections.assessment')}>
+            <DetailSection id="process-assessment" title={t('form.sections.assessment')}>
                 <DetailFieldList className="grid-cols-2 md:grid-cols-3">
                     <DetailField
                         label={t('form.interruption_impact')}
@@ -546,6 +577,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
             </DetailSection>
 
             <ProcessVendorLinksSection
+                access={authz}
                 process={process}
                 canManageLinks={canEdit === true && !process.capabilities?.business_edit_blocked && !process.pending_change}
                 onLinksChanged={() => fetchProcess()}

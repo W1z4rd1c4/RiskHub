@@ -94,7 +94,7 @@ vi.mock('@/pages/processes/ProcessForm', () => ({
 }));
 
 vi.mock('@/pages/processes/ProcessVendorLinksSection', () => ({
-    ProcessVendorLinksSection: () => <div data-testid="process-vendor-links-section" />,
+    ProcessVendorLinksSection: () => <section id="process-vendors" data-testid="process-vendor-links-section" />,
 }));
 
 import { ProcessDetailPage } from '@/pages/ProcessDetailPage';
@@ -221,7 +221,7 @@ describe('ProcessDetailPage ownership resolution', () => {
 
         expect(screen.getByTestId('process-detail-edit')).toBeVisible();
         expect(screen.getByText('Former owner', { exact: true })).toBeInTheDocument();
-        expect(screen.getByText('Operations · user', { exact: true })).toBeInTheDocument();
+        expect(screen.getByText('Operations · User', { exact: true })).toBeInTheDocument();
         expect(screen.getByText('Operations (OPS)', { exact: true })).toBeInTheDocument();
         expect(screen.queryByText('former-owner@example.test', { exact: true })).not.toBeInTheDocument();
     });

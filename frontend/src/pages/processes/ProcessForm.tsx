@@ -1,15 +1,15 @@
 import { reasonField } from '@/services/api/governedReason';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { Field } from '@/components/ui/field';
 import { Input, type InputProps } from '@/components/ui/input';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { Textarea } from '@/components/ui/textarea';
-import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import { useSubmitErrorFocus } from '@/hooks/useFocusFirstInvalidField';
+import { getRoleLabel } from '@/lib/roleLabels';
 import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { ictRegisterKeys } from '@/lib/queryKeys';
@@ -23,6 +23,7 @@ import {
 } from '@/types/process';
 
 import { FormActions, FormErrorSummary, FormLoadFailedNotice, FormSection } from '../shared/EntityFormChrome';
+import { RegisterChoiceField } from '../shared/RegisterChoiceField';
 import { buildProcessWritePayload, PROCESS_CONTROLLED_CODES } from './processesPagePresentation';
 import { governedReasonRequirement } from '@/lib/governedReasonRequirement';
 
@@ -283,7 +284,7 @@ export function ProcessForm({
             label: [
                 `${user.name} — ${user.email}`,
                 user.department_name ?? t('form.owner_no_department'),
-                user.role_name ?? t('form.owner_no_role'),
+                getRoleLabel(user.role_name, t) || t('form.owner_no_role'),
             ].join(' · '),
         }));
         if (initialData?.process_owner_user_id && initialData.process_owner
@@ -293,7 +294,7 @@ export function ProcessForm({
                 label: [
                     `${initialData.process_owner.name} — ${initialData.process_owner.email}`,
                     initialData.process_owner.department_name ?? t('form.owner_no_department'),
-                    initialData.process_owner.role_name,
+                    getRoleLabel(initialData.process_owner.role_name, t) || t('form.owner_no_role'),
                 ].join(' · '),
             });
         }
@@ -315,7 +316,7 @@ export function ProcessForm({
         return options;
     }, [departmentQuery.data, initialData]);
 
-    const setField = (field: keyof FormFields, value: string) => {
+    const setField = useCallback((field: keyof FormFields, value: string) => {
         setFields((current) => ({ ...current, [field]: value }));
         setFieldErrors((current) => {
             if (!current[field]) return current;
@@ -323,7 +324,7 @@ export function ProcessForm({
             delete next[field];
             return next;
         });
-    };
+    }, []);
 
     const setProcessOwner = (value: string) => {
         const selectedOwner = (ownerQuery.data ?? []).find((user) => String(user.id) === value);
@@ -421,20 +422,17 @@ export function ProcessForm({
         options: Array<{ value: string; label: string }>,
         testId: string,
     ) => (
-        <Field key={field} label={label} error={fieldErrors[field]}>
-            {(control) => (
-                <ThemedSelect
-                    {...control}
-                    value={fields[field]}
-                    onValueChange={(value) => setField(field, value)}
-                    options={options}
-                    allowEmpty
-                    emptyLabel={t('form.not_set')}
-                    placeholder={t('form.not_set')}
-                    triggerTestId={testId}
-                />
-            )}
-        </Field>
+        <RegisterChoiceField
+            key={field}
+            field={field}
+            label={label}
+            value={fields[field]}
+            error={fieldErrors[field]}
+            options={options}
+            emptyLabel={t('form.not_set')}
+            testId={testId}
+            onChange={setField}
+        />
     );
 
     const textField = (

@@ -22,6 +22,9 @@ import { DetailField, DetailFieldList } from '../detail/DetailField';
 import { DetailSection, DetailSectionStack } from '../detail/DetailSection';
 import { VendorContractsSection } from './VendorContractsSection';
 import { VendorDerivedSection } from './VendorDerivedSection';
+import { DetailSectionNav } from '../detail/DetailSectionNav';
+import type { RegisterAccess } from '../detail/RelatedRegisterName';
+import { vendorRegisterLinkAccess } from './vendorRegisterLinksPresentation';
 import { VendorRegisterLinksSection } from './VendorRegisterLinksSection';
 import { VendorSubOutsourcingSection } from './VendorSubOutsourcingSection';
 import { getVendorDisplayStatus } from './vendorsPagePresentation';
@@ -42,6 +45,7 @@ const createVendorOverviewSummary = (vendorId: number): VendorOverviewSummary =>
 });
 
 interface VendorOverviewTabProps {
+    access?: RegisterAccess;
     canCreateControl: boolean;
     canCreateKri: boolean;
     canCreateRisk: boolean;
@@ -74,6 +78,7 @@ function SummaryTile({ label, value, hint, valueClassName = 'text-3xl' }: {
 }
 
 export function VendorOverviewTab({
+    access,
     canCreateControl,
     canCreateKri,
     canCreateRisk,
@@ -96,6 +101,9 @@ export function VendorOverviewTab({
     ));
     const displayStatus = getVendorDisplayStatus(vendor);
     const ownerName = vendorOwnerDisplayName(vendor.outsourcing_owner, vendor.ownership_status, t);
+    const canViewContracts = resolveCapabilityFlag(vendor.capabilities, 'can_view_contracts');
+    const canViewSubOutsourcing = resolveCapabilityFlag(vendor.capabilities, 'can_view_sub_outsourcing');
+    const linkAccess = access && vendorRegisterLinkAccess(access, vendor.capabilities);
     const canViewLinkedRisks = resolveCapabilityFlag(vendor.capabilities, 'can_view_linked_risks');
     const canViewLinkedControls = resolveCapabilityFlag(vendor.capabilities, 'can_view_linked_controls');
     const canViewLinkedKris = resolveCapabilityFlag(vendor.capabilities, 'can_view_linked_kris');
@@ -156,6 +164,15 @@ export function VendorOverviewTab({
 
     return (
         <DetailSectionStack testId="vendor-overview-sections">
+            <DetailSectionNav sections={[
+                ['vendor-derived', t('common:sections.calculations'), Boolean(vendor.derived)],
+                ['vendor-linked-risks', t('tabs.linked_risks'), canViewLinkedRisks],
+                ['vendor-linked-controls', t('tabs.linked_controls'), canViewLinkedControls],
+                ['vendor-linked-kris', t('tabs.linked_kris'), canViewLinkedKris],
+                ['vendor-contracts', t('contracts.title'), canViewContracts],
+                ['vendor-sub-outsourcing', t('sub_outsourcing.title'), canViewSubOutsourcing],
+                ['vendor-register-links', t('common:sections.register_links'), Boolean(linkAccess?.canReadAssetLinks || linkAccess?.canReadProcessLinks)],
+            ]} />
             {/* #191: sections render in place once the record is ready; no entrance motion. */}
             <DetailSection title={t('detail.overview')} icon={ShieldCheck} testId="vendor-overview">
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -279,7 +296,7 @@ export function VendorOverviewTab({
 
             {vendor.derived ? (
                 <div id="vendor-derived">
-                    <VendorDerivedSection derived={vendor.derived} />
+                    <VendorDerivedSection access={access} derived={vendor.derived} />
                 </div>
             ) : null}
 
@@ -325,7 +342,7 @@ export function VendorOverviewTab({
                 </div>
             ) : null}
 
-            {resolveCapabilityFlag(vendor.capabilities, 'can_view_contracts') ? (
+            {canViewContracts ? (
                 <div id="vendor-contracts">
                     <VendorContractsSection
                         vendorId={vendor.id}
@@ -335,7 +352,7 @@ export function VendorOverviewTab({
                 </div>
             ) : null}
 
-            {resolveCapabilityFlag(vendor.capabilities, 'can_view_sub_outsourcing') ? (
+            {canViewSubOutsourcing ? (
                 <div id="vendor-sub-outsourcing">
                     <VendorSubOutsourcingSection
                         vendorId={vendor.id}

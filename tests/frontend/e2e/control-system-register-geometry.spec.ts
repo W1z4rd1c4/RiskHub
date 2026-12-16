@@ -100,6 +100,20 @@ test.describe('desktop control-system geometry (#155)', () => {
                     const refresh = riskManagerPage.getByTestId(`${register.prefix}-refresh-button`);
 
                     await expectControlGeometry(search, 40, 12, `${label} search`);
+                    const hint = await search.evaluate(async (element) => {
+                        await document.fonts.ready;
+                        const style = getComputedStyle(element);
+                        const context = document.createElement('canvas').getContext('2d');
+                        if (!(element instanceof HTMLInputElement) || !context) throw new Error('Cannot measure search hint');
+                        context.font = style.font;
+                        return {
+                            text: element.placeholder,
+                            required: context.measureText(element.placeholder).width,
+                            available: element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+                        };
+                    });
+                    await expect(search).toHaveAccessibleName(hint.text);
+                    expect(hint.available, `${label} full search hint`).toBeGreaterThanOrEqual(hint.required);
                     const stateTrigger = riskManagerPage.getByTestId(register.stateTrigger);
                     await expect(stateTrigger, `${label} primary state control name`).toHaveAccessibleName(register.stateName[locale]);
                     const lifecycleCount = await lifecycle.count();

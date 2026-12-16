@@ -1,40 +1,19 @@
 import { useId } from 'react';
 import { Globe } from 'lucide-react';
-import { useTranslation } from '@/i18n/hooks';
-import { useLanguage } from '@/i18n/hooks';
+import { useLanguage, useTranslation } from '@/i18n/hooks';
 import type { SupportedLanguage } from '@/i18n';
-import { InlineMessage } from '@/components/ui/inline-message';
 import { RadioGroup, type RadioGroupOption } from '@/components/ui/radio-group';
 import { PreferenceSyncStatus } from './PreferenceSyncStatus';
 
-interface LanguageOption {
-    code: SupportedLanguage;
-    name: string;
-    nativeName: string;
-    flag: string;
-}
-
-const languages: LanguageOption[] = [
-    {
-        code: 'en',
-        name: 'English',
-        nativeName: 'English',
-        flag: '🇬🇧',
-    },
-    {
-        code: 'cs',
-        name: 'Czech',
-        nativeName: 'Čeština',
-        flag: '🇨🇿',
-    },
-];
+const languages = [
+    { code: 'en', flag: '🇬🇧' },
+    { code: 'cs', flag: '🇨🇿' },
+] as const;
 
 export function LocalizationSettings() {
     const { t } = useTranslation('settings');
     const { language, setLanguage, syncStatus, retryLanguageSync, revertLanguage } = useLanguage();
     const headingId = useId();
-
-    const selectedLang = languages.find(l => l.code === language) || languages[0];
 
     // GAP-C-15: a native radio group exposes the selected language (`checked`),
     // and the flag emoji is decorative (`aria-hidden`), so it is not read aloud.
@@ -43,10 +22,9 @@ export function LocalizationSettings() {
         label: (
             <span className="flex items-center gap-4">
                 <span aria-hidden="true" className="text-3xl">{lang.flag}</span>
-                <span>{lang.name}</span>
+                <span lang={lang.code}>{t(`languages.${lang.code}`)}</span>
             </span>
         ),
-        description: lang.nativeName,
         testId: `language-${lang.code}`,
     }));
 
@@ -72,24 +50,7 @@ export function LocalizationSettings() {
                 />
             </section>
 
-            {/* Active Translation Notice */}
-            <InlineMessage tone="success" title={t('localization.active_translation')}>
-                {t('localization.active_translation_message')}
-            </InlineMessage>
-
-            {/* Current Selection Confirmation */}
-            <section className="bg-tint/5 border border-border rounded-xl p-4">
-                <div className="flex items-center gap-3">
-                    <span aria-hidden="true" className="text-2xl">{selectedLang.flag}</span>
-                    <div>
-                        <p className="text-sm text-muted-foreground">{t('localization.current_preference')}</p>
-                        <p className="font-semibold">{selectedLang.name} ({selectedLang.nativeName})</p>
-                    </div>
-                </div>
-            </section>
-
-            {/* Note */}
-            <p className="text-xs text-muted-foreground italic">
+            <p className="text-sm text-muted-foreground">
                 {t('localization.preference_persistence_note')}
             </p>
             <PreferenceSyncStatus

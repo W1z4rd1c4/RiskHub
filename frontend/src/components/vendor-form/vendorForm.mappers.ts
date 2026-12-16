@@ -1,4 +1,5 @@
 import { governedReasonRequirement } from '@/lib/governedReasonRequirement';
+import { getRoleLabel } from '@/lib/roleLabels';
 import type { SafeTFunction } from '@/i18n/hooks';
 import type {
     Vendor,
@@ -42,6 +43,7 @@ export function vendorReasonFormState(
 }
 
 export function buildOwnerOptions(
+    t: SafeTFunction,
     users: Array<{
         id: number;
         name: string;
@@ -55,7 +57,7 @@ export function buildOwnerOptions(
         label: [
             user.email ? `${user.name} — ${user.email}` : user.name,
             user.department_name,
-            user.role_name,
+            getRoleLabel(user.role_name, t),
         ].filter(Boolean).join(' · '),
     }));
 }
@@ -171,7 +173,7 @@ export function getSubprocessSuggestions(
 }
 
 /** Keeps the record's current owner selectable when the lookup page does not include it. */
-export function withCurrentOwnerOption(options: VendorOption[], vendor: Vendor | undefined): VendorOption[] {
+export function withCurrentOwnerOption(t: SafeTFunction, options: VendorOption[], vendor: Vendor | undefined): VendorOption[] {
     const owner = vendor?.outsourcing_owner;
     const ownerId = vendor?.outsourcing_owner_user_id;
     if (!ownerId || !owner || options.some((option) => option.value === String(ownerId))) {
@@ -181,7 +183,7 @@ export function withCurrentOwnerOption(options: VendorOption[], vendor: Vendor |
         ...options,
         {
             value: String(ownerId),
-            label: [`${owner.name} — ${owner.email}`, owner.department_name, owner.role_name]
+            label: [`${owner.name} — ${owner.email}`, owner.department_name, getRoleLabel(owner.role_name, t)]
                 .filter(Boolean)
                 .join(' · '),
         },

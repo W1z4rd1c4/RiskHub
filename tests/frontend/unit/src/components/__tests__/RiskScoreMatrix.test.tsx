@@ -123,11 +123,17 @@ describe('RiskScoreMatrix', () => {
             />,
         );
 
-        expect(screen.getByText('Score: 12')).toBeInTheDocument();
+        expect(screen.getByText('Probability 3 × impact 4 = 12')).toBeInTheDocument();
         expect(screen.queryAllByRole('radio')).toHaveLength(0);
         expect(screen.queryAllByRole('button')).toHaveLength(0);
         expect(container.querySelector('label')).not.toBeInTheDocument();
         expect(container.querySelectorAll('[title]')).toHaveLength(0);
+    });
+
+    it('shows both input values with the product in Czech read-only matrices', async () => {
+        await i18n.changeLanguage('cs');
+        renderMatrix(<RiskScoreMatrix probability={4} impact={5} type="gross" thresholds={thresholds} />);
+        expect(screen.getByText('Pravděpodobnost 4 × dopad 5 = 20')).toBeInTheDocument();
     });
 
     it('gives each Czech choice a complete localized accessible name', async () => {

@@ -135,8 +135,10 @@ export function RiskScoreMatrix({
             </span>
 
             {/* Score display */}
-            <div className={`mt-3 px-4 py-1.5 rounded-full font-bold text-sm ${riskScoreVariantClass('card', score, thresholds)}`}>
-                {t('matrix.score_label', { score })}
+            <div className={`mt-3 px-4 py-1.5 rounded-full text-center font-bold text-sm ${riskScoreVariantClass('card', score, thresholds)}`}>
+                {onSelect
+                    ? t('matrix.score_label', { score })
+                    : t('matrix.score_calculation', { probability, impact, score })}
             </div>
         </fieldset>
     );

@@ -13,9 +13,9 @@ import { waitForDataLoad } from './helpers/wait';
  * annotations (axis ticks, reference labels, legend items) render at exactly the 12px chart
  * annotation role and stay inside their chart, comparable charts in one row align their header,
  * plot and legend top edges, the frame never scrolls horizontally, and the visually hidden
- * data table still carries exactly the values that were served. Tables: the compact contextual
- * presentation (Dashboard departments) and the default register presentation (Risk register)
- * share the header recipe and native semantics and differ only in cell padding.
+ * data table still carries exactly the values that were served. The Dashboard departments table
+ * and both Risk register densities share header typography and native semantics. The register
+ * remembers the chosen cell spacing on reload in the same tab.
  */
 const LOCALES = ['en', 'cs'] as const;
 const VIEWPORTS = [
@@ -275,7 +275,7 @@ test('KRI history chart draws ticks and threshold labels in the annotation role'
     expect(new Set(sizes), 'KRI history annotations share the role size').toEqual(new Set([CHART_ANNOTATION_PX]));
 });
 
-test('compact contextual and default register tables share the header recipe and differ only in density', async ({ croPage: page }) => {
+test('contextual and register tables share the header recipe in both register densities', async ({ croPage: page }) => {
     await usePresentation(page, 'en');
     await page.setViewportSize(VIEWPORTS[1]);
 
@@ -297,5 +297,17 @@ test('compact contextual and default register tables share the header recipe and
     expect(compact.header, 'one header recipe').toEqual(registerPresentation.header);
     expect(compact.header).toEqual({ size: 12, weight: 700, transform: 'uppercase' });
     expect(compact.padding, 'compact contextual cell (px-4 py-3)').toEqual({ x: 16, y: 12 });
-    expect(registerPresentation.padding, 'default register cell (px-6 py-4)').toEqual({ x: 24, y: 16 });
+    const density = page.getByRole('button', { name: 'Compact rows', exact: true });
+    await expect(density).toHaveAttribute('aria-pressed', 'true');
+    expect(registerPresentation.padding, 'compact register cell (p-2.5)').toEqual({ x: 10, y: 10 });
+
+    await density.click();
+    await expect(density).toHaveAttribute('aria-pressed', 'false');
+    expect(await headerRecipe(registerHeader)).toEqual(compact.header);
+    expect(await cellPadding(registerCell), 'roomier register cell (px-6 py-4)').toEqual({ x: 24, y: 16 });
+
+    await page.reload();
+    await expect(density).toHaveAttribute('aria-pressed', 'false');
+    await expect(registerCell).toBeVisible();
+    expect(await cellPadding(registerCell)).toEqual({ x: 24, y: 16 });
 });

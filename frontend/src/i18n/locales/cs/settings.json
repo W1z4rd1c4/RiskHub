@@ -83,9 +83,6 @@
     "language_description": "Vyberte preferovaný jazyk pro rozhraní RiskHub.",
     "date_format": "Formát data",
     "timezone": "Časové pásmo",
-    "current_preference": "Aktuální jazyková preference:",
-    "active_translation": "Aktivní překlad",
-    "active_translation_message": "Čeština je nyní aktivní. Rozhraní se postupně překládá do vybraného jazyka.",
     "preference_persistence_note": "Po přihlášení se jazyk synchronizuje s vaším účtem. Volby bez přihlášení zůstanou v tomto zařízení."
   },
   "sync": {
@@ -96,7 +93,7 @@
     "revert": "Vrátit změnu"
   },
   "languages": {
-    "en": "Angličtina",
+    "en": "English",
     "cs": "Čeština"
   },
   "actions": {
