@@ -23,7 +23,7 @@ async function mockApi(page: Page, locale: Locale, theme: string) {
         let status = 200;
         if (url.pathname.endsWith('/auth/config')) body = { auth_mode: 'hybrid_dev', demo_login_enabled: true, password_login_enabled: true, strict_capabilities: false, demo_personas: [{ section: 'privileged', name: 'History Reviewer', email: user.email, role_key: 'admin', dept_key: null, color: 'purple' }], sso: { enabled: false, provider: 'entra', tenant_id: null, client_id: null, authority: null, scopes: [] }, sso_error: null };
         else if (/\/auth\/(demo-login|refresh)$/.test(url.pathname)) body = { access_token: 'history-token', token_type: 'bearer', post_login_redirect_to: '/kris/177?tab=history', user };
-        else if (url.pathname.endsWith('/auth/csrf')) { await route.fulfill({ status: 204, headers: { 'set-cookie': 'riskhub_csrf_token=fixture-csrf; Path=/; SameSite=Lax' } }); return; }
+        else if (url.pathname.endsWith('/auth/csrf')) { await route.fulfill({ status: 204, headers: { 'set-cookie': 'riskhub_csrf_token=fixture-csrf; Path=/; SameSite=Lax; HttpOnly', 'X-CSRF-Token': 'fixture-csrf' } }); return; }
         else if (url.pathname.endsWith('/auth/me')) body = user;
         else if (url.pathname.endsWith('/preferences')) body = { theme, language: locale };
         else if (url.pathname.endsWith('/users/me/shell-summary')) body = { unread_notifications_count: 0, pending_approvals_count: 0, questionnaire_inbox_count: 0, orphan_total_count: 0, can_view_governance: false, generated_at: '2026-09-01T00:00:00Z' };

@@ -25,7 +25,7 @@ async function installNotifications(page: Page, count: number, pending = false) 
                 post_login_redirect_to: '/kris/180', user });
         }
         if (url.pathname === '/api/v1/auth/me') return json(user);
-        if (url.pathname === '/api/v1/auth/csrf') return route.fulfill({ status: 204 });
+        if (url.pathname === '/api/v1/auth/csrf') return route.fulfill({ status: 204, headers: { 'X-CSRF-Token': 'fixture-csrf' } });
         if (url.pathname === '/api/v1/preferences') return json({ theme: 'riskhub', language: 'en' });
         if (url.pathname === '/api/v1/users/me/shell-summary') return json({ unread_notifications_count: count,
             pending_approvals_count: 0, questionnaire_inbox_count: 0, orphan_total_count: 0,

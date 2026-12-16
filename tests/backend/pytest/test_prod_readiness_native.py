@@ -259,7 +259,10 @@ def test_native_proxy_uses_the_local_ca_and_isolates_each_cookie_jar(tmp_path, m
                 "password_login_enabled": True, "demo_login_enabled": False, "sso": {"enabled": False},
             })
         if request.url.path == "/api/v1/auth/csrf":
-            return httpx.Response(204, headers={"Set-Cookie": f"riskhub_csrf_token={token}; Path=/; Secure"})
+            return httpx.Response(204, headers={
+                "Set-Cookie": f"riskhub_csrf_token={token}; Path=/; Secure; HttpOnly",
+                "X-CSRF-Token": token,
+            })
         assert request.url.path == "/api/v1/auth/refresh"
         assert request.method == "POST"
         if request.headers["origin"] != "https://127.0.0.1:12345" or "cookie" not in request.headers:

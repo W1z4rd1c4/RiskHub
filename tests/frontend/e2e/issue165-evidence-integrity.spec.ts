@@ -535,7 +535,7 @@ async function installMockApi(page: Page, locale: Locale) {
             return;
         }
         if (url.pathname === '/api/v1/auth/csrf') {
-            await route.fulfill({ status: 204 });
+            await route.fulfill({ status: 204, headers: { 'X-CSRF-Token': 'fixture-csrf' } });
             return;
         }
 

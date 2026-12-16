@@ -22,7 +22,6 @@ import {
     rawErrorMessageFromBody,
     readResponseBody,
 } from '@/services/api/responseParsing';
-import { clearCsrfToken, getCsrfToken } from '@/services/csrfToken';
 import { AuthRequestError, fetchAuthResponse } from '@/services/authRequest';
 import { clearRefreshSessionHint } from '@/services/session/sessionStorage';
 import { applyAnonymousSession } from '@/services/session/coordinator';
@@ -182,15 +181,6 @@ async function requestAuthJson<S extends ZodTypeAny>(
     return parseValidatedAuthBody(response, schema, fallbackMessage);
 }
 
-async function requestAuthVoid(path: string, init: RequestInit, fallbackMessage: string): Promise<void> {
-    const response = await fetchAuthResponse(`${API_URL}${path}`, init);
-    if (!response.ok) {
-        const { detail } = await parseAuthError(response, fallbackMessage);
-        throw buildAuthRequestError(response, detail);
-    }
-    await parseValidatedAuthBody(response, voidSchema, fallbackMessage);
-}
-
 async function getAuthConfig(): Promise<AuthConfigResponse> {
     const response = await fetchAuthResponse(`${API_URL}/config`, {
         method: 'GET',
@@ -212,10 +202,10 @@ async function getAuthConfig(): Promise<AuthConfigResponse> {
 }
 
 async function login(credentials: LoginRequest, signal?: AbortSignal): Promise<TokenResponse | LocalAuthChallenge> {
-    if (!getCsrfToken()) await ensureCsrf();
+    const csrfToken = await ensureCsrf(signal);
     const response = await fetchAuthResponse(`${API_URL}/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() ?? '' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
         body: JSON.stringify(credentials),
         credentials: 'include',
         signal,
@@ -272,35 +262,32 @@ async function getMeCapabilities(token: string): Promise<MeCapabilities> {
     }, 'Failed to get current user capabilities', meCapabilitiesSchema);
 }
 
-async function ensureCsrf(): Promise<void> {
-    await requestAuthVoid('/csrf', {
+// Keep each proof local to its operation. Login and refresh rotate the
+// HttpOnly cookie, so a saved value could belong to an earlier session.
+async function ensureCsrf(signal?: AbortSignal): Promise<string> {
+    const message = 'Failed to initialize CSRF protection';
+    const response = await fetchAuthResponse(`${API_URL}/csrf`, {
         method: 'GET',
         credentials: 'include',
-    }, 'Failed to initialize CSRF protection');
-
-    if (!getCsrfToken()) {
-        throw new AuthRequestError({
-            code: 'AUTH_REQUEST_FAILED',
-            message: 'Failed to initialize CSRF protection',
-            rawMessage: 'Failed to initialize CSRF protection',
-            status: 403,
-        });
+        cache: 'no-store',
+        redirect: 'error',
+        signal,
+    });
+    if (!response.ok) {
+        const { detail } = await parseAuthError(response, message);
+        throw buildAuthRequestError(response, detail);
     }
+    await parseValidatedAuthBody(response, voidSchema, message);
+    const token = response.headers.get('X-CSRF-Token');
+    if (response.status !== 204 || !token || !/^[A-Za-z0-9_-]+$/.test(token)) {
+        throw new AuthRequestError({ code: 'AUTH_REQUEST_FAILED', message, status: 403 });
+    }
+    return token;
 }
 
 async function refresh(): Promise<TokenResponse> {
-    await ensureCsrf();
     const performRefresh = async (allowCsrfRetry: boolean): Promise<TokenResponse> => {
-        const csrfToken = getCsrfToken();
-        if (!csrfToken) {
-            throw new AuthRequestError({
-                code: 'AUTH_REQUEST_FAILED',
-                message: 'CSRF token unavailable',
-                rawMessage: 'CSRF token unavailable',
-                status: 403,
-            });
-        }
-
+        const csrfToken = await ensureCsrf();
         const response = await fetchAuthResponse(`${API_URL}/refresh`, {
             method: 'POST',
             headers: { 'X-CSRF-Token': csrfToken },
@@ -310,7 +297,6 @@ async function refresh(): Promise<TokenResponse> {
         if (!response.ok) {
             const parsedError = await parseAuthError(response, 'Refresh failed');
             if (allowCsrfRetry && response.status === 403 && parsedError.code === 'csrf_validation_failed') {
-                await ensureCsrf();
                 return performRefresh(false);
             }
             throw buildAuthRequestError(response, parsedError.detail);
@@ -331,7 +317,6 @@ async function logoutAll(): Promise<void> {
     }, 'Logout all failed', logoutSuccessSchema);
     applyAnonymousSession();
     clearRefreshSessionHint();
-    clearCsrfToken();
 }
 
 async function logout(): Promise<void> {
@@ -341,14 +326,7 @@ async function logout(): Promise<void> {
         headers.set('Authorization', `Bearer ${accessToken}`);
     }
 
-    let csrfToken = getCsrfToken();
-    if (!csrfToken) {
-        await ensureCsrf();
-        csrfToken = getCsrfToken();
-    }
-    if (csrfToken) {
-        headers.set('X-CSRF-Token', csrfToken);
-    }
+    headers.set('X-CSRF-Token', await ensureCsrf());
 
     await requestAuthJson('/logout', {
         method: 'POST',

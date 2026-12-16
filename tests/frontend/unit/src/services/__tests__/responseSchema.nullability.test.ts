@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authApi } from '@/services/authApi';
 import { controlApi } from '@/services/controlApi';
-import { __setCsrfTokenForTests, clearCsrfToken } from '@/services/csrfToken';
 import { dashboardApi } from '@/services/dashboardApi';
 import { departmentApi } from '@/services/departmentApi';
 import { executionApi } from '@/services/executionApi';
@@ -87,12 +86,10 @@ function buildNullableKri(overrides: Record<string, unknown> = {}) {
 describe('response schema nullability alignment', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
-        clearCsrfToken();
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
-        clearCsrfToken();
     });
 
     it('accepts disabled auth config responses with null Entra fields', async () => {
@@ -264,8 +261,7 @@ describe('response schema nullability alignment', () => {
         vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
             const url = responseUrl(input);
             if (url.endsWith('/api/v1/auth/csrf')) {
-                __setCsrfTokenForTests('refresh-csrf-token');
-                return Promise.resolve(new Response(null, { status: 204 }));
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'refresh-csrf-token' } }));
             }
             if (!url.endsWith('/api/v1/auth/refresh')) {
                 throw new Error(`Unexpected fetch call: ${url}`);

@@ -157,7 +157,11 @@ none implies production release.
 All credential mutations require allowed Origin/Referer and double-submit CSRF.
 Preauthentication uses a separate HttpOnly/SameSite-strict browser-binding cookie,
 which carries no ordinary authentication authority. Obtain CSRF through the existing
-`GET /api/v1/auth/csrf`. Secret JSON is bounded before parsing (including chunked
+`GET /api/v1/auth/csrf` with credentials included. Its 204 response sets an
+HttpOnly cookie and returns the matching value in `X-CSRF-Token`. Send that
+header on the protected request with credentials included. Keep the value
+only for the current operation. A new seed or a new session rotates the cookie.
+Secret JSON is bounded before parsing (including chunked
 bodies); validation errors never echo inputs. Auth responses use no-store/no-referrer;
 credential-route query strings are suppressed in request logs.
 

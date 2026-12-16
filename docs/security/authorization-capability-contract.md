@@ -1,5 +1,11 @@
 # Authorization Capability Contract
 
+On 2026-12-16, `GET /api/v1/auth/csrf` began returning the double-submit
+proof in `X-CSRF-Token` on its uncached 204 response. The matching cookie is
+HttpOnly. The browser sends the two values together for the protected write.
+The server still checks the origin and compares both values before proceeding.
+The proof grants no session, role or resource access.
+
 The offline ICT importer reads organization and supplier details from verified
 private inputs. The map contains source identities and synthetic assignments.
 The separate approver, protected scenarios, digest validation, transaction

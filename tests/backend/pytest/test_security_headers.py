@@ -31,7 +31,7 @@ def _required_headers_present(headers: dict[str, str]) -> None:
     assert headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert headers["cross-origin-resource-policy"] == "same-origin"
     assert headers["permissions-policy"] == "geolocation=(), microphone=(), camera=(), payment=(), usb=()"
-    assert "content-security-policy" in headers
+    assert _csp_directives(headers["content-security-policy"])["img-src"] == "img-src 'self'"
 
 
 @pytest.mark.asyncio
@@ -79,9 +79,22 @@ async def test_security_headers_in_production_mode():
         )
     )
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+    async with AsyncClient(transport=transport, base_url="https://testserver") as client:
         response = await client.get("/api/v1/health")
+        csrf = await client.get("/api/v1/auth/csrf", headers={"Origin": "http://testserver"})
+        untrusted = await client.get("/api/v1/auth/csrf", headers={"Origin": "https://other.invalid"})
 
+    assert csrf.status_code == 204 and not csrf.content
+    assert csrf.headers.get_list("x-csrf-token") == [csrf.cookies["riskhub_csrf_token"]]
+    assert "HttpOnly" in csrf.headers["set-cookie"]
+    assert "Secure" in csrf.headers["set-cookie"]
+    assert "SameSite=lax" in csrf.headers["set-cookie"]
+    assert csrf.headers["cache-control"] == "no-store"
+    assert csrf.headers["referrer-policy"] == "no-referrer"
+    assert csrf.headers["access-control-allow-origin"] == "http://testserver"
+    assert "X-CSRF-Token" in csrf.headers["access-control-expose-headers"]
+    assert "access-control-allow-origin" not in untrusted.headers
+    assert "x-csrf-token" not in response.headers
     assert response.status_code == 200
     _required_headers_present(dict(response.headers))
     assert response.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains; preload"

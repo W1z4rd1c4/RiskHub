@@ -5,7 +5,6 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { clearAuthConfigCache } from '@/services/authConfig';
 import { clearBootstrapSession } from '@/services/session/coordinator';
 import { clearAccessToken, getAccessToken, setAccessToken } from '@test/accessTokenStoreHarness';
-import { clearCsrfToken, __setCsrfTokenForTests } from '@/services/csrfToken';
 import { __resetExplicitLogoutSuppressionForTests, isExplicitLogoutSuppressed } from '@/services/session/sessionStorage';
 import { clearRefreshSessionHint, __setRefreshSessionHintForTests } from '@/services/session/sessionStorage';
 
@@ -69,7 +68,6 @@ describe('AuthProvider logout flow', () => {
         clearAccessToken();
         clearBootstrapSession();
         clearAuthConfigCache();
-        clearCsrfToken();
         clearRefreshSessionHint();
         __resetExplicitLogoutSuppressionForTests();
         logoutRedirectMock.mockReset();
@@ -80,7 +78,6 @@ describe('AuthProvider logout flow', () => {
         clearAccessToken();
         clearBootstrapSession();
         clearAuthConfigCache();
-        clearCsrfToken();
         clearRefreshSessionHint();
         __resetExplicitLogoutSuppressionForTests();
     });
@@ -113,8 +110,7 @@ describe('AuthProvider logout flow', () => {
                 }));
             }
             if (url.endsWith('/api/v1/auth/csrf')) {
-                __setCsrfTokenForTests('logout-failure-csrf-token');
-                return Promise.resolve(new Response(null, { status: 204 }));
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'logout-failure-csrf-token' } }));
             }
             if (url.endsWith('/api/v1/auth/logout')) {
                 return Promise.resolve(new Response(JSON.stringify({ detail: 'Logout failed' }), {
@@ -150,7 +146,6 @@ describe('AuthProvider logout flow', () => {
     it('clears local auth state and triggers SSO logout redirect after backend success', async () => {
         setAccessToken('active-token');
         __setRefreshSessionHintForTests();
-        __setCsrfTokenForTests('existing-csrf-token');
 
         vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
             const url = (input instanceof Request ? input.url : input.toString());
@@ -175,6 +170,9 @@ describe('AuthProvider logout flow', () => {
                     status: 200,
                     headers: { 'Content-Type': 'application/json' },
                 }));
+            }
+            if (url.endsWith('/api/v1/auth/csrf')) {
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'logout-proof' } }));
             }
             if (url.endsWith('/api/v1/auth/logout')) {
                 return Promise.resolve(new Response(JSON.stringify({ message: 'Logged out successfully' }), {
@@ -211,7 +209,6 @@ describe('AuthProvider logout flow', () => {
     it('keeps the user logged out and surfaces an SSO logout recovery error when redirect launch fails', async () => {
         setAccessToken('active-token');
         __setRefreshSessionHintForTests();
-        __setCsrfTokenForTests('existing-csrf-token');
         logoutRedirectMock.mockRejectedValueOnce(new Error('redirect failed'));
 
         vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
@@ -237,6 +234,9 @@ describe('AuthProvider logout flow', () => {
                     status: 200,
                     headers: { 'Content-Type': 'application/json' },
                 }));
+            }
+            if (url.endsWith('/api/v1/auth/csrf')) {
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'logout-proof' } }));
             }
             if (url.endsWith('/api/v1/auth/logout')) {
                 return Promise.resolve(new Response(JSON.stringify({ message: 'Logged out successfully' }), {

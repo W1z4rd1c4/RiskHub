@@ -2,7 +2,6 @@ import type { TokenResponse } from '@/services/authApi';
 import { authApi } from '@/services/authApi';
 import { sanitizeReturnTo } from '@/services/authRedirect';
 import { isAuthUnavailableError } from '@/services/authRequest';
-import { clearCsrfToken } from '@/services/csrfToken';
 
 import {
     clearRefreshSessionHint,
@@ -38,7 +37,6 @@ let bootstrapInFlight: {
 
 interface ClearAuthenticatedSessionOptions {
     clearBootstrap?: boolean;
-    clearCsrf?: boolean;
     clearRefreshHint?: boolean;
 }
 
@@ -172,7 +170,6 @@ export function setLogoutErrorState(errorKey: string | null): void {
 export function clearAuthenticatedSession(options: ClearAuthenticatedSessionOptions = {}): void {
     const {
         clearBootstrap = true,
-        clearCsrf = false,
         clearRefreshHint = false,
     } = options;
 
@@ -190,9 +187,6 @@ export function clearAuthenticatedSession(options: ClearAuthenticatedSessionOpti
         logoutPending: false,
         logoutErrorKey: null,
     }));
-    if (clearCsrf) {
-        clearCsrfToken();
-    }
     if (clearRefreshHint) {
         clearRefreshSessionHint();
     }

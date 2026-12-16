@@ -82,16 +82,14 @@ async function openSeededDepartment(page: Page): Promise<number> {
     const authProof = await page.evaluate(async () => {
         const config = await fetch('/api/v1/auth/config', { credentials: 'include' });
         const csrf = await fetch('/api/v1/auth/csrf', { credentials: 'include' });
-        const csrfToken = document.cookie
-            .split('; ')
-            .find((entry) => entry.startsWith('riskhub_csrf_token='))
-            ?.split('=')
-            .slice(1)
-            .join('=') ?? '';
+        const csrfToken = csrf.headers.get('X-CSRF-Token');
+        if (!csrfToken || document.cookie.includes('riskhub_csrf_token=')) {
+            throw new Error('Expected a CSRF header and HttpOnly cookie');
+        }
         const refresh = await fetch('/api/v1/auth/refresh', {
             method: 'POST',
             credentials: 'include',
-            headers: { 'X-CSRF-Token': decodeURIComponent(csrfToken) },
+            headers: { 'X-CSRF-Token': csrfToken },
         });
         return { config: config.status, csrf: csrf.status, refresh: refresh.status };
     });

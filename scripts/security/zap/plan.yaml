@@ -1,0 +1,45 @@
+# Only read the seven known, unauthenticated paths on the isolated stack.
+env:
+  contexts:
+    - name: RiskHub
+      urls:
+        - https://127.0.0.1:${RISKHUB_DAST_PORT}
+  parameters:
+    failOnError: true
+    failOnWarning: true
+    progressToStdout: true
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+  - type: requestor
+    requests:
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/login
+        method: GET
+        responseCode: 200
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/api/v1/auth/csrf
+        method: GET
+        responseCode: 204
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/api/v1/auth/me
+        method: GET
+        responseCode: 401
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/api/v1/readyz
+        method: GET
+        responseCode: 200
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/favicon.svg
+        method: GET
+        responseCode: 200
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/nginx-health
+        method: GET
+        responseCode: 200
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: '${RISKHUB_DAST_REPORT}'
+      reportFile: raw.json

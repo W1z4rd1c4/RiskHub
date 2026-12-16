@@ -13,18 +13,24 @@ The API uses ordinary HTTP. nginx sends the configured server name upstream and
 removes the client's protocol-upgrade headers. Keep this policy aligned with
 the Linux site template and the backend's host allowlist.
 
-`security-headers.conf` owns the shared response-security header policy for the
-frontend container. [The nginx configuration](../nginx.conf) includes it at HTTP
-scope and in the static-asset location, whose local `add_header Cache-Control`
-otherwise replaces inherited headers. Any new location with its own `add_header`
-must include this snippet too. Keep `always` on security headers so error responses
-remain protected. The health location uses `default_type` and inherits the HTTP
-policy without introducing another `add_header`.
+`security-headers.conf` is included once at HTTP scope. The API middleware owns
+the security headers on API responses. Each nginx map supplies a value only
+when the upstream omitted that field. This preserves the stricter API CSP and
+`no-referrer` on authentication routes. The same defaults protect static files,
+preflights and nginx errors. Keep `always` on the security headers.
+
+The pinned Docker runtime merges inherited fields with location-specific fields.
+For successful assets a single `Cache-Control` field carries the one-year
+`max-age` and `immutable`. Adding `expires` would create a second field.
+Uncached shell and health responses use `no-cache, no-store, must-revalidate`.
+The SPA allows only same-origin images. nginx omits its version on every host.
+Configure any upstream TLS terminator to preserve these headers and suppress
+its own version.
 
 [The Dockerfile](../Dockerfile) installs the snippet at
-`/etc/nginx/snippets/security-headers.conf`. This explicit include approach works
-with the pinned runtime image without newer nginx inheritance directives. Native
-Linux deployment templates remain separately owned under `scripts/deploy/`.
+`/etc/nginx/snippets/security-headers.conf`. Keep the [Linux site template](../../scripts/deploy/templates/linux/nginx-site.conf.tmpl)
+aligned. It uses server-level inheritance for older system nginx versions.
+Docker serves the HTTP demo as well, so only Linux upgrades insecure requests.
 
 ## Verification
 
@@ -39,5 +45,8 @@ To run against an already-built image from the repository root:
 ```sh
 python3 scripts/security/verify_frontend_nginx.py --image riskhub-frontend:headers
 ```
+
+[OWASP ZAP DAST](../../scripts/security/zap/README.md) also checks
+the shipped images together, including authentication and readiness.
 
 See the [testing guide](../../docs/TESTING.md) for the broader CI matrix.

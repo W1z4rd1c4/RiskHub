@@ -47,7 +47,7 @@ for (const theme of ['riskhub', 'dark', 'light']) {
           password_login_enabled: false, demo_personas: [{ section: 'privileged', name: 'Restore operator', email: 'restore@example.test', role_key: 'cro', dept_key: null, color: 'purple' }], sso: { enabled: false, provider: 'entra', scopes: [] } });
         if (path === '/api/v1/auth/refresh' || path === '/api/v1/auth/demo-login') return json({ access_token: 'restore-token', token_type: 'bearer', post_login_redirect_to: '/kris/180', user });
         if (path === '/api/v1/auth/me') return json(user);
-        if (path === '/api/v1/auth/csrf') return route.fulfill({ status: 204 });
+        if (path === '/api/v1/auth/csrf') return route.fulfill({ status: 204, headers: { 'X-CSRF-Token': 'fixture-csrf' } });
         if (path === '/api/v1/preferences') return json({ theme, language: locale });
         if (path === '/api/v1/users/me/shell-summary') return json({ unread_notifications_count: 0,
           pending_approvals_count: 0, questionnaire_inbox_count: 0, orphan_total_count: 0,

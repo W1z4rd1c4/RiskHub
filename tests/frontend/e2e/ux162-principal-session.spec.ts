@@ -427,7 +427,7 @@ async function installRouteIntercepts(page: Page, config: JourneyConfig, state: 
             await route.fulfill({
                 status: 204,
                 headers: {
-                    'set-cookie': 'riskhub_csrf_token=ux162-csrf; Path=/; SameSite=Lax',
+                    'set-cookie': 'riskhub_csrf_token=ux162-csrf; Path=/; SameSite=Lax; HttpOnly', 'X-CSRF-Token': 'ux162-csrf',
                 },
             });
             return;

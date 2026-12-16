@@ -2,26 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, getAccessToken, setAccessToken } from '@test/accessTokenStoreHarness';
 import { authApi } from '@/services/authApi';
-import { clearCsrfToken, __setCsrfTokenForTests } from '@/services/csrfToken';
 import { clearRefreshSessionHint, __setRefreshSessionHintForTests } from '@/services/session/sessionStorage';
 
 describe('authApi logout responses', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
         clearAccessToken();
-        clearCsrfToken();
         clearRefreshSessionHint();
     });
 
     afterEach(() => {
         clearAccessToken();
-        clearCsrfToken();
         clearRefreshSessionHint();
     });
 
     it('accepts logout-all JSON success payloads and clears local session state', async () => {
         setAccessToken('active-token');
-        __setCsrfTokenForTests('logout-all-csrf-token');
         __setRefreshSessionHintForTests();
 
         vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {

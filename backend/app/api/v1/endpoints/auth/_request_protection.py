@@ -7,9 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
 from app.core.config import Settings
-from app.core.tokens import get_csrf_cookie
-
-CSRF_HEADER_NAME = "X-CSRF-Token"
+from app.core.tokens import CSRF_HEADER_NAME, get_csrf_cookie
 
 
 def _forbidden(code: str, detail: str) -> JSONResponse:

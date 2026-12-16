@@ -23,7 +23,7 @@ EXPECTED_HEADERS = {
     "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
     "content-security-policy": (
         "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
-        "img-src 'self' data: https: blob:; connect-src 'self' https://login.microsoftonline.com; "
+        "img-src 'self'; connect-src 'self' https://login.microsoftonline.com; "
         "frame-src 'self' https://login.microsoftonline.com; frame-ancestors 'none'; "
         "form-action 'self'; base-uri 'self'; object-src 'none';"
     ),
@@ -90,6 +90,10 @@ def verify(image: str, output: Path) -> None:
             evidence.append({"path": path, "method": method, "status": actual_status, "headers": actual_headers})
             if actual_status != status:
                 raise AssertionError(f"{method} {path} returned {actual_status}, expected {status}")
+            if actual_headers.get("server", []) not in ([], ["nginx"]):
+                raise AssertionError(f"{path} exposed a server version or multiple Server headers")
+            if len(actual_headers.get("cache-control", [])) > 1:
+                raise AssertionError(f"{path} returned multiple Cache-Control fields")
             for name, value in EXPECTED_HEADERS.items():
                 if actual_headers.get(name) != [value]:
                     raise AssertionError(f"{method} {path} requires exactly one valid {name} header")
@@ -99,10 +103,12 @@ def verify(image: str, output: Path) -> None:
         index_headers, index = check("/", 200)
         spa_headers, spa = check("/risks/42?tab=details", 200)
         for headers in (index_headers, spa_headers):
-            if "immutable" in ", ".join(headers.get("cache-control", [])) or "expires" in headers:
-                raise AssertionError("The SPA shell must not inherit the static asset cache policy")
+            if headers.get("cache-control") != ["no-cache, no-store, must-revalidate"] or "expires" in headers:
+                raise AssertionError("The SPA shell must use the dynamic no-store cache policy")
         if spa != index:
             raise AssertionError("SPA fallback no longer serves index.html")
+        check("/login", 200)
+        check("/favicon.svg", 200)
         check("/risks/42", 200, "HEAD")
         parser = AssetParser()
         parser.feed(index.decode("utf-8"))
@@ -118,8 +124,8 @@ def verify(image: str, output: Path) -> None:
             cache_control = ", ".join(headers.get("cache-control", []))
             if "max-age=31536000" not in cache_control or "public, immutable" not in cache_control:
                 raise AssertionError(f"{path} lacks the immutable asset cache policy")
-            if "expires" not in headers:
-                raise AssertionError(f"{path} lacks an expiry")
+            if "expires" in headers:
+                raise AssertionError(f"{path} must express expiry in the single Cache-Control field")
             check(path, 200, "HEAD")
             if len(headers.get("etag", [])) != 1:
                 raise AssertionError(f"{path} requires exactly one ETag")
@@ -134,6 +140,9 @@ def verify(image: str, output: Path) -> None:
         if body != b"healthy\n" or headers.get("content-type") != ["text/plain"]:
             raise AssertionError("Unexpected nginx health body or content type")
         check("/nginx-health", 200, "HEAD")
+        # No upstream runs in this frontend-only check. nginx must secure
+        # its own gateway failures even though the API normally owns headers.
+        check("/api/v1/readyz", 502)
         # A request with an unrelated authority must stop before the upstream.
         check("/api/v1/readyz", 400, headers={"Host": "untrusted.invalid"})
         check("/.git/config", 403)

@@ -480,8 +480,7 @@ export const handlers = [
         });
     }),
     http.get('*/api/v1/auth/csrf', () => {
-        document.cookie = 'riskhub_csrf_token=test-csrf-token; path=/';
-        return new HttpResponse(null, { status: 204 });
+        return new HttpResponse(null, { status: 204, headers: { 'X-CSRF-Token': 'test-csrf-token' } });
     }),
     http.post('*/api/v1/auth/refresh', () => {
         return HttpResponse.json(

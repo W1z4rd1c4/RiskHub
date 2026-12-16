@@ -41,7 +41,7 @@ async function mockDashboard(page: Page, options: { allowed?: boolean; theme?: s
         } else if (path === '/api/v1/auth/me') {
             json = user;
         } else if (path === '/api/v1/auth/csrf') {
-            await route.fulfill({ status: 204, headers: { 'set-cookie': 'riskhub_csrf_token=test-csrf; Path=/' } });
+            await route.fulfill({ status: 204, headers: { 'set-cookie': 'riskhub_csrf_token=test-csrf; Path=/; HttpOnly', 'X-CSRF-Token': 'test-csrf' } });
             return;
         } else if (path === '/api/v1/preferences') {
             json = { theme: options.theme ?? 'riskhub', language: options.language ?? 'en' };

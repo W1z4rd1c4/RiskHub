@@ -34,6 +34,7 @@ from app.core.scheduler_jobs import resolve_process_worker_count
 from app.core.scheduler_runtime import configure_scheduler, start_scheduler_async, stop_scheduler_async
 from app.core.schema_guard import enforce_schema_head
 from app.core.settings.database import DEFAULT_DATABASE_URL
+from app.core.tokens import CSRF_HEADER_NAME
 from app.db.session import init_app_db
 
 main_logger = get_logger("main")
@@ -46,7 +47,7 @@ LOG_ROTATION_CONFIG_KEYS = (
     "audit_log_retention_count",
 )
 ALLOWED_CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-ALLOWED_CORS_HEADERS = ["Authorization", "Content-Type", "X-CSRF-Token"]
+ALLOWED_CORS_HEADERS = ["Authorization", "Content-Type", CSRF_HEADER_NAME]
 
 
 def validate_settings_for_runtime(settings: Settings) -> None:
@@ -268,6 +269,7 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
         allow_credentials=True,
         allow_methods=ALLOWED_CORS_METHODS,
         allow_headers=ALLOWED_CORS_HEADERS,
+        expose_headers=[CSRF_HEADER_NAME],
     )
 
     if settings.metrics_enabled:

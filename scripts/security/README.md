@@ -6,6 +6,7 @@ Security audit and remediation harnesses used for deterministic local/staging-si
 
 ## Key Entrypoints
 
+- [OWASP ZAP DAST](zap/README.md) runs `run_zap_dast.py` against seven local HTTPS routes.
 - `run_protocol_contract_probe.sh`
 - `protocol_contract_probe.py`
 - `run_real_staging_replay.sh`

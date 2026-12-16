@@ -21,6 +21,7 @@ REFRESH_TOKEN_AUDIENCE: Final = "riskhub-refresh"
 REFRESH_TOKEN_ISSUER: Final = "riskhub"
 REFRESH_SESSION_HINT_COOKIE: Final = "riskhub_refresh_hint"
 CSRF_TOKEN_COOKIE: Final = "riskhub_csrf_token"
+CSRF_HEADER_NAME: Final = "X-CSRF-Token"
 SSO_CHALLENGE_COOKIE: Final = "riskhub_sso_challenge"
 
 
@@ -146,7 +147,7 @@ def set_csrf_cookie(
         key=get_csrf_cookie_name(),
         value=csrf_token,
         max_age=cookie_max_age,
-        httponly=False,
+        httponly=True,
         secure=not settings.debug,
         samesite=session_settings.refresh_cookie_samesite,
         domain=session_settings.refresh_cookie_domain,
@@ -189,6 +190,9 @@ def clear_csrf_cookie(response: Response, settings: Settings) -> None:
     session_settings = settings.session
     response.delete_cookie(
         key=get_csrf_cookie_name(),
+        httponly=True,
+        secure=not settings.debug,
+        samesite=session_settings.refresh_cookie_samesite,
         domain=session_settings.refresh_cookie_domain,
         path="/",
     )

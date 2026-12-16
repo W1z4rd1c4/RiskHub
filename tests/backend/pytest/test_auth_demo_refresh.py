@@ -84,12 +84,19 @@ async def test_demo_login_issues_refresh_cookie_and_refreshes_session(
     assert demo_auth_client.cookies.get("riskhub_refresh_token")
     assert demo_auth_client.cookies.get("riskhub_refresh_hint") == "1"
     assert demo_auth_client.cookies.get("riskhub_csrf_token")
-
+    seed = await demo_auth_client.get("/api/v1/auth/csrf")
+    proof = seed.headers["x-csrf-token"]
     refresh = await demo_auth_client.post(
-        "/api/v1/auth/refresh",
-        headers={"Origin": TEST_ORIGIN, "X-CSRF-Token": str(demo_auth_client.cookies.get("riskhub_csrf_token"))},
+        "/api/v1/auth/refresh", headers={"Origin": TEST_ORIGIN, "X-CSRF-Token": proof}
     )
     assert refresh.status_code == 200, refresh.text
+    assert demo_auth_client.cookies["riskhub_csrf_token"] != proof
+    for issued in (response, refresh):
+        assert "x-csrf-token" not in issued.headers
+        assert any(
+            header.startswith("riskhub_csrf_token=") and "HttpOnly" in header
+            for header in issued.headers.get_list("set-cookie")
+        )
 
 
 @pytest.mark.asyncio

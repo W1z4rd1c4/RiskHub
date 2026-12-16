@@ -162,17 +162,22 @@ frontend port.
 This nginx example assumes RiskHub listens on port 8080 behind a proxy on the
 same host. Match `server_name` to RiskHub's `SERVER_NAME`, set the certificate
 paths and use the actual `FRONTEND_BIND_PORT` in `proxy_pass`. Reserve port 80
-for the redirect.
+for the redirect. Keep one HSTS field at the TLS edge, including on errors.
+Pass through the other RiskHub security headers unchanged. Check the public
+response after deployment, since an external proxy can add fields or disclose
+its own version.
 
 ```nginx
 server {
     listen 443 ssl;
+    server_tokens off;
     server_name riskhub.example.com;
     if ($host != $server_name) { return 400; }
 
     ssl_certificate     /etc/ssl/riskhub/fullchain.pem;
     ssl_certificate_key /etc/ssl/riskhub/privkey.pem;
 
+    proxy_hide_header Strict-Transport-Security;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
 
     location / {
@@ -192,6 +197,7 @@ server {
 
 server {
     listen 80;
+    server_tokens off;
     server_name riskhub.example.com;
     if ($host != $server_name) { return 400; }
     return 308 https://$server_name$request_uri;

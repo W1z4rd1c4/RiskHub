@@ -239,7 +239,7 @@ async function installMockApi(page: Page, locale: Locale, state: JourneyState, t
             return;
         }
         if (pathname === '/api/v1/auth/csrf') {
-            await route.fulfill({ status: 204 });
+            await route.fulfill({ status: 204, headers: { 'X-CSRF-Token': 'fixture-csrf' } });
             return;
         }
         if (pathname === '/api/v1/preferences') {

@@ -1,7 +1,6 @@
 import type { z } from 'zod';
 import { authApi, type LoginRequest } from '@/services/authApi';
 import { AuthRequestError, fetchAuthResponse } from '@/services/authRequest';
-import { getCsrfToken } from '@/services/csrfToken';
 import { tokenResponseSchema } from '@/services/api/schemas/auth';
 import {
     acceptedSchema, accountSecuritySchema, actionProofSchema, completedSchema, enrollmentSchema,
@@ -42,9 +41,9 @@ export async function nativeIdentityPost<S extends z.ZodType>(
     path: string, body: unknown, schema: S, options: RequestOptions = {}, expectedStatus = 200, method: 'POST' | 'PATCH' = 'POST',
 ): Promise<z.output<S>> {
     try {
-        if (!getCsrfToken()) await authApi.ensureCsrf();
+        const csrfToken = await authApi.ensureCsrf(options.signal);
         if (options.signal?.aborted) throw new NativeAuthError('uncertain');
-        const headers = new Headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() ?? '' });
+        const headers = new Headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken });
         if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
         const response = await fetchAuthResponse(`/api/v1${path}`, {
             method, headers, body: JSON.stringify(body), credentials: 'include',

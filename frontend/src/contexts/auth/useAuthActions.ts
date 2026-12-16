@@ -56,7 +56,6 @@ export function useAuthActions({
             clearAuthenticatedSession({
                 clearBootstrap: true,
                 clearRefreshHint: true,
-                clearCsrf: true,
             });
             clearLocalSettings();
             markPreferencesReady(true);

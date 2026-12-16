@@ -1261,6 +1261,10 @@ async def test_logout_clears_refresh_session(
     assert logout.status_code == 200
     assert refresh_client.cookies.get("riskhub_refresh_hint") is None
     assert refresh_client.cookies.get("riskhub_csrf_token") is None
+    assert any(
+        header.startswith("riskhub_csrf_token=") and "HttpOnly" in header and "Max-Age=0" in header
+        for header in logout.headers.get_list("set-cookie")
+    )
 
     me = await refresh_client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {access_token}"})
     assert me.status_code == 401
@@ -1290,10 +1294,19 @@ async def test_csrf_endpoint_issues_cookie(refresh_client: AsyncClient):
     response = await refresh_client.get("/api/v1/auth/csrf")
 
     assert response.status_code == 204
-    assert refresh_client.cookies.get("riskhub_csrf_token")
-    assert any(
-        "riskhub_csrf_token=" in header and "Path=/" in header for header in response.headers.get_list("set-cookie")
+    token = refresh_client.cookies["riskhub_csrf_token"]
+    assert token and response.headers.get_list("x-csrf-token") == [token]
+    assert "HttpOnly" in response.headers["set-cookie"]
+    assert "Path=/" in response.headers["set-cookie"]
+    assert "Secure" not in response.headers["set-cookie"]  # Local HTTP demo.
+
+    fresh = await refresh_client.get("/api/v1/auth/csrf")
+    assert fresh.headers["x-csrf-token"] != token
+    stale = await refresh_client.post(
+        "/api/v1/auth/refresh", headers={"Origin": TEST_ORIGIN, "X-CSRF-Token": token}
     )
+    assert stale.status_code == 403
+    assert stale.json()["code"] == "csrf_validation_failed"
 
 
 @pytest.mark.asyncio

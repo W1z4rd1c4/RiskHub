@@ -107,6 +107,7 @@ error_log stderr;
 events {{}}
 http {{
     access_log off;
+    server_tokens off;
     server {{
         listen 127.0.0.1:{tls_port} ssl;
         ssl_certificate "{cert}";
@@ -253,8 +254,9 @@ def check_proxy(root: Path, *, tls_port: int) -> None:
     for header in response.headers.get_list("set-cookie"):
         cookie.load(header)
     token = cookie["riskhub_csrf_token"]
-    _require(bool(token.value and token["secure"]), "Expected a Secure CSRF cookie")
-    headers = {"Cookie": f"{token.key}={token.value}", "X-CSRF-Token": token.value}
+    _require(bool(token.value and token["secure"] and token["httponly"]), "Expected a Secure HttpOnly CSRF cookie")
+    _require(response.headers.get_list("x-csrf-token") == [token.value], "Expected one matching CSRF header")
+    headers = {"Cookie": f"{token.key}={token.value}", "X-CSRF-Token": response.headers["x-csrf-token"]}
     request("POST", "refresh", 403, {**headers, "Origin": "https://invalid.example.com"})
     request("POST", "refresh", 403, {"Origin": origin})
     request("POST", "refresh", 401, {**headers, "Origin": origin})

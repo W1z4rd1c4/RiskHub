@@ -1,24 +1,48 @@
+# The API owns its response headers. For each missing header nginx supplies
+# a fallback, including on preflights, static files and nginx-generated errors.
+# An unmatched map returns an empty value, so add_header emits no second field.
+map $upstream_http_x_frame_options $riskhub_frame_options { "" "DENY"; }
+map $upstream_http_x_content_type_options $riskhub_content_type_options { "" "nosniff"; }
+map $upstream_http_referrer_policy $riskhub_referrer_policy { "" "strict-origin-when-cross-origin"; }
+map $upstream_http_permissions_policy $riskhub_permissions_policy {
+    "" "geolocation=(), microphone=(), camera=(), payment=(), usb=()";
+}
+map $upstream_http_strict_transport_security $riskhub_hsts {
+    "" "max-age=31536000; includeSubDomains; preload";
+}
+map $upstream_http_content_security_policy $riskhub_csp {
+    "" "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://login.microsoftonline.com; frame-src 'self' https://login.microsoftonline.com; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests;";
+}
+
+# Keep explicit API cache policies. Shell and health responses are dynamic.
+map "$upstream_http_cache_control:$sent_http_content_type" $riskhub_dynamic_cache {
+    "~^:(text/(html|plain)|application/json)" "no-cache, no-store, must-revalidate";
+}
+
 # If this site is the first on the port, reject requests with no matching name.
 # Leave an existing explicit default_server for other sites intact.
 server {
     listen __FRONTEND_BIND_PORT__;
+    server_tokens off;
     server_name "";
     return 400;
 }
 
 server {
     listen __FRONTEND_BIND_PORT__;
+    server_tokens off;
     server_name __SERVER_NAME__;
 
     root __FRONTEND_ROOT__;
     index index.html;
 
-    add_header X-Frame-Options "DENY" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(), usb=()" always;
-    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https: blob:; connect-src 'self' https://login.microsoftonline.com; frame-src 'self' https://login.microsoftonline.com; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'; upgrade-insecure-requests;" always;
+    add_header X-Frame-Options $riskhub_frame_options always;
+    add_header X-Content-Type-Options $riskhub_content_type_options always;
+    add_header Referrer-Policy $riskhub_referrer_policy always;
+    add_header Permissions-Policy $riskhub_permissions_policy always;
+    add_header Strict-Transport-Security $riskhub_hsts always;
+    add_header Content-Security-Policy $riskhub_csp always;
+    add_header Cache-Control $riskhub_dynamic_cache always;
 
     location / {
         try_files $uri $uri/ /index.html;
@@ -41,7 +65,7 @@ server {
     location /nginx-health {
         access_log off;
         return 200 "healthy\n";
-        add_header Content-Type text/plain;
+        default_type text/plain;
     }
 
     location ~ /\. {

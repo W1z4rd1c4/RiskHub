@@ -1,8 +1,9 @@
 {
  "version": "1.0",
  "last_reviewed": "2026-10-02",
- "last_architecture_refactor_reviewed": "2026-12-15",
+ "last_architecture_refactor_reviewed": "2026-12-16",
  "architecture_refactor_notes": [
+  "2026-12-16 — The CSRF seed endpoint returns X-CSRF-Token alongside an HttpOnly cookie. Origin checks and matching double-submit values remain mandatory on protected writes. Session eligibility, roles and capability projections are unchanged.",
   "2026-12-15 — ICT cutover reads source identities from private digest-verified inputs. The import actor, independent CRO, authorization reference, map digest, ownership policy and scenario restoration remain mandatory.",
   "2026-12-15 — Fixed import targets preserve all 459 lazy exports across 19 service packages. The seed script counts users in the database after commit. Role assignments, ownership checks, approval decisions and API capabilities are unchanged.",
   "2026-12-15 — Refresh migration grace accepts only signed, unexpired refresh tokens lacking both audience and issuer. Partial claims fail closed. Production grace remains disabled.",

@@ -59,7 +59,7 @@ export function useNativeAction(onInvalidated: () => void = () => undefined) {
     // remain in this public flow. Any later owner change still discards the flow.
     const clearSession = () => {
         completing.current = true;
-        try { clearAuthenticatedSession({ clearBootstrap: true, clearRefreshHint: true, clearCsrf: true }); }
+        try { clearAuthenticatedSession({ clearBootstrap: true, clearRefreshHint: true }); }
         finally { completing.current = false; }
     };
     return { pending, error, setError, cancel, run, clearSession };

@@ -5,7 +5,6 @@ import { clearAuthConfigCache, getAuthConfig } from '@/services/authConfig';
 import { REQUEST_TIMEOUT_MS } from '@/services/api/requestRuntime';
 import { authApi } from '@/services/authApi';
 import { __resetAuthSessionCoordinatorForTests, bootstrapAuthSession, clearBootstrapSession } from '@/services/session/coordinator';
-import { __setCsrfTokenForTests, clearCsrfToken } from '@/services/csrfToken';
 import {
     __resetExplicitLogoutSuppressionForTests,
     setExplicitLogoutSuppressed,
@@ -30,7 +29,6 @@ describe('auth timeout and retry flow', () => {
         clearAccessToken();
         clearAuthConfigCache();
         clearBootstrapSession();
-        clearCsrfToken();
         clearRefreshSessionHint();
         __resetExplicitLogoutSuppressionForTests();
         __resetAuthSessionCoordinatorForTests();
@@ -43,7 +41,6 @@ describe('auth timeout and retry flow', () => {
         clearAccessToken();
         clearAuthConfigCache();
         clearBootstrapSession();
-        clearCsrfToken();
         clearRefreshSessionHint();
         __resetExplicitLogoutSuppressionForTests();
         __resetAuthSessionCoordinatorForTests();
@@ -205,8 +202,7 @@ describe('auth timeout and retry flow', () => {
         vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
             const url = (input instanceof Request ? input.url : input.toString());
             if (url.endsWith('/api/v1/auth/csrf')) {
-                __setCsrfTokenForTests('bootstrap-csrf-token');
-                return Promise.resolve(new Response(null, { status: 204 }));
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'bootstrap-csrf-token' } }));
             }
             if (url.endsWith('/api/v1/auth/refresh')) {
                 return Promise.resolve(new Response(JSON.stringify({
@@ -257,33 +253,41 @@ describe('auth timeout and retry flow', () => {
         });
     });
 
-    it('seeds the CSRF cookie through the dedicated auth endpoint', async () => {
-        vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-            const url = (input instanceof Request ? input.url : input.toString());
-            if (!url.endsWith('/api/v1/auth/csrf')) {
-                throw new Error(`Unexpected fetch call: ${url}`);
-            }
-            __setCsrfTokenForTests('seeded-csrf-token');
-            return Promise.resolve(new Response(null, { status: 204 }));
-        });
+    it('reads the CSRF proof from the seed response without writing a script-readable cookie', async () => {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+            new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'seeded-csrf-token' } }),
+        );
+        await expect(authApi.ensureCsrf()).resolves.toBe('seeded-csrf-token');
+        expect(fetchSpy).toHaveBeenCalledWith('/api/v1/auth/csrf', expect.objectContaining({
+            method: 'GET', credentials: 'include', cache: 'no-store', redirect: 'error',
+        }));
+        expect(document.cookie).not.toContain('riskhub_csrf_token=');
+    });
 
-        await expect(authApi.ensureCsrf()).resolves.toBeUndefined();
-        expect(document.cookie).toContain('riskhub_csrf_token=seeded-csrf-token');
+    it.each(['', 'first, second'])('rejects a missing or ambiguous CSRF proof before posting (%s)', async (proof) => {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+            new Response(null, { status: 204, headers: proof ? { 'X-CSRF-Token': proof } : {} }),
+        );
+        await expect(authApi.refresh()).rejects.toMatchObject({ status: 403 });
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
     it('retries refresh once after a csrf validation failure', async () => {
         let refreshCalls = 0;
         let csrfCalls = 0;
 
-        vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+        vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
             const url = (input instanceof Request ? input.url : input.toString());
             if (url.endsWith('/api/v1/auth/csrf')) {
                 csrfCalls += 1;
-                __setCsrfTokenForTests(csrfCalls === 1 ? 'stale-csrf-token' : 'fresh-csrf-token');
-                return Promise.resolve(new Response(null, { status: 204 }));
+                const proof = csrfCalls === 1 ? 'stale-csrf-token' : 'fresh-csrf-token';
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': proof } }));
             }
             if (url.endsWith('/api/v1/auth/refresh')) {
                 refreshCalls += 1;
+                expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe(
+                    refreshCalls === 1 ? 'stale-csrf-token' : 'fresh-csrf-token',
+                );
                 if (refreshCalls === 1) {
                     return Promise.resolve(new Response(JSON.stringify({
                         code: 'csrf_validation_failed',
@@ -332,8 +336,7 @@ describe('auth timeout and retry flow', () => {
         vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
             const url = (input instanceof Request ? input.url : input.toString());
             if (url.endsWith('/api/v1/auth/csrf')) {
-                __setCsrfTokenForTests('refresh-csrf-token');
-                return Promise.resolve(new Response(null, { status: 204 }));
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'refresh-csrf-token' } }));
             }
             if (!url.endsWith('/api/v1/auth/refresh')) {
                 throw new Error(`Unexpected fetch call: ${url}`);
@@ -380,8 +383,7 @@ describe('auth timeout and retry flow', () => {
         vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
             const url = (input instanceof Request ? input.url : input.toString());
             if (url.endsWith('/api/v1/auth/csrf')) {
-                __setCsrfTokenForTests('failed-refresh-csrf-token');
-                return Promise.resolve(new Response(null, { status: 204 }));
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'failed-refresh-csrf-token' } }));
             }
             if (url.endsWith('/api/v1/auth/refresh')) {
                 refreshCalls += 1;
@@ -409,7 +411,6 @@ describe('auth timeout and retry flow', () => {
 
     it('suppresses bootstrap and silent session refresh after explicit logout', async () => {
         __setRefreshSessionHintForTests();
-        __setCsrfTokenForTests();
         setExplicitLogoutSuppressed();
 
         const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
