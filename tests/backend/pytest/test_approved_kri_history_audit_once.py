@@ -16,6 +16,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import coerce_utc
 from app.models import (
     ActivityAction,
     ActivityEntityType,
@@ -118,10 +119,17 @@ async def test_approved_kri_value_submission_is_audited_once(
     client: AsyncClient,
     client_factory,
     db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
     test_role_employee,
     test_user_cro: User,
 ) -> None:
-    # Live clock: apply-time validation checks the queued period against the queued recorded_at.
+    from app.services._kri_history import approval_intake, clock, recording
+
+    # Queue and approve inside April's reporting window, even when CI runs after the 15th.
+    submitted_at = datetime.combine(_SUBMISSION_DAY, datetime.min.time(), tzinfo=UTC)
+    for module in (clock, approval_intake, recording):
+        monkeypatch.setattr(module, "utc_now", lambda: submitted_at)
+
     await _grant(db_session, test_role_employee.id, "kri", "submit")
     employee, kri = await _employee_kri(db_session, test_role_employee.id, code="SUBMIT1")
 
@@ -134,6 +142,8 @@ async def test_approved_kri_value_submission_is_audited_once(
     await _approve(client_factory, test_user_cro, queued.json()["approval_id"])
 
     history = (await db_session.execute(select(KRIValueHistory).where(KRIValueHistory.kri_id == kri.id))).scalar_one()
+    assert history.period_end == date(2026, 4, 30)
+    assert coerce_utc(history.recorded_at) == submitted_at
     kri_rows = [
         (entity, action)
         for entity, action, entity_id in await _activity_since(db_session, before)
