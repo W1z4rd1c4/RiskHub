@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
+import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import { riskQuestionnairesApi } from '@/services/riskQuestionnairesApi';
 import { apiClient, isSingleRecordUnavailableError } from '@/services/apiClient';
 import { logError } from '@/services/logger';
@@ -103,6 +104,11 @@ export function useApprovalsPageState() {
     const [dialogMode, setDialogMode] = useState<ApprovalDialogMode>(null);
     const [resolutionNotes, setResolutionNotes] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const { requestLocalLeave, confirmationDialog, acceptCurrentSnapshot } = useDirtyTaskGuard({
+        currentSnapshot: resolutionNotes,
+        enabled: selectedApproval !== null,
+        busy: isSubmitting,
+    });
     const [approvalQueueError, setApprovalQueueError] = useState<ApprovalQueueError | null>(null);
     const [resolutionErrorKey, setResolutionErrorKey] = useState<string | null>(null);
     const [cancelApprovalId, setCancelApprovalId] = useState<number | null>(null);
@@ -446,6 +452,8 @@ export function useApprovalsPageState() {
             } else {
                 await approvalsApi.reject(selectedApproval.id, { resolution_notes: resolutionNotes });
             }
+            // The successful resolution also removes the linked request from the URL.
+            acceptCurrentSnapshot();
             reconcileResolvedApproval(selectedApproval.id);
             refreshApprovals();
             closeDialog();
@@ -456,6 +464,7 @@ export function useApprovalsPageState() {
             setIsSubmitting(false);
         }
     }, [
+        acceptCurrentSnapshot,
         closeDialog,
         dialogMode,
         isSubmitting,
@@ -535,7 +544,8 @@ export function useApprovalsPageState() {
         expandedRows,
         openApproveDialog,
         openRejectDialog,
-        closeDialog,
+        closeDialog: () => requestLocalLeave(closeDialog),
+        confirmationDialog,
         toggleRow,
         handleResolve,
         requestCancel,

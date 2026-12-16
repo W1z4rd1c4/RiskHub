@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 
 import i18n from '@/i18n';
 import ApprovalsPage from '@/pages/ApprovalsPage';
@@ -25,9 +25,7 @@ const questionnaire: RiskQuestionnaireListItem = {
 
 function renderPage() {
     return render(
-        <MemoryRouter initialEntries={['/approvals']}>
-            <ApprovalsPage />
-        </MemoryRouter>,
+        <RouterProvider router={createMemoryRouter([{ path: '/approvals', element: <ApprovalsPage /> }], { initialEntries: ['/approvals'] })} />,
     );
 }
 

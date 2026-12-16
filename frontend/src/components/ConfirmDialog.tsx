@@ -88,6 +88,7 @@ export function ConfirmDialog({
     const reasonId = useId();
     const validationId = useId();
     const errorId = useId();
+    const cancelRef = useRef<HTMLButtonElement>(null);
     const confirmRef = useRef<HTMLButtonElement>(null);
     const reasonRef = useRef<HTMLTextAreaElement>(null);
     const generationRef = useRef(0);
@@ -164,7 +165,7 @@ export function ConfirmDialog({
             onClose={handleClose}
             titleId={titleId}
             descriptionIds={descriptionIds}
-            initialFocusRef={reasonPolicy === 'none' ? confirmRef : reasonRef}
+            initialFocusRef={intent === 'discard' ? cancelRef : reasonPolicy === 'none' ? confirmRef : reasonRef}
             isBusy={busy}
             role="alertdialog"
             size="confirm"
@@ -181,7 +182,7 @@ export function ConfirmDialog({
                     {showEntity ? (
                         <div id={entityId} className="rounded-xl border border-border bg-nested/50 px-4 py-3">
                             {entityLabel ? <p className="text-eyebrow">{entityLabel}</p> : null}
-                            <p className="truncate text-sm font-semibold text-foreground">{entityName}</p>
+                            <p className="break-words text-sm font-semibold text-foreground">{entityName}</p>
                         </div>
                     ) : null}
 
@@ -228,6 +229,7 @@ export function ConfirmDialog({
                     cancelLabel={cancelLabel}
                     submitLabel={busy ? copy.busyLabel : (confirmLabel ?? copy.confirmLabel)}
                     submitType="submit"
+                    cancelRef={cancelRef}
                     submitRef={confirmRef}
                     submitDisabled={isConfirmDisabled}
                     intent={presentation.action}

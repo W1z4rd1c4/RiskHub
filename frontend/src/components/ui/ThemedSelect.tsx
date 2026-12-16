@@ -116,8 +116,9 @@ export function ThemedSelect({
         ? undefined
         : (triggerAriaLabel ?? resolvedPlaceholder)
 
-    // Translate external "" to internal sentinel
-    const internalValue = value === "" ? EMPTY_SENTINEL : value
+    // Radix shows the placeholder only for an empty value. Use the sentinel
+    // only when there is a matching selectable empty item.
+    const internalValue = allowEmpty && value === "" ? EMPTY_SENTINEL : value
 
     // Handle value change, translating sentinel back to ""
     const handleValueChange = (newValue: string) => {

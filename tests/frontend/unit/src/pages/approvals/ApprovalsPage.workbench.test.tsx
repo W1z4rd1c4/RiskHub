@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
 import i18n from '@/i18n';
 import ApprovalsPage from '@/pages/ApprovalsPage';
@@ -58,8 +58,9 @@ function ProfiledApprovalsPage({ onCommit }: { onCommit?: (location: string) => 
 
 function renderPage(initialEntry: string | string[], onPageCommit?: (location: string) => void) {
     const initialEntries = typeof initialEntry === 'string' ? [initialEntry] : initialEntry;
-    return render(
-        <MemoryRouter initialEntries={initialEntries} initialIndex={initialEntries.length - 1}>
+    const router = createMemoryRouter([{
+        path: '*',
+        element: <>
             <Routes>
                 <Route
                     path="/approvals"
@@ -69,8 +70,9 @@ function renderPage(initialEntry: string | string[], onPageCommit?: (location: s
             </Routes>
             <LocationProbe />
             <HistoryControls />
-        </MemoryRouter>,
-    );
+        </>,
+    }], { initialEntries, initialIndex: initialEntries.length - 1 });
+    return render(<RouterProvider router={router} />);
 }
 
 async function findLinkedRequestWithText(text: string) {
@@ -487,6 +489,45 @@ describe('ApprovalsPage workbench continuity', () => {
 
         expect(within(dialog).getByText('Legacy risk')).toBeInTheDocument();
         expect(within(dialog).getByText('Updated risk')).toBeInTheDocument();
+    });
+
+    it('distinguishes no matches from an empty queue and clears search in place', async () => {
+        server.use(http.get('*/api/v1/approvals', ({ request }) => {
+            const items = new URL(request.url).searchParams.has('q') ? [] : [approval];
+            return HttpResponse.json({ items, total: items.length, skip: 0, limit: 100, skipped_corrupt_payloads: 0 });
+        }));
+        const user = userEvent.setup();
+        renderPage('/approvals?tab=pending&q=absent');
+        expect(await screen.findByText('No matching requests')).toBeInTheDocument();
+        expect(screen.queryByText('All Caught Up')).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Clear search' }));
+        expect(await screen.findByText(approval.resource_name)).toBeInTheDocument();
+        expect(screen.getByRole('searchbox')).toHaveFocus();
+        expect(screen.getByRole('searchbox')).toHaveValue('');
+    });
+
+    it.each(['Approve', 'Reject'])('protects the %s note on Escape and browser navigation', async (action) => {
+        server.use(http.get('*/api/v1/approvals', () => HttpResponse.json({
+            items: [actionableApproval], total: 1, skip: 0, limit: 100, skipped_corrupt_payloads: 0,
+        })));
+        const user = userEvent.setup();
+        renderPage(['/other', '/approvals?tab=pending']);
+        await user.click(await screen.findByRole('button', { name: action }));
+        const dialog = await screen.findByRole('dialog');
+        const notes = within(dialog).getByRole('textbox');
+        await user.type(notes, 'Only for this decision');
+        await user.keyboard('{Escape}');
+        await screen.findByRole('alertdialog');
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Stay' })).toHaveFocus());
+        await user.keyboard('{Enter}');
+        expect(notes).toHaveValue('Only for this decision');
+        fireEvent.click(screen.getByText('Browser back'));
+        await user.click(await screen.findByRole('button', { name: 'Stay' }));
+        expect(notes).toHaveValue('Only for this decision');
+        await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+        await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+        await user.click(screen.getByRole('button', { name: action === 'Approve' ? 'Reject' : 'Approve' }));
+        expect(within(await screen.findByRole('dialog')).getByRole('textbox')).toHaveValue('');
     });
 
     it('locks every decision exit and duplicate submit while retaining context after failure', async () => {

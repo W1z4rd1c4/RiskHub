@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { RiskTypeBadge } from '@/components/ui/RiskTypeBadge';
 import { RowRestoreButton } from '@/components/tables/RowRestoreButton';
 import type { Column } from '@/components/tables/SortableTable';
-import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { pendingChangeKind, resolveCapabilityFlag } from '@/lib/capabilities';
 import { cn } from '@/lib/utils';
 import type { RiskSummary } from '@/types/risk';
 import { getRiskDisplayStatus } from '@/pages/risks/risksPagePresentation';
@@ -42,8 +42,7 @@ export function buildRiskColumns({
                     <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-foreground">{risk.name}</span>
                         {risk.is_priority && <RiskPriorityBadge />}
-                        {(resolveCapabilityFlag(risk.capabilities, 'has_pending_delete_approval')
-                            || resolveCapabilityFlag(risk.capabilities, 'has_pending_update_approval')) && (
+                        {pendingChangeKind(risk.capabilities) && (
                             <PendingChangeBadge data-testid={`risk-pending-${risk.id}`} />
                         )}
                     </div>

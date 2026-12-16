@@ -177,6 +177,7 @@
             "empty": "No Asset links yet.",
             "depends_on": "Depends on",
             "supports": "Supports",
+            "dependency_summary": "{{dependent}} depends on {{supporting}}",
             "direction_depends_on": "This asset depends on...",
             "direction_supports": "This asset supports...",
             "direction_label": "Direction",

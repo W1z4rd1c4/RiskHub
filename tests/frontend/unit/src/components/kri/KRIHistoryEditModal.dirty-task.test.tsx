@@ -66,7 +66,7 @@ describe('KRIHistoryEditModal dirty-task guard (PG-22)', () => {
         expect(screen.getByRole('textbox', { name: /reason/i })).toHaveValue('Source system corrected');
 
         requestClose();
-        fireEvent.click(await screen.findByRole('button', { name: /leave/i }));
+        fireEvent.click(await screen.findByRole('button', { name: /discard changes/i }));
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 

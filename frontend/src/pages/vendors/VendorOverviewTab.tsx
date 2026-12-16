@@ -351,6 +351,7 @@ export function VendorOverviewTab({
             <div id="vendor-register-links">
                 <VendorRegisterLinksSection
                     vendorId={vendor.id}
+                    vendorName={vendor.name}
                     capabilities={vendor.capabilities}
                 />
             </div>

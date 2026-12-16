@@ -20,7 +20,8 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { TabList, TabPanel } from '@/components/ui/tabs';
 import { ControlRiskLoadingOverlay } from '@/components/controls/ControlRiskLoadingOverlay';
 import { translateUiMessage, useTranslation } from '@/i18n/hooks';
-import { canArchive, resolveCapabilityFlag } from '@/lib/capabilities';
+import { PendingChangeBadge } from '@/components/approvals/PendingChangeBadge';
+import { canArchive, pendingChangeKind, resolveCapabilityFlag } from '@/lib/capabilities';
 import { getControlMonitoringMeta } from '@/lib/monitoringStatus';
 import { ControlDetailOverviewTab } from '@/pages/controls/ControlDetailOverviewTab';
 import { ContextualIssueAction } from '@/pages/detail/ContextualIssueAction';
@@ -85,6 +86,8 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
     const activeLinkedRisks = workflow.linkedRisks.filter((link) => !link.risk?.is_archived);
     const archivedLinkedRisks = workflow.linkedRisks.filter((link) => link.risk?.is_archived);
     const displayStatus = getControlDisplayStatus(control);
+    const pending = pendingChangeKind(control.capabilities);
+    const pendingLabel = pending ? t(`common:approval.pending.${pending}`) : null;
     const monitoring = getControlMonitoringMeta(control.monitoring_status);
     const MonitoringIcon = monitoring.icon;
     const canUpdateControl = resolveCapabilityFlag(control.capabilities, 'can_update');
@@ -124,6 +127,7 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
                         <Badge className={getControlStatusColor(displayStatus)} data-status={displayStatus}>
                             {t(CONTROL_STATUS_LABEL_KEYS[displayStatus])}
                         </Badge>
+                        {pendingLabel && <PendingChangeBadge label={pendingLabel} />}
                         <Badge icon={MonitoringIcon} className={monitoring.badgeClassName}>
                             {t(monitoring.labelKey)}
                         </Badge>
@@ -260,6 +264,7 @@ function ControlDetailRoute({ rawId }: { rawId: string | undefined }) {
                 onClose={() => workflow.setIsArchiveDialogOpen(false)}
                 onConfirm={workflow.handleArchive}
                 intent="archive"
+                message={pendingLabel ? `${pendingLabel}\n${t('common:confirmation.archive_reversible')}` : undefined}
                 entityLabel={t('common:labels.control')}
                 entityName={control.name}
                 reason="required"

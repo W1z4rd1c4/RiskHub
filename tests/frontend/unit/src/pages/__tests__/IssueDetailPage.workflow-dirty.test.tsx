@@ -352,7 +352,7 @@ describe('Issue Workflow dirty-task protection', () => {
         await waitFor(() => expect(mockUpdateProgress).toHaveBeenCalledTimes(1));
         await user.click(screen.getByRole('tab', { name: 'Overview' }));
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Leave' }));
+        await user.click(screen.getByRole('button', { name: 'Discard changes' }));
 
         await waitFor(() => expect(router.state.location.search).toBe('?return_to=%2Fissues'));
         expect(visitedLocations).toEqual(['/issues/11?return_to=%2Fissues']);

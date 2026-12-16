@@ -42,7 +42,7 @@
     "request_correction": "Request correction",
     "retry": "Retry",
     "stay": "Stay",
-    "leave": "Leave",
+    "discard_changes": "Discard changes",
     "dismiss_message": "Dismiss message",
     "clear_selection_named": "Clear selection: {{name}}",
     "remove": "Remove",
@@ -52,6 +52,7 @@
     "restore_named": "Restore {{name}}"
   },
   "links": {
+    "selection_unavailable": "This selection is no longer available. Close the dialog and select the record again.",
     "remove_named": "Remove link: {{name}}"
   },
   "brand": {
@@ -457,6 +458,11 @@
     "result_count_other": "{{count}} items"
   },
   "approval": {
+    "pending": {
+      "archive": "Archive pending approval",
+      "update": "Update pending approval",
+      "both": "Archive and update pending approval"
+    },
     "queued": {
       "toast_title": "Submitted for approval",
       "toast_body": "The change takes effect once it is approved.",

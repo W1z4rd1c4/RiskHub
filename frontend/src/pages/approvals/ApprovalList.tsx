@@ -33,6 +33,8 @@ import { Card, CARD_TITLE_ROLE_CLASS } from '@/components/ui/card';
 interface ApprovalListProps {
     approvals: ApprovalRequest[];
     loading: boolean;
+    pendingQueue?: boolean;
+    onClearSearch?: () => void;
     expandedRows: Set<number>;
     locale?: string;
     onToggleRow: (approvalId: number) => void;
@@ -45,6 +47,8 @@ interface ApprovalListProps {
 export function ApprovalList({
     approvals,
     loading,
+    pendingQueue = true,
+    onClearSearch,
     expandedRows,
     locale = 'en',
     onToggleRow,
@@ -65,9 +69,17 @@ export function ApprovalList({
     if (approvals.length === 0) {
         return (
             <EmptyState
-                icon={CheckCircle2}
-                title={t('empty_state.all_caught_up')}
-                description={t('empty_state.no_matching')}
+                kind={onClearSearch ? 'no-results' : 'no-data'}
+                icon={!onClearSearch && pendingQueue ? CheckCircle2 : undefined}
+                title={onClearSearch
+                    ? t('approvals:empty_state.no_results')
+                    : pendingQueue ? t('approvals:empty_state.all_caught_up') : t('approvals:empty_state.no_history')}
+                description={onClearSearch ? t('approvals:empty_state.no_matching') : undefined}
+                action={onClearSearch && (
+                    <Button type="button" variant="secondary" onClick={onClearSearch}>
+                        {t('approvals:empty_state.clear_search')}
+                    </Button>
+                )}
                 className="rounded-2xl border-2 border-dashed border-border"
             />
         );

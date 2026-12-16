@@ -6,6 +6,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { Flame, Plus, Server, Unlink, Workflow } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { linkSearchState, selectedLinkTarget, type LinkSearchState } from '@/lib/linkLookup';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { TableErrorState } from '@/components/tables/tableError/TableErrorState';
 import { GovernedMutationReasonDialog } from '@/components/approvals/GovernedMutationReasonDialog';
@@ -52,6 +53,7 @@ interface LinkBlockProps {
     canManageLinks: boolean;
     rows: Array<{ id: number; name: string; canDelete: boolean; processEditBlocked?: boolean }>;
     options: Array<{ value: string; label: string; disabled?: boolean }>;
+    linkSearch: LinkSearchState;
     searchValue: string;
     onSearchChange: (value: string) => void;
     onAdd: (targetId: number) => void;
@@ -171,6 +173,7 @@ function LinkBlock({
     canManageLinks,
     rows,
     options,
+    linkSearch,
     searchValue,
     onSearchChange,
     onAdd,
@@ -180,7 +183,8 @@ function LinkBlock({
 }: LinkBlockProps) {
     const { t } = useTranslation('common');
     const [targetToLink, setTargetToLink] = useState('');
-    const targetId = parseRegisterLinkTargetId(targetToLink);
+    const target = selectedLinkTarget(linkSearch, options, targetToLink);
+    const targetId = target ? parseRegisterLinkTargetId(target.value) : null;
     const selectedTargetBlocked = options.some(
         (option) => option.value === targetToLink && option.disabled === true,
     );
@@ -232,6 +236,7 @@ function LinkBlock({
                             onValueChange={setTargetToLink}
                             options={options}
                             placeholder={selectPlaceholder}
+                            linkSearch={linkSearch}
                             searchValue={searchValue}
                             onSearchChange={onSearchChange}
                             triggerTestId={`${testIdPrefix}-select`}
@@ -474,6 +479,38 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
     );
     const pendingAssetId = pendingAssetAction?.kind === 'add' ? pendingAssetAction.assetId
         : assetLinks.find((link) => link.id === pendingAssetAction?.linkId)?.asset_id;
+    const threatSearchState = linkSearchState(threatSearch, debouncedThreatSearch, threatOptionsQuery);
+    const threatOptions = buildRegisterLinkOptions(
+        (threatOptionsQuery.data?.items ?? []).map((threat) => ({
+            id: threat.id,
+            label: threat.name,
+            isArchived: threat.is_archived,
+        })),
+        new Set(threatLinks.map((link) => link.threat_id)),
+    );
+    const processSearchState = linkSearchState(processSearch, debouncedProcessSearch, processOptionsQuery);
+    const processOptions = buildRegisterLinkOptions(
+        (processOptionsQuery.data?.items ?? []).map((process) => ({
+            id: process.id,
+            label: processBusinessEditBlocked(process)
+                ? `${process.l1_process} — ${t('processes:pending_change.badge')}`
+                : process.l1_process,
+            isArchived: process.is_archived,
+            disabled: processBusinessEditBlocked(process),
+        })),
+        new Set(processLinks.map((link) => link.process_id)),
+    );
+    const assetSearchState = linkSearchState(assetSearch, debouncedAssetSearch, assetOptionsQuery);
+    const assetOptions = buildRegisterLinkOptions(
+        (assetOptionsQuery.data?.items ?? []).map((asset) => ({
+            id: asset.id,
+            label: asset.name,
+            isArchived: asset.is_archived,
+        })),
+        new Set(assetLinks.map((link) => link.asset_id)),
+    );
+    const processTarget = selectedLinkTarget(processSearchState, processOptions, String(pendingProcessId));
+    const assetTarget = selectedLinkTarget(assetSearchState, assetOptions, String(pendingAssetId));
     const processRequirement = useGovernedReasonRequirement([
         { kind: 'process', id: pendingProcessId, record: pendingProcess },
     ], pendingProcessAction !== null && !processLinksProtectedUnavailable);
@@ -510,14 +547,8 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
                     name: registerLinkRowName(link.threat_name, t('common:fallbacks.unknown_threat')),
                     canDelete: canDeleteRegisterLink(link),
                 }))}
-                options={buildRegisterLinkOptions(
-                    (threatOptionsQuery.data?.items ?? []).map((threat) => ({
-                        id: threat.id,
-                        label: threat.name,
-                        isArchived: threat.is_archived,
-                    })),
-                    new Set(threatLinks.map((link) => link.threat_id)),
-                )}
+                options={threatOptions}
+                linkSearch={threatSearchState}
                 searchValue={threatSearch}
                 onSearchChange={setThreatSearch}
                 onAdd={(threatId) => addThreatLink.mutate({ ownerId: risk.id, threatId })}
@@ -553,17 +584,8 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
                     canDelete: canDeleteRegisterLink(link),
                     processEditBlocked: link.process_business_edit_blocked,
                 }))}
-                options={buildRegisterLinkOptions(
-                    (processOptionsQuery.data?.items ?? []).map((process) => ({
-                        id: process.id,
-                        label: processBusinessEditBlocked(process)
-                            ? `${process.l1_process} — ${t('processes:pending_change.badge')}`
-                            : process.l1_process,
-                        isArchived: process.is_archived,
-                        disabled: processBusinessEditBlocked(process),
-                    })),
-                    new Set(processLinks.map((link) => link.process_id)),
-                )}
+                options={processOptions}
+                linkSearch={processSearchState}
                 searchValue={processSearch}
                 onSearchChange={setProcessSearch}
                 onAdd={(processId) => {
@@ -599,14 +621,8 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
                     name: registerLinkRowName(link.asset_name, t('common:fallbacks.unknown_asset')),
                     canDelete: canDeleteRegisterLink(link),
                 }))}
-                options={buildRegisterLinkOptions(
-                    (assetOptionsQuery.data?.items ?? []).map((asset) => ({
-                        id: asset.id,
-                        label: asset.name,
-                        isArchived: asset.is_archived,
-                    })),
-                    new Set(assetLinks.map((link) => link.asset_id)),
-                )}
+                options={assetOptions}
+                linkSearch={assetSearchState}
                 searchValue={assetSearch}
                 onSearchChange={setAssetSearch}
                 onAdd={(assetId) => {
@@ -622,6 +638,9 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
             </LinkLane>
             <GovernedMutationReasonDialog
                 isOpen={pendingProcessAction !== null && !processLinksProtectedUnavailable}
+                linkSummary={pendingProcessAction?.kind === 'add'
+                    ? processTarget ? `${risk.name} ↔ ${processTarget.label}` : null
+                    : undefined}
                 reasonRequirement={processRequirement}
                 namespace="processes"
                 kind={pendingProcessAction?.kind === 'remove' ? 'link_remove' : 'link_add'}
@@ -636,7 +655,7 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
                 }}
                 onConfirm={(reason) => {
                     if (processLinksProtectedUnavailable) return;
-                    if (pendingProcessAction?.kind === 'add') {
+                    if (pendingProcessAction?.kind === 'add' && processTarget) {
                         addProcessLink.mutate({ ownerId: risk.id, processId: pendingProcessAction.processId, reason });
                     } else if (pendingProcessAction?.kind === 'remove') {
                         removeProcessLink.mutate({ linkId: pendingProcessAction.linkId, ownerId: risk.id, reason });
@@ -645,6 +664,9 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
             />
             <GovernedMutationReasonDialog
                 isOpen={pendingAssetAction !== null && !assetLinksProtectedUnavailable}
+                linkSummary={pendingAssetAction?.kind === 'add'
+                    ? assetTarget ? `${risk.name} ↔ ${assetTarget.label}` : null
+                    : undefined}
                 reasonRequirement={assetRequirement}
                 namespace="assets"
                 kind={pendingAssetAction?.kind === 'remove' ? 'link_remove' : 'link_add'}
@@ -659,7 +681,7 @@ function RiskRegisterLinksSectionContent({ risk, canManageLinks }: RiskRegisterL
                 }}
                 onConfirm={(reason) => {
                     if (assetLinksProtectedUnavailable) return;
-                    if (pendingAssetAction?.kind === 'add') {
+                    if (pendingAssetAction?.kind === 'add' && assetTarget) {
                         addAssetLink.mutate({ assetId: pendingAssetAction.assetId, ownerId: risk.id, reason });
                     } else if (pendingAssetAction?.kind === 'remove') {
                         removeAssetLink.mutate({ linkId: pendingAssetAction.linkId, ownerId: risk.id, reason });

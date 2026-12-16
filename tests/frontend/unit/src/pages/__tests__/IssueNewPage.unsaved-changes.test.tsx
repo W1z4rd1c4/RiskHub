@@ -135,7 +135,7 @@ describe('IssueNewPage unsaved changes', () => {
 
         await user.click(screen.getByRole('button', { name: 'Browser Back' }));
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Leave' }));
+        await user.click(screen.getByRole('button', { name: 'Discard changes' }));
 
         await waitFor(() => expect(router.state.location.pathname).toBe('/issues'));
     });

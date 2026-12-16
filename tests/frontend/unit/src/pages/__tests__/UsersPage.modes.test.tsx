@@ -276,6 +276,15 @@ describe('UsersPage mode selection', () => {
         await renderUsersRoute();
 
         await screen.findByText('Employee One');
+        const user = userEvent.setup();
+        for (const [label, filter] of [['All Roles', 'risk_manager'], ['All Scopes', 'global']]) {
+            const select = screen.getByRole('combobox', { name: label });
+            expect(select).toHaveValue('all');
+            await user.selectOptions(select, filter);
+            expect(screen.queryByText('Employee One')).not.toBeInTheDocument();
+            await user.selectOptions(select, label);
+            expect(screen.getByText('Employee One')).toBeInTheDocument();
+        }
         expect(accessHandler).toHaveBeenCalledTimes(1);
         expect(deptAccessHandler).not.toHaveBeenCalled();
         expect(directoryHandler).toHaveBeenCalledTimes(1);

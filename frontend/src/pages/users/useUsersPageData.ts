@@ -48,7 +48,10 @@ export function useUsersPageData({
         setDirectoryTotal(0);
     }, []);
 
-    const query = filters.searchTerm.trim().toLowerCase();
+    // Access mode already has the full authorized collection. Local filtering
+    // must not refetch the list and its capabilities on every keystroke.
+    const query = isDirectoryMode ? filters.searchTerm.trim().toLowerCase() : '';
+    const directoryRole = isDirectoryMode && filters.roleFilter !== 'all' ? filters.roleFilter : undefined;
     const fetchUsers = useCallback(async () => {
         request.current?.abort();
         const controller = new AbortController();
@@ -79,7 +82,7 @@ export function useUsersPageData({
             }
             if (pageMode === 'directory') {
                 const data = await userDirectoryApi.listDirectoryUsers({ q: query || undefined,
-                    role_name: filters.roleFilter !== 'all' ? filters.roleFilter : undefined,
+                    role_name: directoryRole,
                     skip: (directoryPage - 1) * DIRECTORY_PAGE_SIZE, limit: DIRECTORY_PAGE_SIZE,
                 }, { signal: controller.signal });
                 if (!current()) return;
@@ -97,7 +100,7 @@ export function useUsersPageData({
         } finally {
             if (current()) setIsLoading(false);
         }
-    }, [directoryPage, departmentId, filters.roleFilter, query, loadDirectoryCapabilities, pageMode, resetDirectoryData]);
+    }, [directoryPage, departmentId, directoryRole, query, loadDirectoryCapabilities, pageMode, resetDirectoryData]);
 
     const applyCommittedUser = useCallback((updated: AccessUserRead) => {
         request.current?.abort();
@@ -116,7 +119,7 @@ export function useUsersPageData({
         if (isDirectoryMode) {
             setDirectoryPage(1);
         }
-    }, [filters.roleFilter, query, isDirectoryMode]);
+    }, [directoryRole, query, isDirectoryMode]);
 
     return {
         directoryAvailableRoles,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { RouterProvider, createMemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -144,7 +144,7 @@ function renderBusyTaskHarness() {
 }
 
 describe('useDirtyTaskGuard local leave adapter', () => {
-    it('keeps a dirty local task on Stay and invokes its leave callback once on Leave', async () => {
+    it('keeps a dirty local task on Stay and invokes its leave callback once on Discard changes', async () => {
         const user = userEvent.setup();
         const router = createMemoryRouter([{ path: '/', element: <LocalLeaveHarness /> }]);
         render(<RouterProvider router={router} />);
@@ -154,11 +154,12 @@ describe('useDirtyTaskGuard local leave adapter', () => {
         await user.click(screen.getByRole('button', { name: 'Close local task' }));
 
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Stay' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Stay' })).toHaveFocus());
+        await user.keyboard('{Enter}');
         expect(draft).toHaveValue('Unsaved modal work');
 
         await user.click(screen.getByRole('button', { name: 'Close local task' }));
-        await user.click(await screen.findByRole('button', { name: 'Leave' }));
+        await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
 
         expect(await screen.findByText('Closed 1')).toBeInTheDocument();
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -189,7 +190,7 @@ describe('useDirtyTaskGuard local leave adapter', () => {
 
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
         expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
-        await user.click(screen.getByRole('button', { name: 'Leave' }));
+        await user.click(screen.getByRole('button', { name: 'Discard changes' }));
 
         expect(await screen.findByText('Navigation completed')).toBeInTheDocument();
         expect(router.state.location.pathname).toBe('/done');

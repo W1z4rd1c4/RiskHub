@@ -196,7 +196,7 @@ describe('KRIValueModal', () => {
         expect(screen.getByDisplayValue('15')).toBeInTheDocument();
 
         fireEvent.keyDown(document, { key: 'Escape' });
-        fireEvent.click(await screen.findByRole('button', { name: /leave/i }));
+        fireEvent.click(await screen.findByRole('button', { name: 'actions.discard_changes' }));
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 

@@ -120,7 +120,7 @@ export function useDirtyTaskGuard({
             title={t('confirmation.unsaved_title')}
             message={t('confirmation.unsaved_changes')}
             cancelLabel={t('actions.stay')}
-            confirmLabel={t('actions.leave')}
+            confirmLabel={t('actions.discard_changes')}
         />
     );
 

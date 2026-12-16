@@ -5,7 +5,7 @@ import { PendingChangeBadge } from '@/components/approvals/PendingChangeBadge';
 import type { Column } from '@/components/tables';
 import { RowRestoreButton } from '@/components/tables/RowRestoreButton';
 import { Badge } from '@/components/ui/badge';
-import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { pendingChangeKind, resolveCapabilityFlag } from '@/lib/capabilities';
 import { getControlMonitoringMeta } from '@/lib/monitoringStatus';
 import { cn } from '@/lib/utils';
 import type { ControlSummary } from '@/types/control';
@@ -31,8 +31,7 @@ export function buildControlColumns({
             render: (control) => (
                 <div className="flex items-center gap-2">
                     <span className="text-sm font-bold text-foreground">{control.name}</span>
-                    {(resolveCapabilityFlag(control.capabilities, 'has_pending_delete_approval')
-                        || resolveCapabilityFlag(control.capabilities, 'has_pending_update_approval')) ? (
+                    {pendingChangeKind(control.capabilities) ? (
                         <PendingChangeBadge data-testid={`control-pending-${control.id}`} />
                     ) : null}
                 </div>

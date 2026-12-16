@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { translateUiMessage, useFormat, useTranslation } from '@/i18n/hooks';
 import { Search } from 'lucide-react';
@@ -18,6 +19,7 @@ export default function ApprovalsPage() {
     const { t } = useTranslation('approvals');
     const format = useFormat();
     const navigate = useNavigate();
+    const searchRef = useRef<HTMLInputElement>(null);
     const {
         approvals,
         approvalTotal,
@@ -51,6 +53,7 @@ export default function ApprovalsPage() {
         openApproveDialog,
         openRejectDialog,
         closeDialog,
+        confirmationDialog,
         toggleRow,
         handleResolve,
         requestCancel,
@@ -100,6 +103,7 @@ export default function ApprovalsPage() {
                                 {t('workbench.search_label')}
                             </label>
                             <Input
+                                ref={searchRef}
                                 id="approval-search"
                                 type="search"
                                 leadingIcon={Search}
@@ -112,6 +116,11 @@ export default function ApprovalsPage() {
                         {(loading || approvalPageAvailable) && (
                             <ApprovalList
                                 approvals={approvals}
+                                pendingQueue={filter === 'pending'}
+                                onClearSearch={query.trim() ? () => {
+                                    setQuery('');
+                                    searchRef.current?.focus();
+                                } : undefined}
                                 loading={loading}
                                 expandedRows={expandedRows}
                                 locale={format.locale}
@@ -205,6 +214,8 @@ export default function ApprovalsPage() {
                 onResolutionNotesChange={setResolutionNotes}
                 t={t}
             />
+
+            {confirmationDialog}
 
             <ConfirmDialog
                 isOpen={cancelApprovalId !== null}

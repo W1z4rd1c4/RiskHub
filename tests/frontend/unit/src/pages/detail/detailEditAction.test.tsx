@@ -117,6 +117,26 @@ function setup({ collection, record, element }: EditCase, canUpdate = true) {
     return { router, user: userEvent.setup() };
 }
 
+describe.each(CASES.filter(({ entity }) => entity === 'risk' || entity === 'control'))('$entity pending state', (testCase) => {
+    it.each([
+        ['has_pending_delete_approval', 'Archive pending approval'],
+        ['has_pending_update_approval', 'Update pending approval'],
+    ])('reflects %s alongside the current record status', async (flag, label) => {
+        const capabilities = { [flag]: true, can_archive_immediately: true };
+        const { user } = setup({
+            ...testCase,
+            record: () => testCase.entity === 'risk'
+                ? riskFixture({ id: 7, name: 'Record 7', capabilities })
+                : controlFixture({ id: 7, name: 'Record 7', capabilities }),
+        });
+        const heading = await screen.findByRole('heading', { level: 1, name: 'Record 7' });
+        const header = within(heading.closest('header') as HTMLElement);
+        expect(header.getByText(label)).toBeInTheDocument();
+        await user.click(header.getByRole('button', { name: /archive/i }));
+        expect(await screen.findByRole('alertdialog')).toHaveTextContent(label);
+    });
+});
+
 describe.each(CASES)('$entity detail header Edit action', (testCase) => {
     it('is the shared labelled outline Edit button with the Pencil icon and opens the edit surface', async () => {
         const { router, user } = setup(testCase);

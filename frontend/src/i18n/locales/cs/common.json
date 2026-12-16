@@ -42,7 +42,7 @@
     "request_correction": "Požádat o opravu",
     "retry": "Zkusit znovu",
     "stay": "Zůstat",
-    "leave": "Odejít",
+    "discard_changes": "Zahodit změny",
     "dismiss_message": "Zavřít zprávu",
     "clear_selection_named": "Zrušit výběr: {{name}}",
     "remove": "Odebrat",
@@ -52,6 +52,7 @@
     "restore_named": "Obnovit {{name}}"
   },
   "links": {
+    "selection_unavailable": "Tento výběr již není dostupný. Zavřete dialog a znovu vyberte záznam.",
     "remove_named": "Odebrat vazbu: {{name}}"
   },
   "brand": {
@@ -457,6 +458,11 @@
     "result_count_other": "{{count}} položek"
   },
   "approval": {
+    "pending": {
+      "archive": "Archivace čeká na schválení",
+      "update": "Úprava čeká na schválení",
+      "both": "Archivace a úprava čekají na schválení"
+    },
     "queued": {
       "toast_title": "Odesláno ke schválení",
       "toast_body": "Změna se projeví po schválení.",

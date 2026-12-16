@@ -8,6 +8,7 @@ import { LinkedItemList, LinkedItemRow, LinkRemoveButton } from '@/components/li
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { linkSearchState, selectedLinkTarget } from '@/lib/linkLookup';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { useFeedback } from '@/hooks/useFeedback';
@@ -71,7 +72,19 @@ function ThreatRiskLinksSectionContent({ threat, canManageLinks, onLinksChanged 
         setLinkError(t('links.errors.mutation_failed'));
     };
 
-    const targetRiskId = parseLinkTargetId(riskToLink);
+    const riskLinks = riskLinksQuery.data ?? [];
+    const linkedRiskIds = new Set(riskLinks.map((link) => link.risk_id));
+    const riskOptions = buildLinkTargetOptions(
+        (riskOptionsQuery.data?.items ?? []).map((risk) => ({
+            id: risk.id,
+            label: `${risk.risk_id_code}: ${risk.name}`,
+            isArchived: risk.is_archived,
+        })),
+        linkedRiskIds,
+    );
+    const riskSearchState = linkSearchState(riskSearch, debouncedRiskSearch, riskOptionsQuery);
+    const riskTarget = selectedLinkTarget(riskSearchState, riskOptions, riskToLink);
+    const targetRiskId = riskTarget ? parseLinkTargetId(riskTarget.value) : null;
 
     const addRiskLink = useOwnedGovernedMutation(threat.id, {
         mutationFn: () => {
@@ -99,16 +112,6 @@ function ThreatRiskLinksSectionContent({ threat, canManageLinks, onLinksChanged 
         onError: (mutationError) => logError('Threat risk link removal failed:', mutationError),
     });
 
-    const riskLinks = riskLinksQuery.data ?? [];
-    const linkedRiskIds = new Set(riskLinks.map((link) => link.risk_id));
-    const riskOptions = buildLinkTargetOptions(
-        (riskOptionsQuery.data?.items ?? []).map((risk) => ({
-            id: risk.id,
-            label: `${risk.risk_id_code}: ${risk.name}`,
-            isArchived: risk.is_archived,
-        })),
-        linkedRiskIds,
-    );
 
     return (
         <DetailSection title={t('links.risks.title')} icon={ShieldAlert} testId="threat-risk-links-section">
@@ -160,6 +163,7 @@ function ThreatRiskLinksSectionContent({ threat, canManageLinks, onLinksChanged 
                                     value={riskToLink}
                                     onValueChange={setRiskToLink}
                                     options={riskOptions}
+                                    linkSearch={riskSearchState}
                                     placeholder={t('links.risks.select_placeholder')}
                                     searchValue={riskSearch}
                                     onSearchChange={setRiskSearch}

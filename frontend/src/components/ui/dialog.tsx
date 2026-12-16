@@ -556,6 +556,7 @@ export interface DialogFooterProps {
     /** Use `"submit"` when the footer sits inside the `<form>` it submits. */
     submitType?: 'button' | 'submit';
     submitDisabled?: boolean;
+    cancelRef?: Ref<HTMLButtonElement>;
     submitRef?: Ref<HTMLButtonElement>;
     submitIcon?: ReactNode;
     intent?: DialogFooterIntent;
@@ -579,6 +580,7 @@ export function DialogFooter({
     submitForm,
     submitType,
     submitDisabled = false,
+    cancelRef,
     submitRef,
     submitIcon,
     intent = 'accent',
@@ -603,7 +605,7 @@ export function DialogFooter({
             {children ?? (
                 <>
                     {!hideCancel && cancel ? (
-                        <Button type="button" variant="secondary" onClick={cancel} disabled={cancelDisabled}>
+                        <Button ref={cancelRef} type="button" variant="secondary" onClick={cancel} disabled={cancelDisabled}>
                             {cancelLabel ?? t('actions.cancel')}
                         </Button>
                     ) : null}

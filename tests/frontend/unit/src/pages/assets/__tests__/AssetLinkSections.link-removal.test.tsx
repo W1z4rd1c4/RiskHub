@@ -358,6 +358,37 @@ describe('AssetLinkSections link removal (FR-P4-8 / P6)', () => {
             .toHaveValue('Retain this rationale');
     });
 
+    it('invalidates an old target on the first keystroke, including while results are pending', async () => {
+        assetApi.getAssets.mockResolvedValueOnce({
+            items: [makeAsset({ id: 2, name: 'Payments platform' })], total: 1, offset: 0, limit: 100,
+        }).mockResolvedValueOnce({ items: [], total: 0, offset: 0, limit: 100 });
+        renderSection();
+        const select = screen.getByTestId('asset-asset-link-select');
+        const add = screen.getByTestId('asset-asset-link-add');
+        const search = screen.getByTestId('asset-asset-link-select-search');
+        await waitFor(() => expect(select).toBeEnabled());
+        fireEvent.click(select);
+        fireEvent.click(await screen.findByRole('option', { name: 'Payments platform' }));
+        expect(add).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Clear selection: Payments platform' }));
+        expect(add).toBeDisabled();
+        expect(search).toHaveFocus();
+        fireEvent.click(select);
+        fireEvent.click(await screen.findByRole('option', { name: 'Payments platform' }));
+        fireEvent.change(search, { target: { value: 'Integration' } });
+        expect(add).toBeDisabled();
+        expect(select).toBeDisabled();
+        expect(select).toHaveTextContent(i18n.t('assets:links.assets.select_placeholder'));
+        await waitFor(() => expect(assetApi.getAssets).toHaveBeenCalledWith(
+            expect.objectContaining({ search: 'Integration' }),
+        ));
+        expect(add).toBeDisabled();
+        expect(select).toBeDisabled();
+        fireEvent.click(add);
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(assetApi.addAssetLink).not.toHaveBeenCalled();
+    });
+
     it('keeps a rejected Asset-link addition error and rationale inside the dialog', async () => {
         vi.mocked(assetApi).getAssets.mockResolvedValue({
             items: [makeAsset({ id: 2, name: 'Payments platform' })],
@@ -370,11 +401,13 @@ describe('AssetLinkSections link removal (FR-P4-8 / P6)', () => {
         );
         renderSection();
 
-        fireEvent.click(await screen.findByTestId('asset-asset-link-select'));
+        await waitFor(() => expect(screen.getByTestId('asset-asset-link-select')).toBeEnabled());
+        fireEvent.click(screen.getByTestId('asset-asset-link-select'));
         fireEvent.click(await screen.findByRole('option', { name: 'Payments platform' }));
         fireEvent.click(screen.getByTestId('asset-asset-link-add'));
 
         const dialog = screen.getByRole('alertdialog');
+        expect(dialog).toHaveTextContent('Current asset depends on Payments platform');
         const reason = within(dialog).getByRole('textbox', { name: /request reason/i });
         fireEvent.change(reason, { target: { value: 'Retain governed addition reason' } });
         fireEvent.click(within(dialog).getByRole('button', {

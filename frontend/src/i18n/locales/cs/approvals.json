@@ -77,6 +77,8 @@
     "empty_state": {
         "no_history": "Žádná historie schvalování",
         "all_caught_up": "Vše zpracováno",
+        "no_results": "Žádné odpovídající žádosti",
+        "clear_search": "Vymazat hledání",
         "no_matching": "Neexistují žádné žádosti odpovídající aktuálnímu filtru.",
         "no_questionnaires": "Momentálně nemáte žádné otevřené dotazníky k vyplnění."
     },

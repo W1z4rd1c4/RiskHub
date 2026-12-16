@@ -74,7 +74,7 @@ describe('IssueQuickCreateModal', () => {
         onCreated.mockReset();
     });
 
-    it('keeps a dirty draft on Stay and closes once on Leave from the header action', async () => {
+    it('keeps a dirty draft on Stay and closes once on Discard changes from the header action', async () => {
         const user = userEvent.setup();
         renderWithDataRouter(<ControlledQuickCreateModal />);
         const title = await screen.findByPlaceholderText('Issue title');
@@ -91,7 +91,7 @@ describe('IssueQuickCreateModal', () => {
         expect(title).toHaveValue('Investigate contextual finding');
 
         await user.click(screen.getByRole('button', { name: 'Close quick create modal' }));
-        await user.click(await screen.findByRole('button', { name: 'Leave' }));
+        await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
 
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         expect(screen.getByTestId('close-count')).toHaveTextContent('1');
@@ -113,7 +113,7 @@ describe('IssueQuickCreateModal', () => {
         await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Leave' }));
+        await user.click(screen.getByRole('button', { name: 'Discard changes' }));
         expect(screen.getByTestId('close-count')).toHaveTextContent('1');
     });
 
@@ -126,7 +126,7 @@ describe('IssueQuickCreateModal', () => {
         await user.keyboard('{Escape}');
 
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Leave' }));
+        await user.click(screen.getByRole('button', { name: 'Discard changes' }));
         expect(screen.getByTestId('close-count')).toHaveTextContent('1');
     });
 
@@ -142,7 +142,7 @@ describe('IssueQuickCreateModal', () => {
         fireEvent.click(backdrop!);
 
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Leave' }));
+        await user.click(screen.getByRole('button', { name: 'Discard changes' }));
         expect(screen.getByTestId('close-count')).toHaveTextContent('1');
     });
 

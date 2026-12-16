@@ -21,6 +21,8 @@ interface GovernedMutationReasonDialogProps {
     reasonRequirement?: GovernedReasonRequirement;
     /** Rejected-mutation error shown INSIDE the open dialog (#100/#101 P2). */
     errorText?: string | null;
+    /** Null when a previously chosen link is no longer available. */
+    linkSummary?: string | null;
     onClose: () => void;
     onConfirm: (reason: string) => void;
 }
@@ -33,6 +35,7 @@ export function GovernedMutationReasonDialog({
     reasonRequired = true,
     reasonRequirement,
     errorText = null,
+    linkSummary,
     onClose,
     onConfirm,
 }: GovernedMutationReasonDialogProps) {
@@ -55,10 +58,13 @@ export function GovernedMutationReasonDialog({
             confirmLabel={useRequestCopy ? t(`${namespace}:link_approval.continue`) : undefined}
             isLoading={isLoading}
             reason={required ? 'required' : 'none'}
-            confirmDisabled={unavailable}
+            entityName={linkSummary ?? undefined}
+            confirmDisabled={unavailable || linkSummary === null}
             reasonLabel={t(`${namespace}:form.request_reason`)}
             reasonPlaceholder={t(`${namespace}:link_approval.reason_placeholder`)}
-            errorText={errorText ?? (unavailable ? t('common:governed_mutation.capability_unavailable') : null)}
+            errorText={errorText ?? (linkSummary === null
+                ? t('common:links.selection_unavailable')
+                : unavailable ? t('common:governed_mutation.capability_unavailable') : null)}
         />
     );
 }

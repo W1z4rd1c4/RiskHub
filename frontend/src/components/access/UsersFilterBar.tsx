@@ -73,10 +73,8 @@ export function UsersFilterBar({
                             value={roleFilter}
                             onValueChange={setRoleFilter}
                             placeholder={t('access.roles.all')}
-                            allowEmpty
-                            emptyLabel={t('access.roles.all')}
                             className="pl-9"
-                            options={roleOptions}
+                            options={[{ value: 'all', label: t('access.roles.all') }, ...roleOptions]}
                         />
                     </div>
                     {isAccessMode && (
@@ -87,10 +85,9 @@ export function UsersFilterBar({
                                 value={scopeFilter}
                                 onValueChange={setScopeFilter}
                                 placeholder={t('access.scopes.all')}
-                                allowEmpty
-                                emptyLabel={t('access.scopes.all')}
                                 className="pl-9"
                                 options={[
+                                    { value: 'all', label: t('access.scopes.all') },
                                     { value: 'global', label: t('access.scopes.global') },
                                     { value: 'department', label: t('access.scopes.department') },
                                     { value: 'manager', label: t('access.scopes.manager') },

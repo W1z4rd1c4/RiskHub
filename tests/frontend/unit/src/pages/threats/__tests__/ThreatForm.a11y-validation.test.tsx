@@ -204,7 +204,7 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
         expect(onCancel).not.toHaveBeenCalled();
 
-        await user.click(screen.getByRole('button', { name: i18n.t('common:actions.leave') }));
+        await user.click(screen.getByRole('button', { name: i18n.t('common:actions.discard_changes') }));
         expect(onCancel).toHaveBeenCalledTimes(1);
     });
 

@@ -142,7 +142,7 @@ describe('ControlCreateDialog dirty-task exits', () => {
     });
 
     it.each<ClosePath>(['header', 'footer', 'escape', 'backdrop'])(
-        'keeps a dirty draft on Stay and closes once on Leave via %s',
+        'keeps a dirty draft on Stay and closes once on Discard changes via %s',
         async (path) => {
             const onClose = vi.fn();
             renderDialog({ onClose });
@@ -158,7 +158,7 @@ describe('ControlCreateDialog dirty-task exits', () => {
             expect(onClose).not.toHaveBeenCalled();
 
             requestClose(path);
-            fireEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }));
             expect(await screen.findByText('Dialog closed')).toBeInTheDocument();
             expect(onClose).toHaveBeenCalledTimes(1);
         },

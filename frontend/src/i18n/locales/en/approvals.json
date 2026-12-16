@@ -77,6 +77,8 @@
     "empty_state": {
         "no_history": "No approval history",
         "all_caught_up": "All Caught Up",
+        "no_results": "No matching requests",
+        "clear_search": "Clear search",
         "no_matching": "There are no approval requests matching your current filter.",
         "no_questionnaires": "There are no open questionnaires assigned to you right now."
     },

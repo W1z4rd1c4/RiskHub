@@ -15,23 +15,25 @@ import { cn } from '@/lib/utils';
  */
 export interface PendingChangeBadgeProps {
     className?: string;
+    /** Detail views can name the proposed action when its kind is disclosed. */
+    label?: string;
     'data-testid'?: string;
 }
 
-export function PendingChangeBadge({ className, 'data-testid': testId }: PendingChangeBadgeProps) {
+export function PendingChangeBadge({ className, label, 'data-testid': testId }: PendingChangeBadgeProps) {
     const { t } = useTranslation('common');
-    const description = t('columns.pending_tooltip');
+    const description = label ?? t('columns.pending_tooltip');
     return (
         <Badge
             tone="warning"
-            size="sm"
+            size={label ? 'md' : 'sm'}
             icon={Lock}
             title={description}
-            srLabel={description}
+            srLabel={label ? undefined : description}
             className={cn('shrink-0', className)}
             data-testid={testId}
         >
-            {t('columns.pending')}
+            {label ?? t('columns.pending')}
         </Badge>
     );
 }

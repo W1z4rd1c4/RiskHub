@@ -146,7 +146,7 @@ describe('KRI edit modal dirty-task protection', () => {
             expect(screen.getByDisplayValue('Changed KRI')).toBeInTheDocument();
 
             requestClose(path);
-            fireEvent.click(await screen.findByRole('button', { name: /Leave|Opustit/i }));
+            fireEvent.click(await screen.findByRole('button', { name: /Discard changes|Zahodit změny/i }));
             expect(onClose).toHaveBeenCalledTimes(1);
         },
     );
@@ -198,7 +198,7 @@ describe('KRI edit modal dirty-task protection', () => {
         changeMetricName();
 
         requestClose('footer');
-        fireEvent.click(await screen.findByRole('button', { name: /Leave|Opustit/i }));
+        fireEvent.click(await screen.findByRole('button', { name: /Discard changes|Zahodit změny/i }));
         await waitFor(() => expect(screen.queryByDisplayValue('Changed KRI')).not.toBeInTheDocument());
 
         fireEvent.click(screen.getByRole('button', { name: 'Apply server reset' }));

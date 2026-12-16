@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Boxes, Plus, Workflow } from 'lucide-react';
 
+import { linkSearchState, selectedLinkTarget } from '@/lib/linkLookup';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { GovernedMutationReasonDialog } from '@/components/approvals/GovernedMutationReasonDialog';
 import { LinkedItemList, LinkedItemRow, LinkRemoveButton } from '@/components/linking/LinkedItemList';
@@ -38,6 +39,7 @@ import {
 
 interface VendorRegisterLinksSectionProps {
     vendorId: number;
+    vendorName?: string;
     capabilities?: Pick<
         VendorCapabilities,
         'can_view_asset_links' | 'can_manage_asset_links' | 'can_manage_process_links' | 'protected_change_requires_approval'
@@ -51,7 +53,7 @@ interface VendorRegisterLinksSectionProps {
  * metadata controls whether each block is fetched; mutations call the
  * register-end routes and are gated separately by add and per-row capabilities.
  */
-function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorRegisterLinksSectionProps) {
+function VendorRegisterLinksSectionContent({ vendorId, vendorName, capabilities }: VendorRegisterLinksSectionProps) {
     const { t } = useTranslation(['vendors', 'common']);
     // D12 / PM-2: approval-routed changes keep the user on this page with
     // the pending notice plus a success toast.
@@ -267,6 +269,13 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
     const addProcessBlocked = processBusinessEditBlocked(
         processOptionsQuery.data?.items.find((candidate) => candidate.id === Number(processToLink)),
     );
+    const assetSearchState = linkSearchState(assetSearch, debouncedAssetSearch, assetOptionsQuery);
+    const assetTarget = selectedLinkTarget(assetSearchState, assetOptions, assetToLink);
+    const processSearchState = linkSearchState(processSearch, debouncedProcessSearch, processOptionsQuery);
+    const processTarget = selectedLinkTarget(processSearchState, processOptions, processToLink);
+    const source = vendorName ?? t('common:fallbacks.unknown_vendor');
+    const processSummary = processTarget && !addProcessBlocked ? `${source} ↔ ${processTarget.label}` : null;
+    const assetSummary = assetTarget && assetLinkServiceCode ? `${source} ↔ ${assetTarget.label}` : null;
     const ictServiceOptions = (taxonomyQuery.data ?? []).map((service) => ({
         value: service.code,
         label: `${service.code} — ${service.label}`,
@@ -335,6 +344,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
                                         value={assetToLink}
                                         onValueChange={setAssetToLink}
                                         options={assetOptions}
+                                        linkSearch={assetSearchState}
                                         placeholder={t('register_links.select_asset_placeholder')}
                                         searchValue={assetSearch}
                                         onSearchChange={setAssetSearch}
@@ -357,7 +367,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
                             <Button
                                 variant="accent"
                                 data-testid="vendor-asset-link-add"
-                                disabled={!assetToLink || !assetLinkServiceCode || addAssetLink.isPending}
+                                disabled={!assetSummary || addAssetLink.isPending}
                                 onClick={() => {
                                     setSectionError(null);
                                     setPendingAssetAction({ kind: 'add' });
@@ -434,6 +444,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
                                         value={processToLink}
                                         onValueChange={setProcessToLink}
                                         options={processOptions}
+                                        linkSearch={processSearchState}
                                         placeholder={t('register_links.select_process_placeholder')}
                                         searchValue={processSearch}
                                         onSearchChange={setProcessSearch}
@@ -444,7 +455,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
                             <Button
                                 variant="accent"
                                 data-testid="vendor-process-link-add"
-                                disabled={!processToLink || addProcessBlocked || addProcessLink.isPending}
+                                disabled={!processSummary || addProcessLink.isPending}
                                 onClick={() => {
                                     setSectionError(null);
                                     setPendingProcessAction({ kind: 'add' });
@@ -464,6 +475,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
             ) : null}
             <GovernedMutationReasonDialog
                 isOpen={pendingProcessAction !== null}
+                linkSummary={pendingProcessAction?.kind === 'add' ? processSummary : undefined}
                 reasonRequirement={processRequirement}
                 namespace="processes"
                 kind={pendingProcessAction?.kind === 'remove' ? 'link_remove' : 'link_add'}
@@ -474,7 +486,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
                     setSectionError(null);
                 }}
                 onConfirm={(reason) => {
-                    if (pendingProcessAction?.kind === 'add') addProcessLink.mutate(reason);
+                    if (pendingProcessAction?.kind === 'add' && processSummary) addProcessLink.mutate(reason);
                     if (pendingProcessAction?.kind === 'remove') {
                         removeProcessLink.mutate({ ...pendingProcessAction, reason });
                     }
@@ -482,6 +494,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
             />
             <GovernedMutationReasonDialog
                 isOpen={pendingAssetAction !== null}
+                linkSummary={pendingAssetAction?.kind === 'add' ? assetSummary : undefined}
                 reasonRequirement={assetRequirement}
                 namespace="assets"
                 kind={pendingAssetAction?.kind === 'remove' ? 'link_remove' : 'link_add'}
@@ -492,7 +505,7 @@ function VendorRegisterLinksSectionContent({ vendorId, capabilities }: VendorReg
                     setSectionError(null);
                 }}
                 onConfirm={(reason) => {
-                    if (pendingAssetAction?.kind === 'add') {
+                    if (pendingAssetAction?.kind === 'add' && assetSummary) {
                         addAssetLink.mutate(reason);
                     } else if (pendingAssetAction?.kind === 'remove') {
                         removeAssetLink.mutate({ ...pendingAssetAction, reason });

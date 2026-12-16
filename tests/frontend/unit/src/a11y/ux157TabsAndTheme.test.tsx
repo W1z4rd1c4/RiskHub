@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
 
 import { AppearanceSettings } from '@/components/settings/AppearanceSettings';
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -21,9 +21,7 @@ function renderApprovalsPage() {
 
     return render(
         <QueryClientProvider client={queryClient}>
-            <MemoryRouter initialEntries={['/approvals']}>
-                <ApprovalsPage />
-            </MemoryRouter>
+            <RouterProvider router={createMemoryRouter([{ path: '/approvals', element: <ApprovalsPage /> }], { initialEntries: ['/approvals'] })} />
         </QueryClientProvider>,
     );
 }

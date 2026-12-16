@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field } from '@/components/ui/field';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { linkSearchState, selectedLinkTarget } from '@/lib/linkLookup';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -409,6 +410,19 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
         .filter((vendor) => !vendor.is_archived)
         .map((vendor) => ({ value: String(vendor.id), label: vendor.name }));
 
+    const processSearchState = linkSearchState(processSearch, debouncedProcessSearch, processOptionsQuery);
+    const processTarget = selectedLinkTarget(processSearchState, processOptions, processToLink);
+    const assetSearchState = linkSearchState(assetSearch, debouncedAssetSearch, assetOptionsQuery);
+    const assetTarget = selectedLinkTarget(assetSearchState, assetOptions, assetToLink);
+    const vendorSearchState = linkSearchState(vendorSearch, debouncedVendorSearch, vendorOptionsQuery);
+    const vendorTarget = selectedLinkTarget(vendorSearchState, vendorOptions, vendorToLink);
+    const processSummary = processTarget && !addProcessBlocked ? `${asset.name} ↔ ${processTarget.label}` : null;
+    const assetSummary = assetTarget ? t('links.assets.dependency_summary', {
+        dependent: assetLinkDirection === 'depends_on' ? asset.name : assetTarget.label,
+        supporting: assetLinkDirection === 'depends_on' ? assetTarget.label : asset.name,
+    }) : null;
+    const vendorSummary = vendorTarget && vendorLinkPayload ? `${asset.name} ↔ ${vendorTarget.label}` : null;
+
     const confirmRemoval = (reason?: string) => {
         if (!pendingRemoval) {
             return;
@@ -536,6 +550,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                             value={processToLink}
                                             onValueChange={setProcessToLink}
                                             options={processOptions}
+                                            linkSearch={processSearchState}
                                             placeholder={t('links.processes.select_placeholder')}
                                             searchValue={processSearch}
                                             onSearchChange={setProcessSearch}
@@ -586,7 +601,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                 <Button
                                     variant="accent"
                                     data-testid="asset-process-link-add"
-                                    disabled={!processToLink || addProcessBlocked || addProcessLink.isPending}
+                                    disabled={!processSummary || addProcessLink.isPending}
                                     onClick={() => openProcessAction({ kind: 'add' })}
                                 >
                                     <Plus aria-hidden="true" />
@@ -673,6 +688,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                             value={assetToLink}
                                             onValueChange={setAssetToLink}
                                             options={assetOptions}
+                                            linkSearch={assetSearchState}
                                             placeholder={t('links.assets.select_placeholder')}
                                             searchValue={assetSearch}
                                             onSearchChange={setAssetSearch}
@@ -713,7 +729,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                 <Button
                                     variant="accent"
                                     data-testid="asset-asset-link-add"
-                                    disabled={!assetToLink || addAssetLink.isPending}
+                                    disabled={!assetSummary || addAssetLink.isPending}
                                     onClick={() => openAssetAction('asset_add')}
                                 >
                                     <Plus aria-hidden="true" />
@@ -776,6 +792,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                                 setVendorLinkContractRef('');
                                             }}
                                             options={vendorOptions}
+                                            linkSearch={vendorSearchState}
                                             placeholder={t('links.vendors.select_placeholder')}
                                             searchValue={vendorSearch}
                                             onSearchChange={setVendorSearch}
@@ -842,7 +859,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                                 <Button
                                     variant="accent"
                                     data-testid="asset-vendor-link-add"
-                                    disabled={!vendorLinkPayload || addVendorLink.isPending}
+                                    disabled={!vendorSummary || addVendorLink.isPending}
                                     onClick={() => openAssetAction('vendor_add')}
                                 >
                                     <Plus aria-hidden="true" />
@@ -870,6 +887,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
             />
             <GovernedMutationReasonDialog
                 isOpen={pendingProcessAction !== null}
+                linkSummary={pendingProcessAction?.kind === 'add' ? processSummary : undefined}
                 reasonRequirement={processRequirement}
                 namespace="processes"
                 kind={pendingProcessAction?.kind === 'remove'
@@ -884,7 +902,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                     setLinkError(null);
                 }}
                 onConfirm={(reason) => {
-                    if (pendingProcessAction?.kind === 'add') addProcessLink.mutate(reason);
+                    if (pendingProcessAction?.kind === 'add' && processSummary) addProcessLink.mutate(reason);
                     if (pendingProcessAction?.kind === 'update') {
                         setPrimaryProcess.mutate({ processId: pendingProcessAction.processId, reason });
                     }
@@ -895,6 +913,7 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
             />
             <GovernedMutationReasonDialog
                 isOpen={pendingAssetAction !== null}
+                linkSummary={pendingAssetAction === 'vendor_add' ? vendorSummary : assetSummary}
                 reasonRequirement={linkRequirement}
                 namespace="assets"
                 kind="link_add"
@@ -905,8 +924,8 @@ function AssetLinkSectionsContent({ asset, canManageLinks, onLinksChanged }: Ass
                     setLinkError(null);
                 }}
                 onConfirm={(reason) => {
-                    if (pendingAssetAction === 'asset_add') addAssetLink.mutate(reason);
-                    if (pendingAssetAction === 'vendor_add') addVendorLink.mutate(reason);
+                    if (pendingAssetAction === 'asset_add' && assetSummary) addAssetLink.mutate(reason);
+                    if (pendingAssetAction === 'vendor_add' && vendorSummary) addVendorLink.mutate(reason);
                 }}
             />
         </>

@@ -12,7 +12,8 @@ import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotic
 import { PageContainer } from '@/components/layout/PageContainer';
 import { Button } from '@/components/ui/button';
 import { TabList, TabPanel } from '@/components/ui/tabs';
-import { canArchive, resolveCapabilityFlag } from '@/lib/capabilities';
+import { PendingChangeBadge } from '@/components/approvals/PendingChangeBadge';
+import { canArchive, pendingChangeKind, resolveCapabilityFlag } from '@/lib/capabilities';
 import { RiskDetailOverviewTab } from '@/components/risks/RiskDetailOverviewTab';
 import { RiskPriorityBadge, RiskStatusBadge } from '@/components/risks/RiskStatusBadge';
 import { RiskDetailKriHistoryTab } from '@/components/risks/RiskDetailKriHistoryTab';
@@ -108,6 +109,8 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
     const canRestoreRisk = resolveCapabilityFlag(risk.capabilities, 'can_restore');
     const canCreateIssue = resolveCapabilityFlag(risk.capabilities, 'can_create_issue');
     const displayStatus = getRiskDisplayStatus(risk);
+    const pending = pendingChangeKind(risk.capabilities);
+    const pendingLabel = pending ? t(`common:approval.pending.${pending}`) : null;
 
     return (
         <PageContainer>
@@ -145,7 +148,12 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
                 identifier={risk.risk_id_code}
                 title={risk.name}
                 titleAdornment={risk.is_priority ? <RiskPriorityBadge /> : undefined}
-                statuses={<RiskStatusBadge status={displayStatus} />}
+                statuses={(
+                    <>
+                        <RiskStatusBadge status={displayStatus} />
+                        {pendingLabel && <PendingChangeBadge label={pendingLabel} />}
+                    </>
+                )}
                 metadata={<span>{risk.process}</span>}
                 description={risk.description}
                 actions={(
@@ -264,6 +272,7 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
                 onClose={() => setIsDeleteDialogOpen(false)}
                 onConfirm={handleArchive}
                 intent="archive"
+                message={pendingLabel ? `${pendingLabel}\n${t('common:confirmation.archive_reversible')}` : undefined}
                 entityLabel={t('common:labels.risk')}
                 entityName={risk.name}
                 reason="required"

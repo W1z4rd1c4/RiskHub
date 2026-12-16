@@ -177,6 +177,7 @@
             "empty": "Zatím žádné vazby mezi aktivy.",
             "depends_on": "Závisí na",
             "supports": "Podporuje",
+            "dependency_summary": "{{dependent}} závisí na aktivu {{supporting}}",
             "direction_depends_on": "Toto aktivum závisí na...",
             "direction_supports": "Toto aktivum podporuje...",
             "direction_label": "Směr vazby",

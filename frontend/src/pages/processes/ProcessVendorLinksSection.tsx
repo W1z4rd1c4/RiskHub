@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus } from 'lucide-react';
 
+import { linkSearchState, selectedLinkTarget } from '@/lib/linkLookup';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { GovernedMutationReasonDialog } from '@/components/approvals/GovernedMutationReasonDialog';
 import { LinkedItemList, LinkedItemRow, LinkRemoveButton } from '@/components/linking/LinkedItemList';
@@ -129,6 +130,11 @@ function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChan
         .filter((vendor) => !vendor.is_archived && !linkedVendorIds.has(vendor.id))
         .map((vendor) => ({ value: String(vendor.id), label: vendor.name }));
 
+    const vendorSearchState = linkSearchState(vendorSearch, debouncedVendorSearch, vendorOptionsQuery);
+    const vendorTarget = selectedLinkTarget(vendorSearchState, vendorOptions, vendorToLink);
+    const processName = process.l2_subprocess ? `${process.l1_process} – ${process.l2_subprocess}` : process.l1_process;
+    const linkSummary = vendorTarget && linkPayload ? `${processName} ↔ ${vendorTarget.label}` : null;
+
     return (
         <DetailSection title={t('links.vendors.title')} icon={Building2} testId="process-vendor-links-section">
             {linkError && pendingAction === null ? (
@@ -180,6 +186,7 @@ function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChan
                                     value={vendorToLink}
                                     onValueChange={setVendorToLink}
                                     options={vendorOptions}
+                                    linkSearch={vendorSearchState}
                                     placeholder={t('links.vendors.select_placeholder')}
                                     searchValue={vendorSearch}
                                     onSearchChange={setVendorSearch}
@@ -201,7 +208,7 @@ function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChan
                         <Button
                             variant="accent"
                             data-testid="process-vendor-link-add"
-                            disabled={!linkPayload || addVendorLink.isPending}
+                            disabled={!linkSummary || addVendorLink.isPending}
                             onClick={() => {
                                 setLinkError(null);
                                 setPendingAction({ kind: 'add' });
@@ -215,6 +222,7 @@ function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChan
             </div>
             <GovernedMutationReasonDialog
                 isOpen={pendingAction !== null}
+                linkSummary={pendingAction?.kind === 'add' ? linkSummary : undefined}
                 reasonRequirement={reasonRequirement}
                 namespace="processes"
                 kind={pendingAction?.kind === 'remove' ? 'link_remove' : 'link_add'}
@@ -227,7 +235,7 @@ function ProcessVendorLinksSectionContent({ process, canManageLinks, onLinksChan
                 onConfirm={(reason) => {
                     if (pendingAction?.kind === 'remove') {
                         removeVendorLink.mutate({ linkId: pendingAction.linkId, reason });
-                    } else if (pendingAction?.kind === 'add') {
+                    } else if (pendingAction?.kind === 'add' && linkSummary) {
                         addVendorLink.mutate(reason);
                     }
                 }}
