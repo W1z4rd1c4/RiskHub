@@ -19,10 +19,14 @@ type TabType = 'upcoming' | 'overdue';
 const STATUS_TABS_ID_PREFIX = 'kri-status';
 
 export function KRIStatusWidget() {
-    const { t } = useTranslation(['dashboard', 'kris']);
     const departmentId = useDashboardFilterSelector(state => state.filters.departmentId);
+    return <ScopedKriStatus key={departmentId ?? 'all'} departmentId={departmentId} />;
+}
+
+function ScopedKriStatus({ departmentId }: { departmentId: number | null }) {
+    const { t } = useTranslation(['dashboard', 'kris']);
     const links = buildDashboardDrillthrough({ departmentId }).kris;
-    const [activeTab, setActiveTab] = useState<TabType>('upcoming');
+    const [selectedTab, setSelectedTab] = useState<TabType | null>(null);
     const [overdueKRIs, setOverdueKRIs] = useState<OverdueKRI[]>([]);
     const [dueSoonKRIs, setDueSoonKRIs] = useState<DueSoonKRI[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -119,6 +123,8 @@ export function KRIStatusWidget() {
         { id: 'overdue', label: t('kri.overdue'), icon: AlertTriangle },
     ];
 
+    // Only choose a default. A deliberate visit to an empty tab must stick.
+    const activeTab = selectedTab ?? (dueSoonKRIs.length === 0 && overdueKRIs.length > 0 ? 'overdue' : 'upcoming');
     const currentItems = activeTab === 'upcoming' ? dueSoonKRIs : overdueKRIs;
     const showUpcomingEmpty = activeTab === 'upcoming' && dueSoonKRIs.length === 0;
     const showOverdueEmpty = activeTab === 'overdue' && overdueKRIs.length === 0;
@@ -159,7 +165,7 @@ export function KRIStatusWidget() {
                     <TabList
                         tabs={statusTabs}
                         activeTab={activeTab}
-                        onChange={setActiveTab}
+                        onChange={setSelectedTab}
                         idPrefix={STATUS_TABS_ID_PREFIX}
                         size="compact"
                         ariaLabel={t('kri.status_views_label')}
@@ -223,7 +229,7 @@ export function KRIStatusWidget() {
                     to={activeTab === 'overdue' ? links.overdue : links.dueSoon}
                     className="block w-full border-t border-border bg-tint/[0.03] py-3 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:bg-tint/5 hover:text-foreground focus-ring"
                 >
-                    {activeTab === 'overdue' ? t('kri.view_all_overdue') : t('kri.view_all')}
+                    {activeTab === 'overdue' ? t('kri.view_all_overdue') : t('kri.view_upcoming')}
                 </Link>
             </Card>
         </WidgetShell>

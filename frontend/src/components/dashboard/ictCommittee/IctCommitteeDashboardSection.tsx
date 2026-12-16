@@ -10,7 +10,7 @@ type DashboardPresentation = IctCommitteePresentation['dashboard'];
 
 export function IctCommitteeDashboardSection({ presentation }: { presentation: DashboardPresentation }) {
     return (
-        <section className="space-y-4" data-testid="committee-dashboard">
+        <section className="@container space-y-4" data-testid="committee-dashboard">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
                 <CardTitle as="h2">{presentation.title}</CardTitle>
                 <div className="flex gap-4 text-sm font-semibold">
@@ -34,9 +34,10 @@ export function IctCommitteeDashboardSection({ presentation }: { presentation: D
             <CardTitle as="h3">
                 {presentation.stateHeading}
             </CardTitle>
-            <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
+            <p className="text-sm text-muted-foreground">{presentation.stateScope}</p>
+            <div className="grid grid-cols-2 gap-3 @min-[53rem]:grid-cols-5">
                 {presentation.stateTiles.map((tile) => (
-                    <Link key={tile.key} to={tile.href} className={cn(cardClassName({ interactive: true }), 'block focus-ring')}>
+                    <Link key={tile.key} to={tile.href} className={cn(cardClassName({ interactive: true, padding: 'compact' }), 'block focus-ring')}>
                         <div data-testid={`committee-state-${tile.key}`}>
                             <p className="text-muted-foreground text-xs font-medium min-h-8">{tile.label}</p>
                             <p className={`text-2xl font-bold mt-1 tabular-nums ${tile.countClass}`}>

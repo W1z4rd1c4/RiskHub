@@ -1,5 +1,6 @@
 import { heatCellClass, heatLevelForCount, severityClass, vendorTierClass, type SeverityBand } from '@/lib/severity';
 import { toneClass } from '@/lib/tones';
+import { registerDestination } from '@/pages/shared/registerListQuery';
 import { canonicalAssetCriticality } from '@/pages/shared/ictRegisterSemanticFilters';
 import type {
     IctCommittee,
@@ -128,6 +129,7 @@ export interface IctCommitteePresentation {
         metricsHeading: string;
         navigation: { croHref: string; croLabel: string; dqHref: string; dqLabel: string };
         stateHeading: string;
+        stateScope: string;
         stateTiles: StateTilePresentation[];
         title: string;
     };
@@ -357,8 +359,11 @@ function dqCheckPath(checkId: string): string {
     return `${DQ_PAGE}?check=${checkId}`;
 }
 
+// Committee inventory includes archived processes, unlike the default register.
+const ALL_PROCESSES = registerDestination('/processes', { lifecycle: 'all' });
+
 const STATE_TILE_PATHS: Record<keyof IctCommitteeRegisterState, string> = {
-    process_count: '/processes',
+    process_count: ALL_PROCESSES,
     asset_count: committeeRegisterPath('/assets'),
     process_asset_link_count: committeeRegisterPath('/assets', { has_process_link: true }),
     vendor_count: committeeRegisterPath('/vendors'),
@@ -371,7 +376,7 @@ const STATE_TILE_PATHS: Record<keyof IctCommitteeRegisterState, string> = {
 };
 
 const METRIC_PATHS: Record<keyof IctCommitteeKeyMetrics, string> = {
-    cif_process_count: filteredRegisterPath('/processes', { cif: true }),
+    cif_process_count: `${ALL_PROCESSES}&cif=true`,
     processes_without_impact_assessment_count: dqCheckPath('DQ-04'),
     critical_asset_count: committeeRegisterPath('/assets', { criticality: 'critical' }),
     critical_vendor_count: committeeRegisterPath('/vendors', { tier: 'critical' }),
@@ -594,6 +599,7 @@ export function buildIctCommitteePresentation(
                 dqLabel: translate('nav.dq'),
             },
             stateHeading: translate('dashboard.state_heading'),
+            stateScope: translate('dashboard.state_scope'),
             stateTiles,
             title: translate('dashboard.title'),
         },
@@ -625,7 +631,7 @@ export function buildIctCommitteePresentation(
                 rows: snapshot.cro.heatmap.rows.map((row) => ({
                     probability: row.probability,
                     cells: row.cells.map((count, index) => ({
-                        ariaLabel: translate('cro.heatmap_cell_aria', {
+                        ariaLabel: translate(count ? 'cro.heatmap_cell_aria' : 'cro.heatmap_empty', {
                             count,
                             probability: row.probability,
                             impact: index + 1,
@@ -653,7 +659,7 @@ export function buildIctCommitteePresentation(
                     grossBand: row.gross_band,
                     grossBandLabel: controlledLabel(row.gross_band, translate) ?? row.gross_band,
                     cells: row.cells.map((count, index) => ({
-                        ariaLabel: translate('cro.migration_cell_aria', {
+                        ariaLabel: translate(count ? 'cro.migration_cell_aria' : 'cro.migration_empty', {
                             count,
                             gross: controlledLabel(row.gross_band, translate) ?? row.gross_band,
                             net: controlledLabel(NET_BANDS[index], translate) ?? NET_BANDS[index],

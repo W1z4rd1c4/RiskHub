@@ -76,8 +76,8 @@ function KRIBreachPopulation({ departmentId, canUseDepartmentFilter, canReadDepa
         <Card className="h-full">
             <EmptyState
                 icon={Activity}
-                title={t('kri.appetite_maintained')}
-                description={t('kri.no_breaches_org')}
+                title={t('kri.no_active_breaches')}
+                description={t('kri.no_breaches_scope')}
                 className="h-full"
                 testId="widget-empty"
             />
@@ -105,7 +105,7 @@ function KRIBreachPopulation({ departmentId, canUseDepartmentFilter, canReadDepa
             isLoading={isLoading && !error}
             error={error}
             isEmpty={breaches.length === 0}
-            emptyLabel={t('kri.no_breaches_org')}
+            emptyLabel={t('kri.no_breaches_scope')}
             loadingFallback={loadingFallback}
             errorFallback={errorFallback}
             emptyFallback={emptyFallback}

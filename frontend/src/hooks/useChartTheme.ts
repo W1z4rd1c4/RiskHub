@@ -137,9 +137,8 @@ const CHART_THEME_TOKENS: Readonly<ChartThemeSpec> = {
             deprecated: TONE_CSS_VAR.danger,
         },
         form: {
-            preventive: CATEGORICAL.blue,
-            detective: CATEGORICAL.violet,
-            corrective: CATEGORICAL.amber,
+            manual: CATEGORICAL.blue,
+            automatic: CATEGORICAL.violet,
         },
         frequency: {
             daily: CATEGORICAL.teal,

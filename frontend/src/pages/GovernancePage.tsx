@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
 import { useFormat, useTranslation } from '@/i18n/hooks';
-import { TrendingUp } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { useAdaptivePollingQuery } from '@/hooks/useAdaptivePollingQuery';
 import { orphanedItemsApi } from '@/services/orphanedItemsApi';
 import type { OrphanedItem } from '@/types/orphanedItem';
@@ -232,14 +232,17 @@ function GovernancePageInner() {
                     className="absolute inset-0 bg-accent/5 pointer-events-none"
                 />
             )}
-            <div className="flex justify-between items-start mb-6 relative z-10">
+            <div className="flex flex-wrap justify-between items-start gap-2 mb-4 relative z-10">
                 <div className={cn(bar.bg, 'p-3 rounded-xl')}>
                     <bar.icon className={cn('h-6 w-6', bar.color)} aria-hidden="true" />
                 </div>
-                <div className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1">
-                    <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                    {bar.trend}
-                </div>
+                {bar.clickable && bar.value === 0 ? (
+                    <Badge tone="success" icon={CheckCircle2} className="h-auto whitespace-normal py-1">
+                        {t('governance.no_action')}
+                    </Badge>
+                ) : (
+                    <span className="text-xs font-bold text-muted-foreground">{bar.trend}</span>
+                )}
             </div>
             <div className="relative z-10">
                 <p className="text-eyebrow mb-1">{bar.subtitle}</p>
@@ -315,7 +318,7 @@ function GovernancePageInner() {
                 initial={false}
                 animate="show"
                 // RS-01: auto-fit columns instead of a fixed six at `lg` (92px cards at 1024px).
-                className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]"
+                className="grid grid-cols-2 gap-4 xl:grid-cols-4"
             >
                 {statBars.map((bar) => {
                     const isActive = activeTab === bar.id;
@@ -323,6 +326,7 @@ function GovernancePageInner() {
                         // A pressed-card toggle: the whole card is one action (Card as="button", §4.10).
                         <Card
                             key={bar.id}
+                            padding="compact"
                             as="button"
                             interactive
                             onClick={() => selectTab(bar.id as GovernanceItemType)}
@@ -338,6 +342,7 @@ function GovernancePageInner() {
                     ) : (
                         <MotionCard
                             key={bar.id}
+                            padding="compact"
                             variants={item}
                             data-testid={`governance-filter-card-${bar.id}`}
                             className="group flex flex-col justify-between relative overflow-hidden cursor-default"

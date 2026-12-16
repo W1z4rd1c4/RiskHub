@@ -501,6 +501,7 @@
     "total": "Total",
     "action_required": "Action Required",
     "critical": "Critical",
+    "no_action": "No action needed",
     "needs_linkage": "Needs Linkage",
     "grand_total": "Grand Total",
     "orphaned_risks_section": "Orphaned Risks",

@@ -216,7 +216,7 @@ test.describe('ICT Register — ICT Risk Committee tab (Deterministic)', () => {
             },
             {
                 source: 'committee-metric-cif_process_count',
-                href: '/processes?cif=true',
+                href: '/processes?filters=%7B%22lifecycle%22%3A%22all%22%7D&cif=true',
                 summary: 'Critical or important function: Yes',
             },
             {

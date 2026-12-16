@@ -14,9 +14,9 @@ const JOURNEYS = [
         locale: 'en' as const,
         viewport: { width: 1024, height: 768 },
         labels: {
-            average: 'Avg Risk Score',
+            average: 'Average net risk score',
             critical: 'Critical',
-            criticalRisks: 'Critical Risks',
+            criticalRisks: 'Critical net risks',
             committee: 'Risk Committee',
             controlFormChip: 'Form: Manual',
             controlStatusChip: 'Status: Active',
@@ -47,9 +47,9 @@ const JOURNEYS = [
         locale: 'cs' as const,
         viewport: { width: 1440, height: 900 },
         labels: {
-            average: 'Průměrné skóre',
+            average: 'Průměrné čisté skóre rizik',
             critical: 'Kritické',
-            criticalRisks: 'Kritická rizika',
+            criticalRisks: 'Kritická čistá rizika',
             committee: 'Výbor pro řízení rizik',
             controlFormChip: 'Forma: Manuální',
             controlStatusChip: 'Stav: Aktivní',

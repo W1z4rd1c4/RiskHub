@@ -133,6 +133,12 @@ function compactFilters(filters: RegisterFilters): RegisterFilters {
     }));
 }
 
+/** Canonical register URLs and exact same-page population destinations. */
+export function registerDestination(path: string, filters: RegisterFilters): string {
+    const query = buildRegisterUrlParams({ filters, page: 1, search: '', selectedGroupValue: null, sort: null, view: 'all' });
+    return query.size > 0 ? `${path}?${query.toString()}` : path;
+}
+
 export function buildRegisterUrlParams(
     state: RegisterUrlState,
     existingParams = new URLSearchParams(),

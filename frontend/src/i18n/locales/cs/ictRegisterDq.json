@@ -7,14 +7,15 @@
     },
     "loading": "Načítání…",
     "summary": {
-        "checks": "Kontroly",
-        "findings": "Nálezy",
+        "checks": "Všechny kontroly",
+        "findings": "Kontroly s nálezem",
+        "violations": "Porušení v řádcích za všechny kontroly · {{total}}",
         "ok": "V pořádku"
     },
     "filters": {
-        "label": "Každá kontrola má práh 0: každý porušující řádek je nález",
-        "all": "Všechny kontroly",
-        "findings": "Pouze nálezy"
+        "status": "Filtrovat kontroly podle stavu",
+        "label": "K nálezu stačí jeden chybný řádek. Jeden řádek může porušit více kontrol.",
+        "all": "Všechny kontroly"
     },
     "status": {
         "ok": "OK",

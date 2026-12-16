@@ -1,6 +1,6 @@
 {
   "title": "Provozní přehled",
-  "page_subtitle": "Přehled rizikové pozice a výkonu kontrol v celé organizaci.",
+  "page_subtitle": "Přehled rizik a výkonu kontrol v aktuálním zobrazení.",
   "loading": "Synchronizace přehledu...",
   "freshness": {
     "updated": "Aktualizováno",
@@ -24,8 +24,8 @@
   "stats": {
     "total_controls": "Celkem kontrol",
     "active_depts": "Oddělení s odpovídajícími záznamy",
-    "critical_risks": "Kritická rizika",
-    "avg_risk_score": "Průměrné skóre",
+    "critical_risks": "Kritická čistá rizika",
+    "avg_risk_score": "Průměrné čisté skóre rizik",
     "vendors": "Dodavatelé"
   },
   "actions": {
@@ -133,13 +133,13 @@
     }
   },
   "kri": {
-    "all_current": "Všechna KRI aktuální",
+    "all_current": "V tomto zobrazení nejsou splatná žádná KRI",
     "no_due_soon": "Žádná KRI nejsou brzy splatná ani opožděná.",
     "active_breaches": "Aktivní překročení",
     "destination_unavailable": "Cíl v registru rizik není dostupný, dokud není zrušen filtr oddělení.",
     "view_risk_register": "Zobrazit registr rizik",
-    "appetite_maintained": "Rizikový apetit dodržen",
-    "no_breaches_org": "V organizaci aktuálně nejsou překročeny žádné KRI.",
+    "no_active_breaches": "V tomto zobrazení nejsou překročeny žádné limity",
+    "no_breaches_scope": "Zahrnuty jsou pouze ukazatele KRI, ke kterým máte ve zvoleném rozsahu přístup.",
     "status_title": "Stav KRI",
     "status_views_label": "Zobrazení stavu KRI",
     "upcoming_count": "{{count}} nadcházejících",
@@ -162,7 +162,7 @@
     "days_until_due_one": "zbývá {{count}} den",
     "days_until_due_few": "zbývají {{count}} dny",
     "days_until_due_other": "zbývá {{count}} dní",
-    "view_all": "Zobrazit všechna KRI",
+    "view_upcoming": "Zobrazit nadcházející KRI",
     "view_all_overdue": "Zobrazit vše po termínu",
     "showing": "Zobrazeno {{shown}} z {{total}}",
     "breaches_load_failed": "Nepodařilo se načíst porušení KRI",

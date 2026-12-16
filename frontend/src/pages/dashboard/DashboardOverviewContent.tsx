@@ -1,4 +1,3 @@
-import { FilterBar } from '@/components/dashboard/FilterBar';
 import type { DashboardOverview, DashboardSummary } from '@/types/dashboard';
 
 import { DashboardRiskSections } from './DashboardRiskSections';
@@ -41,16 +40,11 @@ interface DashboardOverviewContentProps {
     stats: DashboardStat[];
     summary: DashboardSummary | null;
     trends: DashboardOverview['control_trends'];
-    filterScope: DashboardOverview['filter_scope'] | undefined;
 }
 
 export function DashboardOverviewContent(props: DashboardOverviewContentProps) {
     return (
         <>
-            <FilterBar
-                canUseDepartmentFilter={props.canUseDepartmentFilter}
-                filterScope={props.filterScope}
-            />
             <DashboardSummarySections
                 issueLinks={props.drillthrough.issues}
                 canReadIssues={props.canReadIssues}

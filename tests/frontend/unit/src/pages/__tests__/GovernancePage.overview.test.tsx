@@ -393,7 +393,7 @@ describe('GovernancePage overview aggregation', () => {
         expect(screen.getByText('governance.grand_total').closest('button')).toBeNull();
     });
 
-    it('lays the stat cards out on an auto-fit grid instead of six fixed columns (RS-01)', async () => {
+    it('balances eight stat cards in two or four columns (RS-01)', async () => {
         render(
             <MemoryRouter>
                 <GovernancePage />
@@ -402,8 +402,12 @@ describe('GovernancePage overview aggregation', () => {
         );
 
         const card = await screen.findByTestId('governance-filter-card-risk');
+        expect(card).toHaveTextContent('governance.action_required');
+        expect(screen.getByTestId('governance-filter-card-control')).toHaveTextContent('governance.no_action');
+        expect(screen.getByTestId('governance-filter-card-kri')).not.toHaveTextContent('governance.needs_linkage');
         const grid = card.parentElement as HTMLElement;
-        expect(grid.className).toContain('repeat(auto-fit,minmax(11rem,1fr))');
+        expect(grid.className).toContain('grid-cols-2');
+        expect(grid.className).toContain('xl:grid-cols-4');
         expect(grid.className).not.toContain('lg:grid-cols-6');
         expect(grid.querySelectorAll('[data-testid^="governance-filter-card-"]')).toHaveLength(8);
     });

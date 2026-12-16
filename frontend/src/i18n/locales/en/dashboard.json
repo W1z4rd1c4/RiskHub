@@ -1,6 +1,6 @@
 {
   "title": "Operational Insight",
-  "page_subtitle": "Overview of risk posture and control performance across the organization.",
+  "page_subtitle": "Risk and control performance in your current view.",
   "loading": "Synchronizing insight...",
   "freshness": {
     "updated": "Updated",
@@ -24,8 +24,8 @@
   "stats": {
     "total_controls": "Total Controls",
     "active_depts": "Departments with matching records",
-    "critical_risks": "Critical Risks",
-    "avg_risk_score": "Avg Risk Score",
+    "critical_risks": "Critical net risks",
+    "avg_risk_score": "Average net risk score",
     "vendors": "Vendors"
   },
   "actions": {
@@ -133,13 +133,13 @@
     }
   },
   "kri": {
-    "all_current": "All KRIs Current",
+    "all_current": "No KRIs due in this view",
     "no_due_soon": "No KRIs are due soon or overdue.",
     "active_breaches": "Active Breaches",
     "destination_unavailable": "The Risk destination is unavailable until the Department filter is cleared.",
     "view_risk_register": "View risk register",
-    "appetite_maintained": "Appetite Maintained",
-    "no_breaches_org": "No KRIs are currently in breach across the organization.",
+    "no_active_breaches": "No active breaches in this view",
+    "no_breaches_scope": "Only KRIs you can access in the selected scope are included.",
     "status_title": "KRI Status",
     "status_views_label": "KRI status view",
     "upcoming_count": "{{count}} upcoming",
@@ -162,7 +162,7 @@
     "days_until_due_one": "{{count}} day until due",
     "days_until_due_few": "{{count}} days until due",
     "days_until_due_other": "{{count}} days until due",
-    "view_all": "View all KRIs",
+    "view_upcoming": "View upcoming KRIs",
     "view_all_overdue": "View all overdue",
     "showing": "Showing {{shown}} of {{total}}",
     "breaches_load_failed": "Unable to load KRI breaches",

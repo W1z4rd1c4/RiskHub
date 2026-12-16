@@ -501,6 +501,7 @@
     "total": "Celkem",
     "action_required": "Vyžaduje akci",
     "critical": "Kritické",
+    "no_action": "Bez nutnosti zásahu",
     "needs_linkage": "Vyžaduje propojení",
     "grand_total": "Celkový součet",
     "orphaned_risks_section": "Osiřelá rizika",

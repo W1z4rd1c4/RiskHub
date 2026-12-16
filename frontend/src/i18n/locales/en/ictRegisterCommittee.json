@@ -11,6 +11,7 @@
     "dashboard": {
         "title": "Register steward's operational overview",
         "state_heading": "Register state",
+        "state_scope": "Process totals include archived records. Link and contract counts open the related assets or vendors, each listed once.",
         "metrics_heading": "Key metrics",
         "metrics_columns": {
             "metric": "Metric",
@@ -26,7 +27,7 @@
         "process_asset_link_count": "Process–asset links",
         "vendor_count": "Vendors",
         "assets_pending_review_count": "Asset records pending review",
-        "direct_process_vendor_link_count": "Direct links pending review",
+        "direct_process_vendor_link_count": "Direct process–vendor links",
         "contracts_in_roi_scope_count": "Contracts (in RoI scope)",
         "sub_outsourcing_link_count": "Sub-outsourcing links (chains)",
         "assets_without_data_classification_count": "Assets without data classification",
@@ -77,6 +78,8 @@
         "migration_title": "Migration matrix: gross band → net band (control effect)",
         "migration_axis": "Gross ↓ / Net →",
         "heatmap_legend": "Risks per cell",
+        "heatmap_empty": "No risks at gross probability {{probability}}, impact {{impact}}",
+        "migration_empty": "No risks with gross band {{gross}} and net band {{net}}",
         "heatmap_cell_aria": "View {{count}} risks at gross probability {{probability}}, impact {{impact}}",
         "heatmap_cell_aria_one": "View {{count}} risk at gross probability {{probability}}, impact {{impact}}",
         "heatmap_cell_aria_few": "View {{count}} risks at gross probability {{probability}}, impact {{impact}}",

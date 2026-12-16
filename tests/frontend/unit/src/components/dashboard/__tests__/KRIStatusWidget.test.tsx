@@ -84,12 +84,24 @@ describe('KRIStatusWidget drilldown', () => {
         await screen.findByText(tab === 'overdue' ? 'Overdue KRI' : 'Due Soon KRI');
         expect(getDueSoonMock).toHaveBeenCalledWith({ department_id: 17 });
         expect(getOverdueMock).toHaveBeenCalledWith({ department_id: 17 });
-        const link = screen.getByRole('link', { name: tab === 'overdue' ? 'kri.view_all_overdue' : 'kri.view_all' });
+        const link = screen.getByRole('link', { name: tab === 'overdue' ? 'kri.view_all_overdue' : 'kri.view_upcoming' });
         const url = new URL(link.getAttribute('href')!, 'https://riskhub.test');
         expect(JSON.parse(url.searchParams.get('filters') ?? '{}')).toEqual({
             department_id: 17,
             ...(tab === 'overdue' ? { monitoring_status: 'not_submitted' } : { timeliness_status: 'due_soon' }),
         });
+    });
+
+    it('opens overdue when upcoming is empty and respects a manual tab choice within that scope', async () => {
+        getDueSoonMock.mockResolvedValue([]);
+        const ui = userEvent.setup();
+        const { rerender } = render(<MemoryRouter><KRIStatusWidget /></MemoryRouter>);
+        expect(await screen.findByText('Overdue KRI')).toBeInTheDocument();
+        await ui.click(screen.getByRole('tab', { name: 'kri.upcoming' }));
+        expect(screen.getByText('kri.no_due_next_7')).toBeInTheDocument();
+        dashboardScope.departmentId = 5;
+        rerender(<MemoryRouter><KRIStatusWidget /></MemoryRouter>);
+        expect(await screen.findByText('Overdue KRI')).toBeInTheDocument();
     });
 
     it('routes the upcoming tab to the due-soon KRI list mode', async () => {
@@ -112,7 +124,7 @@ describe('KRIStatusWidget drilldown', () => {
 
         await screen.findByText('Due Soon KRI');
         const ui = userEvent.setup();
-        await ui.click(screen.getByText('kri.view_all'));
+        await ui.click(screen.getByText('kri.view_upcoming'));
 
         await waitFor(() => {
             expect(screen.getByTestId('location')).toHaveTextContent('/kris?filters=' + encodeURIComponent(JSON.stringify({ timeliness_status: 'due_soon' })));

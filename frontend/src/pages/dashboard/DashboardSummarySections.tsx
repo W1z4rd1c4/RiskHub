@@ -29,8 +29,13 @@ interface DashboardSummarySectionsProps {
     summary: DashboardSummary | null;
 }
 
-/** RS-01: KPI cards wrap by a minimum width instead of a fixed 6-column grid at `lg`. */
-const STAT_GRID_CLASS = 'grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]';
+/** Choose balanced rows using the available content width, including with a collapsed sidebar. */
+function statGridColumns(count: number) {
+    if (count === 6) return 'grid-cols-2 @min-[36rem]:grid-cols-3 @min-[67rem]:grid-cols-6';
+    if (count === 5) return 'grid-cols-6 @max-[56rem]:[&>*]:col-span-2 @max-[56rem]:[&>*:nth-child(n+4)]:col-span-3 @min-[56rem]:grid-cols-5';
+    if (count === 4) return 'grid-cols-2 @min-[45rem]:grid-cols-4';
+    return 'grid-cols-3';
+}
 /** #183.7: the Issues summary side column (17–20rem) beside the issue chart pair from `xl`. */
 const ISSUES_ROW_CLASS = 'grid gap-6 xl:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)]';
 /** Two chart cards sharing a header track and a plot track (no row gap: CardHeader keeps its margin). */
@@ -41,21 +46,21 @@ function StatCard({ stat }: { stat: DashboardStat }) {
     const format = useFormat();
     const content = (
         <>
-            <div className="mb-6 flex items-start justify-between gap-2">
-                <div className={cn(stat.bg, 'rounded-xl p-3')}>
-                    <stat.icon aria-hidden="true" className={cn('size-6', stat.color)} />
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+                <div className={cn(stat.bg, 'rounded-lg p-2')}>
+                    <stat.icon aria-hidden="true" className={cn('size-4', stat.color)} />
                 </div>
                 {/* D1: a severity-coloured value always carries its band label. */}
                 {stat.band && stat.context ? <SeverityBadge band={stat.band} label={stat.context} size="sm" /> : null}
             </div>
             <div>
                 <p className="mb-1 text-sm font-bold text-muted-foreground">{stat.title}</p>
-                <p className="font-heading text-4xl font-bold tracking-tight text-foreground">{format.number(stat.value)}</p>
+                <p className="font-heading text-3xl font-bold tabular-nums tracking-tight text-foreground">{format.number(stat.value)}</p>
             </div>
         </>
     );
-    const className = cn(cardClassName({ interactive: true }), 'group flex flex-col justify-between text-left focus-ring');
-    if (stat.unavailableReason) return <Card aria-disabled="true" className="flex flex-col justify-between text-left">{content}<p className="mt-3 text-sm text-muted-foreground">{stat.unavailableReason}</p></Card>;
+    const className = cn(cardClassName({ interactive: true, padding: 'compact' }), 'group flex flex-col justify-between text-left focus-ring');
+    if (stat.unavailableReason) return <Card padding="compact" aria-disabled="true" className="flex flex-col justify-between text-left">{content}<p className="mt-3 text-sm text-muted-foreground">{stat.unavailableReason}</p></Card>;
     if (stat.path.startsWith('#')) {
         return <a href={stat.path} className={className} onClick={() => document.getElementById(stat.path.slice(1))?.focus()}>{content}</a>;
     }
@@ -76,10 +81,12 @@ export function DashboardSummarySections({
 }: DashboardSummarySectionsProps) {
     return (
         <>
-            <div className={STAT_GRID_CLASS} data-testid="dashboard-stat-grid">
-                {stats.map((stat) => (
-                    <StatCard key={stat.title} stat={stat} />
-                ))}
+            <div className="@container">
+                <div className={cn('grid gap-3', statGridColumns(stats.length))} data-testid="dashboard-stat-grid">
+                    {stats.map((stat) => (
+                        <StatCard key={stat.title} stat={stat} />
+                    ))}
+                </div>
             </div>
 
             {canReadIssues && issueSummary && issueAging && issueSeverity ? (

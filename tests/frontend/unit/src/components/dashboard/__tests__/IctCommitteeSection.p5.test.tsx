@@ -80,7 +80,7 @@ function makeCommittee(): IctCommittee {
                 rows: [
                     { gross_band: 'Nízké', cells: [1, 0, 0, 0] },
                     { gross_band: 'Střední', cells: [0, 2, 0, 0] },
-                    { gross_band: 'Vysoké', cells: [0, 0, 3, 0] },
+                    { gross_band: 'Vysoké', cells: [0, 1, 2, 0] },
                     { gross_band: 'Kritické', cells: [0, 0, 0, 5] },
                 ],
             },
@@ -148,6 +148,7 @@ describe('IctCommitteeSection — blocking-count priority (FR-P5-6 / S1)', () =>
 
         // A pure inventory count keeps the neutral foreground treatment.
         const processes = screen.getByTestId('committee-state-process_count');
+        expect(processes.closest('a')).toHaveAttribute('href', '/processes?filters=%7B%22lifecycle%22%3A%22all%22%7D');
         expect(within(processes).getByText('148').className).toContain('text-foreground');
 
         // Key-metrics table: blocking metric warning-token amber, inventory metric foreground.
@@ -186,6 +187,11 @@ describe('IctCommitteeSection — heatmap legend + RoI threshold (FR-P5-7 / P10)
         renderSection();
 
         const heatmapLink = await screen.findByTestId('committee-heatmap-link-5-3');
+        expect(screen.getByTestId('committee-heatmap-cell-5-1')).toHaveTextContent('0');
+        expect(screen.queryByTestId('committee-heatmap-link-5-1')).not.toBeInTheDocument();
+        expect(screen.getByTestId('committee-heatmap-cell-5-1').closest('[role="img"]'))
+            .toHaveAccessibleName('No risks at gross probability 5, impact 1');
+        expect(screen.queryByTestId('committee-migration-link-Nízké-Střední')).not.toBeInTheDocument();
         expect(heatmapLink).toHaveAccessibleName('View 2 risks at gross probability 5, impact 3');
         expect(screen.getByTestId('committee-heatmap-link-4-2')).toHaveAccessibleName(
             'View 1 risk at gross probability 4, impact 2',

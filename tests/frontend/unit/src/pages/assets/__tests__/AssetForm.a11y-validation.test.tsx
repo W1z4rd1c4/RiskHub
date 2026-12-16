@@ -256,7 +256,7 @@ describe('AssetForm — ownership acceptance (#75)', () => {
         await renderForm();
 
         const department = screen.getByTestId('asset-form-owner-department');
-        expect(department).toHaveTextContent(/^$/);
+        expect(department).toHaveTextContent(i18n.t('assets:form.department_placeholder'));
         await user.click(screen.getByTestId('asset-form-business-owner'));
         const operationsOwner = await screen.findByRole('option', { name: /Alex Owner.*Operations/ });
         expect(operationsOwner).toHaveTextContent('Operations');

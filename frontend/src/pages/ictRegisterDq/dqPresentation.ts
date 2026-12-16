@@ -7,7 +7,7 @@ import type { IctDqCheck, IctDqViolatingRow } from '@/types/ictRegisterDq';
 export const DQ_STATUS_FINDING = 'NÁLEZ';
 export const DQ_STATUS_OK = 'OK';
 
-export type DqStatusFilter = 'all' | 'findings';
+export type DqStatusFilter = 'all' | 'findings' | 'ok' | 'not_measurable';
 
 const AREA_KEYS: Record<string, string> = {
     Procesy: 'processes',
@@ -73,9 +73,9 @@ export function localizeRegisterRowLabel(label: string, t: (key: string) => stri
 }
 
 export function filterChecks(checks: IctDqCheck[], filter: DqStatusFilter): IctDqCheck[] {
-    if (filter === 'findings') {
-        return checks.filter(isFinding);
-    }
+    if (filter === 'findings') return checks.filter(isFinding);
+    if (filter === 'not_measurable') return checks.filter(isProductionInert);
+    if (filter === 'ok') return checks.filter((check) => !isFinding(check) && !isProductionInert(check));
     return checks;
 }
 
@@ -111,12 +111,13 @@ export const DQ_DETAIL_PAGE_SIZE = 50;
 // Committee drill-down deep links (#51): ?check=DQ-nn pre-expands the
 // producing check; ?status=findings pre-applies the findings filter.
 export function parseDqPageQueryParams(searchParams: URLSearchParams): DqPageQueryState {
+    const status = searchParams.get('status');
     const check = searchParams.get('check');
     const parsedOffset = Number.parseInt(searchParams.get('dq_offset') ?? '0', 10);
     const nonnegativeOffset =
         Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
     return {
-        statusFilter: searchParams.get('status') === 'findings' ? 'findings' : 'all',
+        statusFilter: status === 'findings' || status === 'ok' || status === 'not_measurable' ? status : 'all',
         expandedCheckId: check || null,
         detailOffset:
             Math.floor(nonnegativeOffset / DQ_DETAIL_PAGE_SIZE) * DQ_DETAIL_PAGE_SIZE,

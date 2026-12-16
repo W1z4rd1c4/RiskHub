@@ -159,7 +159,7 @@ describe('buildIctCommitteePresentation', () => {
         });
         expect(presentation.dashboard.stateTiles[8]).toMatchObject({ tone: 'success', value: 0 });
         expect(Object.fromEntries(presentation.dashboard.stateTiles.map((tile) => [tile.key, tile.href]))).toEqual({
-            process_count: '/processes',
+            process_count: '/processes?filters=%7B%22lifecycle%22%3A%22all%22%7D',
             asset_count: '/assets?committee_scope=true',
             process_asset_link_count: '/assets?committee_scope=true&has_process_link=true',
             vendor_count: '/vendors?committee_scope=true',

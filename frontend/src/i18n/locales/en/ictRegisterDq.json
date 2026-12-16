@@ -7,14 +7,15 @@
     },
     "loading": "Loading…",
     "summary": {
-        "checks": "Checks",
-        "findings": "Findings",
+        "checks": "All checks",
+        "findings": "Checks with findings",
+        "violations": "Row violations across all checks · {{total}}",
         "ok": "Passing"
     },
     "filters": {
-        "label": "Every check has threshold 0: any violating row is a finding",
-        "all": "All checks",
-        "findings": "Findings only"
+        "status": "Filter checks by status",
+        "label": "One violating row flags a check. A row can fail more than one check.",
+        "all": "All checks"
     },
     "status": {
         "ok": "OK",

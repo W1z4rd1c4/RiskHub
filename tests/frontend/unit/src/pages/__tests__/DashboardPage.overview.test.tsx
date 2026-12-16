@@ -178,7 +178,7 @@ describe('DashboardPage overview aggregation', () => {
         expect(screen.queryByText(/stats\.(live|stable|urgent|calculated)/)).not.toBeInTheDocument();
         // D7: one h1; RS-01: KPI cards wrap by a minimum width instead of lg:grid-cols-6.
         expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-        expect(screen.getByTestId('dashboard-stat-grid').className).toContain('auto-fit');
+        expect(screen.getByTestId('dashboard-stat-grid').className).toContain('@min-[');
         expect(screen.getByTestId('dashboard-stat-grid').className).not.toContain('lg:grid-cols-6');
     });
 

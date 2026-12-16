@@ -11,6 +11,7 @@
     "dashboard": {
         "title": "Provozní přehled správce registru",
         "state_heading": "Stav registrů",
+        "state_scope": "Počty procesů zahrnují i archivované záznamy. Po kliknutí na počet vazeb nebo smluv se každé související aktivum nebo dodavatel zobrazí jen jednou.",
         "metrics_heading": "Klíčové metriky",
         "metrics_columns": {
             "metric": "Metrika",
@@ -26,7 +27,7 @@
         "process_asset_link_count": "Vazby proces–aktivum",
         "vendor_count": "Dodavatelé",
         "assets_pending_review_count": "Záznamy aktiv k revizi",
-        "direct_process_vendor_link_count": "Přímé vazby k revizi (list 11)",
+        "direct_process_vendor_link_count": "Přímé vazby procesů na dodavatele",
         "contracts_in_roi_scope_count": "Smlouvy (v rozsahu RoI)",
         "sub_outsourcing_link_count": "Subdodavatelské vazby (řetězce)",
         "assets_without_data_classification_count": "Aktiva bez klasifikace dat",
@@ -77,6 +78,8 @@
         "migration_title": "Migrační matice: pásmo hrubého → pásmo čistého rizika (efekt kontrol)",
         "migration_axis": "Hrubé ↓ / Čisté →",
         "heatmap_legend": "Rizik v buňce",
+        "heatmap_empty": "Žádná rizika při hrubé pravděpodobnosti {{probability}} a dopadu {{impact}}",
+        "migration_empty": "Žádná rizika s hrubým pásmem {{gross}} a čistým pásmem {{net}}",
         "heatmap_cell_aria": "Zobrazit {{count}} rizik při hrubé pravděpodobnosti {{probability}}, dopadu {{impact}}",
         "heatmap_cell_aria_one": "Zobrazit {{count}} riziko při hrubé pravděpodobnosti {{probability}}, dopadu {{impact}}",
         "heatmap_cell_aria_few": "Zobrazit {{count}} rizika při hrubé pravděpodobnosti {{probability}}, dopadu {{impact}}",

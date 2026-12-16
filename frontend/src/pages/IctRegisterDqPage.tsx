@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/tables/Pagination';
 import { TableErrorState, useTableErrorContract } from '@/components/tables/tableError';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { ThemedSelect } from '@/components/ui/ThemedSelect';
+import { cn } from '@/lib/utils';
 import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/hooks';
@@ -19,6 +19,7 @@ import type { IctDqCheck, IctDqViolationsPage, IctRegisterDq } from '@/types/ict
 
 import {
     DQ_DETAIL_PAGE_SIZE,
+    type DqStatusFilter,
     dqAreaKey,
     dqSeverityKey,
     filterChecks,
@@ -286,12 +287,12 @@ export function IctRegisterDqPage() {
     useEffect(() => {
         const checkId = queryState.expandedCheckId;
         if (!data || !checkId) return;
-        const check = data.checks.find((entry) => entry.check_id === checkId);
+        const check = filterChecks(data.checks, queryState.statusFilter).find((entry) => entry.check_id === checkId);
         const visibleCount = check?.visible_count ?? check?.violating_rows.length ?? 0;
         if (visibleCount > 0) {
             void fetchViolations(checkId, queryState.detailOffset);
         }
-    }, [data, fetchViolations, queryState.detailOffset, queryState.expandedCheckId]);
+    }, [data, fetchViolations, queryState.detailOffset, queryState.expandedCheckId, queryState.statusFilter]);
 
     const updateExpandedCheck = (checkId: string | null, offset = 0) => {
         const next = new URLSearchParams(searchParams);
@@ -356,6 +357,26 @@ export function IctRegisterDqPage() {
     const checks = data?.checks ?? [];
     const summary = summarizeChecks(checks);
     const visibleChecks = filterChecks(checks, queryState.statusFilter);
+    const selectStatus = (status: DqStatusFilter) => {
+        if (status === queryState.statusFilter) return;
+        const next = new URLSearchParams(searchParams);
+        if (status === 'all') next.delete('status');
+        else next.set('status', status);
+        if (!filterChecks(checks, status).some((check) => check.check_id === expandedCheckId)) {
+            next.delete('check');
+            next.delete('dq_offset');
+        }
+        setSearchParams(next);
+    };
+    const totals = [
+        { status: 'all', id: 'total', label: t('summary.checks'), value: summary.total, color: 'text-foreground' },
+        { status: 'findings', id: 'findings', label: t('summary.findings'), value: summary.findings,
+            color: summary.findings > 0 ? 'text-destructive' : 'text-foreground' },
+        { status: 'ok', id: 'ok', label: t('summary.ok'), value: summary.ok,
+            color: summary.ok > 0 ? 'text-success-text' : 'text-foreground' },
+        { status: 'not_measurable', id: 'not-measurable', label: t('status.not_measurable'),
+            value: summary.notMeasurable, color: 'text-muted-foreground' },
+    ] as const;
 
     return (
         <PageContainer>
@@ -377,30 +398,39 @@ export function IctRegisterDqPage() {
                 )}
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Card>
-                    <p className="text-muted-foreground text-sm font-medium">{t('summary.checks')}</p>
-                    <p data-testid="dq-summary-total" className="text-3xl font-bold text-foreground mt-1">
-                        {summary.total}
+            <div className="space-y-3">
+                <div role="group" aria-label={t('filters.status')} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    {totals.map(({ status, id, label, value, color }) => (
+                        <Card
+                            key={status}
+                            as="button"
+                            interactive
+                            padding="compact"
+                            aria-pressed={queryState.statusFilter === status}
+                            onClick={() => selectStatus(status)}
+                            className={cn(
+                                'flex flex-col justify-between gap-1 text-left',
+                                queryState.statusFilter === status && 'ring-2 ring-accent',
+                            )}
+                        >
+                            <span className="text-sm font-medium text-muted-foreground">{label}</span>{' '}
+                            <span data-testid={`dq-summary-${id}`} className={cn('text-3xl font-bold tabular-nums', color)}>
+                                {value}
+                            </span>
+                        </Card>
+                    ))}
+                </div>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm text-muted-foreground">
+                    <p>{t('filters.label')}</p>
+                    <p className="font-medium" data-testid="dq-violations">
+                        {t('summary.violations', { total: summary.violatingRowCount })}
                     </p>
-                </Card>
-                <Card>
-                    <p className="text-muted-foreground text-sm font-medium">{t('summary.findings')}</p>
-                    <p data-testid="dq-summary-findings" className="text-3xl font-bold text-destructive mt-1">
-                        {summary.findings}
-                    </p>
-                </Card>
-                <Card>
-                    <p className="text-muted-foreground text-sm font-medium">{t('summary.ok')}</p>
-                    <p data-testid="dq-summary-ok" className="text-3xl font-bold text-success-text mt-1">
-                        {summary.ok}
-                    </p>
-                </Card>
+                </div>
             </div>
 
             {/* S10 (FR-P5-5): a positive all-clear when the register has checks but
                 zero findings — never a bare "0" that reads like missing data. */}
-            {summary.total > 0 && summary.findings === 0 ? (
+            {summary.ok > 0 && summary.findings === 0 && !errorKey ? (
                 <div
                     data-testid="dq-all-clear"
                     className="flex items-center gap-3 rounded-2xl border border-success/20 bg-success/5 p-6 shadow-glass backdrop-blur-xl"
@@ -419,26 +449,6 @@ export function IctRegisterDqPage() {
                     </div>
                 </div>
             ) : null}
-
-            <Card className="flex flex-col md:flex-row md:items-center gap-4">
-                <p className="text-muted-foreground text-sm font-medium flex-1">{t('filters.label')}</p>
-                <ThemedSelect
-                    value={queryState.statusFilter}
-                    onValueChange={(value) => {
-                        const next = new URLSearchParams(searchParams);
-                        if (value === 'findings') {
-                            next.set('status', 'findings');
-                        } else {
-                            next.delete('status');
-                        }
-                        setSearchParams(next);
-                    }}
-                    options={[
-                        { value: 'all', label: t('filters.all') },
-                        { value: 'findings', label: t('filters.findings') },
-                    ]}
-                />
-            </Card>
 
             {/* Refetch failed while last-good data is shown → non-blocking banner over
                 the stale summary (error-overlay), never a silent revert to empty. */}
@@ -547,7 +557,15 @@ export function IctRegisterDqPage() {
                     );
                 })}
                 {!isLoading && visibleChecks.length === 0 && (
-                    <Card padding="none"><EmptyState title={t('empty')} /></Card>
+                    <Card padding="none">
+                        <EmptyState
+                            title={t('empty')}
+                            kind={queryState.statusFilter === 'all' ? 'no-data' : 'no-results'}
+                            action={queryState.statusFilter !== 'all' && (
+                                <Button variant="secondary" onClick={() => selectStatus('all')}>{t('filters.all')}</Button>
+                            )}
+                        />
+                    </Card>
                 )}
             </div>
         </PageContainer>

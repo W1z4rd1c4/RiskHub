@@ -9,14 +9,8 @@ import {
 } from 'lucide-react';
 
 import type { DashboardFilters, DashboardOverview, DashboardSummary } from '@/types/dashboard';
-import { buildRegisterUrlParams, type RegisterFilters } from '@/pages/shared/registerListQuery';
+import { registerDestination, type RegisterFilters } from '@/pages/shared/registerListQuery';
 import { classifyRiskScore, severityClass, type SeverityBand } from '@/lib/severity';
-
-/** Canonical register URLs and exact same-page population destinations. */
-function registerDestination(path: string, filters: RegisterFilters): string {
-    const query = buildRegisterUrlParams({ filters, page: 1, search: '', selectedGroupValue: null, sort: null, view: 'all' });
-    return query.size > 0 ? `${path}?${query.toString()}` : path;
-}
 
 export const DEPARTMENT_POPULATION_ANCHOR = 'dashboard-departments';
 

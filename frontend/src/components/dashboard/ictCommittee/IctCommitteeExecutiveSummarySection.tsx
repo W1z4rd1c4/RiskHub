@@ -109,14 +109,26 @@ function CellPill({ value, toneClassName }: { value: string | null; toneClassNam
     );
 }
 
-function MatrixCell({ heatClass, count, testId }: { heatClass: string; count: number; testId: string }) {
-    return (
+function MatrixCell({ cell, matrix, coordinate }: {
+    cell: { count: number; heatClass: string; href: string; ariaLabel: string };
+    matrix: 'heatmap' | 'migration';
+    coordinate: string;
+}) {
+    const testId = (kind: 'link' | 'cell') => `committee-${matrix}-${kind}-${coordinate}`;
+    const content = (
         <div
-            data-testid={testId}
-            className={cn('h-10 min-w-10 flex items-center justify-center rounded-lg text-sm font-bold tabular-nums', heatClass)}
+            data-testid={testId('cell')}
+            className={cn('h-10 min-w-10 flex items-center justify-center rounded-lg text-sm font-bold tabular-nums', cell.heatClass)}
         >
-            {count}
+            {cell.count}
         </div>
+    );
+    // Keep every coordinate readable without tabbing through empty destinations.
+    if (!cell.count) return <div role="img" aria-label={cell.ariaLabel}>{content}</div>;
+    return (
+        <Link to={cell.href} data-testid={testId('link')} aria-label={cell.ariaLabel} className="block rounded-lg focus-ring">
+            {content}
+        </Link>
     );
 }
 
@@ -217,10 +229,10 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
     const tooltipProps = getChartTooltipProps(chartTheme);
 
     return (
-        <section id="cro" className="space-y-4" data-testid="committee-cro">
+        <section id="cro" className="@container space-y-4" data-testid="committee-cro">
             <CardTitle as="h2">{presentation.title}</CardTitle>
 
-            <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
+            <div className="grid grid-cols-2 gap-3 @min-[36rem]:grid-cols-3 @min-[67rem]:grid-cols-6">
                 {presentation.kpis.map((kpi) => {
                     const content = (
                         <div data-testid={`committee-kpi-${kpi.key}`}>
@@ -244,11 +256,11 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                         </div>
                     );
                     return kpi.href ? (
-                        <Link key={kpi.key} to={kpi.href} className={cn(cardClassName({ interactive: true }), 'block focus-ring')}>
+                        <Link key={kpi.key} to={kpi.href} className={cn(cardClassName({ interactive: true, padding: 'compact' }), 'block focus-ring')}>
                             {content}
                         </Link>
                     ) : (
-                        <Card key={kpi.key} className="block">
+                        <Card key={kpi.key} padding="compact" className="block">
                             {content}
                         </Card>
                     );
@@ -265,19 +277,12 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                                 <span className="w-5 text-right text-xs text-muted-foreground font-bold">{row.probability}</span>
                                 <div className="grid grid-cols-5 gap-1.5 flex-1">
                                     {row.cells.map((cell) => (
-                                        <Link
+                                        <MatrixCell
                                             key={cell.column}
-                                            to={cell.href}
-                                            data-testid={`committee-heatmap-link-${row.probability}-${cell.column}`}
-                                            aria-label={cell.ariaLabel}
-                                            className="block"
-                                        >
-                                            <MatrixCell
-                                                heatClass={cell.heatClass}
-                                                count={cell.count}
-                                                testId={`committee-heatmap-cell-${row.probability}-${cell.column}`}
-                                            />
-                                        </Link>
+                                            cell={cell}
+                                            matrix="heatmap"
+                                            coordinate={`${row.probability}-${cell.column}`}
+                                        />
                                     ))}
                                 </div>
                             </div>
@@ -307,19 +312,12 @@ export function IctCommitteeExecutiveSummarySection({ presentation }: { presenta
                                 <span className="w-16 text-right text-xs text-muted-foreground font-bold">{row.grossBandLabel}</span>
                                 <div className="grid grid-cols-4 gap-1.5 flex-1">
                                     {row.cells.map((cell) => (
-                                        <Link
+                                        <MatrixCell
                                             key={cell.band}
-                                            to={cell.href}
-                                            data-testid={`committee-migration-link-${row.grossBand}-${cell.band}`}
-                                            aria-label={cell.ariaLabel}
-                                            className="block"
-                                        >
-                                            <MatrixCell
-                                                heatClass={cell.heatClass}
-                                                count={cell.count}
-                                                testId={`committee-migration-cell-${row.grossBand}-${cell.band}`}
-                                            />
-                                        </Link>
+                                            cell={cell}
+                                            matrix="migration"
+                                            coordinate={`${row.grossBand}-${cell.band}`}
+                                        />
                                     ))}
                                 </div>
                             </div>

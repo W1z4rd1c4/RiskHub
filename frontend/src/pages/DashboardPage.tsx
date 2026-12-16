@@ -8,6 +8,7 @@ import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { logError } from '@/services/logger';
 import type { DashboardFilters } from '@/types/dashboard';
 
+import { FilterBar } from '@/components/dashboard/FilterBar';
 import { RiskCommitteeSection } from '@/components/dashboard/RiskCommitteeSection';
 import { IctCommitteeSection } from '@/components/dashboard/IctCommitteeSection';
 
@@ -293,7 +294,6 @@ function DashboardPageContent({ isExporting, exportError, onExport }: DashboardP
             controlExecutionTitle={t('sections.control_execution_trends')}
             departmentMetrics={departmentMetrics}
             departmentVisibilityTitle={t('sections.departmental_visibility')}
-            filterScope={overviewQuery.data?.filter_scope}
             grossDistribution={grossDistribution}
             grossMatrixTitle={t('sections.gross_risk_matrix')}
             historicalTitle={t('sections.time_series_analysis')}
@@ -364,16 +364,24 @@ function DashboardPageContent({ isExporting, exportError, onExport }: DashboardP
                 </InlineMessage>
             ) : null}
 
-            <DashboardViewTabs
-                activeView={activeView}
-                canViewRiskCommittee={canViewRiskCommittee}
-                canViewIctCommittee={canViewIctCommittee}
-                onChange={handleViewChange}
-                label={t('views.label')}
-                overviewLabel={t('views.overview')}
-                riskCommitteeLabel={t('views.risk_committee')}
-                ictCommitteeLabel={t('views.ict_committee')}
-            />
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3">
+                <DashboardViewTabs
+                    activeView={activeView}
+                    canViewRiskCommittee={canViewRiskCommittee}
+                    canViewIctCommittee={canViewIctCommittee}
+                    onChange={handleViewChange}
+                    label={t('views.label')}
+                    overviewLabel={t('views.overview')}
+                    riskCommitteeLabel={t('views.risk_committee')}
+                    ictCommitteeLabel={t('views.ict_committee')}
+                />
+                {activeView === 'overview' && (
+                    <FilterBar
+                        canUseDepartmentFilter={canUseDepartmentFilter}
+                        filterScope={overviewQuery.data?.filter_scope}
+                    />
+                )}
+            </div>
 
             {showViewTabs ? (
                 <TabPanel tab={activeView} activeTab={activeView} idPrefix={DASHBOARD_VIEW_TABS_ID_PREFIX} className="space-y-8">

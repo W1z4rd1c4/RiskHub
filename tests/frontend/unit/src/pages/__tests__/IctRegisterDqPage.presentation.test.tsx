@@ -537,8 +537,8 @@ describe('IctRegisterDqPage', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('location-search')).toHaveTextContent('dq_offset=50');
+            expect(getViolations).toHaveBeenCalledWith('DQ-16', { offset: 50, limit: 50 });
         });
-        expect(getViolations).toHaveBeenCalledWith('DQ-16', { offset: 50, limit: 50 });
     });
 
     it('exposes disclosure state and its controlled panel to assistive technology', async () => {
@@ -845,6 +845,43 @@ describe('IctRegisterDqPage', () => {
         const rows = screen.getByTestId('dq-rows-DQ-40');
         expect(rows).toHaveTextContent('Unknown contract → ?');
         expect(rows).not.toHaveTextContent('{{unknown_contract}}');
+    });
+
+    it('accounts for every check, shows row violations separately and filters by each status', async () => {
+        getDataQuality.mockResolvedValue({
+            checks: [
+                sampleCheck(),
+                sampleCheck({ check_id: 'DQ-16', status: DQ_STATUS_FINDING, count: 3 }),
+                sampleCheck({ check_id: 'DQ-23', production_inert: true }),
+            ],
+            finding_count: 1,
+        });
+        const { IctRegisterDqPage } = await import('@/pages/IctRegisterDqPage');
+        function LocationSearch() {
+            return <output data-testid="location-search">{useLocation().search}</output>;
+        }
+        render(
+            <MemoryRouter initialEntries={['/?status=not_measurable&source=dashboard']}>
+                <LocationSearch />
+                <IctRegisterDqPage />
+            </MemoryRouter>,
+        );
+        expect(await screen.findByTestId('dq-summary-total')).toHaveTextContent('3');
+        expect(screen.getByTestId('dq-summary-findings')).toHaveTextContent('1');
+        expect(screen.getByTestId('dq-summary-ok')).toHaveTextContent('1');
+        expect(screen.getByTestId('dq-summary-not-measurable')).toHaveTextContent('1');
+        expect(screen.getByTestId('dq-violations')).toHaveTextContent('3');
+        expect(screen.getByTestId('dq-status-DQ-23')).toBeInTheDocument();
+        expect(screen.queryByTestId('dq-status-DQ-01')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Passing 1/ }));
+        expect(screen.getByTestId('dq-status-DQ-01')).toBeInTheDocument();
+        expect(screen.getByTestId('location-search')).toHaveTextContent('status=ok');
+        fireEvent.click(screen.getByRole('button', { name: /Checks with findings 1/ }));
+        expect(screen.getByTestId('dq-status-DQ-16')).toBeInTheDocument();
+        expect(screen.queryByTestId('dq-status-DQ-23')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /All checks 3/ }));
+        expect(screen.getAllByTestId(/^dq-status-/)).toHaveLength(3);
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?source=dashboard');
     });
 
     it('shows a positive all-clear when the register has checks but zero findings (S10)', async () => {

@@ -203,7 +203,8 @@ test.describe('ICT Register — Data Quality page (Deterministic)', () => {
 
         await riskManagerPage.getByRole('button', { name: /Next|Další/ }).click();
         await expect(riskManagerPage).toHaveURL(/check=DQ-16.*dq_offset=50/);
-        await expect(riskManagerPage.getByRole('status')).toBeVisible();
+        await expect(riskManagerPage.getByTestId('dq-rows-DQ-16').getByRole('status'))
+            .toHaveText(/Loading violation details|Načítání detailů nálezů/);
         releaseFailedPage?.();
         await expect(riskManagerPage.getByRole('alert')).toBeVisible();
 
@@ -227,6 +228,16 @@ test.describe('ICT Register — Data Quality page (Deterministic)', () => {
         // The seed produces real findings, so the findings tile is non-zero.
         const findings = await riskManagerPage.getByTestId('dq-summary-findings').innerText();
         expect(Number(findings)).toBeGreaterThan(0);
+        const passing = Number(await riskManagerPage.getByTestId('dq-summary-ok').innerText());
+        const unmeasurable = riskManagerPage.getByTestId('dq-summary-not-measurable');
+        const excluded = Number(await unmeasurable.innerText());
+        expect(Number(findings) + passing + excluded).toBe(TOTAL_DQ_CHECKS);
+        await unmeasurable.click();
+        await expect(riskManagerPage).toHaveURL(/status=not_measurable/);
+        await expect(riskManagerPage.locator('[data-testid^="dq-check-DQ-"]')).toHaveCount(excluded);
+        await expect(riskManagerPage.getByTestId('dq-check-DQ-23')).toBeVisible();
+        await riskManagerPage.goBack();
+        await expect(riskManagerPage.locator('[data-testid^="dq-check-DQ-"]')).toHaveCount(TOTAL_DQ_CHECKS);
     });
 
     test('a known finding (DQ-38 chain error) shows its count and drills down to the vendor', async ({
