@@ -5,6 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.base import Base
 from app.models import (
     Asset,
@@ -112,6 +116,24 @@ LISTS = {
     "threats.list_threats",
     "vendors.list_vendors",
 }
+
+
+async def locked_row(db: AsyncSession, model: type[Base], identifier: int, **relations: int) -> dict:
+    table = model.__table__
+    query = select(table).where(table.c.id == identifier)
+    for field, value in relations.items():
+        query = query.where(table.c[field] == value)
+    row = (await db.execute(query.with_for_update())).mappings().one_or_none()
+    if not row:
+        raise Unavailable
+    return jsonable_encoder(dict(row))
+
+
+async def lock_resource(db: AsyncSession, target: Target) -> dict:
+    entity = DETAILS.get(target.action)
+    if not entity:
+        raise Unavailable
+    return await locked_row(db, entity.model, target.parameters[entity.identifier])
 
 
 def rows(data: Any) -> list[dict]:

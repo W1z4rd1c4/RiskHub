@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import cache
+from tempfile import SpooledTemporaryFile
 from typing import Any, cast
 from urllib.parse import urlencode
 
@@ -19,6 +20,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.routing import APIRoute, iter_route_contexts
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 from starlette.types import Message, Scope
 
@@ -76,6 +78,7 @@ class WebResult:
     status: int
     payload: Any
     media_type: str
+    filename: str | None = None
 
 
 async def _check_route(request: Request) -> None:
@@ -214,7 +217,14 @@ def location(op: Operation, inputs: dict) -> tuple[str, bytes]:
     return path, encoded
 
 
-async def dispatch(binding: Bound, inputs: dict, body: Any = None, *, language: str = "en") -> WebResult:
+async def dispatch(
+    binding: Bound,
+    inputs: dict,
+    body: Any = None,
+    *,
+    language: str = "en",
+    download: SpooledTemporaryFile[bytes] | None = None,
+) -> WebResult:
     """Invoke only the reviewed operation. Never forward browser, host or chat credentials."""
     op = binding.operation
     path, query = location(op, inputs)
@@ -248,6 +258,8 @@ async def dispatch(binding: Bound, inputs: dict, body: Any = None, *, language: 
     received = False
     status = 0
     media_type = ""
+    filename = None
+    completed = False
     result = bytearray()
 
     async def receive() -> Message:
@@ -258,18 +270,34 @@ async def dispatch(binding: Bound, inputs: dict, body: Any = None, *, language: 
         return {"type": "http.request", "body": content, "more_body": False}
 
     async def send(message: Message) -> None:
-        nonlocal status, media_type
+        nonlocal status, media_type, filename, completed
         if message["type"] == "http.response.start":
             status = message["status"]
             media_type = dict(message["headers"]).get(b"content-type", b"").split(b";")[0].decode("ascii")
+            if op.mode == "export":
+                disposition = (
+                    dict(message["headers"]).get(b"content-disposition", b"").decode("ascii", errors="replace")
+                )
+                safe = re.fullmatch(r'attachment; filename="?([A-Za-z0-9][A-Za-z0-9._-]{0,156}\.csv)"?', disposition)
+                if safe:
+                    filename = safe[1]
         if message["type"] == "http.response.body" and 200 <= status < 300:
             chunk = message.get("body", b"")
+            completed = not message.get("more_body", False)
+            if op.mode == "export":
+                if download is not None and filename and media_type == "text/csv" and chunk:
+                    await run_in_threadpool(download.write, chunk)
+                return
             if len(result) + len(chunk) > MAX_RESPONSE_BYTES:
                 raise Unavailable
             result.extend(chunk)
 
     with defer_service_boundary_commits(binding.db):
         await router()(scope, receive, send)
+    if op.mode == "export":
+        if status != 200 or not completed or media_type != "text/csv" or not filename:
+            raise Unavailable
+        return WebResult(status, None, media_type, filename)
     if not 200 <= status < 300 or (result and media_type != "application/json"):
         raise Unavailable
     return WebResult(status, json.loads(result) if result else None, media_type)

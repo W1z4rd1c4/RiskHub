@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import { useAuth } from '@/contexts/AuthContext';
 import { ProfileSettings, AppearanceSettings, LocalizationSettings, DocumentationSettings, NotificationSettings } from '@/components/settings';
+import { PluginDownload } from '@/components/settings/PluginDownload';
 import { PluginReview } from '@/components/settings/PluginReview';
 import { ConnectedApplications } from '@/components/settings/ConnectedApplications';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
@@ -21,6 +22,7 @@ export function SettingsPage() {
     const { user } = useAuth();
     const [params] = useSearchParams();
     const reviews = params.getAll('review');
+    const downloads = params.getAll('download');
     const [activeTab, setActiveTab] = useContentTabQuery<TabId>({
         tabs: settingsTabs,
         defaultTab: 'profile',
@@ -59,7 +61,12 @@ export function SettingsPage() {
                             {tab === 'appearance' ? <AppearanceSettings /> : null}
                             {tab === 'localization' ? <LocalizationSettings /> : null}
                             {tab === 'notifications' ? <NotificationSettings /> : null}
-                            {tab === 'connections' && user && (reviews.length > 0
+                            {tab === 'connections' && user && downloads.length > 0 && (
+                                <PluginDownload account={user.id} reference={
+                                    downloads.length === 1 && !reviews.length ? downloads[0] : ''
+                                } />
+                            )}
+                            {tab === 'connections' && user && !downloads.length && (reviews.length > 0
                                 ? <PluginReview account={user.id} plan={reviews.length === 1 ? reviews[0] : ''} />
                                 : <ConnectedApplications account={user.id} />)}
                             {tab === 'documentation' ? <DocumentationSettings /> : null}

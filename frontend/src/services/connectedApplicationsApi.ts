@@ -22,6 +22,17 @@ const personal = z.object({
     connections: z.array(application),
 });
 
+const download = z.object({
+    download_id: z.string().uuid(),
+    account: z.string(),
+    surface: z.enum(['chatgpt', 'codex']),
+    filename: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,156}\.csv$/),
+    proof: z.string().regex(/^[a-f0-9]{64}$/),
+    expires_at: z.string().datetime({ offset: true }),
+});
+
+const downloadPath = (key: string) => root + '/downloads/' + z.string().uuid().parse(key);
+
 const review = z.object({
     plan_id: z.string().uuid(),
     surface: z.enum(['chatgpt', 'codex']),
@@ -77,6 +88,32 @@ export const connectedApplicationsApi = {
             headers: await protection(),
             schema: z.object({ state: z.enum(['reviewed', 'cancelled']) }),
         });
+    },
+    async inspectDownload(key: string, signal?: AbortSignal) {
+        const data = await apiClient.get(downloadPath(key), { schema: download, signal });
+        if (data.download_id !== key) throw new Error('Download unavailable');
+        return data;
+    },
+    async collect(data: z.infer<typeof download>, signal: AbortSignal) {
+        const { download_id: key, proof, filename } = download.parse(data);
+        const { blob, headers } = await apiClient.postBlob(downloadPath(key), { proof }, {
+            headers: await protection(), timeoutMs: null, signal,
+        });
+        if (signal.aborted || headers.get('Content-Type')?.split(';')[0] !== 'text/csv' ||
+            headers.get('Content-Disposition') !== 'attachment; filename="' + filename + '"') {
+            throw new Error('Download unavailable');
+        }
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        try {
+            anchor.href = url;
+            anchor.download = filename;
+            document.body.appendChild(anchor);
+            anchor.click();
+        } finally {
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
     },
     async signOutEverywhere() {
         await authApi.logoutAll();

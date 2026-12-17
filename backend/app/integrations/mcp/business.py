@@ -4,19 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.base import Base
 from app.models import IssueLink, KRIValueHistory, RiskAssetLink, RiskProcessLink, RiskQuestionnaireClarification
 
+from . import personal, registers
 from .binding import Unavailable
 from .material import digest
-from .records import DETAILS, MODULES, RESOURCES, Target
+from .records import MODULES, RESOURCES, Target, locked_row
 from .steps import Step
 
 INSERTS = {
+    **registers.INSERTS,
     "risks.create_risk": "risk",
     "controls.create_control": "control",
     "issues.create_issue": "issue",
@@ -36,6 +35,10 @@ def business_target(step: Step) -> Target:
     op = step.operation
     if op in INSERTS or op == BATCH:
         return Target(NEW, {"operation": op, "identity": digest(values)})
+    if account_target := personal.primary(step):
+        return account_target
+    if primary_record := registers.primary(step):
+        return primary_record
     if op == "executions.create_execution":
         return RESOURCES["control"].target(values.get("control_id"))
     if op == "risk_questionnaires.send_questionnaire_for_risk":
@@ -52,24 +55,6 @@ def business_target(step: Step) -> Target:
     if not primary:
         raise Unavailable
     return primary.target(step.parameters.get(primary.identifier), archived=op == "kris.restore_kri")
-
-
-async def locked_row(db: AsyncSession, model: type[Base], identifier: int, **relations: int) -> dict:
-    table = model.__table__
-    query = select(table).where(table.c.id == identifier)
-    for field, value in relations.items():
-        query = query.where(table.c[field] == value)
-    row = (await db.execute(query.with_for_update())).mappings().one_or_none()
-    if not row:
-        raise Unavailable
-    return jsonable_encoder(dict(row))
-
-
-async def lock_resource(db: AsyncSession, target: Target) -> dict:
-    entity = DETAILS.get(target.action)
-    if not entity:
-        raise Unavailable
-    return await locked_row(db, entity.model, target.parameters[entity.identifier])
 
 
 async def related_targets(db: AsyncSession, step: Step, before: dict) -> tuple[list[Target], dict]:
@@ -129,6 +114,7 @@ async def related_targets(db: AsyncSession, step: Step, before: dict) -> tuple[l
         versions["clarification"] = await locked_row(
             db, RiskQuestionnaireClarification, fields["clarification_id"], questionnaire_id=fields["questionnaire_id"]
         )
+    await registers.relationships(db, step, add, versions)
     # Stable lock order and bounded review material for a single action.
     if len(related) > 100:
         raise Unavailable
@@ -159,6 +145,8 @@ def describe_changes(step: Step, before: dict, after: dict, state: str, versions
     op = step.operation
     values = data_for(step)
     previous = before
+    if personal.primary(step):
+        return personal.describe(step, before, after)
     if op == "kris.correct_history_entry":
         previous = versions["measurement"]
     if op in {"issues.approve_exception", "issues.revoke_exception", "issues.request_exception"}:
@@ -225,6 +213,8 @@ def describe_changes(step: Step, before: dict, after: dict, state: str, versions
         previous = {**before, "value": before.get("current_value")}
     if op == "risk_questionnaires.update_questionnaire_draft" or op == "risk_questionnaires.submit_questionnaire":
         previous = {**before, "answers": before.get("answers") or before.get("draft_answers")}
+    if op.split(".")[0] in registers.REGISTER_MODULES:
+        return registers.changes(step, previous, after, proposed, versions)
     return {key: {"before": previous.get(key), "after": value} for key, value in proposed.items()}
 
 

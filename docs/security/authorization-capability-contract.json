@@ -3,6 +3,7 @@
  "last_reviewed": "2026-10-02",
  "last_architecture_refactor_reviewed": "2026-12-17",
  "architecture_refactor_notes": [
+  "2026-12-17 — ICT changes require separate ownership, relationship and child checks. Quality summaries count visible rows only. One-use report collection rechecks the same user, link, current source and download permissions. Inbox updates bind the exact selection.",
   "2026-12-17 — Linked actions check each related record and the underlying approval action. Historical KRI corrections require a visible history entry. Committees and briefing data use separate protected projections. Questionnaire batches stop on any skipped recipient.",
   "2026-12-17 — Private change plans bind exact values, link, scope and observed effects. Authenticated browser review needs the same user and a session-bound proof. Per-step rechecks and atomic receipts preserve existing approvals, independent resolution and revocation.",
   "2026-12-17 — Private MCP read tools use the registered web route guards and response projections. Existing grants lose removed role and scope access. New or restored rights require another sign-in. Only Platform Admin can reduce integration limits, inspect link activity or revoke another account’s link.",

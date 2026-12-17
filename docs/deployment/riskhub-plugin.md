@@ -194,3 +194,22 @@ Confirm the two reviews independently. Check the history, inbox, approval queue
 and outbox for a single effect. Repeat with an ineligible batch recipient and
 check no delivery was committed. Preserve only redacted evidence in the
 release comparison records.
+
+## Test a personal report
+
+Use synthetic data and a user with both source and report permissions.
+Prepare the same CSV and filters through the web app and both linked clients.
+Collect the files in the personal settings screen and compare their contents,
+accounting for the report generation time. Attempt to reuse the link, open it
+under another account and collect after withdrawing report rights. Each attempt
+must fail. The URL alone cannot authorize a download. Report data stays in the
+browser download flow. Keep temporary storage private and provision space for
+the largest native report. Exports above 2 MiB use temporary file storage
+during generation. All links for one account share a preparation limit based
+on the report rate policy (five per minute by default). ICT quality calls
+share the configured data-quality limit (30 per minute by default). A dropped response requires a new request.
+
+Review an ICT proposal with the requester and a different eligible reviewer.
+Verify the approved register before and after the decision. Use an account
+outside the department to verify that the plugin reports only visible quality
+violations. Test the ability to read a vendor and to read its contracts separately.

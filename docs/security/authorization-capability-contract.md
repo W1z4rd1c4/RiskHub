@@ -40,6 +40,20 @@ is a separate change from reading its history. A batch that skips any recipient
 cannot execute. Each committee view and each component of a briefing has its own
 authorization check. A missing component cannot contribute a zero to a total.
 
+Linked ICT actions use eligible owner and department pickers and verify both
+ends of each relationship. A record-only Vendor owner gains no authority over
+contracts or other Vendors. ICT quality answers count only the rows available
+to the caller. Bulk inbox changes must update the precise reviewed set.
+
+A native export uses the corresponding web route at preparation and again
+at collection. Both aliases for a report honor the same plugin restrictions.
+Only the original user with an active link may inspect a download through
+`GET /api/v1/auth/connections/downloads/{download_id}`. Collection uses POST
+at the same address with browser authentication, trusted origin, CSRF check
+and a proof bound to that browser session. The reference expires after ten
+minutes or one successful collection. No file or reusable access token lives
+in the URL. No third-party transmission is available.
+
 Asset, Process and Vendor detail pages link a related record when the
 relationship includes a resolved name and the user has read access to
 that register. An unresolved link stays descriptive and never exposes a

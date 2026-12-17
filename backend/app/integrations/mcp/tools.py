@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.plugin_access import reauthentication_required
 
-from . import briefing, material, plans
+from . import briefing, exports, material, plans
 from .authority import LinkDenied
 from .binding import Unavailable, contract
 from .interactive import Invocation
@@ -120,13 +120,19 @@ def descriptors() -> list[dict]:
             "description": "Get the accepted fields and filters for an action before using a task tool.",
             "inputSchema": {
                 "type": "object",
-                "properties": {"operation": {"type": "string", "enum": sorted(available_reads() | change_actions())}},
+                "properties": {
+                    "operation": {
+                        "type": "string",
+                        "enum": sorted(available_reads() | change_actions() | exports.actions()),
+                    }
+                },
                 "required": ["operation"],
                 "additionalProperties": False,
             },
             "annotations": READ_HINTS,
         },
         briefing.descriptor(),
+        exports.descriptor(),
         *read_tools(),
         *_plan_tools(),
     ]
@@ -162,10 +168,13 @@ async def call(db: AsyncSession, context: Invocation, name: str, arguments: dict
             if change:
                 check_limits(context, change)
                 return Result("tools.describe", {"action": change.key, **describe(change)})
-            operation = available_reads().get(arguments["operation"])
+            operation = (available_reads() | exports.actions()).get(arguments["operation"])
             if not operation:
                 raise Unavailable
-            check_limits(context, operation)
+            if operation.mode == "export":
+                exports.authorized(context, operation.key)
+            else:
+                check_limits(context, operation)
             return Result("tools.describe", {"action": operation.key, "parameters": contract(operation)["parameters"]})
         if name == PLAN:
             preview = await plans.plan(db, context, arguments)
@@ -182,6 +191,9 @@ async def call(db: AsyncSession, context: Invocation, name: str, arguments: dict
             progress = await plans.execute(db, context, identifier, status_only=name == STATUS)
             return Result("plan.status" if name == STATUS else "plan.execute", progress, progress["state"], identifier)
         try:
+            if name == exports.NAME:
+                op, info = await exports.prepare(db, context, arguments)
+                return Result(op.key, info, "prepared", info["download_id"])
             if name == briefing.NAME:
                 return Result("risks.briefing", await briefing.build(db, context, arguments))
             op, data = await read(db, context, name, arguments)

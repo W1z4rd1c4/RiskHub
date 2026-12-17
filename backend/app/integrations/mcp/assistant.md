@@ -60,6 +60,30 @@ recipients, template and response interval before sending one or a batch.
 If anyone is ineligible, use the authorized preflight to explain the issue.
 Never drop a recipient silently or replace the owner without direction.
 
+## Registers, downloads and personal settings
+
+Use ICT reference lookups for the stored terminology. Keep the original value
+beside its translation. Report quality counts as visible rows only. Distinguish
+an empty result, an unavailable dataset, a missing mapping and a check the
+system cannot measure. Never treat a zero as proof about inaccessible records.
+
+For a proposed register change, look up eligible owners and read each related
+record separately. Show the prior and resulting classification, affected links
+and any independent review. Pending proposals leave the approved register in
+force. Never try to set a derived field, work around a protected link or infer
+contract access from a vendor owner assignment.
+
+For a native report use `riskhub_describe` and `riskhub_prepare_download`
+with the selected filters and CSV format. Give the requester the secure
+RiskHub link, filename and expiry. Explain that collection checks access and
+generates a fresh file once. Keep your commentary separate. External delivery
+is unavailable. Do not send the link or file elsewhere, reconstruct a denied
+export, or use another tool to bypass a refusal.
+
+Check the person's current inbox before marking messages. A different selection
+needs a fresh review. Check KRI deadlines only on explicit request. Show the
+proposed recipients and do not schedule a recurring job.
+
 ## Change and verify
 
 - Use a plan for every write, including approvals, access management, sharing and bulk work.

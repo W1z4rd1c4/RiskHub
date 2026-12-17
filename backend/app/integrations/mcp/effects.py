@@ -19,13 +19,13 @@ from app.services.plugin_access import attenuate, baseline, constrained_actor
 from app.services.risk_levels import risk_score_change_set
 from app.services.transaction_boundary import commit_service_boundary
 
-from . import business
+from . import business, personal, registers
 from .binding import Bound, Unavailable, WebResult, dispatch, isolated_unit
 from .catalog import Operation
 from .interactive import Invocation
 from .material import digest, private_reference
 from .reads import available_reads, check_limits, sanitize
-from .records import DETAILS, RESOURCES, Target
+from .records import DETAILS, RESOURCES, Target, lock_resource, locked_row
 from .steps import Step, change_actions, validate
 
 
@@ -50,7 +50,7 @@ class Changes:
                         (row.template_key, row.template_version, (row.due_at - row.sent_at).total_seconds() / 86400)
                     )
                     self.recipients.add(row.assigned_to_user_id)
-                if isinstance(row, Notification) and row.user_id:
+                if isinstance(row, Notification) and row.user_id and action == "create":
                     self.recipients.add(row.user_id)
                 if isinstance(row, OutboxEvent):
                     self.routing.add(row.event_type)
@@ -78,12 +78,12 @@ class Outcome:
         return digest([self.preview, self.version, self.target])
 
 
-async def subject(db: AsyncSession, context: Invocation) -> User:
+async def subject(db: AsyncSession, context: Invocation, *, project: bool = False) -> User:
     account = await lock_session_user(db, user_id=context.actor.id)
     if not account:
         raise Unavailable
     reduced = attenuate(context.link.baseline, baseline(account, context.policy.blocked))
-    actor = constrained_actor(account, reduced)
+    actor = constrained_actor(account, reduced, project=project)
     if not actor:
         raise Unavailable
     return actor
@@ -94,6 +94,8 @@ async def inspect_target(db: AsyncSession, context: Invocation, actor: User, tar
     if not op:
         raise Unavailable
     check_limits(context, op)
+    if op.key == personal.INBOX:
+        return await personal.selection(db, actor, target)
     response = await dispatch(Bound(op, actor, db, context.settings), target.parameters)
     if not isinstance(response.payload, dict):
         raise Unavailable
@@ -111,6 +113,9 @@ async def snapshot(
 ) -> tuple[dict, dict, str]:
     # Prove visibility first, then lock and re-read. Internal versions are
     # fingerprint inputs, never a source of additional model-visible fields.
+    if target.action in personal.TARGETS:
+        current = await inspect_target(db, context, actor, target)
+        return current, {}, digest(current)
     if target.action == business.NEW:
         return {}, {}, digest(target.locator())
     await verify_visibility(db, context, target.locator())
@@ -154,15 +159,17 @@ async def snapshot(
         resource = RESOURCES.get(request["resource_type"].value)
         if resource and request["resource_id"] is not None:
             # Equal timestamps alone cannot establish that the target is unchanged.
-            resource_version = await business.locked_row(db, resource.model, request["resource_id"])
+            resource_version = await locked_row(db, resource.model, request["resource_id"])
         version = digest(jsonable_encoder([dict(request), resource_version]))
     else:
-        version = digest(await business.lock_resource(db, target))
+        version = digest(await lock_resource(db, target))
     before = await inspect_target(db, context, actor, target)
     if step.operation == "approvals.approve_request":
         # The approval itself is authorized by the web queue. Also apply
         # integration restrictions on the mutation the decision would make.
         check_approval_limits(context, before.get("resource_type"), before.get("action_type"))
+        if governed := before.get("governed_mutation"):
+            registers.check_governed(context, governed)
         if before.get("resource_type") == "kri":
             pending = before.get("pending_changes") or {}
             if "history_entry_id" in pending:
@@ -176,6 +183,8 @@ async def snapshot(
 def check_approval_limits(context: Invocation, kind: str | None, verb: str | None) -> None:
     resource = RESOURCES.get(kind or "")
     action = {"edit": "update", "delete": "delete", "create": "create"}.get(verb or "")
+    if verb == "delete" and resource and resource.module in registers.REGISTER_MODULES:
+        action = "archive"
     if resource is None or not action:
         raise Unavailable
     op = change_actions().get(f"{resource.module}.{action}_{kind}")
@@ -202,6 +211,8 @@ def _decision(step: Step, web: WebResult) -> str:
 
 
 def _routine(step: Step, before: dict, outcome: str) -> bool:
+    if step.operation in {personal.READ, personal.UNREAD, "preferences.update_preferences"}:
+        return outcome == "applied"
     if step.operation != "risks.update_risk" or before.get("is_priority") or outcome != "applied":
         return False
     values = step.values
@@ -242,7 +253,10 @@ def _viewer_label(context: Invocation, actor: User, key: str, value: Any, source
     if type(value) is not int or (key != "id" and not key.endswith("_id")):
         return value
     field = key.removesuffix("_id")
+    field = field.removesuffix("_user")
     item = source.get(field)
+    if source.get(key) == value and isinstance(item, dict) and item.get("name"):
+        return item["name"]
     if isinstance(item, dict) and item.get("id") == value and item.get("name"):
         return item["name"]
     if source.get(key) == value and source.get(field + "_name"):
@@ -295,6 +309,10 @@ def summarize(
         changed.pop("due_at", None)
         changed["due_days_after_sending"] = {"before": None, "after": interval}
         changed["template"] = {"before": None, "after": f"{template} · {revision}"}
+    for impact in versions.get("related_classification", ()):
+        changed.setdefault("related_classification", {"before": [], "after": []})
+        for side in ("before", "after"):
+            changed["related_classification"][side].append({"name": impact["name"], **impact[side]})
     if related:
         removing = op.method == "DELETE"
         changed["related_records"] = {"before": related if removing else None, "after": None if removing else related}
@@ -302,6 +320,8 @@ def summarize(
         pair["before"] = _viewer_label(context, actor, key, pair["before"], before)
         pair["after"] = _viewer_label(context, actor, key, pair["after"], after)
     proposal = None
+    if "proposal" in versions:
+        proposal = _viewer_label(context, actor, "proposal", versions["proposal"], {})
     if op.module == "approvals" and op.key != "approvals.create_approval_request":
         proposal = _viewer_label(
             context,
@@ -311,11 +331,13 @@ def summarize(
                 "action": before.get("action_type"),
                 "reason": before.get("reason"),
                 "requested_by": before.get("requested_by_name"),
-                "changes": before.get("pending_changes") or before.get("governed_mutation"),
+                "changes": before.get("governed_mutation") or before.get("pending_changes"),
             },
             before,
         )
     label = business.title(step, before, after)
+    if versions.get("child_label"):
+        label = f"{label} · {versions['child_label']}"
     return {
         "operation": op.key,
         "target": label,
@@ -326,7 +348,7 @@ def summarize(
             _routine(step, before, state)
             and not effects.recipients
             and not effects.routing
-            and set(effects.counts) <= {"create.activity_logs", "update.risks"}
+            and set(effects.counts) <= {"create.activity_logs", "update.risks", "update.users", "update.notifications"}
         ),
         "depends_on": step.depends_on,
         "effects": dict(sorted(effects.counts.items())),
@@ -346,13 +368,18 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
     check_limits(context, op)
     observed = Changes()
     async with isolated_unit(db, release=expected is not None) as unit:
-        actor = await subject(unit, context)
+        # Resolving a proposal refreshes the requester and can expire ORM
+        # relationships on the same user. Keep the checked context independent
+        # of that refresh, while retaining the account lock in this transaction.
+        actor = await subject(unit, context, project=op.module == "approvals")
         target = business.business_target(step)
         before, scores, version = await snapshot(unit, context, actor, target, step)
         if op.key == "approvals.create_approval_request":
             fields = business.data_for(step)
             check_approval_limits(context, fields.get("resource_type"), fields.get("action_type", "delete"))
         additional, versions = await business.related_targets(unit, step, before)
+        if op.module in registers.REGISTER_MODULES:
+            await registers.inspect_inputs(unit, context, actor, step, versions)
         if "measurement" in versions:
             # Even a pending correction must not disclose a historical value
             # through a preview if the history projection is unavailable.
@@ -375,13 +402,16 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
                 raise Unavailable
             versions["measurement"] = visible
         labels = []
+        classifications = []
         for item in additional:
             await verify_visibility(unit, context, item.locator())
-            record = await business.lock_resource(unit, item)
+            record = await lock_resource(unit, item)
             projected = await inspect_target(unit, context, actor, item)
             label = DETAILS[item.action].title(projected)
             if not label:
                 raise Unavailable
+            if item.action in {"vendors.get_vendor", "assets.get_asset", "processes.get_process"}:
+                classifications.append((item, label, registers.classification(projected)))
             if item.action == "vendors.get_vendor" and op.module == "kris":
                 versions.setdefault("vendor_labels", {})[item.parameters["vendor_id"]] = label
             else:
@@ -391,6 +421,8 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
         sql_event.listen(unit.sync_session, "before_flush", observed.capture)
         result = await dispatch(Bound(op, actor, unit, context.settings), step.parameters, step.values)
         await unit.flush()
+        if op.key == personal.ALL and unit.info.get("updated_inbox") != unit.info.get("reviewed_inbox"):
+            raise Unavailable
         payload = result.payload if isinstance(result.payload, dict) else {}
         # A service may still have the former relationship in its identity
         # map after reassignment. Project the saved state as a fresh web read.
@@ -398,6 +430,32 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
             projected = await verify_visibility(unit, context, RESOURCES["issue"].target(payload.get("id")).locator())
             result = WebResult(result.status, projected, result.media_type)
             payload = projected
+        if op.module in registers.REGISTER_MODULES or op.key in registers.GOVERNED.values():
+            if _decision(step, result) == "pending":
+                proposal = await verify_visibility(
+                    unit,
+                    context,
+                    Target("approvals.get_approval_request", {"approval_id": payload["approval_id"]}).locator(),
+                )
+                if governed := proposal.get("governed_mutation"):
+                    registers.check_governed(context, governed)
+                versions["proposal"] = registers.protected_projection(proposal)
+            else:
+                saved = business.result_target(step, target, payload, "applied")
+                current = await verify_visibility(unit, context, saved.locator())
+                versions["classification"] = registers.classification(current)
+                for item, name, prior in classifications:
+                    current = await verify_visibility(unit, context, item.locator())
+                    resulting = registers.classification(current)
+                    changed_keys = sorted(key for key in resulting if prior.get(key) != resulting[key])
+                    if changed_keys:
+                        versions.setdefault("related_classification", []).append(
+                            {
+                                "name": name,
+                                "before": {key: prior.get(key) for key in changed_keys},
+                                "after": {key: resulting[key] for key in changed_keys},
+                            }
+                        )
         targets = []
         if op.key == business.BATCH:
             if (

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
-from app.integrations.mcp import plans
+from app.integrations.mcp import exports, plans
 from app.integrations.mcp.authority import LinkDenied
 from app.integrations.mcp.binding import Unavailable
 from app.integrations.mcp.links import decide, denied_browser_request, disconnect, list_personal
@@ -165,3 +165,46 @@ async def decide_linked_plan(
     except (LinkDenied, Unavailable) as exc:
         await denied_browser_request(db, actor_id, "plan.review")
         raise HTTPException(404, "Review unavailable") from exc
+
+
+@router.get("/connections/downloads/{download_id}")
+async def inspect_linked_export(
+    download_id: UUID,
+    request: Request,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    actor_id = user.id
+    try:
+        if len(request.headers.getlist("authorization")) != 1:
+            raise Unavailable
+        return await exports.inspect(db, settings, user, download_id, request.headers["authorization"])
+    except (LinkDenied, Unavailable) as exc:
+        await denied_browser_request(db, actor_id, "export.inspect")
+        raise HTTPException(404, "Download unavailable") from exc
+
+
+@router.post(
+    "/connections/downloads/{download_id}", response_class=Response, responses={200: {"content": {"text/csv": {}}}}
+)
+async def collect_linked_export(
+    download_id: UUID,
+    body: exports.Collection,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    actor_id = user.id
+    if not valid_browser_request(request, settings):
+        await denied_browser_request(db, actor_id, "export.collect")
+        raise HTTPException(403, "Invalid browser request")
+    try:
+        return await exports.collect(db, settings, user, download_id, request.headers["authorization"], body)
+    except (LinkDenied, Unavailable) as exc:
+        await denied_browser_request(db, actor_id, "export.collect")
+        raise HTTPException(404, "Download unavailable") from exc

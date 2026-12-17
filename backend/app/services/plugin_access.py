@@ -86,7 +86,7 @@ def reauthentication_required(user: User, grant: dict, blocked: list[str]) -> bo
     )
 
 
-def constrained_actor(user: User, grant: dict, *, scoped_read: bool = False) -> User | None:
+def constrained_actor(user: User, grant: dict, *, scoped_read: bool = False, project: bool = False) -> User | None:
     """Use the web actor unchanged, or an unattached view with only the common authority.
 
     Never swap an attached ORM role or mutate a role that may be shared by other
@@ -101,7 +101,7 @@ def constrained_actor(user: User, grant: dict, *, scoped_read: bool = False) -> 
     old, now = _departments(grant), live["departments"]
     if old != now and (not old or now is not None):
         return None
-    if live["permissions"] == grant["permissions"] and old == now:
+    if not project and live["permissions"] == grant["permissions"] and old == now:
         return user
     actor = User()
     for field in (

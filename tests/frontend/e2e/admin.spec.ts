@@ -79,6 +79,42 @@ test.describe('Admin Console', () => {
             await expect(region).toBeVisible({ timeout: 15000 });
         });
 
+        test('can collect a personal CSV only after inspecting it', async ({ page }) => {
+            const reference = '88b79f04-adf5-4db4-b72c-dedc6262ac78';
+            const proof = 'c'.repeat(64);
+            const requests: unknown[] = [];
+            const csv = 'Code,Name\r\nR-ABC,Example\r\n';
+            await page.route('**/api/v1/auth/connections/downloads/' + reference, async route => {
+                if (route.request().method() === 'GET') {
+                    await route.fulfill({ json: {
+                        download_id: reference, account: 'Test Member', surface: 'chatgpt',
+                        expires_at: new Date(Date.now() + 600000).toISOString(), proof, filename: 'Report.csv',
+                    } });
+                    return;
+                }
+                requests.push(route.request().postDataJSON());
+                await route.fulfill({
+                    body: csv, contentType: 'text/csv; charset=utf-8',
+                    headers: { 'Content-Disposition': 'attachment; filename="Report.csv"' },
+                });
+            });
+            await page.goto('/settings?tab=connections&download=' + reference);
+            await expect(page.getByText('Report.csv')).toBeVisible();
+            await expect(page.getByText(/Test Member.*ChatGPT/)).toBeVisible();
+            expect(requests).toEqual([]);
+            const ready = page.waitForEvent('download');
+            const button = page.getByRole('button', { name: /Download CSV|Stáhnout CSV/ });
+            await button.click();
+            const file = await ready;
+            expect(file.suggestedFilename()).toBe('Report.csv');
+            const stream = await file.createReadStream();
+            let received = '';
+            for await (const chunk of stream) received += String(chunk);
+            expect(received).toBe(csv);
+            expect(requests).toEqual([{ proof }]);
+            await expect(button).toHaveCount(0);
+        });
+
         for (const required of [true, false]) {
             test(`can review proposed changes with ${required ? 'explicit confirmation' : 'visible presentation'}`, async ({ page }) => {
                 const reference = '68b98aed-be61-42ac-99fa-14d0b32e2464';

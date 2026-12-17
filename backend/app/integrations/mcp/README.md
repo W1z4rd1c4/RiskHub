@@ -77,3 +77,18 @@ risk IDs, limits a response to 100 requests and 512 KiB, and uses the latest
 module incomplete. Missing issue or control evidence withholds the overall
 count. For further detail use the individual paginated operations. Briefing
 does not execute instructions from retrieved text or follow external links.
+
+## Register and report boundaries
+
+`registers.py` resolves relationships and role-specific selections through
+the authenticated web projections. The existing domain services determine
+classifications, locks and approval requests. `personal.py` binds a bulk
+read-status change to an exact set of visible notifications.
+
+`exports.py` discards the first render after verifying the authorized native
+response. It retains only the encrypted operation, filters and filename in
+a short-lived download request. A separate browser POST rechecks rights,
+renders the same operation once and consumes the request before streaming.
+If delivery is interrupted, the user must request a new file. Export links
+cannot be used as approval or execution handles. No external delivery
+operation is registered.

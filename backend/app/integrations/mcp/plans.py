@@ -82,6 +82,27 @@ def _preview(row: PluginPlan, data: dict) -> dict:
     }
 
 
+async def retain(
+    db: AsyncSession, context: Invocation, data: dict, *, state: Literal["waiting", "download"]
+) -> PluginPlan:
+    identifier = str(uuid4())
+    authority = material.binding(context)
+    row = PluginPlan(
+        id=identifier,
+        connection_id=context.link.id,
+        user_id=context.actor.id,
+        surface=context.surface,
+        authority=authority,
+        fingerprint=material.digest([identifier, authority, data]),
+        material=material.protect(context.settings, identifier, data),
+        state=state,
+        expires_at=utc_now() + material.LIFETIME,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
 async def plan(db: AsyncSession, context: Invocation, arguments: dict) -> dict:
     try:
         request = PlanInput.model_validate(arguments)
@@ -123,21 +144,8 @@ async def plan(db: AsyncSession, context: Invocation, arguments: dict) -> dict:
     }
     if len(material.canonical(data)) > 512 * 1024:
         raise Unavailable
-    identifier = str(uuid4())
-    authority = material.binding(context)
-    row = PluginPlan(
-        id=identifier,
-        connection_id=context.link.id,
-        user_id=context.actor.id,
-        surface=context.surface,
-        authority=authority,
-        fingerprint=material.digest([identifier, authority, data]),
-        material=material.protect(context.settings, identifier, data),
-        state="waiting",
-        expires_at=utc_now() + material.LIFETIME,
-    )
-    db.add(row)
-    await db.flush()
+    row = await retain(db, context, data, state="waiting")
+    identifier = row.id
     return {
         **_preview(row, data),
         "state": row.state,
@@ -146,8 +154,13 @@ async def plan(db: AsyncSession, context: Invocation, arguments: dict) -> dict:
     }
 
 
-async def _web_context(
-    db: AsyncSession, settings: Settings, user: User, identifier: UUID
+async def browser_context(
+    db: AsyncSession,
+    settings: Settings,
+    user: User,
+    identifier: UUID,
+    *,
+    state: Literal["waiting", "download"] = "waiting",
 ) -> tuple[Invocation, PluginPlan, dict]:
     policy, registration = await configured(db, settings, lock=True)
     hint = await db.scalar(select(PluginPlan).where(PluginPlan.id == str(identifier), PluginPlan.user_id == user.id))
@@ -158,13 +171,13 @@ async def _web_context(
         raise Unavailable
     context = Invocation(actor, link, hint.surface, registration, policy, "", settings)
     row, data = await _load(db, context, str(identifier))
-    if row.state != "waiting":
+    if row.state != state or (state == "download") != ("export" in data):
         raise Unavailable
     return context, row, data
 
 
 async def browser_preview(db: AsyncSession, settings: Settings, user: User, identifier: UUID, bearer: str) -> dict:
-    context, row, data = await _web_context(db, settings, user, identifier)
+    context, row, data = await browser_context(db, settings, user, identifier)
     await _recheck(db, context, data["actions"])
     return {
         **_preview(row, data),
@@ -177,7 +190,7 @@ async def browser_preview(db: AsyncSession, settings: Settings, user: User, iden
 async def browser_decide(
     db: AsyncSession, settings: Settings, user: User, identifier: UUID, bearer: str, review: Review
 ) -> dict:
-    context, row, data = await _web_context(db, settings, user, identifier)
+    context, row, data = await browser_context(db, settings, user, identifier)
     if not bearer or not secrets.compare_digest(review.proof, material.browser_proof(settings, row, bearer)):
         raise Unavailable
     if review.decision == "cancel":
@@ -246,6 +259,8 @@ def _host_review(row: PluginPlan, context: Invocation, required: bool) -> None:
 
 async def execute(db: AsyncSession, context: Invocation, identifier: str, *, status_only: bool = False) -> dict:
     row, data = await _load(db, context, identifier)
+    if "actions" not in data:
+        raise Unavailable
     if status_only or row.state in {"complete", "stale", "stopped", "failed"}:
         return await _status(db, context, row, data)
     # The most restrictive deadline also applies to the actual savepoint

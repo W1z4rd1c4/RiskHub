@@ -76,6 +76,19 @@ measurement exists. A shared overdue issue counts once in a briefing and retains
 each visible relationship. The Risk Committee and ICT Committee have separate
 entitlements. A request for analysis alone creates no proposals or deliveries.
 
+Linked ICT requests use current owner eligibility and the ordinary approval
+scenarios. A pending creation has no operational record. A protected edit
+leaves the approved record in force until independent approval. The linked
+data-quality summary counts only inspectable violations. The web oversight
+screen continues to show its global counts and filtered drill-down.
+
+A linked report request gives the requester a personal, single-use link.
+RiskHub regenerates the selected CSV under current access when the requester
+collects it. External distribution is unavailable. Each person sees only their
+own preferences and visible notifications. A change to the unread selection
+invalidates a pending bulk action. A manual deadline check uses the normal
+reminder permissions, delivery preferences and deduplication rules.
+
 Sending a questionnaire requires review of each recipient and the deadline interval.
 A skipped recipient stops the batch before delivery. Reading history does not open a
 questionnaire. Only the assigned respondent may take the open or submit action under

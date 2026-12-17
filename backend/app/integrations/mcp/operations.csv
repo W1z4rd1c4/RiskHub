@@ -65,6 +65,8 @@ assets,delete_asset_vendor_link,DELETE,/assets/{asset_id}/vendor-links/{link_id}
 auth,get_auth_config,GET,/auth/config,internal,360
 auth,connected_applications,GET,/auth/connections,read,362
 auth,decide_connection,POST,/auth/connections/consent,handoff,360
+auth,inspect_linked_export,GET,/auth/connections/downloads/{download_id},handoff,389
+auth,collect_linked_export,POST,/auth/connections/downloads/{download_id},handoff,389
 auth,review_linked_plan,GET,/auth/connections/plans/{plan_id},handoff,369
 auth,decide_linked_plan,POST,/auth/connections/plans/{plan_id},handoff,369
 auth,disconnect_application,POST,/auth/connections/{connection_id}/disconnect,handoff,362
