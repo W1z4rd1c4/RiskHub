@@ -281,7 +281,7 @@ async def _start_scheduler_as_leader(
         profile, registered_job_ids = setup_scheduler()
         runtime_state.scheduler.start()
         await mark_runtime_started()
-    except Exception:
+    except BaseException:
         if runtime_state.scheduler.running:
             try:
                 runtime_state.scheduler.shutdown(wait=False)

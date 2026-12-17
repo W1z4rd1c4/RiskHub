@@ -64,12 +64,28 @@ export function RiskCommitteeLoadingState() {
     );
 }
 
-export function RiskCommitteeErrorState({ message, t }: { message: string | null; t: SafeTFunction }) {
+export function RiskCommitteeErrorState({
+    isRetrying,
+    message,
+    onRetry,
+    t,
+}: {
+    isRetrying?: boolean;
+    message: string | null;
+    onRetry?: () => void;
+    t: SafeTFunction;
+}) {
     return (
         <div className="space-y-6">
             <QuarterlyComparisonWidget />
             {message ? (
-                <ErrorState layout="section" message={message} className={cardClassName()} />
+                <ErrorState
+                    layout="section"
+                    message={message}
+                    onRetry={onRetry}
+                    isRetrying={isRetrying}
+                    className={cardClassName()}
+                />
             ) : (
                 <EmptyState layout="section" title={t('risk_committee.no_summary_data')} className={cardClassName()} />
             )}

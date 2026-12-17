@@ -31,6 +31,8 @@ describe('initial locale loading', () => {
         })));
 
         expect(requestedLanguages).toEqual(['cs']);
+        expect(services.languageUtils.toResolveHierarchy('cs-CZ')).not.toContain('en');
+        expect(services.languageUtils.toResolveHierarchy('cs_CZ')).not.toContain('en');
         expect(services.languageUtils.toResolveHierarchy('en')).toEqual(['en']);
         expect(services.languageUtils.toResolveHierarchy('de')).toEqual(['en']);
     });

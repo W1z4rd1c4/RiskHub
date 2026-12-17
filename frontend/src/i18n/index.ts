@@ -116,7 +116,7 @@ export function normalizeSupportedLanguage(language?: string | null): SupportedL
 
 function fallbackLanguages(language?: string): SupportedLanguage[] {
     if (!language) return ['en'];
-    const baseLanguage = language.toLowerCase().split('-')[0];
+    const baseLanguage = language.toLowerCase().split(/[-_]/)[0];
     return SUPPORTED_LANGUAGES.includes(baseLanguage as SupportedLanguage) ? [] : ['en'];
 }
 

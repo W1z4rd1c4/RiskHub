@@ -19,6 +19,7 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
 import { RelatedRegisterName } from '../detail/RelatedRegisterName';
 import { closedListLabel } from '@/lib/closedListLabels';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { assetApi } from '@/services/assetApi';
 import { logError } from '@/services/logger';
@@ -125,6 +126,7 @@ function VendorRegisterLinksSectionContent({ vendorId, vendorName, capabilities 
         await Promise.all([
             queryClient.invalidateQueries({ queryKey: ictRegisterKeys.vendorAssetLinks(vendorId) }),
             queryClient.invalidateQueries({ queryKey: ictRegisterKeys.vendorProcessLinks(vendorId) }),
+            invalidateCommitteeQueries(queryClient),
         ]);
     };
 

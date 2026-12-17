@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '@/contexts/AuthContext';
 import { FeedbackProvider } from '@/contexts/FeedbackContext';
@@ -96,13 +96,15 @@ function setup(testCase: typeof registers[number], refreshOnRetry = false, secon
     if (refreshOnRetry) server.use(http.post('*/api/v1/auth/refresh', () => HttpResponse.json({
         access_token: 'rotated-restore-token', token_type: 'bearer', user: mockAuthUser,
     })));
+    const queryClient = createTestQueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     const router = createMemoryRouter([{ path: `/${testCase.collection}`, element: testCase.element }], {
         initialEntries: [`/${testCase.collection}?page=2&source=restore`],
     });
-    render(<QueryClientProvider client={createTestQueryClient()}><AuthProvider><LanguageProvider><FeedbackProvider>
+    render(<QueryClientProvider client={queryClient}><AuthProvider><LanguageProvider><FeedbackProvider>
         <RouterProvider router={router} />
     </FeedbackProvider></LanguageProvider></AuthProvider></QueryClientProvider>);
-    return { router, restored, reads: () => reads, succeed: () => { fail = false; }, pauseUntil: (pending: Promise<void>) => { pauseSuccess = pending; } };
+    return { router, restored, invalidateSpy, reads: () => reads, succeed: () => { fail = false; }, pauseUntil: (pending: Promise<void>) => { pauseSuccess = pending; } };
 }
 
 describe.each(registers)('$collection captured row restore Retry', (testCase) => {
@@ -112,6 +114,8 @@ describe.each(registers)('$collection captured row restore Retry', (testCase) =>
         const retry = await screen.findByRole('button', { name: 'Retry' });
         const readsAfterFailure = context.reads();
         expect(context.restored).toEqual([7]);
+        expect(context.invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(context.invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
         expect(screen.getByRole('button', { name: 'Restore Captured record' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
         expect(context.router.state.location.search).toBe('?page=2&source=restore');
@@ -123,6 +127,8 @@ describe.each(registers)('$collection captured row restore Retry', (testCase) =>
         fireEvent.click(retry);
         await waitFor(() => expect(context.restored).toEqual([7, 7]));
         await waitFor(() => expect(context.reads()).toBe(readsAfterFailure + 1));
+        expect(context.invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(context.invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
         expect(context.router.state.location.search).toBe('?page=2&source=restore');
     });
 

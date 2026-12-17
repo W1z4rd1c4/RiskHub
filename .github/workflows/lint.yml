@@ -227,11 +227,11 @@ jobs:
     name: Frontend + Repo Contracts
     runs-on: ubuntu-latest
     needs: [frontend-unit-tests]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() || needs.frontend-unit-tests.result != 'success' }}
 
     steps:
       - name: Require Frontend Unit Tests
-        if: needs.frontend-unit-tests.result != 'success'
+        if: ${{ always() && needs.frontend-unit-tests.result != 'success' }}
         env:
           FRONTEND_UNIT_TESTS_RESULT: ${{ needs.frontend-unit-tests.result }}
         run: |

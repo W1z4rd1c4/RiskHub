@@ -40,8 +40,8 @@ def _clear_local_caches() -> None:
 
 def configure_config_cache_redis(redis: Any | None) -> None:
     """Attach (or detach) an explicit Redis client for cross-worker config cache invalidation."""
-    global _cache_generation, _configured_redis, _observed_redis_epoch
-    _cache_generation += 1
+    global _configured_redis, _observed_redis_epoch
+    _clear_local_caches()
     _configured_redis = redis
     _observed_redis_epoch = None
 
@@ -91,6 +91,7 @@ async def _bump_redis_epoch(client: Any) -> None:
         new_epoch = await incr_fn(_REDIS_EPOCH_KEY)
     except Exception:
         return
+    _clear_local_caches()
     _observed_redis_epoch = str(new_epoch)
 
 

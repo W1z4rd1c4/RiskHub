@@ -1227,4 +1227,76 @@ describe('ApprovalsPage workbench continuity', () => {
         expect(screen.getByTestId('location')).not.toHaveTextContent('uncommitted');
         void user;
     });
+
+    it('cancels a pending search debounce on browser Back across tabs and pages with identical q', async () => {
+        server.use(
+            http.get('*/api/v1/approvals', ({ request }) => {
+                const skip = Number(new URL(request.url).searchParams.get('skip') ?? 0);
+                return HttpResponse.json({
+                    items: [approval],
+                    total: 250,
+                    skip,
+                    limit: 100,
+                    skipped_corrupt_payloads: 0,
+                });
+            }),
+        );
+        renderPage([
+            '/approvals?tab=pending',
+            '/approvals?tab=all',
+            '/approvals?tab=all&q=alpha',
+            '/approvals?tab=all&q=alpha&page=2',
+        ]);
+        const getSearch = () => screen.getByRole('searchbox', { name: 'Search approvals' });
+        await screen.findByText('Showing 101–200 of 250 requests');
+        expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all&q=alpha&page=2');
+        expect(getSearch()).toHaveValue('alpha');
+
+        // Type within the 250ms debounce window, then navigate Back to page 1 with the same q ('alpha').
+        fireEvent.change(getSearch(), { target: { value: 'uncommitted-page-back' } });
+        expect(getSearch()).toHaveValue('uncommitted-page-back');
+        fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all&q=alpha'));
+        expect(getSearch()).toHaveValue('alpha');
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all&q=alpha');
+        expect(getSearch()).toHaveValue('alpha');
+
+        // Navigate Back to /approvals?tab=all (q=''), type within 250ms, then Back to /approvals?tab=pending (also q='').
+        fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all'));
+        expect(getSearch()).toHaveValue('');
+
+        fireEvent.change(getSearch(), { target: { value: 'uncommitted-back-draft' } });
+        expect(getSearch()).toHaveValue('uncommitted-back-draft');
+        fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=pending'));
+        expect(getSearch()).toHaveValue('');
+
+        // Confirm the cancelled debounce timer does NOT fire and rewrite the destination URL.
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=pending');
+        expect(screen.getByTestId('location')).not.toHaveTextContent('q=');
+        expect(getSearch()).toHaveValue('');
+
+        // Also test Forward back to tab=all, type within 250ms, then Back again to verify repeated history hops.
+        fireEvent.click(screen.getByRole('button', { name: 'Browser forward' }));
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all'));
+        fireEvent.change(getSearch(), { target: { value: 'second-draft' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=pending'));
+        expect(getSearch()).toHaveValue('');
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=pending');
+        expect(screen.getByTestId('location')).not.toHaveTextContent('second-draft');
+    });
 });

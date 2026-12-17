@@ -339,4 +339,50 @@ describe('Control detail route ownership', () => {
         expect(getLinkedRisksMock).not.toHaveBeenCalled();
         expect(result.current.linkedRisks.map(({ risk }) => risk?.name)).toEqual(['Risk 2']);
     });
+
+    it('invalidates committee queries on direct Control archive and restore, but not when archive is queued for approval', async () => {
+        const { controlApi } = await import('@/services/controlApi');
+        const queryClient = createTestQueryClient();
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        getLinkedRisksMock.mockResolvedValue([]);
+        vi.mocked(controlApi).deleteControl
+            .mockResolvedValueOnce({ status: 'approval_required', message: 'Queued', approval_id: 99 } as never)
+            .mockResolvedValueOnce(undefined);
+        vi.mocked(controlApi).restoreControl.mockResolvedValueOnce(control(1) as unknown as Control);
+
+        const wrapper = ({ children }: { children: React.ReactNode }) => (
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>{children}</MemoryRouter>
+            </QueryClientProvider>
+        );
+        const { result } = renderHook(() => useControlDetailWorkflow({
+            control: control(1) as unknown as Control,
+            controlId: 1,
+            fetchControl: () => Promise.resolve(),
+            navigate: vi.fn(),
+            returnTo: '/controls',
+        }), { wrapper });
+
+        // Approval-queued archive must not invalidate committee queries.
+        await act(async () => {
+            await result.current.handleArchive('Queued reason');
+        });
+        expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+
+        // Direct archive invalidates both committee queries.
+        await act(async () => {
+            await result.current.handleArchive('Direct reason');
+        });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+
+        // Direct restore invalidates both committee queries.
+        invalidateSpy.mockClear();
+        await act(async () => {
+            await result.current.handleRestore();
+        });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+    });
 });

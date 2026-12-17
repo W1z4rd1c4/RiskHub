@@ -40,10 +40,15 @@ export function AuditLogsPanel() {
     const {
         data: eventVocabulary,
         isError: isEventVocabularyError,
+        isFetching: isFetchingVocabulary,
         refetch: refetchEventVocabulary,
     } = useQuery({
         queryKey: adminKeys.auditLogEventTypes(lines),
-        queryFn: () => adminApi.getAuditLogs({ lines, event_type: undefined }),
+        queryFn: async () => {
+            const response = await adminApi.getAuditLogs({ lines, event_type: undefined });
+            queryClient.setQueryData(adminKeys.auditLogs(lines, ''), response);
+            return response;
+        },
         enabled: isFiltered,
         refetchInterval: autoRefresh && isFiltered ? 5000 : false,
     });
@@ -59,6 +64,7 @@ export function AuditLogsPanel() {
         },
         refetchInterval: autoRefresh ? 5000 : false,
     });
+    const isRefreshing = isFetching || isFetchingVocabulary;
     const logs = useMemo(() => data?.entries || [], [data?.entries]);
     const eventTypes = useMemo(() => {
         if (!isFiltered && data) {
@@ -199,11 +205,11 @@ export function AuditLogsPanel() {
                         onClick={() => void Promise.all(
                             isFiltered ? [refetchLogs(), refetchEventVocabulary()] : [refetchLogs()],
                         )}
-                        isLoading={isFetching}
+                        isLoading={isRefreshing}
                         title={t('console.manual_refresh')}
                         aria-label={t('console.manual_refresh')}
                     >
-                        {!isFetching ? <RefreshCw className="h-4 w-4" aria-hidden="true" /> : null}
+                        {!isRefreshing ? <RefreshCw className="h-4 w-4" aria-hidden="true" /> : null}
                     </Button>
                 </div>
             </div>

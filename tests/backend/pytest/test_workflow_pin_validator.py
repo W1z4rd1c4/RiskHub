@@ -689,9 +689,10 @@ def test_lint_workflow_runs_blocking_frontend_vitest_job() -> None:
 
     lint_job = workflow["jobs"]["lint"]
     assert lint_job.get("needs") == ["frontend-unit-tests"]
-    assert lint_job.get("if") == "${{ !cancelled() }}"
+    assert lint_job.get("if") == "${{ !cancelled() || needs.frontend-unit-tests.result != 'success' }}"
     first_step = lint_job["steps"][0]
-    assert first_step.get("if") == "needs.frontend-unit-tests.result != 'success'"
+    assert first_step.get("name") == "Require Frontend Unit Tests"
+    assert first_step.get("if") == "${{ always() && needs.frontend-unit-tests.result != 'success' }}"
     assert "exit 1" in str(first_step.get("run", ""))
     assert "needs" not in workflow["jobs"]["pr-merge-result-build"]
 
@@ -781,10 +782,20 @@ EVENT_GATED_JOBS = {
         "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'"
     ),
 }
-# Required aggregator jobs that run on every event and use `!cancelled()` so a failed
-# `needs:` dependency cannot mark the required check as skipped.
+# Required aggregator jobs that run on every event and still execute when a `needs:`
+# dependency fails or is cancelled, so the required check fails instead of concluding
+# skipped on protected main.
 NON_SKIPPING_GATE_JOBS = {
-    ("lint.yml", "lint"): "${{ !cancelled() }}",
+    ("lint.yml", "lint"): (
+        "${{ !cancelled() || needs.frontend-unit-tests.result != 'success' }}"
+    ),
+}
+NON_SKIPPING_GATE_STEPS = {
+    (
+        "lint.yml",
+        "lint",
+        "Require Frontend Unit Tests",
+    ): "${{ always() && needs.frontend-unit-tests.result != 'success' }}",
 }
 # Contexts whose values a dispatcher or pull-request author controls (review S6).
 # Steps of the hosted workflows whose `if:` depends on the event, with their exact
@@ -915,19 +926,46 @@ def _dispatch_gate_violations(name: str, workflow: dict) -> list[str]:
         )
         if job.get("if") != expected_job_if:
             violations.append(f"{name}:{job_id}: if: {job.get('if')!r}")
+        seen_step_names: set[object] = set()
         for index, step in enumerate(job.get("steps", [])):
-            reviewed = EVENT_GATED_STEPS.get((name, job_id, step.get("name", index)))
+            step_name = step.get("name", index)
+            seen_step_names.add(step_name)
+            step_key = (name, job_id, step_name)
+            reviewed = EVENT_GATED_STEPS.get(
+                step_key, NON_SKIPPING_GATE_STEPS.get(step_key)
+            )
             condition = step.get("if")
             if condition != reviewed and (
                 reviewed is not None or _is_event_dependent_condition(condition)
             ):
                 violations.append(f"{name}:{job_id}[{index}]: if: {condition!r}")
+        for gate_workflow, gate_job, gate_step in NON_SKIPPING_GATE_STEPS:
+            if (gate_workflow, gate_job) == (name, job_id) and gate_step not in seen_step_names:
+                violations.append(f"{name}:{job_id}: missing gate step {gate_step!r}")
     return violations
 
 
 def test_hosted_workflow_jobs_run_on_dispatch_unless_reviewed_event_gated() -> None:
     for path in HOSTED_DISPATCH_WORKFLOWS:
         assert _dispatch_gate_violations(path.name, _load_workflow_yaml(path)) == []
+
+
+def test_dispatch_gate_check_rejects_plain_not_cancelled_and_missing_always_on_lint_gate() -> (
+    None
+):
+    plain_not_cancelled = _load_workflow_yaml(LINT_WORKFLOW)
+    plain_not_cancelled["jobs"]["lint"]["if"] = "${{ !cancelled() }}"
+    assert _dispatch_gate_violations("lint.yml", plain_not_cancelled) == [
+        "lint.yml:lint: if: '${{ !cancelled() }}'"
+    ]
+
+    missing_always = _load_workflow_yaml(LINT_WORKFLOW)
+    missing_always["jobs"]["lint"]["steps"][0]["if"] = (
+        "needs.frontend-unit-tests.result != 'success'"
+    )
+    assert _dispatch_gate_violations("lint.yml", missing_always) == [
+        "lint.yml:lint[0]: if: \"needs.frontend-unit-tests.result != 'success'\""
+    ]
 
 
 def _lint_workflow_with_typecheck_condition(condition: str) -> dict:

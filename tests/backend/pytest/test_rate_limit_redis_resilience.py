@@ -365,6 +365,10 @@ async def test_rate_limit_exempts_liveness_and_readiness_probes_during_redis_out
         ("/api/v1/readyz", "::ffff:127.0.0.1", [], 200),
         ("/api/v1/readyz", "127.0.0.1", [(b"x-forwarded-for", b"198.51.100.10")], 503),
         ("/api/v1/livez", "127.0.0.1", [(b"x-forwarded-for", b"198.51.100.10")], 503),
+        ("/api/v1/readyz", "127.0.0.1", [(b"forwarded", b"for=198.51.100.10")], 503),
+        ("/api/v1/livez", "127.0.0.1", [(b"Forwarded", b"for=198.51.100.10")], 503),
+        ("/api/v1/readyz", "127.0.0.1", [(b"x-real-ip", b"198.51.100.10")], 503),
+        ("/api/v1/livez", "127.0.0.1", [(b"X-Real-IP", b"198.51.100.10")], 503),
         ("/api/v1/readyz", "198.51.100.10", [], 503),
         ("/api/v1/livez", "198.51.100.10", [], 503),
     ],
@@ -398,6 +402,8 @@ async def test_rate_limit_probe_exemption_is_restricted_to_direct_loopback_peers
     ("peer_ip", "headers"),
     [
         ("127.0.0.1", [(b"x-forwarded-for", b"198.51.100.44")]),
+        ("127.0.0.1", [(b"forwarded", b"for=198.51.100.44")]),
+        ("127.0.0.1", [(b"x-real-ip", b"198.51.100.44")]),
         ("198.51.100.44", []),
     ],
 )

@@ -170,7 +170,10 @@ class RateLimitMiddleware:
 
     @staticmethod
     def _is_direct_loopback_probe(scope: Scope) -> bool:
-        if get_scope_header(scope, b"x-forwarded-for") is not None:
+        if any(
+            get_scope_header(scope, header) is not None
+            for header in (b"x-forwarded-for", b"forwarded", b"x-real-ip")
+        ):
             return False
         client = scope.get("client")
         peer_ip = client[0] if client else None

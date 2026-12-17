@@ -20,6 +20,7 @@ from app.models import (
     User,
     Vendor,
 )
+from app.services._kri_history import is_kri_or_parent_risk_archived
 from app.services._vendor_links import (
     assert_no_direct_protected_vendor_links,
     normalize_vendor_ids,
@@ -223,7 +224,10 @@ async def prepare_kri_update(
         raise NotFoundError("KRI not found")
 
     check_department_access(kri.risk.department_id, current_user)
-    assert_not_archived_for_update(kri, detail="Cannot update archived KRI", error_type=ConflictError)
+    if is_kri_or_parent_risk_archived(kri):
+        raise ConflictError(
+            "Cannot update archived KRI" if kri.is_archived else "Cannot update KRI of archived risk"
+        )
 
     requested_vendor_ids = update_data.pop("linked_vendor_ids", None)
     normalized_vendor_ids = normalize_vendor_ids(requested_vendor_ids) if requested_vendor_ids is not None else None

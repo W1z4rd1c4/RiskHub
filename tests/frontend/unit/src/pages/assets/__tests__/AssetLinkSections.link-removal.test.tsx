@@ -192,13 +192,16 @@ function renderSection(assetUnderTest: Asset = asset) {
     const queryClient = new QueryClient({
         defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
-    return render(
-        <QueryClientProvider client={queryClient}>
-            <MemoryRouter>
-                <AssetLinkSections asset={assetUnderTest} canManageLinks />
-            </MemoryRouter>
-        </QueryClientProvider>,
-    );
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <AssetLinkSections asset={assetUnderTest} canManageLinks />
+                </MemoryRouter>
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 beforeEach(() => {
@@ -508,7 +511,8 @@ describe('AssetLinkSections link removal (FR-P4-8 / P6)', () => {
             derived: makeProcessDerived('no'),
             capabilities: { ...processCapabilities, protected_change_requires_approval: false },
         })]));
-        renderSection(makeAsset({ capabilities: { ...assetCapabilities, protected_change_requires_approval: false } }));
+        const { queryClient } = renderSection(makeAsset({ capabilities: { ...assetCapabilities, protected_change_requires_approval: false } }));
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
         fireEvent.click(await screen.findByTestId('asset-process-link-remove-100'));
         const dialog = screen.getByRole('alertdialog');
@@ -518,6 +522,10 @@ describe('AssetLinkSections link removal (FR-P4-8 / P6)', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('common:actions.remove_link') }));
 
         await waitFor(() => expect(mockRemoveProcessLink).toHaveBeenCalledWith(1, 100, ''));
+        await waitFor(() => {
+            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+        });
     });
 
     it('requires a reason when the current Asset is protected and the linked Process is not', async () => {

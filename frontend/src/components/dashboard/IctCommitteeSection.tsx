@@ -12,7 +12,7 @@ import {
     type IctCommitteePresentationSection,
 } from '@/pages/ictRegisterCommittee/buildIctCommitteePresentation';
 import { ReadAccessDeniedState } from '@/pages/shared/ReadAccessDeniedState';
-import { isForbiddenApiError } from '@/services/apiClient';
+import { isForbiddenApiError, isSingleRecordUnavailableError } from '@/services/apiClient';
 import { ictRegisterCommitteeApi } from '@/services/ictRegisterCommitteeApi';
 
 import { IctCommitteeDashboardSection } from './ictCommittee/IctCommitteeDashboardSection';
@@ -40,12 +40,22 @@ export function IctCommitteeSection() {
     const queryClient = useQueryClient();
     const query = useQuery({
         queryKey: ictRegisterKeys.committee(),
-        queryFn: ({ signal }) => ictRegisterCommitteeApi.getCommittee({ signal }),
+        queryFn: async ({ signal }) => {
+            try {
+                return await ictRegisterCommitteeApi.getCommittee({ signal });
+            } catch (queryError) {
+                if (isSingleRecordUnavailableError(queryError)) {
+                    queryClient.setQueryData(ictRegisterKeys.committee(), null);
+                }
+                throw queryError;
+            }
+        },
         staleTime: COMMITTEE_STALE_TIME_MS,
         retry: (failureCount, queryError) => shouldRetryProtectedQuery(queryClient, failureCount, queryError),
     });
 
-    const data = query.data ?? null;
+    const isUnavailable = query.error !== null && isSingleRecordUnavailableError(query.error);
+    const data = isUnavailable ? null : (query.data ?? null);
     const isAccessDenied = query.error !== null && isForbiddenApiError(query.error);
     const hasData = data !== null;
     const isError = query.isError && !isAccessDenied;

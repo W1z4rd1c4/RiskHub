@@ -135,7 +135,9 @@ export function useApprovalsPageState() {
     const latestLinkedApprovalRequestRef = useRef(0);
     const approvalListControllerRef = useRef<AbortController | null>(null);
     const searchDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const lastSyncedUrlQueryRef = useRef(query);
+    const queueNavigationIdentity = `${approvalQueryIdentity}\u0000${location.key}`;
+    const lastSyncedQueueNavigationRef = useRef(queueNavigationIdentity);
+    const preservePendingSearchOnNextSyncRef = useRef(false);
     const committedSearchParamsRef = useRef(location.search);
     const activeApprovalQueryIdentityRef = useRef(approvalQueryIdentity);
     const linkedApprovalCacheRef = useRef(new Map<number, CachedLinkedApprovalState>());
@@ -159,14 +161,18 @@ export function useApprovalsPageState() {
         activeApprovalQueryIdentityRef.current = approvalQueryIdentity;
     }, [approvalQueryIdentity, location.search]);
 
-    useEffect(() => {
-        if (lastSyncedUrlQueryRef.current === query) {
+    useLayoutEffect(() => {
+        if (lastSyncedQueueNavigationRef.current === queueNavigationIdentity) {
             return;
         }
-        lastSyncedUrlQueryRef.current = query;
-        clearPendingSearchDebounce();
-        setSearchInput((current) => (current.trim() === query ? current : query));
-    }, [clearPendingSearchDebounce, query]);
+        lastSyncedQueueNavigationRef.current = queueNavigationIdentity;
+        if (preservePendingSearchOnNextSyncRef.current) {
+            preservePendingSearchOnNextSyncRef.current = false;
+            return;
+        }
+        const cancelledPendingDebounce = clearPendingSearchDebounce();
+        setSearchInput((current) => (!cancelledPendingDebounce && current.trim() === query ? current : query));
+    }, [clearPendingSearchDebounce, query, queueNavigationIdentity]);
 
     useEffect(() => () => {
         clearPendingSearchDebounce();
@@ -315,6 +321,9 @@ export function useApprovalsPageState() {
             const currentIdentity = approvalQueueIdentity(current);
             if (currentIdentity !== pendingPageNormalization.queryIdentity) {
                 return currentParams;
+            }
+            if (current.page !== pendingPageNormalization.page) {
+                preservePendingSearchOnNextSyncRef.current = true;
             }
             return updateApprovalWorkbenchQuery(currentParams, {
                 page: pendingPageNormalization.page,

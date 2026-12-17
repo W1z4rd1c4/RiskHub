@@ -36,6 +36,9 @@ if TYPE_CHECKING:
     from app.services._kri_history.periods import period_bounds_for_date as period_bounds_for_date
     from app.services._kri_history.service import KRIHistoryService as KRIHistoryService
     from app.services._kri_history.workflow import can_request_history_correction as can_request_history_correction
+    from app.services._kri_history.workflow import (
+        is_kri_or_parent_risk_archived as is_kri_or_parent_risk_archived,
+    )
 
 CALLER_EXPORTS = {
     "KRIHistoryService": ("kri_read_adapter", "service"),
@@ -46,6 +49,7 @@ CALLER_EXPORTS = {
     "can_request_history_correction": ("service",),
     "correct_kri_history_governance": ("endpoint", "service"),
     "due_date": ("service",),
+    "is_kri_or_parent_risk_archived": ("service",),
     "is_period_end_boundary": ("service",),
     "latest_closed_period_for_date": ("service",),
     "list_kri_history_projection": ("endpoint", "service"),
@@ -85,6 +89,9 @@ _BINDINGS = {
         "app.services._kri_history.governance"
     ).correct_kri_history_governance,
     "due_date": lambda: import_module("app.services._kri_history.periods").due_date,
+    "is_kri_or_parent_risk_archived": lambda: import_module(
+        "app.services._kri_history.workflow"
+    ).is_kri_or_parent_risk_archived,
     "is_period_end_boundary": lambda: import_module("app.services._kri_history.periods").is_period_end_boundary,
     "latest_closed_period_for_date": lambda: import_module(
         "app.services._kri_history.periods"

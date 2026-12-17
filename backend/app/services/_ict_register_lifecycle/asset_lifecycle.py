@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import asset as audit_asset
-from app.core.exceptions import ValidationError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.models import User
 from app.schemas.asset import AssetCreate, AssetRead, AssetUpdate
 from app.services._asset_owner_lock import acquire_asset_owner_identity_locks
@@ -19,7 +19,9 @@ from .asset_policy import (
     assert_asset_readable,
     assert_asset_restore_allowed,
     assert_asset_update_allowed,
+    can_read_asset_record,
     load_asset,
+    load_asset_for_update,
 )
 from .asset_projection import (
     serialize_asset_detail_with_primary,
@@ -266,6 +268,12 @@ async def restore_asset_detail(
     current_user: User,
 ) -> AssetRead:
     asset = await assert_asset_restore_allowed(db, asset_id=asset_id, current_user=current_user)
+    locked_asset = await load_asset_for_update(db, asset.id)
+    if locked_asset is None or not can_read_asset_record(current_user, locked_asset):
+        raise NotFoundError("Asset not found")
+    if not locked_asset.is_archived:
+        raise ValidationError("Asset is not archived")
+    asset = locked_asset
     from app.services._governed_mutations import (
         assert_no_pending_asset_mutation,
     )

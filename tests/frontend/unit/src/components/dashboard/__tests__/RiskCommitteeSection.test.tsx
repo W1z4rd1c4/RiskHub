@@ -281,8 +281,92 @@ describe('RiskCommitteeSection', () => {
         });
         renderSection(productionRetryClient);
 
-        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        if (status === 403) {
+            expect(await screen.findByRole('heading', { name: 'access.denied' })).toBeInTheDocument();
+            expect(screen.getByText('errors.forbidden')).toBeInTheDocument();
+            expect(screen.queryByText('quarterly comparison')).not.toBeInTheDocument();
+        } else {
+            expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        }
         expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('hides and clears previously loaded sensitive cards when a background refetch returns HTTP 403', async () => {
+        fetchCommitteeSummaryMock
+            .mockResolvedValueOnce(populatedSummary())
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 403,
+                messageKey: 'errorKeys.forbidden',
+            }))
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 500,
+                messageKey: 'errorKeys.server',
+            }));
+
+        const { queryClient } = renderSection();
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+        expect(screen.getByText('Claims Cloud')).toBeInTheDocument();
+
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: dashboardKeys.committeeSummary() });
+        });
+
+        expect(await screen.findByRole('heading', { name: 'access.denied' })).toBeInTheDocument();
+        expect(screen.getByText('errors.forbidden')).toBeInTheDocument();
+        expect(screen.queryByText('Solvency Stress')).not.toBeInTheDocument();
+        expect(screen.queryByText('Claims Cloud')).not.toBeInTheDocument();
+        expect(screen.queryByText('quarterly comparison')).not.toBeInTheDocument();
+        expect(queryClient.getQueryData(dashboardKeys.committeeSummary())).toBeNull();
+
+        // A later transient HTTP 500 must not resurface cleared sensitive summary cards.
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: dashboardKeys.committeeSummary() });
+        });
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        expect(screen.queryByText('Solvency Stress')).not.toBeInTheDocument();
+        expect(screen.queryByText('Claims Cloud')).not.toBeInTheDocument();
+    });
+
+    it('clears previously loaded sensitive cards when a background refetch returns HTTP 404', async () => {
+        fetchCommitteeSummaryMock
+            .mockResolvedValueOnce(populatedSummary())
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 404,
+                messageKey: 'errorKeys.not_found',
+            }));
+
+        const { queryClient } = renderSection();
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: dashboardKeys.committeeSummary() });
+        });
+
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        expect(screen.queryByText('Solvency Stress')).not.toBeInTheDocument();
+        expect(screen.queryByText('Claims Cloud')).not.toBeInTheDocument();
+        expect(queryClient.getQueryData(dashboardKeys.committeeSummary())).toBeNull();
+    });
+
+    it('renders a working Retry button on initial HTTP 500 error and recovers to populated cards', async () => {
+        fetchCommitteeSummaryMock
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 500,
+                messageKey: 'errorKeys.server',
+            }))
+            .mockResolvedValueOnce(populatedSummary());
+
+        renderSection();
+
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        const retryButton = screen.getByRole('button', { name: 'actions.retry' });
+        expect(retryButton).toBeInTheDocument();
+
+        fireEvent.click(retryButton);
+
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+        expect(screen.getByText('Claims Cloud')).toBeInTheDocument();
+        expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(2);
     });
 
     it('retries transient HTTP 500 errors once under production retry defaults', async () => {

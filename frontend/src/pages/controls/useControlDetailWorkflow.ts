@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import type { NavigateFunction } from 'react-router-dom';
 import { controlApi } from '@/services/controlApi';
 import { riskApi } from '@/services/riskApi';
@@ -12,6 +13,7 @@ import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { approvalIdFromResponse, useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useFeedback } from '@/hooks/useFeedback';
 import { translateUiMessage, useTranslation } from '@/i18n/hooks';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { isAbortError } from '@/services/api/requestRuntime';
 
 type TabView = 'overview' | 'history';
@@ -58,6 +60,7 @@ export function useControlDetailWorkflow({
         detailOwnerRef.current = controlId;
     }, [controlId]);
 
+    const queryClient = useContext(QueryClientContext);
     const { t } = useTranslation('common');
     const feedback = useFeedback();
     const announceApprovalQueued = useApprovalQueued();
@@ -164,6 +167,9 @@ export function useControlDetailWorkflow({
             approvalKey: 'controls:detail.archive_approval_submitted',
             isCurrent: () => detailOwnerRef.current === ownerId,
             onDirectSuccess: () => {
+                if (queryClient) {
+                    void invalidateCommitteeQueries(queryClient);
+                }
                 feedback.success({ title: t('outcome.archived', { name: control.name }) });
                 void navigate(returnTo);
             },
@@ -182,6 +188,9 @@ export function useControlDetailWorkflow({
             successKey: 'controls:detail.control_restored',
             isCurrent: () => detailOwnerRef.current === ownerId,
             onDirectSuccess: async () => {
+                if (queryClient) {
+                    void invalidateCommitteeQueries(queryClient);
+                }
                 if (detailOwnerRef.current !== ownerId) return;
                 await fetchControl();
                 if (detailOwnerRef.current !== ownerId) return;

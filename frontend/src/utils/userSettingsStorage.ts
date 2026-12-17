@@ -8,7 +8,7 @@
  */
 import { preferencesApi, type UserPreferences, type PreferencesUpdate } from '@/services/preferencesApi';
 import type { i18n as I18nInstance } from 'i18next';
-import i18n, { activateLanguage, type SupportedLanguage } from '@/i18n';
+import i18n, { activateLanguage, i18nInitPromise, type SupportedLanguage } from '@/i18n';
 import {
     getSessionOwnershipSnapshot,
     isSessionOwnershipCurrent,
@@ -101,10 +101,16 @@ export async function syncPreferencesFromServer(signal?: AbortSignal): Promise<U
         dispatchSyntheticStorageEvent(THEME_KEY, prefs.theme);
     }
     if (hydrationLanguageVersion === languageIntentVersion) {
-        setLocalLanguage(prefs.language);
-        dispatchSyntheticStorageEvent(LANGUAGE_KEY, prefs.language);
-        if (i18n.language !== prefs.language) {
-            void i18n.changeLanguage(prefs.language);
+        await Promise.resolve(i18nInitPromise).catch(() => undefined);
+        if (signal?.aborted || !isSessionOwnershipCurrent(owner)) {
+            throw new DOMException('The operation was aborted.', 'AbortError');
+        }
+        if (hydrationLanguageVersion === languageIntentVersion) {
+            setLocalLanguage(prefs.language);
+            dispatchSyntheticStorageEvent(LANGUAGE_KEY, prefs.language);
+            if (i18n.language !== prefs.language) {
+                void i18n.changeLanguage(prefs.language);
+            }
         }
     }
 

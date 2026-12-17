@@ -859,3 +859,42 @@ async def test_run_outbox_dispatch_idle_updates_state_without_ledger_flood(
             .all()
         )
     assert runs == []
+
+
+@pytest.mark.asyncio
+async def test_start_scheduler_as_leader_cleans_up_on_cancelled_error(
+    isolated_scheduler,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _TrackingLockProvider(SchedulerLockProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.lock_acquired = True
+            self.release_calls = 0
+
+        async def release(self) -> None:
+            self.release_calls += 1
+            self.lock_acquired = False
+
+    provider = _TrackingLockProvider()
+    isolated_scheduler.runtime_state.lock_provider = provider
+    isolated_scheduler.runtime_state.runtime_run_id = 42
+
+    async def _cancel_mark_started() -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(isolated_scheduler, "mark_runtime_started", _cancel_mark_started)
+
+    with pytest.raises(asyncio.CancelledError):
+        await isolated_scheduler._start_scheduler_as_leader(
+            provider,
+            clear_lock_provider_on_failure=True,
+        )
+
+    await asyncio.sleep(0)
+    assert isolated_scheduler.runtime_state.scheduler.running is False
+    assert isolated_scheduler.runtime_state.runtime_run_id is None
+    assert isolated_scheduler.runtime_state.lock_provider is None
+    assert provider.release_calls == 1
+    assert provider.lock_acquired is False
+

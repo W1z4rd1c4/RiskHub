@@ -82,7 +82,9 @@ async def risk_capabilities(
         and has_permission(current_user, "risks", "write")
         and has_permission(current_user, "controls", "read")
     )
-    has_issue_create_permission = bool(can_read and has_permission(current_user, "issues", "write"))
+    has_issue_create_permission = bool(
+        can_read and risk.department_id is not None and has_permission(current_user, "issues", "write")
+    )
     has_issue_create_scope = can_update_scope
     if has_issue_create_permission and not has_issue_create_scope:
         has_issue_create_scope = await _is_control_owner()
@@ -103,7 +105,9 @@ async def risk_capabilities(
         can_unlink_controls=can_link_controls,
         can_view_linked_controls=bool(can_read and has_permission(current_user, "controls", "read")),
         can_view_linked_vendors=bool(can_read and has_permission(current_user, "vendors", "read")),
-        can_create_issue=bool(has_issue_create_permission and has_issue_create_scope),
+        can_create_issue=bool(
+            has_issue_create_permission and has_issue_create_scope and risk.department_id is not None
+        ),
         has_pending_delete_approval=has_pending_delete,
         has_pending_update_approval=has_pending_update,
         requires_privileged_update_approval=requires_privileged_update,

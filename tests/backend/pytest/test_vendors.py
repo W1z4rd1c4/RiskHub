@@ -1166,3 +1166,34 @@ async def test_vendor_sort_created_at_handles_mixed_naive_and_aware_datetimes(
         "MixedTz Aware Middle",
         "MixedTz Naive Earlier",
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("sort_by", "sort_order"),
+    [
+        ("department", "asc"),
+        ("department", "desc"),
+        ("outsourcing_owner", "asc"),
+    ],
+)
+async def test_vendor_sql_grouped_computed_sort_with_zero_matches(
+    auth_client: AsyncClient,
+    sort_by: str,
+    sort_order: str,
+):
+    response = await auth_client.get(
+        "/api/v1/vendors",
+        params={
+            "group_by": "type",
+            "group_value": "ict",
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "search": "no-such-vendor-xyz",
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["items"] == []
+    assert payload["total"] == 0
+

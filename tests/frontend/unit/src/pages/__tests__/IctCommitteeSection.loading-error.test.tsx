@@ -92,17 +92,20 @@ function makeCommittee(): IctCommittee {
 }
 
 function renderSection(queryClient = createTestQueryClient()) {
-    render(
-        <QueryClientProvider client={queryClient}>
-            <MemoryRouter>
-                <AuthProviderWithReady>
-                    <ThemeProvider>
-                        <IctCommitteeSection />
-                    </ThemeProvider>
-                </AuthProviderWithReady>
-            </MemoryRouter>
-        </QueryClientProvider>,
-    );
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <AuthProviderWithReady>
+                        <ThemeProvider>
+                            <IctCommitteeSection />
+                        </ThemeProvider>
+                    </AuthProviderWithReady>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 afterEach(async () => {
@@ -208,5 +211,33 @@ describe('IctCommitteeSection loading + error branches (FR-P3-4)', () => {
 
         expect(await screen.findByTestId('committee-error')).toBeInTheDocument();
         expect(getCommittee).toHaveBeenCalledTimes(2);
+    });
+
+    it('clears cached ICT committee data when a background refresh returns HTTP 403', async () => {
+        const committee = makeCommittee();
+        getCommittee
+            .mockResolvedValueOnce(committee)
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 403,
+                messageKey: 'errorKeys.forbidden',
+            }))
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 500,
+                messageKey: 'errorKeys.server',
+            }));
+        const user = userEvent.setup();
+        const { queryClient } = renderSection();
+
+        expect(await screen.findByTestId('committee-state-process_count')).toHaveTextContent('148');
+
+        await user.click(screen.getByTestId('committee-refresh-button'));
+
+        expect(await screen.findByRole('heading')).toBeInTheDocument();
+        expect(screen.queryByTestId('committee-state-process_count')).not.toBeInTheDocument();
+        expect(queryClient.getQueryData(['ictRegister', 'committee'])).toBeNull();
+
+        await queryClient.refetchQueries({ queryKey: ['ictRegister', 'committee'] });
+        expect(await screen.findByTestId('committee-error')).toBeInTheDocument();
+        expect(screen.queryByTestId('committee-state-process_count')).not.toBeInTheDocument();
     });
 });

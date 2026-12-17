@@ -114,6 +114,8 @@ def test_rendered_demo_compose_bind_requires_explicit_opt_in(bind_host):
     for service in ("db", "redis", "backend"):
         assert all(port["host_ip"] == "127.0.0.1" for port in services[service]["ports"])
     assert not services["scheduler"].get("ports")
+    assert services["scheduler"]["environment"]["API_WORKERS"] == "1"
+    assert services["scheduler"]["environment"]["WEB_CONCURRENCY"] == "1"
     for service in ("bootstrap", "backend", "scheduler"):
         assert services[service]["platform"] == "linux/amd64"
     for service in ("db", "redis", "frontend"):
@@ -147,6 +149,8 @@ def test_base_compose_runs_outbox_scheduler_for_demo_e2e_parity():
     assert 'container_name: riskhub-backend-scheduler-dev' in scheduler_block
     assert 'ENABLE_SCHEDULER: "true"' in scheduler_block
     assert "SCHEDULER_JOB_PROFILE: outbox_only" in scheduler_block
+    assert 'API_WORKERS: "1"' in scheduler_block
+    assert 'WEB_CONCURRENCY: "1"' in scheduler_block
     assert '"--workers", "1"' in scheduler_block
     assert "ports:" not in scheduler_block
 

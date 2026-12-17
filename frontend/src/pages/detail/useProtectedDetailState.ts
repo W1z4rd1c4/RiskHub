@@ -49,16 +49,13 @@ export function useProtectedDetailState<T extends RestorableRecord>({ mode, enti
         const isCurrent = owner.capture();
         pending.value = true;
         try {
-            const restored = await restoreWithFeedback({
+            await restoreWithFeedback({
                 targetId: resource.id, restore: () => restore(resource.id), name: name(resource), refresh: refetch, isCurrent,
             });
-            if (restored) {
-                void invalidateCommitteeQueries(queryClient);
-            }
         } finally {
             pending.value = false;
         }
-    }, [name, owner, queryClient, refetch, resource, restore, restoreWithFeedback]);
+    }, [name, owner, refetch, resource, restore, restoreWithFeedback]);
     return {
         ...detail, setResource, restoreRecord,
         canArchive: resolveCapabilityFlag(resource?.capabilities, 'can_archive'),

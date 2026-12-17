@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorState } from '@/components/ui/state';
 import { shouldRetryProtectedQuery } from '@/lib/queryClient';
 import { dashboardKeys } from '@/lib/queryKeys/dashboard';
+import { ReadAccessDeniedState } from '@/pages/shared/ReadAccessDeniedState';
+import { isForbiddenApiError, isSingleRecordUnavailableError } from '@/services/apiClient';
 import { dashboardApi } from '@/services/dashboardApi';
 import { useTranslation } from '@/i18n/hooks';
 import { logError } from '@/services/logger';
@@ -19,7 +21,16 @@ export function RiskCommitteeSection() {
     const queryClient = useQueryClient();
     const { data: summary, isPending, isError, isFetching, error, refetch } = useQuery({
         queryKey: dashboardKeys.committeeSummary(),
-        queryFn: ({ signal }) => dashboardApi.fetchCommitteeSummary({ signal }),
+        queryFn: async ({ signal }) => {
+            try {
+                return await dashboardApi.fetchCommitteeSummary({ signal });
+            } catch (queryError) {
+                if (isSingleRecordUnavailableError(queryError)) {
+                    queryClient.setQueryData(dashboardKeys.committeeSummary(), null);
+                }
+                throw queryError;
+            }
+        },
         staleTime: COMMITTEE_STALE_TIME_MS,
         retry: (failureCount, queryError) => shouldRetryProtectedQuery(queryClient, failureCount, queryError),
     });
@@ -30,17 +41,31 @@ export function RiskCommitteeSection() {
         }
     }, [error]);
 
+    const isAccessDenied = error !== null && isForbiddenApiError(error);
+    const visibleSummary = error !== null && isSingleRecordUnavailableError(error) ? null : summary;
+
+    if (isAccessDenied) {
+        return <ReadAccessDeniedState />;
+    }
+
     if (isPending) {
         return <RiskCommitteeLoadingState />;
     }
 
-    if (!summary) {
-        return <RiskCommitteeErrorState message={isError ? t('errors.load_failed') : null} t={t} />;
+    if (!visibleSummary) {
+        return (
+            <RiskCommitteeErrorState
+                message={isError ? t('errors.load_failed') : null}
+                onRetry={isError ? () => void refetch() : undefined}
+                isRetrying={isFetching}
+                t={t}
+            />
+        );
     }
 
     return (
         <RiskCommitteeSummaryContent
-            summary={summary}
+            summary={visibleSummary}
             t={t}
             banner={isError ? (
                 <ErrorState

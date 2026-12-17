@@ -38,6 +38,18 @@ async def load_asset(db: AsyncSession, asset_id: int) -> Asset | None:
     ).scalar_one_or_none()
 
 
+async def load_asset_for_update(db: AsyncSession, asset_id: int) -> Asset | None:
+    return (
+        await db.execute(
+            select(Asset)
+            .options(selectinload(Asset.owning_department))
+            .where(Asset.id == asset_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
 def _is_owning_department_head(current_user: User, asset: Asset) -> bool:
     role_name = current_user.role.name if current_user.role is not None else None
     return bool(

@@ -142,7 +142,9 @@ async def execute_register_listing_plan(
     ):
         definition = plan.listing_definition
         models = list(plan.preloaded_models)
-        if query.group_by and definition.build_in_memory_grouped_page is not None:
+        if query.group_by:
+            if definition.build_in_memory_grouped_page is None:
+                raise ValueError(f"Unsupported group_by '{query.group_by}'")
             all_items = await definition.serialize_items(models)
             page_items, grouped_total, groups = definition.build_in_memory_grouped_page(all_items, query)
             return build_collection_response(
@@ -180,6 +182,17 @@ async def execute_register_listing_export(
     query: CollectionQuery,
     plan: RegisterListingPlan[TModel, TItem],
 ) -> list[TItem]:
+    if plan.preloaded_models is not None and plan.ordered_query is None:
+        definition = plan.listing_definition
+        if query.group_by and query.group_value and query.group_by in definition.sql_group_keys:
+            raise ValueError(f"SQL group export for '{query.group_by}' requires ordered_query")
+        items = await definition.serialize_items(list(plan.preloaded_models))
+        if query.group_by and query.group_value:
+            if definition.build_in_memory_grouped_page is None:
+                raise ValueError(f"Unsupported group_by '{query.group_by}'")
+            export_page_query = query.model_copy(update={"offset": 0, "limit": max(len(items), 1)})
+            items, _, _ = definition.build_in_memory_grouped_page(items, export_page_query)
+        return items
     return await execute_collection_export_with_definition(
         db=db,
         query=query,
@@ -194,6 +207,12 @@ async def load_register_listing_export_models(
     query: CollectionQuery,
     plan: RegisterListingPlan[TModel, TItem],
 ) -> list[TModel]:
+    if plan.preloaded_models is not None and plan.ordered_query is None:
+        if query.group_by and query.group_value:
+            if query.group_by not in plan.listing_definition.sql_group_keys:
+                return []
+            raise ValueError(f"SQL group export for '{query.group_by}' requires ordered_query")
+        return list(plan.preloaded_models)
     return await load_collection_export_models_with_definition(
         db=db,
         query=query,

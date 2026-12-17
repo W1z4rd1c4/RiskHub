@@ -5068,3 +5068,56 @@ async def test_asset_restore_is_blocked_while_governed_asset_mutation_is_pending
         restored = await requester.post(f"/api/v1/assets/{asset_id}/restore")
         assert restored.status_code == 200, restored.text
         assert restored.json()["is_archived"] is False
+
+
+@pytest.mark.asyncio
+async def test_restore_asset_locks_asset_row_for_update_before_pending_mutation_check(
+    client_factory,
+    db_session: AsyncSession,
+    async_engine,
+    test_department: Department,
+    test_user_cro: User,
+) -> None:
+    from sqlalchemy import event
+    from sqlalchemy.dialects import postgresql
+
+    asset = Asset(
+        name="Restore Lock Ordering Asset",
+        business_owner_user_id=test_user_cro.id,
+        ict_owner_user_id=test_user_cro.id,
+        owning_department_id=test_department.id,
+        is_archived=True,
+    )
+    db_session.add(asset)
+    await db_session.commit()
+    await db_session.refresh(asset)
+
+    executed_sql: list[str] = []
+
+    def capture_statement(_conn, clauseelement, _multiparams, _params, _execution_options):
+        executed_sql.append(str(clauseelement.compile(dialect=postgresql.dialect())))
+
+    event.listen(async_engine.sync_engine, "before_execute", capture_statement)
+    try:
+        async with client_factory(user=test_user_cro) as client:
+            restored = await client.post(f"/api/v1/assets/{asset.id}/restore")
+    finally:
+        event.remove(async_engine.sync_engine, "before_execute", capture_statement)
+
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["is_archived"] is False
+
+    lock_indices = [
+        idx
+        for idx, stmt in enumerate(executed_sql)
+        if "FROM assets" in stmt and "FOR UPDATE" in stmt
+    ]
+    pending_check_indices = [
+        idx
+        for idx, stmt in enumerate(executed_sql)
+        if "FROM governed_mutation_impact_locks" in stmt
+    ]
+    assert lock_indices, "Expected restore_asset_detail to lock Asset row with FOR UPDATE"
+    assert pending_check_indices, "Expected restore_asset_detail to check pending governed mutations"
+    assert lock_indices[0] < pending_check_indices[0]
+

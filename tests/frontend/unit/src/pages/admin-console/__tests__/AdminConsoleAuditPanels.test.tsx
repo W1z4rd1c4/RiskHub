@@ -544,6 +544,72 @@ describe('AuditLogsPanel', () => {
         expect(screen.getByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
     });
 
+    it('mirrors fresh eventVocabulary into unfiltered audit logs cache and reflects vocabulary loading on Refresh', async () => {
+        const queryClient = createTestQueryClient({
+            defaultOptions: {
+                queries: {
+                    staleTime: 60_000,
+                },
+            },
+        });
+        let resolvePendingVocabulary: ((value: ReturnType<typeof auditLogsPayload>) => void) | null = null;
+        let filteredRefreshCount = 0;
+
+        getAuditLogsMock.mockImplementation((params?: { event_type?: string }) => {
+            const base = auditLogsPayload();
+            if (params?.event_type) {
+                return Promise.resolve({
+                    ...base,
+                    entries: base.entries.filter((entry) => entry.event === params.event_type),
+                });
+            }
+            if (filteredRefreshCount > 0) {
+                return new Promise<ReturnType<typeof auditLogsPayload>>((resolve) => {
+                    resolvePendingVocabulary = resolve;
+                });
+            }
+            return Promise.resolve(base);
+        });
+
+        renderWithQueryClient(<AuditLogsPanel />, { queryClient });
+
+        expect(await screen.findAllByText('audit.events.user_update')).not.toHaveLength(0);
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
+        await waitFor(() => expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 100, event_type: 'user_update' }));
+
+        const refreshButton = screen.getByRole('button', { name: 'console.manual_refresh' });
+        await waitFor(() => expect(refreshButton).not.toBeDisabled());
+
+        // Trigger manual refresh while filtered: filtered logs resolve immediately, vocabulary stays in flight.
+        filteredRefreshCount = 1;
+        fireEvent.click(refreshButton);
+
+        await waitFor(() => expect(resolvePendingVocabulary).not.toBeNull());
+        expect(refreshButton).toBeDisabled();
+        expect(refreshButton).toHaveAttribute('aria-busy', 'true');
+
+        const freshUnfiltered = {
+            ...auditLogsPayload(),
+            entries: [
+                ...auditLogsPayload().entries,
+                {
+                    ...auditLogsPayload().entries[0],
+                    timestamp: '2026-04-25T13:45:00Z',
+                    event: 'role_update',
+                    request_id: 'req-9',
+                },
+            ],
+        };
+        resolvePendingVocabulary!(freshUnfiltered);
+
+        await waitFor(() => expect(refreshButton).not.toBeDisabled());
+        expect(screen.getByRole('option', { name: 'audit.events.role_update' })).toBeInTheDocument();
+
+        // Clearing the filter within the 60s staleTime window immediately renders the mirrored fresh entries.
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: '' } });
+        expect(await screen.findByText('formatted:2026-04-25T13:45:00Z')).toBeInTheDocument();
+    });
+
     it('resolves audit actor names through the user lookup', async () => {
         renderAuditLogsPanel();
 

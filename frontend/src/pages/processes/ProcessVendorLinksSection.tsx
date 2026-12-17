@@ -15,6 +15,7 @@ import { InlineMessage } from '@/components/ui/inline-message';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { logError } from '@/services/logger';
 import { processApi } from '@/services/processApi';
@@ -70,7 +71,10 @@ function ProcessVendorLinksSectionContent({ access, process, canManageLinks, onL
     });
 
     const refreshLinks = async (isCurrent: () => boolean) => {
-        await queryClient.invalidateQueries({ queryKey: ictRegisterKeys.processVendorLinks(process.id) });
+        await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ictRegisterKeys.processVendorLinks(process.id) }),
+            invalidateCommitteeQueries(queryClient),
+        ]);
         if (isCurrent()) await onLinksChanged?.();
     };
 

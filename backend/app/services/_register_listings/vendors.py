@@ -1431,12 +1431,15 @@ async def list_vendor_governance(
             key=lambda vendor: (computed_value(vendor).casefold(), vendor.id),
             reverse=criteria.sort_order == "desc",
         )
-        order_column = case(
-            {vendor.id: index for index, vendor in enumerate(sorted_for_order)},
-            value=Vendor.id,
-            else_=len(sorted_for_order),
-        )
-        base_query = base_query.order_by(asc(order_column), asc(Vendor.id))
+        if sorted_for_order:
+            order_column = case(
+                {vendor.id: index for index, vendor in enumerate(sorted_for_order)},
+                value=Vendor.id,
+                else_=len(sorted_for_order),
+            )
+            base_query = base_query.order_by(asc(order_column), asc(Vendor.id))
+        else:
+            base_query = base_query.order_by(asc(Vendor.id))
     else:
         string_sort_fields = {"name", "legal_name", "registration_id", "vendor_type", "process", "country"}
         sort_field = criteria.sort_by or "name"

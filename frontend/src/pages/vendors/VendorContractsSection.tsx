@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { closedListOptions } from '@/lib/closedListLabels';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { assetApi } from '@/services/assetApi';
 import { logError } from '@/services/logger';
@@ -142,7 +143,10 @@ export function VendorContractsSection({
     }, [closedListsQuery.data, t]);
 
     const refreshContracts = async () => {
-        await queryClient.invalidateQueries({ queryKey: ictRegisterKeys.vendorContracts(vendorId) });
+        await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ictRegisterKeys.vendorContracts(vendorId) }),
+            invalidateCommitteeQueries(queryClient),
+        ]);
     };
 
     const handleMutationError = (mutationError: unknown) => {

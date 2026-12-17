@@ -286,6 +286,13 @@ def _repo_contracts_target_problems(makefile: Path) -> list[str]:
 
 LINT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "lint.yml"
 REPO_CONTRACT_STEP_NAME = "Repo artifact + script syntax contracts"
+REQUIRE_FRONTEND_UNIT_TESTS_STEP_NAME = "Require Frontend Unit Tests"
+EXPECTED_LINT_JOB_IF = (
+    "${{ !cancelled() || needs.frontend-unit-tests.result != 'success' }}"
+)
+EXPECTED_REQUIRE_FRONTEND_UNIT_TESTS_STEP_IF = (
+    "${{ always() && needs.frontend-unit-tests.result != 'success' }}"
+)
 # The lint step that runs the target, pinned by the SHA-256 of its exact run text the
 # way the Grype steps are, so `|| true`, a trap, a dropped `set -e` or any other rewrite
 # fails. Recompute it when the step changes on purpose.
@@ -315,10 +322,31 @@ def _lint_repo_contract_step_problems(lint_text: str) -> list[str]:
     if "continue-on-error" in job:
         problems.append("lint job sets continue-on-error")
     job_if = job.get("if")
-    if job_if is not None and job_if != "${{ !cancelled() }}":
+    if job_if is not None and job_if != EXPECTED_LINT_JOB_IF:
         problems.append(f"lint job sets unsafe if: {job_if!r}")
-    if job.get("needs") and job_if != "${{ !cancelled() }}":
-        problems.append("lint job with needs must set if: ${{ !cancelled() }}")
+    if job.get("needs") and job_if != EXPECTED_LINT_JOB_IF:
+        problems.append(f"lint job with needs must set if: {EXPECTED_LINT_JOB_IF}")
+    require_steps = [
+        step
+        for step in job["steps"]
+        if step.get("name") == REQUIRE_FRONTEND_UNIT_TESTS_STEP_NAME
+    ]
+    if len(require_steps) != 1:
+        problems.append(
+            f"expected one {REQUIRE_FRONTEND_UNIT_TESTS_STEP_NAME!r} step, "
+            f"found {len(require_steps)}"
+        )
+    else:
+        (require_step,) = require_steps
+        if "continue-on-error" in require_step:
+            problems.append(
+                f"{REQUIRE_FRONTEND_UNIT_TESTS_STEP_NAME!r} step sets continue-on-error"
+            )
+        if require_step.get("if") != EXPECTED_REQUIRE_FRONTEND_UNIT_TESTS_STEP_IF:
+            problems.append(
+                f"{REQUIRE_FRONTEND_UNIT_TESTS_STEP_NAME!r} step sets unsafe if: "
+                f"{require_step.get('if')!r}"
+            )
     steps = [step for step in job["steps"] if step.get("name") == REPO_CONTRACT_STEP_NAME]
     if len(steps) != 1:
         return [*problems, f"expected one {REPO_CONTRACT_STEP_NAME!r} step, found {len(steps)}"]
@@ -351,6 +379,7 @@ def test_required_repo_contracts_target_runs_the_ci_contract_tests() -> None:
 
 _STEP_RUN_HEAD = "        run: |\n          set -euo pipefail\n          AUTHZ_CONTRACT_BASE_REF=HEAD\n"
 _STEP_HEADER = f"      - name: {REPO_CONTRACT_STEP_NAME}\n"
+_REQUIRE_STEP_HEADER = f"      - name: {REQUIRE_FRONTEND_UNIT_TESTS_STEP_NAME}\n"
 _LINT_WORKFLOW_SEEDS = {
     "or-true": (
         "quality-repo-contracts | tee lint-repo-contracts.log",
@@ -363,12 +392,28 @@ _LINT_WORKFLOW_SEEDS = {
         "    name: Frontend + Repo Contracts\n    continue-on-error: true\n",
     ),
     "job-if-skip": (
-        "    if: ${{ !cancelled() }}\n",
+        f"    if: {EXPECTED_LINT_JOB_IF}\n",
         "    if: ${{ false }}\n",
     ),
-    "job-if-dropped-with-needs": (
+    "job-if-plain-not-cancelled": (
+        f"    if: {EXPECTED_LINT_JOB_IF}\n",
         "    if: ${{ !cancelled() }}\n",
+    ),
+    "job-if-dropped-with-needs": (
+        f"    if: {EXPECTED_LINT_JOB_IF}\n",
         "",
+    ),
+    "require-frontend-step-if-missing-always": (
+        f"        if: {EXPECTED_REQUIRE_FRONTEND_UNIT_TESTS_STEP_IF}\n",
+        "        if: needs.frontend-unit-tests.result != 'success'\n",
+    ),
+    "require-frontend-step-if-dropped": (
+        f"        if: {EXPECTED_REQUIRE_FRONTEND_UNIT_TESTS_STEP_IF}\n",
+        "",
+    ),
+    "require-frontend-step-continue-on-error": (
+        _REQUIRE_STEP_HEADER,
+        _REQUIRE_STEP_HEADER + "        continue-on-error: true\n",
     ),
     "job-shell-default": (
         "    name: Frontend + Repo Contracts\n",
