@@ -10,7 +10,8 @@
     "health": "System Health",
     "application_logs": "Application Logs",
     "audit_logs": "Audit Logs",
-    "sessions": "Active Sessions"
+    "sessions": "Active Sessions",
+    "integration": "AI Integration"
   },
   "console": {
     "title": "Admin Console",
@@ -990,5 +991,59 @@
       "cancelled": "Link cancelled",
       "none": "No delivery recorded"
     }
+  },
+  "integration": {
+    "title": "AI Integration",
+    "status": {
+      "disabled": "Disabled",
+      "setup": "Enabled · Setup required",
+      "ready": "Enabled · Ready"
+    },
+    "reason": {
+      "missing": "Ask your installation operator to register the private connection and check both clients. No RiskHub data is available through the plugin yet.",
+      "invalid": "The private registration is missing required values or cannot be read. Ask the operator to repair it, then refresh.",
+      "identity": "The registration does not match this installation or its sign-in method. Verify the installation and the RiskHub address.",
+      "verification": "Review the checks below with your operator. Retry temporary failures. Complete both client checks before approving access.",
+      "approval": "Both clients have been checked. Verify the workspace before approving it.",
+      "verified": "Each person can now link their own RiskHub account. They keep their existing permissions."
+    },
+    "off": "The plugin cannot access RiskHub. After re-enabling, everyone must link their account again.",
+    "disclosure": "The private connection limits network exposure. Information returned in ChatGPT or Codex reaches OpenAI.",
+    "package": "Private package version {{version}}",
+    "workspace": "Managed workspace · {{workspace}}",
+    "actions": {
+      "enable": "Enable integration",
+      "disable": "Disable integration",
+      "approve": "Approve workspace"
+    },
+    "confirm": {
+      "enable": "Enable this installation? People in an approved workspace can create new links.",
+      "disable": "Disconnect everyone and cancel unused confirmations? Existing web sessions will stay active.",
+      "approve": "Allow people in {{workspace}} to link their own accounts and use RiskHub from ChatGPT and Codex?"
+    },
+    "clients": {
+      "chatgpt": "ChatGPT",
+      "codex": "Codex"
+    },
+    "stages": {
+      "transport": "Private connection",
+      "discovery": "Server discovery",
+      "sign_in": "Browser sign-in",
+      "callback": "Sign-in redirect",
+      "token": "Token service",
+      "account": "Account and permissions",
+      "workspace": "Workspace restriction",
+      "interaction": "Interactive use only",
+      "presentation": "Visible preview",
+      "review": "Confirmation and cancellation"
+    },
+    "checks": {
+      "pending": "Pending",
+      "verified": "Verified",
+      "failed": "Needs attention",
+      "transient": "Retry connection"
+    },
+    "load_error": "Could not load AI Integration",
+    "change_error": "The settings could not be saved. Refresh and check the current registration."
   }
 }

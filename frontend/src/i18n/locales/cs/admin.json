@@ -10,7 +10,8 @@
     "health": "Stav systému",
     "application_logs": "Aplikační logy",
     "audit_logs": "Auditní logy",
-    "sessions": "Aktivní relace"
+    "sessions": "Aktivní relace",
+    "integration": "Integrace AI"
   },
   "console": {
     "title": "Administrace",
@@ -990,5 +991,59 @@
       "cancelled": "Odkaz zrušen",
       "none": "Žádné zaznamenané doručení"
     }
+  },
+  "integration": {
+    "title": "Integrace AI",
+    "status": {
+      "disabled": "Vypnuto",
+      "setup": "Zapnuto · Vyžaduje nastavení",
+      "ready": "Zapnuto · Připraveno"
+    },
+    "reason": {
+      "missing": "Požádejte správce instalace o registraci soukromého připojení a kontrolu obou klientů. Data z RiskHubu zatím nejsou přes doplněk dostupná.",
+      "invalid": "Soukromou registraci nelze načíst nebo v ní chybí povinné údaje. Požádejte správce o opravu a poté obnovte stránku.",
+      "identity": "Registrace neodpovídá této instalaci nebo jejímu způsobu přihlášení. Ověřte instalaci a adresu RiskHubu.",
+      "verification": "Projděte se správcem výsledky kontrol níže. Při dočasné chybě připojení zkuste znovu. Před schválením dokončete kontrolu obou klientů.",
+      "approval": "Oba klienti prošli kontrolou. Před schválením ověřte pracovní prostor.",
+      "verified": "Uživatelé si teď mohou propojit vlastní účet RiskHubu. Zachovají si svá stávající oprávnění."
+    },
+    "off": "Doplněk nemá přístup do RiskHubu. Po opětovném zapnutí si všichni musí znovu propojit své účty.",
+    "disclosure": "Soukromé připojení omezuje přístup ze sítě. Informace zobrazené v ChatGPT nebo Codexu se předávají společnosti OpenAI.",
+    "package": "Verze soukromého balíčku {{version}}",
+    "workspace": "Spravovaný pracovní prostor · {{workspace}}",
+    "actions": {
+      "enable": "Zapnout integraci",
+      "disable": "Vypnout integraci",
+      "approve": "Schválit pracovní prostor"
+    },
+    "confirm": {
+      "enable": "Zapnout tuto instalaci? Uživatelé ve schváleném prostoru budou moci znovu propojit účty.",
+      "disable": "Odpojit všechny uživatele a zrušit nevyužitá potvrzení? Webové relace zůstanou aktivní.",
+      "approve": "Povolit uživatelům z prostoru {{workspace}} propojení vlastních účtů a používání RiskHubu v ChatGPT a Codexu?"
+    },
+    "clients": {
+      "chatgpt": "ChatGPT",
+      "codex": "Codex"
+    },
+    "stages": {
+      "transport": "Soukromé připojení",
+      "discovery": "Vyhledání serveru",
+      "sign_in": "Přihlášení v prohlížeči",
+      "callback": "Přesměrování po přihlášení",
+      "token": "Služba přístupových tokenů",
+      "account": "Účet a oprávnění",
+      "workspace": "Omezení pracovního prostoru",
+      "interaction": "Pouze interaktivní použití",
+      "presentation": "Viditelný náhled",
+      "review": "Potvrzení a zrušení"
+    },
+    "checks": {
+      "pending": "Čeká na ověření",
+      "verified": "Ověřeno",
+      "failed": "Vyžaduje opravu",
+      "transient": "Opakovat připojení"
+    },
+    "load_error": "Nastavení integrace AI se nepodařilo načíst",
+    "change_error": "Nastavení se nepodařilo uložit. Obnovte stránku a zkontrolujte aktuální registraci."
   }
 }

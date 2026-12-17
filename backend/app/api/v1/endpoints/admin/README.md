@@ -6,6 +6,8 @@ API endpoint package for `admin` domain.
 
 ## Contents
 
+- `ai_integration.py` for Platform Admin setup and policy changes
+
 - `__init__.py`
 - `__pycache__/`
 - `_deps.py`

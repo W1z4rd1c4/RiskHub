@@ -438,6 +438,22 @@
           "version": "1.39.0",
           "wheel": "msal-1.39.0-py3-none-any.whl"
         },
+        "oauthlib": {
+          "provides_extra": [
+            "rsa",
+            "signals",
+            "signedtoken"
+          ],
+          "requires_dist": [
+            "blinker>=1.4.0; extra == \"signals\"",
+            "cryptography>=3.0.0; extra == \"rsa\"",
+            "cryptography>=3.0.0; extra == \"signedtoken\"",
+            "pyjwt<3,>=2.0.0; extra == \"signedtoken\""
+          ],
+          "sha256": "498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61",
+          "version": "4.0.1",
+          "wheel": "oauthlib-4.0.1-py3-none-any.whl"
+        },
         "opentelemetry-api": {
           "provides_extra": [],
           "requires_dist": [
@@ -1468,6 +1484,22 @@
           "version": "1.39.0",
           "wheel": "msal-1.39.0-py3-none-any.whl"
         },
+        "oauthlib": {
+          "provides_extra": [
+            "rsa",
+            "signals",
+            "signedtoken"
+          ],
+          "requires_dist": [
+            "blinker>=1.4.0; extra == \"signals\"",
+            "cryptography>=3.0.0; extra == \"rsa\"",
+            "cryptography>=3.0.0; extra == \"signedtoken\"",
+            "pyjwt<3,>=2.0.0; extra == \"signedtoken\""
+          ],
+          "sha256": "498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61",
+          "version": "4.0.1",
+          "wheel": "oauthlib-4.0.1-py3-none-any.whl"
+        },
         "opentelemetry-api": {
           "provides_extra": [],
           "requires_dist": [
@@ -2038,9 +2070,9 @@
   "schema": 1,
   "sources": {
     "requirements-db.txt": "fe5f6208e25361bc57c14fb8742b29070359fdff39709b92781cf6f1442ff787",
-    "requirements-dev-constraints.txt": "a6d053fec7d1b3d4d6d3edb8b2a76018c01679ae0d4bef9b33853ae4b31fc3f5",
+    "requirements-dev-constraints.txt": "adba4e090916f4f1083d5aef5d58540416eb183a71a7782dea70e35eed1e4395",
     "requirements-lock-bootstrap.txt": "3e1f3a8177a0c2b2ae28164bcd06e72b92aa96a22dbdcb21c61fa0e1ebcafd15",
-    "requirements-runtime.txt": "b06670ac13aeaf5971908b84c81db3767a22f2c4f19fe00069866d29b023c66e",
+    "requirements-runtime.txt": "17fe96e1426fceb55eac30af5d3d7138d9e9afdacb1baa6fd7b1d9dda2516163",
     "scripts/riskhub_tools/__init__.py": "0ecc04aa82fee9968704a37a45428456b3df9428281b77ffd4d048c2adcf1382",
     "scripts/riskhub_tools/process.py": "087ee832eb099bd78f8899774a0ddb7a6774a5d6cf85ed3011c603b416773abe"
   },

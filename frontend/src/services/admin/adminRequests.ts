@@ -2,6 +2,7 @@ import { apiClient } from '@/services/apiClient';
 import {
     activeSessionArraySchema,
     adminConsoleCapabilitiesSchema,
+    integrationSchema,
     directoryBreakGlassResponseSchema,
     directoryCheckAllResponseSchema,
     directoryCheckResultSchema,
@@ -21,6 +22,12 @@ import type {
 } from './adminTypes';
 
 export const adminRequests = {
+    getIntegration: (options?: { signal?: AbortSignal }) =>
+        apiClient.get('/admin/ai-integration', { ...options, schema: integrationSchema }),
+
+    configureIntegration: (change: { action: 'enable' | 'disable' | 'approve'; revision: number; candidate?: string | null }) =>
+        apiClient.post('/admin/ai-integration', change, { schema: integrationSchema }),
+
     getSystemHealth: (options?: { signal?: AbortSignal }) =>
         apiClient.get('/admin/health', { ...options, schema: systemHealthSchema }),
 

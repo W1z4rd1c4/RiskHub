@@ -1,4 +1,5 @@
 export const adminKeys = {
+    integration: () => ['adminIntegration'] as const,
     sessions: () => ['adminSessions'] as const,
     capabilities: () => ['adminCapabilities'] as const,
     auditLogs: (lines: number, eventFilter: string) => ['adminAuditLogs', lines, eventFilter] as const,

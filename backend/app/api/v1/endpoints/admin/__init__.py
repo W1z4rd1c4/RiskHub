@@ -5,6 +5,7 @@ Admin endpoints for data maintenance operations.
 from fastapi import APIRouter
 
 from . import (
+    ai_integration,
     capabilities,
     directory_sync,
     docs,
@@ -19,6 +20,7 @@ from . import (
 from ._deps import require_platform_admin
 
 router = APIRouter()
+router.include_router(ai_integration.router)
 router.include_router(capabilities.router)
 router.include_router(orphans.router)
 router.include_router(system_status.router)

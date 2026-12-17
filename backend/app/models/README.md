@@ -9,6 +9,7 @@ ORM models and persistence entities.
 - `__init__.py`
 - `__pycache__/`
 - `activity_log.py`
+- `plugin.py` for the installation policy and private client activity
 - `approval_request.py`
 - `approval_scenario.py`
 - `control.py`

@@ -1,5 +1,13 @@
 # Authorization Capability Contract
 
+The Platform Admin role controls the private ChatGPT and Codex installation through
+`GET` and `POST /api/v1/admin/ai-integration`. Each change requires the current
+revision. Approval also binds the exact operator-verified registration to the installation.
+A CRO cannot administer the installation. The enabled default has no authority until
+setup succeeds and a person links their own account. Disabling rotates the installation
+epoch, invalidating all earlier connections. Re-enabling an unchanged installation
+allows people to create new links. A changed registration requires fresh approval.
+
 Asset, Process and Vendor detail pages link a related record when the
 relationship includes a resolved name and the user has read access to
 that register. An unresolved link stays descriptive and never exposes a

@@ -180,3 +180,15 @@ export const directoryBreakGlassResponseSchema: z.ZodType<DirectoryBreakGlassRes
         status: z.literal('success'),
         user_id: z.number(),
     });
+
+export const integrationSchema = z.object({
+    enabled: z.boolean(),
+    revision: z.number().int().nonnegative(),
+    state: z.enum(['disabled', 'setup', 'ready']),
+    reason: z.enum(['missing', 'invalid', 'identity', 'verification', 'approval', 'verified']),
+    version: z.string(),
+    workspace: z.string().nullable(),
+    candidate: z.string().nullable(),
+    checks: z.record(z.string(), z.record(z.string(), z.enum(['pending', 'verified', 'failed', 'transient']))),
+    can_approve: z.boolean(),
+});

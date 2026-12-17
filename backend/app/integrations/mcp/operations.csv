@@ -7,6 +7,8 @@ activity_log,list_activity_logs,GET,/activity-log,read,389
 activity_log,get_actions,GET,/activity-log/actions,read,389
 activity_log,get_actors,GET,/activity-log/actors,read,389
 activity_log,get_entity_types,GET,/activity-log/entity-types,read,389
+admin,get_ai_integration,GET,/admin/ai-integration,read,358
+admin,configure_ai_integration,POST,/admin/ai-integration,change,358
 admin,get_admin_console_capabilities,GET,/admin/capabilities,read,399
 admin,break_glass_enable_directory_user,POST,/admin/directory/break-glass-enable/{user_id},handoff,397
 admin,check_all_directory_users,POST,/admin/directory/check-all,change,396

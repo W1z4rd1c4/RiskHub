@@ -63,6 +63,22 @@ test.describe('Admin Console', () => {
             await expect(page.getByRole('tab', { name: /Active Sessions|Aktivní relace/i })).toBeVisible({ timeout: 15000 });
         });
 
+        test('can inspect private integration setup and cancel a change from the keyboard', async ({ page }) => {
+            await page.goto('/admin?tab=integration');
+            const tab = page.getByRole('tab', { name: /AI Integration|Integrace AI/i });
+            await expect(tab).toHaveAttribute('aria-selected', 'true');
+            const region = page.getByRole('region', { name: /AI Integration|Integrace AI/i });
+            await expect(region.getByText(/Setup required|Vyžaduje nastavení/i)).toBeVisible();
+            const disable = region.getByRole('button', { name: /Disable integration|Vypnout integraci/i });
+            await disable.focus();
+            await page.keyboard.press('Enter');
+            await expect(page.getByText(/Disconnect everyone|Odpojit všechny uživatele/i)).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(disable).toBeFocused();
+            await page.reload();
+            await expect(region.getByText(/Setup required|Vyžaduje nastavení/i)).toBeVisible();
+        });
+
         test('should save log configuration using canonical app/audit payload fields', async ({ page }) => {
             let postedPayload: Record<string, unknown> | null = null;
 

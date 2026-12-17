@@ -66,6 +66,7 @@
     { "id": "issue.vendor-detail", "component": "IssueQuickCreateModal", "file": "frontend/src/pages/VendorDetailPage.tsx", "verificationCaseId": "owner.issue-quick-create-modal" },
     { "id": "export.vendors-page", "component": "ExportDialog", "file": "frontend/src/pages/VendorsPage.tsx", "verificationCaseId": "owner.export-dialog" },
     { "id": "audit-details.audit-logs", "component": "AuditDetailsModal", "file": "frontend/src/pages/admin-console/sections/audit/AuditLogsPanel.tsx", "verificationCaseId": "owner.audit-details-modal" },
+    { "id": "confirm.integration-panel", "component": "ConfirmDialog", "file": "frontend/src/pages/admin-console/sections/IntegrationPanel.tsx", "verificationCaseId": "owner.confirm-dialog" },
     { "id": "confirm.sessions-panel", "component": "ConfirmDialog", "file": "frontend/src/pages/admin-console/sections/ops/SessionsPanel.tsx", "verificationCaseId": "owner.confirm-dialog" },
     { "id": "confirm.asset-links", "component": "ConfirmDialog", "file": "frontend/src/pages/assets/AssetLinkSections.tsx", "verificationCaseId": "owner.confirm-dialog" },
     { "id": "confirm.vendor-contracts", "component": "ConfirmDialog", "file": "frontend/src/pages/vendors/VendorContractsSection.tsx", "verificationCaseId": "owner.confirm-dialog" },

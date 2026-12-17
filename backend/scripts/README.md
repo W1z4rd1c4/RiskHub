@@ -48,3 +48,6 @@ Operational and migration entrypoints for backend-only maintenance tasks.
 - Keep this README updated when responsibilities or structure in this folder change.
 
 - [MCP comparison inventory](../../docs/security/mcp-parity.md) covers the private plugin.
+
+Use [the private plugin builder](mcp_package.py) with the
+[installation guide](../../docs/deployment/riskhub-plugin.md).
