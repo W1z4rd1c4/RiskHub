@@ -18,7 +18,7 @@ from .authority import LinkDenied
 from .interactive import authenticate
 from .links import event
 from .policy import active_registration
-from .registration import PLUGIN_VERSION
+from .qualification import PLUGIN_VERSION
 from .tools import ToolDenied, ToolFailed, call, descriptors
 from .web import NO_STORE, bounded
 
@@ -36,7 +36,13 @@ def error(code: int, message: str, *, identifier=None, status: int = 400, data=N
     return JSONResponse({"jsonrpc": "2.0", "id": identifier, "error": detail}, status_code=status, headers=NO_STORE)
 
 
-def result(identifier, payload: dict) -> Response:
+def result(identifier, payload: dict, *, version: str | None = None, cacheable: bool = False) -> Response:
+    if version == MODERN:
+        # Discovery and listings must include MCP cache hints even though
+        # HTTP caching is disabled. A policy change can take effect at once.
+        payload = {**payload, "resultType": "complete"}
+        if cacheable:
+            payload.update(cacheScope="private", ttlMs=0)
     return JSONResponse({"jsonrpc": "2.0", "id": identifier, "result": payload}, headers=NO_STORE)
 
 
@@ -140,12 +146,15 @@ async def mcp(
         )
     if method == "server/discover":
         return result(
-            identifier, {"serverInfo": SERVER, "capabilities": CAPABILITIES, "supportedVersions": [MODERN, *LEGACY]}
+            identifier,
+            {"serverInfo": SERVER, "capabilities": CAPABILITIES, "supportedVersions": [MODERN, *LEGACY]},
+            version=version,
+            cacheable=True,
         )
-    if method == "ping":
+    if method == "ping" and version != MODERN:
         return result(identifier, {})
     if method == "tools/list":
-        return result(identifier, {"tools": descriptors()})
+        return result(identifier, {"tools": descriptors()}, version=version, cacheable=True)
     if method != "tools/call":
         return error(-32601, "Method not found", identifier=identifier, status=404 if version == MODERN else 200)
     name, arguments = params.get("name"), params.get("arguments", {})
@@ -173,7 +182,11 @@ async def mcp(
         outcome_name = "failed" if isinstance(exc, ToolFailed) else "denied"
         event(db, "tools.call", outcome_name, invocation.link, surface=invocation.surface)
         await commit_service_transaction(db)
-        return result(identifier, {"isError": True, "content": [{"type": "text", "text": "Action unavailable."}]})
+        return result(
+            identifier,
+            {"isError": True, "content": [{"type": "text", "text": "Action unavailable."}]},
+            version=version,
+        )
     event(db, outcome.operation, outcome.outcome, invocation.link, surface=invocation.surface, target=outcome.target)
     await commit_service_transaction(db)
     return result(
@@ -183,4 +196,5 @@ async def mcp(
             "structuredContent": outcome.data,
             "content": [{"type": "text", "text": json.dumps(outcome.data, ensure_ascii=False)}],
         },
+        version=version,
     )

@@ -139,7 +139,9 @@ async def decide(
         await db.rollback()
         raise LinkDenied
     await commit_service_transaction(db)
-    return callback
+    # The validated callback has no query of its own. Both consent outcomes
+    # already have a query containing state. Identify the exact issuer (RFC 9207).
+    return callback + "&" + urlencode({"iss": registration.issuer})
 
 
 async def issue_tokens(db: AsyncSession, settings: Settings, raw: str, header: str) -> dict:

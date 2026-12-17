@@ -231,6 +231,7 @@ async def test_kri_export_uses_the_canonical_risk_source_right(client_factory, d
             assert not result["isError"]
 
 
+@pytest.mark.postgres
 async def test_two_browser_collectors_receive_only_one_authorized_file(
     client_factory, deployment, async_engine, two_units, db_session
 ):

@@ -15,11 +15,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.core.config import Settings
 from app.models import InstallationIdentity
 
+from .qualification import Qualification, fingerprint
+
 Check = Literal["pending", "verified", "failed", "transient"]
 Identifier = Annotated[str, Field(pattern=r"^[a-zA-Z0-9._-]{1,128}$")]
 Surface = Literal["chatgpt", "codex"]
 SCOPES = ("riskhub.read", "riskhub.change", "offline_access")
-PLUGIN_VERSION = "0.1.0"
 
 
 class Strict(BaseModel):
@@ -73,6 +74,7 @@ class Registration(Strict):
     interaction_key: str = Field(pattern=r"^[a-f0-9]{64}$", repr=False)
     chatgpt: Evidence
     codex: Evidence
+    qualification: Qualification | None = Field(default=None, repr=False)
 
     @field_validator("issuer")
     @classmethod
@@ -99,6 +101,24 @@ class Registration(Strict):
 
     def fingerprint(self) -> str:
         return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+
+    def operator_fingerprint(self) -> str:
+        return fingerprint(self.model_dump(mode="json", exclude={"qualification"}))
+
+    @property
+    def rehearsal(self) -> bool:
+        return bool(self.qualification and self.qualification.decision.purpose == "rehearsal")
+
+    def qualified(self, public_key: str | None, rehearsal_id: str | None = None) -> bool:
+        if not self.qualification or (rehearsal_id and rehearsal_id != str(self.installation_id)):
+            return False
+        return self.qualification.valid(
+            public_key=public_key,
+            interaction_key=self.interaction_key,
+            clients=(self.chatgpt.version, self.codex.version),
+            registration=self.operator_fingerprint(),
+            rehearsal_allowed=bool(rehearsal_id),
+        )
 
     def checks(self) -> dict[str, dict[str, str]]:
         return {"chatgpt": self.chatgpt.checks(), "codex": self.codex.checks()}
@@ -142,5 +162,10 @@ def assess(settings: Settings, identity: InstallationIdentity | None) -> tuple[R
     ):
         return None, "identity"
     if not config.verified():
-        return config, "verification"
+        if not config.rehearsal or any(
+            check not in {"pending", "verified"} for checks in config.checks().values() for check in checks.values()
+        ):
+            return config, "verification"
+    if not config.qualified(settings.mcp_release_public_key, settings.mcp_rehearsal_installation_id):
+        return config, "qualification"
     return config, "verified"

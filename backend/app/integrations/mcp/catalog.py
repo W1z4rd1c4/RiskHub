@@ -2,7 +2,8 @@
 
 import csv
 from dataclasses import dataclass
-from importlib.resources import files
+from functools import cache
+from pathlib import Path
 
 MODES = frozenset({"read", "change", "export", "handoff", "internal"})
 
@@ -21,6 +22,7 @@ class Operation:
         return f"{self.module}.{self.action}"
 
 
+@cache
 def operations() -> tuple[Operation, ...]:
-    with files(__package__).joinpath("operations.csv").open("r", encoding="utf-8") as stream:
+    with Path(__file__).with_name("operations.csv").open("r", encoding="utf-8") as stream:
         return tuple(Operation(**row) for row in csv.DictReader(stream))

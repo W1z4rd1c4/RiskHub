@@ -66,6 +66,7 @@ export function IntegrationPanel() {
                 <p className="text-sm text-muted-foreground">
                     {data.enabled ? t('integration.reason.' + data.reason) : t('integration.off')}
                 </p>
+                {data.rehearsal && <InlineMessage tone="warning">{t('integration.rehearsal')}</InlineMessage>}
                 {mutation.isError && <InlineMessage tone="danger">{t('integration.change_error')}</InlineMessage>}
             </div>
             <p className="text-sm">{t('integration.disclosure')}</p>

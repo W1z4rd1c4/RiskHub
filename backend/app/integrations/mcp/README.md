@@ -11,10 +11,18 @@ development login and infrastructure paths. Handoffs use a trusted RiskHub scree
 
 ## Private ingress contract
 
+Use Streamable HTTP. The 2026-07-28 protocol uses `server/discover`, a
+`resultType` on successful responses and matching request metadata and headers.
+Discovery and tool lists are private with a zero cache lifetime. The 2025-11-25,
+2025-06-18 and 2025-03-26 clients use the initialization handshake. Exercise
+tool discovery and a linked call with the official SDK as a protocol check.
+Keep the managed ChatGPT and Codex trials separate.
+
 For code flow use `response_type=code`, an exact registered callback, the registered
 resource, S256 PKCE, opaque state and all three scopes `riskhub.read riskhub.change
 offline_access`. Authenticate the confidential client at the token endpoint with
-HTTP Basic. A code is usable once for 90 seconds. Access tokens last five minutes.
+HTTP Basic. Both successful and cancelled authorization responses include the
+exact metadata issuer under `iss`. A code is usable once for 90 seconds. Access tokens last five minutes.
 Refresh credentials rotate on use and expire after 30 days of inactivity. Reusing
 a consumed credential invalidates its link. A refresh never initiates a task.
 

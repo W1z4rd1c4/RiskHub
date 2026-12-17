@@ -16,7 +16,8 @@ pytestmark = pytest.mark.asyncio
 
 
 @pytest_asyncio.fixture
-async def native(tmp_path, native_context, db_session):
+async def native(tmp_path, native_context, db_session, monkeypatch):
+    monkeypatch.setattr("app.integrations.mcp.qualification.installed_revision", lambda: mcp_support.TEST_REVISION)
     from app.models import InstallationIdentity
 
     installed = await db_session.scalar(select(InstallationIdentity))

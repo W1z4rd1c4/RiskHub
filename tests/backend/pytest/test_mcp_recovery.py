@@ -237,6 +237,7 @@ async def test_second_step_service_failure_preserves_first_and_stops_third(
         assert (risk.net_probability, second.net_probability, third.net_probability) == (3, 2, 2)
 
 
+@pytest.mark.postgres
 @pytest.mark.parametrize("concurrent", ["revoke", "repeat"])
 async def test_postgres_between_steps_serializes_revocation_and_parallel_redelivery(
     async_engine, client_factory, deployment, two_units, db_session, monkeypatch, concurrent

@@ -1,6 +1,7 @@
 """Private OAuth HTTP contract, both consent decisions and both grant types."""
 
 import secrets
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy import select
@@ -30,6 +31,9 @@ async def test_native_link_uses_browser_session_and_private_grant(client_factory
         metadata = (await client.get("/.well-known/oauth-authorization-server")).json()
         assert metadata["code_challenge_methods_supported"] == ["S256"]
         assert metadata["issuer"] == flow.origin
+        assert metadata["authorization_response_iss_parameter_supported"] is True
+        protected = (await client.get("/.well-known/oauth-protected-resource/mcp")).json()
+        assert protected["authorization_servers"] == [metadata["issuer"]]
         tokens = await flow.link(client)
         assert 0 < tokens["expires_in"] <= 300 and tokens["refresh_token"]
         claims = decode_access(deployment.settings, deployment.registration, tokens["access_token"])
@@ -52,7 +56,9 @@ async def test_native_link_uses_browser_session_and_private_grant(client_factory
 async def test_refusal_and_stale_request_never_create_connection(client_factory, db_session, flow, deployment):
     async with client_factory(settings=deployment.settings) as client:
         cancelled = await flow.decision(client, approve=False)
-        assert cancelled.status_code == 200 and "error=access_denied" in cancelled.json()["redirect_to"]
+        assert cancelled.status_code == 200
+        fields = parse_qs(urlsplit(cancelled.json()["redirect_to"]).query)
+        assert fields == {"error": ["access_denied"], "state": [flow.authorization["state"]], "iss": [flow.origin]}
         await flow.begin(client)
         again = await client.post(
             flow.root + "/consent",

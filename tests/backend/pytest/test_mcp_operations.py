@@ -155,7 +155,7 @@ async def test_rotation_restores_previous_runtime_on_commit_failure(monkeypatch)
 async def test_quarterly_capture_has_scoped_rows_and_no_duplicate_on_replay(
     client_factory, db_session, deployment, principals
 ):
-    from sqlalchemy import select
+    from sqlalchemy import func, select
 
     from app.models.quarterly_metric_snapshot import QuarterlyMetricSnapshot
     from tests.backend.pytest.test_mcp_business import action, apply_once
@@ -182,7 +182,7 @@ async def test_quarterly_capture_has_scoped_rows_and_no_duplicate_on_replay(
             client, admin, tokens, action("admin.capture_quarterly_snapshot", notes="Refreshed")
         )
         assert update["changes"]["quarter"]["before"] == quarter
-        assert len((await db_session.scalars(select(QuarterlyMetricSnapshot))).all()) == len(rows)
+        assert await db_session.scalar(select(func.count()).select_from(QuarterlyMetricSnapshot)) == len(rows)
 
 
 async def test_platform_can_revoke_one_named_connection_without_disabling_siblings(

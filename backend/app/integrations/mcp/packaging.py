@@ -1,0 +1,125 @@
+"""Produce a private RiskHub plugin archive from a protected installation registration."""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import zipfile
+from pathlib import Path
+
+from app.integrations.mcp.qualification import PLUGIN_VERSION
+from app.integrations.mcp.registration import SCOPES, Registration, read_registration
+
+MANIFEST = {
+    "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+    "name": "riskhub",
+    "version": PLUGIN_VERSION,
+    "description": "Work with RiskHub records under your own access and approval rules.",
+    "extensions": {
+        "com.openai": {
+            "interface": {
+                "displayName": "RiskHub",
+                "shortDescription": "Review and update RiskHub",
+                "category": "Productivity",
+            }
+        }
+    },
+}
+
+
+def connection(registration: Registration) -> dict:
+    public = registration.issuer
+    auth = {
+        "type": "oauth",
+        "authorizationUrl": public + "/api/oauth/authorize",
+        "tokenUrl": public + "/api/oauth/token",
+        "client": {
+            "mode": "provided",
+            "clientId": registration.client_id,
+            "tokenEndpointAuthMethod": "client_secret_basic",
+        },
+        "baseScopes": list(SCOPES),
+        "defaultScopes": list(SCOPES),
+    }
+    return {
+        "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
+        "mcpServers": {
+            "riskhub": {
+                "type": "streamable-http",
+                "url": registration.resource,
+                "extensions": {"com.openai": {"auth": auth}},
+            }
+        },
+    }
+
+
+def package(
+    registration: Registration,
+    *,
+    public_key: str | None = None,
+    rehearsal: bool = False,
+    rehearsal_id: str | None = None,
+) -> bytes:
+    if (
+        rehearsal != registration.rehearsal
+        or not registration.qualified(public_key, rehearsal_id)
+        or (not rehearsal and not registration.verified())
+    ):
+        raise ValueError("Both clients and the installed build require verification")
+    manifest = dict(MANIFEST)
+    if rehearsal:
+        manifest.update(name="riskhub-rehearsal", description="Isolated synthetic RiskHub rehearsal only.")
+        manifest["extensions"] = {
+            "com.openai": {
+                "interface": {
+                    "displayName": "RiskHub rehearsal",
+                    "shortDescription": "Test with synthetic data",
+                    "category": "Productivity",
+                }
+            },
+        }
+    entries = {
+        "plugin.json": json.dumps(manifest, indent=2),
+        "mcp.json": json.dumps(connection(registration), indent=2),
+        "skills/riskhub/SKILL.md": Path(__file__).with_name("assistant.md").read_text(encoding="utf-8"),
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, value in entries.items():
+            archive.writestr(zipfile.ZipInfo(name), value.encode("utf-8"))
+    return out.getvalue()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--schema", action="store_true", help="Print the operator registration JSON schema")
+    parser.add_argument("--registration", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--rehearsal", action="store_true", help="Private test package for a separate synthetic installation"
+    )
+    args = parser.parse_args()
+    if args.schema:
+        if args.rehearsal or args.output or args.registration:
+            parser.error("Use --schema on its own")
+        print(json.dumps(Registration.model_json_schema(), indent=2))
+        return
+    if not args.registration or not args.output or args.output.suffix != ".zip":
+        parser.error("Provide --registration and an unused --output ZIP file")
+    try:
+        payload = package(
+            read_registration(str(args.registration)),
+            public_key=os.environ.get("MCP_RELEASE_PUBLIC_KEY"),
+            rehearsal=args.rehearsal,
+            rehearsal_id=os.environ.get("MCP_REHEARSAL_INSTALLATION_ID"),
+        )
+        with os.fdopen(os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as target:
+            target.write(payload)
+    except (ValueError, OSError):
+        parser.error("Check private registration, verification status, permissions and unused ZIP path")
+
+
+if __name__ == "__main__":
+    main()

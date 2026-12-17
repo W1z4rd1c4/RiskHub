@@ -92,6 +92,11 @@ COPY --chown=riskhub:riskhub app ./app
 COPY --chown=riskhub:riskhub alembic ./alembic
 COPY --chown=riskhub:riskhub alembic.ini ./alembic.ini
 
+# The release build stamps the source commit. An unstamped development
+# image remains a working core install without a production plugin.
+ARG RISKHUB_CANDIDATE=""
+RUN printf '%s\n' "$RISKHUB_CANDIDATE" > /app/app/integrations/mcp/candidate.txt
+
 # Docker initializes an empty named volume from this directory.
 RUN find /app -name '.DS_Store' -delete && mkdir -p /app/logs && \
     chown riskhub:riskhub /app/logs && chmod 0750 /app/logs

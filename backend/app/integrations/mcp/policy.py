@@ -15,7 +15,8 @@ from app.models import InstallationIdentity, User
 from app.models.plugin import PluginEvent, PluginPolicy
 from app.services.transaction_boundary import commit_service_transaction
 
-from .registration import PLUGIN_VERSION, Registration, assess
+from .qualification import PLUGIN_VERSION
+from .registration import Registration, assess
 
 
 class PolicyConflict(Exception):
@@ -39,6 +40,7 @@ class Setup(BaseModel):
     candidate: str | None
     checks: dict[str, dict[str, str]]
     can_approve: bool
+    rehearsal: bool
 
 
 async def get_registration(db: AsyncSession, settings: Settings) -> tuple[Registration | None, str]:
@@ -70,6 +72,7 @@ async def describe(db: AsyncSession, settings: Settings) -> Setup:
         state="disabled" if not enabled else "ready" if approved else "setup",
         reason="approval" if candidate and not approved else reason,
         version=PLUGIN_VERSION,
+        rehearsal=bool(registration and registration.rehearsal),
         workspace=registration.workspace if registration else None,
         candidate=candidate,
         checks=registration.checks() if registration else {},

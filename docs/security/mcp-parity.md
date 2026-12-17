@@ -57,3 +57,130 @@ python -m scripts.mcp_coverage --evidence "$RUN_EVIDENCE" --revision "$CANDIDATE
 Missing, stale, skipped or duplicate checks keep integration verification open. The
 inventory is a lower bound. Review the full set of roles, permission branches, profiles
 and transitions against the candidate before approving any integration release.
+
+## Review the release candidate
+
+The earlier comparison format is a development check. Production approval uses
+`scripts.mcp_release`. Run the following in `backend` on a clean, trusted checkout
+of the candidate. Keep all outputs outside the checkout. The release reviewer
+needs Git, Python 3.13 and the locked development dependencies. The release CLI
+does not contact OpenAI, a deployed application or a customer database.
+
+```sh
+umask 077
+python -m scripts.mcp_release --inventory > "$PRIVATE_DIR/cases.json"
+python -m scripts.mcp_release --schema > "$PRIVATE_DIR/index.schema.json"
+python -m scripts.mcp_release --report "$PRIVATE_DIR/open.json"
+```
+
+With no evidence the last command records **hold**. The report lists open public
+case names, counts per surface and missing checks. It excludes paths, tokens,
+actor labels, private variant names, evidence contents and raw errors. The last
+command exits successfully to allow a core-only release. Use `--require` in a
+private plugin release job to fail if the result is anything other than eligible.
+
+The inventory includes each route and identity profile, including refusal on the
+wrong provider, all story branches and explicit role and field comparisons.
+Each installation journey is separate for Docker and Linux, first installation
+and upgrade, with Entra, native required MFA and native optional MFA. Internal
+routes have an individual reason. The inventory also checks that the current
+read, change and export implementations match the mounted public API catalog.
+
+### Produce the private index
+
+1. Review the inventory against this commit, including workflows that do not
+   map to a single API call. Add any further permission, field, target, transition
+   or combination as a named variant of an existing case. Each extra variant
+   needs all three observations. Record the reviewed list in `scenario-review`.
+   A list of routes cannot establish that every decision was exercised.
+2. Keep a distinct sanitized evidence artifact for each observation and each
+   required check. Capture the precise client version, installation, visible
+   announcement, approval or cancellation, result and follow-up checks. Remove
+   secrets, customer data, real identities, raw chat, cookie and token values.
+   Store each regular nonempty file under its lowercase SHA-256 name directly
+   in `$ARTIFACTS`. Retain the protected originals separately as needed. A digest
+   checks the bytes. A reviewer still needs to assess what the evidence proves.
+3. Populate the strict JSON schema. The top-level `revision` and every entry's
+   `revision` must be the full commit hash. Use the plugin version and the two
+   managed client versions that will be signed. Set `registration` to the
+   operator fingerprint from the command below. It binds the evidence to the exact
+   reviewed production input. For each `check`, record its
+   status and artifact digest. An exception, skipped result, simulation, missing
+   artifact, mismatched digest or reused artifact cannot pass.
+4. For each `case` and `variant` (default `baseline`), use surfaces `web`,
+   `chatgpt` and `codex`. Record channel `browser` for the web and `managed`
+   for live clients. Use synthetic actor and role labels, the profile, environment,
+   effective-permission digest and initial state digest. Use equivalent starting
+   state and the same actor across the group. Record the actual web version too.
+5. Define each expected projection before the test. Compare it with the observed
+   outcome, output fields, counts, links, downloads, pending changes, notifications,
+   audit and after-state. Use SHA-256 over stable UTF-8 JSON for each component.
+   Sort object keys, omit insignificant whitespace, replace generated identifiers
+   with fixed fixture labels and normalize equivalent system timestamps. Keep
+   order when meaningful. Use explicit empty arrays or nulls, never placeholders.
+   Preserve differences in scope, recipients, workflow status and effective access.
+   Include queued and pending work in the after-state. Exclude technical audit and
+   last-used timestamps from the business snapshot. Capture the audit separately.
+6. Record `denied` for a refused operation or a concealed lookup, including on an
+   unavailable identity profile. Verify unchanged business state and the absence of
+   disclosures, jobs, unauthorized effects or files. Record a web handoff at the
+   credential boundary and exercise the trusted completion separately. For a minor
+   spelling correction use variant `spelling` and preserve the exact change in the
+   private evidence. Changes to risk score, accountability or criticality always
+   require confirmation.
+7. Record presentation and confirmation independently for each surface. Normalize
+   the business evidence so differences limited to rendering do not alter the
+   projection. Every intentional difference requires a reviewed explanation artifact.
+   A host refusal or trusted web-only step may leave a client's state unchanged even
+   when a direct web action could succeed. Only the six named cases in
+   `scripts.mcp_evidence.HOST_DIFFERENCES` permit that difference. In particular,
+   a web-only explanation cannot excuse a different count on a denied route. Never treat a generic refusal as coverage
+   for a required successful action.
+
+```sh
+python -m scripts.mcp_release --evidence "$INDEX" --artifacts "$ARTIFACTS" \
+    --require --report "$PRIVATE_DIR/review.json"
+```
+
+### Sign an installation
+
+The release authority keeps a dedicated Ed25519 signing key on a protected
+release machine. This command accepts a private PKCS#8 PEM file readable only by
+the owner. The server receives the raw public key in lowercase hex, separately
+from the signed registration. Keep signing keys out of deployment bundles,
+application servers, Git, environment variables, container images and CI artifacts.
+Verify the checkout before allowing any code on that machine to use the key.
+
+For a separate synthetic installation the reviewer may issue a time-limited
+decision. The [operator](../deployment/riskhub-plugin.md#build-and-rehearse)
+must also explicitly opt in that installation and obtain Platform Admin approval.
+
+```sh
+python -m scripts.mcp_release --rehearsal --registration "$TEST_INPUT" \
+    --signing-key "$KEY_FILE" --output "$PRIVATE_DIR/test-registration.json"
+```
+
+Before finalizing the evidence index, review the intended production registration.
+Record the digest from the following command as the index's `registration`. Any change
+to the installation, workspace, endpoints, client credentials or verification results
+requires a new review. A signed registration cannot be transferred between installations.
+
+```sh
+python -m scripts.mcp_release --registration-digest "$LIVE_INPUT"
+```
+
+Use the production command only after reviewing all the real client and installation
+evidence. The signer rechecks the full inventory and evidence before writing anything
+that can authorize production. Never use a test key or simulated artifacts for this step.
+
+```sh
+python -m scripts.mcp_release --evidence "$INDEX" --artifacts "$ARTIFACTS" \
+    --require --registration "$LIVE_INPUT" --signing-key "$KEY_FILE" \
+    --output "$PRIVATE_DIR/approved-registration.json"
+```
+
+The versioned installer includes the generator. The private ZIP is built at the
+installation because its public client identifier and endpoint are specific to
+the approved workspace. No registration or workspace ZIP belongs in public release
+assets. A new commit needs a new review. A failed gate leaves normal RiskHub
+installation, login, account recovery and administration available.

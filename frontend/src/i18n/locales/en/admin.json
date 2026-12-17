@@ -1046,7 +1046,9 @@
       "setup": "Enabled · Setup required",
       "ready": "Enabled · Ready"
     },
+    "rehearsal": "Rehearsal only. Use synthetic data. This temporary approval cannot activate a production workspace.",
     "reason": {
+      "qualification": "This build or client version has no matching release approval. Ask your operator to verify the installed build and the signed registration.",
       "missing": "Ask your installation operator to register the private connection and check both clients. No RiskHub data is available through the plugin yet.",
       "invalid": "The private registration is missing required values or cannot be read. Ask the operator to repair it, then refresh.",
       "identity": "The registration does not match this installation or its sign-in method. Verify the installation and the RiskHub address.",

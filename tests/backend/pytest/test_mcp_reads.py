@@ -398,6 +398,7 @@ async def test_intersect_wildcards_is_monotone():
     assert intersect(["risks:write"], ["controls:write"]) == []
 
 
+@pytest.mark.postgres
 async def test_live_limit_change_serializes_with_active_read(
     async_engine, client_factory, deployment, two_units, db_session, test_user, monkeypatch
 ):

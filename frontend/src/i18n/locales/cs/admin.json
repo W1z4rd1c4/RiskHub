@@ -1046,7 +1046,9 @@
       "setup": "Zapnuto · Vyžaduje nastavení",
       "ready": "Zapnuto · Připraveno"
     },
+    "rehearsal": "Pouze zkouška. Používejte smyšlená data. Toto dočasné schválení nelze použít k připojení produkčního pracovního prostoru.",
     "reason": {
+      "qualification": "Pro tuto verzi aplikace nebo klienta chybí schválení vydání. Požádejte správce, aby ověřil nainstalovanou verzi a podepsanou registraci.",
       "missing": "Požádejte správce instalace o registraci soukromého připojení a kontrolu obou klientů. Data z RiskHubu zatím nejsou přes doplněk dostupná.",
       "invalid": "Soukromou registraci nelze načíst nebo v ní chybí povinné údaje. Požádejte správce o opravu a poté obnovte stránku.",
       "identity": "Registrace neodpovídá této instalaci nebo jejímu způsobu přihlášení. Ověřte instalaci a adresu RiskHubu.",

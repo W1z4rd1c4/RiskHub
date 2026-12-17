@@ -40,6 +40,13 @@ is a separate change from reading its history. A batch that skips any recipient
 cannot execute. Each committee view and each component of a briefing has its own
 authorization check. A missing component cannot contribute a zero to a total.
 
+A release signature binds the private registration, both managed client versions
+and the exact installed commit. An invalid, expired or missing decision disables
+integration approval and access. A separately enabled synthetic installation
+can accept a one-day rehearsal decision with pending operator checks. It still
+requires admin approval, OAuth, signed interactive requests and normal policy.
+Development builds and unqualified upgrades remain usable as web applications.
+
 Both the web and linked direct-report views apply the Admin visibility rule
 to the requested manager and to each returned report. This preserves the
 personal view of inactive and cross-department reports. Apply the same

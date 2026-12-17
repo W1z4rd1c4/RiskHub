@@ -38,6 +38,7 @@ async def test_mcp_off_until_approved_and_discovery_is_metadata_only(client_fact
         assert init.json()["result"]["protocolVersion"] == "2025-11-25"
         catalog = await client.post("/mcp", json=request)
         assert any(t["name"] == "riskhub_identity" for t in catalog.json()["result"]["tools"])
+        assert set(catalog.json()["result"]) == {"tools"}
         assert "Synthetic" not in catalog.text and deployment.data["client_secret_sha256"] not in catalog.text
         assert (
             await client.post("/mcp", json=request, headers={"Origin": "https://other.example.test"})
@@ -241,6 +242,7 @@ async def test_eight_hour_web_limit_and_revocation_epoch(client_factory, db_sess
             assert (await flow.token(client, refresh=renewed.json()["refresh_token"])).status_code == 400
 
 
+@pytest.mark.postgres
 async def test_concurrent_refresh_is_single_use_and_replay_stops_family(async_engine, client_factory, deployment, flow):
     import asyncio
 
@@ -286,12 +288,27 @@ async def test_discovery_and_call_reject_ambiguous_envelopes(client_factory, dep
     async with client_factory(settings=deployment.settings) as client:
         info = await client.post("/mcp", headers=headers, json=packet)
         assert version in info.json()["result"]["supportedVersions"]
+        listing = await client.post(
+            "/mcp", headers={**headers, "Mcp-Method": "tools/list"}, json={**packet, "method": "tools/list"}
+        )
+        for response in (info, listing):
+            result = response.json()["result"]
+            assert result["resultType"] == "complete"
+            assert result["cacheScope"] == "private"
+            assert result["ttlMs"] == 0
+            assert response.headers["cache-control"] == "no-store"
         tokens = await flow.link(client)
         call = invocation(flow, tokens, params={"_meta": meta})
         call["headers"].update({**headers, "Mcp-Method": "tools/call", "Mcp-Name": "other"})
         assert (await client.post("/mcp", **call)).status_code == 400
         call["headers"]["Mcp-Name"] = "riskhub_identity"
-        assert not (await client.post("/mcp", **call)).json()["result"]["isError"]
+        success = (await client.post("/mcp", **call)).json()["result"]
+        assert not success["isError"] and success["resultType"] == "complete"
+        assert "cacheScope" not in success and "ttlMs" not in success
+        refused = invocation(flow, tokens, name="riskhub_unknown", params={"_meta": meta})
+        refused["headers"].update({**headers, "Mcp-Method": "tools/call", "Mcp-Name": "riskhub_unknown"})
+        failure = (await client.post("/mcp", **refused)).json()["result"]
+        assert failure["isError"] and failure["resultType"] == "complete"
         for raw in [
             rb'{"jsonrpc":"2.0","method":"ping","id":"\ud800"}',
             b'{"jsonrpc":"2.0","method":"ping","id":1,"id":2}',

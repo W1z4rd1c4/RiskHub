@@ -11,14 +11,19 @@ import pytest_asyncio
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from app.core.config import Settings
+from app.core.datetime_utils import utc_now
+from app.integrations.mcp.qualification import PLUGIN_VERSION, Decision, Qualification
 from app.integrations.mcp.registration import Evidence, Registration
 from app.models import InstallationIdentity
 from app.models.plugin import PluginPolicy
+
+TEST_REVISION = "d" * 40
 
 
 class Deployment:
     def __init__(self, path, identity):
         self.private_key = Ed25519PrivateKey.generate()
+        self.release_key = Ed25519PrivateKey.generate()
         self.secret = secrets.token_urlsafe(48)
         self.file = path
         self.identity = identity
@@ -31,6 +36,7 @@ class Deployment:
                 "local_mfa_policy": "optional",
                 "public_url": "https://web.example.test",
                 "mcp_registration_file": str(path),
+                "mcp_release_public_key": self.release_key.public_key().public_bytes_raw().hex(),
             }
         )
         checks = dict.fromkeys(Evidence.model_fields, "verified")
@@ -47,6 +53,25 @@ class Deployment:
             "chatgpt": dict(checks, version="test", reference="fixture-a"),
             "codex": dict(checks, version="test", reference="fixture-b"),
         }
+        self.attest()
+
+    def attest(self):
+        # Synthetic release evidence exists only in this machine-local fixture.
+        decision = Decision(
+            plugin="riskhub",
+            version=PLUGIN_VERSION,
+            purpose="release",
+            revision=TEST_REVISION,
+            issued=int(utc_now().timestamp()),
+            expires=0,
+            registration=Registration.model_validate_json(json.dumps(self.data)).operator_fingerprint(),
+            chatgpt="test",
+            codex="test",
+            evidence=hashlib.sha256(b"synthetic-dossier").hexdigest(),
+        )
+        self.data["qualification"] = Qualification(
+            decision=decision, signature=self.release_key.sign(decision.payload()).hex()
+        ).model_dump()
         self.save()
 
     def save(self):
@@ -64,7 +89,8 @@ class Deployment:
 
 
 @pytest_asyncio.fixture
-async def deployment(tmp_path, db_session):
+async def deployment(tmp_path, db_session, monkeypatch):
+    monkeypatch.setattr("app.integrations.mcp.qualification.installed_revision", lambda: TEST_REVISION)
     identity = InstallationIdentity(
         id=1,
         installation_id=str(uuid4()),
@@ -154,6 +180,7 @@ class Authorization:
         assert redirect.startswith(self.deployment.registration.callback + "?")
         fields = parse_qs(urlsplit(redirect).query)
         assert fields["state"] == [self.authorization["state"]]
+        assert fields["iss"] == [self.origin]
         return fields["code"][0]
 
     async def token(self, client, *, code=None, refresh=None, header=None, **changes):
@@ -278,6 +305,7 @@ async def setup_entra(deployment, db_session, user):
         entra_client_id=str(uuid4()),
         entra_client_secret=secrets.token_urlsafe(),
         mcp_registration_file=str(deployment.file),
+        mcp_release_public_key=deployment.settings.mcp_release_public_key,
         cors_origins=[origin],
     )
     await deployment.approve(db_session)

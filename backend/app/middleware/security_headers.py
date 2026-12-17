@@ -32,9 +32,15 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-Content-Type-Options"] = "nosniff"
-        sensitive_auth = request.url.path.startswith("/api/v1/auth/") or (
-            request.url.path.startswith("/api/v1/users/")
-            and any(part in request.url.path for part in ("invitations", "password-reset", "local-auth"))
+        sensitive_auth = (
+            request.url.path == "/mcp"
+            or request.url.path.startswith(
+                ("/api/v1/auth/", "/api/v1/admin/ai-integration", "/api/oauth/", "/.well-known/oauth-")
+            )
+            or (
+                request.url.path.startswith("/api/v1/users/")
+                and any(part in request.url.path for part in ("invitations", "password-reset", "local-auth"))
+            )
         )
         response.headers["Referrer-Policy"] = "no-referrer" if sensitive_auth else "strict-origin-when-cross-origin"
         if sensitive_auth:

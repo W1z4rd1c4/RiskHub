@@ -25,10 +25,9 @@ cannot establish an active interactive request.
 
 ## Register an installation
 
-1. Use the existing identity profile and the exact HTTPS browser origin. For native
-   authentication set `PUBLIC_URL` to that origin. For Microsoft Entra, leave
-   `PUBLIC_URL` unset, include the origin in `CORS_ORIGINS` and check that the bound
-   tenant still matches. Mock identities cannot link. Verify the installation again
+1. Use the existing identity profile and the exact HTTPS browser origin. Both
+   managed installers use `PUBLIC_URL` to derive `CORS_ORIGINS` and allowed hosts.
+   For Microsoft Entra check that the bound tenant still matches. Mock identities cannot link. Verify the installation again
    after a restore.
 2. Follow the [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
    to connect the private service through an outbound tunnel where supported.
@@ -37,7 +36,9 @@ cannot establish an active interactive request.
    Check browser sign-in, discovery and the token service separately. Tunnel reachability
    alone proves none of them.
 3. Register one confidential OAuth client for this workspace and private package.
-   Use the callback URI shown by the managed client, with exact matching. Provision a
+   Use the callback URI shown by the managed client, with exact matching. The server
+   advertises [RFC 9207 issuer identification](https://developers.openai.com/plugins/build/auth)
+   and returns the exact issuer on both consent outcomes. Provision a
    fresh high-entropy secret through the managed credential store. Keep only the
    SHA-256 digest of the random secret in the registration. Use a separate Ed25519
    verification key for interactive request evidence. Keep its private counterpart
@@ -47,7 +48,7 @@ cannot establish an active interactive request.
 
 ```sh
 umask 077
-python -m scripts.mcp_package --schema > "$PRIVATE_DIR/registration.schema.json"
+python -m app.integrations.mcp.packaging --schema > "$PRIVATE_DIR/registration.schema.json"
 ```
 
 | Field | Source |
@@ -60,11 +61,31 @@ python -m scripts.mcp_package --schema > "$PRIVATE_DIR/registration.schema.json"
 | `callback`, `client_id` | Exact HTTPS callback and public client identifier for this private installation |
 | `client_secret_sha256`, `interaction_key` | Hex digest and raw Ed25519 public key, each encoded in 64 lowercase hex characters |
 | `chatgpt`, `codex` | Independent operator checks with client version and a distinct opaque reference to each reviewed evidence set |
+| `qualification` | Omit on initial input. The [release review](../security/mcp-parity.md#sign-an-installation) adds a signed decision for the exact registration and candidate. |
 
 Store the registration in a protected regular JSON file up to 16 KiB. Only the operator
-may write it. Set `MCP_REGISTRATION_FILE` to its absolute path on the Linux service or
-to its read-only mount path inside the backend container. Leave the variable unset
-on installations without the private integration. The browser never supplies the path.
+may write it. For a managed installation, use the same persistent runtime directory
+as `redis_url` and the filename `mcp-registration.json`. Make it readable by the API
+service account with the same ownership and mode as `redis_url`. Keep your signed
+copy outside the deployment tree. The Docker installer mounts that directory read-only.
+The Linux API reads it directly. Never place the registration in the application repo.
+
+Set the public key in the persistent deployment input, then render the runtime
+configuration and restart the API through the normal deployment process. Both
+managed targets derive the `MCP_REGISTRATION_FILE` path. A custom installation can
+supply this variable as an absolute read-only path. Leave both settings absent
+when the integration is unused. Registration changes are read on the next request.
+Revoking or replacing a registration stops authorization against the previous file.
+Disable the integration before a planned replacement to withdraw all earlier links.
+
+Set `MCP_RELEASE_PUBLIC_KEY` separately to the trusted release authority's 64-character
+lowercase hex Ed25519 public key. Obtain it through your normal release trust process.
+Use different keys for release decisions and interactive requests. Keep both private
+keys outside the server. Installing a registration cannot replace the verification key.
+The release workflow records the checked-out commit in both the Docker application and
+the Linux manifest. A development image without this marker cannot authorize access.
+For a rehearsal, build the runtime image from the same clean commit with
+`--build-arg RISKHUB_CANDIDATE="$(git rev-parse HEAD)"`.
 
 ## Private routes and authentication
 
@@ -86,16 +107,28 @@ use. Ordinary logout leaves that connection active. Disconnect it separately or 
 
 ## Build and rehearse
 
-Create the rehearsal package only for the isolated installation. Both packages contain
+Use the installed backend with its application environment. Obtain the signed
+rehearsal registration and opt in the synthetic installation as described below
+before generating the ZIP. Both packages contain
 a manifest, MCP connection declaration and RiskHub instructions. The generated connection
 refers to the selected HTTPS endpoints and a public client identifier. Keep the ZIP
 private. It excludes the installation identity, workspace, credentials and evidence.
 
 ```sh
-python -m scripts.mcp_package --registration "$TEST_REGISTRATION" --rehearsal --output "$PRIVATE_DIR/rehearsal.zip"
+python -m app.integrations.mcp.packaging --registration "$TEST_REGISTRATION" --rehearsal --output "$PRIVATE_DIR/rehearsal.zip"
 ```
 
-The rehearsal option labels the test archive. It cannot open the authorization gate.
+The rehearsal option requires a valid rehearsal decision and an exact installation
+match. The resulting archive cannot authorize requests.
+To exercise pending checks, use an isolated deployment containing only synthetic records.
+Request a [signed rehearsal registration](../security/mcp-parity.md#sign-an-installation)
+and set `MCP_REHEARSAL_INSTALLATION_ID` only there, to that installation's exact UUID.
+The decision expires within one day. The admin must still approve the workspace.
+The same client authentication, signed interaction, user consent, business permissions
+and confirmation rules apply. A failed or transient check still blocks approval.
+Disable the workspace after rehearsal, remove the temporary setting and registration
+and destroy the test credentials. A rehearsal cannot become a production registration.
+
 Exercise the [client matrix](../security/mcp-parity.md) on the separate synthetic
 deployment. Record results for **both** clients before approving any live workspace.
 
@@ -109,12 +142,18 @@ deployment. Record results for **both** clients before approving any live worksp
 
 Record each check as `pending`, `failed`, `transient` or `verified`. A temporary failure
 calls for a retry of the affected check. The console displays the operator's results.
-**Ready** indicates a fully verified registration approved by a Platform Admin.
-It does not indicate a successful connection for a particular person. Replacing the
-registration changes its fingerprint and requires explicit approval of the replacement.
+**Ready** means a Platform Admin approved a matching signed registration. A rehearsal
+has a visible warning. Each person still needs a personal connection. A changed
+registration, client version or application build requires new release evidence and
+approval. A registration for another commit stays in setup even after a successful
+core upgrade.
+
+For a qualified deployment use the generator from the installed backend directory
+under the same application environment. Keep the output in a private directory.
+The production ZIP contains no registration file, secrets, signatures or evidence.
 
 ```sh
-python -m scripts.mcp_package --registration "$MCP_REGISTRATION_FILE" --output "$PRIVATE_DIR/riskhub.zip"
+python -m app.integrations.mcp.packaging --registration "$MCP_REGISTRATION_FILE" --output "$PRIVATE_DIR/riskhub.zip"
 ```
 
 Use the managed workspace's private distribution flow. Check both manifests, the

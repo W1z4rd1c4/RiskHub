@@ -77,6 +77,8 @@ async def test_approval_is_bound_to_registration_and_disable_invalidates_it(
         deployment.data["workspace"] = "Second"
         deployment.save()
         assert (await client.post(URL, json=change)).status_code == 409
+        assert (await client.get(URL)).json()["reason"] == "qualification"
+        deployment.attest()
         change["candidate"] = (await client.get(URL)).json()["candidate"]
         ready = await client.post(URL, json=change)
         assert ready.json()["state"] == "ready"
@@ -100,8 +102,8 @@ async def test_private_package_contains_only_portable_connection_and_skill(deplo
 
     from scripts.mcp_package import package
 
-    payload = package(deployment.registration)
-    assert package(deployment.registration) == payload
+    payload = package(deployment.registration, public_key=deployment.settings.mcp_release_public_key)
+    assert package(deployment.registration, public_key=deployment.settings.mcp_release_public_key) == payload
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         assert set(archive.namelist()) == {"plugin.json", "mcp.json", "skills/riskhub/SKILL.md"}
         assert json.loads(archive.read("plugin.json"))["name"] == "riskhub"
@@ -115,8 +117,9 @@ async def test_private_package_contains_only_portable_connection_and_skill(deplo
     deployment.data["chatgpt"]["transport"] = "pending"
     deployment.save()
     with pytest.raises(ValueError):
-        package(deployment.registration)
-    assert b"riskhub-rehearsal" in package(deployment.registration, rehearsal=True)
+        package(deployment.registration, public_key=deployment.settings.mcp_release_public_key)
+    with pytest.raises(ValueError):
+        package(deployment.registration, rehearsal=True, public_key=deployment.settings.mcp_release_public_key)
 
 
 @pytest.mark.asyncio

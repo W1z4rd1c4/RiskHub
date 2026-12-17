@@ -1,4 +1,4 @@
-# Only read the seven known, unauthenticated paths on the isolated stack.
+# Only read the fifteen known, unauthenticated paths on the isolated stack.
 env:
   contexts:
     - name: RiskHub
@@ -35,6 +35,30 @@ jobs:
       - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/nginx-health
         method: GET
         responseCode: 200
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/api/v1/auth/connections
+        method: GET
+        responseCode: 401
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/api/v1/admin/ai-integration
+        method: GET
+        responseCode: 401
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/api/oauth/authorize
+        method: GET
+        responseCode: 400
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/api/oauth/token
+        method: GET
+        responseCode: 405
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/.well-known/oauth-authorization-server
+        method: GET
+        responseCode: 404
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/.well-known/oauth-protected-resource
+        method: GET
+        responseCode: 404
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/.well-known/oauth-protected-resource/mcp
+        method: GET
+        responseCode: 404
+      - url: https://127.0.0.1:${RISKHUB_DAST_PORT}/mcp
+        method: GET
+        responseCode: 404
   - type: passiveScan-wait
     parameters:
       maxDuration: 2

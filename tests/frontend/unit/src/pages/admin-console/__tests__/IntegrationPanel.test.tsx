@@ -10,7 +10,7 @@ import { adminApi } from '@/services/adminApi';
 
 const setup = {
     enabled: true, revision: 0, state: 'setup', reason: 'missing', version: 'test',
-    workspace: null, candidate: null, checks: {}, can_approve: false,
+    workspace: null, candidate: null, checks: {}, can_approve: false, rehearsal: false,
 } as const;
 
 function renderPanel() {
@@ -42,6 +42,17 @@ describe('AI Integration', () => {
         await user.click((await screen.findAllByRole('button', { name: 'Disable integration' })).at(-1)!);
         expect(await screen.findByRole('button', { name: 'Enable integration' })).toBeVisible();
         expect(change.mock.calls[0][0]).toEqual({ action: 'disable', revision: 0 });
+    });
+
+    it('distinguishes a held release from a synthetic rehearsal in Czech', async () => {
+        await i18n.changeLanguage('cs');
+        vi.spyOn(adminApi, 'getIntegration').mockResolvedValue({
+            ...setup, reason: 'qualification', rehearsal: true,
+        });
+        renderPanel();
+        expect(await screen.findByText(/chybí schválení vydání/)).toBeVisible();
+        expect(screen.getByText(/Pouze zkouška/)).toBeVisible();
+        expect(screen.queryByRole('button', { name: /Schválit/ })).not.toBeInTheDocument();
     });
 
     it('localizes a single failed client check and withholds workspace approval', async () => {

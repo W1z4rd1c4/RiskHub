@@ -496,6 +496,7 @@ async def test_non_privileged_correction_stays_pending_and_frozen_until_an_indep
         assert len(list(await db_session.scalars(select(ApprovalRequest)))) == 1
 
 
+@pytest.mark.postgres
 @pytest.mark.parametrize("kind", ["send", "measurement"])
 async def test_two_confirmations_for_the_same_reporting_slot_create_one_record(
     client_factory, deployment, async_engine, db_session, test_user_employee, test_user_cro, seed_risk_types, kind

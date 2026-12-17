@@ -53,6 +53,7 @@ async def metadata(
         {
             "issuer": issuer,
             "authorization_endpoint": issuer + "/api/oauth/authorize",
+            "authorization_response_iss_parameter_supported": True,
             "token_endpoint": issuer + "/api/oauth/token",
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code", "refresh_token"],

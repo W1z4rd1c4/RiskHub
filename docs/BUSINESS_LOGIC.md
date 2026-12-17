@@ -181,7 +181,7 @@ Access-management read/list behavior and write behavior are intentionally differ
 
 | Surface | Who Can Access | Notes |
 |---------|----------------|-------|
-| `GET` and `POST /api/v1/admin/ai-integration` | Platform Admin | The operator verifies the private workspace. A Platform Admin approves it and can disable all access. Every person links their own account. |
+| `GET` and `POST /api/v1/admin/ai-integration` | Platform Admin | The operator verifies the private workspace and installs the signed decision for this release. A Platform Admin approves it and can disable all access. Every person links their own account. |
 | `GET /api/v1/access/users` | GLOBAL-scope users | Platform-wide list/read endpoint. Platform Admin users are returned only to platform Admin callers; all non-Admin callers receive a business-user-only list. |
 | `GET /api/v1/access/users/my-department` | Department Head OR GLOBAL-scope users | Department-scoped list/read endpoint. Platform Admin users are excluded for non-Admin callers even when they share a department. |
 | `GET /api/v1/users/{id}/subordinates` | Self-lookup OR GLOBAL scope with `users:write` | Direct-report organization roster. Like Access rosters, only platform Admin callers receive Admin rows. Self-lookup remains available without `users:read`; ordinary direct reports retain cross-department and inactive visibility. This does not restrict the separately permissioned generic directory or assignment lookups. |
