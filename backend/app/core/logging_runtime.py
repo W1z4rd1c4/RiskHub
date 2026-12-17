@@ -95,6 +95,7 @@ def configure_logging_runtime(
     for handler in root_logger.handlers[:]:
         root_logger.removeHandler(handler)
     for handler in handlers:
+        handler.addFilter(logging_handlers.PrivateRequestFilter())
         root_logger.addHandler(handler)
 
     for logger_name in ["uvicorn", "uvicorn.access", "uvicorn.error"]:

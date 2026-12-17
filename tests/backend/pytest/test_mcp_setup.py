@@ -7,7 +7,9 @@ from sqlalchemy import select
 
 from app.integrations.mcp.policy import active_registration
 from app.models.plugin import PluginEvent, PluginPolicy
-from tests.backend.pytest.mcp_support import deployment as deployment
+from tests.backend.pytest import mcp_support
+
+deployment = mcp_support.deployment
 
 URL = "/api/v1/admin/ai-integration"
 

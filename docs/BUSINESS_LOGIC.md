@@ -42,6 +42,15 @@ Use this document as policy truth. Use the guides below for operational workflow
 
 ## 1. Roles & Access Scopes
 
+### Personal connections
+
+Only the Platform Admin may approve the [private integration](deployment/riskhub-plugin.md).
+A user decides whether to link their own account to that workspace. Each link has
+its own lifetime. Disconnecting one leaves other connections and web sessions
+intact. Ordinary sign-out ends web access. Signing out everywhere also ends all
+links. Completed recovery, credential reset, suspension and confirmed compromise
+invalidate existing grants. Enabling the integration again cannot revive them.
+
 ### 1.1 Role Definitions
 
 | Role | Display Name | Category | Business Data Access | Platform Admin | Risk Hub Config |

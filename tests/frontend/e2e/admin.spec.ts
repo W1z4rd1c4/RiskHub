@@ -63,10 +63,26 @@ test.describe('Admin Console', () => {
             await expect(page.getByRole('tab', { name: /Active Sessions|Aktivní relace/i })).toBeVisible({ timeout: 15000 });
         });
 
+        test('can review linked applications without signing out', async ({ page }) => {
+            await page.goto('/settings?tab=connections');
+            const name = /Connected Applications|Propojené aplikace/i;
+            await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true', { timeout: 15000 });
+            const region = page.getByRole('region', { name });
+            await expect(region).toBeVisible({ timeout: 15000 });
+            await expect(region.getByText(/has not enabled|zatím nepovolila/i)).toBeVisible();
+            const signOut = region.getByRole('button', { name: /Sign out everywhere|Odhlásit se ze všech/i });
+            await signOut.click();
+            await expect(page.getByText(/End every browser session|Ukončit všechny webové relace/i)).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(signOut).toBeFocused();
+            await page.reload();
+            await expect(region).toBeVisible({ timeout: 15000 });
+        });
+
         test('can inspect private integration setup and cancel a change from the keyboard', async ({ page }) => {
             await page.goto('/admin?tab=integration');
             const tab = page.getByRole('tab', { name: /AI Integration|Integrace AI/i });
-            await expect(tab).toHaveAttribute('aria-selected', 'true');
+            await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 15000 });
             const region = page.getByRole('region', { name: /AI Integration|Integrace AI/i });
             await expect(region.getByText(/Setup required|Vyžaduje nastavení/i)).toBeVisible();
             const disable = region.getByRole('button', { name: /Disable integration|Vypnout integraci/i });

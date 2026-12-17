@@ -68,7 +68,8 @@ class LoggingContextMiddleware(BaseHTTPMiddleware):
                 path=str(request.url.path),
                 query=(
                     str(request.url.query)
-                    if request.url.query and not request.url.path.startswith(("/api/v1/auth/", "/api/v1/users/"))
+                    if request.url.query
+                    and not request.url.path.startswith(("/api/v1/auth/", "/api/v1/users/", "/api/oauth/", "/mcp"))
                     else None
                 ),
             )

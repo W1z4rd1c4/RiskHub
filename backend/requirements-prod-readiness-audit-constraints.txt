@@ -116,6 +116,7 @@ syrupy==6.1.1
 testcontainers==4.15.0
 tomli==2.5.0
 tomli_w==1.2.0
+types-oauthlib==4.0.1.20261217
 typing_extensions==4.16.0
 typing-inspection==0.4.5
 tzlocal==5.4.5

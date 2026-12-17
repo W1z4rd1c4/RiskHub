@@ -130,7 +130,15 @@ def assess(settings: Settings, identity: InstallationIdentity | None) -> tuple[R
         or settings.mock_auth_enabled
         or identity.auth_mode != settings.auth_mode
         or str(config.installation_id) != identity.installation_id
-        or config.issuer != (settings.public_url or "").rstrip("/")
+        or (settings.auth_mode == "password" and config.issuer != (settings.public_url or "").rstrip("/"))
+        or (
+            settings.auth_mode == "microsoft_sso"
+            and (
+                config.issuer not in settings.cors_origins
+                or not identity.tenant_id
+                or identity.tenant_id != settings.entra_tenant_id
+            )
+        )
     ):
         return None, "identity"
     if not config.verified():

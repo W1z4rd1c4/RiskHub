@@ -2,6 +2,7 @@
   "title": "Nastavení platformy",
   "page_subtitle": "Spravujte svůj profil a přizpůsobte si zážitek",
   "tabs": {
+    "connections": "Propojené aplikace",
     "profile": "Profil",
     "appearance": "Vzhled",
     "notifications": "Oznámení",
@@ -196,5 +197,30 @@
     "empty_title": "Dokumentace není dostupná",
     "empty_subtitle": "Dokumentace bude dostupná v budoucích aktualizacích.",
       "library_footer": "Knihovna dokumentace"
-    }
+    },
+  "connections": {
+    "title": "Propojené aplikace",
+    "account": "Váš účet v RiskHubu je {{name}}.",
+    "loading": "Načítání připojení…",
+    "load_error": "Připojení se nepodařilo načíst",
+    "failure": "Zkontrolujte připojení a obnovte stránku. Pro propojení účtu se znovu přihlaste a opakujte žádost v ChatGPT nebo Codexu.",
+    "link": "Propojit účet s prostorem {{workspace}}?",
+    "rights": "ChatGPT a Codex budou jednat jménem uživatele {{name}}. V rozsahu vašich oprávnění v RiskHubu mohou číst záznamy, navrhovat a provádět změny včetně povolených úkonů správy.",
+    "notice": "Informace zobrazené v konverzaci se předávají společnosti OpenAI. Před každou změnou uvidíte náhled. Rozhodnutí a další závažné kroky musíte potvrdit. Aplikaci můžete kdykoli odpojit.",
+    "allow": "Propojit účet",
+    "decline": "Zrušit",
+    "unavailable": "Vaše organizace zatím nepovolila přístup z ChatGPT ani Codexu. Obraťte se na správce platformy.",
+    "empty": "Zatím nemáte propojenou žádnou aplikaci. V ChatGPT nebo Codexu otevřete soukromý doplněk RiskHub a zvolte Připojit.",
+    "private": "RiskHub pro ChatGPT a Codex",
+    "linked": "{{client}} · Propojeno {{when}}",
+    "active": "Aktivní",
+    "inactive": "Neaktivní",
+    "used": "Poslední použití {{when}}",
+    "permissions": "Aktuální oprávnění",
+    "disconnect": "Odpojit aplikaci",
+    "sign_out_help": "Odhlášení z tohoto prohlížeče zachová propojení aplikací. Odhlášením ze všech zařízení ukončíte všechny webové relace a odpojíte všechny aplikace.",
+    "everywhere": "Odhlásit se ze všech zařízení",
+    "confirm": "Odpojit aplikaci {{label}}? Ostatní aplikace a webové relace zůstanou aktivní.",
+    "confirm_everywhere": "Ukončit všechny webové relace a odpojit všechny aplikace? Budete se muset znovu přihlásit a propojit účty."
   }
+}

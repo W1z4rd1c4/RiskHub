@@ -68,6 +68,7 @@ def _build_token_response(
     settings: Settings,
     session_expires_at: datetime | None = None,
     post_login_redirect_to: str | None = None,
+    verified_entra: bool = False,
     local_context: LocalSessionContext | None = None,
 ) -> TokenResponse:
     if native_identity_selected(settings) and local_context is None:
@@ -91,11 +92,18 @@ def _build_token_response(
         scope_label=scope_label,
         me_capabilities=build_me_capabilities(user, settings=settings),
     )
+    sign_in_claims = {}
+    if verified_entra and settings.auth_mode == "microsoft_sso" and user.external_id:
+        sign_in_claims = {
+            "entra_sign_in": int(utc_now().timestamp()),
+            "entra_subject": hashlib.sha256(f"{settings.entra_tenant_id}:{user.external_id}".encode()).hexdigest(),
+        }
     access_token = create_access_token(
         data={
             "sub": user.email,
             "user_id": user.id,
             "token_version": user.token_version,
+            **sign_in_claims,
             **(local_context.claims() if local_context else {}),
         },
         expires_delta=_resolve_access_expires_delta(

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, String, true
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, String, Text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.datetime_utils import utc_now
@@ -39,3 +39,55 @@ class PluginEvent(Base):
     operation: Mapped[str] = mapped_column(String(128))
     outcome: Mapped[str] = mapped_column(String(32))
     target: Mapped[str | None] = mapped_column(String(128))
+
+
+class PluginLinkRequest(Base):
+    """Short-lived browser binding. Only a digest of its cookie is retained."""
+
+    __tablename__ = "plugin_link_requests"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    epoch: Mapped[str] = mapped_column(String(36))
+    uri: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class PluginConnection(Base):
+    __tablename__ = "plugin_connections"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    epoch: Mapped[str] = mapped_column(String(36), index=True)
+    registration: Mapped[str] = mapped_column(String(64))
+    identity: Mapped[str] = mapped_column(String(64))
+    baseline: Mapped[dict] = mapped_column(JSON)
+    generation: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_used: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    surface: Mapped[str | None] = mapped_column(String(16))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_reason: Mapped[str | None] = mapped_column(String(32))
+
+
+class PluginCredential(Base):
+    """Single-use authorization code or rotating refresh credential."""
+
+    __tablename__ = "plugin_credentials"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    connection_id: Mapped[str] = mapped_column(ForeignKey("plugin_connections.id", ondelete="CASCADE"), index=True)
+    generation: Mapped[int] = mapped_column()
+    kind: Mapped[str] = mapped_column(String(12))
+    challenge: Mapped[str | None] = mapped_column(String(43))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PluginInteraction(Base):
+    """Short-lived replay barrier for trusted interactive requests."""
+
+    __tablename__ = "plugin_interactions"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

@@ -49,7 +49,7 @@ async def get_registration(db: AsyncSession, settings: Settings) -> tuple[Regist
 async def active_registration(
     db: AsyncSession, settings: Settings, *, lock: bool = False
 ) -> tuple[PluginPolicy, Registration] | None:
-    policy = await db.get(PluginPolicy, 1, with_for_update=lock, populate_existing=True)
+    policy = await db.get(PluginPolicy, 1, with_for_update={"read": True} if lock else None, populate_existing=True)
     if not policy or not policy.enabled or not policy.approved_registration:
         return None
     registration, reason = await get_registration(db, settings)

@@ -57,6 +57,13 @@ def validate_request_origin(request: Request, settings: Settings) -> JSONRespons
 def validate_csrf(request: Request) -> JSONResponse | None:
     header_value = request.headers.get(CSRF_HEADER_NAME)
     cookie_value = get_csrf_cookie(request)
-    if not header_value or not cookie_value or not secrets.compare_digest(header_value, cookie_value):
+    if (
+        len(request.headers.getlist(CSRF_HEADER_NAME)) != 1
+        or not header_value
+        or not cookie_value
+        or not header_value.isascii()
+        or not cookie_value.isascii()
+        or not secrets.compare_digest(header_value, cookie_value)
+    ):
         return _forbidden("csrf_validation_failed", "CSRF validation failed.")
     return None

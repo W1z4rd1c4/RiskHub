@@ -8,3 +8,34 @@ Paths are relative to the versioned API. The final column links the work to a Gi
 An inventory entry does not publish an executable tool. Every release must compare the catalog
 with the actual mounted routes. Internal operations stay outside agent tools, including all
 development login and infrastructure paths. Handoffs use a trusted RiskHub screen.
+
+## Private ingress contract
+
+For code flow use `response_type=code`, an exact registered callback, the registered
+resource, S256 PKCE, opaque state and all three scopes `riskhub.read riskhub.change
+offline_access`. Authenticate the confidential client at the token endpoint with
+HTTP Basic. A code is usable once for 90 seconds. Access tokens last five minutes.
+Refresh credentials rotate on use and expire after 30 days of inactivity. Reusing
+a consumed credential invalidates its link. A refresh never initiates a task.
+
+Every tool invocation requires a bearer token and a single-use
+`X-RiskHub-Interaction` assertion. This header is a RiskHub trust contract. Support in
+a real managed client or in a trusted gateway must be proved before release.
+The test signer has no production authority. Do not configure an intermediary to
+sign arbitrary incoming requests. It must independently verify the approved workspace,
+client, active user request and prior visible announcement. If evidence is insufficient,
+deny the request. MCP discovery reveals only protocol and public tool information.
+
+Use an Ed25519 JWT signed with a dedicated key held outside RiskHub and the plugin.
+Keep the verification key in the installation registration. Include the following claims.
+
+| Claims | Value |
+| --- | --- |
+| `iss`, `aud`, `client_id` | Exact approved workspace, resource and registered client |
+| `purpose`, `surface` | `riskhub_interactive` and either `chatgpt` or `codex` |
+| `iat`, `exp`, `jti` | Integer epoch seconds, lifetime of at most 60 seconds, random unique 20–128 character base64url identifier |
+| `interactive`, `announced` | Verified Boolean true for this request |
+| `body_sha256`, `access_sha256` | Lowercase hexadecimal SHA-256 of exact UTF-8 request bytes and the bearer value without its scheme |
+
+Retries need fresh assertions. Never place tokens, proofs, OAuth state, client credentials
+or conversations in audit messages. See the [operator guide](../../../../docs/deployment/riskhub-plugin.md).

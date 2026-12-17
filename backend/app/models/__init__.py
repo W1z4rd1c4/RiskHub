@@ -25,7 +25,14 @@ from app.models.kri_history import KRIValueHistory
 from app.models.notification import Notification, NotificationType
 from app.models.orphaned_item import OrphanedItem
 from app.models.outbox_event import OutboxEvent
-from app.models.plugin import PluginEvent, PluginPolicy
+from app.models.plugin import (
+    PluginConnection,
+    PluginCredential,
+    PluginEvent,
+    PluginInteraction,
+    PluginLinkRequest,
+    PluginPolicy,
+)
 from app.models.process import Process, ProcessVendorLink
 from app.models.quarterly_metric_snapshot import QuarterlyMetricSnapshot, SnapshotType
 from app.models.refresh_token import RefreshToken
@@ -127,6 +134,10 @@ __all__ = [
     "RiskTypeConfig",
     "GlobalConfig",
     "InstallationIdentity",
+    "PluginConnection",
+    "PluginCredential",
+    "PluginInteraction",
+    "PluginLinkRequest",
     "PluginEvent",
     "PluginPolicy",
     "ApprovalScenario",

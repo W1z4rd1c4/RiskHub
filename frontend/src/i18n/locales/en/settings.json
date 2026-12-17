@@ -2,6 +2,7 @@
   "title": "Platform Settings",
   "page_subtitle": "Manage your profile and personalize your experience",
   "tabs": {
+    "connections": "Connected Applications",
     "profile": "Profile",
     "appearance": "Appearance",
     "notifications": "Notifications",
@@ -196,5 +197,30 @@
     "empty_title": "No Documentation Available",
     "empty_subtitle": "Documentation will be available in future updates.",
       "library_footer": "Documentation library"
-    }
+    },
+  "connections": {
+    "title": "Connected Applications",
+    "account": "Signed in to RiskHub as {{name}}.",
+    "loading": "Loading connections…",
+    "load_error": "Could not load connections",
+    "failure": "Check your connection and refresh. To link an account, sign in again and restart the request from ChatGPT or Codex.",
+    "link": "Connect to {{workspace}}?",
+    "rights": "ChatGPT and Codex will act as {{name}}. They can read records and propose or apply changes within your RiskHub permissions, including administration if allowed.",
+    "notice": "Information returned in a conversation reaches OpenAI. Changes require a preview. Decisions and other consequential actions require your confirmation. You can disconnect at any time.",
+    "allow": "Connect account",
+    "decline": "Cancel",
+    "unavailable": "Your organization has not enabled access from ChatGPT or Codex. Contact a platform administrator.",
+    "empty": "No linked applications. To connect, open the private RiskHub plugin in ChatGPT or Codex and choose Connect.",
+    "private": "RiskHub for ChatGPT and Codex",
+    "linked": "{{client}} · Connected {{when}}",
+    "active": "Active",
+    "inactive": "No longer active",
+    "used": "Last used {{when}}",
+    "permissions": "Current permissions",
+    "disconnect": "Disconnect application",
+    "sign_out_help": "Signing out of this browser keeps your linked applications connected. Sign out everywhere to end all browser sessions and disconnect every application.",
+    "everywhere": "Sign out everywhere",
+    "confirm": "Disconnect {{label}}? Your other applications and browser sessions will stay active.",
+    "confirm_everywhere": "End every browser session and disconnect all linked applications? You will need to sign in and link again."
   }
+}

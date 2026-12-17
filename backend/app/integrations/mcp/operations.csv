@@ -58,6 +58,9 @@ assets,list_asset_vendor_links_route,GET,/assets/{asset_id}/vendor-links,read,38
 assets,create_asset_vendor_link,POST,/assets/{asset_id}/vendor-links,change,384
 assets,delete_asset_vendor_link,DELETE,/assets/{asset_id}/vendor-links/{link_id},change,384
 auth,get_auth_config,GET,/auth/config,internal,360
+auth,connected_applications,GET,/auth/connections,read,362
+auth,decide_connection,POST,/auth/connections/consent,handoff,360
+auth,disconnect_application,POST,/auth/connections/{connection_id}/disconnect,handoff,362
 auth,issue_csrf_cookie,GET,/auth/csrf,internal,360
 auth,demo_login_by_email,POST,/auth/demo-login,internal,360
 auth,demo_login,POST,/auth/demo-login/{user_id},internal,360

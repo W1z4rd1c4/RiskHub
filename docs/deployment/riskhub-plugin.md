@@ -25,9 +25,11 @@ cannot establish an active interactive request.
 
 ## Register an installation
 
-1. Configure the normal installation identity and HTTPS `PUBLIC_URL`. Keep the site's
-   selected native or Microsoft Entra profile. Mock identities cannot link. Check that
-   the identity and URL agree with the installed configuration after any restore.
+1. Use the existing identity profile and the exact HTTPS browser origin. For native
+   authentication set `PUBLIC_URL` to that origin. For Microsoft Entra, leave
+   `PUBLIC_URL` unset, include the origin in `CORS_ORIGINS` and check that the bound
+   tenant still matches. Mock identities cannot link. Verify the installation again
+   after a restore.
 2. Follow the [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
    to connect the private service through an outbound tunnel where supported.
    Restrict the backend to trusted private infrastructure. Never expose the backend,
@@ -63,6 +65,24 @@ Store the registration in a protected regular JSON file up to 16 KiB. Only the o
 may write it. Set `MCP_REGISTRATION_FILE` to its absolute path on the Linux service or
 to its read-only mount path inside the backend container. Leave the variable unset
 on installations without the private integration. The browser never supplies the path.
+
+## Private routes and authentication
+
+Allow browsers to use the normal site, OAuth discovery and `/api/oauth/authorize`.
+Make the registered token endpoint reachable by the confidential client. Do not log
+OAuth query strings, cookies, authorization headers, message bodies or redirects on
+any intermediary. The supplied web proxy denies `/mcp`. Direct the private ingress to
+the backend's exact `POST /mcp` path. Block direct untrusted access to the backend.
+Require TLS throughout the network and strip any incoming interaction header at the
+trust boundary. See [the ingress contract](../../backend/app/integrations/mcp/README.md).
+
+The sign-in screen belongs to RiskHub. Once signed in, the user opens **Settings →
+Connected Applications**, checks the workspace and account, and approves or cancels
+the request within ten minutes of signing in. For an older session, sign in again
+through the configured provider and restart linking. Never paste an authorization
+code into chat. Successful linking allows the client to renew access for interactive
+use. Ordinary logout leaves that connection active. Disconnect it separately or use
+**Sign out everywhere** to end all connections and browser sessions.
 
 ## Build and rehearse
 
@@ -109,3 +129,12 @@ sessions alone. Explicit disablement survives upgrades. After enabling an unchan
 approved registration, everyone must create a new link. A different registration
 requires fresh approval. Replacing an unavailable network path with a public fallback
 is unsupported. Correct the private route and repeat the failed checks.
+
+### Upgrade safety
+
+Rehearse the forward-only PostgreSQL migrations on a staging clone and back up the
+database before rollout. The downgrade guard preserves revocation history and audit
+evidence. To stop traffic, disable AI Integration and close the private ingress.
+Keep the schema in place when rolling back to a compatible service. If recovery
+requires restoring a backup, keep the service isolated, rotate the registration
+and revoke any restored grants before reconnecting.

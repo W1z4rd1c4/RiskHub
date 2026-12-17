@@ -133,6 +133,7 @@ async def sso_exchange(
         settings=settings,
         session_expires_at=session_outcome.session_expires_at,
         post_login_redirect_to=exchange.post_login_redirect_to,
+        verified_entra=True,
     )
     await _issue_refresh_session(
         db=db,

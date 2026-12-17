@@ -8,6 +8,14 @@ setup succeeds and a person links their own account. Disabling rotates the insta
 epoch, invalidating all earlier connections. Re-enabling an unchanged installation
 allows people to create new links. A changed registration requires fresh approval.
 
+Connected Applications shows only the authenticated person's grants.
+Approval requires a recent native or Entra sign-in bound to the installation,
+a valid browser session, a one-time request, the trusted Origin and CSRF proof.
+The MCP resource accepts a separate, short-lived, audience-bound token and
+a signed interactive request. Web tokens and plugin tokens cannot be exchanged
+for one another. Disconnect, token replay, account recovery and global sign-out
+take effect before another step can run. Ordinary logout ends web access only.
+
 Asset, Process and Vendor detail pages link a related record when the
 relationship includes a resolved name and the user has read access to
 that register. An unresolved link stays descriptive and never exposes a
