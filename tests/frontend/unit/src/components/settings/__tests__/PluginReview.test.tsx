@@ -38,6 +38,23 @@ describe('personal change review', () => {
         await i18n.changeLanguage('en');
     });
 
+    it('uses the same translated access limits for a change preview as the admin console', async () => {
+        await i18n.changeLanguage('cs');
+        const data = example();
+        Object.assign(data.steps[0], {
+            operation: 'admin.restrict_ai_access', target: 'Synthetic workspace', code: null,
+            changes: { blocked: { before: [], after: ['module:vendors', 'risks.get_risk', 'data:read_only'] } },
+            effects: {}, outcome: 'applied', routing: [],
+        });
+        vi.spyOn(applications, 'preview').mockResolvedValue(data);
+        open();
+        expect(await screen.findByText('Blokovat modul · Dodavatelé')).toBeVisible();
+        expect(screen.getByText('Žádná další omezení pluginu')).toBeVisible();
+        expect(screen.getByText('Blokovat akci · Rizika · Zobrazit riziko')).toBeVisible();
+        expect(screen.getByText('Blokovat změny a exporty')).toBeVisible();
+        expect(screen.queryByText(/module:vendors|risks.get_risk|data:read_only/)).not.toBeInTheDocument();
+    });
+
     it('explains changed permissions using the same Czech labels as the access review', async () => {
         await i18n.changeLanguage('cs');
         const data = example();

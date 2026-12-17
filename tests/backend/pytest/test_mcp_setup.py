@@ -123,6 +123,79 @@ async def test_private_package_contains_only_portable_connection_and_skill(deplo
 
 
 @pytest.mark.asyncio
+async def test_codex_package_format_is_reviewed_and_cannot_change_the_connection(deployment):
+    import io
+    import json
+    import zipfile
+
+    from scripts.mcp_package import package
+
+    key = deployment.settings.mcp_release_public_key
+    config = deployment.registration
+    portable = package(config, public_key=key)
+    assert package(config, public_key=key, codex=True) == portable
+    deployment.data["codex_package"] = "compatibility"
+    deployment.save()
+    assert deployment.registration.operator_fingerprint() != config.operator_fingerprint()
+    # Changing the requested layout without renewed approval invalidates both outputs.
+    for codex in (True, False):
+        with pytest.raises(ValueError):
+            package(deployment.registration, public_key=key, codex=codex)
+
+    deployment.attest()
+    approved = deployment.registration
+    assert package(approved, public_key=key) == portable
+    codex_archive = package(approved, public_key=key, codex=True)
+    assert package(approved, public_key=key, codex=True) == codex_archive
+    with zipfile.ZipFile(io.BytesIO(portable)) as common, zipfile.ZipFile(io.BytesIO(codex_archive)) as archive:
+        assert sorted(archive.namelist()) == [".codex-plugin/plugin.json", "mcp.json", "skills/riskhub/SKILL.md"]
+        spec = json.loads(common.read("plugin.json"))
+        assert json.loads(archive.read(".codex-plugin/plugin.json")) == {
+            **{name: spec[name] for name in ("name", "version", "description")},
+            "interface": spec["extensions"]["com.openai"]["interface"],
+            "skills": "./skills/",
+            "mcpServers": "./mcp.json",
+        }
+        for path in ("mcp.json", "skills/riskhub/SKILL.md"):
+            assert archive.read(path) == common.read(path)
+    assert deployment.secret.encode() not in codex_archive
+    for field in ("client_secret_sha256", "workspace", "interaction_key", "installation_id", "callback"):
+        assert deployment.data[field].encode() not in codex_archive
+    deployment.data["codex_package"] = "other"
+    deployment.save()
+    with pytest.raises(ValueError):
+        _ = deployment.registration
+
+
+@pytest.mark.asyncio
+async def test_codex_cli_writes_a_private_archive_only_once_for_the_approved_registration(
+    deployment, monkeypatch, tmp_path
+):
+    import sys
+    import zipfile
+
+    from scripts.mcp_package import main
+
+    deployment.data["codex_package"] = "compatibility"
+    deployment.attest()
+    path = tmp_path / "private.zip"
+    monkeypatch.setenv("MCP_RELEASE_PUBLIC_KEY", deployment.settings.mcp_release_public_key)
+    args = ["packaging", "--registration", str(deployment.file), "--codex", "--output", str(path)]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    assert path.stat().st_mode & 0o777 == 0o600
+    with zipfile.ZipFile(path) as archive:
+        assert ".codex-plugin/plugin.json" in archive.namelist()
+    payload = path.read_bytes()
+    for rejected in (args, ["packaging", "--schema", "--codex"]):
+        monkeypatch.setattr(sys, "argv", rejected)
+        with pytest.raises(SystemExit) as failure:
+            main()
+        assert failure.value.code != 0
+    assert path.read_bytes() == payload
+
+
+@pytest.mark.asyncio
 async def test_reenable_preserves_verified_workspace_and_rotates_authority(
     client_factory, db_session, deployment, test_user_platform_admin
 ):

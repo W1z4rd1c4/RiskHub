@@ -8,6 +8,16 @@ setup succeeds and a person links their own account. Disabling rotates the insta
 epoch, invalidating all earlier connections. Re-enabling an unchanged installation
 allows people to create new links. A changed registration requires fresh approval.
 
+The signed registration includes the Codex package format. Changing the format
+requires a new decision and workspace approval. Localized labels in the editor
+and review screen refer to the same restriction keys and policy revision.
+
+Both due-soon and overdue KRI lists apply the existing Risk read and row
+visibility checks. The reporting owner takes precedence over the fallback Risk
+owner. Loading that fallback with the visible Risk keeps browser and linked
+results consistent. Each link points to the KRI in the visible row. Opening it
+still requires the ordinary detail permission and scope checks.
+
 A plugin call is bounded by the signed-in grant, current authority and installation
 limits. Web role and account changes reduce active grants in the same transaction.
 The plugin checks the intersection again on use and renewal. Department, manager,

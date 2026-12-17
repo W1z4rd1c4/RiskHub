@@ -611,6 +611,52 @@ covered by the backend TLS/outbox suite. `--kind reset` reads a password-reset l
 the same way for `native-sessions.spec.ts`. Use a fresh database/root per complete run. Traces, video and automatic
 screenshots are disabled; explicit screenshots precede credential entry.
 
+### Private plugin browser rehearsal
+
+Run this on an isolated Linux test machine as an unprivileged user. Use the backend
+test interpreter, Node 24, the installed frontend dependencies and Playwright's
+bundled Chromium. Provide OpenSSL and a local Docker Engine on the standard Unix
+socket with trusted Nginx and Redis images already present. The runner resolves
+the local IDs and never pulls images. It binds Nginx, the API and Redis on
+127.0.0.1 ports 19455, 18359 and 16359. The two containers use host networking.
+Do not run the rehearsal on a shared production host.
+
+Use a trusted Linux archive built from the same commit as the checkout. Obtain its
+SHA-256 through your trusted build channel. Set `TEST_DATABASE_URL` privately to a
+disposable PostgreSQL server on 127.0.0.1 using the `postgresql+asyncpg` driver
+and the maintenance database `/postgres`. The test account must be able to create
+and drop disposable databases. From the repository root run
+
+```sh
+python tests/frontend/e2e/setup/native_plugin_trial.py \
+  --bundle "$LINUX_BUNDLE" --sha256 "$LINUX_SHA256" \
+  --nginx-image "$LOCAL_NGINX_IMAGE" --redis-image "$LOCAL_REDIS_IMAGE"
+```
+
+The runner validates the archive, manifest, file inventory and commit markers. It
+installs the bundled wheels offline, serves the packaged UI through the Linux
+Nginx template and starts the packaged API with debug and mock sign-in disabled.
+Each MFA policy gets its own Redis process, random PostgreSQL database, synthetic
+workspace, registration, keys and native user handoffs. The normal account and
+workspace approvals still apply. The test respects the browser refresh quota when
+switching accounts. Allow several minutes for both policies.
+
+The browser checks cancellation and consent, code replay, a two-step change,
+retry, a routine correction, permission limits, ordinary logout, renewal and
+disconnect. It compares personal data and admin access using the web API and two
+simulated client identities. It verifies a CRO cannot administer the integration
+or read a blocked module and can still read risks. TLS trust for the self-signed
+certificate applies only in this test. Browser routes reject other origins.
+The test checks the setup, server, application and audit logs for the temporary
+passwords, handoffs, cookies, keys, OAuth grants and interaction tokens it used.
+Failures report source locations without the browser snapshot or log lines. The
+runner discards logs, test credentials and databases on normal exit and assertion
+failure. Browser recordings stay off.
+
+The test signs synthetic interaction claims locally. It cannot certify real
+ChatGPT, Codex, Entra or tunnel behavior. Follow the
+[managed-client comparison procedure](security/mcp-parity.md) before release.
+
 ## Identity restore rehearsal (#207)
 
 `test_identity_restore.py` checks version-collision rejection, signing replacement,

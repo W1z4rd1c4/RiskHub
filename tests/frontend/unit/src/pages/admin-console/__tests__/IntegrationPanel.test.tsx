@@ -97,6 +97,62 @@ describe('Private connection controls', () => {
         expect(revoke).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+        ['en', 'Access limits', '0 restrictions selected', '1 restriction selected', '2 restrictions selected', '5 restrictions selected'],
+        ['cs', 'Omezení přístupu', 'Vybráno 0 omezení', 'Vybráno 1 omezení', 'Vybrána 2 omezení', 'Vybráno 5 omezení'],
+    ])('announces the full selection count in %s as access limits change', async (locale, title, zero, one, few, other) => {
+        await i18n.changeLanguage(locale);
+        vi.spyOn(adminApi, 'getIntegration').mockResolvedValue(setup);
+        vi.spyOn(adminApi, 'getIntegrationLimits').mockResolvedValue({
+            revision: 1, blocked: [],
+            choices: ['data:read_only', 'data:identity_only', 'module:risks', 'risks.get_risk', 'module:controls'],
+        });
+        const user = renderPanel();
+        await user.click(await screen.findByRole('button', { name: title }));
+        const counter = await screen.findByText(zero);
+        expect(counter).toHaveAttribute('aria-live', 'polite');
+        const options = screen.getAllByRole('checkbox');
+        await user.click(options[0]);
+        expect(counter).toHaveTextContent(one);
+        await user.click(options[1]);
+        expect(counter).toHaveTextContent(few);
+        for (const option of options.slice(2)) await user.click(option);
+        expect(counter).toHaveTextContent(other);
+    });
+
+    it('finds Czech restriction names and technical identifiers while saving the original choices', async () => {
+        await i18n.changeLanguage('cs');
+        const policy = {
+            revision: 6, blocked: ['module:vendors'],
+            choices: ['module:vendors', 'vendors.get_vendor', 'vendors.create_vendor', 'reports.export_vendors'],
+        };
+        vi.spyOn(adminApi, 'getIntegration').mockResolvedValue(setup);
+        vi.spyOn(adminApi, 'getIntegrationLimits').mockResolvedValue(policy);
+        const save = vi.spyOn(adminApi, 'setIntegrationLimits').mockResolvedValue({ ...policy, revision: 7 });
+        const user = renderPanel();
+        await user.click(await screen.findByRole('button', { name: 'Omezení přístupu' }));
+        const search = await screen.findByRole('searchbox');
+        await user.click(screen.getByRole('checkbox', { name: 'Blokovat modul · Dodavatelé' }));
+        expect(screen.getByRole('checkbox', { name: /Reporty · Exportovat report dodavatelů/ })).toBeVisible();
+        await user.type(search, 'vytvorit dodavatele');
+        const create = screen.getByRole('checkbox', { name: /Dodavatelé · Vytvořit dodavatele/ });
+        await user.click(create);
+        await user.clear(search);
+        await user.type(search, 'VENDORS.GET_VENDOR');
+        await user.click(screen.getByRole('checkbox', { name: /Dodavatelé · Zobrazit dodavatele/ }));
+        await user.clear(search);
+        await user.type(search, 'vytvořit');
+        expect(screen.getByRole('checkbox')).toBeChecked();
+        await user.click(screen.getByRole('button', { name: 'Uložit omezení' }));
+        const review = await screen.findByRole('alertdialog');
+        expect(review).toHaveTextContent(/Nová omezení .*Vytvořit dodavatele .*Zobrazit dodavatele/);
+        expect(review).toHaveTextContent(/Odebíraná omezení .*Blokovat modul · Dodavatelé/);
+        expect(review).not.toHaveTextContent('Exportovat report dodavatelů');
+        expect(save).not.toHaveBeenCalled();
+        await user.click((await screen.findAllByRole('button', { name: 'Uložit omezení' })).at(-1)!);
+        expect(save.mock.calls[0][0]).toEqual({ revision: 6, blocked: ['vendors.create_vendor', 'vendors.get_vendor'] });
+    });
+
     it('confirms the exact restriction revision and recovers from a conflict', async () => {
         vi.spyOn(adminApi, 'getIntegration').mockResolvedValue(setup);
         vi.spyOn(adminApi, 'getIntegrationLimits').mockResolvedValue({
@@ -113,6 +169,25 @@ describe('Private connection controls', () => {
         expect(save.mock.calls[0][0]).toEqual({ revision: 3, blocked: ['data:read_only'] });
     });
 
+    it('keeps all events of one plan visible and reports their separate outcomes', async () => {
+        vi.spyOn(adminApi, 'getIntegration').mockResolvedValue(setup);
+        const entry = {
+            occurred_at: '2026-01-01T10:00:00Z', correlation: 'same-plan', reference: 'RH-AFCB',
+            operation: 'tools.call', surface: 'chatgpt', actor: 'Test Member',
+        };
+        vi.spyOn(adminApi, 'getIntegrationActivity').mockResolvedValue([
+            { ...entry, outcome: 'complete' }, { ...entry, outcome: 'pending' }, { ...entry, outcome: 'applied' },
+        ]);
+        const errors = vi.spyOn(console, 'error');
+        const user = renderPanel();
+        await user.click(await screen.findByRole('button', { name: 'Plugin activity' }));
+        expect(await screen.findAllByText('same-plan')).toHaveLength(3);
+        expect(errors).not.toHaveBeenCalled();
+        expect(screen.getByText(/Plan complete/)).toBeVisible();
+        expect(screen.getByText(/Pending approval/)).toBeVisible();
+        expect(screen.getByText(/Applied/)).toBeVisible();
+    });
+
     it('renders the activity projection in Czech', async () => {
         await i18n.changeLanguage('cs');
         vi.spyOn(adminApi, 'getIntegration').mockResolvedValue(setup);
@@ -123,6 +198,7 @@ describe('Private connection controls', () => {
         const user = renderPanel();
         await user.click(await screen.findByRole('button', { name: 'Aktivita pluginu' }));
         expect(await screen.findByText(/Požadavek nástroje · Zamítnuto/)).toBeVisible();
+        expect(screen.getByText(/Test Member · Codex/)).toBeVisible();
         expect(screen.getByText('inspection-reference')).toBeVisible();
     });
 });

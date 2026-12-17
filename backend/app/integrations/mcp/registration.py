@@ -74,6 +74,8 @@ class Registration(Strict):
     interaction_key: str = Field(pattern=r"^[a-f0-9]{64}$", repr=False)
     chatgpt: Evidence
     codex: Evidence
+    # Include the actual Codex loader in the operator fingerprint and approval.
+    codex_package: Literal["portable", "compatibility"] = "portable"
     qualification: Qualification | None = Field(default=None, repr=False)
 
     @field_validator("issuer")

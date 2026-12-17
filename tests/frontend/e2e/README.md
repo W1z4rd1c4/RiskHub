@@ -15,6 +15,9 @@ End-to-end coverage for user-facing flows, RBAC behavior, and deterministic prod
   - format chooser controls are intentionally absent;
   - tests should submit export with `csv` and assert dialog closes.
 
+`native-plugin.trial.ts` belongs to the [isolated bundle runner](../../../docs/TESTING.md#private-plugin-browser-rehearsal).
+It runs outside the demo suite with fresh native users and synthetic client signatures.
+
 ## Deterministic Data Baseline
 
 Playwright global setup validates fixture health before tests run (risks, controls, KRIs, vendors, SLAs, approvals). Keep tests aligned with those seeded entities.

@@ -10,7 +10,7 @@ People can use their own RiskHub account in a managed ChatGPT or Codex workspace
 
 ## Architecture
 
-One private plugin package serves both clients. A Model Context Protocol (MCP) adapter in the existing FastAPI backend presents a small set of task-specific tools. The browser and the plugin use the same RiskHub business services. RiskHub owns the user identity, authorization, workflow state and final outcome.
+One private plugin package serves both clients by default. A Codex loader that requires the [compatibility format](../deployment/riskhub-plugin.md#codex-package-format) uses the same skill and connection with a different manifest. The signed installation record binds that choice. A Model Context Protocol (MCP) adapter in the existing FastAPI backend presents a small set of task-specific tools. The browser and the plugin use the same RiskHub business services. RiskHub owns the user identity, authorization, workflow state and final outcome.
 
 ```mermaid
 flowchart TB
@@ -242,7 +242,7 @@ Use the inventory alongside user journeys and UI capabilities. Assign each user-
 | An admin asks to expand the plugin’s own rights | The agent starts no change or delayed expansion. Direct RiskHub administration remains available. |
 | An operation succeeds or is denied | Record actor, source client, action, safe target reference, time and outcome. Keep raw tokens, raw chat and credentials out of audit records. |
 
-The plugin checks above await implementation. Existing RiskHub regression tests cover selected underlying behavior only.
+The [automated comparisons](../security/mcp-parity.md#establish-the-reference) and [private browser rehearsal](../TESTING.md#private-plugin-browser-rehearsal) exercise RiskHub with synthetic identities and simulated clients. The [release review](../security/mcp-parity.md#review-the-release-candidate) still requires separate observations from the web app, managed ChatGPT and managed Codex.
 
 ## References
 

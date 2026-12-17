@@ -60,7 +60,7 @@ MAKEFILE = REPO_ROOT / "scripts" / "Makefile"
 
 # Review the corresponding history before changing this digest. The rationale for
 # each group of exact, commit-specific entries lives alongside it in .gitleaksignore.
-GITLEAKS_HISTORY_SHA256 = "630059fa03dc00aae8e6d1c35fdbb18c19bbe33d2806e625d6bc28a758aa3a01"
+GITLEAKS_HISTORY_SHA256 = "78c8d96f49a60e2bcc3e56454d8daba84b78dd11ff82c2e02220f3199fc2a629"
 
 
 def _load_validator_module():

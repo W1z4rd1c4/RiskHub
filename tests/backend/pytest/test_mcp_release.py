@@ -287,6 +287,7 @@ async def test_rehearsal_is_limited_to_one_opted_in_installation_and_one_day(dep
     from app.integrations.mcp.registration import assess
 
     deployment.data["codex"]["presentation"] = "pending"
+    deployment.data["codex_package"] = "compatibility"
     deployment.save()
     config = deployment.registration
     rehearsed = authorize(
@@ -312,6 +313,18 @@ async def test_rehearsal_is_limited_to_one_opted_in_installation_and_one_day(dep
         rehearsal=True,
         rehearsal_id=test.mcp_rehearsal_installation_id,
     )
+    with pytest.raises(ValueError):
+        package(rehearsed, public_key=test.mcp_release_public_key, codex=True)
+    compatibility = package(
+        rehearsed,
+        public_key=test.mcp_release_public_key,
+        rehearsal=True,
+        rehearsal_id=test.mcp_rehearsal_installation_id,
+        codex=True,
+    )
+    assert b".codex-plugin/plugin.json" in compatibility
+    assert b"riskhub-rehearsal" in compatibility
+    assert b"RiskHub rehearsal" in compatibility
     deployment.file.write_text(
         rehearsed.model_copy(update={"workspace": "another"}).model_dump_json(), encoding="utf-8"
     )

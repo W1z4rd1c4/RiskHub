@@ -1015,7 +1015,9 @@
       "confirm_save": "Použít zvolená omezení ({{count}}) pro všechna propojení? K obnovení odebraných oprávnění se uživatelé budou muset znovu přihlásit.",
       "notice": "Omezení platí pouze pro propojené aplikace. Zaškrtnutím modulu nebo akce zablokujete příslušné nástroje. Pro přístup pouze k údajům o účtu zablokujte veškerá obchodní a administrativní data.",
       "search": "Vyhledat modul nebo akci",
-      "selected": "Počet vybraných omezení je {{count}}",
+      "selected_one": "Vybráno {{count}} omezení",
+      "selected_few": "Vybrána {{count}} omezení",
+      "selected_other": "Vybráno {{count}} omezení",
       "reset": "Zahodit úpravy",
       "empty_filter": "Žádná odpovídající omezení.",
       "read_only": "Blokovat změny a exporty",
@@ -1037,8 +1039,27 @@
         "revoked": "Odvoláno",
         "applied": "Použito",
         "failed": "Chyba",
-        "other": "Bezpečnostní událost"
-      }
+        "prepared": "Stažení připraveno",
+        "downloaded": "Staženo",
+        "reserved": "Požadavek započítán",
+        "presented": "Náhled zobrazen",
+        "confirm": "Potvrzeno",
+        "cancel": "Zrušeno",
+        "waiting": "Čeká na kontrolu",
+        "reviewed": "Zkontrolováno",
+        "running": "Probíhá",
+        "complete": "Plán dokončen",
+        "blocked": "Zablokováno",
+        "stale": "Je nutný nový náhled",
+        "stopped": "Zastaveno",
+        "pending": "Čeká na schválení",
+        "escalated": "Čeká na vyšší schválení",
+        "rejected": "Odmítnuto",
+        "expired": "Platnost vypršela",
+        "other": "Jiná aktivita"
+      },
+      "adding": "Nová omezení",
+      "removing": "Odebíraná omezení"
     },
     "title": "Integrace AI",
     "status": {
@@ -1068,11 +1089,14 @@
     "confirm": {
       "enable": "Zapnout tuto instalaci? Uživatelé ve schváleném prostoru budou moci znovu propojit účty.",
       "disable": "Odpojit všechny uživatele a zrušit nevyužitá potvrzení? Webové relace zůstanou aktivní.",
-      "approve": "Povolit uživatelům z prostoru {{workspace}} propojení vlastních účtů a používání RiskHubu v ChatGPT a Codexu?"
+      "approve": "Povolit členům prostoru {{workspace}} propojení vlastních účtů RiskHub prostřednictvím tohoto soukromého pluginu?"
     },
     "clients": {
       "chatgpt": "ChatGPT",
-      "codex": "Codex"
+      "codex": "Codex",
+      "web": "RiskHub",
+      "oauth": "OAuth",
+      "unknown": "Neznámá aplikace"
     },
     "stages": {
       "transport": "Soukromé připojení",

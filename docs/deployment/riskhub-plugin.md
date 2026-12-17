@@ -61,6 +61,7 @@ python -m app.integrations.mcp.packaging --schema > "$PRIVATE_DIR/registration.s
 | `callback`, `client_id` | Exact HTTPS callback and public client identifier for this private installation |
 | `client_secret_sha256`, `interaction_key` | Hex digest and raw Ed25519 public key, each encoded in 64 lowercase hex characters |
 | `chatgpt`, `codex` | Independent operator checks with client version and a distinct opaque reference to each reviewed evidence set |
+| `codex_package` | Optional. Use `portable` by default. Choose `compatibility` only for a Codex loader that requires the [Codex manifest](#codex-package-format). Record the same choice for rehearsal and review. |
 | `qualification` | Omit on initial input. The [release review](../security/mcp-parity.md#sign-an-installation) adds a signed decision for the exact registration and candidate. |
 
 Store the registration in a protected regular JSON file up to 16 KiB. Only the operator
@@ -106,6 +107,11 @@ use. Ordinary logout leaves that connection active. Disconnect it separately or 
 **Sign out everywhere** to end all connections and browser sessions.
 
 ## Build and rehearse
+
+For a local check, run the [isolated browser rehearsal](../TESTING.md#private-plugin-browser-rehearsal)
+to check native account linking and permission enforcement on the Linux build.
+Its test workspace and credentials are disposable. Use separate evidence for both
+managed clients when following the steps below.
 
 Use the installed backend with its application environment. Obtain the signed
 rehearsal registration and opt in the synthetic installation as described below
@@ -160,6 +166,43 @@ Use the managed workspace's private distribution flow. Check both manifests, the
 skill, tool discovery and the identity of the connected user before release. Never
 publish to a public marketplace. Keep the integration unavailable if the client
 rejects the package or the agreed security properties cannot be demonstrated.
+
+### Codex package format
+
+Use one portable ZIP for both clients by default. It contains `plugin.json`,
+`mcp.json` and `skills/riskhub/SKILL.md`. A successful schema check does not
+prove that an installed client can load the package. Test the exact managed
+client versions that people will use.
+
+Some Codex versions require the [compatibility manifest](https://developers.openai.com/plugins/build/plugins).
+For example, the local marketplace loader in Codex CLI 0.159.2 rejected the
+portable 1.1 manifest during an isolated test. It installed the compatibility
+layout and listed the configured MCP server. This verifies local loading only.
+
+If the managed Codex client needs that format, set `codex_package` to
+`compatibility` before obtaining the signed rehearsal registration. Generate the
+Codex copy separately. Use the same signed registration for the portable ChatGPT
+copy. Keep the two outputs in distinct private directories.
+
+```sh
+python -m app.integrations.mcp.packaging --registration "$TEST_REGISTRATION" \
+  --rehearsal --codex --output "$CODEX_PRIVATE_DIR/rehearsal.zip"
+```
+
+With this choice, `--codex` writes `.codex-plugin/plugin.json` as the sole entry
+point. Preserve the hidden directory when unpacking. The skill and MCP
+configuration are byte-for-byte identical in both layouts. The signed choice
+also applies to production. Changing it invalidates the approval. After
+qualification, run the production packaging command with `--codex` and a new
+private output path.
+
+Install only the selected layout in an isolated managed test workspace. Verify
+that the client loads the skill and discovers exactly the registered HTTPS
+server. Confirm that the private credential store can supply the OAuth client
+secret and that the registered callback, interaction proof and reviewed changes
+work end to end. A client that only loads the manifest or lists the server
+still fails these checks. Do not copy secrets into the package or bypass the
+interaction check to make a connection work.
 
 ## Operate linked accounts
 

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { getIntegrationRestrictionLabel } from '@/components/access/permissionPresentation';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,15 +9,20 @@ import { Input } from '@/components/ui/input';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ErrorState, LoadingState } from '@/components/ui/state';
-import { useFormat, useTranslation } from '@/i18n/hooks';
+import { useFormat, useTranslation, type SafeTFunction } from '@/i18n/hooks';
 import { adminKeys } from '@/lib/queryKeys';
+import { searchText } from '@/lib/searchText';
 import { adminApi } from '@/services/adminApi';
 
 const areas = ['accounts', 'activity', 'limits'] as const;
 type Area = (typeof areas)[number];
-type Change = { kind: 'limits'; revision: number; blocked: string[] }
+type Change = { kind: 'limits'; revision: number; blocked: string[]; previous: string[] }
     | { kind: 'revoke'; connection: string; account: string };
-const outcomes = new Set(['read', 'approved', 'cancelled', 'denied', 'replay', 'linked', 'renewed', 'revoked', 'applied', 'failed']);
+const outcomes = new Set([
+    'read', 'approved', 'cancelled', 'denied', 'replay', 'linked', 'renewed', 'revoked', 'applied', 'failed',
+    'prepared', 'downloaded', 'reserved', 'presented', 'confirm', 'cancel', 'waiting', 'reviewed', 'running',
+    'complete', 'blocked', 'stale', 'stopped', 'pending', 'escalated', 'rejected', 'expired',
+]);
 
 function useLabels() {
     const { t } = useTranslation('admin');
@@ -31,14 +37,13 @@ function RestrictionEditor({ policy, onSave }: {
     const [blocked, setBlocked] = useState(policy.blocked);
     const [search, setSearch] = useState('');
     const changed = blocked.length !== policy.blocked.length || blocked.some((id) => !policy.blocked.includes(id));
-    function label(value: string) {
-        if (value.startsWith('data:')) return text(value.slice(5));
-        const module = value.startsWith('module:');
-        const name = (module ? value.slice(7) : value).replaceAll('_', ' ').replace('.', ' · ');
-        return text(module ? 'module' : 'action', { name });
-    }
-    const filter = search.trim().toLocaleLowerCase();
-    const choices = policy.choices.filter((value) => label(value).toLocaleLowerCase().includes(filter) || value.includes(filter));
+    const { t } = useTranslation(['admin', 'settings']);
+    const options = useMemo(() => policy.choices.map((key) => {
+        const label = getIntegrationRestrictionLabel(key, t);
+        return { key, label, query: searchText(key + ' ' + label) };
+    }), [policy.choices, t]);
+    const filter = searchText(search);
+    const choices = options.filter(({ query }) => query.includes(filter));
     return (
         <div className="space-y-3">
             <p className="text-sm">{text('notice')}</p>
@@ -48,18 +53,18 @@ function RestrictionEditor({ policy, onSave }: {
             </label>
             <div className="grid max-h-72 gap-2 overflow-auto rounded-lg border p-3 lg:grid-cols-2">
                 {choices.length === 0 && <p className="text-sm">{text('empty_filter')}</p>}
-                {choices.map((key) => (
+                {choices.map(({ key, label }) => (
                     <label className="flex items-start gap-2 break-words p-1 text-sm" key={key}>
                         <Checkbox checked={blocked.includes(key)} onCheckedChange={(checked) => {
                             setBlocked((current) => checked ? [...current, key] : current.filter((entry) => entry !== key));
                         }} />
-                        <span className="min-w-0">{label(key)}</span>
+                        <span className="min-w-0">{label}</span>
                     </label>
                 ))}
             </div>
             <div className="flex flex-wrap items-center gap-3">
                 <p className="text-sm" aria-live="polite">{text('selected', { count: blocked.length })}</p>
-                <Button disabled={!changed} onClick={() => onSave({ kind: 'limits', revision: policy.revision, blocked })}>
+                <Button disabled={!changed} onClick={() => onSave({ kind: 'limits', revision: policy.revision, blocked, previous: policy.blocked })}>
                     {text('save')}
                 </Button>
                 <Button disabled={!changed} variant="secondary" onClick={() => setBlocked(policy.blocked)}>{text('reset')}</Button>
@@ -68,8 +73,27 @@ function RestrictionEditor({ policy, onSave }: {
     );
 }
 
+function confirmation(change: Change, t: SafeTFunction): string {
+    if (change.kind === 'revoke') return t('integration.access.confirm_revoke', { account: change.account });
+    const parts = [t('integration.access.confirm_save', { count: change.blocked.length })];
+    const added = change.blocked.filter((key) => !change.previous.includes(key));
+    const removed = change.previous.filter((key) => !change.blocked.includes(key));
+    for (const [heading, keys] of [['adding', added], ['removing', removed]] as const) {
+        if (!keys.length) continue;
+        const names = keys.map((key) => '• ' + getIntegrationRestrictionLabel(key, t));
+        parts.push([t('integration.access.' + heading), ...names].join('\n'));
+    }
+    return parts.join('\n\n');
+}
+
+function clientLabel(surface: string | null, t: SafeTFunction) {
+    const known = surface === 'chatgpt' || surface === 'codex' || surface === 'web' || surface === 'oauth';
+    return t('integration.clients.' + (known ? surface : 'unknown'));
+}
+
 function Details({ area }: { area: Area }) {
     const text = useLabels();
+    const { t } = useTranslation(['admin', 'settings']);
     const format = useFormat();
     const cache = useQueryClient();
     const [offset, setOffset] = useState(0);
@@ -124,7 +148,7 @@ function Details({ area }: { area: Area }) {
                                 <p className="font-semibold">{row.account} · {row.email}</p>
                                 <p>{text(row.active ? 'active' : 'inactive')} · {text('linked', { when: format.dateTime(row.created_at) })}</p>
                                 <p className="font-mono text-xs">{row.reference}</p>
-                                {row.last_used && <p>{row.surface} · {text('last_used', { when: format.dateTime(row.last_used) })}</p>}
+                                {row.last_used && <p>{clientLabel(row.surface, t)} · {text('last_used', { when: format.dateTime(row.last_used) })}</p>}
                             </div>
                             {row.active && (
                                 <Button variant="secondary" disabled={busy} onClick={() => setReview({
@@ -132,9 +156,10 @@ function Details({ area }: { area: Area }) {
                                 })}>{text('revoke')}</Button>
                             )}
                         </article>
-                    )) : data.rows.map((row) => (
-                        <article key={row.correlation} className="space-y-1 break-words rounded-lg border p-3 text-sm">
-                            <p className="font-semibold">{row.actor || text('unknown')} · {row.surface} {row.reference && '· ' + row.reference}</p>
+                    )) : data.rows.map((row, index) => (
+                        // A plan can emit several events with the same correlation and time.
+                        <article key={row.correlation + '-' + (offset + index)} className="space-y-1 break-words rounded-lg border p-3 text-sm">
+                            <p className="font-semibold">{row.actor || text('unknown')} · {clientLabel(row.surface, t)} {row.reference && '· ' + row.reference}</p>
                             <p>
                                 {text(row.operation.startsWith('integration.') ? 'setup' : row.operation.startsWith('connection.') ? 'access' : 'request')}
                                 {' · '}{text('result.' + (outcomes.has(row.outcome) ? row.outcome : 'other'))}
@@ -154,8 +179,7 @@ function Details({ area }: { area: Area }) {
                     isOpen
                     title={confirm}
                     confirmLabel={confirm}
-                    message={review.kind === 'limits' ? text('confirm_save', { count: review.blocked.length })
-                        : text('confirm_revoke', { account: review.account })}
+                    message={confirmation(review, t)}
                     onClose={() => setReview(null)}
                     onConfirm={() => mutation.mutateAsync(review)}
                 />

@@ -62,7 +62,8 @@ class Resource:
 
     def citation(self, row: dict, origin: str) -> dict | None:
         name = self.title(row)
-        identifier = row.get("id")
+        # Due and overdue KRI rows are summaries with a distinct key.
+        identifier = row.get("id", row.get("kri_id") if self.module == "kris" else None)
         if not name or type(identifier) is not int or identifier <= 0:
             return None
         if self.module == "risk_questionnaires":

@@ -28,11 +28,21 @@ Run from the backend directory with the development dependencies installed.
 ```sh
 python -m scripts.mcp_coverage --cases
 python -m pytest -q --no-cov ../tests/backend/pytest/test_mcp_coverage.py
+python -m pytest -q --no-cov ../tests/backend/pytest/test_mcp_read_parity.py
 ```
 
 The first command reports the minimum cases for the current inventory. A green inventory
 check says nothing about whether an installation or client works. Keep test accounts,
 credentials, raw conversations and customer evidence outside Git.
+
+The read comparison exercises the public web API and MCP tools with the same
+synthetic employee, CRO and Platform Admin. For the 105 business reads, it
+compares the entire returned evidence object on success and checks that no
+protected result accompanies a refusal. Quarterly views use one reporting
+instant. Dedicated tests cover identity, directory, access administration,
+operational data, ICT quality, history and reports. Run the complete
+`test_mcp*.py` suite against both database engines. Signed test requests use
+simulated client identities and cannot satisfy the managed-client review.
 
 ## Evidence review
 
@@ -162,8 +172,9 @@ python -m scripts.mcp_release --rehearsal --registration "$TEST_INPUT" \
 
 Before finalizing the evidence index, review the intended production registration.
 Record the digest from the following command as the index's `registration`. Any change
-to the installation, workspace, endpoints, client credentials or verification results
-requires a new review. A signed registration cannot be transferred between installations.
+to the installation, workspace, endpoints, client credentials, Codex package format
+or verification results requires a new review. Include the tested package format in
+the client evidence. Local loader checks cannot qualify a managed client. A signed registration cannot be transferred between installations.
 
 ```sh
 python -m scripts.mcp_release --registration-digest "$LIVE_INPUT"

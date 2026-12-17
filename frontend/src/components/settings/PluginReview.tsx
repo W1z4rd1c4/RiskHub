@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
-import { getPermissionLabel } from '@/components/access/permissionPresentation';
+import { getIntegrationRestrictionLabel, getPermissionLabel } from '@/components/access/permissionPresentation';
 import { Button } from '@/components/ui/button';
 import { CardTitle } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
@@ -23,6 +23,12 @@ function Value({ data, name }: { data: unknown; name?: string }) {
     const { t } = useTranslation('settings');
     if (data == null || data === '') return <span className="text-muted-foreground">{t('review.empty')}</span>;
     if (typeof data === 'boolean') return <>{data ? t('review.yes') : t('review.no')}</>;
+    if (name === 'blocked' && Array.isArray(data) && data.length === 0) {
+        return <span className="text-muted-foreground">{t('review.no_limits')}</span>;
+    }
+    if (name === 'blocked' && typeof data === 'string') {
+        return <bdi>{getIntegrationRestrictionLabel(data, t)}</bdi>;
+    }
     if (name === 'delivery_status' && typeof data === 'string'
         && ['pending', 'sent', 'failed', 'expired', 'cancelled'].includes(data)) {
         return <bdi>{t('native_users.message_delivery.' + data, { ns: 'admin' })}</bdi>;

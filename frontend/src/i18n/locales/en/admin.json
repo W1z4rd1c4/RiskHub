@@ -1015,7 +1015,9 @@
       "confirm_save": "Apply the selected restrictions ({{count}}) to all links? Existing accounts will need a fresh sign-in to regain removed access.",
       "notice": "These limits apply only to linked applications. Checking a module or action blocks its tools. For account information only, block access to all business and admin records.",
       "search": "Find a module or action",
-      "selected": "{{count}} restrictions selected",
+      "selected_one": "{{count}} restriction selected",
+      "selected_few": "{{count}} restrictions selected",
+      "selected_other": "{{count}} restrictions selected",
       "reset": "Discard edits",
       "empty_filter": "No matching restrictions.",
       "read_only": "Block changes and exports",
@@ -1037,8 +1039,27 @@
         "revoked": "Revoked",
         "applied": "Applied",
         "failed": "Failed",
-        "other": "Security event"
-      }
+        "prepared": "Download prepared",
+        "downloaded": "Downloaded",
+        "reserved": "Request counted",
+        "presented": "Preview shown",
+        "confirm": "Confirmed",
+        "cancel": "Cancelled",
+        "waiting": "Awaiting review",
+        "reviewed": "Reviewed",
+        "running": "In progress",
+        "complete": "Plan complete",
+        "blocked": "Blocked",
+        "stale": "New preview required",
+        "stopped": "Stopped",
+        "pending": "Pending approval",
+        "escalated": "Pending privileged approval",
+        "rejected": "Rejected",
+        "expired": "Expired",
+        "other": "Other activity"
+      },
+      "adding": "Restrictions to add",
+      "removing": "Restrictions to remove"
     },
     "title": "AI Integration",
     "status": {
@@ -1068,11 +1089,14 @@
     "confirm": {
       "enable": "Enable this installation? People in an approved workspace can create new links.",
       "disable": "Disconnect everyone and cancel unused confirmations? Existing web sessions will stay active.",
-      "approve": "Allow people in {{workspace}} to link their own accounts and use RiskHub from ChatGPT and Codex?"
+      "approve": "Allow members of {{workspace}} to link their own RiskHub accounts through this private plugin?"
     },
     "clients": {
       "chatgpt": "ChatGPT",
-      "codex": "Codex"
+      "codex": "Codex",
+      "web": "RiskHub",
+      "oauth": "OAuth",
+      "unknown": "Unknown application"
     },
     "stages": {
       "transport": "Private connection",

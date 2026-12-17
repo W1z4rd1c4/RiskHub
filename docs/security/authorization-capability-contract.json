@@ -3,6 +3,7 @@
  "last_reviewed": "2026-10-02",
  "last_architecture_refactor_reviewed": "2026-12-17",
  "architecture_refactor_notes": [
+  "2026-12-17 — Workspace approval binds the Codex packaging choice. Localized restriction labels keep the same keys and revision. KRI due and overdue views load the existing fallback Risk owner inside the authorized query. The read comparison test checks web and linked projections and refusals for three roles.",
   "2026-12-17 — Delegated administration keeps business, platform, directory and governance authority separate. Subordinate lookups apply the concealed Admin boundary to the subject as well as the results. Only a trusted browser may expand installation access. Credentials and recovery always remain on trusted screens.",
   "2026-12-17 — ICT changes require separate ownership, relationship and child checks. Quality summaries count visible rows only. One-use report collection rechecks the same user, link, current source and download permissions. Inbox updates bind the exact selection.",
   "2026-12-17 — Linked actions check each related record and the underlying approval action. Historical KRI corrections require a visible history entry. Committees and briefing data use separate protected projections. Questionnaire batches stop on any skipped recipient.",

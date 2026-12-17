@@ -135,7 +135,7 @@ async def get_overdue_kris(
         .join(Risk)
         .where(live_clause())
         .options(
-            selectinload(KeyRiskIndicator.risk),
+            selectinload(KeyRiskIndicator.risk).selectinload(Risk.owner),
             selectinload(KeyRiskIndicator.reporting_owner),
         )
     )
@@ -184,7 +184,7 @@ async def get_due_soon_kris(
         .join(Risk)
         .where(live_clause())
         .options(
-            selectinload(KeyRiskIndicator.risk),
+            selectinload(KeyRiskIndicator.risk).selectinload(Risk.owner),
             selectinload(KeyRiskIndicator.reporting_owner),
         )
     )
