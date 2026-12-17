@@ -13,6 +13,7 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.services.transaction_boundary import commit_service_transaction
 
+from . import native
 from .authority import LinkDenied
 from .interactive import authenticate
 from .links import event
@@ -166,6 +167,7 @@ async def mcp(
         challenge = f'Bearer resource_metadata="{registration.issuer}/.well-known/oauth-protected-resource/mcp"'
         return Response(status_code=401, headers={**NO_STORE, "WWW-Authenticate": challenge})
     try:
+        native.attach(db, request)
         outcome = await call(db, invocation, name, arguments)
     except (ToolDenied, ToolFailed) as exc:
         outcome_name = "failed" if isinstance(exc, ToolFailed) else "denied"

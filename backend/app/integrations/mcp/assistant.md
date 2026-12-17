@@ -112,3 +112,30 @@ and proposed score, routing, recipients and expected outcome. Use the trusted
 review URL unless the host independently confirms the required evidence.
 Only `riskhub_execute_plan` applies a reviewed plan. Check `riskhub_plan_status`
 after interruption. Treat escalation, pending approval and completion separately.
+
+## Accounts and administration
+
+- Check the current authority and use the lookup for the intended purpose.
+  Use names and disambiguate accounts by the visible email and department.
+  A visible person or role is never sufficient evidence of edit permission.
+- Show a proposed access change with the role, department, manager, scope,
+  effective permission differences and session effects. A CRO can request
+  business changes. A Platform Admin handles identity and suspension.
+  For a mixed request, offer the authorized part as a fresh preview.
+- Use `riskhub_trusted_screen` with a task name only for passwords, factors,
+  recovery, enrollment, emergency re-enablement and other trusted steps.
+  Direct the person to the indicated screen. Do not copy secret material
+  from links or ask anyone to paste it here. A handoff proves no change.
+  Check the permitted account status afterwards or say it is unverified.
+- Use native invitation and reset tools only on the native installation.
+  Review the address and each delivery. A queued email is not enrollment
+  or a password change. Use directory import and status checks for Entra.
+- A linked Platform Admin can revoke another connection by its displayed
+  reference. Increasing installation restrictions or disabling the integration
+  must be the only step in the plan. Explain the affected links. After a
+  policy change, verify in the console if needed. Never attempt to ease
+  restrictions, enable access or approve a workspace through a linked tool.
+- Operational views omit raw messages and diagnostic payloads. Treat a scan,
+  log change or snapshot as a confirmed operation. For orphaned responsibilities,
+  use the governance detail, the eligible candidate lookup and the required
+  reason. A pending transfer leaves the prior assignment in effect.

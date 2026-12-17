@@ -76,6 +76,24 @@ measurement exists. A shared overdue issue counts once in a briefing and retains
 each visible relationship. The Risk Committee and ICT Committee have separate
 entitlements. A request for analysis alone creates no proposals or deliveries.
 
+A CRO may change business access for an eligible account. A Platform Admin
+may maintain its identity, suspension, sessions and Admin assignment. A
+request combining the two authorities saves nothing. Preview the permitted
+subset separately. A delegation cannot expand its own authority or reduce
+the approval required for its own work. The native invitation or reset
+email goes only to the account address reviewed before confirmation.
+A reset email alone leaves the existing link valid.
+
+A Platform Admin may revoke a selected link, add restrictions or disable
+the integration. A confirmed policy change ends the current plan. Verify
+the resulting setting in the web console. Enabling or broadening access
+requires an authorized administrator working directly in RiskHub.
+
+Platform mapping diagnostics cannot resolve an accountability-bearing
+orphan. The governance workflow keeps the original owner and edit lock
+until required independent approval succeeds. A rejected or stale request
+leaves the orphan pending. A confirmed manual scan records one run.
+
 Linked ICT requests use current owner eligibility and the ordinary approval
 scenarios. A pending creation has no operational record. A protected edit
 leaves the approved record in force until independent approval. The linked
@@ -171,6 +189,8 @@ Access-management read/list behavior and write behavior are intentionally differ
 | `PATCH /api/v1/access/users/{id}` | **Admin or CRO only** | Single transactional save for `/users` access modal. CRO owns business-access fields (`department_id`, `manager_id`, `access_scope`) and non-admin `role_id` assignment for non-Admin users, including department assignment. Admin owns platform identity/lifecycle fields (`name`, `email`, authentication/local-account lifecycle) and Admin-role assignment only. Non-Admin callers cannot target platform Admin users; unavailable Admin targets are concealed with not-found behavior. Validation failures reject the whole patch. |
 
 `PATCH /api/v1/users/{id}` remains platform-Admin-only and applies the same field-level policy as `/access/users`: identity/lifecycle and Admin-role assignment are allowed; department/manager changes and business-role assignments are rejected atomically. The legacy schema does not expose `access_scope`; CRO business changes use `/access/users`. Unchanged role values are permitted, and native credential, SSO field-ownership, self-deactivation, and last-effective-Admin safeguards still apply.
+
+The manager field in an access response follows the same visibility rule as the manager selector. A hidden Admin contributes neither a name nor an ID. The API rejects attempts to assign a hidden manager with the same response as a missing manager. An unrelated edit leaves an omitted manager unchanged.
 
 Access-user responses may include additive `capabilities` metadata (`can_edit_identity`, `can_edit_business_access`, `can_edit_role`, `can_deactivate`, `can_change_active_status`, `can_break_glass_enable`, `can_revoke_sessions`). The frontend should prefer those 7 backend-authoritative flags over local role guesses per ADR-001; when a flag is absent, older local fallback behavior remains acceptable.
 

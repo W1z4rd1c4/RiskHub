@@ -364,6 +364,7 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
 
     if new_orphans_count > 0:
         await commit_service_boundary(db, boundary="orphaned_items.flag")
-        logger.info(f"Uncategorised/Orphan Sweep: Flagged {new_orphans_count} new orphaned items")
+        if db.info.get("preview_job") is not True:
+            logger.info(f"Uncategorised/Orphan Sweep: Flagged {new_orphans_count} new orphaned items")
 
     return new_orphans_count

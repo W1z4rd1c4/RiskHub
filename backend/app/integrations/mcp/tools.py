@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.plugin_access import reauthentication_required
 
-from . import briefing, exports, material, plans
+from . import briefing, exports, material, plans, trusted
 from .authority import LinkDenied
 from .binding import Unavailable, contract
 from .interactive import Invocation
@@ -131,6 +131,7 @@ def descriptors() -> list[dict]:
             },
             "annotations": READ_HINTS,
         },
+        trusted.descriptor(),
         briefing.descriptor(),
         exports.descriptor(),
         *read_tools(),
@@ -176,6 +177,8 @@ async def call(db: AsyncSession, context: Invocation, name: str, arguments: dict
             else:
                 check_limits(context, operation)
             return Result("tools.describe", {"action": operation.key, "parameters": contract(operation)["parameters"]})
+        if name == trusted.NAME:
+            return Result("tools.trusted_screen", trusted.guide(context, arguments))
         if name == PLAN:
             preview = await plans.plan(db, context, arguments)
             return Result("plan.prepare", preview, preview["state"], preview.get("plan_id"))

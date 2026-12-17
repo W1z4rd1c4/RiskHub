@@ -51,6 +51,9 @@ async def isolated_unit(db: AsyncSession, *, release: bool = False) -> AsyncIter
             bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False, autoflush=False
         ) as unit:
             unit.info["deferred_audits"] = []
+            unit.info["linked_runtime"] = db.info.get("linked_runtime")
+            unit.info["linked_release"] = release
+            unit.info["isolated_config"] = True
             try:
                 yield unit
             except (IntegrityError, DataError) as exc:
@@ -109,7 +112,10 @@ async def _domain(request: Request, exc: Exception) -> Response:
 
 @cache
 def router() -> FastAPI:
+    from app.api.v1.endpoints.auth._local_transport import native_context, native_read_context
     from app.api.v1.router import api_router
+
+    from . import native
 
     isolated = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     isolated.add_exception_handler(DomainError, _domain)
@@ -119,6 +125,8 @@ def router() -> FastAPI:
             deps.get_current_user_optional: _user,
             get_db: _db,
             get_settings: _settings,
+            native_context: native.context,
+            native_read_context: native.context,
         }
     )
     isolated.include_router(api_router, dependencies=[Depends(_check_route)])

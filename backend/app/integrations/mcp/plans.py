@@ -18,7 +18,7 @@ from app.models import User
 from app.models.plugin import PluginPlan, PluginReceipt
 from app.services.transaction_boundary import commit_service_boundary
 
-from . import material
+from . import installation, material, platform
 from .authority import LinkDenied, current_actor
 from .binding import Unavailable
 from .effects import evaluate, verify_visibility
@@ -113,6 +113,8 @@ async def plan(db: AsyncSession, context: Invocation, arguments: dict) -> dict:
     targets: set[str] = set()
     for position, step in enumerate(request.steps, start=1):
         try:
+            if step.operation in installation.TERMINAL and len(request.steps) != 1:
+                raise Unavailable
             if set(step.depends_on).intersection(invalid):
                 raise Unavailable
             outcome = await evaluate(db, context, step)
@@ -319,7 +321,23 @@ async def execute(db: AsyncSession, context: Invocation, identifier: str, *, sta
         )
         action_event.correlation = identifier
         row.state = "complete" if position == len(data["actions"]) else "running"
-        await commit_service_boundary(db, boundary="plugin.commit_step")
+        with platform.rotation(outcome.rotation):
+            await commit_service_boundary(db, boundary="plugin.commit_step")
+        if step.operation in installation.TERMINAL:
+            # This single-step plan changed the authority to which it was
+            # bound. Return only the fact that its own commit succeeded.
+            # Do not reopen the grant or read protected data after shutdown.
+            return {
+                "plan_id": identifier,
+                "state": "complete",
+                "failed_step": None,
+                "not_attempted": [],
+                "steps": [{"step": position, "operation": step.operation, "outcome": "applied", "citations": []}],
+            }
+        if step.operation == "riskhub.update_config":
+            from app.models.global_config import clear_config_cache
+
+            clear_config_cache()
         for verb, fields in outcome.audits:
             try:
                 get_audit_logger().info(verb, **fields, source=context.surface, plan=identifier, step=position)

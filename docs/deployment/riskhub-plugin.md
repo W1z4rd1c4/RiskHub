@@ -213,3 +213,35 @@ Review an ICT proposal with the requester and a different eligible reviewer.
 Verify the approved register before and after the decision. Use an account
 outside the department to verify that the plugin reports only visible quality
 violations. Test the ability to read a vendor and to read its contracts separately.
+
+## Rehearse administration
+
+Use separate synthetic accounts for a Platform Admin, a CRO, a Department
+Head, an employee and an eligible independent approver. Rehearse both
+supported identity modes on separate installations.
+
+1. Compare department rosters, personal reports, role choices and permitted
+   actions with RiskHub. Verify that hidden Admin targets look like absent
+   targets and that a manager still sees their inactive direct reports.
+2. Combine a business change and a suspension. Check that the entire request
+   is refused. Preview and confirm the eligible change separately. Remove
+   a permission and verify the next call is denied. Restore it and check
+   that a fresh sign-in is required while other work continues.
+3. Preview an invitation or a directory import, change the target, and check
+   that stale approval has no effect. Confirm a fresh request and retry.
+   Check the delivery queue or user record for duplicates. Keep enrollment,
+   provider credentials, recent authentication and recovery in trusted screens.
+4. Verify that log previews leave the running process unchanged. Confirm
+   log rotation and compare the web settings. Check the quarterly snapshot
+   and each department row. Confirm one orphan scan, submit a governed
+   reassignment, then verify the lock before independent approval.
+5. Revoke a single connection, then add a restriction as a standalone
+   confirmed action. Check another linked account and ordinary web access.
+   Test shutdown last. Expect a minimal completion receipt and no further
+   linked access. If the response is interrupted, check AI Integration
+   directly before taking any other action. Re-enable from the console
+   and reconnect each test account.
+
+Keep the installation, build, client, role, time and sanitized outcome
+of each check. Do not include personal data, logs, grants or proof values.
+A simulated client run provides no evidence of workspace support.

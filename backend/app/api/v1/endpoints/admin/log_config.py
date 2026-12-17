@@ -118,6 +118,11 @@ async def update_log_config(
         await db.rollback()
         raise
 
+    if db.info.get("defer_log_rotation") is True:
+        # The enclosing transaction owns both reconfiguration and recovery.
+        # This branch also lets a rolled-back preview compute actual values.
+        return canonical
+
     try:
         runtime_reconfigure_attempted = True
         reconfigure_log_rotation(

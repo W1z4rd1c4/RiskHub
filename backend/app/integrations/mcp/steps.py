@@ -115,7 +115,41 @@ REGISTER_CHANGES = {
     "vendors.restore_vendor",
     "vendors.update_vendor",
 }
-CHANGES = {*BUSINESS_CHANGES, *APPROVALS, *REGISTER_CHANGES}
+MANAGEMENT = {
+    "admin.configure_ai_integration",
+    "admin.restrict_ai_access",
+    "admin.disconnect_ai_connection",
+    "admin.fix_orphan_mappings",
+    "orphaned_items.resolve_orphan",
+    "orphaned_items.scan_orphaned_items",
+    "admin.update_log_config",
+    "admin.capture_quarterly_snapshot",
+    "directory.import_directory_user",
+    "admin.check_directory_user_status",
+    "admin.check_all_directory_users",
+    "users.invite",
+    "users.resend",
+    "users.cancel",
+    "users.request_reset",
+    "access.update_access_user",
+    "admin.revoke_user_session",
+    "riskhub.update_approval_scenario",
+    "riskhub.update_config",
+    "riskhub.create_department",
+    "riskhub.delete_department",
+    "riskhub.update_department",
+    "riskhub.restore_department",
+    "riskhub.create_risk_type",
+    "riskhub.delete_risk_type",
+    "riskhub.update_risk_type",
+    "riskhub.restore_risk_type",
+    "riskhub.create_role",
+    "riskhub.delete_role",
+    "riskhub.update_role",
+    "riskhub.restore_role",
+    "users.update_user",
+}
+CHANGES = {*BUSINESS_CHANGES, *APPROVALS, *REGISTER_CHANGES, *MANAGEMENT}
 
 
 class Step(BaseModel):
@@ -201,10 +235,24 @@ def _validate(value: Any, schema: dict, depth: int = 0) -> None:
 @cache
 def describe(op: Operation) -> dict:
     item = contract(op)
+    values = inline_schema(item["body"])
+    if op.key == "admin.configure_ai_integration":
+        values["properties"].pop("candidate", None)
+        values["properties"]["action"] = {"type": "string", "const": "disable"}
+        values["additionalProperties"] = False
+    if op.key == "admin.fix_orphan_mappings":
+        # Planning is already a dry run and execution must match it.
+        values["properties"].pop("dry_run", None)
+        values["properties"]["resolutions"]["maxItems"] = 25
+    if op.key == "users.update_user":
+        # A legacy web schema includes credentials. Passwords and proof
+        # material belong only on the trusted identity screens.
+        values["properties"].pop("password", None)
+        values["additionalProperties"] = False
     return {
         "operation": op.key,
         "parameters": item["parameters"],
-        "values": inline_schema(item["body"]),
+        "values": values,
         "values_required": item["required_body"],
     }
 

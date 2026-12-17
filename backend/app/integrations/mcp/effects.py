@@ -14,19 +14,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.models import ApprovalRequest, Notification, OutboxEvent, Risk, RiskQuestionnaire, User
+from app.models.plugin import PluginEvent
+from app.schemas.admin import LogConfig
 from app.services._auth_session_workflow.authority import lock_session_user
 from app.services.plugin_access import attenuate, baseline, constrained_actor
 from app.services.risk_levels import risk_score_change_set
 from app.services.transaction_boundary import commit_service_boundary
 
-from . import business, personal, registers
+from . import business, directory, installation, managed, native, personal, platform, registers, responsibilities
 from .binding import Bound, Unavailable, WebResult, dispatch, isolated_unit
 from .catalog import Operation
 from .interactive import Invocation
 from .material import digest, private_reference
 from .reads import available_reads, check_limits, sanitize
 from .records import DETAILS, RESOURCES, Target, lock_resource, locked_row
-from .steps import Step, change_actions, validate
+from .steps import MANAGEMENT, Step, change_actions, validate
 
 
 @dataclass
@@ -44,6 +46,9 @@ class Changes:
                 if action == "update" and not session.is_modified(row, include_collections=False):
                     continue
                 self.counts[f"{action}.{row.__tablename__}"] += 1
+                if isinstance(row, PluginEvent) and action == "create" and "linked_surface" in session.info:
+                    row.surface = session.info["linked_surface"]
+                    row.connection = row.connection or session.info["acting_link"]
                 if isinstance(row, RiskQuestionnaire) and action == "create":
                     self.questionnaires[row.risk_id] = row.assigned_to_user_id
                     self.delivery_terms.add(
@@ -74,6 +79,8 @@ class Outcome:
     result: dict
     audits: list[tuple[str, dict]]
 
+    rotation: LogConfig | None = None
+
     def seal(self) -> str:
         return digest([self.preview, self.version, self.target])
 
@@ -94,6 +101,10 @@ async def inspect_target(db: AsyncSession, context: Invocation, actor: User, tar
     if not op:
         raise Unavailable
     check_limits(context, op)
+    if op.key == installation.CONNECTIONS and target.parameters.get("selected") == "connection":
+        return await installation.connection(db, context, actor, target)
+    if "selected" in target.parameters:
+        return await managed.project(db, context, actor, target)
     if op.key == personal.INBOX:
         return await personal.selection(db, actor, target)
     response = await dispatch(Bound(op, actor, db, context.settings), target.parameters)
@@ -372,6 +383,11 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
         # relationships on the same user. Keep the checked context independent
         # of that refresh, while retaining the account lock in this transaction.
         actor = await subject(unit, context, project=op.module == "approvals")
+        if op.key in MANAGEMENT:
+            unit.info["deferred_audits"] = observed.audits
+            sql_event.listen(unit.sync_session, "before_flush", observed.capture)
+            outcome = await administrative(unit, context, actor, step, op, observed)
+            return await finish(unit, context, outcome, expected)
         target = business.business_target(step)
         before, scores, version = await snapshot(unit, context, actor, target, step)
         if op.key == "approvals.create_approval_request":
@@ -487,14 +503,107 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
         # Names can coincide. Bind the actual identities independently of display labels.
         version = digest([version, versions, sorted(observed.recipients), sorted(observed.questionnaires.items())])
         outcome = Outcome(preview, version, target.locator(), receipt, observed.audits)
-        if expected is None:
-            await unit.rollback()
-        elif expected != outcome.seal() or utc_now().timestamp() >= context.access_expires:
+        return await finish(unit, context, outcome, expected)
+
+
+async def finish(unit: AsyncSession, context: Invocation, outcome: Outcome, expected: str | None) -> Outcome:
+    if expected is None:
+        await unit.rollback()
+    elif expected != outcome.seal() or utc_now().timestamp() >= context.access_expires:
+        raise Unavailable
+    else:
+        # Release the savepoint only. The caller still owns the atomic
+        # business effect, receipt, audit, and request proof transaction.
+        await commit_service_boundary(unit, boundary="plugin.release_step")
+        if utc_now().timestamp() >= context.access_expires:
             raise Unavailable
-        else:
-            # Release the savepoint only. The caller still owns the atomic
-            # business effect, receipt, audit, and request proof transaction.
-            await commit_service_boundary(unit, boundary="plugin.release_step")
-            if utc_now().timestamp() >= context.access_expires:
+    return outcome
+
+
+async def administrative(
+    unit: AsyncSession, context: Invocation, actor: User, step: Step, op: Operation, observed: Changes
+) -> Outcome:
+    if op.key in installation.ACTIONS:
+        unit.info.update(linked_surface=context.surface, acting_link=context.link.id)
+        review = await installation.prepare(unit, context, actor, step)
+    elif op.key in responsibilities.ACTIONS:
+        review = await responsibilities.prepare(unit, context, actor, step)
+    elif op.key in platform.ACTIONS:
+        review = await platform.prepare(unit, context, actor, step)
+    elif op.key in directory.ACTIONS:
+        review = await directory.prepare(unit, context, actor, step)
+    elif op.key == "users.invite":
+        review = await managed.invitation(unit, context, actor, step)
+    elif op.key in managed.ACCOUNT | native.LIFECYCLE:
+        review = await managed.account(unit, context, actor, step)
+    else:
+        review = await managed.configuration(unit, context, actor, step)
+    result = await dispatch(Bound(op, actor, unit, context.settings), step.parameters, step.values)
+    await unit.flush()
+    saved = review.target
+    if "new" in saved.parameters:
+        field = "user_id" if op.key in {"users.invite", directory.IMPORT} else "id"
+        if not isinstance(result.payload, dict) or type(result.payload.get(field)) is not int:
+            raise Unavailable
+        saved = managed.selection(saved.action, "id", result.payload[field])
+    current = await verify_visibility(unit, context, saved.locator())
+    if op.key == "riskhub.update_approval_scenario":
+        # Normalization can supply a privileged fallback absent from the input.
+        added = set(current["approver_roles"]) - set(review.before["approver_roles"])
+        if actor.role.name in added:
+            raise Unavailable
+    # HTTP 202 also acknowledges a queued email. Only the governance
+    # workflow can return a pending approval from administration.
+    state = _decision(step, result) if op.key == responsibilities.RESOLVE else "applied"
+    receipt: dict[str, Any] = {"outcome": state, "targets": [saved.locator()]}
+    if op.key in installation.ACTIONS:
+        changed = installation.changes(step, review, current)
+    elif op.key in responsibilities.ACTIONS:
+        if step.operation == responsibilities.SCAN:
+            # Preview deliberately omits scheduler telemetry. A confirmed
+            # scan has one manual job independent of the number of records.
+            for key in list(observed.counts):
+                if key.endswith(".scheduler_job_runs"):
+                    del observed.counts[key]
+            observed.counts["create.scheduler_job_runs"] = 1
+        changed = await responsibilities.changes(
+            unit, context, actor, step, review, current, result.payload, state == "pending"
+        )
+        if state == "pending":
+            approval = result.payload.get("approval_id")
+            if type(approval) is not int:
                 raise Unavailable
-        return outcome
+            receipt["approval_id"] = approval
+    elif op.key in platform.ACTIONS:
+        changed = await platform.changes(unit, step, review, current, result.payload)
+    elif op.key in directory.ACTIONS:
+        changed = directory.changes(actor, step, review, current, result.payload)
+    elif op.key in native.LIFECYCLE:
+        changed = await managed.message(unit, context, actor, step, review, current, observed.counts)
+    else:
+        changed = managed.difference(review, current, step)
+    version = digest([review.versions, review.before, sorted(observed.recipients)])
+    preview = {
+        "operation": op.key,
+        "target": review.label,
+        "code": review.before.get("code"),
+        "changes": changed,
+        "outcome": state,
+        "confirmation_required": True,
+        "depends_on": step.depends_on,
+        "effects": dict(sorted(observed.counts.items())),
+        "recipients": [current["email"]]
+        if op.key in native.SEND
+        else [_recipient(context, actor, k, (review.before, current)) for k in sorted(observed.recipients)],
+        "routing": sorted(observed.routing),
+        "requires_privileged_approval": bool(state == "pending" and result.payload.get("requires_privileged_approval")),
+        "proposal": None,
+    }
+    return Outcome(
+        preview,
+        version,
+        review.target.locator(),
+        receipt,
+        observed.audits,
+        rotation=LogConfig.model_validate(current) if step.operation == platform.ROTATE else None,
+    )

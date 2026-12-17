@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
-from app.integrations.mcp import exports, plans
+from app.integrations.mcp import exports, native, plans
 from app.integrations.mcp.authority import LinkDenied
 from app.integrations.mcp.binding import Unavailable
 from app.integrations.mcp.links import decide, denied_browser_request, disconnect, list_personal
@@ -138,6 +138,7 @@ async def review_linked_plan(
     try:
         if len(request.headers.getlist("authorization")) != 1:
             raise Unavailable
+        native.attach(db, request)
         return await plans.browser_preview(db, settings, user, plan_id, request.headers["authorization"])
     except (LinkDenied, Unavailable) as exc:
         await denied_browser_request(db, actor_id, "plan.open")
@@ -161,6 +162,7 @@ async def decide_linked_plan(
         await denied_browser_request(db, actor_id, "plan.review")
         raise HTTPException(403, "Invalid browser request")
     try:
+        native.attach(db, request)
         return await plans.browser_decide(db, settings, user, plan_id, request.headers["authorization"], review)
     except (LinkDenied, Unavailable) as exc:
         await denied_browser_request(db, actor_id, "plan.review")

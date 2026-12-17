@@ -86,6 +86,9 @@ async def scan_orphaned_items(
 
     CRO or delegated governance owner required.
     """
+    if db.info.get("preview_job") is True:
+        # Exercise the scan in an isolated rollback without announcing a job.
+        return OrphanScanResponse(**await _run_manual_orphan_scan(db))
     result = await execute_tracked_job_with_session(
         db,
         "orphan_scan",

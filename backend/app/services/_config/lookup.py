@@ -75,7 +75,10 @@ async def get_config_value(db: "AsyncSession", key: str, default: T | None = Non
     from app.models.global_config import GlobalConfig
 
     now = time.time()
-    if key in _config_cache:
+    # A caller evaluating a proposed change must not publish uncommitted
+    # values or verify its own updates against an earlier process cache.
+    cached = not getattr(db, "info", {}).get("isolated_config", False)
+    if cached and key in _config_cache:
         value, cached_at = _config_cache[key]
         if now - cached_at < _CACHE_TTL_SECONDS:
             return value
@@ -85,10 +88,12 @@ async def get_config_value(db: "AsyncSession", key: str, default: T | None = Non
 
     if config:
         typed_value = parse_global_config_value(config.value, config.value_type)
-        _config_cache[key] = (typed_value, now)
+        if cached:
+            _config_cache[key] = (typed_value, now)
         return typed_value
 
-    _config_cache[key] = (default, now)
+    if cached:
+        _config_cache[key] = (default, now)
     return default
 
 

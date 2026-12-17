@@ -187,61 +187,14 @@ async def test_enrolled_factor_is_always_required(policy, db_session, deployment
 async def test_entra_link_requires_verified_exchange_and_installed_tenant(
     deployment, db_session, test_user, client_factory, monkeypatch
 ):
-    import secrets
-
-    from app.core.config import Settings
-    from app.services.sso_token_service import VerifiedIdentity
-
     user = test_user
-    user.external_id = str(uuid4())
-    tenant = str(uuid4())
-    origin = deployment.registration.issuer
-    deployment.identity.auth_mode = "microsoft_sso"
-    deployment.identity.tenant_id = tenant
-    await db_session.commit()
-    deployment.settings = Settings(
-        debug=True,
-        mock_auth_enabled=False,
-        auth_mode="microsoft_sso",
-        directory_provider="graph",
-        entra_tenant_id=tenant,
-        entra_client_id=str(uuid4()),
-        entra_client_secret=secrets.token_urlsafe(),
-        mcp_registration_file=str(deployment.file),
-        cors_origins=[origin],
-    )
-    await deployment.approve(db_session)
-    flow = Authorization(deployment, user, claims={})
+    flow = await mcp_support.setup_entra(deployment, db_session, user)
+    tenant = deployment.identity.tenant_id
     async with client_factory(settings=deployment.settings) as client:
         assert (await flow.decision(client)).status_code == 403
         await db_session.refresh(user)  # The refused transaction expired the simulated provider fixture.
         assert await db_session.scalar(select(PluginConnection)) is None
-        start = await client.post(
-            origin + "/api/v1/auth/sso/start",
-            json={"return_to": "/settings?tab=connections"},
-            headers={"Origin": origin},
-        )
-        assert start.status_code == 200
-        challenge = start.json()
-
-        async def verify(*, id_token, settings):
-            return VerifiedIdentity(
-                external_id=user.external_id,
-                tenant_id=tenant,
-                name=user.name,
-                email=user.email,
-                nonce=challenge["nonce"],
-            )
-
-        monkeypatch.setattr("app.api.v1.endpoints.auth.verify_entra_id_token", verify)
-        login = await client.post(
-            origin + "/api/v1/auth/sso/exchange",
-            json={"id_token": "fixture", "state": challenge["state"]},
-            headers={"Origin": origin},
-        )
-        assert login.status_code == 200
-        flow.headers["authorization"] = "Bearer " + login.json()["access_token"]
-        client.cookies.clear()  # The SSO exchange also rotated the browser CSRF cookie.
+        await mcp_support.sign_in_entra(client, flow, monkeypatch)
         tokens = await flow.link(client)
         result = await invoke(client, flow, tokens)
         assert result.json()["result"]["structuredContent"]["profile"] == "entra"

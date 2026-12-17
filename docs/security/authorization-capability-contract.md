@@ -40,6 +40,43 @@ is a separate change from reading its history. A batch that skips any recipient
 cannot execute. Each committee view and each component of a briefing has its own
 authorization check. A missing component cannot contribute a zero to a total.
 
+Both the web and linked direct-report views apply the Admin visibility rule
+to the requested manager and to each returned report. This preserves the
+personal view of inactive and cross-department reports. Apply the same
+boundary to manager names and IDs on access rows and to selection in
+a combined access edit. A missing manager and a hidden manager produce
+the same validation response. General directory
+search and assignment pickers retain their own policies.
+
+Linked account administration uses the current roster projection and
+the service that owns each field. Reject mixed unauthorized fields before
+saving anything. A role edit binds the affected membership and effective
+permissions. A delegated change cannot give the caller a new role, include
+the caller as a new approver through fallback normalization, remove required
+approval, or widen installation access. Direct web administration retains
+its ordinary controls. Both account update paths obey an installation
+block on either operation.
+
+Only a Platform Admin can preview a stricter set of installation limits,
+disable the integration, or revoke another active connection. Changing
+installation policy requires a standalone confirmed plan. Changing the
+revision invalidates the plan and all older pending reviews. After commit,
+return only a completion receipt. Reinstatement, new registration approval
+and any widening of limits require the web console.
+
+Linked native invitations, resends, cancellations and reset requests use
+the existing installation, delivery queue and rate limits. A proposal
+cannot consume a delivery attempt. Personal credentials, MFA challenges,
+recovery, independent proofs and emergency re-enablement stay on trusted
+screens. Entra import and status checks require the installed provider.
+A provider failure cannot partially save a bulk check.
+
+The platform operations view omits free-form log content and diagnostic
+payloads. Log changes and quarterly capture require confirmation.
+Governed orphan reassignment uses the authorized detail and candidate
+views. Platform mapping repair omits underlying business labels and cannot
+replace the independent accountability process.
+
 Linked ICT actions use eligible owner and department pickers and verify both
 ends of each relationship. A record-only Vendor owner gains no authority over
 contracts or other Vendors. ICT quality answers count only the rows available

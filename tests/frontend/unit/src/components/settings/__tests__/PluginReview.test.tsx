@@ -38,6 +38,38 @@ describe('personal change review', () => {
         await i18n.changeLanguage('en');
     });
 
+    it('explains changed permissions using the same Czech labels as the access review', async () => {
+        await i18n.changeLanguage('cs');
+        const data = example();
+        Object.assign(data.steps[0], {
+            operation: 'riskhub.update_role', target: 'Pojistná rizika', code: null,
+            changes: { permissions: { before: ['risks:read'], after: ['vendors:read'] } },
+            effects: { 'update.roles': 1 }, outcome: 'applied', routing: [],
+        });
+        vi.spyOn(applications, 'preview').mockResolvedValue(data);
+        open();
+        expect(await screen.findByText('Pojistná rizika')).toBeVisible();
+        for (const text of ['Oprávnění role', 'Může zobrazit rizika', 'Může zobrazit dodavatele', 'Upravené role']) {
+            expect(screen.getByText(text)).toBeVisible();
+        }
+        expect(screen.queryByText(/risks:read|vendors:read/)).not.toBeInTheDocument();
+    });
+
+    it('distinguishes a queued account email from an approval in Czech', async () => {
+        await i18n.changeLanguage('cs');
+        const data = example();
+        Object.assign(data.steps[0], {
+            operation: 'users.resend', target: 'Petr', code: null, requires_privileged_approval: false,
+            changes: { delivery_status: { before: 'expired', after: 'pending' } },
+            effects: { 'create.local_auth_deliveries': 1 }, outcome: 'applied', routing: [],
+        });
+        vi.spyOn(applications, 'preview').mockResolvedValue(data);
+        open();
+        expect(await screen.findByText('Zpráva čeká na doručení.')).toBeVisible();
+        expect(screen.getByText('Platnost odkazu vypršela')).toBeVisible();
+        expect(screen.queryByText('pending')).not.toBeInTheDocument();
+    });
+
     it('never decides from a deep link alone and confirms the exact preview once', async () => {
         const data = example();
         vi.spyOn(applications, 'preview').mockResolvedValue(data);

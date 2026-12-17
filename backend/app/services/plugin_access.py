@@ -154,7 +154,14 @@ async def _links(db: AsyncSession, *filters: Any) -> list[PluginConnection]:
 
 
 def _change(link: PluginConnection, grant: dict) -> None:
-    link.baseline = {**grant, "changed": int(utc_now().timestamp())}
+    # Several changes can share a sign-in timestamp. Give every authority
+    # event its own revision even if the remaining rights are identical.
+    # This invalidates old plans and keeps preview and commit effects stable.
+    link.baseline = {
+        **grant,
+        "changed": int(utc_now().timestamp()),
+        "access_revision": grant.get("access_revision", 0) + 1,
+    }
 
 
 async def account_changed(db: AsyncSession, user: User) -> None:

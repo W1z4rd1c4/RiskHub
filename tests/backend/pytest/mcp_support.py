@@ -256,3 +256,63 @@ def invocation(
 
 async def invoke(client, flow, tokens, **kwargs):
     return await client.post("/mcp", **invocation(flow, tokens, **kwargs))
+
+
+async def setup_entra(deployment, db_session, user):
+    import secrets
+
+    from app.core.config import Settings
+
+    user.external_id = str(uuid4())
+    tenant = str(uuid4())
+    origin = deployment.registration.issuer
+    deployment.identity.auth_mode = "microsoft_sso"
+    deployment.identity.tenant_id = tenant
+    await db_session.commit()
+    deployment.settings = Settings(
+        debug=True,
+        mock_auth_enabled=False,
+        auth_mode="microsoft_sso",
+        directory_provider="graph",
+        entra_tenant_id=tenant,
+        entra_client_id=str(uuid4()),
+        entra_client_secret=secrets.token_urlsafe(),
+        mcp_registration_file=str(deployment.file),
+        cors_origins=[origin],
+    )
+    await deployment.approve(db_session)
+    return Authorization(deployment, user, claims={})
+
+
+async def sign_in_entra(client, flow, monkeypatch):
+    from app.services.sso_token_service import VerifiedIdentity
+
+    user = flow.user
+    origin = flow.origin
+    tenant = flow.deployment.settings.entra_tenant_id
+    start = await client.post(
+        origin + "/api/v1/auth/sso/start",
+        json={"return_to": "/settings?tab=connections"},
+        headers={"Origin": origin},
+    )
+    assert start.status_code == 200
+    challenge = start.json()
+
+    async def verify(*, id_token, settings):
+        return VerifiedIdentity(
+            external_id=user.external_id,
+            tenant_id=tenant,
+            name=user.name,
+            email=user.email,
+            nonce=challenge["nonce"],
+        )
+
+    monkeypatch.setattr("app.api.v1.endpoints.auth.verify_entra_id_token", verify)
+    login = await client.post(
+        origin + "/api/v1/auth/sso/exchange",
+        json={"id_token": "fixture", "state": challenge["state"]},
+        headers={"Origin": origin},
+    )
+    assert login.status_code == 200
+    flow.headers["authorization"] = "Bearer " + login.json()["access_token"]
+    client.cookies.clear()  # The SSO exchange also rotated the browser CSRF cookie.

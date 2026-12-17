@@ -92,3 +92,21 @@ renders the same operation once and consumes the request before streaming.
 If delivery is interrupted, the user must request a new file. Export links
 cannot be used as approval or execution handles. No external delivery
 operation is registered.
+
+## Delegated administration
+
+`managed.py` projects each account and configuration row through the web
+read contract. The receipt is bound to the same projection. `directory.py`
+compares provider identity and the exact population of a status check.
+`native.py` uses the real installation, outbox and limiter on execution.
+`trusted.py` returns static destinations. It accepts no proofs, target URLs,
+credentials or codes.
+
+`installation.py` accepts only reductions in access. Policy changes stand
+alone because the resulting policy invalidates the original grant or plan.
+`telemetry.py` projects operational metadata without diagnostic text.
+`platform.py` verifies scoped snapshots and applies log rotation at the
+outer commit boundary, restoring the old process settings on failure.
+`responsibilities.py` keeps platform repairs separate from governed
+assignments. A scan preview runs the existing scan in a transaction that
+rolls back and creates no scheduler run.

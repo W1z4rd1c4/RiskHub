@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
+import { getPermissionLabel } from '@/components/access/permissionPresentation';
 import { Button } from '@/components/ui/button';
 import { CardTitle } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
@@ -18,15 +19,22 @@ function label(key: string, t: SafeTFunction) {
     return t('review.labels.' + key.replaceAll('.', '_'), { defaultValue: fallback });
 }
 
-function Value({ data }: { data: unknown }) {
+function Value({ data, name }: { data: unknown; name?: string }) {
     const { t } = useTranslation('settings');
     if (data == null || data === '') return <span className="text-muted-foreground">{t('review.empty')}</span>;
     if (typeof data === 'boolean') return <>{data ? t('review.yes') : t('review.no')}</>;
+    if (name === 'delivery_status' && typeof data === 'string'
+        && ['pending', 'sent', 'failed', 'expired', 'cancelled'].includes(data)) {
+        return <bdi>{t('native_users.message_delivery.' + data, { ns: 'admin' })}</bdi>;
+    }
+    if ((name === 'permissions' || name === 'effective_permissions') && typeof data === 'string') {
+        return <bdi>{getPermissionLabel(data, t)}</bdi>;
+    }
     if (typeof data !== 'object') return <bdi className="whitespace-pre-wrap [overflow-wrap:anywhere]">{String(data)}</bdi>;
     return <ul className="list-inside list-disc space-y-1">
         {Object.entries(data as Record<string, unknown>).map(([field, value]) => <li key={field}>
             {!Array.isArray(data) && <strong>{label(field, t)} </strong>}
-            <Value data={value} />
+            <Value data={value} name={Array.isArray(data) || ['before', 'after'].includes(field) ? name : field} />
         </li>)}
     </ul>;
 }
@@ -42,15 +50,17 @@ function ActionStep({ step, number }: { step: Step; number: number }) {
         {step.requires_privileged_approval && <p>{t('review.privileged')}</p>}
         {step.depends_on.length > 0 && <p>{t('review.dependencies', { steps: step.depends_on.join(', ') })}</p>}
         {Object.entries(step.changes).map(([field, pair]) => <section key={field} className="space-y-2 border-t pt-2">
-            <h4 className="font-medium">{label(field, t)}</h4>
+            <h4 className="font-medium">
+                {label(field === 'value' && step.operation === 'riskhub.update_config' ? 'configuration_value' : field, t)}
+            </h4>
             <dl className="grid gap-3 sm:grid-cols-2">
                 <div className="min-w-0">
                     <dt className="text-muted-foreground">{t('review.before')}</dt>
-                    <dd><Value data={pair.before} /></dd>
+                    <dd><Value data={pair.before} name={field} /></dd>
                 </div>
                 <div className="min-w-0 rounded bg-muted p-2">
                     <dt className="font-medium">{t('review.after')}</dt>
-                    <dd><Value data={pair.after} /></dd>
+                    <dd><Value data={pair.after} name={field} /></dd>
                 </div>
             </dl>
         </section>)}
