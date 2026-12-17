@@ -11,12 +11,24 @@ from app.models import (
     GovernedMutationImpactLock,
     GovernedMutationProposal,
 )
+from app.schemas.threat import ThreatUpdate
 
 from .fixed_accountability_policy import ACCOUNTABILITY_SCENARIO_KEY
 
 THREAT_EDIT_KIND = "threat.edit"
 _SAFE_FIELD = "threat_steward"
 _RAW_FIELD = "threat_steward_user_id"
+THREAT_BUSINESS_FIELDS = frozenset(
+    {
+        "name",
+        "category",
+        "description",
+        "typical_weaknesses",
+        "relevant_subject",
+        "notes",
+    }
+)
+THREAT_ALLOWED_RAW_FIELDS = THREAT_BUSINESS_FIELDS | {_RAW_FIELD}
 
 
 def _canonical_uuid4(value: object) -> bool:
@@ -31,6 +43,43 @@ def _canonical_uuid4(value: object) -> bool:
 
 def _positive_int(value: object) -> bool:
     return type(value) is int and value > 0
+
+
+def _valid_threat_raw_delta(
+    raw_before: object,
+    raw_after: object,
+) -> bool:
+    if not (isinstance(raw_before, dict) and isinstance(raw_after, dict)):
+        return False
+    raw_keys = set(raw_before)
+    if (
+        raw_keys != set(raw_after)
+        or _RAW_FIELD not in raw_keys
+        or not raw_keys.issubset(THREAT_ALLOWED_RAW_FIELDS)
+    ):
+        return False
+    if not (
+        (raw_before[_RAW_FIELD] is None or _positive_int(raw_before[_RAW_FIELD]))
+        and _positive_int(raw_after[_RAW_FIELD])
+        and raw_before[_RAW_FIELD] != raw_after[_RAW_FIELD]
+    ):
+        return False
+    extra_fields = raw_keys - {_RAW_FIELD}
+    if not all(
+        (raw_before[field] is None or isinstance(raw_before[field], str))
+        and (raw_after[field] is None or isinstance(raw_after[field], str))
+        and raw_before[field] != raw_after[field]
+        for field in extra_fields
+    ):
+        return False
+    if "name" in raw_after and not isinstance(raw_after["name"], str):
+        return False
+    try:
+        replay = ThreatUpdate.model_validate(raw_after)
+    except (TypeError, ValueError):
+        return False
+    normalized = replay.model_dump(exclude_unset=True, exclude={"request_reason"})
+    return set(normalized) == raw_keys and normalized == raw_after
 
 
 def strict_threat_mutation_kind(
@@ -50,16 +99,25 @@ def strict_threat_mutation_kind(
     scenario = proposal.scenario_snapshot
     raw_before = proposal.proposed_changes.get("before")
     raw_after = proposal.proposed_changes.get("after")
+    if (
+        not isinstance(raw_before, dict)
+        or not isinstance(raw_after, dict)
+        or not _valid_threat_raw_delta(raw_before, raw_after)
+    ):
+        return None
+    extra_fields = set(raw_before) - {_RAW_FIELD}
+    expected_safe_keys = extra_fields | {_SAFE_FIELD}
     impact = (
         proposal.impacted_resources_snapshot[0]
         if len(proposal.impacted_resources_snapshot) == 1
         else None
     )
     expected_pending = {
-        _SAFE_FIELD: {
-            "old": proposal.before_snapshot.get(_SAFE_FIELD),
-            "new": proposal.after_snapshot.get(_SAFE_FIELD),
+        field: {
+            "old": proposal.before_snapshot.get(field),
+            "new": proposal.after_snapshot.get(field),
         }
+        for field in sorted(expected_safe_keys)
     }
     if not (
         approval is not None
@@ -79,21 +137,18 @@ def strict_threat_mutation_kind(
         and scenario.get("requires_approval") is True
         and isinstance(scenario.get("approver_roles"), list)
         and bool(scenario["approver_roles"])
-        and set(proposal.before_snapshot) == {_SAFE_FIELD}
-        and set(proposal.after_snapshot) == {_SAFE_FIELD}
+        and set(proposal.before_snapshot) == expected_safe_keys
+        and set(proposal.after_snapshot) == expected_safe_keys
+        and isinstance(proposal.before_snapshot.get(_SAFE_FIELD), str)
+        and isinstance(proposal.after_snapshot.get(_SAFE_FIELD), str)
         and proposal.before_snapshot[_SAFE_FIELD]
         != proposal.after_snapshot[_SAFE_FIELD]
-        and set(proposal.proposed_changes) == {"before", "after"}
-        and isinstance(raw_before, dict)
-        and isinstance(raw_after, dict)
-        and set(raw_before) == {_RAW_FIELD}
-        and set(raw_after) == {_RAW_FIELD}
-        and (
-            raw_before[_RAW_FIELD] is None
-            or _positive_int(raw_before[_RAW_FIELD])
+        and all(
+            proposal.before_snapshot[field] == raw_before[field]
+            and proposal.after_snapshot[field] == raw_after[field]
+            for field in extra_fields
         )
-        and _positive_int(raw_after[_RAW_FIELD])
-        and raw_before[_RAW_FIELD] != raw_after[_RAW_FIELD]
+        and set(proposal.proposed_changes) == {"before", "after"}
         and proposal.derived_impact_snapshot == {"before": {}, "after": {}}
         and isinstance(impact, dict)
         and set(impact)

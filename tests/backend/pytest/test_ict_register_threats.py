@@ -1311,6 +1311,139 @@ async def test_register_far_end_lists_filter_risks_by_visibility(
 
 
 @pytest.mark.asyncio
+async def test_risk_process_link_reads_enforce_process_scope_and_owner_access(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_employee: User,
+    other_department,
+    seed_risk_types,
+):
+    """Risk<->Process link reads enforce canonical Process visibility and 404 anti-enumeration."""
+    employee_department_id = test_user_employee.department_id
+    assert employee_department_id is not None
+
+    risk_read_perm = Permission(
+        resource="risks", action="read", description="Read risks for process-owner test"
+    )
+    owner_only_role = Role(
+        name="process_owner_risk_reader",
+        display_name="Process Owner Risk Reader",
+        is_active=True,
+    )
+    db_session.add_all([risk_read_perm, owner_only_role])
+    await db_session.flush()
+    db_session.add(
+        RolePermission(role_id=owner_only_role.id, permission_id=risk_read_perm.id)
+    )
+    process_owner = User(
+        name="Scoped Process Owner",
+        email="scoped.process.owner@test.local",
+        role_id=owner_only_role.id,
+        department_id=other_department.id,
+        access_scope=AccessScope.DEPARTMENT,
+        is_active=True,
+    )
+    db_session.add(process_owner)
+    await db_session.commit()
+    process_owner = (
+        await db_session.execute(
+            select(User)
+            .options(
+                selectinload(User.role)
+                .selectinload(Role.permissions)
+                .selectinload(RolePermission.permission)
+            )
+            .where(User.id == process_owner.id)
+        )
+    ).scalar_one()
+
+    async with client_factory(user=test_user_cro) as client:
+        in_scope_process = (
+            await client.post(
+                "/api/v1/processes",
+                json=_process_payload(
+                    test_user_cro,
+                    l1_process="Viditelný proces útvaru",
+                    owning_department_id=employee_department_id,
+                ),
+            )
+        ).json()
+        foreign_process = (
+            await client.post(
+                "/api/v1/processes",
+                json=_process_payload(
+                    test_user_cro,
+                    l1_process="Skrytý cizí proces",
+                    process_owner_user_id=process_owner.id,
+                    owning_department_id=other_department.id,
+                ),
+            )
+        ).json()
+        in_scope_risk = (
+            await client.post(
+                "/api/v1/risks",
+                json=_risk_payload(
+                    name="Riziko napojené na dva procesy",
+                    department_id=employee_department_id,
+                ),
+            )
+        ).json()
+        other_dept_risk = (
+            await client.post(
+                "/api/v1/risks",
+                json=_risk_payload(
+                    name="Riziko vlastníka procesu",
+                    department_id=other_department.id,
+                ),
+            )
+        ).json()
+        for proc_id in (in_scope_process["id"], foreign_process["id"]):
+            linked = await client.post(
+                f"/api/v1/risks/{in_scope_risk['id']}/process-links",
+                json={"process_id": proc_id},
+            )
+            assert linked.status_code == 201, linked.text
+        linked_owner = await client.post(
+            f"/api/v1/risks/{other_dept_risk['id']}/process-links",
+            json={"process_id": foreign_process["id"]},
+        )
+        assert linked_owner.status_code == 201, linked_owner.text
+
+    # Dept-scoped employee cannot read foreign process's risk links (404 anti-enumeration)
+    # and does not see the foreign process in the Risk-end process-links list.
+    async with client_factory(user=test_user_employee) as client:
+        foreign_resp = await client.get(
+            f"/api/v1/processes/{foreign_process['id']}/risk-links"
+        )
+        assert foreign_resp.status_code == 404
+        assert "Skrytý cizí proces" not in foreign_resp.text
+
+        risk_links = await client.get(
+            f"/api/v1/risks/{in_scope_risk['id']}/process-links"
+        )
+        assert risk_links.status_code == 200, risk_links.text
+        assert [row["process_id"] for row in risk_links.json()] == [
+            in_scope_process["id"]
+        ]
+        assert "Skrytý cizí proces" not in risk_links.text
+
+    # Process Owner without processes:read (holding risks:read) can read their own
+    # Process's risk-links (filtered to their visible risks), and gets 404 on others.
+    async with client_factory(user=process_owner) as client:
+        own_links = await client.get(
+            f"/api/v1/processes/{foreign_process['id']}/risk-links"
+        )
+        assert own_links.status_code == 200, own_links.text
+        assert [row["risk_id"] for row in own_links.json()] == [other_dept_risk["id"]]
+
+        unowned = await client.get(
+            f"/api/v1/processes/{in_scope_process['id']}/risk-links"
+        )
+        assert unowned.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_link_lists_embed_display_names_for_both_ends(
     client_factory, test_user_cro: User, seed_risk_types
 ):

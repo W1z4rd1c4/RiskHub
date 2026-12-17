@@ -2068,3 +2068,42 @@ async def test_kri_list_excludes_live_kris_of_archived_parent_risk(
     assert include_resp.status_code == 200
     include_ids = {item["id"] for item in include_resp.json()["items"]}
     assert orphaned_live_kri.id in include_ids
+
+
+@pytest.mark.asyncio
+async def test_create_kri_rejects_archived_parent_risk(
+    auth_client: AsyncClient,
+    db_session,
+    test_department: Department,
+    test_user,
+):
+    archived_risk = await create_test_risk(
+        db_session,
+        risk_id_code="R-KRI-ARCH-CREATE",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+        name="Archived Risk Blocks KRI Creation",
+        overrides={"is_archived": True},
+    )
+
+    response = await auth_client.post(
+        "/api/v1/kris",
+        json={
+            "risk_id": archived_risk.id,
+            "metric_name": "Should Not Be Created",
+            "description": "Creating a KRI on an archived risk must fail with 409",
+            "unit": "%",
+            "current_value": 10.0,
+            "lower_limit": 0.0,
+            "upper_limit": 100.0,
+        },
+    )
+
+    assert response.status_code == 409
+    assert "archived risk" in response.json()["detail"].lower()
+    persisted = (
+        await db_session.execute(
+            select(KeyRiskIndicator).where(KeyRiskIndicator.risk_id == archived_risk.id)
+        )
+    ).scalars().all()
+    assert persisted == []

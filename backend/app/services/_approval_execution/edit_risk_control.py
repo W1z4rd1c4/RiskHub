@@ -14,7 +14,11 @@ from app.models import ApprovalRequest, ApprovalResourceType, Control, Risk, Use
 from app.schemas.risk import RiskStatusEnum
 
 from .constants import EDITABLE_FIELDS
-from .helpers import apply_whitelisted_pending_changes, missing_resource_auto_rejection
+from .helpers import (
+    apply_whitelisted_pending_changes,
+    archived_resource_auto_rejection,
+    missing_resource_auto_rejection,
+)
 from .results import SideEffectResult
 
 logger = logging.getLogger("app.services.approval_execution_service")
@@ -72,6 +76,8 @@ async def _apply_edit_risk_control(
         risk = risk_result.scalar_one_or_none()
         if not risk:
             return missing_resource_auto_rejection(approval, resource_label="Risk", logger=logger)
+        if risk.is_archived:
+            return archived_resource_auto_rejection(approval, resource_label="Risk", logger=logger)
         if risk:
             allowed_fields = EDITABLE_FIELDS.get("risk", set())
             field_changes = await apply_whitelisted_pending_changes(
@@ -126,6 +132,8 @@ async def _apply_edit_risk_control(
         control = control_result.scalar_one_or_none()
         if not control:
             return missing_resource_auto_rejection(approval, resource_label="Control", logger=logger)
+        if control.is_archived:
+            return archived_resource_auto_rejection(approval, resource_label="Control", logger=logger)
         if control:
             allowed_fields = EDITABLE_FIELDS.get("control", set())
             field_changes = await apply_whitelisted_pending_changes(

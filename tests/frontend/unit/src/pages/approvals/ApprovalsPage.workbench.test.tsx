@@ -1,4 +1,5 @@
 import { Profiler } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -9,6 +10,7 @@ import i18n from '@/i18n';
 import ApprovalsPage from '@/pages/ApprovalsPage';
 import type { ApprovalRequest } from '@/types/approval';
 import { server } from '@test/mocks/server';
+import { createTestQueryClient } from '@test/queryClient';
 
 vi.mock('@/services/logger', () => ({ logError: vi.fn() }));
 
@@ -57,6 +59,7 @@ function ProfiledApprovalsPage({ onCommit }: { onCommit?: (location: string) => 
 }
 
 function renderPage(initialEntry: string | string[], onPageCommit?: (location: string) => void) {
+    const queryClient = createTestQueryClient();
     const initialEntries = typeof initialEntry === 'string' ? [initialEntry] : initialEntry;
     const router = createMemoryRouter([{
         path: '*',
@@ -72,7 +75,14 @@ function renderPage(initialEntry: string | string[], onPageCommit?: (location: s
             <HistoryControls />
         </>,
     }], { initialEntries, initialIndex: initialEntries.length - 1 });
-    return render(<RouterProvider router={router} />);
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <RouterProvider router={router} />
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 async function findLinkedRequestWithText(text: string) {
@@ -1073,7 +1083,7 @@ describe('ApprovalsPage workbench continuity', () => {
             target: { value: 'vendor' },
         });
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('q=vendor'));
-        await user.click(screen.getByRole('button', { name: 'Next page' }));
+        await user.click(await screen.findByRole('button', { name: 'Next page' }));
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('page=2'));
         await user.click(screen.getByRole('tab', { name: 'My Requests' }));
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('tab=mine'));
@@ -1106,5 +1116,66 @@ describe('ApprovalsPage workbench continuity', () => {
         await user.click(screen.getByRole('button', { name: 'Retry' }));
         expect(await screen.findByText('Showing 0–0 of 0 requests')).toBeInTheDocument();
         expect(requests).toBe(2);
+    });
+
+    it('debounces rapid search typing and aborts superseded in-flight approval list requests', async () => {
+        const requestedQueries: Array<string | null> = [];
+        const observedSignals: AbortSignal[] = [];
+        let releaseInitial!: () => void;
+        const initialGate = new Promise<void>((resolve) => { releaseInitial = resolve; });
+        server.use(
+            http.get('*/api/v1/approvals', async ({ request }) => {
+                requestedQueries.push(new URL(request.url).searchParams.get('q'));
+                observedSignals.push(request.signal);
+                if (requestedQueries.length === 1) {
+                    await initialGate;
+                }
+                return HttpResponse.json({
+                    items: [], total: 0, skip: 0, limit: 100, skipped_corrupt_payloads: 0,
+                });
+            }),
+        );
+        const user = userEvent.setup();
+        renderPage('/approvals?tab=all');
+        const search = await screen.findByRole('searchbox', { name: 'Search approvals' });
+        await waitFor(() => expect(requestedQueries).toHaveLength(1));
+
+        await user.type(search, 'Payments');
+        await waitFor(() => expect(requestedQueries).toContain('Payments'));
+
+        expect(requestedQueries).toEqual([null, 'Payments']);
+        expect(observedSignals[0]?.aborted).toBe(true);
+        releaseInitial();
+    });
+
+    it('invalidates sidebar shell summary, dashboard overview, governance, and affected detail query after approval decision', async () => {
+        server.use(
+            http.get('*/api/v1/approvals', () => HttpResponse.json({
+                items: [actionableApproval],
+                total: 1,
+                skip: 0,
+                limit: 100,
+                skipped_corrupt_payloads: 0,
+            })),
+            http.post('*/api/v1/approvals/84/approve', () => HttpResponse.json({
+                ...actionableApproval,
+                status: 'approved',
+            })),
+        );
+        const user = userEvent.setup();
+        const { queryClient } = renderPage('/approvals?tab=pending');
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        await screen.findByText('F-0007 · Payments');
+
+        await user.click(screen.getByRole('button', { name: 'Approve' }));
+        const dialog = await screen.findByRole('dialog');
+        await user.type(within(dialog).getByRole('textbox', { name: /provide a reason/i }), 'Approved');
+        await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['shellSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardOverview'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['governanceOverview'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['process', 'anonymous', 7] });
     });
 });

@@ -168,7 +168,7 @@ jobs:
   docker-images:
     name: Publish Docker Images
     runs-on: ubuntu-latest
-    needs: [prepare, workflow-pin-validation, release-parity-gate]
+    needs: [prepare, workflow-pin-validation, release-parity-gate, verify-linux-bundle]
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
@@ -315,6 +315,7 @@ jobs:
               "bootstrap_local_users.py",
               "identity_installation.py",
               "identity_preflight.py",
+              "identity_restore.py",
               "local_recovery.py",
               "local_auth_keys.py",
               "revoke_refresh_sessions.py",

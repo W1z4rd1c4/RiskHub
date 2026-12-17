@@ -21,7 +21,7 @@ from app.core.audit.kri import kri_archived
 from app.core.audit.risk import risk_archived
 from app.core.datetime_utils import utc_now
 from app.core.exceptions import NotFoundError
-from app.core.permissions import check_department_access
+from app.core.permissions import check_department_access, is_high_risk_for_approval_async
 from app.models import (
     ApprovalActionType,
     ApprovalRequest,
@@ -213,7 +213,11 @@ async def _control_delete_metadata(db: AsyncSession, entity: Any, requester_id: 
 
 async def _kri_delete_metadata(db: AsyncSession, entity: Any, requester_id: int) -> tuple[int | None, bool]:
     primary_approver_id = await get_primary_approver_for_risk(db, entity.risk_id, requester_id=requester_id)
-    return primary_approver_id, False
+    requires_privileged = bool(
+        entity.risk is not None
+        and (entity.risk.is_priority or await is_high_risk_for_approval_async(entity.risk, db))
+    )
+    return primary_approver_id, requires_privileged
 
 
 def _risk_delete_reason(entity: Any, reason: str) -> str:

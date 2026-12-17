@@ -650,3 +650,133 @@ async def test_fix_orphans_non_governed_multi_type_batch_still_applies(
     links = list((await db_session.execute(select(ControlRiskLink))).scalars().all())
     assert len(links) == 1
     assert links[0].risk_id == target_risk.id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failure_mode", "expected_status"),
+    [("conflict", 409), ("missing_entity", 400)],
+)
+async def test_fix_orphans_mid_batch_failure_rolls_back_earlier_items(
+    client_platform_admin: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    test_department: Department,
+    test_user_platform_admin,
+    test_user_employee,
+    failure_mode: str,
+    expected_status: int,
+):
+    """A mid-batch failure during fix-orphans rolls back earlier resolved items atomically."""
+    from app.api.v1.endpoints.admin import orphans as orphans_endpoint
+    from app.models.activity_log import ActivityLog
+
+    risk_one = Risk(
+        risk_id_code=f"R-BATCH-RB-1-{failure_mode}",
+        name="Batch Rollback Risk 1",
+        process="Batch Process",
+        description="First item in atomic orphan batch",
+        category="Operational",
+        department_id=test_department.id,
+        owner_id=test_user_employee.id,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+    )
+    risk_two = Risk(
+        risk_id_code=f"R-BATCH-RB-2-{failure_mode}",
+        name="Batch Rollback Risk 2",
+        process="Batch Process",
+        description="Second item that fails mid-batch",
+        category="Operational",
+        department_id=test_department.id,
+        owner_id=test_user_employee.id,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+    )
+    db_session.add_all([risk_one, risk_two])
+    await db_session.flush()
+    orphan_one = OrphanedItem(
+        item_type="risk",
+        item_id=risk_one.id,
+        previous_owner_id=test_user_employee.id,
+        status="pending",
+    )
+    orphan_two = OrphanedItem(
+        item_type="risk",
+        item_id=risk_two.id,
+        previous_owner_id=test_user_employee.id,
+        status="pending",
+    )
+    db_session.add_all([orphan_one, orphan_two])
+    await db_session.commit()
+    orphan_one_id = orphan_one.id
+    orphan_two_id = orphan_two.id
+    risk_one_id = risk_one.id
+    risk_two_id = risk_two.id
+    previous_owner_id = test_user_employee.id
+    original_resolve = orphans_endpoint.resolve_orphan_record
+
+    async def resolve_with_mid_batch_drift(*, db: AsyncSession, orphan_id: int, **kwargs):
+        if orphan_id == orphan_two_id:
+            if failure_mode == "conflict":
+                second_orphan = await db.get(OrphanedItem, orphan_two_id)
+                assert second_orphan is not None
+                second_orphan.status = "resolved"
+                await db.flush()
+            else:
+                second_risk = await db.get(Risk, risk_two_id)
+                assert second_risk is not None
+                await db.delete(second_risk)
+                await db.flush()
+        return await original_resolve(db=db, orphan_id=orphan_id, **kwargs)
+
+    monkeypatch.setattr(
+        orphans_endpoint, "resolve_orphan_record", resolve_with_mid_batch_drift
+    )
+
+    response = await client_platform_admin.post(
+        "/api/v1/admin/fix-orphans",
+        json={
+            "dry_run": False,
+            "resolutions": [
+                {
+                    "orphan_id": orphan_one_id,
+                    "new_owner_id": test_user_platform_admin.id,
+                    "department_id": test_department.id,
+                },
+                {
+                    "orphan_id": orphan_two_id,
+                    "new_owner_id": test_user_platform_admin.id,
+                    "department_id": test_department.id,
+                },
+            ],
+        },
+    )
+
+    assert response.status_code == expected_status, response.text
+
+    db_session.expire_all()
+    refreshed_orphan_one = await db_session.get(OrphanedItem, orphan_one_id)
+    refreshed_risk_one = await db_session.get(Risk, risk_one_id)
+    assert refreshed_orphan_one is not None
+    assert refreshed_orphan_one.status == "pending"
+    assert refreshed_orphan_one.resolved_at is None
+    assert refreshed_risk_one is not None
+    assert refreshed_risk_one.owner_id == previous_owner_id
+
+    logs = list(
+        (
+            await db_session.execute(
+                select(ActivityLog).where(ActivityLog.entity_id == risk_one_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert logs == []

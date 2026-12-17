@@ -68,6 +68,23 @@ vi.mock('@/pages/vendors/VendorOverviewTab', () => ({
     ),
 }));
 
+vi.mock('@/pages/vendors/VendorFormView', () => ({
+    VendorFormView: ({
+        vendor,
+        onSaved,
+    }: {
+        vendor?: ReturnType<typeof vendorFixture>;
+        onSaved: (saved: ReturnType<typeof vendorFixture>) => void;
+    }) => (
+        <button
+            type="button"
+            onClick={() => vendor && onSaved({ ...vendor, name: 'Atlas Cloud Updated' })}
+        >
+            Save vendor edit
+        </button>
+    ),
+}));
+
 vi.mock('@/components/issues/IssueQuickCreateModal', () => ({
     IssueQuickCreateModal: ({
         isOpen,
@@ -391,5 +408,29 @@ describe('VendorDetailPage issue entry', () => {
 
         requestAnimationFrameSpy.mockRestore();
         cancelAnimationFrameSpy.mockRestore();
+    });
+
+    it('reconciles a saved Vendor edit directly into the shared detail cache before switching back to view mode', async () => {
+        mockLocation = { pathname: '/vendors/31/edit', search: '', hash: '', state: null };
+        mockGetVendor.mockResolvedValueOnce(vendorFixture({
+            id: 31,
+            name: 'Atlas Cloud Services',
+            capabilities: {
+                can_read: true,
+                can_update: true,
+                can_archive: true,
+                can_restore: false,
+                business_edit_blocked: false,
+            },
+        }));
+
+        const { rerender } = render(<VendorDetailPage mode="edit" />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Save vendor edit' }));
+        expect(mockNavigate).toHaveBeenCalledWith('/vendors/31?return_to=%2Fvendors');
+
+        mockLocation = { pathname: '/vendors/31', search: '', hash: '', state: null };
+        rerender(<VendorDetailPage mode="view" />);
+        expect(await screen.findByRole('heading', { level: 1, name: 'Atlas Cloud Updated' })).toBeInTheDocument();
+        expect(mockGetVendor).toHaveBeenCalledTimes(1);
     });
 });

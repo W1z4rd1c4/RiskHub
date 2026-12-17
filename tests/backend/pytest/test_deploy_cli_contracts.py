@@ -1919,3 +1919,146 @@ def test_public_installer_resumes_bootstrap_failure_before_containers_exist(tmp_
     assert "--name riskhub-backend" in calls and "--name riskhub-frontend" in calls
     assert (runtime / "install-state.json").is_file()
     assert original == {p.name: p.read_bytes() for p in secrets.iterdir()}
+
+
+def test_linux_smoke_retries_readyz_and_scheduler_startup_until_ready(tmp_path: Path) -> None:
+    config = tmp_path / "riskhub.env"
+    secrets = tmp_path / "secrets"
+    runtime = tmp_path / "runtime"
+    release_dir = tmp_path / "releases" / "v1"
+    (release_dir / "backend").mkdir(parents=True)
+    (release_dir / "venv" / "bin").mkdir(parents=True)
+    current_link = tmp_path / "current"
+    current_link.symlink_to(release_dir)
+    _write_config(config, FRONTEND_BIND_PORT="18083")
+    _write_secrets(secrets)
+    backend_env = runtime / "backend.env"
+    runtime.mkdir(parents=True)
+    backend_env.write_text("DATABASE_URL_FILE=/unused\n", encoding="utf-8")
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    curl_attempts = tmp_path / "curl-attempts"
+    reliability_attempts = tmp_path / "reliability-attempts"
+    _write_exec(
+        fake_bin / "curl",
+        """#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$*" == *"/docs"* || "$*" == *"/openapi.json"* ]]; then
+  printf '404'
+  exit 0
+fi
+if [[ "$*" == *"/api/v1/readyz"* ]]; then
+  attempt="$(( $(cat "$FAKE_CURL_ATTEMPTS" 2>/dev/null || printf 0) + 1 ))"
+  printf '%s\\n' "$attempt" > "$FAKE_CURL_ATTEMPTS"
+  if [[ "$attempt" -lt 2 ]]; then
+    printf '{"ready":false}\\n503\\n'
+  else
+    printf '{"ready":true,"database":"connected"}\\n200\\n'
+  fi
+  exit 0
+fi
+printf '<html></html>\\n200\\n'
+""",
+    )
+    _write_exec(
+        release_dir / "venv" / "bin" / "python",
+        """#!/usr/bin/env bash
+set -euo pipefail
+cat >/dev/null
+attempt="$(( $(cat "$FAKE_RELIABILITY_ATTEMPTS" 2>/dev/null || printf 0) + 1 ))"
+printf '%s\\n' "$attempt" > "$FAKE_RELIABILITY_ATTEMPTS"
+if [[ "$attempt" -lt 2 ]]; then
+  printf '{"dead_letter_count": 0, "missing_tables": [], "scheduler_runtime_rows": 0}\\n'
+  exit 75
+fi
+printf '{"dead_letter_count": 0, "missing_tables": [], "scheduler_runtime_rows": 1}\\n'
+""",
+    )
+    harness = f"""
+set -euo pipefail
+source {str(REPO_ROOT / 'scripts/deploy/lib/common.sh')!r}
+source {str(REPO_ROOT / 'scripts/deploy/lib/linux.sh')!r}
+SECRET_DIR={str(secrets)!r}
+RUNTIME_DIR={str(runtime)!r}
+LINUX_CURRENT_LINK={str(current_link)!r}
+LINUX_BACKEND_ENV={str(backend_env)!r}
+RISKHUB_SMOKE_RETRIES=3
+RISKHUB_SMOKE_SLEEP_SECONDS=0
+run_privileged() {{
+  [[ "$1 $2 $3 $4" == "runuser -u riskhub --" ]] || return 92
+  shift 4
+  "$@"
+}}
+linux_smoke {str(config)!r}
+"""
+    result = subprocess.run(
+        ["bash", "-c", harness],
+        cwd=REPO_ROOT,
+        env={
+            **os.environ,
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "FAKE_CURL_ATTEMPTS": str(curl_attempts),
+            "FAKE_RELIABILITY_ATTEMPTS": str(reliability_attempts),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    assert curl_attempts.read_text(encoding="utf-8").strip() == "2"
+    assert reliability_attempts.read_text(encoding="utf-8").strip() == "2"
+
+
+def test_linux_reload_services_avoids_double_restart_and_preserves_active_redis(tmp_path: Path) -> None:
+    systemctl_log = tmp_path / "systemctl.log"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    _write_exec(
+        fake_bin / "systemctl",
+        """#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "$FAKE_SYSTEMCTL_LOG"
+if [[ "${1:-}" == "is-active" ]]; then
+  unit="${3:-}"
+  if [[ "$unit" == "riskhub-redis" ]]; then
+    exit 0
+  fi
+  exit 3
+fi
+exit 0
+""",
+    )
+    harness = f"""
+set -euo pipefail
+source {str(REPO_ROOT / 'scripts/deploy/lib/common.sh')!r}
+source {str(REPO_ROOT / 'scripts/deploy/lib/linux.sh')!r}
+run_privileged() {{ "$@"; }}
+linux_reload_services "false"
+"""
+    result = subprocess.run(
+        ["bash", "-c", harness],
+        cwd=REPO_ROOT,
+        env={
+            **os.environ,
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "FAKE_SYSTEMCTL_LOG": str(systemctl_log),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    calls = systemctl_log.read_text(encoding="utf-8").splitlines()
+    assert calls == [
+        "daemon-reload",
+        "enable riskhub-redis",
+        "is-active --quiet riskhub-redis",
+        "enable riskhub-backend",
+        "is-active --quiet riskhub-backend",
+        "start riskhub-backend",
+        "enable riskhub-scheduler",
+        "is-active --quiet riskhub-scheduler",
+        "start riskhub-scheduler",
+        "restart nginx",
+    ]

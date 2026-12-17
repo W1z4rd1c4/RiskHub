@@ -141,7 +141,9 @@ async def update_asset_detail(
 
     from app.services._governed_mutations import (
         acquire_asset_name_lock,
+        assert_no_pending_asset_mutation,
         duplicate_asset_display_name_exists,
+        submit_asset_edit_if_required,
     )
 
     if "name" in updates:
@@ -164,24 +166,22 @@ async def update_asset_detail(
             proposed_ict_owner_id,
         ),
     )
+    updates = {
+        field: value
+        for field, value in updates.items()
+        if getattr(asset, field) != value
+    }
+    if not updates:
+        return await serialize_asset_detail_with_primary(
+            db,
+            asset,
+            current_user=current_user,
+        )
 
-    from app.services._governed_mutations import (
-        submit_asset_edit_if_required,
-    )
+    await assert_no_pending_asset_mutation(db, asset_id=asset.id)
 
-    queued = await submit_asset_edit_if_required(
-        db=db,
-        asset=asset,
-        payload=payload,
-        current_user=current_user,
-        updates=updates,
-    )
-    if queued is not None:
-        return queued
-
-    # The rename holds the asset name lock even when policy allows
-    # direct application. Recheck under that lock, excluding the Asset itself,
-    # so a concurrent creation cannot land a duplicate display name.
+    # Validate name uniqueness and referenced owners/department before any
+    # governed proposal is queued so invalid edits fail fast without locking.
     if "name" in updates and await duplicate_asset_display_name_exists(
         db,
         asset_name=updates["name"],
@@ -209,6 +209,16 @@ async def update_asset_detail(
             db,
             department_id=int(updates["owning_department_id"]),
         )
+
+    queued = await submit_asset_edit_if_required(
+        db=db,
+        asset=asset,
+        payload=payload,
+        current_user=current_user,
+        updates=updates,
+    )
+    if queued is not None:
+        return queued
 
     changes = audit_asset.asset_update_changes(asset, updates)
     apply_asset_edit(
@@ -256,6 +266,11 @@ async def restore_asset_detail(
     current_user: User,
 ) -> AssetRead:
     asset = await assert_asset_restore_allowed(db, asset_id=asset_id, current_user=current_user)
+    from app.services._governed_mutations import (
+        assert_no_pending_asset_mutation,
+    )
+
+    await assert_no_pending_asset_mutation(db, asset_id=asset.id)
     changes = audit_asset.asset_restore_changes(asset)
     apply_asset_archive(asset=asset, actor=current_user, restore=True)
     await audit_asset.asset_restored(db, actor=current_user, asset=asset, changes=changes)

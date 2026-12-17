@@ -56,7 +56,7 @@ def configure_logging_runtime(
         audit_retention_count=audit_retention_count,
     )
 
-    log_directory.mkdir(exist_ok=True)
+    log_directory.mkdir(parents=True, exist_ok=True)
     shared_processors = logging_handlers.shared_processors(context_processor)
     structlog.configure(
         processors=shared_processors + [structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
@@ -70,6 +70,7 @@ def configure_logging_runtime(
         processors=shared_processors,
         json_console=resolved_config.json_console,
     )
+    numeric_log_level = logging_handlers.resolve_numeric_log_level(resolved_config.log_level)
     handlers = [
         logging_handlers.build_file_handler(
             log_file=str(log_directory / "app.json.log"),
@@ -77,6 +78,7 @@ def configure_logging_runtime(
             backup_count=resolved_config.app_retention_count,
             formatter=json_formatter,
             audit=False,
+            log_level=resolved_config.log_level,
         ),
         logging_handlers.build_file_handler(
             log_file=str(log_directory / "audit.json.log"),
@@ -84,6 +86,7 @@ def configure_logging_runtime(
             backup_count=resolved_config.audit_retention_count,
             formatter=json_formatter,
             audit=True,
+            log_level=resolved_config.log_level,
         ),
         logging_handlers.build_console_handler(
             formatter=console_formatter,
@@ -91,11 +94,15 @@ def configure_logging_runtime(
         ),
     ]
     root_logger = logging.getLogger()
-    root_logger.setLevel(logging.DEBUG)
+    root_logger.setLevel(numeric_log_level)
     for handler in root_logger.handlers[:]:
         root_logger.removeHandler(handler)
+        handler.close()
     for handler in handlers:
         root_logger.addHandler(handler)
+
+    audit_stdlib_logger = logging.getLogger("audit")
+    audit_stdlib_logger.setLevel(min(numeric_log_level, logging.INFO))
 
     for logger_name in ["uvicorn", "uvicorn.access", "uvicorn.error"]:
         uvicorn_logger = logging.getLogger(logger_name)

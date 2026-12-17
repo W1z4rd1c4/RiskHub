@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -22,6 +23,7 @@ from app.models import (
     Threat,
     User,
 )
+from app.schemas.threat import ThreatUpdate
 from app.services._ict_register_lifecycle.threat_apply import ThreatOrphanCompletion, apply_threat_edit
 from app.services._ict_register_lifecycle.threat_policy import (
     assert_active_ciso_steward,
@@ -44,7 +46,7 @@ from .fixed_accountability_policy import (
 from .resolution_envelope import load_resolution_envelope, reload_resolution_approval
 from .resolution_guards import require_pending_resolution, require_rejection_reason, resolution_envelope_is_valid
 from .terminal_transitions import finalize_governed_terminal_transition
-from .threat_identity import valid_threat_governed_envelope
+from .threat_identity import THREAT_ALLOWED_RAW_FIELDS, valid_threat_governed_envelope
 
 
 async def _load_envelope(
@@ -300,6 +302,41 @@ async def _live_policy(
         )
     threat_locks = [lock for lock in locks if lock.resource_type == "threat"]
     lock = threat_locks[0] if len(threat_locks) == 1 else None
+    raw_before_matches = False
+    expected_before_snapshot: dict[str, object] = {}
+    expected_after_snapshot: dict[str, object] = {}
+    if (
+        threat is not None
+        and proposed_steward is not None
+        and isinstance(raw_before, dict)
+        and isinstance(raw_after, dict)
+        and set(raw_before).issubset(THREAT_ALLOWED_RAW_FIELDS)
+        and set(raw_after) == set(raw_before)
+    ):
+        raw_before_matches = all(
+            jsonable_encoder(getattr(threat, field)) == expected_value
+            for field, expected_value in raw_before.items()
+        )
+        expected_before_snapshot = {
+            "threat_steward": (
+                threat.threat_steward.name
+                if threat.threat_steward is not None
+                else "Unknown user"
+            ),
+            **{
+                field: jsonable_encoder(getattr(threat, field))
+                for field in raw_before
+                if field != "threat_steward_user_id"
+            },
+        }
+        expected_after_snapshot = {
+            "threat_steward": proposed_steward.name,
+            **{
+                field: value
+                for field, value in raw_after.items()
+                if field != "threat_steward_user_id"
+            },
+        }
     stale = bool(
         threat is None
         or proposed_steward is None
@@ -309,16 +346,9 @@ async def _live_policy(
         or lock.base_governance_version != threat.governance_version
         or proposal.base_versions != {"threat": threat.governance_version}
         or threat.threat_steward_user_id != current_id
-        or proposal.before_snapshot
-        != {
-            "threat_steward": (
-                threat.threat_steward.name
-                if threat is not None and threat.threat_steward is not None
-                else "Unknown user"
-            )
-        }
-        or proposal.after_snapshot
-        != {"threat_steward": proposed_steward.name}
+        or not raw_before_matches
+        or proposal.before_snapshot != expected_before_snapshot
+        or proposal.after_snapshot != expected_after_snapshot
     )
     return (
         resolver,
@@ -445,13 +475,51 @@ async def approve_threat_mutation(
                     .execution_options(populate_existing=True)
                 )
             ).scalars().first()
+    raw_after = proposal.proposed_changes.get("after")
+    if not isinstance(raw_after, dict):
+        return await _expire(
+            db,
+            approval=approval,
+            proposal=proposal,
+            locks=locks,
+            actor=resolver,
+            reason="Governed Threat approval envelope is malformed",
+        )
+    try:
+        replay = ThreatUpdate.model_validate(raw_after)
+        applied_updates = replay.model_dump(
+            exclude_unset=True,
+            exclude={"request_reason"},
+        )
+    except (TypeError, ValueError):
+        return await _expire(
+            db,
+            approval=approval,
+            proposal=proposal,
+            locks=locks,
+            actor=resolver,
+            reason="Governed Threat approval envelope is malformed",
+        )
+    if (
+        "request_reason" in raw_after
+        or set(applied_updates) != set(raw_after)
+        or applied_updates.get("threat_steward_user_id") != proposed_steward.id
+    ):
+        return await _expire(
+            db,
+            approval=approval,
+            proposal=proposal,
+            locks=locks,
+            actor=resolver,
+            reason="Governed Threat approval envelope is malformed",
+        )
     changes = audit_threat.threat_update_changes(
         threat,
-        {"threat_steward_user_id": proposed_steward.id},
+        applied_updates,
     )
     apply_threat_edit(
         threat=threat,
-        updates={"threat_steward_user_id": proposed_steward.id},
+        updates=applied_updates,
         steward=proposed_steward,
         orphan_completion=(
             ThreatOrphanCompletion(governed_orphan, resolver.id) if governed_orphan is not None else None

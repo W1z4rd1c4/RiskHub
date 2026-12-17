@@ -15,7 +15,7 @@ async def get_issue_scope_clause(db, user: User, *, include_direct_kri_reporting
     """
     from sqlalchemy import or_, select
 
-    from app.models import Control, ControlExecution, Issue, IssueLink, KeyRiskIndicator
+    from app.models import Control, ControlExecution, Issue, IssueLink, KeyRiskIndicator, Risk
 
     dept_ids = get_user_department_ids(user)
     if dept_ids is None:
@@ -27,9 +27,17 @@ async def get_issue_scope_clause(db, user: User, *, include_direct_kri_reporting
 
     scope_conditions.append(
         Issue.id.in_(
-            select(IssueLink.issue_id).where(
-                IssueLink.risk_id.is_not(None),
-                risk_cross_ownership_clause(user.id, IssueLink.risk_id),
+            select(IssueLink.issue_id)
+            .join(Risk, IssueLink.risk_id == Risk.id)
+            .where(
+                or_(
+                    Risk.owner_id == user.id,
+                    risk_cross_ownership_clause(
+                        user.id,
+                        IssueLink.risk_id,
+                        include_kri_reporting_owner=include_direct_kri_reporting_owner_links,
+                    ),
+                )
             )
         )
     )
@@ -46,6 +54,14 @@ async def get_issue_scope_clause(db, user: User, *, include_direct_kri_reporting
             .join(ControlExecution, IssueLink.execution_id == ControlExecution.id)
             .join(Control, ControlExecution.control_id == Control.id)
             .where(Control.control_owner_id == user.id)
+        )
+    )
+    scope_conditions.append(
+        Issue.id.in_(
+            select(IssueLink.issue_id)
+            .join(KeyRiskIndicator, IssueLink.kri_id == KeyRiskIndicator.id)
+            .join(Risk, KeyRiskIndicator.risk_id == Risk.id)
+            .where(Risk.owner_id == user.id)
         )
     )
     if include_direct_kri_reporting_owner_links:

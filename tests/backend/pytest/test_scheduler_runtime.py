@@ -582,3 +582,156 @@ async def test_postgres_advisory_lock_provider_enforces_single_owner(async_engin
     await provider_one.release()
     assert await provider_two.acquire() is True
     await provider_two.release()
+
+
+@pytest.mark.asyncio
+async def test_postgres_advisory_lock_provider_uses_autocommit_and_verifies_ownership() -> None:
+    class _FakeScalarResult:
+        def __init__(self, value: bool) -> None:
+            self._value = value
+
+        def scalar(self) -> bool:
+            return self._value
+
+    class _FakeConnection:
+        def __init__(self) -> None:
+            self.isolation_levels: list[str] = []
+            self.statements: list[str] = []
+            self.closed = False
+            self._in_tx = False
+            self.verify_result = True
+            self.raise_on_verify = False
+
+        async def execution_options(self, **kwargs: object) -> _FakeConnection:
+            level = kwargs.get("isolation_level")
+            if isinstance(level, str):
+                self.isolation_levels.append(level)
+            return self
+
+        def in_transaction(self) -> bool:
+            return self._in_tx
+
+        async def commit(self) -> None:
+            self._in_tx = False
+
+        async def execute(self, statement: object, _params: object = None) -> _FakeScalarResult:
+            sql = str(statement)
+            self.statements.append(sql)
+            self._in_tx = True
+            if "pg_locks" in sql:
+                if self.raise_on_verify:
+                    raise OSError("connection dropped")
+                return _FakeScalarResult(self.verify_result)
+            return _FakeScalarResult(True)
+
+        async def close(self) -> None:
+            self.closed = True
+
+    class _FakeEngine:
+        def __init__(self) -> None:
+            self.connections: list[_FakeConnection] = []
+
+        async def connect(self) -> _FakeConnection:
+            conn = _FakeConnection()
+            self.connections.append(conn)
+            return conn
+
+    from typing import cast
+
+    engine = _FakeEngine()
+    provider = PostgresAdvisoryLockProvider(cast(AsyncEngine, engine))
+    assert await provider.acquire() is True
+    conn = engine.connections[0]
+    assert conn.isolation_levels == ["AUTOCOMMIT"]
+    assert conn.in_transaction() is False
+
+    assert await provider.verify_ownership() is True
+    assert conn.in_transaction() is False
+
+    conn.verify_result = False
+    assert await provider.verify_ownership() is False
+    assert provider.lock_acquired is False
+    assert conn.closed is True
+
+    assert await provider.acquire() is True
+    conn2 = engine.connections[1]
+    conn2.raise_on_verify = True
+    assert await provider.verify_ownership() is False
+    assert provider.lock_acquired is False
+    assert conn2.closed is True
+
+
+@pytest.mark.asyncio
+async def test_scheduler_follower_promotes_to_leader_when_lock_becomes_available(
+    isolated_scheduler,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FailoverLockProvider(SchedulerLockProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.attempts = 0
+
+        async def acquire(self) -> bool:
+            self.attempts += 1
+            if self.attempts == 1:
+                self.lock_acquired = False
+                return False
+            self.lock_acquired = True
+            return True
+
+    provider = _FailoverLockProvider()
+    isolated_scheduler.runtime_state.lock_provider = None
+    monkeypatch.setattr(isolated_scheduler, "resolve_lock_provider", lambda: provider)
+    monkeypatch.setenv("SCHEDULER_MONITOR_INTERVAL_SECONDS", "0.02")
+
+    await start_scheduler_async()
+    assert isolated_scheduler.runtime_state.scheduler.running is False
+    assert isolated_scheduler.runtime_state.monitor_task is not None
+
+    for _ in range(50):
+        if isolated_scheduler.runtime_state.scheduler.running and provider.lock_acquired:
+            break
+        await asyncio.sleep(0.02)
+
+    assert isolated_scheduler.runtime_state.scheduler.running is True
+    assert provider.lock_acquired is True
+
+    await isolated_scheduler.stop_scheduler_async()
+    assert isolated_scheduler.runtime_state.monitor_task is None
+    assert isolated_scheduler.runtime_state.scheduler.running is False
+
+
+@pytest.mark.asyncio
+async def test_scheduler_leader_steps_down_immediately_on_lock_loss(
+    isolated_scheduler,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _LosingLockProvider(SchedulerLockProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.allow_acquire = True
+            self.ownership_ok = True
+
+        async def acquire(self) -> bool:
+            self.lock_acquired = self.allow_acquire
+            return self.allow_acquire
+
+        async def verify_ownership(self) -> bool:
+            if not self.ownership_ok:
+                self.lock_acquired = False
+            return self.ownership_ok
+
+    provider = _LosingLockProvider()
+    isolated_scheduler.runtime_state.lock_provider = None
+    monkeypatch.setattr(isolated_scheduler, "resolve_lock_provider", lambda: provider)
+
+    await start_scheduler_async()
+    assert isolated_scheduler.runtime_state.scheduler.running is True
+    assert provider.lock_acquired is True
+
+    provider.ownership_ok = False
+    provider.allow_acquire = False
+    await isolated_scheduler._monitor_scheduler_ownership_step()
+
+    assert isolated_scheduler.runtime_state.scheduler.running is False
+    assert provider.lock_acquired is False

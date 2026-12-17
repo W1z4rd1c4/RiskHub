@@ -10,7 +10,9 @@ export function entityDetailQueryKey(entity: string, userId: number | null | und
     return [entity, toQuerySessionScope(userId), entityId] as const;
 }
 
-/** All actor-scoped detail entries for one entity after a live policy change. */
-export function entityDetailQueryPrefix(entity: 'process' | 'asset' | 'vendor') {
+export type DetailEntity = 'risk' | 'control' | 'kri' | 'threat' | 'process' | 'asset' | 'vendor' | 'issue';
+
+/** All actor-scoped detail entries for one entity after a live policy change or mutation. */
+export function entityDetailQueryPrefix(entity: DetailEntity) {
     return [entity] as const;
 }

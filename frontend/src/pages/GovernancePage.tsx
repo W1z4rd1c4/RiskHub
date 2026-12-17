@@ -1,15 +1,18 @@
 import { useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { CheckCircle2 } from 'lucide-react';
 import { useAdaptivePollingQuery } from '@/hooks/useAdaptivePollingQuery';
 import { orphanedItemsApi } from '@/services/orphanedItemsApi';
+import { getSessionSnapshot } from '@/services/session';
 import type { OrphanedItem } from '@/types/orphanedItem';
 import type { ApprovalCreatedResponse } from '@/types/approval';
 import { OrphanedItemsTable, ResolveOrphanModal, OrphanQuickViewModal } from '@/components/governance';
 import { GOVERNANCE_POLL_MS } from '@/config/constants';
-import { governanceKeys } from '@/lib/queryKeys';
+import { dashboardKeys, governanceKeys } from '@/lib/queryKeys';
+import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { ErrorState, LoadingState } from '@/components/ui/state';
@@ -58,6 +61,7 @@ const SECTION_TITLE_KEYS: Readonly<Record<GovernanceItemType, string>> = {
 function GovernancePageInner() {
     const { t } = useTranslation('admin');
     const format = useFormat();
+    const queryClient = useQueryClient();
     const announceApprovalQueued = useApprovalQueued();
     const [searchParams, setSearchParams] = useSearchParams();
     const [selectedOrphan, setSelectedOrphan] = useState<OrphanedItem | null>(null);
@@ -85,12 +89,23 @@ function GovernancePageInner() {
     const lastScanAt = overviewQuery.data?.last_scan_at ?? null;
     const scanStatus = overviewQuery.data?.scan_status ?? null;
 
+    const invalidateAfterOrphanAction = (orphan: OrphanedItem | null) => {
+        void queryClient.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
+        void queryClient.invalidateQueries({ queryKey: dashboardKeys.overviewRoot() });
+        if (orphan) {
+            void queryClient.invalidateQueries({
+                queryKey: entityDetailQueryKey(orphan.item_type, getSessionSnapshot().user?.id, orphan.item_id),
+            });
+        }
+    };
+
     const handleResolve = (orphan: OrphanedItem) => {
         setSelectedOrphan(orphan);
         setIsModalOpen(true);
     };
 
     const handleResolved = () => {
+        invalidateAfterOrphanAction(selectedOrphan);
         void overviewQuery.refresh();
     };
 
@@ -100,6 +115,7 @@ function GovernancePageInner() {
     const handleApprovalQueued = (response: ApprovalCreatedResponse) => {
         setIsModalOpen(false);
         announceApprovalQueued({ approvalId: response.approval_id });
+        invalidateAfterOrphanAction(selectedOrphan);
         void overviewQuery.refresh();
     };
 

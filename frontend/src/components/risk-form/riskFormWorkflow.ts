@@ -23,7 +23,7 @@ interface RiskTypeOption {
 interface UseRiskFormWorkflowArgs {
     initialData?: Risk;
     isEdit: boolean;
-    onSuccess?: (riskId: number, acceptNavigation?: () => void) => void | Promise<void>;
+    onSuccess?: (riskId: number, acceptNavigation?: () => void, savedRisk?: Risk) => void | Promise<void>;
     /**
      * Page shown after an approval-routed submit (D12 / PM-2): the risk for an
      * edit (default `/risks/:id`), the register for a create (default `/risks`).
@@ -225,6 +225,7 @@ export function useRiskFormWorkflow({
             setIsSubmitting(true);
             setError(null);
 
+            let savedRisk: Risk | undefined;
             if (isEdit && initialData) {
                 const result = await riskApi.updateRisk(initialData.id, formData as RiskUpdate);
                 const parsed = parseUpdateResult(result);
@@ -237,6 +238,9 @@ export function useRiskFormWorkflow({
                         to: approvalReturnTo ?? `/risks/${initialData.id}`,
                     });
                     return;
+                }
+                if (!isApprovalCreatedResponse(result)) {
+                    savedRisk = result;
                 }
             } else {
                 const riskTypeOptions = await riskHubApi.getPublicRiskTypes().catch(() => riskTypes);
@@ -259,7 +263,7 @@ export function useRiskFormWorkflow({
                 const acceptedSnapshot = createRiskFormSnapshot(createPayload, riskTypeOptions);
                 acceptCurrentSnapshot(acceptedSnapshot);
                 if (onSuccess) {
-                    await onSuccess(newRisk.id, () => acceptCurrentSnapshot(acceptedSnapshot));
+                    await onSuccess(newRisk.id, () => acceptCurrentSnapshot(acceptedSnapshot), newRisk);
                 } else {
                     void navigate(`/risks/${newRisk.id}`);
                 }
@@ -268,7 +272,7 @@ export function useRiskFormWorkflow({
 
             acceptCurrentSnapshot(submittedSnapshot);
             if (onSuccess && initialData) {
-                await onSuccess(initialData.id, () => acceptCurrentSnapshot(submittedSnapshot));
+                await onSuccess(initialData.id, () => acceptCurrentSnapshot(submittedSnapshot), savedRisk);
             } else {
                 void navigate(`/risks/${initialData?.id}`);
             }

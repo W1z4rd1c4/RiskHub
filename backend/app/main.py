@@ -23,7 +23,7 @@ from app.core.logging import (
     get_logger,
     reconfigure_log_rotation,
 )
-from app.core.otel import NATIVE_TELEMETRY_DISABLED, configure_opentelemetry
+from app.core.otel import NATIVE_TELEMETRY_DISABLED, configure_opentelemetry, shutdown_opentelemetry
 from app.core.production_contract import (
     KNOWN_WEAK_SECRET_KEYS,
     PRODUCTION_INVARIANTS,
@@ -398,6 +398,14 @@ async def lifespan(app: FastAPI):
                 "shutdown_redis_close_error",
                 message=f"Failed to close Redis client: {exc}",
             )
+
+    try:
+        shutdown_opentelemetry()
+    except Exception as exc:
+        main_logger.warning(
+            "shutdown_otel_flush_error",
+            message=f"Failed to shut down OpenTelemetry tracer provider: {exc}",
+        )
 
 
 def create_app(settings: Settings) -> FastAPI:

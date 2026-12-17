@@ -24,6 +24,9 @@ if TYPE_CHECKING:
     from app.services._governed_mutations.asset_impact import asset_impact_is_protected as asset_impact_is_protected
     from app.services._governed_mutations.asset_mutations import acquire_asset_name_lock as acquire_asset_name_lock
     from app.services._governed_mutations.asset_mutations import (
+        assert_no_pending_asset_mutation as assert_no_pending_asset_mutation,
+    )
+    from app.services._governed_mutations.asset_mutations import (
         duplicate_asset_display_name_exists as duplicate_asset_display_name_exists,
     )
     from app.services._governed_mutations.asset_mutations import (
@@ -318,6 +321,7 @@ CALLER_EXPORTS = {
     "approve_governed_mutation": ("service",),
     "approve_threat_mutation": ("service",),
     "approve_vendor_mutation": ("service",),
+    "assert_no_pending_asset_mutation": ("service",),
     "assert_no_pending_process_mutation": ("service",),
     "assert_no_pending_threat_mutation": ("service",),
     "assert_no_pending_vendor_mutation": ("service",),
@@ -513,6 +517,9 @@ _BINDINGS = {
     "approve_vendor_mutation": lambda: import_module(
         "app.services._governed_mutations.vendor_resolution"
     ).approve_vendor_mutation,
+    "assert_no_pending_asset_mutation": lambda: import_module(
+        "app.services._governed_mutations.asset_mutations"
+    ).assert_no_pending_asset_mutation,
     "assert_no_pending_process_mutation": lambda: import_module(
         "app.services._governed_mutations.process_updates"
     ).assert_no_pending_process_mutation,

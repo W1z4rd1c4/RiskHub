@@ -177,3 +177,68 @@ def test_frontend_nginx_does_not_upgrade_docker_demo_http_assets():
 def test_prod_compose_artifact_is_absent():
     compose_path = REPO_ROOT / "docker-compose.prod.yml"
     assert not compose_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("env_overrides", "expected_host"),
+    [
+        ({"ALLOWED_HOSTS": '["riskhub.example.com"]'}, "riskhub.example.com"),
+        ({"ALLOWED_HOSTS": '["2001:db8::1"]'}, "[2001:db8::1]"),
+        ({"ALLOWED_HOSTS": "", "PUBLIC_URL": "https://public.example.com:8443"}, "public.example.com"),
+        ({"ALLOWED_HOSTS": "", "PUBLIC_URL": ""}, "localhost"),
+    ],
+)
+def test_backend_dockerfile_healthcheck_sends_configured_host_header_and_sets_web_concurrency(
+    env_overrides: dict[str, str],
+    expected_host: str,
+) -> None:
+    import sys
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    dockerfile = (REPO_ROOT / "backend/Dockerfile").read_text(encoding="utf-8")
+    assert "WEB_CONCURRENCY=4" in dockerfile
+
+    match = re.search(r'HEALTHCHECK[^\n]*\\\n\s*CMD python -c "(.+)"$', dockerfile, re.MULTILINE)
+    assert match is not None
+    probe_code = match.group(1)
+
+    received_hosts: list[str] = []
+
+    class _ProbeHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            received_hosts.append(self.headers.get("Host", ""))
+            self.send_response(200 if self.path == "/api/v1/livez" else 404)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), _ProbeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        retargeted = probe_code.replace(
+            "http://localhost:8000/api/v1/livez",
+            f"http://127.0.0.1:{server.server_port}/api/v1/livez",
+        )
+        env = {k: v for k, v in os.environ.items() if k not in {"ALLOWED_HOSTS", "PUBLIC_URL"}}
+        env.update(env_overrides)
+        result = subprocess.run(
+            [sys.executable, "-c", retargeted],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert result.returncode == 0, result.stderr
+    assert len(received_hosts) == 1
+    if expected_host == "localhost":
+        assert received_hosts[0] == f"127.0.0.1:{server.server_port}"
+    else:
+        assert received_hosts[0] == expected_host

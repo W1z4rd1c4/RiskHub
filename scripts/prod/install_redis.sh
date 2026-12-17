@@ -98,6 +98,9 @@ run_redacted \
   --name "$REDIS_CONTAINER" \
   --restart unless-stopped \
   --security-opt no-new-privileges \
+  --cap-drop ALL \
+  --pids-limit 256 \
+  --stop-timeout 35 \
   --label com.riskhub.managed_by=scripts/prod \
   --label com.riskhub.role=redis \
   --network "$NETWORK_NAME" \

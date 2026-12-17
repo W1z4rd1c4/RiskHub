@@ -182,6 +182,7 @@ async def update_threat_detail(
             current_user=current_user,
             new_steward=new_steward,
             request_reason=payload.request_reason,
+            updates=updates,
         )
         if queued is not None:
             return queued

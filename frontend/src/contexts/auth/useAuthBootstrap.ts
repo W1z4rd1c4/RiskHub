@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isAuthUnavailableError } from '@/services/authRequest';
 import { getAuthConfig } from '@/services/authConfig';
 import {
@@ -6,6 +6,7 @@ import {
     bootstrapAuthSession,
     applyBootstrappedSession,
     applyBootstrapError,
+    getSessionOwnershipSnapshot,
     getSessionSnapshot,
 } from '@/services/session';
 
@@ -23,11 +24,28 @@ export function useAuthBootstrap({
     markPreferencesReady,
 }: UseAuthBootstrapOptions): AuthBootstrapPhase {
     const [phase, setPhase] = useState<AuthBootstrapPhase>('pending');
+    const lastHydratedSessionRef = useRef<{ generation: number; principalId: number } | null>(null);
 
     useEffect(() => {
         if (!token && getSessionSnapshot().bootstrapStatus === 'error') {
+            lastHydratedSessionRef.current = null;
             markPreferencesReady(true);
             setPhase('failed');
+            return;
+        }
+
+        const currentSnapshot = getSessionSnapshot();
+        const currentOwner = getSessionOwnershipSnapshot();
+        if (
+            token
+            && currentSnapshot.token === token
+            && currentSnapshot.user !== null
+            && currentSnapshot.bootstrapStatus === 'authenticated'
+            && lastHydratedSessionRef.current !== null
+            && lastHydratedSessionRef.current.generation === currentOwner.generation
+            && lastHydratedSessionRef.current.principalId === currentOwner.principalId
+        ) {
+            setPhase('ready');
             return;
         }
 
@@ -57,6 +75,7 @@ export function useAuthBootstrap({
                 const preserveLogoutError = getSessionSnapshot().logoutErrorKey !== null;
 
                 if (!session.token || !session.user) {
+                    lastHydratedSessionRef.current = null;
                     applyAnonymousSession({ preserveLogoutError });
                     markPreferencesReady(true);
                     setPhase('ready');
@@ -64,11 +83,25 @@ export function useAuthBootstrap({
                 }
 
                 applyBootstrappedSession({ token: session.token, user: session.user });
-                markPreferencesReady(false);
-                void hydratePreferences();
+                const sessionOwner = getSessionOwnershipSnapshot();
+                if (
+                    sessionOwner.principalId !== null
+                    && (
+                        lastHydratedSessionRef.current === null
+                        || lastHydratedSessionRef.current.generation !== sessionOwner.generation
+                        || lastHydratedSessionRef.current.principalId !== sessionOwner.principalId
+                    )
+                ) {
+                    lastHydratedSessionRef.current = {
+                        generation: sessionOwner.generation,
+                        principalId: sessionOwner.principalId,
+                    };
+                    void hydratePreferences();
+                }
                 setPhase('ready');
             } catch (error) {
                 if (isMounted) {
+                    lastHydratedSessionRef.current = null;
                     const preserveLogoutError = getSessionSnapshot().logoutErrorKey !== null;
                     if (isAuthUnavailableError(error)) {
                         applyBootstrapError('service_unavailable');

@@ -233,6 +233,8 @@ async def resolve_orphan(
     new_owner_id: int | None = None,
     department_id: int | None = None,
     target_risk_id: int | None = None,
+    *,
+    commit: bool = True,
 ) -> OrphanedItem:
     """
     Resolve an orphaned item by assigning a new owner.
@@ -244,6 +246,8 @@ async def resolve_orphan(
         new_owner_id: Optional ID of new owner to assign
         department_id: Optional department to assign
         target_risk_id: Optional risk ID to link item to
+        commit: Whether to commit the service transaction boundary (when False,
+            flushes changes so callers can commit a multi-item batch atomically)
 
     Returns:
         Updated OrphanedItem record
@@ -260,6 +264,7 @@ async def resolve_orphan(
             new_owner_id=new_owner_id,
             department_id=department_id,
             target_risk_id=target_risk_id,
+            commit=commit,
         )
     if orphan_type == "asset":
         return await _resolve_asset_orphan(
@@ -269,6 +274,7 @@ async def resolve_orphan(
             new_owner_id=new_owner_id,
             department_id=department_id,
             target_risk_id=target_risk_id,
+            commit=commit,
         )
     if orphan_type == "vendor":
         return await _resolve_vendor_orphan(
@@ -278,6 +284,7 @@ async def resolve_orphan(
             new_owner_id=new_owner_id,
             department_id=department_id,
             target_risk_id=target_risk_id,
+            commit=commit,
         )
 
     context = await validate_resolution_context(
@@ -458,7 +465,10 @@ async def resolve_orphan(
         orphan.resolved_by_id = resolved_by_id
         orphan.new_owner_id = new_owner_id
 
-    await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
 
     return orphan
 
@@ -999,6 +1009,7 @@ async def _resolve_process_orphan(
     new_owner_id: int | None,
     department_id: int | None,
     target_risk_id: int | None,
+    commit: bool = True,
 ) -> OrphanedItem:
     """Resolve Process ownership using identity -> Process -> orphan locks."""
     if new_owner_id is None:
@@ -1103,7 +1114,10 @@ async def _resolve_process_orphan(
         changes=process_changes,
         description=f"Resolved orphaned process via governance workflow #{orphan.id}",
     )
-    await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
     return orphan
 
 
@@ -1115,6 +1129,7 @@ async def _resolve_vendor_orphan(
     new_owner_id: int | None,
     department_id: int | None,
     target_risk_id: int | None,
+    commit: bool = True,
 ) -> OrphanedItem:
     """Resolve Vendor ownership using identity -> Vendor -> orphan locks."""
     if new_owner_id is None:
@@ -1211,7 +1226,10 @@ async def _resolve_vendor_orphan(
         description=f"Resolved orphaned Vendor via governance workflow #{orphan.id}",
     )
 
-    await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
     return orphan
 
 
@@ -1223,6 +1241,7 @@ async def _resolve_asset_orphan(
     new_owner_id: int | None,
     department_id: int | None,
     target_risk_id: int | None,
+    commit: bool = True,
 ) -> OrphanedItem:
     """Resolve one Asset responsibility using identity -> Asset -> orphan locks."""
     if new_owner_id is None:
@@ -1357,5 +1376,8 @@ async def _resolve_asset_orphan(
         changes=changes,
         description=("Resolved orphaned Asset " f"{orphan.responsibility_role} via governance workflow #{orphan.id}"),
     )
-    await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
     return orphan

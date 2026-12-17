@@ -162,8 +162,11 @@ def get_log_directory() -> Path:
 
     This is the single source of truth for log file locations.
     Returns:
-        Path to the logs directory (backend/logs/)
+        Path to the logs directory (RISKHUB_LOG_DIR when set, otherwise backend/logs/)
     """
+    configured = os.getenv("RISKHUB_LOG_DIR", "").strip()
+    if configured:
+        return Path(configured)
     return Path(__file__).parent.parent.parent / "logs"
 
 

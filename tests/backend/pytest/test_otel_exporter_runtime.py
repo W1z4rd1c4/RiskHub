@@ -498,3 +498,20 @@ def test_request_query_strings_and_tokens_never_reach_the_collector(
         "request tracing is opt-in (docs/deployment/README.md); no request span may be exported",
         exported,
     )
+
+
+def test_lifespan_teardown_flushes_installed_tracer_provider(
+    collector: OtlpCollectorStub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.otel import shutdown_opentelemetry
+
+    monkeypatch.setenv(ENDPOINT_ENV, collector.base_url)
+    create_app(_settings_from_environment(otel_service_name=SERVICE_NAME))
+    with trace.get_tracer("riskhub.tests.otel_wire").start_as_current_span("shutdown-flush-probe"):
+        pass
+
+    shutdown_opentelemetry()
+
+    exports = _trace_exports(collector)
+    assert [span.name for span in _spans(exports)] == ["shutdown-flush-probe"]

@@ -50,20 +50,32 @@ vi.mock('@/components/governance', () => ({
     ResolveOrphanModal: ({
         isOpen,
         onApprovalQueued,
+        onResolved,
     }: {
         isOpen: boolean;
         onApprovalQueued?: (response: { approval_id: number }) => void;
+        onResolved?: () => void;
     }) => isOpen ? (
-        <button
-            type="button"
-            onClick={() => onApprovalQueued?.({ approval_id: 88 })}
-        >
-            Queue orphan approval
-        </button>
+        <div>
+            <button
+                type="button"
+                onClick={() => onApprovalQueued?.({ approval_id: 88 })}
+            >
+                Queue orphan approval
+            </button>
+            <button
+                type="button"
+                onClick={() => onResolved?.()}
+            >
+                Resolve orphan directly
+            </button>
+        </div>
     ) : null,
     OrphanQuickViewModal: () => null,
 }));
 
+import { dashboardKeys } from '@/lib/queryKeys';
+import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import GovernancePage from '@/pages/GovernancePage';
 
 function GovernanceHarness() {
@@ -81,9 +93,7 @@ function GovernanceHarness() {
     );
 }
 
-function createWrapper() {
-    const queryClient = createTestQueryClient();
-
+function createWrapper(queryClient = createTestQueryClient()) {
     return function Wrapper({ children }: { children: React.ReactNode }) {
         return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
     };
@@ -448,5 +458,27 @@ describe('GovernancePage overview aggregation', () => {
         expect(screen.getByTestId('governance-live-status')).toHaveAttribute('data-tone', 'danger');
         // The last good list stays on screen under the banner.
         expect(screen.getByText('Orphaned Risk')).toBeInTheDocument();
+    });
+
+    it('invalidates sidebar shell summary, dashboard overview, and affected detail query after orphan resolution', async () => {
+        const user = userEvent.setup();
+        const queryClient = createTestQueryClient();
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        render(
+            <MemoryRouter initialEntries={['/governance?type=risk']}>
+                <GovernanceHarness />
+            </MemoryRouter>,
+            { wrapper: createWrapper(queryClient) },
+        );
+
+        await user.click(await screen.findByRole('button', { name: 'Open orphan resolution' }));
+        await user.click(screen.getByRole('button', { name: 'Resolve orphan directly' }));
+
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: dashboardKeys.shellSummaryRoot() });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: dashboardKeys.overviewRoot() });
+        expect(invalidateSpy).toHaveBeenCalledWith({
+            queryKey: entityDetailQueryKey('risk', undefined, 10),
+        });
     });
 });

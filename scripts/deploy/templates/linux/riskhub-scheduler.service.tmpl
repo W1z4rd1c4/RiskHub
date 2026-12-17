@@ -11,9 +11,17 @@ Group=riskhub
 WorkingDirectory=__CURRENT_LINK__/backend
 EnvironmentFile=__RUNTIME_ENV__
 Environment=ENABLE_SCHEDULER=true
+Environment=RISKHUB_LOG_DIR=/var/log/riskhub
+Environment=API_WORKERS=1
+Environment=WEB_CONCURRENCY=1
+LogsDirectory=riskhub
+LogsDirectoryMode=0750
 ExecStart=__CURRENT_LINK__/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8001 --workers 1
 Restart=always
 RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+TimeoutStopSec=35
 
 [Install]
 WantedBy=multi-user.target

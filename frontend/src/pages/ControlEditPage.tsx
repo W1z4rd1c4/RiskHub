@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Edit } from 'lucide-react';
 import { useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -7,6 +8,7 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { entityDetailQueryPrefix } from '@/lib/queryKeys/detail';
 import { controlApi } from '@/services/controlApi';
 import type { Control } from '@/types/control';
 import { DetailLoadUnavailableState, DetailStaleWarning } from './detail/DetailLoadState';
@@ -17,6 +19,7 @@ import { appendRegisterReturnTo, resolveRegisterReturnTo } from './shared/regist
 export function ControlEditPage() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const [searchParams] = useSearchParams();
     const returnTo = resolveRegisterReturnTo(searchParams.get('return_to'), '/controls');
     const detailPath = appendRegisterReturnTo(`/controls/${id}`, returnTo);
@@ -28,7 +31,19 @@ export function ControlEditPage() {
         refetch: fetchControl,
         resource: control,
         resourceId: controlId,
+        setResource: setControl,
     } = useDetailQuery<Control>({ entity: 'control', rawId: id, load: loadControl });
+
+    const handleSuccess = useCallback((_controlId: number, _acceptNavigation?: () => void, savedControl?: Control) => {
+        if (savedControl) {
+            setControl(savedControl);
+        }
+        void queryClient.invalidateQueries({
+            queryKey: entityDetailQueryPrefix('control'),
+            refetchType: 'none',
+        });
+        void navigate(detailPath);
+    }, [detailPath, navigate, queryClient, setControl]);
 
     if (loadOutcome === 'loading') {
         return <FormCapabilityGateState state="loading" />;
@@ -73,7 +88,7 @@ export function ControlEditPage() {
                     isEdit={true}
                     allowRiskLinking={resolveCapabilityFlag(control.capabilities, 'can_link_risk')}
                     onCancel={() => navigate(detailPath)}
-                    onSuccess={() => navigate(detailPath)}
+                    onSuccess={handleSuccess}
                     approvalReturnTo={detailPath}
                 />
             ) : (

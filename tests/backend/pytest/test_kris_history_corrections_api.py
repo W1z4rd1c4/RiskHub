@@ -399,3 +399,129 @@ async def test_kri_initial_submission_non_priority_doesnt_require_privileged(
     data = response.json()
     # Initial submission for non-priority should NOT require privileged
     assert data.get("requires_privileged_approval") is False
+
+
+@pytest.mark.asyncio
+async def test_history_correction_rejects_archived_kri_and_hides_capability(
+    auth_client: AsyncClient,
+    db_session: AsyncSession,
+    test_risk,
+    test_user_cro,
+):
+    kri = KeyRiskIndicator(
+        risk_id=test_risk.id,
+        metric_name="Archived History Correction KRI",
+        description="Archived KRI cannot accept history corrections",
+        current_value=50.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        frequency=KRIFrequency.monthly.value,
+        is_archived=True,
+    )
+    db_session.add(kri)
+    await db_session.flush()
+
+    entry = KRIValueHistory(
+        kri_id=kri.id,
+        period_start=date(2026, 2, 1),
+        period_end=date(2026, 2, 28),
+        recorded_at=datetime.now(UTC),
+        recorded_by_id=test_user_cro.id,
+        value=50.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        breach_status="within",
+    )
+    db_session.add(entry)
+    await db_session.commit()
+    await db_session.refresh(entry)
+
+    history_resp = await auth_client.get(
+        f"/api/v1/kris/{kri.id}/history",
+        params={"include_archived": "true"},
+    )
+    assert history_resp.status_code == 200
+    assert history_resp.json()["capabilities"]["can_request_correction"] is False
+
+    patch_resp = await auth_client.patch(
+        f"/api/v1/kris/{kri.id}/history/{entry.id}",
+        json={"value": 60.0, "reason": "Must fail on archived KRI"},
+    )
+    assert patch_resp.status_code == 409
+    await db_session.refresh(entry)
+    assert entry.value == 50.0
+
+
+@pytest.mark.asyncio
+async def test_history_correction_rejects_kri_of_archived_parent_risk_and_hides_capability(
+    auth_client: AsyncClient,
+    db_session: AsyncSession,
+    test_department,
+    test_user_cro,
+):
+    from app.models import Risk
+    from app.models.risk import RiskStatus
+
+    archived_risk = Risk(
+        risk_id_code="R-HIST-ARCH-PARENT",
+        name="Archived Parent Risk For History Correction",
+        process="Test Process",
+        description="Archived parent risk",
+        category="Test",
+        department_id=test_department.id,
+        owner_id=test_user_cro.id,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+        status=RiskStatus.active.value,
+        is_archived=True,
+    )
+    db_session.add(archived_risk)
+    await db_session.flush()
+
+    kri = KeyRiskIndicator(
+        risk_id=archived_risk.id,
+        metric_name="Live KRI Of Archived Parent Risk",
+        description="Live KRI under archived parent risk",
+        current_value=50.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        frequency=KRIFrequency.monthly.value,
+        is_archived=False,
+    )
+    db_session.add(kri)
+    await db_session.flush()
+
+    entry = KRIValueHistory(
+        kri_id=kri.id,
+        period_start=date(2026, 2, 1),
+        period_end=date(2026, 2, 28),
+        recorded_at=datetime.now(UTC),
+        recorded_by_id=test_user_cro.id,
+        value=50.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        breach_status="within",
+    )
+    db_session.add(entry)
+    await db_session.commit()
+    await db_session.refresh(entry)
+
+    history_resp = await auth_client.get(f"/api/v1/kris/{kri.id}/history")
+    assert history_resp.status_code == 200
+    assert history_resp.json()["capabilities"]["can_request_correction"] is False
+
+    patch_resp = await auth_client.patch(
+        f"/api/v1/kris/{kri.id}/history/{entry.id}",
+        json={"value": 60.0, "reason": "Must fail on archived parent risk"},
+    )
+    assert patch_resp.status_code == 409
+    assert "archived risk" in patch_resp.json()["detail"].lower()
+    await db_session.refresh(entry)
+    assert entry.value == 50.0

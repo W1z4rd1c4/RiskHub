@@ -218,6 +218,8 @@ async def create_kri_detail(
         raise NotFoundError("Risk not found")
 
     _ensure_department_access(risk.department_id, current_user)
+    if risk.is_archived:
+        raise ConflictError("Cannot create KRI for archived risk")
     if data.lower_limit >= data.upper_limit:
         raise ValidationError("lower_limit must be less than upper_limit")
     await validate_active_owner_reference(db, user_id=data.reporting_owner_id, label="Reporting owner")

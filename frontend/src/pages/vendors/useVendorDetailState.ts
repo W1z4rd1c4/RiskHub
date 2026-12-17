@@ -16,7 +16,7 @@ export function useVendorDetailState({ mode }: UseVendorDetailStateOptions) {
 
     const {
         isRetrying, loadOutcome, refetch: fetchVendor, resource: vendor, resourceId: vendorId,
-        restoreRecord: restoreVendor, canArchive, canEdit, canRestore,
+        restoreRecord: restoreVendor, canArchive, canEdit, canRestore, setResource: setVendor,
     } = useProtectedDetailState<Vendor>({
         mode, entity: 'vendor',
         load: (id, signal) => vendorApi.getVendor(id, { signal }),
@@ -49,6 +49,7 @@ export function useVendorDetailState({ mode }: UseVendorDetailStateOptions) {
         openIssueModal: () => setIsIssueModalOpen(true),
         closeIssueModal: () => setIsIssueModalOpen(false),
         restoreVendor,
+        setVendor,
         vendor,
         vendorId,
     };

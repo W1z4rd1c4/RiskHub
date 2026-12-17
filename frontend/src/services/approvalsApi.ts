@@ -7,14 +7,17 @@ import {
 import type { CreateApprovalRequest, ResolveApprovalRequest } from '../types/approval';
 
 export const approvalsApi = {
-    list: (params?: {
-        status?: string;
-        my_requests?: boolean;
-        q?: string;
-        skip?: number;
-        limit?: number;
-    }) =>
-        apiClient.get('/approvals', { params, schema: approvalListResponseSchema }),
+    list: (
+        params?: {
+            status?: string;
+            my_requests?: boolean;
+            q?: string;
+            skip?: number;
+            limit?: number;
+        },
+        options?: { signal?: AbortSignal },
+    ) =>
+        apiClient.get('/approvals', { params, signal: options?.signal, schema: approvalListResponseSchema }),
 
     get: (id: number) =>
         apiClient.get(`/approvals/${id}`, { schema: approvalRequestSchema }),

@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
+import { dashboardKeys, governanceKeys } from '@/lib/queryKeys';
+import { entityDetailQueryKey, entityDetailQueryPrefix } from '@/lib/queryKeys/detail';
+import { isAbortError } from '@/services/api/requestRuntime';
 import { riskQuestionnairesApi } from '@/services/riskQuestionnairesApi';
 import { apiClient, isSingleRecordUnavailableError } from '@/services/apiClient';
 import { logError } from '@/services/logger';
+import { getSessionSnapshot } from '@/services/session';
 import type { ApprovalRequest } from '@/types/approval';
 import type { RiskQuestionnaireListItem } from '@/types/riskQuestionnaire';
 import { approvalsApi } from '@/services/approvalsApi';
@@ -17,6 +22,8 @@ import {
     updateApprovalWorkbenchQuery,
     type ApprovalWorkbenchTab,
 } from './approvalWorkbenchQuery';
+
+const APPROVAL_SEARCH_DEBOUNCE_MS = 250;
 
 type ApprovalDialogMode = 'approve' | 'reject' | null;
 
@@ -42,6 +49,7 @@ function approvalQueueIdentity(state: { tab: ApprovalWorkbenchTab; query: string
 }
 
 export function useApprovalsPageState() {
+    const queryClient = useQueryClient();
     const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const serializedSearchParams = searchParams.toString();
@@ -124,6 +132,9 @@ export function useApprovalsPageState() {
     const latestQuestionnaireRequestRef = useRef(0);
     const latestApprovalRequestRef = useRef(0);
     const latestLinkedApprovalRequestRef = useRef(0);
+    const approvalListControllerRef = useRef<AbortController | null>(null);
+    const searchDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const lastSyncedUrlQueryRef = useRef(query);
     const committedSearchParamsRef = useRef(location.search);
     const activeApprovalQueryIdentityRef = useRef(approvalQueryIdentity);
     const linkedApprovalCacheRef = useRef(new Map<number, CachedLinkedApprovalState>());
@@ -133,24 +144,44 @@ export function useApprovalsPageState() {
         ? approvalQueueError.key
         : null;
 
+    const clearPendingSearchDebounce = useCallback(() => {
+        if (searchDebounceTimerRef.current !== null) {
+            clearTimeout(searchDebounceTimerRef.current);
+            searchDebounceTimerRef.current = null;
+        }
+    }, []);
+
     useLayoutEffect(() => {
         committedSearchParamsRef.current = location.search;
         activeApprovalQueryIdentityRef.current = approvalQueryIdentity;
     }, [approvalQueryIdentity, location.search]);
 
     useEffect(() => {
-        if (searchInput.trim() !== query) {
-            setSearchInput(query);
+        if (lastSyncedUrlQueryRef.current === query) {
+            return;
         }
-    }, [query, searchInput]);
+        lastSyncedUrlQueryRef.current = query;
+        clearPendingSearchDebounce();
+        setSearchInput((current) => (current.trim() === query ? current : query));
+    }, [clearPendingSearchDebounce, query]);
+
+    useEffect(() => () => {
+        clearPendingSearchDebounce();
+    }, [clearPendingSearchDebounce]);
 
     const fetchApprovals = useCallback(async () => {
+        approvalListControllerRef.current?.abort();
+        const controller = new AbortController();
+        approvalListControllerRef.current = controller;
         const requestId = ++latestApprovalRequestRef.current;
         try {
             setApprovalLoading(true);
             setApprovalQueueError(null);
-            const response = await approvalsApi.list(buildApprovalPageParams(approvalQueueState));
-            if (latestApprovalRequestRef.current !== requestId) {
+            const response = await approvalsApi.list(
+                buildApprovalPageParams(approvalQueueState),
+                { signal: controller.signal },
+            );
+            if (controller.signal.aborted || latestApprovalRequestRef.current !== requestId) {
                 return;
             }
             const lastPage = Math.max(
@@ -175,7 +206,7 @@ export function useApprovalsPageState() {
             });
             setSettledApprovalQueryIdentity(approvalQueryIdentity);
         } catch (error) {
-            if (latestApprovalRequestRef.current !== requestId) {
+            if (isAbortError(error) || controller.signal.aborted || latestApprovalRequestRef.current !== requestId) {
                 return;
             }
             logError('Failed to fetch approvals.', error);
@@ -185,6 +216,9 @@ export function useApprovalsPageState() {
             });
             setSettledApprovalQueryIdentity(approvalQueryIdentity);
         } finally {
+            if (approvalListControllerRef.current === controller) {
+                approvalListControllerRef.current = null;
+            }
             if (latestApprovalRequestRef.current === requestId) {
                 setApprovalLoading(false);
             }
@@ -243,12 +277,18 @@ export function useApprovalsPageState() {
 
     useEffect(() => {
         if (filter === 'risk_assessment') {
+            approvalListControllerRef.current?.abort();
+            approvalListControllerRef.current = null;
             latestApprovalRequestRef.current += 1;
             setApprovalLoading(false);
             setApprovalQueueError(null);
             return;
         }
         void fetchApprovals();
+        return () => {
+            approvalListControllerRef.current?.abort();
+            approvalListControllerRef.current = null;
+        };
     }, [approvalRefreshGeneration, fetchApprovals, filter]);
 
     useEffect(() => {
@@ -375,7 +415,28 @@ export function useApprovalsPageState() {
         setApprovalRefreshGeneration((generation) => generation + 1);
     }, []);
 
+    const invalidatePostMutationQueries = useCallback((approval: Pick<ApprovalRequest, 'resource_type' | 'resource_id'>) => {
+        void queryClient.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
+        void queryClient.invalidateQueries({ queryKey: dashboardKeys.overviewRoot() });
+        void queryClient.invalidateQueries({ queryKey: governanceKeys.overview() });
+        const detailKey = approval.resource_id !== null
+            ? entityDetailQueryKey(approval.resource_type, getSessionSnapshot().user?.id, approval.resource_id)
+            : entityDetailQueryPrefix(approval.resource_type);
+        void queryClient.invalidateQueries({ queryKey: detailKey });
+    }, [queryClient]);
+
+    const commitQueryToUrl = useCallback((nextQuery: string) => {
+        const nextParams = updateApprovalWorkbenchQuery(
+            new URLSearchParams(committedSearchParamsRef.current),
+            { query: nextQuery },
+        );
+        const nextState = parseApprovalWorkbenchQuery(nextParams).state;
+        activeApprovalQueryIdentityRef.current = approvalQueueIdentity(nextState);
+        setSearchParams(nextParams, { replace: true });
+    }, [setSearchParams]);
+
     const setFilter = useCallback((nextFilter: ApprovalWorkbenchTab) => {
+        clearPendingSearchDebounce();
         const nextParams = updateApprovalWorkbenchQuery(
             new URLSearchParams(serializedSearchParams),
             { tab: nextFilter },
@@ -384,21 +445,24 @@ export function useApprovalsPageState() {
             parseApprovalWorkbenchQuery(nextParams).state,
         );
         setSearchParams(nextParams);
-    }, [serializedSearchParams, setSearchParams]);
+    }, [clearPendingSearchDebounce, serializedSearchParams, setSearchParams]);
 
     const setQuery = useCallback((nextQuery: string) => {
         setSearchInput(nextQuery);
-        const nextParams = updateApprovalWorkbenchQuery(
-            new URLSearchParams(serializedSearchParams),
-            { query: nextQuery },
-        );
-        activeApprovalQueryIdentityRef.current = approvalQueueIdentity(
-            parseApprovalWorkbenchQuery(nextParams).state,
-        );
-        setSearchParams(nextParams, { replace: true });
-    }, [serializedSearchParams, setSearchParams]);
+        setPendingPageNormalization(null);
+        clearPendingSearchDebounce();
+        if (nextQuery.trim() === '') {
+            commitQueryToUrl('');
+            return;
+        }
+        searchDebounceTimerRef.current = setTimeout(() => {
+            searchDebounceTimerRef.current = null;
+            commitQueryToUrl(nextQuery);
+        }, APPROVAL_SEARCH_DEBOUNCE_MS);
+    }, [clearPendingSearchDebounce, commitQueryToUrl]);
 
     const setPage = useCallback((nextPage: number) => {
+        clearPendingSearchDebounce();
         const nextParams = updateApprovalWorkbenchQuery(
             new URLSearchParams(serializedSearchParams),
             { page: nextPage },
@@ -407,7 +471,7 @@ export function useApprovalsPageState() {
             parseApprovalWorkbenchQuery(nextParams).state,
         );
         setSearchParams(nextParams);
-    }, [serializedSearchParams, setSearchParams]);
+    }, [clearPendingSearchDebounce, serializedSearchParams, setSearchParams]);
 
     const closeDialog = useCallback(() => {
         setSelectedApproval(null);
@@ -454,6 +518,7 @@ export function useApprovalsPageState() {
             }
             // The successful resolution also removes the linked request from the URL.
             acceptCurrentSnapshot();
+            invalidatePostMutationQueries(selectedApproval);
             reconcileResolvedApproval(selectedApproval.id);
             refreshApprovals();
             closeDialog();
@@ -467,6 +532,7 @@ export function useApprovalsPageState() {
         acceptCurrentSnapshot,
         closeDialog,
         dialogMode,
+        invalidatePostMutationQueries,
         isSubmitting,
         reconcileResolvedApproval,
         refreshApprovals,
@@ -492,7 +558,8 @@ export function useApprovalsPageState() {
         try {
             setIsCancelling(true);
             setCancelErrorKey(null);
-            await approvalsApi.cancel(cancelApprovalId);
+            const cancelled = await approvalsApi.cancel(cancelApprovalId);
+            invalidatePostMutationQueries(cancelled);
             reconcileResolvedApproval(cancelApprovalId);
             refreshApprovals();
             setCancelApprovalId(null);
@@ -502,7 +569,13 @@ export function useApprovalsPageState() {
         } finally {
             setIsCancelling(false);
         }
-    }, [cancelApprovalId, isCancelling, reconcileResolvedApproval, refreshApprovals]);
+    }, [
+        cancelApprovalId,
+        invalidatePostMutationQueries,
+        isCancelling,
+        reconcileResolvedApproval,
+        refreshApprovals,
+    ]);
 
     const refreshActiveView = useCallback(() => {
         if (filter === 'risk_assessment') {

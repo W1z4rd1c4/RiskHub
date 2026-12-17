@@ -4906,3 +4906,165 @@ async def test_postgres_asset_resolution_rolls_back_operational_and_terminal_sta
     assert asset is not None and asset.preliminary_criticality == "low"
     assert approval is not None and approval.status == ApprovalStatus.PENDING
     assert lock is not None and lock.released_at is None and lock.release_reason is None
+
+
+@pytest.mark.asyncio
+async def test_governed_asset_edit_validates_name_owners_and_department_before_queuing(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_risk_manager: User,
+    test_user_employee: User,
+) -> None:
+    del test_user_risk_manager
+    await _scenario(db_session)
+    asset_scenario = await db_session.scalar(
+        select(ApprovalScenario).where(ApprovalScenario.key == "protected_asset_edit")
+    )
+    assert asset_scenario is not None
+    asset_scenario.requires_approval = False
+    await db_session.commit()
+
+    existing_payload = _critical_payload(
+        test_user_cro,
+        name="Already Taken Asset Name",
+        preliminary_criticality="low",
+    )
+    existing_payload.pop("request_reason")
+    target_payload = _critical_payload(
+        test_user_cro,
+        name="Protected Asset Validation Target",
+        preliminary_criticality="critical",
+    )
+    target_payload.pop("request_reason")
+    async with client_factory(user=test_user_cro) as client:
+        existing = await client.post("/api/v1/assets", json=existing_payload)
+        target = await client.post("/api/v1/assets", json=target_payload)
+    assert existing.status_code == 201, existing.text
+    assert target.status_code == 201, target.text
+    asset_id = target.json()["id"]
+
+    inactive_user = User(
+        name="Inactive Owner",
+        email="inactive.asset.owner@test.local",
+        role_id=test_user_employee.role_id,
+        department_id=test_user_employee.department_id,
+        is_active=False,
+    )
+    inactive_department = Department(
+        name="Inactive Asset Dept",
+        code="INACT-AST",
+        is_active=False,
+    )
+    db_session.add_all([inactive_user, inactive_department])
+    asset_scenario.requires_approval = True
+    await db_session.commit()
+
+    invalid_payloads = [
+        {
+            "name": "Already Taken Asset Name",
+            "request_reason": "Duplicate name must fail before queueing",
+        },
+        {
+            "business_owner_user_id": inactive_user.id,
+            "request_reason": "Inactive business owner must fail before queueing",
+        },
+        {
+            "ict_owner_user_id": inactive_user.id,
+            "request_reason": "Inactive ICT owner must fail before queueing",
+        },
+        {
+            "owning_department_id": inactive_department.id,
+            "request_reason": "Inactive department must fail before queueing",
+        },
+    ]
+
+    async with client_factory(user=test_user_cro) as requester:
+        for patch_payload in invalid_payloads:
+            resp = await requester.patch(
+                f"/api/v1/assets/{asset_id}", json=patch_payload
+            )
+            assert resp.status_code == 400, (
+                f"{patch_payload} -> {resp.status_code}: {resp.text}"
+            )
+
+    assert await db_session.scalar(select(func.count(ApprovalRequest.id))) == 0
+    assert (
+        await db_session.scalar(select(func.count(GovernedMutationImpactLock.id))) == 0
+    )
+
+
+@pytest.mark.asyncio
+async def test_asset_restore_is_blocked_while_governed_asset_mutation_is_pending(
+    client_factory,
+    db_session: AsyncSession,
+    seed_risk_types,
+    test_user_cro: User,
+    test_user_risk_manager: User,
+) -> None:
+    del seed_risk_types, test_user_risk_manager
+    await _scenario(db_session)
+    asset_scenario = await db_session.scalar(
+        select(ApprovalScenario).where(ApprovalScenario.key == "protected_asset_edit")
+    )
+    assert asset_scenario is not None
+    asset_scenario.requires_approval = False
+    await db_session.commit()
+
+    target_payload = _critical_payload(
+        test_user_cro,
+        name="Archived Critical Asset With Pending Link Removal",
+        preliminary_criticality="critical",
+    )
+    target_payload.pop("request_reason")
+    async with client_factory(user=test_user_cro) as client:
+        created_asset = await client.post("/api/v1/assets", json=target_payload)
+        assert created_asset.status_code == 201, created_asset.text
+        asset_id = created_asset.json()["id"]
+        created_risk = await client.post(
+            "/api/v1/risks",
+            json={
+                "name": "Risk linked to archived critical asset",
+                "process": "Restore lock test",
+                "description": "Tests restore lock guard on archived asset.",
+            },
+        )
+        assert created_risk.status_code == 201, created_risk.text
+        risk_id = created_risk.json()["id"]
+        linked = await client.post(
+            f"/api/v1/risks/{risk_id}/asset-links",
+            json={"asset_id": asset_id},
+        )
+        assert linked.status_code == 201, linked.text
+        link_id = linked.json()["id"]
+        archived = await client.delete(f"/api/v1/assets/{asset_id}")
+        assert archived.status_code == 204, archived.text
+
+    asset_scenario.requires_approval = True
+    await db_session.commit()
+    async with client_factory(user=test_user_cro) as requester:
+        queued = await requester.request(
+            "DELETE",
+            f"/api/v1/risks/{risk_id}/asset-links/{link_id}",
+            json={"request_reason": "Unlink archived protected asset"},
+        )
+        assert queued.status_code == 202, queued.text
+        approval_id = queued.json()["approval_id"]
+
+        blocked_restore = await requester.post(f"/api/v1/assets/{asset_id}/restore")
+        assert blocked_restore.status_code == 409, blocked_restore.text
+        assert blocked_restore.json()["detail"]["code"] == "asset_pending_mutation"
+
+    asset = await db_session.get(Asset, asset_id)
+    assert asset is not None and asset.is_archived is True
+
+    async with client_factory(user=test_user_cro) as requester:
+        cancelled = await requester.post(
+            f"/api/v1/approvals/{approval_id}/cancel",
+        )
+        assert cancelled.status_code == 200, cancelled.text
+        assert cancelled.json()["status"] == "cancelled"
+
+        restored = await requester.post(f"/api/v1/assets/{asset_id}/restore")
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["is_archived"] is False

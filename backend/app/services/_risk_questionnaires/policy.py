@@ -54,5 +54,5 @@ async def questionnaire_capabilities(
         "can_request_clarification": (
             can_request_clarification and questionnaire.status == RiskQuestionnaireStatus.submitted
         ),
-        "can_respond_to_clarifications": can_read and questionnaire.assigned_to_user_id == current_user.id,
+        "can_respond_to_clarifications": can_act,
     }

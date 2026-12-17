@@ -1227,3 +1227,107 @@ async def test_protected_vendor_risk_link_remove_is_pending_then_atomic(
     }
     assert "target_id" not in activity.changes
     assert "vendor_id" not in activity.changes
+
+
+@pytest.mark.asyncio
+async def test_vendor_contract_and_sub_outsourcing_restore_blocked_while_vendor_mutation_pending(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_risk_manager: User,
+) -> None:
+    """Restoring an archived Contract or Sub-outsourcing row must 409 while the Vendor has a pending lock."""
+    await _scenario(db_session, enabled=False)
+    payload = _payload(test_user_cro, name="Restore Lock Guard Vendor")
+    payload.pop("request_reason")
+    async with client_factory(user=test_user_cro) as client:
+        created_vendor = await client.post("/api/v1/vendors", json=payload)
+        assert created_vendor.status_code == 201, created_vendor.text
+        vendor_id = created_vendor.json()["id"]
+
+        created_contract = await client.post(
+            f"/api/v1/vendors/{vendor_id}/contracts",
+            json={"contract_reference": "CTR-RESTORE-LOCK-1"},
+        )
+        assert created_contract.status_code == 201, created_contract.text
+        contract_id = created_contract.json()["id"]
+
+        created_sub = await client.post(
+            f"/api/v1/vendors/{vendor_id}/sub-outsourcing",
+            json={
+                "contract_id": contract_id,
+                "sub_provider_name": "Sub Provider Restore Lock",
+            },
+        )
+        assert created_sub.status_code == 201, created_sub.text
+        sub_id = created_sub.json()["id"]
+
+        assert (
+            await client.delete(
+                f"/api/v1/vendors/{vendor_id}/sub-outsourcing/{sub_id}"
+            )
+        ).status_code == 204
+        assert (
+            await client.delete(
+                f"/api/v1/vendors/{vendor_id}/contracts/{contract_id}"
+            )
+        ).status_code == 204
+
+    scenario = await db_session.scalar(
+        select(ApprovalScenario).where(ApprovalScenario.key == "protected_vendor_edit")
+    )
+    assert scenario is not None
+    scenario.requires_approval = True
+    await db_session.commit()
+
+    vendor = await db_session.get(Vendor, vendor_id)
+    assert vendor is not None
+    version_before_proposal = vendor.governance_version
+
+    async with client_factory(user=test_user_cro) as requester:
+        submitted = await requester.patch(
+            f"/api/v1/vendors/{vendor_id}",
+            json={
+                "note": "Pending Vendor edit blocking child restores",
+                "request_reason": "Verify child restore respects pending governance lock",
+            },
+        )
+        assert submitted.status_code == 202, submitted.text
+        approval_id = submitted.json()["approval_id"]
+
+        blocked_contract_restore = await requester.post(
+            f"/api/v1/vendors/{vendor_id}/contracts/{contract_id}/restore"
+        )
+        blocked_sub_restore = await requester.post(
+            f"/api/v1/vendors/{vendor_id}/sub-outsourcing/{sub_id}/restore"
+        )
+
+    assert blocked_contract_restore.status_code == 409, blocked_contract_restore.text
+    assert blocked_contract_restore.json()["detail"]["code"] == "vendor_pending_mutation"
+    assert blocked_sub_restore.status_code == 409, blocked_sub_restore.text
+    assert blocked_sub_restore.json()["detail"]["code"] == "vendor_pending_mutation"
+
+    await db_session.refresh(vendor)
+    assert vendor.governance_version == version_before_proposal
+
+    # Pending Vendor proposal must still approve cleanly (no version drift).
+    async with client_factory(user=test_user_risk_manager) as approver:
+        approved = await approver.post(
+            f"/api/v1/approvals/{approval_id}/approve",
+            json={"resolution_notes": "Approve Vendor edit after blocked restores"},
+        )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+
+    # Once the pending lock is released, restores succeed normally.
+    async with client_factory(user=test_user_cro) as client:
+        restored_contract = await client.post(
+            f"/api/v1/vendors/{vendor_id}/contracts/{contract_id}/restore"
+        )
+        restored_sub = await client.post(
+            f"/api/v1/vendors/{vendor_id}/sub-outsourcing/{sub_id}/restore"
+        )
+    assert restored_contract.status_code == 200, restored_contract.text
+    assert restored_contract.json()["is_archived"] is False
+    assert restored_sub.status_code == 200, restored_sub.text
+    assert restored_sub.json()["is_archived"] is False

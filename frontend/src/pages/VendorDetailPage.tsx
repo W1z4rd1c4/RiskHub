@@ -87,6 +87,7 @@ export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
         loadOutcome,
         openIssueModal,
         restoreVendor,
+        setVendor,
         vendor,
         vendorId,
     } = useVendorDetailState({ mode });
@@ -211,7 +212,10 @@ export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
                 notice={staleWarning}
                 back={editBack}
                 breadcrumbs={editBreadcrumbs}
-                onSaved={(saved) => navigate(vendorDetailPath(saved.id))}
+                onSaved={(saved) => {
+                    setVendor(saved);
+                    void navigate(vendorDetailPath(saved.id));
+                }}
                 onApprovalQueued={(queued) => announceApprovalQueued({
                     approvalId: queued.approval_id,
                     to: vendorDetailPath(vendor.id),

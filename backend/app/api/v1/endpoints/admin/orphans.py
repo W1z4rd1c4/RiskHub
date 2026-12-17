@@ -16,6 +16,10 @@ from app.services._orphaned_items import (
     build_resolution_plan,
 )
 from app.services._orphaned_items import resolve_orphan as resolve_orphan_record
+from app.services.transaction_boundary import (
+    commit_service_boundary,
+    rollback_service_boundary_after_failure,
+)
 
 from ._deps import require_platform_admin
 
@@ -152,8 +156,8 @@ async def fix_orphan_mappings(
             kris_fixed += 1
 
     if not payload.dry_run:
-        for plan in plans:
-            try:
+        try:
+            for plan in plans:
                 await resolve_orphan_record(
                     db=db,
                     orphan_id=plan.request.orphan_id,
@@ -161,11 +165,19 @@ async def fix_orphan_mappings(
                     resolved_by_id=admin_user.id,
                     department_id=plan.request.department_id,
                     target_risk_id=plan.request.target_risk_id,
+                    commit=False,
                 )
-            except OrphanResolutionConflict as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            await commit_service_boundary(db, boundary="orphaned_items.resolve_batch")
+        except OrphanResolutionConflict as exc:
+            await rollback_service_boundary_after_failure(
+                db, boundary="orphaned_items.resolve_batch"
+            )
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            await rollback_service_boundary_after_failure(
+                db, boundary="orphaned_items.resolve_batch"
+            )
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return OrphanFixResponse(
         message="Validated orphan remediation plan" if payload.dry_run else "Applied orphan remediation plan",

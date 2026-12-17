@@ -131,7 +131,7 @@ async def test_history_correction_within_limit_closes_open_kri_breach_issue(
         severity="high",
         status=IssueStatus.open,
         source_type=IssueSourceType.kri_breach,
-        source_id=entry.id,
+        source_id=kri.id,
         department_id=test_department.id,
         owner_user_id=test_user.id,
         created_by_id=test_user.id,
@@ -147,3 +147,187 @@ async def test_history_correction_within_limit_closes_open_kri_breach_issue(
     assert issue.status == IssueStatus.closed
     assert issue.closed_at is not None
     assert issue.validation_note == "Auto-closed because corrected KRI breach is now within limits."
+
+
+@pytest.mark.asyncio
+async def test_history_correction_closes_target_kri_issue_not_colliding_entry_id_kri_issue(
+    db_session: AsyncSession,
+    test_department,
+    test_user: User,
+):
+    risk = _make_history_risk(
+        risk_id_code="KRI-CORR-ISSUE-COLLIDE",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+    )
+    db_session.add(risk)
+    await db_session.flush()
+
+    kri_a = KeyRiskIndicator(
+        risk_id=risk.id,
+        metric_name="KRI A target",
+        description="KRI A whose latest entry ID collides with KRI B ID",
+        current_value=30,
+        lower_limit=10,
+        upper_limit=20,
+        unit="%",
+        frequency="monthly",
+        reporting_owner_id=test_user.id,
+    )
+    kri_b = KeyRiskIndicator(
+        risk_id=risk.id,
+        metric_name="KRI B unrelated",
+        description="Unrelated KRI B with an open breach issue",
+        current_value=35,
+        lower_limit=10,
+        upper_limit=20,
+        unit="%",
+        frequency="monthly",
+        reporting_owner_id=test_user.id,
+    )
+    db_session.add_all([kri_a, kri_b])
+    await db_session.flush()
+
+    older_entry_a = KRIValueHistory(
+        kri_id=kri_a.id,
+        period_start=date(2026, 2, 1),
+        period_end=date(2026, 2, 28),
+        recorded_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        recorded_by_id=test_user.id,
+        value=15,
+        lower_limit=10,
+        upper_limit=20,
+        unit="%",
+        breach_status="within",
+    )
+    latest_entry_a = KRIValueHistory(
+        kri_id=kri_a.id,
+        period_start=date(2026, 3, 1),
+        period_end=date(2026, 3, 31),
+        recorded_at=datetime(2026, 4, 2, 12, 0, tzinfo=UTC),
+        recorded_by_id=test_user.id,
+        value=30,
+        lower_limit=10,
+        upper_limit=20,
+        unit="%",
+        breach_status="above",
+    )
+    db_session.add_all([older_entry_a, latest_entry_a])
+    await db_session.flush()
+    assert latest_entry_a.id == kri_b.id
+    assert latest_entry_a.id != kri_a.id
+
+    issue_a = Issue(
+        title="KRI A breach issue",
+        description="Belongs to KRI A",
+        severity="high",
+        status=IssueStatus.open,
+        source_type=IssueSourceType.kri_breach,
+        source_id=kri_a.id,
+        department_id=test_department.id,
+        owner_user_id=test_user.id,
+        created_by_id=test_user.id,
+    )
+    issue_b = Issue(
+        title="KRI B breach issue",
+        description="Belongs to unrelated KRI B whose ID matches KRI A's history entry ID",
+        severity="high",
+        status=IssueStatus.open,
+        source_type=IssueSourceType.kri_breach,
+        source_id=kri_b.id,
+        department_id=test_department.id,
+        owner_user_id=test_user.id,
+        created_by_id=test_user.id,
+    )
+    db_session.add_all([issue_a, issue_b])
+    await db_session.commit()
+
+    await apply_history_correction(db_session, latest_entry_a.id, 15, corrected_by_id=test_user.id)
+    await db_session.refresh(issue_a)
+    await db_session.refresh(issue_b)
+    await db_session.refresh(latest_entry_a)
+
+    assert latest_entry_a.breach_status == "within"
+    assert issue_a.status == IssueStatus.closed
+    assert issue_b.status == IssueStatus.open
+    assert issue_b.closed_at is None
+
+
+@pytest.mark.asyncio
+async def test_history_correction_on_older_period_does_not_close_active_breach_issue(
+    db_session: AsyncSession,
+    test_department,
+    test_user: User,
+):
+    risk = _make_history_risk(
+        risk_id_code="KRI-CORR-ISSUE-OLDER",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+    )
+    db_session.add(risk)
+    await db_session.flush()
+
+    kri = KeyRiskIndicator(
+        risk_id=risk.id,
+        metric_name="Older period correction KRI",
+        description="KRI with newer active breach period",
+        current_value=35,
+        lower_limit=10,
+        upper_limit=20,
+        unit="%",
+        frequency="monthly",
+        reporting_owner_id=test_user.id,
+    )
+    db_session.add(kri)
+    await db_session.flush()
+
+    older_entry = KRIValueHistory(
+        kri_id=kri.id,
+        period_start=date(2026, 2, 1),
+        period_end=date(2026, 2, 28),
+        recorded_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        recorded_by_id=test_user.id,
+        value=30,
+        lower_limit=10,
+        upper_limit=20,
+        unit="%",
+        breach_status="above",
+    )
+    latest_entry = KRIValueHistory(
+        kri_id=kri.id,
+        period_start=date(2026, 3, 1),
+        period_end=date(2026, 3, 31),
+        recorded_at=datetime(2026, 4, 2, 12, 0, tzinfo=UTC),
+        recorded_by_id=test_user.id,
+        value=35,
+        lower_limit=10,
+        upper_limit=20,
+        unit="%",
+        breach_status="above",
+    )
+    db_session.add_all([older_entry, latest_entry])
+    await db_session.flush()
+
+    issue = Issue(
+        title="Active KRI breach issue",
+        description="Should stay open when only an older period is corrected to within limits",
+        severity="high",
+        status=IssueStatus.open,
+        source_type=IssueSourceType.kri_breach,
+        source_id=kri.id,
+        department_id=test_department.id,
+        owner_user_id=test_user.id,
+        created_by_id=test_user.id,
+    )
+    db_session.add(issue)
+    await db_session.commit()
+
+    await apply_history_correction(db_session, older_entry.id, 15, corrected_by_id=test_user.id)
+    await db_session.refresh(older_entry)
+    await db_session.refresh(issue)
+    await db_session.refresh(kri)
+
+    assert older_entry.breach_status == "within"
+    assert kri.current_value == 35
+    assert issue.status == IssueStatus.open
+    assert issue.closed_at is None

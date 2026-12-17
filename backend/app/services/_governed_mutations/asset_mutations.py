@@ -627,15 +627,16 @@ async def submit_asset_archive_if_required(
         for block in (row["before"], row["after"])
     )
     protected = current_impact["cif"] == "yes" or current_impact["resulting_criticality"] == "critical"
-    if not protected:
-        return None
-    scenario = await load_fixed_asset_scenario_for_update(db)
-    if not scenario.requires_approval:
-        return None
-    reason = _required_reason(request_reason)
-    asset_roles = validated_fixed_asset_roles(scenario)
-    triggered_scenarios = [ASSET_SCENARIO_KEY]
-    triggered_policies = [triggered_policy_snapshot(ASSET_SCENARIO_KEY, asset_roles)]
+    triggered_scenarios: list[str] = []
+    triggered_policies: list[dict[str, object]] = []
+    if protected:
+        scenario = await load_fixed_asset_scenario_for_update(db)
+        if scenario.requires_approval:
+            asset_roles = validated_fixed_asset_roles(scenario)
+            triggered_scenarios.append(ASSET_SCENARIO_KEY)
+            triggered_policies.append(
+                triggered_policy_snapshot(ASSET_SCENARIO_KEY, asset_roles)
+            )
     if vendor_protected:
         vendor_scenario = await load_fixed_vendor_scenario_for_update(db)
         if vendor_scenario.requires_approval:
@@ -644,6 +645,9 @@ async def submit_asset_archive_if_required(
             triggered_policies.append(
                 triggered_policy_snapshot(VENDOR_SCENARIO_KEY, vendor_roles)
             )
+    if not triggered_scenarios:
+        return None
+    reason = _required_reason(request_reason)
     roles = effective_triggered_policy_roles(triggered_policies)
     if not await _has_independent_approver(db, requester_id=current_user.id, roles=roles):
         raise ValidationError(
@@ -657,7 +661,7 @@ async def submit_asset_archive_if_required(
         resource_name=asset.name,
         action_type=ApprovalActionType.DELETE,
         pending_changes=pending_changes,
-        scenario_key=ASSET_SCENARIO_KEY,
+        scenario_key=triggered_scenarios[0],
         scenario_approver_roles=roles,
         requested_by_id=current_user.id,
         reason=reason,
@@ -682,12 +686,12 @@ async def submit_asset_archive_if_required(
         primary_resource_id=asset.id,
         primary_resource_name=asset.name,
         scenario_snapshot={
-            "key": ASSET_SCENARIO_KEY,
+            "key": triggered_scenarios[0],
             "requires_approval": True,
             "approver_roles": roles,
             **(
                 {"triggered_policies": triggered_policies}
-                if len(triggered_scenarios) > 1
+                if triggered_scenarios != [ASSET_SCENARIO_KEY]
                 else {}
             ),
         },
@@ -719,7 +723,7 @@ async def submit_asset_archive_if_required(
             "after": {"is_archived": True},
             **(
                 {"triggered_scenarios": triggered_scenarios}
-                if len(triggered_scenarios) > 1
+                if triggered_scenarios != [ASSET_SCENARIO_KEY]
                 else {}
             ),
         },

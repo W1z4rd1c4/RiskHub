@@ -213,3 +213,68 @@ class TestLogRotationConfig:
             assert "app_log_rotation_size_mb" in str(exc)
         else:  # pragma: no cover - defensive
             raise AssertionError("Expected invalid log rotation config to raise ValueError")
+
+    def test_configure_logging_closes_previous_handlers_and_respects_log_level(self):
+        from app.core.logging import (
+            configure_logging,
+            configure_logging_from_snapshot,
+            get_active_logging_config,
+        )
+
+        original_config = get_active_logging_config()
+        try:
+            configure_logging(log_level="INFO", json_console=True)
+            root_logger = logging.getLogger()
+            assert root_logger.level == logging.INFO
+            first_file_handlers = [
+                h for h in root_logger.handlers if isinstance(h, logging.handlers.RotatingFileHandler)
+            ]
+            assert len(first_file_handlers) == 2
+            app_handler = next(h for h in first_file_handlers if "app.json.log" in str(h.baseFilename))
+            assert app_handler.level == logging.INFO
+
+            configure_logging(log_level="WARNING", json_console=True)
+            assert all(h.stream is None for h in first_file_handlers)
+            assert root_logger.level == logging.WARNING
+            assert logging.getLogger("audit").level == logging.INFO
+        finally:
+            configure_logging_from_snapshot(original_config)
+
+    def test_get_log_directory_honors_riskhub_log_dir_env(self, monkeypatch, tmp_path):
+        from app.core.logging import get_log_directory
+
+        custom_dir = tmp_path / "var-log-riskhub"
+        monkeypatch.setenv("RISKHUB_LOG_DIR", str(custom_dir))
+        assert get_log_directory() == custom_dir
+
+    def test_locked_rotating_file_handler_preserves_records_across_concurrent_writers(self, tmp_path):
+        from app.core.logging_handlers import build_file_handler
+
+        log_file = tmp_path / "audit.json.log"
+        handler_a = build_file_handler(
+            log_file=str(log_file),
+            size_bytes=80,
+            backup_count=20,
+            formatter=logging.Formatter("%(message)s"),
+            audit=True,
+        )
+        handler_b = build_file_handler(
+            log_file=str(log_file),
+            size_bytes=80,
+            backup_count=20,
+            formatter=logging.Formatter("%(message)s"),
+            audit=True,
+        )
+        expected_messages = [f"writer-{'a' if idx % 2 == 0 else 'b'}-{idx:02d}: " + "z" * 24 for idx in range(16)]
+        try:
+            for idx, msg in enumerate(expected_messages):
+                target = handler_a if idx % 2 == 0 else handler_b
+                target.handle(logging.LogRecord("audit", logging.INFO, __file__, 0, msg, (), None))
+        finally:
+            handler_a.close()
+            handler_b.close()
+
+        recorded: list[str] = []
+        for path in sorted(tmp_path.glob("audit.json.log*")):
+            recorded.extend(line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+        assert sorted(recorded) == sorted(expected_messages)

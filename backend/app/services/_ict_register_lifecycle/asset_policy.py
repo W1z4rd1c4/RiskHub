@@ -283,7 +283,7 @@ async def _assert_asset_delete_allowed(db: AsyncSession, *, asset_id: int, curre
     if not check_permission(current_user, "assets", "delete"):
         raise AuthorizationError("Permission denied: assets:delete")
     asset = await load_asset(db, asset_id)
-    if not asset:
+    if asset is None or not can_read_asset_record(current_user, asset):
         raise NotFoundError("Asset not found")
     return asset
 

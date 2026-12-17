@@ -7,7 +7,7 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError, ValidationError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.models import KeyRiskIndicator, User
 from app.models.kri_history import KRIValueHistory
 from app.schemas.approval_request import ApprovalQueuedResponse
@@ -194,10 +194,16 @@ async def correct_kri_history_governance(
     from app.services.approval_scenario_policy import load_approval_scenario_policy
 
     from .loading import _load_kri_with_risk_or_404
-    from .workflow import ensure_can_request_history_correction
+    from .workflow import ensure_can_request_history_correction, is_kri_or_parent_risk_archived
 
     kri = await _load_kri_with_risk_or_404(db, kri_id, for_update=True)
     await ensure_can_request_history_correction(db, current_user, kri)
+    if is_kri_or_parent_risk_archived(kri):
+        raise ConflictError(
+            "Cannot correct history for archived KRI"
+            if kri.is_archived
+            else "Cannot correct history for KRI of archived risk"
+        )
 
     entry = (
         await db.execute(

@@ -1,5 +1,7 @@
 # Authorization Capability Contract
 
+On 2026-12-17, Wave 1 security and business-logic remediation aligned runtime enforcement and capability projections with the documented contracts: ICT Register DQ previews and violation drill-downs now enforce canonical Process and Asset row visibility (`process_visibility_clause` / `asset_visibility_clause`) in addition to Vendor and Risk row visibility; `GET /api/v1/processes/{id}/risk-links` and `GET /api/v1/risks/{id}/process-links` now enforce canonical Process row readability and anti-enumerating `404` responses; Asset archive evaluates `protected_vendor_edit` independently of `protected_asset_edit`, Asset edit validates name/owners/department before queuing governed proposals, and Asset delete/restore enforces `can_read_asset_record`; Vendor/Contract/Sub-outsourcing and Asset restores enforce pending governance locks; Threat combined `PATCH` preserves and atomically applies all modified fields under governed steward reassignment; KRI creation, value submission, and history correction reject archived KRIs and archived parent Risks (`409`), legacy pending `EDIT` approvals auto-reject when the target or parent Risk is archived, KRI delete approval intake sets `requires_privileged_approval` from parent Risk priority/score, and KRI history correction auto-closure targets `Issue.source_id == entry.kri_id` on the latest period only; disabling `risk_edit_priority` no longer bypasses sensitive-field approval on Priority Risks; Issue scope includes direct cross-department `Risk.owner_id`, keeps KRI reporting-owner access via `IssueLink.risk_id` read-only, and enforces writable scope on `POST /api/v1/issues/contextual`; owning Department Heads can respond to Risk Questionnaire clarifications (`can_act_on_questionnaire`); batch orphan repair commits atomically; and frontend detail/approval/governance caches invalidate cleanly while `useKriDetailState` fails closed on archived KRIs.
+
 Asset, Process and Vendor detail pages link a related record when the
 relationship includes a resolved name and the user has read access to
 that register. An unresolved link stays descriptive and never exposes a
@@ -670,13 +672,13 @@ drill-down, by contrast, is
 filtered per viewer through the same canonical visibility predicates the entities'
 own endpoints apply: `load_dq_viewer_scope`
 (`backend/app/services/_ict_register_lifecycle/derivation_inputs.py`) resolves the
-caller's permission-only gates (processes, assets, vendor_contracts) and the
-Vendor/Risk row-visibility id sets from the entities' canonical read predicates, and
-the pure `visible_dq_result` filter
+caller's permission gates (processes, assets, vendor_contracts) and the
+Process/Asset/Vendor/Risk row-visibility id sets from the entities' canonical read
+predicates, and the pure `visible_dq_result` filter
 (`backend/app/services/_ict_register_lifecycle/dq.py`) drops any row whose entity or
-route gate the caller lacks, or whose vendor/risk scope ids fall outside the
-caller's visible sets — a hidden Risk's or Vendor's name never appears anywhere in
-the payload. Pinned by scoped-employee HTTP tests in
+route gate the caller lacks, or whose process/asset/vendor/risk scope ids fall outside
+the caller's visible sets — a hidden Process's, Asset's, Risk's, or Vendor's name never
+appears anywhere in the payload. Pinned by scoped-employee HTTP tests in
 `tests/backend/pytest/test_ict_register_dq.py`.
 
 **Protected Asset governance (AUTHZ-ASSETS-WRITE).** Backend Asset authority

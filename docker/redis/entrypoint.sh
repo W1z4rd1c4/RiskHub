@@ -42,4 +42,6 @@ dir /data
 requirepass "${quoted_password}"
 EOF
 
-exec redis-server "${config_path}"
+exec redis-server "${config_path}" \
+  --maxmemory "${REDIS_MAXMEMORY:-256mb}" \
+  --maxmemory-policy "${REDIS_MAXMEMORY_POLICY:-volatile-ttl}"

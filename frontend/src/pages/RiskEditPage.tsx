@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Edit } from 'lucide-react';
 import { useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -7,6 +8,7 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { entityDetailQueryPrefix } from '@/lib/queryKeys/detail';
 import { riskApi } from '@/services/riskApi';
 import type { Risk } from '@/types/risk';
 import { DetailLoadUnavailableState, DetailStaleWarning } from './detail/DetailLoadState';
@@ -17,6 +19,7 @@ import { appendRegisterReturnTo, resolveRegisterReturnTo } from './shared/regist
 export function RiskEditPage() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const [searchParams] = useSearchParams();
     const returnTo = resolveRegisterReturnTo(searchParams.get('return_to'), '/risks');
     const detailPath = appendRegisterReturnTo(`/risks/${id}`, returnTo);
@@ -28,7 +31,19 @@ export function RiskEditPage() {
         refetch: fetchRisk,
         resource: risk,
         resourceId: riskId,
-    } = useDetailQuery<Risk>({ entity: 'risk-edit', rawId: id, load: loadRisk });
+        setResource: setRisk,
+    } = useDetailQuery<Risk>({ entity: 'risk', rawId: id, load: loadRisk });
+
+    const handleSuccess = useCallback((_riskId: number, _acceptNavigation?: () => void, savedRisk?: Risk) => {
+        if (savedRisk) {
+            setRisk(savedRisk);
+        }
+        void queryClient.invalidateQueries({
+            queryKey: entityDetailQueryPrefix('risk'),
+            refetchType: 'none',
+        });
+        void navigate(detailPath);
+    }, [detailPath, navigate, queryClient, setRisk]);
 
     if (loadOutcome === 'loading') {
         return <FormCapabilityGateState state="loading" />;
@@ -71,7 +86,7 @@ export function RiskEditPage() {
                     initialData={risk}
                     isEdit={true}
                     onCancel={() => navigate(detailPath)}
-                    onSuccess={() => navigate(detailPath)}
+                    onSuccess={handleSuccess}
                     approvalReturnTo={detailPath}
                 />
             ) : (

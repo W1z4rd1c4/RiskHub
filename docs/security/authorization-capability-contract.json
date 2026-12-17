@@ -1,8 +1,9 @@
 {
  "version": "1.0",
  "last_reviewed": "2026-10-02",
- "last_architecture_refactor_reviewed": "2026-12-16",
+ "last_architecture_refactor_reviewed": "2026-12-17",
  "architecture_refactor_notes": [
+  "2026-12-17 — Wave 1 security and business-logic remediation: ICT Register DQ previews/violations enforce Process and Asset row visibility alongside Vendor and Risk visibility; Risk-Process link reads enforce Process row readability and anti-enumerating 404s; Asset archive evaluates protected_vendor_edit independently, Asset edit validates before queuing, and Asset delete/restore enforces can_read_asset_record; Vendor/child and Asset restores enforce pending governance locks; Threat combined PATCH applies all changed fields atomically; KRI create/value/history reject archived KRIs or archived parent Risks (409), legacy EDIT approvals auto-reject on archived targets, KRI delete intake computes requires_privileged_approval, and KRI correction breach closure matches entry.kri_id on latest period only; disabling risk_edit_priority preserves sensitive-field approval on Priority Risks; Issue scope includes Risk.owner_id, keeps KRI reporting-owner risk links read-only, and enforces writable scope on contextual create; owning Department Heads can respond to questionnaire clarifications; batch orphan repair commits atomically; frontend detail/approval/governance caches reconcile on save and archived KRI history correction fails closed.",
   "2026-12-16 — Asset, Process and Vendor detail navigation uses resolved names and target read permissions. Record checks, editing rights and approval rules are unchanged.",
   "2026-12-16 — Czech and Slovak name matching in authorized lookups, approvals and Go to preserves row visibility, existing identifiers and write checks.",
   "2026-12-16 — Dashboard and committee drilldowns describe the caller's visible scope. The committee process population includes archived rows. Register restores, approval badges, directory filtering and link selection continue to rely on the returned records and capabilities. Returning to a register or report restores the visible location and conveys no access.",

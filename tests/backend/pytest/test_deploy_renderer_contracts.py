@@ -1314,3 +1314,42 @@ def test_linux_templates_accept_an_ordinary_path(tmp_path, capsys, option: str) 
     rc, out, err = _render_in_process(render, _template_render_argv(tmp_path, option, value), capsys)
     assert rc == 0, err
     assert value in out
+
+
+def test_linux_templates_include_hardening_log_dir_redis_maxmemory_and_nginx_keepalive(tmp_path: Path) -> None:
+    render = _render_module()
+    config = tmp_path / "riskhub.env"
+    secret_dir = tmp_path / "secrets"
+    _write_config(config, API_WORKERS="6")
+    _write_secrets(secret_dir)
+
+    backend_unit = render._render_backend_unit(config, "/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis")
+    scheduler_unit = render._render_scheduler_unit("/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis")
+    redis_unit = render._render_redis_unit(secret_dir)
+    nginx_site = render._render_linux_site(config, "/opt/riskhub/current")
+    frontend_nginx = (REPO_ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+
+    for unit_text in (backend_unit, scheduler_unit, redis_unit):
+        assert "NoNewPrivileges=yes" in unit_text
+        assert "PrivateTmp=yes" in unit_text
+        assert "TimeoutStopSec=35" in unit_text
+
+    for unit_text in (backend_unit, scheduler_unit):
+        assert "Environment=RISKHUB_LOG_DIR=/var/log/riskhub" in unit_text
+        assert "LogsDirectory=riskhub" in unit_text
+
+    assert "Environment=WEB_CONCURRENCY=6" in backend_unit
+    assert "Environment=API_WORKERS=1" in scheduler_unit
+    assert "Environment=WEB_CONCURRENCY=1" in scheduler_unit
+    assert "--maxmemory ${REDIS_MAXMEMORY}" in redis_unit
+    assert "--maxmemory-policy ${REDIS_MAXMEMORY_POLICY}" in redis_unit
+    assert "Environment=REDIS_MAXMEMORY=256mb" in redis_unit
+    assert "Environment=REDIS_MAXMEMORY_POLICY=volatile-ttl" in redis_unit
+
+    for nginx_text in (nginx_site, frontend_nginx):
+        assert "upstream riskhub_backend" in nginx_text
+        assert "keepalive 32;" in nginx_text
+        assert "proxy_pass http://riskhub_backend;" in nginx_text
+        assert 'proxy_set_header Connection "";' in nginx_text
+        assert "gzip on;" in nginx_text
+        assert "public, immutable, max-age=31536000" in nginx_text

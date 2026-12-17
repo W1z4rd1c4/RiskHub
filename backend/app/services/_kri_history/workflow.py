@@ -23,7 +23,11 @@ async def ensure_can_submit_value(db: AsyncSession, user: User, kri: KeyRiskIndi
         check_department_access(kri.risk.department_id, user)
 
 
-async def can_request_history_correction(
+def is_kri_or_parent_risk_archived(kri: KeyRiskIndicator) -> bool:
+    return bool(kri.is_archived or (kri.risk is not None and kri.risk.is_archived))
+
+
+async def _has_history_correction_access(
     db: AsyncSession,
     user: User,
     kri: KeyRiskIndicator,
@@ -34,8 +38,20 @@ async def can_request_history_correction(
     return has_permission(user, "risks", "write") and can_read
 
 
+async def can_request_history_correction(
+    db: AsyncSession,
+    user: User,
+    kri: KeyRiskIndicator,
+    *,
+    can_read_override: bool | None = None,
+) -> bool:
+    if is_kri_or_parent_risk_archived(kri):
+        return False
+    return await _has_history_correction_access(db, user, kri, can_read_override=can_read_override)
+
+
 async def ensure_can_request_history_correction(db: AsyncSession, user: User, kri: KeyRiskIndicator) -> None:
-    if not await can_request_history_correction(db, user, kri):
+    if not await _has_history_correction_access(db, user, kri):
         raise AuthorizationError("Access denied")
 
 

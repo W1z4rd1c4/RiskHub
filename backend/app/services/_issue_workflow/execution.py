@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+from sqlalchemy import or_, select
+
 from app.core.activity_logger import build_change_set
 from app.core.audit.issue import issue_created, issue_linked, issue_updated
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
-from app.core.permissions import can_access_department_id
-from app.models import Issue, IssueRemediationPlan, User
+from app.core.permissions import can_access_department_id, risk_cross_ownership_clause
+from app.models import Control, ControlExecution, Issue, IssueRemediationPlan, KeyRiskIndicator, Risk, User
 from app.models.issue import IssueRemediationStatus, IssueStatus
 from app.schemas.issue import (
     IssueAssignRequest,
     IssueCloseRequest,
+    IssueContextEntityTypeEnum,
     IssueContextualCreate,
     IssueCreate,
     IssueExceptionApproveRequest,
@@ -54,6 +57,76 @@ from app.services._issue_workflow.source_validation import (
 )
 from app.services._issue_workflow.update_plans import build_issue_update_plan
 from app.services.transaction_boundary import commit_service_boundary
+
+
+async def _ensure_can_create_contextual_issue_in_scope(
+    db,
+    *,
+    current_user: User,
+    entity_type: IssueContextEntityTypeEnum,
+    entity_id: int,
+    department_id: int,
+) -> None:
+    if can_access_department_id(current_user, department_id):
+        return
+
+    if entity_type == IssueContextEntityTypeEnum.risk:
+        allowed = (
+            await db.execute(
+                select(Risk.id).where(
+                    Risk.id == entity_id,
+                    or_(
+                        Risk.owner_id == current_user.id,
+                        risk_cross_ownership_clause(
+                            current_user.id,
+                            Risk.id,
+                            include_kri_reporting_owner=False,
+                        ),
+                    ),
+                )
+            )
+        ).scalar_one_or_none()
+        if allowed is not None:
+            return
+    elif entity_type == IssueContextEntityTypeEnum.control:
+        allowed = (
+            await db.execute(
+                select(Control.id).where(
+                    Control.id == entity_id,
+                    Control.control_owner_id == current_user.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if allowed is not None:
+            return
+    elif entity_type == IssueContextEntityTypeEnum.execution:
+        allowed = (
+            await db.execute(
+                select(ControlExecution.id)
+                .join(Control, ControlExecution.control_id == Control.id)
+                .where(
+                    ControlExecution.id == entity_id,
+                    Control.control_owner_id == current_user.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if allowed is not None:
+            return
+    elif entity_type == IssueContextEntityTypeEnum.kri:
+        allowed = (
+            await db.execute(
+                select(KeyRiskIndicator.id)
+                .join(Risk, KeyRiskIndicator.risk_id == Risk.id)
+                .where(
+                    KeyRiskIndicator.id == entity_id,
+                    Risk.owner_id == current_user.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if allowed is not None:
+            return
+
+    raise AuthorizationError("Access denied to this department")
 
 
 async def create_issue_detail(
@@ -156,6 +229,13 @@ async def create_contextual_issue_detail(
             "Contextual source has no department; assign it to a department first",
             code="issue_source_department_missing",
         )
+    await _ensure_can_create_contextual_issue_in_scope(
+        db,
+        current_user=current_user,
+        entity_type=payload.entity_type,
+        entity_id=payload.entity_id,
+        department_id=department_id,
+    )
 
     await validate_user_exists(db, payload.owner_user_id)
     await ensure_owner_assignable(

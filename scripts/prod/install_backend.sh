@@ -150,6 +150,9 @@ docker_run_args=(
   --name "$container_name"
   --restart unless-stopped
   --security-opt no-new-privileges
+  --cap-drop ALL
+  --pids-limit 512
+  --stop-timeout 35
   --add-host host.docker.internal:host-gateway
   "${label_args[@]}"
   "${network_alias_args[@]}"
@@ -163,6 +166,8 @@ docker_run_args+=(
   -v "${RUNTIME_DIR}:${RUNTIME_DIR}:ro"
   --env-file "$BACKEND_ENV"
   -e "ENABLE_SCHEDULER=${enable_scheduler}"
+  -e "API_WORKERS=${workers}"
+  -e "WEB_CONCURRENCY=${workers}"
   "$backend_image"
   uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers "$workers"
 )

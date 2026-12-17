@@ -460,6 +460,8 @@ def test_prod_install_and_release_gates_assert_minimal_backend_artifact_contract
         assert "bootstrap_sso_user.py" in text
         assert "bootstrap_local_users.py" in text
         assert "identity_installation.py" in text
+        assert "identity_preflight.py" in text
+        assert "identity_restore.py" in text
         assert "local_recovery.py" in text
         assert "local_auth_keys.py" in text
         assert "revoke_refresh_sessions.py" in text
@@ -2155,3 +2157,24 @@ def test_bootstrap_external_id_operator_contract_is_documented() -> None:
     ).lower()
     assert "bootstrap admin/cro external ids are distinct" in checklist_text
     assert "correspondence to the configured email/upn is verified" in checklist_text
+
+
+def test_rollback_and_prod_installers_preserve_workers_and_hardening_flags() -> None:
+    rollback_text = _script_text("rollback.sh")
+    assert 'api_workers="$(envfile_get "$BACKEND_ENV" "API_WORKERS" || true)"' in rollback_text
+    assert '--workers "$api_workers"' in rollback_text
+
+    backend_text = _script_text("install_backend.sh")
+    assert "--cap-drop ALL" in backend_text
+    assert "--pids-limit" in backend_text
+    assert "--stop-timeout 35" in backend_text
+    assert 'WEB_CONCURRENCY=${workers}' in backend_text
+
+    redis_text = _script_text("install_redis.sh")
+    assert "--cap-drop ALL" in redis_text
+    assert "--pids-limit" in redis_text
+    assert "--stop-timeout 35" in redis_text
+
+    redis_entrypoint = _read(REPO_ROOT / "docker" / "redis" / "entrypoint.sh")
+    assert '--maxmemory "${REDIS_MAXMEMORY:-256mb}"' in redis_entrypoint
+    assert '--maxmemory-policy "${REDIS_MAXMEMORY_POLICY:-volatile-ttl}"' in redis_entrypoint

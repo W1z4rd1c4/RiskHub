@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useFeedback } from '@/hooks/useFeedback';
-import { parseUpdateResult } from '@/lib/approvalUi';
+import { isApprovalCreatedResponse, parseUpdateResult } from '@/lib/approvalUi';
 import { ApiClientError } from '@/services/apiClient';
 import { controlApi } from '@/services/controlApi';
 import { logError } from '@/services/logger';
@@ -59,6 +59,7 @@ interface UseControlFormWorkflowArgs {
     onSuccess?: (
         controlId: number,
         acceptNavigation?: () => void,
+        savedControl?: Control,
     ) => void | Promise<void>;
     /** Entity page shown after an approval-routed edit (D12 / PM-2); defaults to the control. */
     approvalReturnTo?: string;
@@ -131,6 +132,7 @@ export function useControlFormWorkflow({ initialData, isEdit, onSuccess, approva
             setError(null);
 
             let controlId = initialData?.id;
+            let savedControl: Control | undefined;
 
             if (isEdit && initialData) {
                 const result = await controlApi.updateControl(initialData.id, formData as ControlUpdate);
@@ -145,9 +147,13 @@ export function useControlFormWorkflow({ initialData, isEdit, onSuccess, approva
                     });
                     return;
                 }
+                if (!isApprovalCreatedResponse(result)) {
+                    savedControl = result;
+                }
             } else {
                 const newControl = await controlApi.createControl(formData as ControlCreate);
                 controlId = newControl.id;
+                savedControl = newControl;
             }
 
             if (controlId && selectedRiskId) {
@@ -170,7 +176,7 @@ export function useControlFormWorkflow({ initialData, isEdit, onSuccess, approva
 
             acceptCurrentSnapshot(submittedSnapshot);
             if (onSuccess && controlId) {
-                await onSuccess(controlId, () => acceptCurrentSnapshot(submittedSnapshot));
+                await onSuccess(controlId, () => acceptCurrentSnapshot(submittedSnapshot), savedControl);
             } else if (controlId) {
                 void navigate(`/controls/${controlId}`);
             } else {

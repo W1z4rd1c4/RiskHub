@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends
 
 from app.models import User
@@ -101,7 +103,8 @@ async def get_recent_logs(
         lines: Number of recent lines to return (max 500)
         level: Optional filter by log level (DEBUG, INFO, WARNING, ERROR)
     """
-    return _read_log_file(
+    return await asyncio.to_thread(
+        _read_log_file,
         log_filename="app.json.log",
         max_lines=min(lines, 500),
         filter_key="level" if level else None,
@@ -123,7 +126,8 @@ async def get_audit_logs(
         lines: Number of recent lines to return (max 1000)
         event_type: Optional filter by event name (action)
     """
-    return _read_log_file(
+    return await asyncio.to_thread(
+        _read_log_file,
         log_filename="audit.json.log",
         max_lines=min(lines, 1000),
         filter_key="event" if event_type else None,

@@ -86,12 +86,14 @@ async def create_risk_edit_approval_if_required(
 
     scenario_policy = None
     if is_priority_risk_edit:
-        scenario_policy = await load_approval_scenario_policy(
+        loaded_policy = await load_approval_scenario_policy(
             db,
             "risk_edit_priority",
             default_roles=list(APPROVER_ROLES),
         )
-        if not scenario_policy.requires_approval:
+        if loaded_policy.requires_approval:
+            scenario_policy = loaded_policy
+        elif not has_sensitive:
             return None
 
     existing = await db.execute(
@@ -143,7 +145,7 @@ async def create_risk_edit_approval_if_required(
     )
 
     response = build_approval_queued_response(
-        message="Change requires approval" + (" (priority risk)" if is_priority_risk_edit else ""),
+        message="Change requires approval" + (" (priority risk)" if scenario_policy is not None else ""),
         approval_id=approval.id,
         action_type="edit",
         pending_fields=list(pending_changes.keys()),

@@ -1,5 +1,8 @@
 import type { kriApi } from '@/services/kriApi';
-const { getHistoryMock } = vi.hoisted(() => ({ getHistoryMock: vi.fn<typeof kriApi.getHistory>() }));
+const { getHistoryMock, getKriMock } = vi.hoisted(() => ({
+    getHistoryMock: vi.fn<typeof kriApi.getHistory>(),
+    getKriMock: vi.fn<typeof kriApi.getKRI>(),
+}));
 import type * as Actualreactrouterdom from 'react-router-dom';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -17,18 +20,7 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('@/services/kriApi', () => ({
     kriApi: {
-        getKRI: vi.fn().mockResolvedValue({
-            id: 9,
-            risk_id: null,
-            metric_name: 'Liquidity buffer',
-            current_value: 90,
-            lower_limit: 80,
-            upper_limit: 100,
-            unit: '%',
-            breach_status: 'within',
-            is_archived: false,
-            capabilities: { can_request_history_correction: true },
-        }),
+        getKRI: getKriMock,
         getHistory: getHistoryMock,
     },
 }));
@@ -68,6 +60,8 @@ vi.mock('@/components/kri/KRIHistoryEditModal', () => ({
     ),
 }));
 
+import { kriFixture } from '../__tests__/pageFixtures';
+
 const historyResponse = {
     items: [{
         id: 3,
@@ -92,6 +86,18 @@ const historyResponse = {
 describe('KRI detail history outcomes', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        getKriMock.mockResolvedValue(kriFixture({
+            id: 9,
+            risk_id: undefined,
+            metric_name: 'Liquidity buffer',
+            current_value: 90,
+            lower_limit: 80,
+            upper_limit: 100,
+            unit: '%',
+            breach_status: 'within',
+            is_archived: false,
+            capabilities: { can_request_history_correction: true },
+        }));
     });
 
     it.each([403, 404])(
@@ -132,6 +138,52 @@ describe('KRI detail history outcomes', () => {
         expect(within(denied).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
         },
     );
+
+    it('never allows history correction on an archived KRI even when history capabilities report true', async () => {
+        getKriMock.mockResolvedValueOnce(kriFixture({
+            id: 9,
+            risk_id: undefined,
+            metric_name: 'Archived Liquidity buffer',
+            current_value: 90,
+            lower_limit: 80,
+            upper_limit: 100,
+            unit: '%',
+            breach_status: 'within',
+            is_archived: true,
+            capabilities: { can_request_history_correction: false },
+        }));
+        getHistoryMock.mockResolvedValueOnce(historyResponse);
+
+        render(<MemoryRouter><KRIDetailPage /></MemoryRouter>);
+
+        expect(await screen.findByRole('heading', { name: 'Archived Liquidity buffer' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('tab', { name: /History/ }));
+        expect(await screen.findByText('91 %')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Request correction' })).not.toBeInTheDocument();
+    });
+
+    it('fails closed when KRI detail denies history correction while history capabilities allow it', async () => {
+        getKriMock.mockResolvedValueOnce(kriFixture({
+            id: 9,
+            risk_id: undefined,
+            metric_name: 'Restricted Liquidity buffer',
+            current_value: 90,
+            lower_limit: 80,
+            upper_limit: 100,
+            unit: '%',
+            breach_status: 'within',
+            is_archived: false,
+            capabilities: { can_request_history_correction: false },
+        }));
+        getHistoryMock.mockResolvedValueOnce(historyResponse);
+
+        render(<MemoryRouter><KRIDetailPage /></MemoryRouter>);
+
+        expect(await screen.findByRole('heading', { name: 'Restricted Liquidity buffer' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('tab', { name: /History/ }));
+        expect(await screen.findByText('91 %')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Request correction' })).not.toBeInTheDocument();
+    });
 
     it('announces the page-level first load with the shared page LoadingState (#191)', async () => {
         render(<MemoryRouter><KRIDetailPage /></MemoryRouter>);

@@ -1014,3 +1014,93 @@ async def test_update_kri_supports_patch_with_put_alias(
     assert put_resp.status_code == 200
     await db_session.refresh(test_kri_for_api)
     assert test_kri_for_api.description == "Put description"
+
+
+@pytest.mark.asyncio
+async def test_record_value_rejects_archived_kri_and_archived_parent_risk(
+    auth_client: AsyncClient,
+    db_session: AsyncSession,
+    test_department: Department,
+    test_user: User,
+):
+    active_risk = Risk(
+        risk_id_code="R-VAL-ARCH-KRI",
+        name="Active Risk With Archived KRI",
+        process="Test Process",
+        description="Risk hosting an archived KRI",
+        category="Test",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+        status=RiskStatus.active.value,
+        is_archived=False,
+    )
+    archived_risk = Risk(
+        risk_id_code="R-VAL-ARCH-PARENT",
+        name="Archived Parent Risk For KRI Value",
+        process="Test Process",
+        description="Archived risk hosting a live KRI",
+        category="Test",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+        status=RiskStatus.active.value,
+        is_archived=True,
+    )
+    db_session.add_all([active_risk, archived_risk])
+    await db_session.flush()
+
+    archived_kri = KeyRiskIndicator(
+        risk_id=active_risk.id,
+        metric_name="Archived KRI",
+        description="Archived KRI must reject value submission",
+        current_value=50.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        frequency=KRIFrequency.monthly.value,
+        is_archived=True,
+    )
+    live_kri_of_archived_risk = KeyRiskIndicator(
+        risk_id=archived_risk.id,
+        metric_name="Live KRI of Archived Risk",
+        description="KRI under archived parent risk must reject value submission",
+        current_value=50.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        frequency=KRIFrequency.monthly.value,
+        is_archived=False,
+    )
+    db_session.add_all([archived_kri, live_kri_of_archived_risk])
+    await db_session.commit()
+    await db_session.refresh(archived_kri)
+    await db_session.refresh(live_kri_of_archived_risk)
+
+    archived_kri_resp = await auth_client.post(
+        f"/api/v1/kris/{archived_kri.id}/values",
+        json={"value": 75.0},
+    )
+    assert archived_kri_resp.status_code == 409
+
+    archived_parent_resp = await auth_client.post(
+        f"/api/v1/kris/{live_kri_of_archived_risk.id}/values",
+        json={"value": 75.0},
+    )
+    assert archived_parent_resp.status_code == 409
+    assert "archived risk" in archived_parent_resp.json()["detail"].lower()
+
+    history_count = await db_session.scalar(
+        select(func.count())
+        .select_from(KRIValueHistory)
+        .where(KRIValueHistory.kri_id.in_([archived_kri.id, live_kri_of_archived_risk.id]))
+    )
+    assert history_count == 0

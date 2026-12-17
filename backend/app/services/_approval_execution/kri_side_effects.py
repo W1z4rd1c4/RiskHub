@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models import ApprovalRequest, KeyRiskIndicator, User, VendorKRILink
 
+from .helpers import archived_resource_auto_rejection
 from .kri_generic_edit import _apply_kri_generic_edit
 from .kri_history_correction import _apply_kri_history_correction
 from .kri_value_submission import _apply_kri_value_submission
@@ -79,6 +80,15 @@ async def _apply_edit_kri(
     if not kri:
         logger.warning("Approval #%s: KRI %s no longer exists", approval.id, approval.resource_id)
         return SideEffectResult.auto_rejected("Resource was deleted before approval could be applied.")
+    if kri.is_archived:
+        return archived_resource_auto_rejection(approval, resource_label="KRI", logger=logger)
+    if kri.risk is not None and kri.risk.is_archived:
+        return archived_resource_auto_rejection(
+            approval,
+            resource_label="KRI parent Risk",
+            reason="Parent Risk was archived before approval could be applied.",
+            logger=logger,
+        )
 
     edit_kind = classify_kri_edit_kind(changes)
     handler = KRI_EDIT_HANDLERS[edit_kind]

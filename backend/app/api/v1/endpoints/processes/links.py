@@ -40,7 +40,7 @@ async def list_process_asset_links_route(
 async def list_process_risk_links_route(
     process_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_permission("processes", "read")),
+    current_user: User = Depends(deps.get_current_user),
 ):
     """The Process-end read of the Risk<->Process Link relation (issue #47, read-only)."""
     return await list_process_risk_links(db, process_id=process_id, current_user=current_user)

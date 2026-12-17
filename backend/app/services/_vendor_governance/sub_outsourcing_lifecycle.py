@@ -227,6 +227,9 @@ async def restore_vendor_sub_outsourcing_detail(
     vendor = await assert_sub_outsourcing_vendor_readable(
         db, vendor_id=vendor_id, current_user=current_user
     )
+    from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+    await assert_no_pending_vendor_mutation(db, vendor_id=vendor.id)
     changes = audit_vendor_sub_outsourcing.vendor_sub_outsourcing_restore_changes(entry)
     apply_vendor_child_archive(vendor=vendor, child=entry, actor=current_user, restore=True)
 

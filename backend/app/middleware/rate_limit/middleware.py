@@ -131,6 +131,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return True
         return self._is_fail_closed_path(request=request, path=path)
 
+    PROBE_EXEMPT_PATHS = frozenset({"/api/v1/livez", "/api/v1/readyz"})
+
     async def dispatch(
         self,
         request: Request,
@@ -139,6 +141,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not self.enabled:
             return await call_next(request)
         if request.method == "OPTIONS":
+            return await call_next(request)
+        if request.method in {"GET", "HEAD"} and request.url.path in self.PROBE_EXEMPT_PATHS:
             return await call_next(request)
 
         now = time.time()

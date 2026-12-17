@@ -248,8 +248,11 @@ async def respond_to_questionnaire_clarification(
     current_user: User,
     response_message: str,
 ) -> RiskQuestionnaireClarification:
-    if questionnaire.assigned_to_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Only the Risk Owner can respond to clarifications")
+    if not can_act_on_questionnaire(current_user, questionnaire):
+        raise HTTPException(
+            status_code=403,
+            detail="Only the Risk Owner or owning Department Head can respond to clarifications",
+        )
 
     result = await db.execute(
         select(RiskQuestionnaireClarification)

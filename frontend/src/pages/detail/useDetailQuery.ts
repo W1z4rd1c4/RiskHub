@@ -45,6 +45,7 @@ export function useDetailQuery<T>({
         retry: (failureCount, error) => !isSingleRecordUnavailableError(error) && failureCount < 1,
         staleTime: DETAIL_QUERY_STALE_TIME_MS,
     });
+    const { refetch: queryRefetch } = detailQuery;
 
     const setResource = useCallback(
         (resource: T | null) => {
@@ -56,8 +57,8 @@ export function useDetailQuery<T>({
     );
 
     const refetch = useCallback(async () => {
-        await detailQuery.refetch();
-    }, [detailQuery]);
+        await queryRefetch();
+    }, [queryRefetch]);
 
     const mustClearResource = isSingleRecordUnavailableError(detailQuery.error);
     const resource = mustClearResource ? null : detailQuery.data ?? null;

@@ -28,6 +28,10 @@ async def test_client_uses_a_bounded_blocking_pool_from_the_settings() -> None:
         assert pool.max_connections == 7
         assert pool.timeout == 0.5
         assert pool.connection_kwargs["decode_responses"] is True
+        assert pool.connection_kwargs["socket_connect_timeout"] == 0.5
+        assert pool.connection_kwargs["socket_timeout"] == 0.5
+        assert pool.connection_kwargs["health_check_interval"] == 30
+        assert pool.connection_kwargs["retry_on_timeout"] is False
     finally:
         await client.aclose()
 

@@ -219,4 +219,33 @@ describe('useDetailQuery', () => {
         expect(load).not.toHaveBeenCalled();
         expect(screen.getByTestId('outcome')).toHaveTextContent('unavailable');
     });
+
+    it('preserves refetch callback identity across re-renders while the query remains mounted', async () => {
+        const load = vi.fn<(id: number, signal?: AbortSignal) => Promise<{ name: string }>>()
+            .mockResolvedValue({ name: 'Stable Refetch Detail' });
+        const observedRefetches: Array<() => Promise<void>> = [];
+
+        function RefetchIdentityProbe({ tick }: { tick: number }) {
+            const state = useDetailQuery<{ name: string }>({
+                entity: 'test-detail',
+                rawId: '13',
+                load,
+            });
+            observedRefetches.push(state.refetch);
+            return <output data-testid="probe">{`${tick}:${state.resource?.name ?? 'none'}`}</output>;
+        }
+
+        const wrapper = createWrapper();
+        const { rerender } = render(<RefetchIdentityProbe tick={1} />, { wrapper });
+
+        await waitFor(() => {
+            expect(screen.getByTestId('probe')).toHaveTextContent('1:Stable Refetch Detail');
+        });
+        const settledRefetch = observedRefetches.at(-1);
+        expect(settledRefetch).toBeTypeOf('function');
+
+        rerender(<RefetchIdentityProbe tick={2} />);
+        expect(screen.getByTestId('probe')).toHaveTextContent('2:Stable Refetch Detail');
+        expect(observedRefetches.at(-1)).toBe(settledRefetch);
+    });
 });

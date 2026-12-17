@@ -7,7 +7,7 @@ import { useFeedback } from '@/hooks/useFeedback';
 import { useTranslation } from '@/i18n/hooks';
 import { parseUpdateResult } from '@/lib/approvalUi';
 import { KRI_HISTORY_PAGE_SIZE } from '@/lib/kriHistory';
-import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { resolveCapability, resolveCapabilityFlag } from '@/lib/capabilities';
 import { ApiClientError, apiClient, isSingleRecordUnavailableError } from '@/services/apiClient';
 import { kriApi } from '@/services/kriApi';
 import { logError } from '@/services/logger';
@@ -347,9 +347,13 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
 
     const dueDate = kri?.required_due_date ? new Date(kri.required_due_date) : null;
     const isOverdue = (kri?.days_overdue ?? 0) > 0;
-    const canRequestHistoryCorrection =
-        resolveCapabilityFlag(kri?.capabilities, 'can_request_history_correction') ||
-        resolveCapabilityFlag(historyCapabilities, 'can_request_correction');
+    const kriCorrectionCapability = kri?.capabilities?.can_request_history_correction;
+    const historyCorrectionCapability = historyCapabilities?.can_request_correction;
+    const canRequestHistoryCorrection = Boolean(kri && !kri.is_archived) && (
+        typeof kriCorrectionCapability === 'boolean' && typeof historyCorrectionCapability === 'boolean'
+            ? kriCorrectionCapability && historyCorrectionCapability
+            : resolveCapability(kriCorrectionCapability ?? historyCorrectionCapability)
+    );
     const canRecordValue = resolveCapabilityFlag(
         kri?.capabilities,
         'can_submit_value',
