@@ -192,3 +192,30 @@ export const integrationSchema = z.object({
     checks: z.record(z.string(), z.record(z.string(), z.enum(['pending', 'verified', 'failed', 'transient']))),
     can_approve: z.boolean(),
 });
+
+export const integrationLimitsSchema = z.object({
+    revision: z.number().int().nonnegative(),
+    blocked: z.array(z.string()),
+    choices: z.array(z.string()),
+});
+
+export const linkedAccountsSchema = z.array(z.object({
+    connection: z.string().uuid(),
+    reference: z.string(),
+    account: z.string(),
+    email: z.string(),
+    active: z.boolean(),
+    created_at: z.string(),
+    last_used: z.string().nullable(),
+    surface: z.string().nullable(),
+}));
+
+export const integrationActivitySchema = z.array(z.object({
+    reference: z.string().nullable(),
+    correlation: z.string().uuid(),
+    occurred_at: z.string(),
+    actor: z.string().nullable(),
+    surface: z.string(),
+    operation: z.string(),
+    outcome: z.string(),
+}));

@@ -9,6 +9,11 @@ activity_log,get_actors,GET,/activity-log/actors,read,389
 activity_log,get_entity_types,GET,/activity-log/entity-types,read,389
 admin,get_ai_integration,GET,/admin/ai-integration,read,358
 admin,configure_ai_integration,POST,/admin/ai-integration,change,358
+admin,get_ai_activity,GET,/admin/ai-integration/activity,read,366
+admin,get_ai_connections,GET,/admin/ai-integration/connections,read,366
+admin,disconnect_ai_connection,POST,/admin/ai-integration/connections/{connection_id}/disconnect,change,366
+admin,get_ai_limits,GET,/admin/ai-integration/limits,read,365
+admin,restrict_ai_access,POST,/admin/ai-integration/limits,change,365
 admin,get_admin_console_capabilities,GET,/admin/capabilities,read,399
 admin,break_glass_enable_directory_user,POST,/admin/directory/break-glass-enable/{user_id},handoff,397
 admin,check_all_directory_users,POST,/admin/directory/check-all,change,396
@@ -18,7 +23,7 @@ admin,fix_orphan_mappings,POST,/admin/fix-orphans,change,400
 admin,get_system_health,GET,/admin/health,read,399
 admin,get_scheduler_status,GET,/admin/jobs/status,read,399
 admin,get_technical_logs,GET,/admin/logs,read,399
-admin,get_audit_logs,GET,/admin/logs/audit,read,366
+admin,get_audit_logs,GET,/admin/logs/audit,read,399
 admin,get_log_config,GET,/admin/logs/config,read,399
 admin,update_log_config,POST,/admin/logs/config,change,399
 admin,get_recent_logs,GET,/admin/logs/recent,read,399

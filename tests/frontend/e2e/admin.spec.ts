@@ -79,6 +79,27 @@ test.describe('Admin Console', () => {
             await expect(region).toBeVisible({ timeout: 15000 });
         });
 
+        test('can inspect restrictions and cancel them from the keyboard', async ({ page }) => {
+            await page.goto('/admin?tab=integration');
+            const access = page.getByRole('button', { name: /Access limits|Omezení přístupu/i });
+            await expect(access).toBeVisible({ timeout: 15000 });
+            await access.focus();
+            await page.keyboard.press('Enter');
+            const readOnly = page.getByRole('checkbox', { name: /Block changes and exports|Blokovat změny a exporty/i });
+            await expect(readOnly).not.toBeChecked();
+            await readOnly.focus();
+            await page.keyboard.press('Space');
+            await expect(readOnly).toBeChecked();
+            const save = page.getByRole('button', { name: /Save limits|Uložit omezení/i });
+            await save.click();
+            await expect(page.getByText(/Apply the selected restrictions|Použít zvolená omezení/i)).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(save).toBeFocused();
+            await page.getByRole('button', { name: /Discard edits|Zahodit úpravy/i }).click();
+            await expect(readOnly).not.toBeChecked();
+            await expect(save).toBeDisabled();
+        });
+
         test('can inspect private integration setup and cancel a change from the keyboard', async ({ page }) => {
             await page.goto('/admin?tab=integration');
             const tab = page.getByRole('tab', { name: /AI Integration|Integrace AI/i });

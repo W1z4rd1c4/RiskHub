@@ -42,11 +42,13 @@ class Candidate(BaseModel):
 
 class PersonalLink(BaseModel):
     connection: UUID
+    reference: str
     active: bool
     created_at: datetime
     last_used: datetime | None
     surface: str | None
     permissions: list[str]
+    reauthenticate: bool
 
 
 class Applications(BaseModel):

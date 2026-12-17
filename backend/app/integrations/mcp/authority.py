@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.identity_policy import can_authenticate_user
 from app.core.local_session import native_identity_selected
-from app.core.permissions import get_effective_permissions
 from app.core.security import TokenDecodeError, decode_access_token
 from app.models import LocalAuthFactor, User
 from app.models.plugin import PluginConnection, PluginPolicy
@@ -20,6 +20,7 @@ from app.services._local_auth.common import local_user_ready
 from app.services._local_auth.factor_policy import evaluate_factor_policy
 from app.services._local_auth.sessions import validate_native_session
 from app.services.identity_installation import IdentityBindingError, validate_installation_binding
+from app.services.plugin_access import attenuate, baseline
 
 from .registration import Registration
 
@@ -32,14 +33,9 @@ def digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def baseline(user: User) -> dict:
-    return {
-        "permissions": get_effective_permissions(user),
-        "role": user.role.name,
-        "department": user.department_id,
-        "manager": user.manager_id,
-        "scope": user.access_scope.value,
-    }
+def reference(identifier: str) -> str:
+    """A stable display label shared by the personal and admin screens."""
+    return "RH-" + digest(identifier)[:10].upper()
 
 
 async def identity_binding(db: AsyncSession, settings: Settings, user: User) -> str:
@@ -89,6 +85,14 @@ async def consent_identity(db: AsyncSession, settings: Settings, actor: User, au
             when = datetime.fromtimestamp(stamp, tz=UTC)
         if not timedelta() <= utc_now() - when <= timedelta(minutes=10):
             raise LinkDenied
+        previous = await db.scalars(
+            select(PluginConnection.baseline).where(
+                PluginConnection.user_id == user.id,
+                PluginConnection.expires_at > utc_now(),
+            )
+        )
+        if any(grant.get("changed", 0) >= int(when.timestamp()) for grant in previous):
+            raise LinkDenied
     except (TokenDecodeError, ValueError, OverflowError, OSError) as exc:
         raise LinkDenied from exc
     return user, identity
@@ -119,4 +123,5 @@ async def current_actor(
         raise LinkDenied
     if link.identity != await identity_binding(db, settings, user):
         raise LinkDenied
+    link.baseline = attenuate(link.baseline, baseline(user, policy.blocked))
     return user, link

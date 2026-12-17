@@ -12,6 +12,14 @@ secure sign-in flow. Keep login details, codes and tokens out of messages.
 
 ## Read and explain
 
+- Use `riskhub_identity` for the connected account. If it reports that fresh authentication
+  is needed, continue unaffected tasks. Use RiskHub sign-in to link again for the added rights.
+- Select a module tool such as `riskhub_risks` and an advertised action such as
+  `list_risks`. Use `riskhub_describe` with `risks.list_risks` for accepted inputs.
+  Supply only the action, its named parameters and the optional response language.
+  Request another page when relevant. Treat `clarify` as a request to choose among
+  the returned business references. Never infer the contents of a denied response.
+
 - Use the language of the request. Preserve recorded wording unless asked to translate.
   Use the current account and its visible records. Follow server-provided capabilities.
 - Search within the relevant register. Resolve an unambiguous reference directly.

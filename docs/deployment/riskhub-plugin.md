@@ -122,6 +122,26 @@ skill, tool discovery and the identity of the connected user before release. Nev
 publish to a public marketplace. Keep the integration unavailable if the client
 rejects the package or the agreed security properties cannot be demonstrated.
 
+## Operate linked accounts
+
+From **Admin Console → AI Integration** a Platform Admin can open the following sections.
+
+- **Linked accounts** lists the account, connection reference, time and last client.
+  Match the reference in the person's Connected Applications screen before disconnecting.
+  Disconnecting one link leaves other links and ordinary browser sessions active.
+- **Plugin activity** gives the time, actor when known, surface, outcome and correlation
+  reference. The list excludes business records, input values, credentials and chat text.
+- **Access limits** lets the admin block individual actions, whole tool modules,
+  changes and exports, or all data except account information. Review the checkboxes
+  and confirm. These restrictions do not grant rights or change web access.
+  A module limit disables that tool family. Use the account-only restriction to
+  stop all business results, including reports that span several modules.
+
+Narrowing takes effect when the change commits. Removing a restriction allows a
+freshly authenticated link to use the restored right. Older links keep the narrower
+permission set. To recover access, sign in again and link the account. Disconnect
+superseded links after checking the new one.
+
 ## Disable and recover
 
 **Disable integration** invalidates the existing connection generation. It leaves web

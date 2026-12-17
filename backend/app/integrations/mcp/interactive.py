@@ -31,6 +31,7 @@ class Invocation:
     registration: Registration
     policy: PluginPolicy
     request_hash: str
+    settings: Settings
 
 
 def verify_interaction(config: Registration, raw: str, access: str, request_hash: str) -> dict:
@@ -101,4 +102,4 @@ async def authenticate(
         raise LinkDenied from exc
     link.last_used = now
     link.surface = evidence["surface"]
-    return Invocation(user, link, evidence["surface"], registration, policy, request_hash)
+    return Invocation(user, link, evidence["surface"], registration, policy, request_hash, settings)

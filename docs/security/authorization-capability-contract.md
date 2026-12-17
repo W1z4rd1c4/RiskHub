@@ -8,6 +8,13 @@ setup succeeds and a person links their own account. Disabling rotates the insta
 epoch, invalidating all earlier connections. Re-enabling an unchanged installation
 allows people to create new links. A changed registration requires fresh approval.
 
+A plugin call is bounded by the signed-in grant, current authority and installation
+limits. Web role and account changes reduce active grants in the same transaction.
+The plugin checks the intersection again on use and renewal. Department, manager,
+ownership, archive and field rules run through the same endpoint dependencies and
+response models as the browser. The Platform Admin can review connection and
+request metadata without receiving business evidence from another account.
+
 Connected Applications shows only the authenticated person's grants.
 Approval requires a recent native or Entra sign-in bound to the installation,
 a valid browser session, a one-time request, the trusted Origin and CSRF proof.

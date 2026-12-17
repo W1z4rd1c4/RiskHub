@@ -3,6 +3,7 @@
  "last_reviewed": "2026-10-02",
  "last_architecture_refactor_reviewed": "2026-12-17",
  "architecture_refactor_notes": [
+  "2026-12-17 — Private MCP read tools use the registered web route guards and response projections. Existing grants lose removed role and scope access. New or restored rights require another sign-in. Only Platform Admin can reduce integration limits, inspect link activity or revoke another account’s link.",
   "2026-12-17 — Connected Applications grants require a recent installation-bound sign-in, browser consent and PKCE. Private MCP requests require a separate personal token and single-use interactive proof. Global sign-out, security events and individual disconnect revoke the affected links.",
   "2026-12-17 — Platform Admin alone may inspect and change AI Integration settings. Access requires an approved installation-bound registration. Each disablement invalidates the previous grant epoch.",
   "2026-12-16 — Asset, Process and Vendor detail navigation uses resolved names and target read permissions. Record checks, editing rights and approval rules are unchanged.",

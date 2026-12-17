@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { IntegrationAccess } from './IntegrationAccess';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -25,7 +26,10 @@ export function IntegrationPanel() {
     const mutation = useMutation({
         mutationFn: adminApi.configureIntegration,
         onMutate: () => queryClient.cancelQueries({ queryKey }),
-        onSuccess: (next) => queryClient.setQueryData(queryKey, next),
+        onSuccess: (next) => {
+            queryClient.setQueryData(queryKey, next);
+            void queryClient.invalidateQueries({ queryKey, predicate: (entry) => entry.queryKey.length > 1 });
+        },
         onError: () => { void queryClient.invalidateQueries({ queryKey }); },
         onSettled: () => setPending(null),
     });
@@ -98,6 +102,7 @@ export function IntegrationPanel() {
                     {data.enabled ? t('integration.actions.disable') : t('integration.actions.enable')}
                 </Button>
             </div>
+            <IntegrationAccess />
             {pending && (
                 <ConfirmDialog
                     isOpen

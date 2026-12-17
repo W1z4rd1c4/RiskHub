@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.datetime_utils import utc_now
 from app.models import User
 from app.models.plugin import PluginConnection, PluginEvent
+from app.services.plugin_access import account_changed
 
 
 async def invalidate_personal_links(
@@ -25,7 +26,7 @@ async def invalidate_personal_links(
         and user.is_active
         and not (user.local_suspended or user.local_recovery_pending or user.restore_quarantined)
     ):
-        # Current authority is intersected with the grant on every call.
+        await account_changed(db, user)
         return
     event = reason.split(":", 1)[0][:32]
     affected = await db.scalars(

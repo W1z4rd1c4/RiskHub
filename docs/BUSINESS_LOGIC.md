@@ -44,6 +44,12 @@ Use this document as policy truth. Use the guides below for operational workflow
 
 ### Personal connections
 
+RiskHub checks the same visible rows and actions for a deployment's personal tools
+as for the web app. Additional installation limits can narrow linked access.
+A restored right requires a fresh authenticated link. For example, removing and
+restoring Risk read access does not reopen an existing link to the register.
+Department filters, cross-ownership and archived records retain their web rules.
+
 Only the Platform Admin may approve the [private integration](deployment/riskhub-plugin.md).
 A user decides whether to link their own account to that workspace. Each link has
 its own lifetime. Disconnecting one leaves other connections and web sessions

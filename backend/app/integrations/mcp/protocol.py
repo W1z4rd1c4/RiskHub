@@ -18,7 +18,7 @@ from .interactive import authenticate
 from .links import event
 from .policy import active_registration
 from .registration import PLUGIN_VERSION
-from .tools import ToolDenied, call, descriptors
+from .tools import ToolDenied, ToolFailed, call, descriptors
 from .web import NO_STORE, bounded
 
 router = APIRouter(include_in_schema=False)
@@ -167,8 +167,9 @@ async def mcp(
         return Response(status_code=401, headers={**NO_STORE, "WWW-Authenticate": challenge})
     try:
         outcome = await call(db, invocation, name, arguments)
-    except ToolDenied:
-        event(db, "tools.call", "denied", invocation.link, surface=invocation.surface)
+    except (ToolDenied, ToolFailed) as exc:
+        outcome_name = "failed" if isinstance(exc, ToolFailed) else "denied"
+        event(db, "tools.call", outcome_name, invocation.link, surface=invocation.surface)
         await commit_service_transaction(db)
         return result(identifier, {"isError": True, "content": [{"type": "text", "text": "Action unavailable."}]})
     event(db, outcome.operation, outcome.outcome, invocation.link, surface=invocation.surface, target=outcome.target)

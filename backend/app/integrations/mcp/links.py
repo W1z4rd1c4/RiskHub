@@ -14,10 +14,11 @@ from app.core.config import Settings
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.models import User
 from app.models.plugin import PluginConnection, PluginCredential, PluginEvent, PluginLinkRequest, PluginPolicy
+from app.services.plugin_access import attenuate, baseline, reauthentication_required
 from app.services.transaction_boundary import commit_service_transaction
 
 from . import oauth
-from .authority import LinkDenied, active, baseline, consent_identity, current_actor, digest
+from .authority import LinkDenied, active, consent_identity, current_actor, digest, reference
 from .policy import active_registration
 from .registration import Registration
 
@@ -111,7 +112,7 @@ async def decide(
             user_id=user.id,
             epoch=policy.epoch,
             registration=registration.fingerprint(),
-            baseline=baseline(user),
+            baseline=baseline(user, policy.blocked),
             identity=identity,
             generation=0,
             expires_at=utc_now() + timedelta(seconds=90),
@@ -217,13 +218,21 @@ async def list_personal(db: AsyncSession, settings: Settings, user: User, key: s
         "connections": [
             {
                 "connection": row.id,
+                "reference": reference(row.id),
                 "active": bool(setup and active(row, *setup)),
                 "created_at": coerce_utc(row.created_at),
                 "last_used": coerce_utc(row.last_used),
                 "surface": row.surface,
-                "permissions": sorted(set(row.baseline["permissions"]) & set(baseline(user)["permissions"]))
+                "permissions": attenuate(row.baseline, baseline(user, setup[0].blocked))["permissions"]
                 if setup and active(row, *setup)
                 else [],
+                "reauthenticate": bool(
+                    setup
+                    and active(row, *setup)
+                    and reauthentication_required(
+                        user, attenuate(row.baseline, baseline(user, setup[0].blocked)), setup[0].blocked
+                    )
+                ),
             }
             for row in rows
         ],

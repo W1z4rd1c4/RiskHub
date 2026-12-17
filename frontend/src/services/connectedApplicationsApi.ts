@@ -6,11 +6,13 @@ const root = '/auth/connections';
 
 const application = z.object({
     connection: z.string().uuid(),
+    reference: z.string(),
     active: z.boolean(),
     created_at: z.string(),
     last_used: z.string().nullable(),
     surface: z.enum(['chatgpt', 'codex']).nullable(),
     permissions: z.array(z.string()),
+    reauthenticate: z.boolean(),
 });
 
 const personal = z.object({

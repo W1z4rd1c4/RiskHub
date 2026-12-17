@@ -74,11 +74,12 @@ export function ConnectedApplications({ account }: { account: number }) {
             {available && !pending && connections.length === 0 && <p className="text-sm">{t('connections.empty')}</p>}
             {connections.map((item) => {
                 const client = item.surface === 'codex' ? 'Codex' : item.surface === 'chatgpt' ? 'ChatGPT' : t('connections.private');
-                const label = t('connections.linked', { client, when: format.dateTime(item.created_at) });
+                const label = t('connections.linked', { client, when: format.dateTime(item.created_at) }) + ' · ' + item.reference;
                 return (
                     <article key={item.connection} className="space-y-2 rounded-lg border p-4 text-sm">
                         <h3 className="font-semibold">{label}</h3>
                         <p>{item.active ? t('connections.active') : t('connections.inactive')}</p>
+                        {item.reauthenticate && <InlineMessage tone="info">{t('connections.reauthenticate')}</InlineMessage>}
                         {item.last_used && <p>{t('connections.used', { when: format.dateTime(item.last_used) })}</p>}
                         {item.active && (
                             <>

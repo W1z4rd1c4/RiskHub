@@ -10,7 +10,7 @@ import { connectedApplicationsApi as applications } from '@/services/connectedAp
 
 const account = { account: 'Test Member', pending: null, connections: [], available: true };
 const record = {
-    connection: 'private-reference', active: true, surface: 'codex' as const,
+    connection: 'private-reference', reference: 'RH-AFCB', active: true, reauthenticate: false, surface: 'codex' as const,
     created_at: '2026-03-15T11:00:00Z', last_used: '2026-03-15T11:00:15Z', permissions: ['risks:read'],
 };
 
