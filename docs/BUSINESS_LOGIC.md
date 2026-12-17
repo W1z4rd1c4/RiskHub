@@ -57,6 +57,19 @@ intact. Ordinary sign-out ends web access. Signing out everywhere also ends all
 links. Completed recovery, credential reset, suspension and confirmed compromise
 invalidate existing grants. Enabling the integration again cannot revive them.
 
+A linked person can preview an edit in RiskHub and review the actual changes and
+approval path. Reviewing a request never decides it. Only a separate, explicit
+decision with a mandatory note may approve or reject it. A requester cannot act as
+their own independent approver. A score change always requires personal confirmation,
+even if it would apply immediately. A small nonpriority spelling correction with
+no added consequences needs verified presentation. Any required business approval
+remains independent. A pending request does not change the official score.
+
+One confirmation covers the exact ordered plan shown. An ineligible step prevents
+the entire plan from starting. After execution begins, independent committed steps
+survive interruption. A change to the expected effect or a pending prerequisite stops
+the remaining work. Check the existing plan before retrying an interrupted operation.
+
 ### 1.1 Role Definitions
 
 | Role | Display Name | Category | Business Data Access | Platform Admin | Risk Hub Config |

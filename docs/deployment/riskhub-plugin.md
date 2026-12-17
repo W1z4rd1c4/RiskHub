@@ -142,6 +142,27 @@ freshly authenticated link to use the restored right. Older links keep the narro
 permission set. To recover access, sign in again and link the account. Disconnect
 superseded links after checking the new one.
 
+## Verify a change
+
+1. Use a disposable test account and a nonpriority test risk. Ask the assistant to
+   correct one typo. Inspect the old and new values and check that a preview has
+   produced no activity entry for an edit and no notification.
+2. Check presentation evidence. If the managed client cannot attest the visible
+   preview, open the authenticated RiskHub review from the same account. Read the
+   complete correction. A score change instead requires **Confirm these changes**.
+   Cancelling a plan ends it. Browser confirmation by itself never executes a step.
+3. Return to the client within ten minutes. Submit the same reviewed plan. Check
+   the official web result, pending approvals and audit events. A fresh request
+   for the same plan must return the receipt without another effect.
+4. Stop after the first step of a two-step test. Disconnect the link and verify the
+   second step cannot run. Keep the first committed result. Reconcile interrupted
+   requests in RiskHub if the plan has expired. Never recreate the whole batch to
+   recover from an ambiguous timeout.
+
+Use the [signed request contract](../../backend/app/integrations/mcp/README.md)
+when verifying a managed client. A bearer token by itself is insufficient. Verify
+the required trusted interaction path before enabling access for real users.
+
 ## Disable and recover
 
 **Disable integration** invalidates the existing connection generation. It leaves web

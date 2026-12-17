@@ -10,7 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.integrations.mcp import plans
 from app.integrations.mcp.authority import LinkDenied
+from app.integrations.mcp.binding import Unavailable
 from app.integrations.mcp.links import decide, denied_browser_request, disconnect, list_personal
 from app.integrations.mcp.web import LINK_COOKIE
 from app.models import User
@@ -119,3 +121,47 @@ async def disconnect_application(
     except LinkDenied as exc:
         await denied_browser_request(db, actor_id, "connection.disconnect")
         raise HTTPException(404, "Connection unavailable") from exc
+
+
+@router.get("/connections/plans/{plan_id}")
+async def review_linked_plan(
+    plan_id: UUID,
+    request: Request,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    actor_id = user.id
+    try:
+        if len(request.headers.getlist("authorization")) != 1:
+            raise Unavailable
+        return await plans.browser_preview(db, settings, user, plan_id, request.headers["authorization"])
+    except (LinkDenied, Unavailable) as exc:
+        await denied_browser_request(db, actor_id, "plan.open")
+        raise HTTPException(404, "Review unavailable") from exc
+
+
+@router.post("/connections/plans/{plan_id}")
+async def decide_linked_plan(
+    plan_id: UUID,
+    review: plans.Review,
+    request: Request,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    actor_id = user.id
+    if not valid_browser_request(request, settings):
+        await denied_browser_request(db, actor_id, "plan.review")
+        raise HTTPException(403, "Invalid browser request")
+    try:
+        return await plans.browser_decide(db, settings, user, plan_id, request.headers["authorization"], review)
+    except (LinkDenied, Unavailable) as exc:
+        await denied_browser_request(db, actor_id, "plan.review")
+        raise HTTPException(404, "Review unavailable") from exc

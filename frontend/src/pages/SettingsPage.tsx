@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { User, Palette, Globe, BookOpen, Bell, Settings, Plug } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import { useAuth } from '@/contexts/AuthContext';
 import { ProfileSettings, AppearanceSettings, LocalizationSettings, DocumentationSettings, NotificationSettings } from '@/components/settings';
+import { PluginReview } from '@/components/settings/PluginReview';
 import { ConnectedApplications } from '@/components/settings/ConnectedApplications';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { Card } from '@/components/ui/card';
@@ -18,6 +19,8 @@ const TABS_ID_PREFIX = 'settings';
 export function SettingsPage() {
     const { t } = useTranslation(['settings', 'auth']);
     const { user } = useAuth();
+    const [params] = useSearchParams();
+    const reviews = params.getAll('review');
     const [activeTab, setActiveTab] = useContentTabQuery<TabId>({
         tabs: settingsTabs,
         defaultTab: 'profile',
@@ -56,7 +59,9 @@ export function SettingsPage() {
                             {tab === 'appearance' ? <AppearanceSettings /> : null}
                             {tab === 'localization' ? <LocalizationSettings /> : null}
                             {tab === 'notifications' ? <NotificationSettings /> : null}
-                            {tab === 'connections' && user ? <ConnectedApplications account={user.id} /> : null}
+                            {tab === 'connections' && user && (reviews.length > 0
+                                ? <PluginReview account={user.id} plan={reviews.length === 1 ? reviews[0] : ''} />
+                                : <ConnectedApplications account={user.id} />)}
                             {tab === 'documentation' ? <DocumentationSettings /> : null}
                         </Card>
                     ) : null}

@@ -50,3 +50,15 @@ secure sign-in flow. Keep login details, codes and tokens out of messages.
   Never describe an approval request as an applied change.
 - Use trusted RiskHub screens for identity verification and credential operations.
   Never grant the agent more authority, directly or indirectly. Decline unattended work.
+
+## Review and approval
+
+Use `riskhub_approvals` for the authorized queue, counts and supporting details.
+A request to review calls for evidence, a recommendation and optionally a draft
+resolution note. Wait for explicit direction before planning an approval or
+rejection. Ask for the missing reason or business detail if it cannot be verified.
+Use `riskhub_describe`, then `riskhub_plan_changes`. Display the official current
+and proposed score, routing, recipients and expected outcome. Use the trusted
+review URL unless the host independently confirms the required evidence.
+Only `riskhub_execute_plan` applies a reviewed plan. Check `riskhub_plan_status`
+after interruption. Treat escalation, pending approval and completion separately.

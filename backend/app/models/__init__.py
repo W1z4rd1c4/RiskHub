@@ -31,7 +31,9 @@ from app.models.plugin import (
     PluginEvent,
     PluginInteraction,
     PluginLinkRequest,
+    PluginPlan,
     PluginPolicy,
+    PluginReceipt,
 )
 from app.models.process import Process, ProcessVendorLink
 from app.models.quarterly_metric_snapshot import QuarterlyMetricSnapshot, SnapshotType
@@ -139,7 +141,9 @@ __all__ = [
     "PluginInteraction",
     "PluginLinkRequest",
     "PluginEvent",
+    "PluginPlan",
     "PluginPolicy",
+    "PluginReceipt",
     "ApprovalScenario",
     "QuarterlyMetricSnapshot",
     "SnapshotType",

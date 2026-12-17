@@ -32,6 +32,10 @@ class Invocation:
     policy: PluginPolicy
     request_hash: str
     settings: Settings
+    access_expires: int = 0
+    host_allowed: bool = False
+    presented: str | None = None
+    confirmed: str | None = None
 
 
 def verify_interaction(config: Registration, raw: str, access: str, request_hash: str) -> dict:
@@ -102,4 +106,16 @@ async def authenticate(
         raise LinkDenied from exc
     link.last_used = now
     link.surface = evidence["surface"]
-    return Invocation(user, link, evidence["surface"], registration, policy, request_hash, settings)
+    return Invocation(
+        user,
+        link,
+        evidence["surface"],
+        registration,
+        policy,
+        request_hash,
+        settings,
+        min(claims["exp"], evidence["exp"]),
+        evidence.get("host_allowed") is True,
+        evidence.get("presented_sha256"),
+        evidence.get("confirmed_sha256"),
+    )

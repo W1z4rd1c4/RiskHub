@@ -23,6 +23,15 @@ a signed interactive request. Web tokens and plugin tokens cannot be exchanged
 for one another. Disconnect, token replay, account recovery and global sign-out
 take effect before another step can run. Ordinary logout ends web access only.
 
+The personal review routes at `/api/v1/auth/connections/plans/{plan_id}` require
+the current authenticated web user, the matching live grant and the unchanged
+encrypted preview. The POST requires trusted Origin, CSRF and a proof derived from
+the exact browser session and review version. A reviewed plan cannot be confirmed
+twice. The agent can pass a plan ID only. At execution the signed client context,
+current policy, version, effects and permissions are checked again. The business
+change, receipt and audit or outbox rows share a transaction. Retries recheck
+visibility before returning a result. Read, review and resolution remain distinct.
+
 Asset, Process and Vendor detail pages link a related record when the
 relationship includes a resolved name and the user has read access to
 that register. An unresolved link stays descriptive and never exposes a

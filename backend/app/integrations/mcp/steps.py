@@ -1,0 +1,137 @@
+"""Reviewed semantic changes. Only application-validated business inputs may enter a plan."""
+
+from __future__ import annotations
+
+import re
+from functools import cache
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .binding import Unavailable, contract, inline_schema, location
+from .catalog import Operation, operations
+from .reads import SECRET_KEYS
+
+APPROVALS = {
+    "approvals.create_approval_request",
+    "approvals.approve_request",
+    "approvals.reject_request",
+    "approvals.cancel_request",
+}
+CHANGES = {"risks.update_risk", *APPROVALS}
+
+
+class Step(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    operation: str = Field(pattern=r"^[a-z_]+\.[a-z_]+$", max_length=128)
+    parameters: dict = Field(default_factory=dict)
+    values: dict | list | None = None
+    depends_on: list[int] = Field(default_factory=list, max_length=25)
+
+
+class PlanInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    steps: list[Step] = Field(min_length=1, max_length=25)
+
+    @model_validator(mode="after")
+    def check_dependencies(self) -> PlanInput:
+        for i, step in enumerate(self.steps, start=1):
+            if len(set(step.depends_on)) != len(step.depends_on) or any(j < 1 or j >= i for j in step.depends_on):
+                raise ValueError("Dependencies must reference distinct earlier steps.")
+        return self
+
+
+@cache
+def change_actions() -> dict[str, Operation]:
+    return {op.key: op for op in operations() if op.mode == "change" and op.key in CHANGES}
+
+
+def _safe_key(key: str) -> bool:
+    return key.lower() not in SECRET_KEYS and not re.search(
+        r"(?:^|_)(?:password|secret|token|mfa_code|recovery_code|client_secret|otp)(?:_|$)", key, re.I
+    )
+
+
+def _validate(value: Any, schema: dict, depth: int = 0) -> None:
+    if depth > 16:
+        raise Unavailable
+    alternatives = schema.get("anyOf") or schema.get("oneOf")
+    if alternatives:
+        for branch in alternatives:
+            try:
+                _validate(value, branch, depth + 1)
+                return
+            except Unavailable:
+                continue
+        raise Unavailable
+    if "enum" in schema and value not in schema["enum"]:
+        raise Unavailable
+    if "const" in schema and value != schema["const"]:
+        raise Unavailable
+    kind = schema.get("type")
+    if kind == "null" and value is not None:
+        raise Unavailable
+    if kind == "boolean" and type(value) is not bool:
+        raise Unavailable
+    if kind == "string" and not isinstance(value, str):
+        raise Unavailable
+    if kind == "number" and type(value) not in (int, float):
+        raise Unavailable
+    if kind == "integer" and (type(value) is not int or not -(2**63) <= value < 2**63):
+        raise Unavailable
+    if kind == "object" and not isinstance(value, dict):
+        raise Unavailable
+    if kind == "array" and not isinstance(value, list):
+        raise Unavailable
+    if isinstance(value, dict):
+        properties = schema.get("properties", {})
+        extra = schema.get("additionalProperties", False if "properties" in schema else True)
+        if set(schema.get("required", [])) - value.keys():
+            raise Unavailable
+        for key, item in value.items():
+            if not _safe_key(key) or (key not in properties and extra is False):
+                raise Unavailable
+            _validate(item, properties.get(key, extra if isinstance(extra, dict) else {}), depth + 1)
+    if isinstance(value, list):
+        if len(value) > 500:
+            raise Unavailable
+        for item in value:
+            _validate(item, schema.get("items", {}), depth + 1)
+    if isinstance(value, str) and ("\x00" in value or len(value) > 65536):
+        raise Unavailable
+
+
+@cache
+def describe(op: Operation) -> dict:
+    item = contract(op)
+    return {
+        "operation": op.key,
+        "parameters": item["parameters"],
+        "values": inline_schema(item["body"]),
+        "values_required": item["required_body"],
+    }
+
+
+def validate(step: Step) -> Operation:
+    op = change_actions().get(step.operation)
+    if not op:
+        raise Unavailable
+    location(op, step.parameters)
+    if op.key == "risks.update_risk" and isinstance(step.values, dict):
+        from app.models import Risk
+
+        required = {column.name for column in Risk.__table__.columns if not column.nullable}
+        if any(step.values[key] is None for key in required.intersection(step.values)):
+            raise Unavailable
+    form = describe(op)
+    if step.values is not None:
+        if not form["values"]:
+            raise Unavailable
+        _validate(step.values, form["values"])
+    elif form["values_required"]:
+        raise Unavailable
+    if op.key in ("approvals.approve_request", "approvals.reject_request") and (
+        not isinstance(step.values, dict) or not str(step.values.get("resolution_notes") or "").strip()
+    ):
+        raise Unavailable
+    return op

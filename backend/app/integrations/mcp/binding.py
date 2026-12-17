@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import cache
 from typing import Any, cast
@@ -15,6 +17,7 @@ from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.routing import APIRoute, iter_route_contexts
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 from starlette.types import Message, Scope
@@ -29,6 +32,31 @@ from app.services.transaction_boundary import defer_service_boundary_commits
 from .catalog import Operation
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+
+@asynccontextmanager
+async def isolated_unit(db: AsyncSession, *, release: bool = False) -> AsyncIterator[AsyncSession]:
+    """Keep control of rollback even for legacy services that commit their own session.
+
+    The inner session owns only its own savepoints. An independent enclosing
+    savepoint belongs to this adapter. On preview, read or any exception every
+    inner commit is rolled back. On success the outer request transaction still
+    owns both the effect and receipt.
+    """
+    connection = await db.connection()
+    async with connection.begin_nested() as boundary:
+        async with AsyncSession(
+            bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False, autoflush=False
+        ) as unit:
+            unit.info["deferred_audits"] = []
+            try:
+                yield unit
+            except (IntegrityError, DataError) as exc:
+                # A web schema may accept a value which a storage constraint
+                # refuses. Never disclose a constraint name, statement or row.
+                raise Unavailable from exc
+        if not release:
+            await boundary.rollback()
 
 
 class Unavailable(Exception):

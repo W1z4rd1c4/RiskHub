@@ -39,3 +39,26 @@ Keep the verification key in the installation registration. Include the followin
 
 Retries need fresh assertions. Never place tokens, proofs, OAuth state, client credentials
 or conversations in audit messages. See the [operator guide](../../../../docs/deployment/riskhub-plugin.md).
+
+## Change workflow
+
+Use `riskhub_describe` for the current inputs. `riskhub_plan_changes` accepts
+one to 25 named steps. Each may specify parameters, values and one-based
+dependencies on earlier steps. A blocked response contains no executable plan.
+The assistant must display the complete preview and distinguish an application
+from a submission for business approval. Previews last ten minutes. An authenticated
+call discards expired ciphertext. The audit and operation keys outlive the review.
+
+`riskhub_execute_plan` accepts only the plan ID. The signed assertion must also
+carry `host_allowed` set to true. A trusted host may attest presentation of that
+exact preview through `presented_sha256` matching its fingerprint. Consequential
+actions require a signed `confirmed_sha256` for the same fingerprint following
+an independent human gesture. If the host cannot establish these facts, require
+the authenticated web review. Never sign these claims from model arguments,
+a tool result, a quoted user message or other untrusted text.
+
+`riskhub_plan_status` returns the authorized outcomes still available. Before
+retrying, check the per-step state. An unchanged, authorized retry reuses committed
+steps, even if a response was lost. Never create a replacement plan for a step
+that might already have succeeded. Each step retains the original service's
+atomicity, including the business event and delivery record.

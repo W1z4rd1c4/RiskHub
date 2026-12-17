@@ -79,6 +79,53 @@ test.describe('Admin Console', () => {
             await expect(region).toBeVisible({ timeout: 15000 });
         });
 
+        for (const required of [true, false]) {
+            test(`can review proposed changes with ${required ? 'explicit confirmation' : 'visible presentation'}`, async ({ page }) => {
+                const reference = '68b98aed-be61-42ac-99fa-14d0b32e2464';
+                const decisions: unknown[] = [];
+                const proof = 'c'.repeat(64);
+                await page.route('**/api/v1/auth/connections/plans/' + reference, async route => {
+                    if (route.request().method() === 'GET') {
+                        await route.fulfill({ json: {
+                            plan_id: reference, account: 'Synthetic Member', surface: 'codex',
+                            expires_at: new Date(Date.now() + 600000).toISOString(), proof,
+                            confirmation_required: required, steps: [{
+                                operation: 'risks.update_risk', code: 'R-SAMPLE', target: 'Test item',
+                                changes: required ? { net_score: { before: 4, after: 6 } } : { name: { before: 'Itme', after: 'Item' } },
+                                outcome: 'applied', depends_on: [], effects: { update_risks: 1 },
+                                recipients: [], routing: [], requires_privileged_approval: false, proposal: null,
+                            }],
+                        } });
+                        return;
+                    }
+                    decisions.push(route.request().postDataJSON());
+                    await route.fulfill({ json: { state: 'reviewed' } });
+                });
+                await page.setViewportSize({ width: 390, height: 480 });
+                await page.goto('/settings?tab=connections&review=' + reference);
+                await expect(page.getByTestId('desktop-only-notice')).toBeVisible();
+                await expect(page.getByText('R-SAMPLE · Test item')).toBeAttached();
+                await expect(page.getByText('R-SAMPLE · Test item')).toBeHidden();
+                expect(decisions).toEqual([]);
+                await page.setViewportSize({ width: 1100, height: 540 });
+                await expect(page.getByText('R-SAMPLE · Test item')).toBeVisible();
+                expect(decisions).toEqual([]);
+                const confirm = page.getByRole('button', { name: /Confirm these changes|Potvrdit tyto změny/ });
+                const cancel = page.getByRole('button', { name: /Cancel this plan|Zrušit tento plán/ });
+                if (required) {
+                    await confirm.focus();
+                    await expect(confirm).toBeFocused();
+                    expect(decisions).toEqual([]);
+                    await page.keyboard.press('Enter');
+                } else {
+                    await expect(confirm).toHaveCount(0);
+                    await cancel.scrollIntoViewIfNeeded();
+                }
+                await expect(page.getByText(/Review recorded|Kontrola byla zaznamenána/)).toBeVisible();
+                expect(decisions).toEqual([{ decision: required ? 'confirm' : 'presented', proof }]);
+            });
+        }
+
         test('can inspect restrictions and cancel them from the keyboard', async ({ page }) => {
             await page.goto('/admin?tab=integration');
             const access = page.getByRole('button', { name: /Access limits|Omezení přístupu/i });

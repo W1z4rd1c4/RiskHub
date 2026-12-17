@@ -22,6 +22,33 @@ const personal = z.object({
     connections: z.array(application),
 });
 
+const review = z.object({
+    plan_id: z.string().uuid(),
+    surface: z.enum(['chatgpt', 'codex']),
+    account: z.string(),
+    expires_at: z.string().datetime({ offset: true }),
+    confirmation_required: z.boolean(),
+    proof: z.string().regex(/^[a-f0-9]{64}$/),
+    steps: z.array(z.object({
+        operation: z.string(),
+        target: z.string(),
+        code: z.string().nullable(),
+        changes: z.record(z.string(), z.object({ before: z.unknown(), after: z.unknown() })),
+        outcome: z.string(),
+        depends_on: z.array(z.number().int().positive()),
+        effects: z.record(z.string(), z.number().int().nonnegative()),
+        recipients: z.array(z.string()),
+        routing: z.array(z.string()),
+        requires_privileged_approval: z.boolean(),
+        proposal: z.unknown(),
+    })).min(1).max(25),
+});
+
+export type ChangeReview = z.infer<typeof review>;
+export type ReviewChoice = 'presented' | 'confirm' | 'cancel';
+
+const reviewPath = (plan: string) => root + '/plans/' + z.string().uuid().parse(plan);
+
 async function protection() {
     return { 'X-CSRF-Token': await authApi.ensureCsrf() };
 }
@@ -38,6 +65,17 @@ export const connectedApplicationsApi = {
     async disconnect(connection: string) {
         return apiClient.post(root + '/' + encodeURIComponent(connection) + '/disconnect', {}, {
             schema: voidSchema, headers: await protection(),
+        });
+    },
+    async preview(plan: string, signal?: AbortSignal) {
+        const data = await apiClient.get(reviewPath(plan), { schema: review, signal });
+        if (data.plan_id !== plan) throw new Error('Review unavailable');
+        return data;
+    },
+    async review(plan: string, decision: ReviewChoice, proof: string) {
+        return apiClient.post(reviewPath(plan), { decision, proof }, {
+            headers: await protection(),
+            schema: z.object({ state: z.enum(['reviewed', 'cancelled']) }),
         });
     },
     async signOutEverywhere() {

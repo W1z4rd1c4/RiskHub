@@ -12,12 +12,12 @@ from app.services._auth_session_workflow.authority import lock_session_user
 from app.services.plugin_access import attenuate, baseline, constrained_actor
 
 from .administration import IDENTITY_ONLY, READ_ONLY
-from .binding import Bound, Unavailable, contract, dispatch
+from .binding import Bound, Unavailable, contract, dispatch, isolated_unit
 from .catalog import Operation, operations
 from .interactive import Invocation
 
 IDENTITY_ACTION = "auth.get_current_user_info"
-READ_TICKETS = {"358", "360", "362", "364", "365", "366", "367"}
+READ_TICKETS = {"358", "360", "362", "364", "365", "366", "367", "371", "372"}
 RELATED = {
     "list_risk_asset_links_route": "assets",
     "list_risk_controls": "controls",
@@ -126,7 +126,24 @@ def sanitize(value: Any) -> Any:
     return value
 
 
+def audit_target(parameters: dict) -> str | None:
+    # Only use validated integer record identifiers. Never copy filter text,
+    # request content, URLs or email addresses into the plugin event table.
+    parts = [
+        f"{key}={value}"
+        for key, value in sorted(parameters.items())
+        if key.endswith("_id") and type(value) is int and value > 0
+    ]
+    return ",".join(parts)[:128] or None
+
+
 def citations(op: Operation, data: Any, origin: str) -> list[dict]:
+    if op.module == "approvals" and isinstance(data, dict):
+        return [
+            {"label": row["resource_name"], "url": f"{origin}/approvals?approvalId={row['id']}"}
+            for row in data.get("items", [data])
+            if row.get("resource_name") and type(row.get("id")) is int
+        ]
     if op.module == "go_to":
         return [
             {"label": row["display_name"], "code": row.get("business_identifier"), "url": origin + row["destination"]}
@@ -178,9 +195,7 @@ async def read(db: AsyncSession, context: Invocation, name: str, arguments: dict
     check_limits(context, op)
     # The outer transaction retains admission, account and connection locks.
     # This separate identity map always rolls back any incidental web-side writes.
-    async with AsyncSession(
-        bind=await db.connection(), join_transaction_mode="create_savepoint", expire_on_commit=False, autoflush=False
-    ) as reader:
+    async with isolated_unit(db) as reader:
         account = await lock_session_user(reader, user_id=context.actor.id)
         if not account:
             raise Unavailable

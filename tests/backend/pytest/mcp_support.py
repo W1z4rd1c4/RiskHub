@@ -234,6 +234,7 @@ def invocation(
             "exp": stamp + 30,
             "interactive": True,
             "announced": True,
+            "host_allowed": True,
             "jti": secrets.token_hex(16),
             "body_sha256": hashlib.sha256(body).hexdigest(),
             "access_sha256": hashlib.sha256(token.encode()).hexdigest(),
