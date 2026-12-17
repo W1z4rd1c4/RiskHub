@@ -82,3 +82,70 @@ async def test_native_debug_startup_requires_redis(monkeypatch: pytest.MonkeyPat
     with pytest.raises(RuntimeError, match="REDIS_URL is required"):
         await bootstrap_runtime_services(app)
     start.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_redis_lockout_records_failed_attempt_in_one_registered_script_rtt() -> None:
+    from app.services.account_lockout_service import RedisAccountLockoutBackend
+
+    class _FakeRegisteredScriptRedis:
+        def __init__(self) -> None:
+            self.registered_sources: list[str] = []
+            self.script_calls: list[tuple[list[str], list[object]]] = []
+            self.ttl_calls = 0
+            self.deleted: list[tuple[str, ...]] = []
+            self._counts: dict[str, int] = {}
+            self._locks: dict[str, int] = {}
+
+        def register_script(self, script: str):
+            self.registered_sources.append(script)
+
+            async def _run(*, keys: list[str], args: list[object]) -> tuple[int, int]:
+                self.script_calls.append((list(keys), list(args)))
+                fail_key, lock_key = keys
+                _window, max_failed, lockout = int(args[0]), int(args[1]), int(args[2])
+                if lock_key in self._locks and self._locks[lock_key] > 0:
+                    return 1, self._locks[lock_key]
+                count = self._counts.get(fail_key, 0) + 1
+                self._counts[fail_key] = count
+                if count >= max_failed:
+                    self._locks[lock_key] = lockout
+                    return 1, lockout
+                return 0, max_failed - count
+
+            return _run
+
+        async def ttl(self, key: str) -> int:
+            self.ttl_calls += 1
+            return self._locks.get(key, -2)
+
+        async def delete(self, *keys: str) -> int:
+            self.deleted.append(keys)
+            for key in keys:
+                self._counts.pop(key, None)
+                self._locks.pop(key, None)
+            return len(keys)
+
+    redis = _FakeRegisteredScriptRedis()
+    backend = RedisAccountLockoutBackend(
+        redis,
+        max_failed_attempts=3,
+        lockout_duration_seconds=900,
+        attempt_window_seconds=600,
+    )
+    assert len(redis.registered_sources) == 1
+    assert "redis.call('TTL', lock_key)" in redis.registered_sources[0]
+
+    assert await backend.record_failed_attempt("user@example.com") == (False, 2)
+    assert await backend.record_failed_attempt("user@example.com") == (False, 1)
+    assert await backend.record_failed_attempt("user@example.com") == (True, 900)
+    # Subsequent failed attempt while already locked still hits the single registered script (0 separate ttl RTTs).
+    assert await backend.record_failed_attempt("user@example.com") == (True, 900)
+    assert redis.ttl_calls == 0
+    assert len(redis.script_calls) == 4
+
+    assert await backend.is_locked("user@example.com") == (True, 900)
+    assert redis.ttl_calls == 1
+
+    await backend.record_successful_login("user@example.com")
+    assert await backend.is_locked("user@example.com") == (False, 0)

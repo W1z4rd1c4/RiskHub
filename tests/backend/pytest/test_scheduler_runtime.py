@@ -55,6 +55,7 @@ FULL_PROFILE_JOB_IDS = frozenset(
         "issue_deadline_check",
         "ad_deprovision_check",
         "orphan_scan",
+        "outbox_retention_cleanup",
         "outbox_dispatch",
     }
 )
@@ -735,3 +736,34 @@ async def test_scheduler_leader_steps_down_immediately_on_lock_loss(
 
     assert isolated_scheduler.runtime_state.scheduler.running is False
     assert provider.lock_acquired is False
+
+
+@pytest.mark.asyncio
+async def test_run_outbox_dispatch_idle_updates_state_without_ledger_flood(
+    isolated_scheduler,
+    async_engine: AsyncEngine,
+) -> None:
+    import app.core.scheduler_jobs as scheduler_jobs_module
+
+    sessionmaker = async_sessionmaker(async_engine, class_=AsyncSession, expire_on_commit=False)
+    scheduler_jobs_module.set_db_sessionmaker_ref(sessionmaker)
+
+    await scheduler_jobs_module.run_outbox_dispatch()
+
+    dispatch_state = isolated_scheduler.get_outbox_dispatch_runtime_state()
+    assert dispatch_state["last_status"] == "succeeded"
+    assert dispatch_state["last_processed"] == 0
+    assert dispatch_state["last_finished_at"] is not None
+    assert dispatch_state["last_error"] is None
+
+    async with sessionmaker() as session:
+        runs = (
+            (
+                await session.execute(
+                    select(SchedulerJobRun).where(SchedulerJobRun.job_name == "outbox_dispatch")
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert runs == []

@@ -59,13 +59,38 @@ function validate() {
     errors.push('The diagnostic login dependency graph must not be written to deployable dist/.');
   }
 
+  const INITIAL_LOCALE_NAMESPACES = ['common', 'auth', 'errorKeys'];
+
+  function findBootLocaleChunks(language, label) {
+    const bootSuffixes = INITIAL_LOCALE_NAMESPACES.map((ns) => `/src/i18n/locales/${language}/${ns}.json`);
+    const found = new Set();
+    for (const suffix of bootSuffixes) {
+      const chunk = graph.chunks.find((candidate) => (
+        candidate.modules.some((id) => id.endsWith(suffix))
+        && !candidate.modules.some((id) => id.endsWith('/src/i18n/allResources.ts'))
+      ));
+      if (chunk) found.add(chunk);
+    }
+    if (found.size > 0) {
+      for (const suffix of bootSuffixes) {
+        if (![...found].some((chunk) => chunk.modules.some((id) => id.endsWith(suffix)))) {
+          errors.push(`Missing ${label} boot namespace chunk (${suffix}).`);
+        }
+      }
+      return { chunks: [...found], perNamespace: true };
+    }
+    // Fallback for synthetic test graphs that model a single language chunk.
+    const legacy = findChunk(`/src/i18n/locales/${language}/index.ts`, label);
+    return { chunks: legacy ? [legacy] : [], perNamespace: false };
+  }
+
   const main = graph.chunks.find((chunk) => chunk.isEntry && chunk.facadeModuleId?.endsWith('/index.html'));
   if (!main) errors.push('Missing main index.html entry chunk.');
   const login = findChunk('/src/pages/LoginPage.tsx', 'LoginPage');
   const protectedApp = findChunk('/src/ProtectedApplication.tsx', 'protected application');
   const entra = findChunk('/src/services/entraAuth.ts', 'Entra/MSAL adapter');
-  const localeEn = findChunk('/src/i18n/locales/en/index.ts', 'English locale');
-  const localeCs = findChunk('/src/i18n/locales/cs/index.ts', 'Czech locale');
+  const localeEn = findBootLocaleChunks('en', 'English locale');
+  const localeCs = findBootLocaleChunks('cs', 'Czech locale');
 
   const publicBase = staticClosure([main, login]);
   const protectedPatterns = [
@@ -76,18 +101,36 @@ function validate() {
     '/src/routing/admin.tsx',
   ];
   const ssoPatterns = ['/src/services/entraAuth.ts', '/node_modules/@azure/msal-browser/'];
+  const heavyRuntimePatterns = [
+    '/node_modules/framer-motion/',
+    '/node_modules/@tanstack/react-query/',
+    '/node_modules/@tanstack/query-core/',
+    '/node_modules/zod/',
+  ];
 
   assertNoMatch(modulesFor(publicBase), protectedPatterns, 'Cold login statically includes protected application code');
   assertNoMatch(modulesFor(publicBase), ssoPatterns, 'Cold login statically includes Entra/MSAL code');
+  assertNoMatch(modulesFor(publicBase), heavyRuntimePatterns, 'Cold login statically includes heavy protected-only runtime libraries');
 
   const measurements = {};
   for (const [language, activeLocale, inactiveLocale] of [
     ['en', localeEn, '/src/i18n/locales/cs/'],
     ['cs', localeCs, '/src/i18n/locales/en/'],
   ]) {
-    const graphFiles = staticClosure([main, login, activeLocale]);
+    const graphFiles = staticClosure([main, login, ...activeLocale.chunks]);
     const publicModules = modulesFor(graphFiles);
     assertNoMatch(publicModules, [inactiveLocale], `Cold ${language} login includes the inactive locale`);
+    if (activeLocale.perNamespace) {
+      const bootSuffixes = INITIAL_LOCALE_NAMESPACES.map((ns) => `/src/i18n/locales/${language}/${ns}.json`);
+      const extraLocaleFiles = publicModules.filter((id) => (
+        id.includes(`/src/i18n/locales/${language}/`)
+        && id.endsWith('.json')
+        && !bootSuffixes.some((suffix) => id.endsWith(suffix))
+      ));
+      if (extraLocaleFiles.length > 0) {
+        errors.push(`Cold ${language} login statically includes non-boot locale namespaces: ${extraLocaleFiles.join(', ')}`);
+      }
+    }
     // Preference hydration is part of public authentication. Other business
     // entity schemas must stay outside both languages' cold-login closures.
     const businessSchemas = publicModules.filter((id) => (
@@ -100,7 +143,7 @@ function validate() {
     measurements[language] = { ...measure(graphFiles), files: [...graphFiles].sort() };
   }
 
-  if (!protectedApp || !entra || !localeEn || !localeCs) {
+  if (!protectedApp || !entra || localeEn.chunks.length === 0 || localeCs.chunks.length === 0) {
     errors.push('Protected application, SSO, and both locales must remain independently loadable chunks.');
   }
 

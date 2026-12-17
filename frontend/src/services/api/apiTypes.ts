@@ -1,4 +1,14 @@
-import type { ZodTypeAny } from 'zod';
+export type SafeParseResult<T> =
+    | { success: true; data: T }
+    | { success: false; error: { message: string } };
+
+export interface SchemaLike<T = unknown> {
+    safeParse(input: unknown): SafeParseResult<T>;
+    parse(input: unknown): T;
+}
+
+export type SchemaOutput<S extends SchemaLike> =
+    S extends { parse(input: unknown): infer T } ? T : never;
 
 export type QueryScalar = string | number | boolean;
 export type QueryValue = QueryScalar | QueryScalar[] | null | undefined;
@@ -9,7 +19,7 @@ export interface RequestOptions extends RequestInit {
     timeoutMs?: number | null;
 }
 
-export interface SchemaRequestOptions<S extends ZodTypeAny> extends RequestOptions {
+export interface SchemaRequestOptions<S extends SchemaLike> extends RequestOptions {
     schema: S;
 }
 

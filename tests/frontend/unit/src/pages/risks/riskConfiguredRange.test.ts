@@ -7,7 +7,7 @@ it('preserves configured range and explicit all-status through the real URL and 
     const filters = parseRiskRegisterFilters({ risk_level: 'high', status: 'all', critical: true });
     const url = buildRegisterUrlParams({ filters: serializeRiskRegisterFilters(filters), page: 1, search: '', selectedGroupValue: null, sort: null, view: 'all' });
     const reloaded = parseRiskRegisterFilters(parseRegisterUrlState(url, {defaultView:'all'}).filters);
-    const params = buildRiskRegisterListParams({filters: reloaded, criticalMinNetScore: 25, currentPage:1, groupValue:null, limit:50, search:'', sort:null, view:'all'});
+    const params = buildRiskRegisterListParams({filters: reloaded, currentPage:1, groupValue:null, limit:50, search:'', sort:null, view:'all'});
     const wire: unknown = JSON.parse(buildRiskCollectionQuery(params).get('filters')!);
     expect(wire).toMatchObject({risk_level:'high', critical:true, lifecycle:'active'});
     expect(wire).not.toHaveProperty('status');

@@ -3,7 +3,6 @@ import {
     getSessionOwnershipSnapshot,
     type SessionOwnershipSnapshot,
 } from '@/services/session/coordinator';
-import type { infer as ZodInfer, ZodTypeAny } from 'zod';
 
 import { ApiClientError, toApiClientError } from './apiErrors';
 import { buildPreparedRequest } from './apiRequestBuilder';
@@ -17,6 +16,8 @@ import type {
     ApiClientErrorPayload,
     RequestExecutorOptions,
     RequestOptions,
+    SchemaLike,
+    SchemaOutput,
     SchemaRequestOptions,
 } from './apiTypes';
 
@@ -99,11 +100,11 @@ export class ApiClient {
         }
     }
 
-    private async request<S extends ZodTypeAny>(
+    private async request<S extends SchemaLike>(
         endpoint: string,
         options: SchemaRequestOptions<S>,
         attempt = 0,
-    ): Promise<ZodInfer<S>> {
+    ): Promise<SchemaOutput<S>> {
         return this.executeRequest({
             endpoint,
             options,
@@ -115,11 +116,11 @@ export class ApiClient {
         });
     }
 
-    get<S extends ZodTypeAny>(endpoint: string, options: SchemaRequestOptions<S>) {
+    get<S extends SchemaLike>(endpoint: string, options: SchemaRequestOptions<S>) {
         return this.request(endpoint, { ...options, method: 'GET' });
     }
 
-    post<S extends ZodTypeAny, B = unknown>(
+    post<S extends SchemaLike, B = unknown>(
         endpoint: string,
         body: B,
         options: Omit<SchemaRequestOptions<S>, 'body' | 'method'>,
@@ -127,7 +128,7 @@ export class ApiClient {
         return this.request(endpoint, { ...options, method: 'POST', body: JSON.stringify(body) });
     }
 
-    put<S extends ZodTypeAny, B = unknown>(
+    put<S extends SchemaLike, B = unknown>(
         endpoint: string,
         body: B,
         options: Omit<SchemaRequestOptions<S>, 'body' | 'method'>,
@@ -135,7 +136,7 @@ export class ApiClient {
         return this.request(endpoint, { ...options, method: 'PUT', body: JSON.stringify(body) });
     }
 
-    patch<S extends ZodTypeAny, B = unknown>(
+    patch<S extends SchemaLike, B = unknown>(
         endpoint: string,
         body: B,
         options: Omit<SchemaRequestOptions<S>, 'body' | 'method'>,
@@ -143,7 +144,7 @@ export class ApiClient {
         return this.request(endpoint, { ...options, method: 'PATCH', body: JSON.stringify(body) });
     }
 
-    delete<S extends ZodTypeAny>(endpoint: string, options: SchemaRequestOptions<S>) {
+    delete<S extends SchemaLike>(endpoint: string, options: SchemaRequestOptions<S>) {
         return this.request(endpoint, { ...options, method: 'DELETE' });
     }
 

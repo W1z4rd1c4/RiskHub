@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from sqlalchemy import and_, false, func, select
+from sqlalchemy import and_, case, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -59,71 +59,89 @@ async def build_dashboard_summary_metrics(
     if risk_level_condition is not None:
         risk_conditions.append(risk_level_condition)
 
-    control_query = select(func.count(Control.id))
+    control_columns: list[Any] = [func.count(Control.id).label("total_controls")]
+    for control_status_enum in ControlStatus:
+        control_columns.append(
+            func.sum(case((Control.status == control_status_enum.value, 1), else_=0)).label(
+                f"status_{control_status_enum.name}"
+            )
+        )
+    for form in ControlForm:
+        control_columns.append(
+            func.sum(case((Control.control_form == form.value, 1), else_=0)).label(f"form_{form.name}")
+        )
+    for frequency in ControlFrequency:
+        control_columns.append(
+            func.sum(case((Control.frequency == frequency.value, 1), else_=0)).label(f"freq_{frequency.name}")
+        )
+
+    control_query = select(*control_columns)
     if control_conditions:
         control_query = control_query.where(and_(*control_conditions))
-    total_controls = (await db.execute(control_query)).scalar() or 0
-
-    controls_by_status = {}
-    for control_status_enum in ControlStatus:
-        conditions = [Control.status == control_status_enum.value] + control_conditions
-        count = (await db.execute(select(func.count(Control.id)).where(and_(*conditions)))).scalar() or 0
-        if count > 0:
-            controls_by_status[control_status_enum.value] = count
-
-    controls_by_form = {}
-    for form in ControlForm:
-        conditions = [Control.control_form == form.value] + control_conditions
-        count = (await db.execute(select(func.count(Control.id)).where(and_(*conditions)))).scalar() or 0
-        if count > 0:
-            controls_by_form[form.value] = count
-
-    controls_by_frequency = {}
-    for frequency in ControlFrequency:
-        conditions = [Control.frequency == frequency.value] + control_conditions
-        count = (await db.execute(select(func.count(Control.id)).where(and_(*conditions)))).scalar() or 0
-        if count > 0:
-            controls_by_frequency[frequency.value] = count
-
-    risk_query = select(func.count(Risk.id))
-    if risk_conditions:
-        risk_query = risk_query.where(and_(*risk_conditions))
-    total_risks = (await db.execute(risk_query)).scalar() or 0
-
-    risks_by_status = {}
-    for risk_status_enum in RiskStatus:
-        conditions = [Risk.status == risk_status_enum.value] + risk_conditions
-        count = (await db.execute(select(func.count(Risk.id)).where(and_(*conditions)))).scalar() or 0
-        if count > 0:
-            risks_by_status[risk_status_enum.value] = count
+    control_row = (await db.execute(control_query)).one()._mapping
+    total_controls = int(control_row["total_controls"] or 0)
+    controls_by_status = {
+        control_status_enum.value: count
+        for control_status_enum in ControlStatus
+        if (count := int(control_row[f"status_{control_status_enum.name}"] or 0)) > 0
+    }
+    controls_by_form = {
+        form.value: count
+        for form in ControlForm
+        if (count := int(control_row[f"form_{form.name}"] or 0)) > 0
+    }
+    controls_by_frequency = {
+        frequency.value: count
+        for frequency in ControlFrequency
+        if (count := int(control_row[f"freq_{frequency.name}"] or 0)) > 0
+    }
 
     critical_level_condition = build_risk_level_condition_from_ranges("critical", risk_level_ranges)
     if critical_level_condition is None:
         raise AssertionError("Critical risk ranges require a matching filter")
-    critical_conditions = [critical_level_condition] + risk_conditions
-    critical_risks_count = (
-        await db.execute(select(func.count(Risk.id)).where(and_(*critical_conditions)))
-    ).scalar() or 0
 
-    avg_query = select(func.avg(Risk.net_score))
+    risk_columns: list[Any] = [
+        func.count(Risk.id).label("total_risks"),
+        func.sum(case((critical_level_condition, 1), else_=0)).label("critical_risks_count"),
+        func.avg(Risk.net_score).label("average_net_risk_score"),
+    ]
+    for risk_status_enum in RiskStatus:
+        risk_columns.append(
+            func.sum(case((Risk.status == risk_status_enum.value, 1), else_=0)).label(
+                f"status_{risk_status_enum.name}"
+            )
+        )
+
+    risk_query = select(*risk_columns)
     if risk_conditions:
-        avg_query = avg_query.where(and_(*risk_conditions))
-    average_net_risk_score = float((await db.execute(avg_query)).scalar() or 0)
+        risk_query = risk_query.where(and_(*risk_conditions))
+    risk_row = (await db.execute(risk_query)).one()._mapping
+    total_risks = int(risk_row["total_risks"] or 0)
+    critical_risks_count = int(risk_row["critical_risks_count"] or 0)
+    average_net_risk_score = float(risk_row["average_net_risk_score"] or 0)
+    risks_by_status = {
+        risk_status_enum.value: count
+        for risk_status_enum in RiskStatus
+        if (count := int(risk_row[f"status_{risk_status_enum.name}"] or 0)) > 0
+    }
 
     total_vendors = 0
     high_risk_vendors_count = 0
-    vendor_conditions = [Vendor.live()]
-    vendor_scope_filter = vendor_visibility_clause(current_user, department_id=department_id)
-    if vendor_scope_filter is not None:
-        vendor_conditions.append(vendor_scope_filter)
-
     if has_permission(current_user, "vendors", "read"):
-        total_vendors = (await db.execute(select(func.count(Vendor.id)).where(and_(*vendor_conditions)))).scalar() or 0
-        high_risk_vendors_count = (
+        vendor_conditions: list[ColumnElement[bool]] = [Vendor.live()]
+        vendor_scope_filter = vendor_visibility_clause(current_user, department_id=department_id)
+        if vendor_scope_filter is not None:
+            vendor_conditions.append(vendor_scope_filter)
+        vendor_row = (
             await db.execute(
-                select(func.count(Vendor.id)).where(and_(*(vendor_conditions + [Vendor.risk_score_1_5 >= 4])))
+                select(
+                    func.count(Vendor.id).label("total_vendors"),
+                    func.sum(case((Vendor.risk_score_1_5 >= 4, 1), else_=0)).label("high_risk_vendors_count"),
+                ).where(and_(*vendor_conditions))
             )
-        ).scalar() or 0
+        ).one()._mapping
+        total_vendors = int(vendor_row["total_vendors"] or 0)
+        high_risk_vendors_count = int(vendor_row["high_risk_vendors_count"] or 0)
 
     return DashboardSummaryResponse(
         total_controls=total_controls,

@@ -20,9 +20,9 @@ class _RecordingRedis:
     def __init__(self) -> None:
         self.keys: list[str] = []
 
-    async def eval(self, _script, _key_count, key, *_args):  # noqa: ANN001, ANN002
-        self.keys.append(key)
-        return 1, 0
+    async def eval(self, _script, key_count, *args):  # noqa: ANN001, ANN002
+        self.keys.extend(args[:key_count])
+        return 1, 0, 0
 
 
 def _build_request(
@@ -147,10 +147,7 @@ async def test_rotating_unmatched_paths_cannot_bypass_the_default_limit():
     ]
 
     assert [response.status_code for response in responses] == [200, 200, 429]
-    assert set(middleware.state) == {
-        "198.51.100.10:aggregate",
-        "198.51.100.10:default",
-    }
+    assert set(middleware.state) == {"198.51.100.10:aggregate"}
 
 
 @pytest.mark.asyncio
@@ -175,7 +172,7 @@ async def test_unmatched_paths_use_bounded_digested_redis_keys():
     ]
 
     assert [response.status_code for response in responses] == [200, 200]
-    assert len(set(redis.keys)) == 2
+    assert len(set(redis.keys)) == 1
     assert all(path not in key for path in paths for key in redis.keys)
     assert all(len(key.rsplit(":", maxsplit=1)[-1]) == 64 for key in redis.keys)
 
@@ -357,3 +354,124 @@ async def test_rate_limit_exempts_liveness_and_readiness_probes_during_redis_out
     }
     response = await middleware.dispatch(Request(scope), call_next)
     assert response.status_code == expected_status
+
+
+class _FakeEvalShaRateLimitRedis:
+    """In-memory stand-in mirroring Redis register_script + atomic multi-bucket Lua."""
+
+    def __init__(self) -> None:
+        self.registered: list[str] = []
+        self.calls: list[tuple[list[str], list[object]]] = []
+        self.zsets: dict[str, list[tuple[int, str]]] = {}
+
+    def register_script(self, script: str):
+        self.registered.append(script)
+
+        async def _run(*, keys: list[str], args: list[object]) -> tuple[int, ...]:
+            self.calls.append((list(keys), list(args)))
+            now_ms = int(args[0])
+            member = str(args[1])
+
+            if len(keys) == 1:
+                window_ms = int(args[2])
+                limit = int(args[3])
+                entries = [item for item in self.zsets.get(keys[0], []) if item[0] > now_ms - window_ms]
+                self.zsets[keys[0]] = entries
+                if len(entries) >= limit:
+                    retry = max(0, -((-(entries[0][0] + window_ms - now_ms)) // 1000)) if entries else 0
+                    return (0, retry)
+                entries.append((now_ms, member))
+                return (1, 0)
+
+            for index, key in enumerate(keys, start=1):
+                base = 2 + (index - 1) * 3
+                window_ms = int(args[base])
+                limit = int(args[base + 1])
+                entries = [item for item in self.zsets.get(key, []) if item[0] > now_ms - window_ms]
+                self.zsets[key] = entries
+                if len(entries) >= limit:
+                    retry = max(0, -((-(entries[0][0] + window_ms - now_ms)) // 1000)) if entries else 0
+                    return (0, retry, index)
+
+            for key in keys:
+                self.zsets.setdefault(key, []).append((now_ms, member))
+            return (1, 0, 0)
+
+        return _run
+
+
+@pytest.mark.asyncio
+async def test_dual_bucket_rate_limit_uses_one_evalsha_rtt_and_preserves_aggregate_on_endpoint_429() -> None:
+    settings = Settings(debug=False, secret_key="test-secret-key-32-chars-minimum-value")
+    redis = _FakeEvalShaRateLimitRedis()
+    app = SimpleNamespace(state=SimpleNamespace(redis=redis, settings=settings))
+    middleware = RateLimitMiddleware(
+        app,
+        enabled=True,
+        limits={"/api/v1/auth/login": (1, 60), "default": (2, 60)},
+    )
+
+    async def call_next(_request):
+        return JSONResponse({"ok": True})
+
+    first_login = await middleware.dispatch(_build_request(app=app, path="/api/v1/auth/login"), call_next)
+    second_login = await middleware.dispatch(_build_request(app=app, path="/api/v1/auth/login"), call_next)
+    other_route = await middleware.dispatch(_build_request(app=app, path="/api/v1/unmatched"), call_next)
+    aggregate_hit = await middleware.dispatch(_build_request(app=app, path="/api/v1/unmatched"), call_next)
+
+    assert first_login.status_code == 200
+    assert second_login.status_code == 429
+    # If second_login had burned aggregate quota, other_route would have failed with 429 instead of 200.
+    assert other_route.status_code == 200
+    assert aggregate_hit.status_code == 429
+    # 4 requests total -> exactly 4 Redis script calls (1 RTT per request), with scripts registered once each.
+    assert len(redis.calls) == 4
+    assert len(redis.calls[0][0]) == 2
+    assert len(redis.calls[1][0]) == 2
+    assert len(redis.calls[2][0]) == 1
+    assert len(redis.registered) == 2
+
+
+@pytest.mark.asyncio
+async def test_in_memory_dual_bucket_rate_limit_preserves_aggregate_on_endpoint_429() -> None:
+    settings = Settings(debug=True, secret_key="test-secret-key-32-chars-minimum-value")
+    app = SimpleNamespace(state=SimpleNamespace(redis=None, settings=settings))
+    middleware = RateLimitMiddleware(
+        app,
+        enabled=True,
+        limits={"/api/v1/auth/login": (1, 60), "default": (2, 60)},
+    )
+
+    async def call_next(_request):
+        return JSONResponse({"ok": True})
+
+    assert (await middleware.dispatch(_build_request(app=app, path="/api/v1/auth/login"), call_next)).status_code == 200
+    assert (await middleware.dispatch(_build_request(app=app, path="/api/v1/auth/login"), call_next)).status_code == 429
+    assert (await middleware.dispatch(_build_request(app=app, path="/api/v1/unmatched"), call_next)).status_code == 200
+    assert (await middleware.dispatch(_build_request(app=app, path="/api/v1/unmatched"), call_next)).status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_redis_rate_limit_script_cache_is_keyed_per_redis_client() -> None:
+    settings = Settings(debug=False, secret_key="test-secret-key-32-chars-minimum-value")
+    redis_a = _FakeEvalShaRateLimitRedis()
+    redis_b = _FakeEvalShaRateLimitRedis()
+    app = SimpleNamespace(state=SimpleNamespace(redis=redis_a, settings=settings))
+    middleware = RateLimitMiddleware(
+        app,
+        enabled=True,
+        limits={"/api/v1/auth/login": (5, 60), "default": (20, 60)},
+    )
+
+    async def call_next(_request):
+        return JSONResponse({"ok": True})
+
+    await middleware.dispatch(_build_request(app=app, path="/api/v1/auth/login"), call_next)
+    await middleware.dispatch(_build_request(app=app, path="/api/v1/auth/login"), call_next)
+    app.state.redis = redis_b
+    await middleware.dispatch(_build_request(app=app, path="/api/v1/auth/login"), call_next)
+
+    assert len(redis_a.registered) == 1
+    assert len(redis_a.calls) == 2
+    assert len(redis_b.registered) == 1
+    assert len(redis_b.calls) == 1

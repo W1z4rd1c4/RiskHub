@@ -559,6 +559,8 @@ async def load_pending_asset_changes(
         approvals=[proposal.approval_request for proposal in proposals],
         current_user=current_user,
     )
+    proposal_entries: list[tuple[GovernedMutationProposal, bool, Any, tuple[Any, ...]]] = []
+    all_trigger_keys: set[str] = set()
     for proposal in proposals:
         asset_identity = valid_asset_governed_envelope(proposal)
         try:
@@ -571,6 +573,24 @@ async def load_pending_asset_changes(
             process_identity = None
         if not asset_identity and process_identity is None:
             continue
+        triggers = tuple(
+            process_identity.triggered_scenarios
+            if isinstance(process_identity, ExtendedProcessMutationIdentity)
+            else getattr(process_identity, "triggered_scenarios", (proposal.scenario_snapshot.get("key"),))
+            if process_identity is not None
+            else proposal.proposed_changes.get("triggered_scenarios", [proposal.scenario_snapshot.get("key")])
+        )
+        all_trigger_keys.update(key for key in triggers if isinstance(key, str))
+        proposal_entries.append((proposal, asset_identity, process_identity, triggers))
+
+    all_scenarios: dict[Any, ApprovalScenario] = {}
+    if all_trigger_keys:
+        scenario_rows = (
+            await db.execute(select(ApprovalScenario).where(ApprovalScenario.key.in_(tuple(all_trigger_keys))))
+        ).scalars().all()
+        all_scenarios = {scenario.key: scenario for scenario in scenario_rows}
+
+    for proposal, asset_identity, process_identity, triggers in proposal_entries:
         approval = proposal.approval_request
         labels = safe_labels.get(approval.id)
         proposal_asset_ids = {
@@ -579,19 +599,11 @@ async def load_pending_asset_changes(
             if lock.resource_type == "asset" and lock.released_at is None
         }
         locked_asset_ids.update(proposal_asset_ids & set(asset_ids))
-        triggers = (
-            process_identity.triggered_scenarios
-            if isinstance(process_identity, ExtendedProcessMutationIdentity)
-            else getattr(process_identity, "triggered_scenarios", (proposal.scenario_snapshot.get("key"),))
-            if process_identity is not None
-            else tuple(proposal.proposed_changes.get("triggered_scenarios", [proposal.scenario_snapshot.get("key")]))
-        )
-        scenario_rows = list(
-            (await db.execute(select(ApprovalScenario).where(ApprovalScenario.key.in_(tuple(triggers))))).scalars()
-        )
         # Keyed by scenario key; looked up with snapshot-sourced values, so the
         # lookup domain is wider than ``str`` (may include ``None``).
-        scenarios: dict[Any, ApprovalScenario] = {scenario.key: scenario for scenario in scenario_rows}
+        scenarios: dict[Any, ApprovalScenario] = {
+            key: all_scenarios[key] for key in triggers if key in all_scenarios
+        }
         if asset_identity:
             live_resolver = is_live_eligible_asset_resolver(
                 current_user,

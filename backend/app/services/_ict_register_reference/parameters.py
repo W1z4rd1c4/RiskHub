@@ -21,7 +21,6 @@ from datetime import date
 from typing import TYPE_CHECKING, Literal, overload
 
 from app.core.exceptions import NotFoundError
-from app.services._config.lookup import get_config_value
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -196,11 +195,16 @@ async def load_ict_workbook_parameter_set(db: "AsyncSession") -> IctWorkbookPara
     Every parameter reads its seeded ``global_config`` row when present and the
     verbatim workbook default otherwise, following the ADR-008 threshold SSOT.
     """
-    values: dict[str, IctParameterValue] = {}
-    for parameter in ICT_WORKBOOK_PARAMETERS:
-        raw = await get_config_value(db, parameter.config_key, parameter.default)
-        values[parameter.name] = _coerce_effective_value(parameter, raw)
+    from app.services._config.lookup import get_config_values
 
+    raw_by_key = await get_config_values(
+        db,
+        {parameter.config_key: parameter.default for parameter in ICT_WORKBOOK_PARAMETERS},
+    )
+    values: dict[str, IctParameterValue] = {
+        parameter.name: _coerce_effective_value(parameter, raw_by_key[parameter.config_key])
+        for parameter in ICT_WORKBOOK_PARAMETERS
+    }
     version = values[_VERSION_PARAMETER_NAME]
     return IctWorkbookParameterSet(version=str(version), values=values)
 

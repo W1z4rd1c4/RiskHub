@@ -153,3 +153,82 @@ async def test_admin_snapshot_endpoints_reject_non_admin(client_cro: AsyncClient
 
     get_response = await client_cro.get("/api/v1/admin/snapshots/2026-Q1")
     assert get_response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_global_quarterly_snapshot_partial_unique_index_rejects_duplicate_null_department(
+    db_session: AsyncSession,
+) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    db_session.add(
+        QuarterlyMetricSnapshot(
+            quarter="2026-Q3",
+            year=2026,
+            quarter_number=3,
+            snapshot_type=SnapshotType.QUARTER_END,
+            department_id=None,
+            metrics={"priority_risks": 1},
+        )
+    )
+    await db_session.commit()
+
+    db_session.add(
+        QuarterlyMetricSnapshot(
+            quarter="2026-Q3",
+            year=2026,
+            quarter_number=3,
+            snapshot_type=SnapshotType.MANUAL,
+            department_id=None,
+            metrics={"priority_risks": 2},
+        )
+    )
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+    await db_session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_save_quarter_snapshot_recovers_from_concurrent_insert_race(
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.core.snapshot_service as snapshot_service_module
+
+    existing = await save_quarter_snapshot(
+        db=db_session,
+        quarter_label="2026-Q4",
+        year=2026,
+        quarter_number=4,
+        metrics={"priority_risks": 3},
+        snapshot_type=SnapshotType.QUARTER_END,
+    )
+    await db_session.commit()
+
+    original_select = snapshot_service_module._select_quarter_snapshot
+    calls = 0
+
+    async def race_select(db: AsyncSession, quarter_label: str, department_id: int | None):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return None
+        return await original_select(db, quarter_label, department_id)
+
+    monkeypatch.setattr(snapshot_service_module, "_select_quarter_snapshot", race_select)
+
+    recovered = await save_quarter_snapshot(
+        db=db_session,
+        quarter_label="2026-Q4",
+        year=2026,
+        quarter_number=4,
+        metrics={"priority_risks": 9},
+        snapshot_type=SnapshotType.MANUAL,
+        notes="race-recovered",
+    )
+    await db_session.commit()
+
+    assert calls == 2
+    assert recovered.id == existing.id
+    assert recovered.metrics == {"priority_risks": 9}
+    assert recovered.notes == "race-recovered"

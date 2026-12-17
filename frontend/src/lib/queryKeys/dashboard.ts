@@ -15,4 +15,5 @@ export const dashboardKeys = {
         filters.controlStatus,
         filters.controlForm,
     ] as const,
+    committeeSummary: () => ['dashboardCommitteeSummary'] as const,
 };

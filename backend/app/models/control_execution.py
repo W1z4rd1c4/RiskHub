@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum as PyEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -29,12 +29,15 @@ class ControlExecution(Base):
     """
 
     __tablename__ = "control_executions"
+    __table_args__ = (
+        Index("ix_control_executions_control_executed_id", "control_id", "executed_at", "id"),
+    )
 
     # Primary key
     id: Mapped[int] = mapped_column(primary_key=True)
 
     # Control that was executed
-    control_id: Mapped[int] = mapped_column(ForeignKey("controls.id"), index=True)
+    control_id: Mapped[int] = mapped_column(ForeignKey("controls.id"))
     control: Mapped["Control"] = relationship("Control", back_populates="executions")
 
     # Who executed the control

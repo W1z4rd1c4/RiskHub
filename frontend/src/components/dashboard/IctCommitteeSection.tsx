@@ -1,24 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import { RegisterExportLink } from '@/components/ict-register/RegisterExportLink';
 import { TableErrorState, useTableErrorContract } from '@/components/tables/tableError';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useFormat, useTranslation } from '@/i18n/hooks';
+import { ictRegisterKeys } from '@/lib/queryKeys/ictRegister';
 import {
     buildIctCommitteePresentation,
     type IctCommitteePresentationSection,
 } from '@/pages/ictRegisterCommittee/buildIctCommitteePresentation';
 import { ReadAccessDeniedState } from '@/pages/shared/ReadAccessDeniedState';
-import { apiClient, isForbiddenApiError } from '@/services/apiClient';
+import { isForbiddenApiError } from '@/services/apiClient';
 import { ictRegisterCommitteeApi } from '@/services/ictRegisterCommitteeApi';
-import type { IctCommittee } from '@/types/ictRegisterCommittee';
 
 import { IctCommitteeDashboardSection } from './ictCommittee/IctCommitteeDashboardSection';
 import { IctCommitteeExecutiveSummarySection } from './ictCommittee/IctCommitteeExecutiveSummarySection';
 import { IctCommitteeRoiReadinessSection } from './ictCommittee/IctCommitteeRoiReadinessSection';
 import { EmptyState, LoadingState } from '@/components/ui/state';
 import { cardClassName } from '@/components/ui/card';
+
+const COMMITTEE_STALE_TIME_MS = 60_000;
 
 function renderCommitteeSection(section: IctCommitteePresentationSection): ReactElement {
     switch (section.key) {
@@ -34,35 +36,18 @@ function renderCommitteeSection(section: IctCommitteePresentationSection): React
 export function IctCommitteeSection() {
     const { t } = useTranslation('ictRegisterCommittee');
     const format = useFormat();
-    const [data, setData] = useState<IctCommittee | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [errorKey, setErrorKey] = useState<string | null>(null);
-    const [isAccessDenied, setIsAccessDenied] = useState(false);
+    const query = useQuery({
+        queryKey: ictRegisterKeys.committee(),
+        queryFn: ({ signal }) => ictRegisterCommitteeApi.getCommittee({ signal }),
+        staleTime: COMMITTEE_STALE_TIME_MS,
+    });
 
-    const fetchCommittee = useCallback(async () => {
-        setIsLoading(true);
-        setErrorKey(null);
-        try {
-            setData(await ictRegisterCommitteeApi.getCommittee());
-            setIsAccessDenied(false);
-        } catch (error) {
-            if (isForbiddenApiError(error)) {
-                setIsAccessDenied(true);
-            } else {
-                setErrorKey(apiClient.toUiMessageKey(error));
-            }
-        } finally {
-            setIsLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        void fetchCommittee();
-    }, [fetchCommittee]);
-
+    const data = query.data ?? null;
+    const isAccessDenied = query.error !== null && isForbiddenApiError(query.error);
     const hasData = data !== null;
+    const isError = query.isError && !isAccessDenied;
     const errorContract = useTableErrorContract({
-        isError: errorKey !== null,
+        isError,
         hasData,
     });
 
@@ -70,7 +55,7 @@ export function IctCommitteeSection() {
         return <ReadAccessDeniedState />;
     }
 
-    if (isLoading && !hasData) {
+    if (query.isPending && !hasData) {
         return (
             <div data-loading="true">
                 <LoadingState className="py-24" label={t('loading')} testId="committee-loading" />
@@ -80,7 +65,7 @@ export function IctCommitteeSection() {
 
     if (errorContract.showErrorBlock) {
         return (
-            <TableErrorState onRetry={() => void fetchCommittee()} isRetrying={isLoading} testId="committee-error" />
+            <TableErrorState onRetry={() => void query.refetch()} isRetrying={query.isFetching} testId="committee-error" />
         );
     }
 
@@ -103,8 +88,8 @@ export function IctCommitteeSection() {
                     <RegisterExportLink />
                     <RefreshButton
                         label={t('actions.refresh')}
-                        onRefresh={() => void fetchCommittee()}
-                        isFetching={isLoading}
+                        onRefresh={() => void query.refetch()}
+                        isFetching={query.isFetching}
                         data-testid="committee-refresh-button"
                     />
                 </div>
@@ -113,15 +98,15 @@ export function IctCommitteeSection() {
             {errorContract.showErrorBanner && (
                 <TableErrorState
                     variant="banner"
-                    onRetry={() => void fetchCommittee()}
-                    isRetrying={isLoading}
+                    onRetry={() => void query.refetch()}
+                    isRetrying={query.isFetching}
                     testId="committee-error-banner"
                 />
             )}
 
             {presentation?.sections.map(renderCommitteeSection)}
 
-            {!isLoading && !data && !errorKey && (
+            {!query.isFetching && !data && !isError && (
                 <EmptyState layout="section" title={t('empty')} className={cardClassName()} testId="committee-empty" />
             )}
         </div>

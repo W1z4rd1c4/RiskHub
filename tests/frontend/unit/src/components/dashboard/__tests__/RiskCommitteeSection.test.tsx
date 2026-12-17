@@ -1,10 +1,12 @@
 import type * as FormattersModule from '@/i18n/formatters';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RiskCommitteeSection } from '@/components/dashboard/RiskCommitteeSection';
 import { dashboardApi, type DashboardCommitteeSummary } from '@/services/dashboardApi';
+import { createTestQueryClient } from '@test/queryClient';
 
 vi.mock('@/i18n/hooks', async () => {
     const { formatRelativeDateValue } = await vi.importActual<typeof FormattersModule>('@/i18n/formatters');
@@ -52,10 +54,12 @@ function LocationProbe() {
 
 function renderSection() {
     return render(
-        <MemoryRouter>
-            <RiskCommitteeSection />
-            <LocationProbe />
-        </MemoryRouter>,
+        <QueryClientProvider client={createTestQueryClient()}>
+            <MemoryRouter>
+                <RiskCommitteeSection />
+                <LocationProbe />
+            </MemoryRouter>
+        </QueryClientProvider>,
     );
 }
 

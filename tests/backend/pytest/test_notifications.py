@@ -100,7 +100,13 @@ async def test_asset_notification_resolver_queries_only_candidate_approval_ids(
         event.remove(sync_engine, "before_cursor_execute", capture_asset_query)
 
     assert response.status_code == 200, response.text
-    assert len(asset_queries) >= 2
+    assert len(asset_queries) == 2
+    asset_specific_queries = [
+        (statement, parameters)
+        for statement, parameters in asset_queries
+        if "asset" in (tuple(parameters.values()) if isinstance(parameters, dict) else tuple(parameters))
+    ]
+    assert len(asset_specific_queries) == 1
     for statement, parameters in asset_queries:
         values = tuple(parameters.values()) if isinstance(parameters, dict) else tuple(parameters)
         assert "approval_request_id IN" in statement or "approval_requests.id IN" in statement
@@ -113,7 +119,7 @@ async def test_asset_notification_resolver_queries_only_candidate_approval_ids(
     ("resource_type", "validator"),
     [
         (ApprovalResourceType.PROCESS, "valid_extended_process_approval_ids"),
-        (ApprovalResourceType.ASSET, "valid_asset_approval_ids"),
+        (ApprovalResourceType.ASSET, "valid_asset_approvals"),
         (ApprovalResourceType.VENDOR, "valid_vendor_approvals"),
         (ApprovalResourceType.THREAT, "valid_threat_approvals"),
     ],

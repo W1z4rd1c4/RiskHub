@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -165,7 +166,10 @@ class AssetAssetLink(Base):
     """
 
     __tablename__ = "asset_asset_links"
-    __table_args__ = (UniqueConstraint("dependent_asset_id", "supporting_asset_id", name="uq_asset_asset_link"),)
+    __table_args__ = (
+        UniqueConstraint("dependent_asset_id", "supporting_asset_id", name="uq_asset_asset_link"),
+        CheckConstraint("dependent_asset_id != supporting_asset_id", name="ck_asset_asset_links_no_self_link"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 

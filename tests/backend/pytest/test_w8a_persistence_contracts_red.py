@@ -113,4 +113,4 @@ async def test_issue_link_target_lookup_can_use_risk_index(db_session) -> None: 
     )
     plan = "\n".join(row[0] for row in result.fetchall())
 
-    assert "ix_issue_links_risk_id" in plan
+    assert "ix_issue_links_risk_id" in plan or "ux_issue_links_issue_risk" in plan

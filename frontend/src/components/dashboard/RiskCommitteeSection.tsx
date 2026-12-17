@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
-import { dashboardApi, type DashboardCommitteeSummary } from '@/services/dashboardApi';
+import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { dashboardKeys } from '@/lib/queryKeys/dashboard';
+import { dashboardApi } from '@/services/dashboardApi';
 import { useTranslation } from '@/i18n/hooks';
 import { logError } from '@/services/logger';
 import {
@@ -8,28 +10,28 @@ import {
     RiskCommitteeSummaryContent,
 } from './RiskCommitteeCards';
 
+const COMMITTEE_STALE_TIME_MS = 60_000;
+
 export function RiskCommitteeSection() {
     const { t } = useTranslation('dashboard');
-    const [summary, setSummary] = useState<DashboardCommitteeSummary | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const { data: summary, isPending, isError, error } = useQuery({
+        queryKey: dashboardKeys.committeeSummary(),
+        queryFn: ({ signal }) => dashboardApi.fetchCommitteeSummary({ signal }),
+        staleTime: COMMITTEE_STALE_TIME_MS,
+    });
 
     useEffect(() => {
-        dashboardApi.fetchCommitteeSummary()
-            .then(setSummary)
-            .catch((err) => {
-                logError('Failed to fetch committee summary:', err);
-                setError(t('errors.load_failed'));
-            })
-            .finally(() => setIsLoading(false));
-    }, [t]);
+        if (error) {
+            logError('Failed to fetch committee summary:', error);
+        }
+    }, [error]);
 
-    if (isLoading) {
+    if (isPending) {
         return <RiskCommitteeLoadingState />;
     }
 
-    if (error || !summary) {
-        return <RiskCommitteeErrorState message={error} t={t} />;
+    if (isError || !summary) {
+        return <RiskCommitteeErrorState message={t('errors.load_failed')} t={t} />;
     }
 
     return <RiskCommitteeSummaryContent summary={summary} t={t} />;

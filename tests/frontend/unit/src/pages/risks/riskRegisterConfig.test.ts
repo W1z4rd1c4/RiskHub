@@ -34,7 +34,7 @@ describe('Risk shared register contract', () => {
 
     it('maps browser view to grouping and keeps view out of API/export queries', () => {
         const params = buildRiskRegisterListParams({
-            criticalMinNetScore: 15, currentPage: 2,
+            currentPage: 2,
             filters: { lifecycle: 'active', status: 'active', risk_type: '', is_priority: true, has_breach: null, critical: true, net_band: 'critical' },
             groupValue: 'Operations', limit: 50, search: ' resilience ', sort: { field: 'net_score', direction: 'desc' }, view: 'department',
         });
@@ -55,7 +55,6 @@ describe('Risk shared register contract', () => {
         'keeps lifecycle=%s independent from the selected Risk domain status',
         (lifecycle) => {
             const params = buildRiskRegisterListParams({
-                criticalMinNetScore: 15,
                 currentPage: 1,
                 filters: {
                     lifecycle,

@@ -35,7 +35,7 @@ from app.services._approval_queue import (
 from app.services._governed_mutations import (
     any_governed_mutation_proposal_exists_clause,
     live_asset_resolver_approval_ids,
-    valid_asset_approval_ids,
+    valid_asset_approvals,
     valid_extended_process_approval_ids,
 )
 from app.services.approval_scenario_policy import (
@@ -45,7 +45,12 @@ from app.services.approval_scenario_policy import (
 )
 
 
-async def visible_notification_clause(db: AsyncSession, current_user: User) -> ColumnElement[bool]:
+async def visible_notification_clause(
+    db: AsyncSession,
+    current_user: User,
+    *,
+    unread_only: bool = False,
+) -> ColumnElement[bool]:
     """Build the bounded SQL predicate for notifications visible to the current actor."""
     risk_clause = await risk_visibility_clause(db, current_user)
     control_clause = control_visibility_clause(current_user)
@@ -54,52 +59,61 @@ async def visible_notification_clause(db: AsyncSession, current_user: User) -> C
     issue_clause = (
         await get_issue_scope_clause(db, current_user) if has_permission(current_user, "issues", "read") else false()
     )
+    approval_id_stmt = select(Notification.resource_id).where(
+        Notification.user_id == current_user.id,
+        func.lower(Notification.resource_type) == "approval",
+        Notification.resource_id.is_not(None),
+    )
+    if unread_only:
+        approval_id_stmt = approval_id_stmt.where(Notification.is_read.is_(False))
     notification_approval_ids = {
         linked_approval_id
-        for linked_approval_id in (
-            await db.execute(
-                select(Notification.resource_id).where(
-                    Notification.user_id == current_user.id,
-                    func.lower(Notification.resource_type) == "approval",
-                    Notification.resource_id.is_not(None),
-                )
-            )
-        ).scalars()
+        for linked_approval_id in (await db.execute(approval_id_stmt)).scalars()
         if linked_approval_id is not None
     }
-    valid_extended_ids = await valid_extended_process_approval_ids(
-        db,
-        approval_ids=notification_approval_ids,
-    )
-    valid_asset_ids = await valid_asset_approval_ids(
-        db,
-        approval_ids=notification_approval_ids,
-    )
-    live_asset_resolver_ids = (
-        await live_asset_resolver_approval_ids(
+    if notification_approval_ids:
+        valid_extended_ids = await valid_extended_process_approval_ids(
             db,
-            current_user=current_user,
             approval_ids=notification_approval_ids,
         )
-    ) & valid_asset_ids
-    valid_vendor_proposals = await valid_vendor_approvals(
-        db,
-        approval_ids=notification_approval_ids,
-    )
-    live_vendor_resolver_ids = await live_vendor_resolver_approval_ids(
-        db,
-        current_user=current_user,
-        proposals=valid_vendor_proposals,
-    )
-    valid_threat_proposals = await valid_threat_approvals(
-        db,
-        approval_ids=notification_approval_ids,
-    )
-    live_threat_resolver_ids = await live_threat_resolver_approval_ids(
-        db,
-        current_user=current_user,
-        proposals=valid_threat_proposals,
-    )
+        valid_asset_proposals = await valid_asset_approvals(
+            db,
+            approval_ids=notification_approval_ids,
+        )
+        valid_asset_ids = frozenset(valid_asset_proposals)
+        live_asset_resolver_ids = (
+            await live_asset_resolver_approval_ids(
+                db,
+                current_user=current_user,
+                proposals=valid_asset_proposals,
+            )
+        ) & valid_asset_ids
+        valid_vendor_proposals = await valid_vendor_approvals(
+            db,
+            approval_ids=notification_approval_ids,
+        )
+        live_vendor_resolver_ids = await live_vendor_resolver_approval_ids(
+            db,
+            current_user=current_user,
+            proposals=valid_vendor_proposals,
+        )
+        valid_threat_proposals = await valid_threat_approvals(
+            db,
+            approval_ids=notification_approval_ids,
+        )
+        live_threat_resolver_ids = await live_threat_resolver_approval_ids(
+            db,
+            current_user=current_user,
+            proposals=valid_threat_proposals,
+        )
+    else:
+        valid_extended_ids = frozenset()
+        valid_asset_ids = frozenset()
+        live_asset_resolver_ids = frozenset()
+        valid_vendor_proposals = {}
+        live_vendor_resolver_ids = frozenset()
+        valid_threat_proposals = {}
+        live_threat_resolver_ids = frozenset()
     resource_type = func.lower(Notification.resource_type)
 
     return and_(
@@ -142,7 +156,7 @@ async def paginate_visible_notifications(
     limit: int,
     unread_only: bool = False,
 ) -> tuple[list[Notification], int, int]:
-    visibility_clause = await visible_notification_clause(db, current_user)
+    visibility_clause = await visible_notification_clause(db, current_user, unread_only=unread_only)
     aggregate_query = (
         select(
             func.count(),
@@ -170,7 +184,7 @@ async def paginate_visible_notifications(
 
 
 async def count_visible_unread_notifications(db: AsyncSession, current_user: User) -> int:
-    visibility_clause = await visible_notification_clause(db, current_user)
+    visibility_clause = await visible_notification_clause(db, current_user, unread_only=True)
     result = await db.execute(
         select(func.count()).select_from(Notification).where(visibility_clause, Notification.is_read.is_(False))
     )

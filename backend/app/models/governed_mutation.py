@@ -27,7 +27,7 @@ class GovernedMutationProposal(Base):
     __tablename__ = "governed_mutation_proposals"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    proposal_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    proposal_id: Mapped[str] = mapped_column(String(36), nullable=False)
     proposal_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     approval_request_id: Mapped[int] = mapped_column(
@@ -47,7 +47,9 @@ class GovernedMutationProposal(Base):
     derived_impact_snapshot: Mapped[dict[str, Any]] = mapped_column(_json_column(), nullable=False)
     proposed_changes: Mapped[dict[str, Any]] = mapped_column(_json_column(), nullable=False)
     impacted_resources_snapshot: Mapped[list[dict[str, Any]]] = mapped_column(_json_column(), nullable=False)
-    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    requested_by_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     approval_request: Mapped["ApprovalRequest"] = relationship(

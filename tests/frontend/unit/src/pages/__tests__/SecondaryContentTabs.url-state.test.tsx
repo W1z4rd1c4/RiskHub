@@ -23,6 +23,10 @@ vi.mock('@/components/settings', () => ({
     ProfileSettings: () => <div>Profile content</div>,
 }));
 
+vi.mock('@/components/settings/DocumentationSettings', () => ({
+    DocumentationSettings: () => <div>Documentation content</div>,
+}));
+
 vi.mock('@/components/riskhub', () => ({
     ApprovalScenariosPanel: () => <div>Approval scenarios content</div>,
     DepartmentsPanel: () => <div>Departments content</div>,

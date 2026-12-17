@@ -29,6 +29,7 @@ from app.services._orphaned_items import scan_uncategorised_items
 from app.services.issue_deadline_service import IssueDeadlineService
 from app.services.kri_deadline_service import KRIDeadlineService
 from app.services.outbox import OUTBOX_DISPATCH_INTERVAL_SECONDS, dispatch_pending_outbox_events
+from app.services.outbox.dispatcher import prune_outbox_and_scheduler_runs
 from app.services.questionnaire_deadline_service import QuestionnaireDeadlineService
 
 # Re-assigned by scheduler_runtime.setup_scheduler before job registration.
@@ -123,6 +124,18 @@ async def _orphan_scan_job() -> object:
 async def run_orphan_scan(*, trigger_type: str = "scheduled"):
     """Background job: Scan uncategorised items and refresh orphan governance data."""
     return await execute_tracked_job("orphan_scan", _orphan_scan_job, trigger_type=trigger_type)
+
+
+async def _outbox_retention_cleanup_job() -> object:
+    if _db_sessionmaker_ref is None:
+        logger.warning("outbox_retention_cleanup_skipped", reason="db_sessionmaker_not_configured")
+        return {"outbox_events_deleted": 0, "scheduler_job_runs_deleted": 0}
+    return await prune_outbox_and_scheduler_runs(_db_sessionmaker_ref)
+
+
+async def run_outbox_retention_cleanup():
+    """Background job: Prune old succeeded outbox events and completed scheduler job runs."""
+    return await execute_tracked_job("outbox_retention_cleanup", _outbox_retention_cleanup_job)
 
 
 async def run_outbox_dispatch() -> None:
@@ -227,6 +240,16 @@ def register_full_scheduler_jobs(settings) -> tuple[str, ...]:
             max_instances=1,
         )
         registered_job_ids.append("sso_jwks_refresh")
+    scheduler.add_job(
+        run_outbox_retention_cleanup,
+        CronTrigger(hour=3, minute=30),
+        id="outbox_retention_cleanup",
+        name="Daily Outbox and Scheduler Retention Cleanup",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+    registered_job_ids.append("outbox_retention_cleanup")
     _register_outbox_dispatch_job()
     registered_job_ids.append("outbox_dispatch")
     return tuple(registered_job_ids)

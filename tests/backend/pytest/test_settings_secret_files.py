@@ -282,3 +282,86 @@ def test_settings_reject_missing_or_empty_secret_files(
             database_url_file=str(secret_path),
             secret_key=TEST_SIGNING_KEY,
         )
+
+
+def test_database_pool_and_timeout_settings_defaults_overrides_and_engine_wiring(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.db.session as session_module
+
+    defaults = Settings(
+        _env_file=None,
+        secret_key=TEST_SIGNING_KEY,
+        database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
+    )
+    assert defaults.pool_size == 5
+    assert defaults.max_overflow == 10
+    assert defaults.pool_timeout_seconds == 30
+    assert defaults.command_timeout_seconds == 30
+    assert defaults.statement_timeout_ms == 30000
+    assert defaults.lock_timeout_ms == 5000
+    assert defaults.idle_in_transaction_session_timeout_ms == 60000
+
+    monkeypatch.setenv("DB_POOL_SIZE", "12")
+    monkeypatch.setenv("DB_MAX_OVERFLOW", "20")
+    monkeypatch.setenv("DB_POOL_TIMEOUT_SECONDS", "45")
+    monkeypatch.setenv("DB_COMMAND_TIMEOUT_SECONDS", "60")
+    monkeypatch.setenv("DB_STATEMENT_TIMEOUT_MS", "25000")
+    monkeypatch.setenv("DB_LOCK_TIMEOUT_MS", "3000")
+    monkeypatch.setenv("DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS", "45000")
+
+    configured = Settings(
+        _env_file=None,
+        secret_key=TEST_SIGNING_KEY,
+        database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
+    )
+    assert configured.pool_size == 12
+    assert configured.max_overflow == 20
+    assert configured.pool_timeout_seconds == 45
+    assert configured.command_timeout_seconds == 60
+    assert configured.statement_timeout_ms == 25000
+    assert configured.lock_timeout_ms == 3000
+    assert configured.idle_in_transaction_session_timeout_ms == 45000
+
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            secret_key=TEST_SIGNING_KEY,
+            database_url="postgresql+asyncpg://riskhub:secret@postgres.example.com:5432/riskhub",
+            pool_size=0,
+        )
+
+    captured_calls: list[tuple[str, dict[str, object]]] = []
+
+    def fake_create_async_engine(url: str, **kwargs: object) -> object:
+        captured_calls.append((url, kwargs))
+        return object()
+
+    monkeypatch.setattr(session_module, "create_async_engine", fake_create_async_engine)
+
+    session_module.create_engine(configured)
+    pg_url, pg_kwargs = captured_calls[-1]
+    assert pg_url == configured.database_url
+    assert pg_kwargs["pool_size"] == 12
+    assert pg_kwargs["max_overflow"] == 20
+    assert pg_kwargs["pool_timeout"] == 45
+    assert pg_kwargs["connect_args"] == {
+        "command_timeout": 60,
+        "server_settings": {
+            "statement_timeout": "25000",
+            "lock_timeout": "3000",
+            "idle_in_transaction_session_timeout": "45000",
+        },
+    }
+
+    sqlite_settings = Settings(
+        _env_file=None,
+        secret_key=TEST_SIGNING_KEY,
+        database_url="sqlite+aiosqlite:///:memory:",
+    )
+    session_module.create_engine(sqlite_settings)
+    _sqlite_url, sqlite_kwargs = captured_calls[-1]
+    assert "pool_size" not in sqlite_kwargs
+    assert "max_overflow" not in sqlite_kwargs
+    assert "pool_timeout" not in sqlite_kwargs
+    assert "connect_args" not in sqlite_kwargs

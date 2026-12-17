@@ -56,7 +56,7 @@ describe('dashboardStats', () => {
             if (route === '/issues') wire = buildIssueCollectionQuery(buildIssueRegisterListParams({ ...listState, filters: parseIssueRegisterFilters(parsed.filters) }));
             else if (route === '/kris') wire = buildKriCollectionQuery(buildKriRegisterListParams({ ...listState, filters: parseKriRegisterFilters(parsed.filters) }));
             else if (route === '/vendors') wire = buildVendorCollectionQuery(buildVendorRegisterListParams({ ...listState, filters: parseVendorRegisterFilters(parsed.filters) }));
-            else wire = buildRiskCollectionQuery(buildRiskRegisterListParams({ ...listState, criticalMinNetScore: 20, filters: parseRiskRegisterFilters(parsed.filters) }));
+            else wire = buildRiskCollectionQuery(buildRiskRegisterListParams({ ...listState, filters: parseRiskRegisterFilters(parsed.filters) }));
             const actual: unknown = wire.has('filters') ? JSON.parse(wire.get('filters')!) : Object.fromEntries(wire);
             if (route === '/risks') {
                 expect(actual).toMatchObject({ critical: true, status: 'active', lifecycle: 'active' });

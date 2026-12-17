@@ -1243,6 +1243,7 @@ async def list_vendor_governance(
         check_permission_fn=check_permission_fn,
     )
     derived: dict[int, dict[str, Any]] = {}
+    graph = None
     if can_view_full_derivation and candidates:
         parameters = await load_ict_workbook_parameter_set(db)
         graph = await load_ict_register_graph(db, vendors=candidates)
@@ -1266,16 +1267,21 @@ async def list_vendor_governance(
                 )
             ).scalars()
         )
-        sub_outsourcing_vendor_ids = set(
-            (
-                await db.execute(
-                    select(VendorSubOutsourcing.vendor_id).where(
-                        VendorSubOutsourcing.vendor_id.in_(candidate_ids),
-                        archived_clause(VendorSubOutsourcing, archived=False),
+        if graph is not None:
+            sub_outsourcing_vendor_ids = {
+                entry.vendor_id for entry in graph.sub_outsourcing if entry.vendor_id in candidate_ids
+            }
+        else:
+            sub_outsourcing_vendor_ids = set(
+                (
+                    await db.execute(
+                        select(VendorSubOutsourcing.vendor_id).where(
+                            VendorSubOutsourcing.vendor_id.in_(candidate_ids),
+                            archived_clause(VendorSubOutsourcing, archived=False),
+                        )
                     )
-                )
-            ).scalars()
-        )
+                ).scalars()
+            )
     matching_candidates = [
         vendor
         for vendor in candidates
@@ -1303,9 +1309,106 @@ async def list_vendor_governance(
         contracts_allowed=can_view_contract_context,
         processes_allowed=can_view_process_context,
     )
-    base_query = apply_vendor_visibility_scope(select(Vendor), current_user).where(Vendor.id.in_(eligible_ids))
     total = len(eligible_ids)
     computed_sort_fields = {"department", "outsourcing_owner", "tier", "cif"}
+    if criteria.sort_by not in computed_sort_fields:
+        order_column = vendor_order_column(criteria.sort_by)
+    else:
+        order_column = None
+
+    async def serialize_vendors(vendors):
+        vendor_list = list(vendors)
+        if not vendor_list:
+            return []
+        items = await serialize_vendor_reads(
+            db,
+            vendor_list,
+            current_user=current_user,
+            can_read_risks=can_read_risks,
+            visible_risk_ids_loader=visible_risk_ids_loader,
+        )
+        if not derived:
+            return items
+        return [
+            item.model_copy(update={"derived": VendorDerived.model_validate(derived[item.id])})
+            if item.id in derived
+            else item
+            for item in items
+        ]
+
+    if not collection_query.group_by or collection_query.group_by == "process":
+        is_desc = criteria.sort_order == "desc"
+        if criteria.sort_by in computed_sort_fields:
+
+            def computed_sort_value(vendor: Vendor) -> str:
+                if criteria.sort_by == "department":
+                    return vendor.department.name if vendor.department else ""
+                if criteria.sort_by == "outsourcing_owner":
+                    return vendor.outsourcing_owner.name if vendor.outsourcing_owner else ""
+                return str((derived.get(vendor.id) or {}).get(criteria.sort_by or "", ""))
+
+            sorted_vendors = sorted(
+                matching_candidates,
+                key=lambda vendor: (computed_sort_value(vendor).casefold(), vendor.id),
+                reverse=is_desc,
+            )
+        else:
+            sort_field = criteria.sort_by or "name"
+
+            def raw_sort_value(vendor: Vendor) -> Any:
+                if sort_field == "name":
+                    return vendor.name
+                if sort_field == "legal_name":
+                    return vendor.legal_name
+                if sort_field == "registration_id":
+                    return vendor.registration_id
+                if sort_field == "vendor_type":
+                    return vendor.vendor_type
+                if sort_field in {"risk_score", "risk_score_1_5"}:
+                    return vendor.risk_score_1_5
+                if sort_field == "process":
+                    return vendor.process
+                if sort_field == "country":
+                    return vendor.country
+                if sort_field == "created_at":
+                    return vendor.created_at
+                return vendor.name
+
+            non_null_vendors = [vendor for vendor in matching_candidates if raw_sort_value(vendor) is not None]
+            null_vendors = [vendor for vendor in matching_candidates if raw_sort_value(vendor) is None]
+            non_null_vendors.sort(key=lambda vendor: (raw_sort_value(vendor), vendor.id), reverse=is_desc)
+            null_vendors.sort(key=lambda vendor: vendor.id, reverse=is_desc)
+            sorted_vendors = [*non_null_vendors, *null_vendors] if is_desc else [*null_vendors, *non_null_vendors]
+
+        if collection_query.group_by == "process":
+            all_items = await serialize_vendors(sorted_vendors)
+            paginated_items, grouped_total, groups = vendor_process_in_memory_grouped_page(
+                all_items,
+                collection_query,
+                links=links,
+            )
+            return VendorListResponse(
+                items=paginated_items,
+                total=grouped_total,
+                offset=collection_query.offset,
+                limit=collection_query.limit,
+                groups=groups,
+                capabilities=collection_capabilities,
+                facets=facets,
+            )
+
+        page_vendors = sorted_vendors[collection_query.offset : collection_query.offset + collection_query.limit]
+        items = await serialize_vendors(page_vendors)
+        return VendorListResponse(
+            items=items,
+            total=total,
+            offset=collection_query.offset,
+            limit=collection_query.limit,
+            capabilities=collection_capabilities,
+            facets=facets,
+        )
+
+    base_query = apply_vendor_visibility_scope(select(Vendor), current_user).where(Vendor.id.in_(eligible_ids))
     if criteria.sort_by in computed_sort_fields:
 
         def computed_value(vendor: Vendor) -> str:
@@ -1327,29 +1430,11 @@ async def list_vendor_governance(
         )
         direction = asc
     else:
-        order_column = vendor_order_column(criteria.sort_by)
         direction = desc if criteria.sort_order == "desc" else asc
     base_query = base_query.order_by(direction(order_column), direction(Vendor.id))
 
     filtered_vendor_ids = base_query.with_only_columns(Vendor.id).order_by(None).subquery()
     ordered_query = base_query.options(*query_options)
-
-    async def serialize_vendors(vendors):
-        items = await serialize_vendor_reads(
-            db,
-            list(vendors),
-            current_user=current_user,
-            can_read_risks=can_read_risks,
-            visible_risk_ids_loader=visible_risk_ids_loader,
-        )
-        if not derived:
-            return items
-        return [
-            item.model_copy(update={"derived": VendorDerived.model_validate(derived[item.id])})
-            if item.id in derived
-            else item
-            for item in items
-        ]
 
     async def serialize_grouped_vendors(vendors):
         response = await serialize_vendor_list_items(

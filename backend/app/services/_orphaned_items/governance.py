@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -8,6 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.asset import Asset
 from app.models.control import Control
+from app.models.department import Department
 from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.orphaned_item import OrphanedItem
 from app.models.process import Process
@@ -167,12 +169,25 @@ async def project_orphan_request_reason_requirements(
     if not pending:
         return requirements
 
-    accountability, process_scenario, asset_scenario, vendor_scenario = (
-        await load_fixed_accountability_scenario(db),
-        await load_fixed_process_scenario(db),
-        await load_fixed_asset_scenario(db),
-        await load_fixed_vendor_scenario(db),
-    )
+    process_ids = {
+        orphan.item_id for orphan in pending if orphan.item_type == "process"
+    }
+    asset_ids = {
+        orphan.item_id for orphan in pending if orphan.item_type == "asset"
+    }
+    vendor_ids = {
+        orphan.item_id for orphan in pending if orphan.item_type == "vendor"
+    }
+    threat_ids = {
+        orphan.item_id for orphan in pending if orphan.item_type == "threat"
+    }
+    if not (process_ids or asset_ids or vendor_ids or threat_ids):
+        return requirements
+
+    accountability = await load_fixed_accountability_scenario(db)
+    process_scenario = await load_fixed_process_scenario(db) if process_ids else None
+    asset_scenario = await load_fixed_asset_scenario(db) if (process_ids or asset_ids) else None
+    vendor_scenario = await load_fixed_vendor_scenario(db) if (process_ids or asset_ids or vendor_ids) else None
     accountability_enabled = bool(
         accountability is not None and accountability.requires_approval
     )
@@ -186,37 +201,28 @@ async def project_orphan_request_reason_requirements(
         vendor_scenario is not None and vendor_scenario.requires_approval
     )
 
-    process_ids = {
-        orphan.item_id for orphan in pending if orphan.item_type == "process"
-    }
-    asset_ids = {
-        orphan.item_id for orphan in pending if orphan.item_type == "asset"
-    }
-    vendor_ids = {
-        orphan.item_id for orphan in pending if orphan.item_type == "vendor"
-    }
-    threat_ids = {
-        orphan.item_id for orphan in pending if orphan.item_type == "threat"
-    }
-
-    processes = list(
-        (
-            await db.execute(select(Process).where(Process.id.in_(process_ids)))
-        ).scalars()
+    processes = (
+        list((await db.execute(select(Process).where(Process.id.in_(process_ids)))).scalars())
+        if process_ids
+        else []
     )
-    assets = list(
-        (await db.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars()
+    assets = (
+        list((await db.execute(select(Asset).where(Asset.id.in_(asset_ids)))).scalars())
+        if asset_ids
+        else []
     )
-    vendors = list(
-        (await db.execute(select(Vendor).where(Vendor.id.in_(vendor_ids)))).scalars()
+    vendors = (
+        list((await db.execute(select(Vendor).where(Vendor.id.in_(vendor_ids)))).scalars())
+        if vendor_ids
+        else []
     )
     process_by_id = {process.id: process for process in processes}
     asset_by_id = {asset.id: asset for asset in assets}
     vendor_by_id = {vendor.id: vendor for vendor in vendors}
-    existing_threat_ids = set(
-        (
-            await db.execute(select(Threat.id).where(Threat.id.in_(threat_ids)))
-        ).scalars()
+    existing_threat_ids = (
+        set((await db.execute(select(Threat.id).where(Threat.id.in_(threat_ids)))).scalars())
+        if threat_ids
+        else set()
     )
 
     process_asset_ids: dict[int, set[int]] = {}
@@ -467,6 +473,193 @@ async def load_orphan_display_projection(
         item_identifier=None,
         department_name=risk.department.name if risk and risk.department else None,
     )
+
+
+async def load_orphan_display_projections_batch(
+    db: AsyncSession,
+    orphans: Sequence[OrphanedItem],
+) -> tuple[dict[tuple[str, int], OrphanDisplayProjection], dict[tuple[str, int], int | None]]:
+    """Batch-load display projections and owning department IDs by item_type (<= 7 queries)."""
+    ids_by_type: dict[str, set[int]] = {}
+    for orphan in orphans:
+        orphan_item_definition(orphan.item_type)
+        ids_by_type.setdefault(orphan.item_type, set()).add(orphan.item_id)
+
+    projections: dict[tuple[str, int], OrphanDisplayProjection] = {}
+    department_ids: dict[tuple[str, int], int | None] = {}
+
+    if risk_ids := ids_by_type.get("risk"):
+        defn = ORPHAN_ITEM_DEFINITIONS["risk"]
+        risk_rows = (
+            await db.execute(
+                select(
+                    Risk.id,
+                    Risk.name,
+                    Risk.description,
+                    Risk.risk_id_code,
+                    Risk.department_id,
+                    Department.name.label("department_name"),
+                )
+                .outerjoin(Department, Department.id == Risk.department_id)
+                .where(Risk.id.in_(risk_ids))
+            )
+        ).all()
+        for risk_row in risk_rows:
+            key = ("risk", risk_row.id)
+            department_ids[key] = risk_row.department_id
+            projections[key] = OrphanDisplayProjection(
+                item_name=risk_row.name or defn.unknown_label,
+                item_description=risk_row.description,
+                item_identifier=risk_row.risk_id_code,
+                department_name=risk_row.department_name,
+            )
+
+    if control_ids := ids_by_type.get("control"):
+        defn = ORPHAN_ITEM_DEFINITIONS["control"]
+        control_rows = (
+            await db.execute(
+                select(
+                    Control.id,
+                    Control.name,
+                    Control.description,
+                    Control.department_id,
+                    Department.name.label("department_name"),
+                )
+                .outerjoin(Department, Department.id == Control.department_id)
+                .where(Control.id.in_(control_ids))
+            )
+        ).all()
+        for control_row in control_rows:
+            key = ("control", control_row.id)
+            department_ids[key] = control_row.department_id
+            projections[key] = OrphanDisplayProjection(
+                item_name=control_row.name or defn.unknown_label,
+                item_description=control_row.description,
+                item_identifier=None,
+                department_name=control_row.department_name,
+            )
+
+    if threat_ids := ids_by_type.get("threat"):
+        defn = ORPHAN_ITEM_DEFINITIONS["threat"]
+        threat_rows = (
+            await db.execute(
+                select(Threat.id, Threat.name, Threat.description).where(Threat.id.in_(threat_ids))
+            )
+        ).all()
+        for threat_row in threat_rows:
+            key = ("threat", threat_row.id)
+            department_ids[key] = None
+            projections[key] = OrphanDisplayProjection(
+                item_name=threat_row.name or defn.unknown_label,
+                item_description=threat_row.description,
+                item_identifier=None,
+                department_name=None,
+            )
+
+    if process_ids := ids_by_type.get("process"):
+        defn = ORPHAN_ITEM_DEFINITIONS["process"]
+        process_rows = (
+            await db.execute(
+                select(
+                    Process.id,
+                    Process.l1_process,
+                    Process.notes,
+                    Process.f_code,
+                    Process.owning_department_id,
+                    Department.name.label("department_name"),
+                )
+                .outerjoin(Department, Department.id == Process.owning_department_id)
+                .where(Process.id.in_(process_ids))
+            )
+        ).all()
+        for process_row in process_rows:
+            key = ("process", process_row.id)
+            department_ids[key] = process_row.owning_department_id
+            projections[key] = OrphanDisplayProjection(
+                item_name=process_row.l1_process or defn.unknown_label,
+                item_description=process_row.notes,
+                item_identifier=process_row.f_code,
+                department_name=process_row.department_name,
+            )
+
+    if asset_ids := ids_by_type.get("asset"):
+        defn = ORPHAN_ITEM_DEFINITIONS["asset"]
+        asset_rows = (
+            await db.execute(
+                select(
+                    Asset.id,
+                    Asset.name,
+                    Asset.description,
+                    Asset.owning_department_id,
+                    Department.name.label("department_name"),
+                )
+                .outerjoin(Department, Department.id == Asset.owning_department_id)
+                .where(Asset.id.in_(asset_ids))
+            )
+        ).all()
+        for asset_row in asset_rows:
+            key = ("asset", asset_row.id)
+            department_ids[key] = asset_row.owning_department_id
+            projections[key] = OrphanDisplayProjection(
+                item_name=asset_row.name or defn.unknown_label,
+                item_description=asset_row.description,
+                item_identifier=None,
+                department_name=asset_row.department_name,
+            )
+
+    if vendor_ids := ids_by_type.get("vendor"):
+        defn = ORPHAN_ITEM_DEFINITIONS["vendor"]
+        vendor_rows = (
+            await db.execute(
+                select(
+                    Vendor.id,
+                    Vendor.name,
+                    Vendor.description,
+                    Vendor.registration_id,
+                    Vendor.department_id,
+                    Department.name.label("department_name"),
+                )
+                .outerjoin(Department, Department.id == Vendor.department_id)
+                .where(Vendor.id.in_(vendor_ids))
+            )
+        ).all()
+        for vendor_row in vendor_rows:
+            key = ("vendor", vendor_row.id)
+            department_ids[key] = vendor_row.department_id
+            projections[key] = OrphanDisplayProjection(
+                item_name=vendor_row.name or defn.unknown_label,
+                item_description=vendor_row.description,
+                item_identifier=vendor_row.registration_id,
+                department_name=vendor_row.department_name,
+            )
+
+    if kri_ids := ids_by_type.get("kri"):
+        defn = ORPHAN_ITEM_DEFINITIONS["kri"]
+        kri_rows = (
+            await db.execute(
+                select(
+                    KeyRiskIndicator.id,
+                    KeyRiskIndicator.metric_name,
+                    KeyRiskIndicator.description,
+                    Risk.department_id,
+                    Department.name.label("department_name"),
+                )
+                .outerjoin(Risk, Risk.id == KeyRiskIndicator.risk_id)
+                .outerjoin(Department, Department.id == Risk.department_id)
+                .where(KeyRiskIndicator.id.in_(kri_ids))
+            )
+        ).all()
+        for kri_row in kri_rows:
+            key = ("kri", kri_row.id)
+            department_ids[key] = kri_row.department_id
+            projections[key] = OrphanDisplayProjection(
+                item_name=kri_row.metric_name or defn.unknown_label,
+                item_description=kri_row.description,
+                item_identifier=None,
+                department_name=kri_row.department_name,
+            )
+
+    return projections, department_ids
 
 
 def _unknown_projection(definition: OrphanItemDefinition) -> OrphanDisplayProjection:

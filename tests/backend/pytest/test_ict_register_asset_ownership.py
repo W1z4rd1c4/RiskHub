@@ -56,14 +56,29 @@ async def _grant(
     resource: str,
     action: str,
 ) -> None:
-    permission = Permission(
-        resource=resource,
-        action=action,
-        description=f"{resource}:{action}",
-    )
-    db_session.add(permission)
-    await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    permission = (
+        await db_session.execute(
+            select(Permission).where(Permission.resource == resource, Permission.action == action)
+        )
+    ).scalar_one_or_none()
+    if permission is None:
+        permission = Permission(
+            resource=resource,
+            action=action,
+            description=f"{resource}:{action}",
+        )
+        db_session.add(permission)
+        await db_session.flush()
+    existing_link = (
+        await db_session.execute(
+            select(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing_link is None:
+        db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
     await db_session.commit()
     db_session.expire(role, ["permissions"])
 

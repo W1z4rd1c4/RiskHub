@@ -5,9 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.policy import PUBLIC_CONFIG_ALLOWLIST
 from app.db.session import get_db
-from app.models import GlobalConfig, RiskTypeConfig, User
+from app.models import RiskTypeConfig, User
 from app.models.role import RoleType
 from app.schemas.riskhub import PublicRiskTypeRead
+from app.services._config.lookup import get_config_entry
 
 from ._shared import _ensure_total_assets_value_config
 
@@ -31,19 +32,19 @@ async def get_public_config(
     if not is_cro and key not in PUBLIC_CONFIG_ALLOWLIST:
         raise HTTPException(status_code=403, detail=f"Config key '{key}' is not publicly accessible")
 
-    if key == "total_assets_value":
+    entry = await get_config_entry(db, key)
+    if entry is None and key == "total_assets_value":
         await _ensure_total_assets_value_config(db)
+        entry = await get_config_entry(db, key)
 
-    result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == key))
-    config = result.scalar_one_or_none()
-
-    if not config:
+    if entry is None:
         raise HTTPException(status_code=404, detail=f"Config key '{key}' not found")
 
+    typed_value, value_type = entry
     return {
-        "key": config.key,
-        "value": config.get_typed_value(),
-        "value_type": config.value_type,
+        "key": key,
+        "value": typed_value,
+        "value_type": value_type,
     }
 
 

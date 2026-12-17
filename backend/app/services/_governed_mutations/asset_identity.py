@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -566,12 +566,14 @@ def valid_asset_governed_envelope(
     )
 
 
-async def valid_asset_approval_ids(
+async def valid_asset_approvals(
     db: AsyncSession,
     *,
     approval_statuses: Collection[ApprovalStatus] | None = None,
     approval_ids: Collection[int] | None = None,
-) -> frozenset[int]:
+) -> dict[int, GovernedMutationProposal]:
+    if approval_ids is not None and not approval_ids:
+        return {}
     statement = (
         select(GovernedMutationProposal)
         .join(ApprovalRequest, ApprovalRequest.id == GovernedMutationProposal.approval_request_id)
@@ -587,11 +589,28 @@ async def valid_asset_approval_ids(
     if approval_statuses is not None:
         statement = statement.where(ApprovalRequest.status.in_(tuple(approval_statuses)))
     if approval_ids is not None:
-        if not approval_ids:
-            return frozenset()
         statement = statement.where(ApprovalRequest.id.in_(tuple(approval_ids)))
     proposals = (await db.execute(statement)).scalars().all()
-    return frozenset(proposal.approval_request_id for proposal in proposals if valid_asset_governed_envelope(proposal))
+    return {
+        proposal.approval_request_id: proposal
+        for proposal in proposals
+        if valid_asset_governed_envelope(proposal)
+    }
+
+
+async def valid_asset_approval_ids(
+    db: AsyncSession,
+    *,
+    approval_statuses: Collection[ApprovalStatus] | None = None,
+    approval_ids: Collection[int] | None = None,
+) -> frozenset[int]:
+    return frozenset(
+        await valid_asset_approvals(
+            db,
+            approval_statuses=approval_statuses,
+            approval_ids=approval_ids,
+        )
+    )
 
 
 async def live_asset_resolver_approval_ids(
@@ -600,6 +619,7 @@ async def live_asset_resolver_approval_ids(
     current_user,
     approval_statuses: Collection[ApprovalStatus] | None = None,
     approval_ids: Collection[int] | None = None,
+    proposals: Mapping[int, GovernedMutationProposal] | None = None,
 ) -> frozenset[int]:
     """Return strict Asset approvals authorized by the shared live predicate."""
     from .fixed_asset_policy import (
@@ -607,25 +627,27 @@ async def live_asset_resolver_approval_ids(
         load_asset_visibility_scenarios,
     )
 
-    if approval_ids is not None and not approval_ids:
+    if proposals is None:
+        if approval_ids is not None and not approval_ids:
+            return frozenset()
+        valid_proposals = await valid_asset_approvals(
+            db,
+            approval_statuses=approval_statuses,
+            approval_ids=approval_ids,
+        )
+    else:
+        valid_proposals = {
+            approval_id: proposal
+            for approval_id, proposal in proposals.items()
+            if valid_asset_governed_envelope(proposal)
+        }
+    if not valid_proposals:
         return frozenset()
     scenarios = await load_asset_visibility_scenarios(db)
-    statement = (
-        select(GovernedMutationProposal)
-        .join(ApprovalRequest, ApprovalRequest.id == GovernedMutationProposal.approval_request_id)
-        .options(selectinload(GovernedMutationProposal.approval_request))
-        .where(GovernedMutationProposal.primary_resource_type == "asset")
-    )
-    if approval_statuses is not None:
-        statement = statement.where(ApprovalRequest.status.in_(tuple(approval_statuses)))
-    if approval_ids is not None:
-        statement = statement.where(ApprovalRequest.id.in_(tuple(approval_ids)))
-    proposals = (await db.execute(statement)).scalars().all()
     return frozenset(
-        proposal.approval_request_id
-        for proposal in proposals
-        if valid_asset_governed_envelope(proposal)
-        and is_live_eligible_asset_resolver(current_user, proposal, scenarios)
+        approval_id
+        for approval_id, proposal in valid_proposals.items()
+        if is_live_eligible_asset_resolver(current_user, proposal, scenarios)
     )
 
 
@@ -637,5 +659,6 @@ __all__ = [
     "is_asset_governed_kind",
     "live_asset_resolver_approval_ids",
     "valid_asset_approval_ids",
+    "valid_asset_approvals",
     "valid_asset_governed_envelope",
 ]

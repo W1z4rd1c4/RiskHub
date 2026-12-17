@@ -18,6 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy import (
     Enum as SAEnum,
@@ -96,12 +97,12 @@ class Issue(Base):
     )
     source_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), nullable=False, index=True)
-    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), nullable=False)
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
-    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     validation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -176,6 +177,46 @@ class IssueLink(Base):
             ") = 1",
             name="ck_issue_links_exactly_one_target",
         ),
+        Index(
+            "ux_issue_links_issue_risk",
+            "issue_id",
+            "risk_id",
+            unique=True,
+            postgresql_where=text("risk_id IS NOT NULL"),
+            sqlite_where=text("risk_id IS NOT NULL"),
+        ),
+        Index(
+            "ux_issue_links_issue_control",
+            "issue_id",
+            "control_id",
+            unique=True,
+            postgresql_where=text("control_id IS NOT NULL"),
+            sqlite_where=text("control_id IS NOT NULL"),
+        ),
+        Index(
+            "ux_issue_links_issue_kri",
+            "issue_id",
+            "kri_id",
+            unique=True,
+            postgresql_where=text("kri_id IS NOT NULL"),
+            sqlite_where=text("kri_id IS NOT NULL"),
+        ),
+        Index(
+            "ux_issue_links_issue_execution",
+            "issue_id",
+            "execution_id",
+            unique=True,
+            postgresql_where=text("execution_id IS NOT NULL"),
+            sqlite_where=text("execution_id IS NOT NULL"),
+        ),
+        Index(
+            "ux_issue_links_issue_vendor",
+            "issue_id",
+            "vendor_id",
+            unique=True,
+            postgresql_where=text("vendor_id IS NOT NULL"),
+            sqlite_where=text("vendor_id IS NOT NULL"),
+        ),
     )
 
 
@@ -183,9 +224,7 @@ class IssueRemediationPlan(Base):
     __tablename__ = "issue_remediation_plans"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    issue_id: Mapped[int] = mapped_column(
-        ForeignKey("issues.id", ondelete="CASCADE"), nullable=False, index=True, unique=True
-    )
+    issue_id: Mapped[int] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"), nullable=False)
     status: Mapped[IssueRemediationStatus] = mapped_column(
         SAEnum(
             IssueRemediationStatus,
@@ -215,7 +254,6 @@ class IssueRemediationPlan(Base):
             "progress_percent >= 0 AND progress_percent <= 100", name="ck_issue_remediation_progress_range"
         ),
         Index("ix_issue_remediation_status", "status"),
-        Index("ix_issue_remediation_owner", "owner_user_id"),
         UniqueConstraint("issue_id", name="uq_issue_remediation_issue_id"),
     )
 

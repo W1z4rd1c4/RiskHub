@@ -3,7 +3,7 @@
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.endpoints._auth_dependencies import require_governance_operator
@@ -105,20 +105,26 @@ async def get_orphaned_items_overview(
     status: str = Query("pending", description="Filter by status: pending, resolved"),
 ):
     """Get governance overview payload without triggering a scan."""
-    # Approval may resolve an orphan in another worker after this actor cached
-    # the pending overview. Read committed resolution state before cache lookup;
-    # count also catches equal timestamps and out-of-order transaction commits.
-    resolution_revision = (
+    # Approval, user deactivation, or /scan may add or resolve an orphan in
+    # another worker after this actor cached the overview. Read committed
+    # pending + resolved state before cache lookup; counts + max ID also catch
+    # equal timestamps and out-of-order transaction commits.
+    orphan_revision = (
         await db.execute(
-            select(func.count(OrphanedItem.id), func.max(OrphanedItem.resolved_at))
-            .where(OrphanedItem.status == "resolved")
+            select(
+                func.sum(case((OrphanedItem.status == "pending", 1), else_=0)),
+                func.sum(case((OrphanedItem.status == "resolved", 1), else_=0)),
+                func.max(OrphanedItem.id),
+                func.max(OrphanedItem.orphaned_at),
+                func.max(OrphanedItem.resolved_at),
+            )
         )
     ).one()
     cache_key = build_permission_sensitive_cache_key(
         current_user,
         item_type,
         status,
-        tuple(resolution_revision),
+        tuple(orphan_revision),
     )
     cached = ORPHAN_OVERVIEW_CACHE.get(cache_key)
     if cached is not None:

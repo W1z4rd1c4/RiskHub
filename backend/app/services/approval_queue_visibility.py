@@ -26,7 +26,7 @@ from app.services._approval_queue import (
 from app.services._governed_mutations import (
     any_governed_mutation_proposal_exists_clause,
     live_asset_resolver_approval_ids,
-    valid_asset_approval_ids,
+    valid_asset_approvals,
     valid_extended_process_approval_ids,
 )
 from app.services.approval_scenario_policy import (
@@ -107,10 +107,11 @@ async def build_visible_pending_approvals_query(
         db,
         approval_statuses=PENDING_APPROVAL_STATUSES,
     )
-    valid_asset_ids = await valid_asset_approval_ids(
+    valid_asset_proposals = await valid_asset_approvals(
         db,
         approval_statuses=PENDING_APPROVAL_STATUSES,
     )
+    valid_asset_ids = frozenset(valid_asset_proposals)
     valid_vendor_proposals = await valid_vendor_approvals(
         db,
         approval_statuses=PENDING_APPROVAL_STATUSES,
@@ -125,7 +126,7 @@ async def build_visible_pending_approvals_query(
     live_asset_resolver_ids = await live_asset_resolver_approval_ids(
         db,
         current_user=current_user,
-        approval_statuses=PENDING_APPROVAL_STATUSES,
+        proposals=valid_asset_proposals,
     )
     asset_resolver = ApprovalRequest.id.in_(tuple(live_asset_resolver_ids)) if live_asset_resolver_ids else false()
     vendor_governed = (

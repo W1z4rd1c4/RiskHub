@@ -31,7 +31,7 @@ class TTLCache(Generic[T]):
                 self._entries.pop(key, None)
                 return None
             self._entries.move_to_end(key)
-            return deepcopy(value)
+        return deepcopy(value)
 
     def set(self, key: object, value: T) -> T:
         now = monotonic()
@@ -42,7 +42,7 @@ class TTLCache(Generic[T]):
             self._entries.move_to_end(key)
             while len(self._entries) > self._max_entries:
                 self._entries.popitem(last=False)
-        return deepcopy(cached_value)
+        return value
 
     def clear(self) -> None:
         with self._lock:

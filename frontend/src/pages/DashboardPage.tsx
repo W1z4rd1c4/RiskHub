@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useDashboardFilters } from '@/contexts/DashboardFilterContext';
@@ -9,8 +9,6 @@ import { logError } from '@/services/logger';
 import type { DashboardFilters } from '@/types/dashboard';
 
 import { FilterBar } from '@/components/dashboard/FilterBar';
-import { RiskCommitteeSection } from '@/components/dashboard/RiskCommitteeSection';
-import { IctCommitteeSection } from '@/components/dashboard/IctCommitteeSection';
 
 import { DashboardErrorState } from './dashboard/DashboardErrorState';
 import { DashboardHeader } from './dashboard/DashboardHeader';
@@ -33,6 +31,17 @@ import {
     dashboardFilterSnapshotsEqual,
     parseDashboardFilterUrlState,
 } from './dashboard/dashboardFilterUrlState';
+
+const RiskCommitteeSection = lazy(() =>
+    import('@/components/dashboard/RiskCommitteeSection').then((module) => ({
+        default: module.RiskCommitteeSection,
+    })),
+);
+const IctCommitteeSection = lazy(() =>
+    import('@/components/dashboard/IctCommitteeSection').then((module) => ({
+        default: module.IctCommitteeSection,
+    })),
+);
 
 // `?view=` addresses the active dashboard tab (issue #64). Overview is the
 // canonical default (no param). A requested view is honored only when the user
@@ -279,9 +288,13 @@ function DashboardPageContent({ isExporting, exportError, onExport }: DashboardP
     // The view tabs (and their panel) render only when a committee view exists.
     const showViewTabs = canViewRiskCommittee || canViewIctCommittee;
     const viewContent = activeView === 'risk-committee' ? (
-        <RiskCommitteeSection />
+        <Suspense fallback={<DashboardLoadingState label={t('loading')} />}>
+            <RiskCommitteeSection />
+        </Suspense>
     ) : activeView === 'ict-committee' ? (
-        <IctCommitteeSection />
+        <Suspense fallback={<DashboardLoadingState label={t('loading')} />}>
+            <IctCommitteeSection />
+        </Suspense>
     ) : (
         <DashboardOverviewContent
             drillthrough={drillthrough}

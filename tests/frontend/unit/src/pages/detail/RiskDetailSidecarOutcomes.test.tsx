@@ -164,6 +164,9 @@ describe('Risk detail optional sidecar outcomes', () => {
     });
 
     it('does not quantify or render false-empty sidecars during initial loading', async () => {
+        getRiskMock.mockResolvedValueOnce(risk({
+            kris: [{ id: 81, name: 'Liquidity threshold' }],
+        }));
         const controls = deferred<ReturnType<typeof linkedControl>[]>();
         const vendors = deferred<ReturnType<typeof vendor>[]>();
         const overdue = deferred<Array<{ kri_id: number }>>();
@@ -190,6 +193,16 @@ describe('Risk detail optional sidecar outcomes', () => {
         expect(screen.getByText('empty-controls')).toBeInTheDocument();
         expect(screen.getByText('empty-vendors')).toBeInTheDocument();
         expect(screen.getByText('empty-overdue')).toBeInTheDocument();
+    });
+
+    it('skips fetching overdue KRIs when the risk has no linked KRIs', async () => {
+        getLinkedControlsMock.mockResolvedValueOnce([]);
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>);
+
+        expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
+        expect(await screen.findByText('empty-controls')).toBeInTheDocument();
+        expect(screen.getByText('empty-overdue')).toBeInTheDocument();
+        expect(getOverdueMock).not.toHaveBeenCalled();
     });
 
     it('retains stale data on ordinary failure and clears it on protected denial', async () => {

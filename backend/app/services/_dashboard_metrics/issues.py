@@ -5,7 +5,6 @@ from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.permissions import get_issue_scope_clause
@@ -18,7 +17,7 @@ from app.schemas.dashboard import (
     IssueSeverityBreakdownItem,
     IssueSeverityBreakdownResponse,
 )
-from app.services.issue_visibility_service import issue_has_active_approved_exception
+from app.services.issue_visibility_service import unsuppressed_issue_clause
 
 
 @dataclass(frozen=True)
@@ -28,7 +27,15 @@ class IssueDashboardMetricsBundle:
     severity: IssueSeverityBreakdownResponse
 
 
-def _issue_age_days(issue: Issue, now: datetime) -> int:
+@dataclass(frozen=True)
+class _ScopedIssueRow:
+    id: int
+    severity: str
+    due_at: datetime | None
+    opened_at: datetime | None
+
+
+def _issue_age_days(issue: _ScopedIssueRow, now: datetime) -> int:
     opened_at = coerce_utc(issue.opened_at)
     if opened_at is None:
         return 0
@@ -41,26 +48,30 @@ async def _load_scoped_issues(
     current_user: User,
     *,
     department_id: int | None,
-) -> list[Issue]:
-    query = select(Issue).options(selectinload(Issue.exceptions))
+) -> list[_ScopedIssueRow]:
+    now = utc_now()
+    query = select(Issue.id, Issue.severity, Issue.due_at, Issue.opened_at).where(
+        Issue.status != IssueStatus.closed.value,
+        unsuppressed_issue_clause(now),
+    )
     scope_clause = await get_issue_scope_clause(db, current_user)
     if scope_clause is not None:
         query = query.where(scope_clause)
     if department_id is not None:
         query = query.where(Issue.department_id == department_id)
-    result = await db.execute(query)
-    return list(result.scalars().all())
-
-
-def _open_unsuppressed_issues(issues: list[Issue], now: datetime) -> list[Issue]:
+    rows = (await db.execute(query)).all()
     return [
-        issue
-        for issue in issues
-        if issue.status != IssueStatus.closed.value and not issue_has_active_approved_exception(issue, now)
+        _ScopedIssueRow(
+            id=row.id,
+            severity=row.severity.value if isinstance(row.severity, IssueSeverity) else str(row.severity),
+            due_at=row.due_at,
+            opened_at=row.opened_at,
+        )
+        for row in rows
     ]
 
 
-def _median_issue_age(open_issues: list[Issue], now: datetime) -> int:
+def _median_issue_age(open_issues: list[_ScopedIssueRow], now: datetime) -> int:
     ages = sorted(_issue_age_days(issue, now) for issue in open_issues)
     if not ages:
         return 0
@@ -70,8 +81,8 @@ def _median_issue_age(open_issues: list[Issue], now: datetime) -> int:
     return (ages[mid - 1] + ages[mid]) // 2
 
 
-def _build_issue_metrics_bundle(issues: list[Issue], now: datetime) -> IssueDashboardMetricsBundle:
-    open_issues = _open_unsuppressed_issues(issues, now)
+def _build_issue_metrics_bundle(issues: list[_ScopedIssueRow], now: datetime) -> IssueDashboardMetricsBundle:
+    open_issues = issues
     overdue_count = sum(
         1
         for issue in open_issues

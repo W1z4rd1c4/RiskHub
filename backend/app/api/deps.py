@@ -2,10 +2,11 @@
 
 from datetime import timedelta
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.config import Settings, get_settings
 from app.core.datetime_utils import coerce_utc, utc_now
@@ -14,17 +15,35 @@ from app.core.local_session import native_identity_selected
 from app.core.logging import get_logger
 from app.core.permissions import can_view_risk_committee
 from app.core.security import TokenDecodeError, decode_access_token
-from app.core.user_query_options import user_selectinload_options
+from app.core.user_query_options import user_auth_load_options
 from app.db.session import get_db
+from app.middleware._request_context import decode_access_token_cached
 from app.models import User
+from app.models.user import AccessScope
 from app.services._auth_session_workflow.transactions import commit_auth_transaction
 
 logger = get_logger("api.deps")
 security = HTTPBearer(auto_error=False)
 
 
+def _get_request(request: Request) -> Request:
+    return request
+
+
 def _user_permission_load():
-    return user_selectinload_options(include_permissions=True)
+    return user_auth_load_options(include_permissions=True, include_manager=False)
+
+
+async def _load_auth_user(db: AsyncSession, user_id: int) -> User | None:
+    result = await db.execute(select(User).options(*_user_permission_load()).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is not None and user.access_scope == AccessScope.MANAGER and user.department_id is None:
+        if user.manager_id is not None:
+            manager = await db.get(User, user.manager_id)
+            set_committed_value(user, "manager", manager)
+        else:
+            set_committed_value(user, "manager", None)
+    return user
 
 
 async def _resolve_bearer_user(
@@ -34,9 +53,16 @@ async def _resolve_bearer_user(
     token: str,
     update_last_active: bool,
     optional: bool,
+    request: Request | None = None,
 ) -> User | None:
+    scope = request.scope if isinstance(request, Request) else None
     try:
-        payload = decode_access_token(token, settings=settings)
+        payload = decode_access_token_cached(
+            scope,
+            token,
+            settings=settings,
+            decoder=decode_access_token,
+        )
         user_id = payload.get("user_id")
         token_version_claim = payload.get("token_version")
         if type(user_id) is not int:
@@ -52,8 +78,7 @@ async def _resolve_bearer_user(
             raise exc
         raise HTTPException(status_code=401, detail="Invalid token") from exc
 
-    result = await db.execute(select(User).options(*_user_permission_load()).where(User.id == user_id))
-    user = result.scalar_one_or_none()
+    user = await _load_auth_user(db, user_id)
     if not user or not can_authenticate_user(user, settings=settings):
         if optional:
             return None
@@ -95,6 +120,7 @@ async def get_current_user(
     settings: Settings = Depends(get_settings),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     x_mock_user_id: int | None = Header(None, alias="X-Mock-User-Id"),
+    request: Request | None = Depends(_get_request),
 ) -> User:
     """
     Get current user. Supports JWT or X-Mock-User-Id (testing only).
@@ -103,8 +129,7 @@ async def get_current_user(
     # STRICT CHECK: Must be enabled in settings AND debug mode must be True
     if x_mock_user_id and settings.mock_auth_enabled and settings.debug:
         logger.warning("mock_auth_used", user_id=x_mock_user_id)
-        result = await db.execute(select(User).options(*_user_permission_load()).where(User.id == x_mock_user_id))
-        user = result.scalar_one_or_none()
+        user = await _load_auth_user(db, x_mock_user_id)
         if not user or not can_authenticate_user(user, settings=settings):
             raise HTTPException(status_code=401, detail="Unauthorized")
         return user
@@ -119,6 +144,7 @@ async def get_current_user(
         token=credentials.credentials,
         update_last_active=True,
         optional=False,
+        request=request if isinstance(request, Request) else None,
     )
     if bearer_user is None:
         raise HTTPException(status_code=401, detail="Unauthorized")
@@ -142,6 +168,7 @@ async def get_current_user_optional(
     authorization: str | None = Header(None),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    request: Request | None = Depends(_get_request),
 ) -> User | None:
     """
     Optional authentication for endpoints that work with/without auth.
@@ -164,6 +191,7 @@ async def get_current_user_optional(
             token=token,
             update_last_active=False,
             optional=True,
+            request=request if isinstance(request, Request) else None,
         )
     except (TokenDecodeError, HTTPException) as exc:
         logger.debug("optional_auth_failed", error=str(exc))

@@ -55,6 +55,8 @@ async def live_threat_resolver_approval_ids(
     current_user: User,
     proposals: dict[int, GovernedMutationProposal],
 ) -> frozenset[int]:
+    if not proposals:
+        return frozenset()
     scenario = await load_fixed_accountability_scenario(db)
     return frozenset(
         approval_id

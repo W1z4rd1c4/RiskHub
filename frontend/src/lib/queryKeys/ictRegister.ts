@@ -33,4 +33,5 @@ export const ictRegisterKeys = {
     vendorContracts: (vendorId: number) => ['ictRegister', 'vendorContracts', vendorId] as const,
     vendorSubOutsourcing: (vendorId: number) => ['ictRegister', 'vendorSubOutsourcing', vendorId] as const,
     ictServiceTaxonomy: () => ['ictRegister', 'ictServiceTaxonomy'] as const,
+    committee: () => ['ictRegister', 'committee'] as const,
 };

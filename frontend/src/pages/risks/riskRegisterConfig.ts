@@ -127,7 +127,6 @@ export function buildRiskRegisterListParams({
     sort,
     view,
 }: {
-    criticalMinNetScore: number;
     currentPage: number;
     filters: RiskRegisterFilters;
     groupValue: string | null;

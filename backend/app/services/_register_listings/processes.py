@@ -592,22 +592,17 @@ async def process_filter_lookups(
     limit: int,
 ) -> list[ProcessLookupOption]:
     """Return only labels reachable through the caller's visible Process set."""
-    process_query = select(Process).options(
-        selectinload(Process.process_owner),
-        selectinload(Process.owning_department),
-    )
+    link_kinds = {"assets", "vendors", "risks"}
+    if kind not in {"owners", "departments", *link_kinds}:
+        raise ValidationError("Invalid Process lookup kind")
+
     visibility = process_visibility_clause(current_user)
-    if visibility is not None:
-        process_query = process_query.where(visibility)
-    processes = list((await db.execute(process_query)).scalars().unique().all())
-    process_ids = {item.id for item in processes}
-    links = await _load_visible_link_context(
-        db,
-        current_user=current_user,
-        process_ids=process_ids,
-    )
     rows: list[tuple[int, str, str | None, int]] = []
     if kind == "owners":
+        process_query = select(Process).options(selectinload(Process.process_owner))
+        if visibility is not None:
+            process_query = process_query.where(visibility)
+        processes = list((await db.execute(process_query)).scalars().unique().all())
         counts = Counter(item.process_owner_user_id for item in processes if item.process_owner_user_id)
         rows = [
             (
@@ -620,6 +615,10 @@ async def process_filter_lookups(
             if item.process_owner_user_id and item.process_owner
         ]
     elif kind == "departments":
+        process_query = select(Process).options(selectinload(Process.owning_department))
+        if visibility is not None:
+            process_query = process_query.where(visibility)
+        processes = list((await db.execute(process_query)).scalars().unique().all())
         counts = Counter(item.owning_department_id for item in processes if item.owning_department_id)
         rows = [
             (
@@ -632,13 +631,20 @@ async def process_filter_lookups(
             if item.owning_department_id and item.owning_department
         ]
     else:
+        id_query = select(Process.id)
+        if visibility is not None:
+            id_query = id_query.where(visibility)
+        process_ids = set((await db.execute(id_query)).scalars().all())
+        links = await _load_visible_link_context(
+            db,
+            current_user=current_user,
+            process_ids=process_ids,
+        )
         context_values = {
             "assets": (links.assets, links.asset_labels),
             "vendors": (links.vendors, links.vendor_labels),
             "risks": (links.risks, links.risk_labels),
         }
-        if kind not in context_values:
-            raise ValidationError("Invalid Process lookup kind")
         memberships, labels = context_values[kind]
         counts = Counter(entity_id for process_id in process_ids for entity_id in memberships.get(process_id, set()))
         rows = [(entity_id, label, None, counts[entity_id]) for entity_id, label in labels.items()]

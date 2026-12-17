@@ -711,21 +711,20 @@ async def asset_filter_lookups(
     selected_ids: tuple[int, ...],
     limit: int,
 ) -> list[AssetLookupOption]:
-    query = select(Asset).options(
-        selectinload(Asset.business_owner).selectinload(User.department),
-        selectinload(Asset.ict_owner).selectinload(User.department),
-        selectinload(Asset.owning_department),
-    )
+    link_kinds = {"processes", "assets", "vendors", "risks"}
+    if kind not in {"business-owners", "ict-owners", "departments", *link_kinds}:
+        raise ValidationError("Invalid Asset lookup kind")
+
     visibility = asset_visibility_clause(current_user)
-    if visibility is not None:
-        query = query.where(visibility)
-    asset_rows = list((await db.execute(query)).scalars().unique().all())
-    asset_ids = {asset.id for asset in asset_rows}
-    links = await _load_visible_link_context(db, current_user=current_user, asset_ids=asset_ids)
     rows: list[tuple[int, str, str | None, int]] = []
     if kind in {"business-owners", "ict-owners"}:
         id_attribute = "business_owner_user_id" if kind == "business-owners" else "ict_owner_user_id"
         owner_attribute = "business_owner" if kind == "business-owners" else "ict_owner"
+        owner_rel = Asset.business_owner if kind == "business-owners" else Asset.ict_owner
+        query = select(Asset).options(selectinload(owner_rel))
+        if visibility is not None:
+            query = query.where(visibility)
+        asset_rows = list((await db.execute(query)).scalars().unique().all())
         counts = Counter(getattr(asset, id_attribute) for asset in asset_rows if getattr(asset, id_attribute))
         rows = [
             (
@@ -738,6 +737,10 @@ async def asset_filter_lookups(
             if getattr(asset, id_attribute) and getattr(asset, owner_attribute)
         ]
     elif kind == "departments":
+        query = select(Asset).options(selectinload(Asset.owning_department))
+        if visibility is not None:
+            query = query.where(visibility)
+        asset_rows = list((await db.execute(query)).scalars().unique().all())
         counts = Counter(asset.owning_department_id for asset in asset_rows if asset.owning_department_id)
         rows = [
             (
@@ -750,14 +753,17 @@ async def asset_filter_lookups(
             if asset.owning_department_id and asset.owning_department
         ]
     else:
+        id_query = select(Asset.id)
+        if visibility is not None:
+            id_query = id_query.where(visibility)
+        asset_ids = set((await db.execute(id_query)).scalars().all())
+        links = await _load_visible_link_context(db, current_user=current_user, asset_ids=asset_ids)
         context_values = {
             "processes": (links.processes, links.process_labels),
             "assets": (links.assets, links.asset_labels),
             "vendors": (links.vendors, links.vendor_labels),
             "risks": (links.risks, links.risk_labels),
         }
-        if kind not in context_values:
-            raise ValidationError("Invalid Asset lookup kind")
         memberships, labels = context_values[kind]
         counts = Counter(entity_id for asset_id in asset_ids for entity_id in memberships.get(asset_id, set()))
         rows = [(entity_id, label, None, counts[entity_id]) for entity_id, label in labels.items()]

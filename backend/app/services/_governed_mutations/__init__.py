@@ -17,6 +17,7 @@ if TYPE_CHECKING:
         live_asset_resolver_approval_ids as live_asset_resolver_approval_ids,
     )
     from app.services._governed_mutations.asset_identity import valid_asset_approval_ids as valid_asset_approval_ids
+    from app.services._governed_mutations.asset_identity import valid_asset_approvals as valid_asset_approvals
     from app.services._governed_mutations.asset_identity import (
         valid_asset_governed_envelope as valid_asset_governed_envelope,
     )
@@ -386,6 +387,7 @@ CALLER_EXPORTS = {
     "submit_vendor_edit_if_required": ("service",),
     "submit_vendor_relationship_mutation_if_required": ("service",),
     "valid_asset_approval_ids": ("service",),
+    "valid_asset_approvals": ("service",),
     "valid_asset_governed_envelope": ("service",),
     "valid_extended_process_approval_ids": ("service",),
     "valid_governed_process_proposal_exists_clause": ("service",),
@@ -712,6 +714,9 @@ _BINDINGS = {
     "valid_asset_approval_ids": lambda: import_module(
         "app.services._governed_mutations.asset_identity"
     ).valid_asset_approval_ids,
+    "valid_asset_approvals": lambda: import_module(
+        "app.services._governed_mutations.asset_identity"
+    ).valid_asset_approvals,
     "valid_asset_governed_envelope": lambda: import_module(
         "app.services._governed_mutations.asset_identity"
     ).valid_asset_governed_envelope,

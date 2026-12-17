@@ -476,16 +476,16 @@ def risk_dq_input(risk: Risk) -> RiskDqInput:
     )
 
 
-async def load_ict_register_dq_graph(db: "AsyncSession") -> IctRegisterDqGraph:
-    """Load the WHOLE register for the 52 DQ checks (issue #50).
-
-    The DQ sheet's COUNTIFs are register-wide by construction, and register
-    scale is hundreds of rows (parent spec #38: compute-on-read), so this is
-    a plain full load: every register row and Link relation, plus the
-    ICT-linked Risk slice (rows joined through Risk<->Process, Risk<->Asset,
-    or Vendor<->Risk links). Archived rows keep feeding the graph, matching
-    the row-loader's stance above.
-    """
+async def _load_ict_register_dq_graph_with_rows(
+    db: "AsyncSession",
+) -> tuple[
+    IctRegisterDqGraph,
+    list[Process],
+    list[Vendor],
+    list[VendorContract],
+    list[VendorSubOutsourcing],
+]:
+    """Load the WHOLE register once and return both the DQ graph and raw rows for supplements."""
     processes = list((await db.execute(select(Process).order_by(Process.id))).scalars())
     assets = list((await db.execute(select(Asset).order_by(Asset.id))).scalars())
     vendors = list((await db.execute(select(Vendor).order_by(Vendor.id))).scalars())
@@ -581,7 +581,7 @@ async def load_ict_register_dq_graph(db: "AsyncSession") -> IctRegisterDqGraph:
         contracts=tuple(contract_derivation_input(contract) for contract in contracts),
         sub_outsourcing=tuple(sub_outsourcing_derivation_input(entry) for entry in sub_outsourcing),
     )
-    return IctRegisterDqGraph(
+    dq_graph = IctRegisterDqGraph(
         graph=graph,
         risks=tuple(risk_dq_input(risk) for risk in risks),
         risk_process_links=tuple(
@@ -597,6 +597,23 @@ async def load_ict_register_dq_graph(db: "AsyncSession") -> IctRegisterDqGraph:
             for link in risk_vendor_links
         ),
     )
+    return dq_graph, processes, vendors, contracts, sub_outsourcing
+
+
+async def load_ict_register_dq_graph(db: "AsyncSession") -> IctRegisterDqGraph:
+    """Load the WHOLE register for the 52 DQ checks (issue #50).
+
+    The DQ sheet's COUNTIFs are register-wide by construction, and register
+    scale is hundreds of rows (parent spec #38: compute-on-read), so this is
+    a plain full load: every register row and Link relation, plus the
+    ICT-linked Risk slice (rows joined through Risk<->Process, Risk<->Asset,
+    or Vendor<->Risk links). Archived rows keep feeding the graph, matching
+    the row-loader's stance above.
+    """
+    dq_graph, _processes, _vendors, _contracts, _sub_outsourcing = (
+        await _load_ict_register_dq_graph_with_rows(db)
+    )
+    return dq_graph
 
 
 async def load_dq_viewer_scope(
@@ -711,7 +728,9 @@ async def load_ict_register_committee_graph(db: "AsyncSession") -> IctCommitteeG
     assessment columns, the Contract monetary/notice/law columns (B_02.01),
     and the Sub-outsourcing S-code and identifier (B_05.02).
     """
-    dq_graph = await load_ict_register_dq_graph(db)
+    dq_graph, processes, vendors, contracts, sub_outsourcing = (
+        await _load_ict_register_dq_graph_with_rows(db)
+    )
     threat_label_rows = await db.execute(
         select(ThreatRiskLink.risk_id, Threat.name)
         .join(Threat, Threat.id == ThreatRiskLink.threat_id)
@@ -722,87 +741,48 @@ async def load_ict_register_committee_graph(db: "AsyncSession") -> IctCommitteeG
         risk_threat_labels.setdefault(risk_id, threat_name)
 
     process_supplements = {
-        process_id: RoiProcessSupplement(f_code=f_code, licensed_activity=licensed_activity)
-        for process_id, f_code, licensed_activity in (
-            await db.execute(select(Process.id, Process.f_code, Process.licensed_activity))
-        ).all()
+        process.id: RoiProcessSupplement(
+            f_code=process.f_code,
+            licensed_activity=process.licensed_activity,
+        )
+        for process in processes
     }
     vendor_supplements = {
-        row.id: RoiVendorSupplement(
-            latin_name=row.latin_name,
-            substitutability_reason=row.substitutability_reason,
-            last_audit_date=row.last_audit_date,
-            reintegration=row.reintegration,
-            service_disruption_impact=row.service_disruption_impact,
-            alternative_providers=row.alternative_providers,
-            alternative_providers_names=row.alternative_providers_names,
-            service_country=row.service_country,
-            data_storage=row.data_storage,
-            data_location=row.data_location,
-            data_sensitivity=row.data_sensitivity,
+        vendor.id: RoiVendorSupplement(
+            latin_name=vendor.latin_name,
+            substitutability_reason=vendor.substitutability_reason,
+            last_audit_date=vendor.last_audit_date,
+            reintegration=vendor.reintegration,
+            service_disruption_impact=vendor.service_disruption_impact,
+            alternative_providers=vendor.alternative_providers,
+            alternative_providers_names=vendor.alternative_providers_names,
+            service_country=vendor.service_country,
+            data_storage=vendor.data_storage,
+            data_location=vendor.data_location,
+            data_sensitivity=vendor.data_sensitivity,
         )
-        for row in (
-            await db.execute(
-                select(
-                    Vendor.id,
-                    Vendor.latin_name,
-                    Vendor.substitutability_reason,
-                    Vendor.last_audit_date,
-                    Vendor.reintegration,
-                    Vendor.service_disruption_impact,
-                    Vendor.alternative_providers,
-                    Vendor.alternative_providers_names,
-                    Vendor.service_country,
-                    Vendor.data_storage,
-                    Vendor.data_location,
-                    Vendor.data_sensitivity,
-                )
-            )
-        ).all()
+        for vendor in vendors
     }
     contract_supplements = {
-        row.id: RoiContractSupplement(
-            overarching_reference=row.overarching_arrangement_reference,
-            notice_period_entity_days=row.notice_period_entity_days,
-            notice_period_provider_days=row.notice_period_provider_days,
-            governing_law_country=row.governing_law_country,
-            annual_cost=row.annual_cost,
-            currency=row.currency,
+        contract.id: RoiContractSupplement(
+            overarching_reference=contract.overarching_arrangement_reference,
+            notice_period_entity_days=contract.notice_period_entity_days,
+            notice_period_provider_days=contract.notice_period_provider_days,
+            governing_law_country=contract.governing_law_country,
+            annual_cost=contract.annual_cost,
+            currency=contract.currency,
         )
-        for row in (
-            await db.execute(
-                select(
-                    VendorContract.id,
-                    VendorContract.overarching_arrangement_reference,
-                    VendorContract.notice_period_entity_days,
-                    VendorContract.notice_period_provider_days,
-                    VendorContract.governing_law_country,
-                    VendorContract.annual_cost,
-                    VendorContract.currency,
-                )
-            )
-        ).all()
+        for contract in contracts
     }
     sub_supplements = {
-        sub_id: RoiSubOutsourcingSupplement(
-            ict_service_code=ict_service_code,
-            person_type=person_type,
-            identifier_type=identifier_type,
-            identifier_value=identifier_value,
-            country=country,
+        entry.id: RoiSubOutsourcingSupplement(
+            ict_service_code=entry.ict_service_code,
+            person_type=entry.person_type,
+            identifier_type=entry.identifier_type,
+            identifier_value=entry.identifier_value,
+            country=entry.country,
         )
-        for sub_id, ict_service_code, person_type, identifier_type, identifier_value, country in (
-            await db.execute(
-                select(
-                    VendorSubOutsourcing.id,
-                    VendorSubOutsourcing.ict_service_code,
-                    VendorSubOutsourcing.person_type,
-                    VendorSubOutsourcing.identifier_type,
-                    VendorSubOutsourcing.identifier_value,
-                    VendorSubOutsourcing.country,
-                )
-            )
-        ).all()
+        for entry in sub_outsourcing
     }
     return IctCommitteeGraph(
         dq_graph=dq_graph,

@@ -83,13 +83,25 @@ async def test_vendor_archive_restore_commit_failure_rolls_back_before_returning
 
 
 async def _grant(db_session: AsyncSession, role: Role, resource: str, action: str) -> None:
-    perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
+    perm = (
+        await db_session.execute(
+            select(Permission).where(Permission.resource == resource, Permission.action == action)
+        )
+    ).scalar_one_or_none()
+    if perm is None:
+        perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
+        db_session.add(perm)
+        await db_session.commit()
+        await db_session.refresh(perm)
 
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    existing_link = (
+        await db_session.execute(
+            select(RolePermission).where(RolePermission.role_id == role.id, RolePermission.permission_id == perm.id)
+        )
+    ).scalar_one_or_none()
+    if existing_link is None:
+        db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
+        await db_session.commit()
     # Ensure subsequent request-scoped loads see updated role->permissions in the same session.
     db_session.expire(role, ["permissions"])
 

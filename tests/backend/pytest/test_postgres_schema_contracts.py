@@ -110,3 +110,71 @@ async def test_postgres_json_contracts_do_not_drift_to_text(db_session) -> None:
 
     actual = await _schema_types(db_session, list(expected))
     assert actual == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.postgres
+async def test_postgres_schema_constraints_and_performance_indexes_contract(db_session) -> None:
+    _require_postgres(db_session)
+
+    expected_indexes = {
+        ("quarterly_metric_snapshots", "ux_quarterly_snapshot_global_quarter"),
+        ("issue_links", "ux_issue_links_issue_risk"),
+        ("issue_links", "ux_issue_links_issue_control"),
+        ("issue_links", "ux_issue_links_issue_kri"),
+        ("issue_links", "ux_issue_links_issue_execution"),
+        ("issue_links", "ux_issue_links_issue_vendor"),
+        ("users", "ix_users_department_id"),
+        ("users", "ix_users_role_id"),
+        ("users", "ix_users_manager_id"),
+        ("approval_requests", "ix_approval_requests_primary_approver_pending"),
+        ("control_executions", "ix_control_executions_control_executed_id"),
+        ("notifications", "ix_notifications_user_unread_created"),
+        ("refresh_tokens", "ix_refresh_tokens_user_active_expires"),
+        ("app_outbox_events", "ix_app_outbox_events_pending_created"),
+        ("local_auth_deliveries", "ix_local_auth_deliveries_ciphertext_expires"),
+        ("governed_mutation_proposals", "ix_governed_mutation_proposals_requested_by_id"),
+    }
+    dropped_indexes = {
+        ("quarterly_metric_snapshots", "ix_quarterly_metric_snapshots_id"),
+        ("issue_remediation_plans", "ix_issue_remediation_owner"),
+        ("issue_remediation_plans", "ix_issue_remediation_plans_issue_id"),
+        ("kri_value_history", "ix_kri_value_history_kri_period_end"),
+    }
+    idx_result = await db_session.execute(
+        text(
+            """
+            SELECT tablename, indexname
+            FROM pg_indexes
+            WHERE schemaname = current_schema()
+            """
+        )
+    )
+    present_indexes = {(row.tablename, row.indexname) for row in idx_result.fetchall()}
+    assert expected_indexes <= present_indexes
+    assert dropped_indexes.isdisjoint(present_indexes)
+
+    expected_constraints = {
+        ("quarterly_metric_snapshots", "fk_quarterly_metric_snapshots_department_id_departments"),
+        ("quarterly_metric_snapshots", "fk_quarterly_metric_snapshots_captured_by_user_id_users"),
+        ("permissions", "uq_permissions_resource_action"),
+        ("role_permissions", "uq_role_permissions_role_permission"),
+        ("asset_asset_links", "ck_asset_asset_links_no_self_link"),
+        ("controls", "ck_controls_frequency_allowed_values"),
+    }
+    con_result = await db_session.execute(
+        text(
+            """
+            SELECT c.relname AS table_name, con.conname AS constraint_name
+            FROM pg_constraint con
+            JOIN pg_class c ON c.oid = con.conrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = current_schema()
+            """
+        )
+    )
+    present_constraints = {(row.table_name, row.constraint_name) for row in con_result.fetchall()}
+    assert expected_constraints <= present_constraints
+
+    action_types = await _schema_types(db_session, [("activity_logs", "action")])
+    assert action_types == {("activity_logs", "action"): "character varying(64)"}

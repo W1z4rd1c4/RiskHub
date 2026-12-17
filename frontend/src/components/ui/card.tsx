@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { motion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -79,14 +78,6 @@ export const Card = React.forwardRef<HTMLElement, CardProps>(
     },
 );
 Card.displayName = 'Card';
-
-/**
- * `Card` driven by Framer Motion (`initial` / `animate` / `variants` / `exit`), for
- * a card that is itself the animated element, so the motion wrapper never adds
- * a second box around the surface.
- */
-export const MotionCard = motion.create(Card);
-MotionCard.displayName = 'MotionCard';
 
 /**
  * Title roles (§4.5, ui README "Typography roles"). The recipe follows the role, the element follows

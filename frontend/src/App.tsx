@@ -7,17 +7,16 @@ import {
   createBrowserRouter,
   useLocation,
 } from 'react-router-dom';
+import { INITIAL_NAMESPACES } from '@/i18n';
 import { useTranslation } from '@/i18n/hooks';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { FeedbackProvider } from '@/contexts/FeedbackContext';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { PrincipalQueryBoundary } from '@/contexts/PrincipalQueryBoundary';
-import { resolvePublicRoute, publicRoutes } from '@/routing/public';
+import { publicRoutes } from '@/routing/public';
 import type { AppRouteDef } from '@/routing/types';
 import { LoadingState } from '@/components/ui/state';
-import { MotionPreferences } from '@/components/ui/MotionPreferences';
 
 const ProtectedApplication = lazy(() => import('@/ProtectedApplication'));
 
@@ -94,23 +93,23 @@ function App() {
 }
 
 /** Public authentication screens survive their own principal transition so login
- * redirects and display-once results complete. Protected data stays inside the
- * principal boundary and is disposed when leaving that scope. `FeedbackProvider`
- * (toasts, D9) wraps every route so a toast outlives the navigation it precedes. */
+ * redirects and display-once results complete. Protected data stays inside
+ * `ProtectedApplication`'s `PrincipalQueryBoundary` and is disposed on logout
+ * or principal change. `FeedbackProvider` (toasts, D9) wraps every route so a
+ * toast outlives the navigation it precedes. */
 export function RouteScope({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  const location = useLocation();
-  const presentation = (
+  const { ready } = useTranslation(INITIAL_NAMESPACES);
+  return (
     <LanguageProvider>
       <ThemeProvider>
-        <MotionPreferences>
+        {ready === false ? (
+          <div className="min-h-screen bg-background" aria-busy="true" />
+        ) : (
           <FeedbackProvider>{children}</FeedbackProvider>
-        </MotionPreferences>
+        )}
       </ThemeProvider>
     </LanguageProvider>
   );
-  if (resolvePublicRoute(location.pathname)) return presentation;
-  return <PrincipalQueryBoundary principalId={user?.id ?? null}>{presentation}</PrincipalQueryBoundary>;
 }
 
 export default App;

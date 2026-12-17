@@ -94,24 +94,23 @@ class ActivityLog(Base):
         # Postgres once a longer member ships (the #45 sub-outsourcing 500s).
         SAEnum(ActivityEntityType, name="activity_entity_type", native_enum=False, validate_strings=True, length=64),
         nullable=False,
-        index=True,
     )
     entity_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     entity_name: Mapped[str] = mapped_column(String(255), nullable=False)  # Snapshot for display
 
     # What action was performed
     action: Mapped[str] = mapped_column(
-        SAEnum(ActivityAction, name="activity_action", native_enum=False, validate_strings=True),
+        SAEnum(ActivityAction, name="activity_action", native_enum=False, validate_strings=True, length=64),
         nullable=False,
         index=True,
     )
 
     # Who performed the action
-    actor_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    actor_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
     actor_name: Mapped[str] = mapped_column(String(255), nullable=False)  # Snapshot
 
     # Department scoping (for access control filtering)
-    department_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("departments.id"), nullable=True, index=True)
+    department_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("departments.id"), nullable=True)
 
     # Change details (for updates: {field: {old: value, new: value}})
     changes: Mapped[dict | None] = mapped_column(JSON, nullable=True)

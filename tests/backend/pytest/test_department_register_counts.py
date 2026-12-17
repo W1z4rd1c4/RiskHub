@@ -246,16 +246,25 @@ async def test_department_counts_keep_domain_permission_masks_even_for_owned_row
     )
     await db_session.commit()
 
-    async def forbidden(*args, **kwargs):
-        pytest.fail("A domain without read permission must not be derived")
+    original_graph_loader = _register_counts.load_ict_register_graph
+    graph_calls = 0
 
-    if "processes" not in domains:
-        monkeypatch.setattr(_register_counts, "load_process_derived_blocks", forbidden)
-    if "assets" not in domains:
-        monkeypatch.setattr(_register_counts, "load_asset_derived_blocks", forbidden)
+    async def checked_graph_loader(db, *, processes=(), assets=(), vendors=()):
+        nonlocal graph_calls
+        graph_calls += 1
+        if "processes" not in domains and processes:
+            pytest.fail("A domain without read permission must not be derived")
+        if "assets" not in domains and assets:
+            pytest.fail("A domain without read permission must not be derived")
+        if vendors:
+            pytest.fail("A domain without read permission must not be derived")
+        return await original_graph_loader(db, processes=processes, assets=assets, vendors=vendors)
+
+    monkeypatch.setattr(_register_counts, "load_ict_register_graph", checked_graph_loader)
     async with client_factory(user=actor) as client:
         response = await client.get(f"/api/v1/departments/{test_department.id}")
     assert response.status_code == 200, response.text
+    assert graph_calls == (0 if not domains else 1)
     body = response.json()
     for domain, fields in (
         ("processes", ("process_count", "critical_process_count", "cif_process_count")),
@@ -432,20 +441,22 @@ async def test_department_count_path_reduces_executed_queries_and_scopes_derivat
     finally:
         event.remove(engine, "before_cursor_execute", executed)
 
-    for name, expected_ids in (
-        ("load_process_derived_blocks", [target_process.id]),
-        ("load_asset_derived_blocks", [target_asset.id]),
-    ):
-        original = getattr(_register_counts, name)
+    original_graph_loader = _register_counts.load_ict_register_graph
+    graph_calls = 0
 
-        async def scoped(db, rows, *, current_user, original=original, expected_ids=expected_ids):
-            assert [row.id for row in rows] == expected_ids
-            return await original(db, rows, current_user=current_user)
+    async def scoped_graph_loader(db, *, processes=(), assets=(), vendors=()):
+        nonlocal graph_calls
+        graph_calls += 1
+        assert [row.id for row in processes] == [target_process.id]
+        assert [row.id for row in assets] == [target_asset.id]
+        assert list(vendors) == []
+        return await original_graph_loader(db, processes=processes, assets=assets, vendors=vendors)
 
-        monkeypatch.setattr(_register_counts, name, scoped)
+    monkeypatch.setattr(_register_counts, "load_ict_register_graph", scoped_graph_loader)
     counts = await _register_counts.load_department_register_counts(
         db_session, department_id=test_department.id, current_user=test_user_cro
     )
+    assert graph_calls == 1
     assert counts.process_count == counts.asset_count == 1
 
     # An endpoint regression must not reintroduce full row serialization.

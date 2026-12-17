@@ -936,3 +936,106 @@ async def test_config_cache_prevents_repeated_queries(
     clear_config_cache()
     result3 = await get_config_value(db_session, "cached_key", "cached_default")
     assert result3 == "db_value"
+
+
+@pytest.mark.asyncio
+async def test_get_config_values_batches_multiple_keys_in_one_query(
+    db_session: AsyncSession,
+    async_engine: AsyncEngine,
+):
+    from app.services._config.lookup import get_config_values, get_risk_thresholds
+
+    await _seed_risk_threshold_configs(db_session, medium=6, high=11, critical=18)
+    executed_sql: list[str] = []
+
+    def _capture(_conn, clauseelement, _multiparams, _params, _execution_options):
+        executed_sql.append(str(clauseelement))
+
+    event.listen(async_engine.sync_engine, "before_execute", _capture)
+    try:
+        thresholds = await get_risk_thresholds(db_session)
+        cold_queries = [stmt for stmt in executed_sql if "global_config" in stmt]
+        executed_sql.clear()
+        batched = await get_config_values(
+            db_session,
+            {
+                "medium_risk_min_net_score": 5,
+                "high_risk_min_net_score": 10,
+                "missing_batch_key": 99,
+            },
+        )
+        warm_plus_missing_queries = [stmt for stmt in executed_sql if "global_config" in stmt]
+    finally:
+        event.remove(async_engine.sync_engine, "before_execute", _capture)
+
+    assert thresholds == (6, 11, 18)
+    assert len(cold_queries) == 1
+    assert batched == {
+        "medium_risk_min_net_score": 6,
+        "high_risk_min_net_score": 11,
+        "missing_batch_key": 99,
+    }
+    assert len(warm_plus_missing_queries) == 1
+
+
+@pytest.mark.asyncio
+async def test_config_cache_invalidates_across_workers_via_redis_epoch(
+    db_session: AsyncSession,
+):
+    import fakeredis.aioredis
+
+    from app.services._config import lookup
+
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    lookup.configure_config_cache_redis(redis)
+    try:
+        config = GlobalConfig(
+            key="epoch_test_key",
+            value="10",
+            value_type="int",
+            category="test",
+            display_name="Epoch Test",
+        )
+        db_session.add(config)
+        await db_session.commit()
+
+        assert await get_config_value(db_session, "epoch_test_key", 0) == 10
+
+        # Mutate DB directly and simulate another worker bumping the shared Redis epoch.
+        config.value = "25"
+        await db_session.commit()
+        await redis.incr(lookup._REDIS_EPOCH_KEY)
+
+        assert await get_config_value(db_session, "epoch_test_key", 0) == 25
+
+        # Calling invalidate_config_cache bumps epoch and clears local cache cleanly.
+        config.value = "40"
+        await db_session.commit()
+        await lookup.invalidate_config_cache(redis)
+        assert await get_config_value(db_session, "epoch_test_key", 0) == 40
+    finally:
+        lookup.configure_config_cache_redis(None)
+        await redis.aclose()
+
+
+def test_ttl_cache_set_uses_single_deepcopy_and_isolates_cached_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    from copy import deepcopy as real_deepcopy
+
+    from app.core import ttl_cache as ttl_cache_module
+
+    copy_calls = 0
+
+    def _counting_deepcopy(value, memo=None):
+        nonlocal copy_calls
+        copy_calls += 1
+        return real_deepcopy(value, memo)
+
+    monkeypatch.setattr(ttl_cache_module, "deepcopy", _counting_deepcopy)
+    cache = ttl_cache_module.TTLCache[dict[str, list[int]]](ttl_seconds=60, max_entries=10)
+    payload = {"items": [1, 2]}
+
+    returned = cache.set("k", payload)
+    assert copy_calls == 1
+    returned["items"].append(3)
+    assert cache.get("k") == {"items": [1, 2]}
+    assert copy_calls == 2

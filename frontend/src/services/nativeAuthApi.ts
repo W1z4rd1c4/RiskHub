@@ -1,6 +1,6 @@
-import type { z } from 'zod';
 import { authApi, type LoginRequest } from '@/services/authApi';
 import { AuthRequestError, fetchAuthResponse } from '@/services/authRequest';
+import type { SchemaLike, SchemaOutput } from '@/services/api/apiTypes';
 import { tokenResponseSchema } from '@/services/api/schemas/auth';
 import {
     acceptedSchema, accountSecuritySchema, actionProofSchema, completedSchema, enrollmentSchema,
@@ -37,9 +37,9 @@ function sanitizedError(error: unknown): NativeAuthError {
 }
 
 interface RequestOptions { token?: string; signal?: AbortSignal }
-export async function nativeIdentityPost<S extends z.ZodType>(
+export async function nativeIdentityPost<S extends SchemaLike>(
     path: string, body: unknown, schema: S, options: RequestOptions = {}, expectedStatus = 200, method: 'POST' | 'PATCH' = 'POST',
-): Promise<z.output<S>> {
+): Promise<SchemaOutput<S>> {
     try {
         const csrfToken = await authApi.ensureCsrf(options.signal);
         if (options.signal?.aborted) throw new NativeAuthError('uncertain');
@@ -53,13 +53,13 @@ export async function nativeIdentityPost<S extends z.ZodType>(
         if (response.status !== expectedStatus) throw new NativeAuthError('uncertain');
         const parsed = schema.safeParse(await response.json());
         if (!parsed.success) throw new NativeAuthError('uncertain');
-        return parsed.data;
+        return parsed.data as SchemaOutput<S>;
     } catch (error) {
         throw sanitizedError(error);
     }
 }
 
-export async function nativeIdentityGet<S extends z.ZodType>(path: string, schema: S, options: RequestOptions): Promise<z.output<S>> {
+export async function nativeIdentityGet<S extends SchemaLike>(path: string, schema: S, options: RequestOptions): Promise<SchemaOutput<S>> {
     try {
         const headers = new Headers();
         if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
@@ -68,13 +68,13 @@ export async function nativeIdentityGet<S extends z.ZodType>(path: string, schem
         });
         if (!response.ok) throw new AuthRequestError({ code: 'AUTH_REQUEST_FAILED', message: 'Identity unavailable', status: response.status });
         if (response.status !== 200) throw new NativeAuthError('uncertain');
-        return schema.parse(await response.json());
+        return schema.parse(await response.json()) as SchemaOutput<S>;
     } catch (error) { throw sanitizedError(error); }
 }
 
 // Local credential callers retain their domain prefix; admin identity mutations
 // share the same no-retry, status-checked and sanitized transport.
-const post = <S extends z.ZodType>(path: string, body: unknown, schema: S, options?: RequestOptions, status = 200) =>
+const post = <S extends SchemaLike>(path: string, body: unknown, schema: S, options?: RequestOptions, status = 200) =>
     nativeIdentityPost(`/auth/local${path}`, body, schema, options, status);
 
 export const nativeAuthApi = {

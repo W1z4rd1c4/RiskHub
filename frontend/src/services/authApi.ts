@@ -2,11 +2,11 @@
  * Authentication API client for JWT-based authentication
  */
 
-import type { infer as ZodInfer, ZodTypeAny } from 'zod';
 import type { LocalAuthChallenge } from '@/types/localAuth.generated';
 import { localAuthChallengeSchema } from '@/services/api/schemas/nativeAuth';
 
 import { ApiClientError } from '@/services/api/apiErrors';
+import type { SchemaLike, SchemaOutput } from '@/services/api/apiTypes';
 import {
     authConfigResponseSchema,
     authUserSchema,
@@ -15,7 +15,6 @@ import {
     ssoStartResponseSchema,
     tokenResponseSchema,
 } from '@/services/api/schemas/auth';
-import { voidSchema } from '@/services/api/schemas/common';
 import {
     extractErrorCode,
     parseBodyWithSchema,
@@ -151,11 +150,22 @@ function buildAuthRequestError(response: Response, detail: string): AuthRequestE
     });
 }
 
-async function parseValidatedAuthBody<S extends ZodTypeAny>(
+const voidResponseSchema: SchemaLike<void> = {
+    safeParse(input: unknown) {
+        if (input === undefined) return { success: true, data: undefined };
+        return { success: false, error: { message: 'Expected empty response body' } };
+    },
+    parse(input: unknown) {
+        if (input === undefined) return undefined;
+        throw new Error('Expected empty response body');
+    },
+};
+
+async function parseValidatedAuthBody<S extends SchemaLike>(
     response: Response,
     schema: S,
     fallbackMessage: string,
-): Promise<ZodInfer<S>> {
+): Promise<SchemaOutput<S>> {
     const body = await readResponseBody(response);
     try {
         return parseBodyWithSchema(body, schema, response.status);
@@ -167,12 +177,12 @@ async function parseValidatedAuthBody<S extends ZodTypeAny>(
     }
 }
 
-async function requestAuthJson<S extends ZodTypeAny>(
+async function requestAuthJson<S extends SchemaLike>(
     path: string,
     init: RequestInit,
     fallbackMessage: string,
     schema: S,
-): Promise<ZodInfer<S>> {
+): Promise<SchemaOutput<S>> {
     const response = await fetchAuthResponse(`${API_URL}${path}`, init);
     if (!response.ok) {
         const { detail } = await parseAuthError(response, fallbackMessage);
@@ -277,7 +287,7 @@ async function ensureCsrf(signal?: AbortSignal): Promise<string> {
         const { detail } = await parseAuthError(response, message);
         throw buildAuthRequestError(response, detail);
     }
-    await parseValidatedAuthBody(response, voidSchema, message);
+    await parseValidatedAuthBody(response, voidResponseSchema, message);
     const token = response.headers.get('X-CSRF-Token');
     if (response.status !== 204 || !token || !/^[A-Za-z0-9_-]+$/.test(token)) {
         throw new AuthRequestError({ code: 'AUTH_REQUEST_FAILED', message, status: 403 });

@@ -4,8 +4,40 @@ import hashlib
 import math
 import time
 import uuid
+import weakref
 from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Any
+
+RateLimitCheck = tuple[str, str, int, int]
+
+
+@lru_cache(maxsize=256)
+def _bucket_digest(bucket: str) -> str:
+    return hashlib.sha256(bucket.encode("utf-8")).hexdigest()
+
+
+def _get_registered_script(
+    redis: Any,
+    cache: weakref.WeakKeyDictionary[object, Any],
+    lua_source: str,
+) -> Any | None:
+    register_script = getattr(redis, "register_script", None)
+    if not callable(register_script):
+        return None
+    try:
+        script = cache.get(redis)
+    except TypeError:
+        return register_script(lua_source)
+    if script is None:
+        script = register_script(lua_source)
+        try:
+            cache[redis] = script
+        except TypeError:
+            pass
+    return script
 
 
 @dataclass
@@ -54,22 +86,45 @@ class InMemoryRateLimitBackend:
         window: int,
         now: float,
     ) -> tuple[bool, int]:
+        allowed, retry_after, _ = self.check_multi(
+            ((client_ip, path, max_requests, window),),
+            now=now,
+        )
+        return allowed, retry_after
+
+    def check_multi(
+        self,
+        checks: Sequence[RateLimitCheck],
+        *,
+        now: float,
+    ) -> tuple[bool, int, int]:
+        """Atomically evaluate multiple buckets; only record timestamps when all pass."""
         self._evict_stale_entries(now=now)
-        key = f"{client_ip}:{path}"
-        state = self.state.setdefault(key, RateLimitState())
-        state.last_seen = now
-        self._clean_old_requests(state, window=window, now=now)
+        states: list[RateLimitState] = []
 
-        if state.blocked_until > now:
-            return False, max(0, math.ceil(state.blocked_until - now))
+        for index, (client_ip, path, max_requests, window) in enumerate(checks):
+            key = f"{client_ip}:{path}"
+            state = self.state.setdefault(key, RateLimitState())
+            state.last_seen = now
+            self._clean_old_requests(state, window=window, now=now)
 
-        if len(state.requests) >= max_requests:
-            oldest_request = state.requests[0]
-            state.blocked_until = oldest_request + window
-            return False, max(0, math.ceil(state.blocked_until - now))
+            if state.blocked_until > now:
+                return False, max(0, math.ceil(state.blocked_until - now)), index
 
-        state.requests.append(now)
-        return True, 0
+            if len(state.requests) >= max_requests:
+                if state.requests:
+                    oldest_request = state.requests[0]
+                    state.blocked_until = oldest_request + window
+                    retry_after = max(0, math.ceil(state.blocked_until - now))
+                else:
+                    retry_after = max(0, window)
+                return False, retry_after, index
+
+            states.append(state)
+
+        for state in states:
+            state.requests.append(now)
+        return True, 0, -1
 
 
 class RedisRateLimitBackend:
@@ -86,8 +141,11 @@ class RedisRateLimitBackend:
     if count >= limit then
       local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
       local oldestTs = tonumber(oldest[2])
-      local retry = math.ceil((oldestTs + window - now) / 1000)
-      if retry < 0 then retry = 0 end
+      local retry = 0
+      if oldestTs ~= nil then
+        retry = math.ceil((oldestTs + window - now) / 1000)
+        if retry < 0 then retry = 0 end
+      end
       return {0, retry}
     end
 
@@ -96,10 +154,49 @@ class RedisRateLimitBackend:
     return {1, 0}
     """
 
+    _REDIS_MULTI_LUA = """
+    local now = tonumber(ARGV[1])
+    local member = ARGV[2]
+    local n = #KEYS
+
+    for i = 1, n do
+      local key = KEYS[i]
+      local base = 2 + (i - 1) * 3
+      local window = tonumber(ARGV[base + 1])
+      local limit = tonumber(ARGV[base + 2])
+      redis.call('ZREMRANGEBYSCORE', key, 0, now - window)
+      local count = redis.call('ZCARD', key)
+      if count >= limit then
+        local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+        local oldestTs = tonumber(oldest[2])
+        local retry = 0
+        if oldestTs ~= nil then
+          retry = math.ceil((oldestTs + window - now) / 1000)
+          if retry < 0 then retry = 0 end
+        end
+        return {0, retry, i}
+      end
+    end
+
+    for i = 1, n do
+      local key = KEYS[i]
+      local base = 2 + (i - 1) * 3
+      local expire = tonumber(ARGV[base + 3])
+      redis.call('ZADD', key, now, member)
+      redis.call('EXPIRE', key, expire)
+    end
+
+    return {1, 0, 0}
+    """
+
+    def __init__(self) -> None:
+        self._single_scripts: weakref.WeakKeyDictionary[object, Any] = weakref.WeakKeyDictionary()
+        self._multi_scripts: weakref.WeakKeyDictionary[object, Any] = weakref.WeakKeyDictionary()
+
     async def check(
         self,
         *,
-        redis,
+        redis: Any,
         redis_key_prefix: str,
         client_ip: str,
         path: str,
@@ -110,17 +207,71 @@ class RedisRateLimitBackend:
         window_ms = int(window_seconds * 1000)
         expire_seconds = int(window_seconds + 5)
         member = f"{now_ms}:{uuid.uuid4().hex}"
-        bucket_digest = hashlib.sha256(path.encode("utf-8")).hexdigest()
-        key = f"{redis_key_prefix}:{client_ip}:{bucket_digest}"
+        key = f"{redis_key_prefix}:{client_ip}:{_bucket_digest(path)}"
 
-        allowed, retry_after = await redis.eval(
-            self._REDIS_LUA,
-            1,
-            key,
-            now_ms,
-            member,
-            window_ms,
-            max_requests,
-            expire_seconds,
-        )
-        return bool(allowed), int(retry_after)
+        script = _get_registered_script(redis, self._single_scripts, self._REDIS_LUA)
+        if script is not None:
+            result = await script(
+                keys=[key],
+                args=[now_ms, member, window_ms, max_requests, expire_seconds],
+            )
+        else:
+            result = await redis.eval(
+                self._REDIS_LUA,
+                1,
+                key,
+                now_ms,
+                member,
+                window_ms,
+                max_requests,
+                expire_seconds,
+            )
+        return bool(result[0]), int(result[1])
+
+    async def check_rate_limits_multi(
+        self,
+        *,
+        redis: Any,
+        redis_key_prefix: str,
+        checks: Sequence[RateLimitCheck],
+    ) -> tuple[bool, int, int]:
+        """Atomically check 1..N rate-limit buckets in one Redis EVALSHA round-trip."""
+        if not checks:
+            return True, 0, -1
+        if len(checks) == 1:
+            identity, bucket, max_requests, window_seconds = checks[0]
+            allowed, retry_after = await self.check(
+                redis=redis,
+                redis_key_prefix=redis_key_prefix,
+                client_ip=identity,
+                path=bucket,
+                max_requests=max_requests,
+                window_seconds=window_seconds,
+            )
+            return allowed, retry_after, -1 if allowed else 0
+
+        now_ms = int(time.time() * 1000)
+        member = f"{now_ms}:{uuid.uuid4().hex}"
+        keys: list[str] = []
+        args: list[int | str] = [now_ms, member]
+        for identity, bucket, max_requests, window_seconds in checks:
+            keys.append(f"{redis_key_prefix}:{identity}:{_bucket_digest(bucket)}")
+            args.append(int(window_seconds * 1000))
+            args.append(int(max_requests))
+            args.append(int(window_seconds + 5))
+
+        script = _get_registered_script(redis, self._multi_scripts, self._REDIS_MULTI_LUA)
+        if script is not None:
+            result = await script(keys=keys, args=args)
+        else:
+            result = await redis.eval(self._REDIS_MULTI_LUA, len(keys), *keys, *args)
+
+        allowed = bool(result[0])
+        retry_after = int(result[1])
+        if allowed:
+            return True, 0, -1
+        if len(result) >= 3 and int(result[2]) >= 1:
+            denied_index = min(int(result[2]) - 1, len(checks) - 1)
+        else:
+            denied_index = 0
+        return False, retry_after, denied_index

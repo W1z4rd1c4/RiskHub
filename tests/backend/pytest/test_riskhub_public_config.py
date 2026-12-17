@@ -1,9 +1,16 @@
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import event, select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.models.global_config import GlobalConfig
+from app.models.global_config import GlobalConfig, clear_config_cache
+
+
+@pytest.fixture(autouse=True)
+def _isolate_public_config_cache():
+    clear_config_cache()
+    yield
+    clear_config_cache()
 
 
 @pytest.mark.asyncio
@@ -135,3 +142,44 @@ async def test_public_config_threshold_keys_accessible(
         data = response.json()
         assert data["key"] == key
         assert data["value"] == int(expected_value)  # Typed value conversion
+
+
+@pytest.mark.asyncio
+async def test_public_config_uses_shared_config_cache(
+    client_employee: AsyncClient,
+    db_session: AsyncSession,
+    async_engine: AsyncEngine,
+):
+    """Warm public-config reads hit the shared TTL cache with 0 global_config SQL queries."""
+    config = GlobalConfig(
+        key="kri_reminder_days_before",
+        value="4",
+        value_type="int",
+        category="kri",
+        display_name="KRI Reminder Days Before",
+        is_editable=True,
+    )
+    db_session.add(config)
+    await db_session.commit()
+
+    sql_statements: list[str] = []
+
+    def _capture(_conn, clauseelement, _multiparams, _params, _execution_options):
+        sql_statements.append(str(clauseelement))
+
+    event.listen(async_engine.sync_engine, "before_execute", _capture)
+    try:
+        first = await client_employee.get("/api/v1/riskhub/public-config/kri_reminder_days_before")
+        first_queries = [stmt for stmt in sql_statements if "global_config" in stmt]
+        sql_statements.clear()
+        second = await client_employee.get("/api/v1/riskhub/public-config/kri_reminder_days_before")
+        second_queries = [stmt for stmt in sql_statements if "global_config" in stmt]
+    finally:
+        event.remove(async_engine.sync_engine, "before_execute", _capture)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json() == {"key": "kri_reminder_days_before", "value": 4, "value_type": "int"}
+    assert second.json() == first.json()
+    assert len(first_queries) == 1
+    assert second_queries == []

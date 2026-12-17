@@ -645,8 +645,7 @@ def _direct_async_engine(request: pytest.FixtureRequest) -> AsyncEngine | None:
 def _clear_test_caches() -> None:
     from app.services._ict_register_lifecycle import dq_cache
 
-    dq_cache._cache.clear()
-    dq_cache._revision_locks.clear()
+    dq_cache.clear_caches()
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -760,18 +759,47 @@ async def seed_risk_types(db_session: AsyncSession):
     return risk_types
 
 
+async def _get_or_create_permission(
+    db_session: AsyncSession,
+    *,
+    resource: str,
+    action: str,
+    description: str | None = None,
+):
+    from sqlalchemy import select
+
+    from app.models import Permission
+
+    existing = (
+        await db_session.execute(
+            select(Permission).where(
+                Permission.resource == resource,
+                Permission.action == action,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+
+    perm = Permission(resource=resource, action=action, description=description)
+    db_session.add(perm)
+    await db_session.flush()
+    return perm
+
+
 @pytest_asyncio.fixture
 async def test_role(db_session: AsyncSession) -> Role:
     """Legacy wildcard superuser role fixture (backward-compatible)."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="admin", display_name="Administrator", description="Admin role for testing")
     db_session.add(role)
     await db_session.commit()  # Commit to get ID
 
     # Create wildcard permission
-    perm = Permission(resource="*", action="*", description="Super admin access")
-    db_session.add(perm)
+    perm = await _get_or_create_permission(
+        db_session, resource="*", action="*", description="Super admin access"
+    )
     await db_session.commit()
 
     # Link
@@ -792,7 +820,7 @@ async def test_role_superuser_wildcard(test_role: Role) -> Role:
 @pytest_asyncio.fixture
 async def test_role_platform_admin(db_session: AsyncSession) -> Role:
     """Create a canonical platform-admin role fixture (non-wildcard)."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="admin", display_name="Administrator", description="Platform admin role for testing")
     db_session.add(role)
@@ -805,11 +833,12 @@ async def test_role_platform_admin(db_session: AsyncSession) -> Role:
         ("departments", "read", "View departments"),
         ("admin", "session.revoke", "Revoke user sessions"),
     ]
-    permissions: list[Permission] = []
-    for resource, action, description in permission_specs:
-        perm = Permission(resource=resource, action=action, description=description)
-        db_session.add(perm)
-        permissions.append(perm)
+    permissions = [
+        await _get_or_create_permission(
+            db_session, resource=resource, action=action, description=description
+        )
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for perm in permissions:
@@ -897,26 +926,30 @@ async def test_user_platform_admin(
 @pytest_asyncio.fixture
 async def test_role_employee(db_session: AsyncSession) -> Role:
     """Create the canonical seeded employee role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="employee", display_name="Employee", description="Standard employee role")
     db_session.add(role)
     await db_session.commit()
 
-    permissions = [
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="controls", action="read", description="Read controls"),
-        Permission(resource="controls", action="execute", description="Execute controls"),
-        Permission(resource="vendors", action="read", description="Read vendors"),
-        Permission(resource="vendor_contracts", action="read", description="Read vendor contracts"),
-        Permission(resource="processes", action="read", description="Read ICT Register processes"),
-        Permission(resource="assets", action="read", description="Read ICT Register assets"),
-        Permission(resource="threats", action="read", description="Read ICT Register threats"),
-        Permission(resource="departments", action="read", description="Read departments"),
-        Permission(resource="reports", action="read", description="Read reports"),
+    permission_specs = [
+        ("risks", "read", "Read risks"),
+        ("controls", "read", "Read controls"),
+        ("controls", "execute", "Execute controls"),
+        ("vendors", "read", "Read vendors"),
+        ("vendor_contracts", "read", "Read vendor contracts"),
+        ("processes", "read", "Read ICT Register processes"),
+        ("assets", "read", "Read ICT Register assets"),
+        ("threats", "read", "Read ICT Register threats"),
+        ("departments", "read", "Read departments"),
+        ("reports", "read", "Read reports"),
     ]
-    for p in permissions:
-        db_session.add(p)
+    permissions = [
+        await _get_or_create_permission(
+            db_session, resource=resource, action=action, description=description
+        )
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for p in permissions:
@@ -959,7 +992,7 @@ async def test_user_employee(db_session: AsyncSession, test_department: Departme
 @pytest_asyncio.fixture
 async def test_role_approval_requester(db_session: AsyncSession) -> Role:
     """Create a department-scoped non-privileged user that can initiate approval-bound edits/deletes."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(
         name="approval_requester",
@@ -969,20 +1002,24 @@ async def test_role_approval_requester(db_session: AsyncSession) -> Role:
     db_session.add(role)
     await db_session.commit()
 
-    permissions = [
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="risks", action="write", description="Request risk edits"),
-        Permission(resource="risks", action="delete", description="Request risk deletions"),
-        Permission(resource="controls", action="read", description="Read controls"),
-        Permission(resource="controls", action="write", description="Request control edits"),
-        Permission(resource="controls", action="delete", description="Request control deletions"),
-        Permission(resource="controls", action="execute", description="Execute controls"),
-        Permission(resource="vendors", action="read", description="Read vendors"),
-        Permission(resource="departments", action="read", description="Read departments"),
-        Permission(resource="reports", action="read", description="Read reports"),
+    permission_specs = [
+        ("risks", "read", "Read risks"),
+        ("risks", "write", "Request risk edits"),
+        ("risks", "delete", "Request risk deletions"),
+        ("controls", "read", "Read controls"),
+        ("controls", "write", "Request control edits"),
+        ("controls", "delete", "Request control deletions"),
+        ("controls", "execute", "Execute controls"),
+        ("vendors", "read", "Read vendors"),
+        ("departments", "read", "Read departments"),
+        ("reports", "read", "Read reports"),
     ]
-    for permission in permissions:
-        db_session.add(permission)
+    permissions = [
+        await _get_or_create_permission(
+            db_session, resource=resource, action=action, description=description
+        )
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for permission in permissions:
@@ -1029,14 +1066,15 @@ async def test_user_approval_requester(
 @pytest_asyncio.fixture
 async def test_role_directory_reader(db_session: AsyncSession) -> Role:
     """Create a test-only directory reader role with users:read and no access-view powers."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="directory_reader", display_name="Directory Reader", description="Test-only directory reader role")
     db_session.add(role)
     await db_session.commit()
 
-    permission = Permission(resource="users", action="read", description="Read user directory")
-    db_session.add(permission)
+    permission = await _get_or_create_permission(
+        db_session, resource="users", action="read", description="Read user directory"
+    )
     await db_session.commit()
 
     db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
@@ -1084,18 +1122,23 @@ async def test_user_directory_reader(
 @pytest_asyncio.fixture
 async def test_role_risk_manager(db_session: AsyncSession) -> Role:
     """Create a risk manager role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="risk_manager", display_name="Risk Manager", description="Risk Manager role")
     db_session.add(role)
     await db_session.commit()
 
-    perms = [
-        Permission(resource="approvals", action="*", description="Manage approvals"),
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="users", action="read", description="View user directory"),
+    perm_specs = [
+        ("approvals", "*", "Manage approvals"),
+        ("risks", "read", "Read risks"),
+        ("users", "read", "View user directory"),
     ]
-    db_session.add_all(perms)
+    perms = [
+        await _get_or_create_permission(
+            db_session, resource=resource, action=action, description=description
+        )
+        for resource, action, description in perm_specs
+    ]
     await db_session.commit()
     for p in perms:
         await db_session.refresh(p)
@@ -1141,15 +1184,16 @@ async def test_user_risk_manager(
 @pytest_asyncio.fixture
 async def test_role_cro(db_session: AsyncSession) -> Role:
     """Create a CRO role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="cro", display_name="CRO", description="CRO role")
     db_session.add(role)
     await db_session.commit()
 
     # CRO has full wildcard access like admin
-    perm = Permission(resource="*", action="*", description="Full access")
-    db_session.add(perm)
+    perm = await _get_or_create_permission(
+        db_session, resource="*", action="*", description="Full access"
+    )
     await db_session.commit()
 
     db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
@@ -1195,10 +1239,11 @@ async def test_role_department_head(db_session: AsyncSession) -> Role:
     db_session.add(role)
     await db_session.commit()
     # Dashboard and committee endpoints require risks:read.
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
-    perm = Permission(resource="risks", action="read", description="Read risks")
-    db_session.add(perm)
+    perm = await _get_or_create_permission(
+        db_session, resource="risks", action="read", description="Read risks"
+    )
     await db_session.commit()
     await db_session.refresh(perm)
     db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))

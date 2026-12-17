@@ -31,6 +31,27 @@ function loginDependencyGraph(): Plugin {
   };
 }
 
+const PUBLIC_SRC_MODULE_RE = new RegExp(
+  '/src/(?:'
+  + 'components/ErrorBoundary\\.tsx'
+  + '|components/layout/(?:AuthFrame|BrandWordmark|Breadcrumbs|LanguageSwitch|PageHeader)\\.tsx'
+  + '|components/ui/(?:BackButton|button|card|field|inline-message|input|label|native-select|segmented-control|state|toast)\\.tsx'
+  + '|contexts/(?:AuthActionsContext|AuthContext|FeedbackContext|LanguageContext|PreferencesContext|SessionContext|ThemeContext)\\.tsx'
+  + '|contexts/auth/[^/]+\\.ts'
+  + '|hooks/(?:useLatestPreferenceSync|usePageTitle)\\.ts'
+  + '|i18n/(?:errorMessageKey|formatters|hooks|index)\\.ts'
+  + '|lib/(?:tones|utils)\\.ts'
+  + '|services/(?:apiClient|authApi|authConfig|authRedirect|authRequest|capabilityFlags|logger|nativeAuthApi|preferencesApi)\\.ts'
+  + '|services/api/(?!schemas/(?!auth\\.ts$|nativeAuth\\.ts$|entities/preferences\\.ts$)).+\\.ts'
+  + '|services/session/[^/]+\\.ts'
+  + '|utils/userSettingsStorage\\.ts'
+  + ')$',
+);
+
+const PUBLIC_LUCIDE_ICON_RE = /node_modules\/lucide-react\/dist\/esm\/(?:createLucideIcon|defaultAttributes|Icon|context|shared\/|icons\/(?:alert-circle|alert-triangle|arrow-left|arrow-right|check-circle-2|chevron-down|chevron-right|circle-check|circle-check-big|circle-exclamation-point|clock-3|inbox|info|key-round|loader-2|loader-circle|lock|refresh-cw|search-x|shield-check|shield-question|shield-question-mark|shield-x|sparkles|triangle-exclamation-point|x)\.(?:js|mjs))/;
+
+const ISOLATED_PROTECTED_LAZY_RE = /\/src\/(?:components\/(?:ui\/ChartFrame|dashboard\/|documentation\/|history\/|settings\/DocumentationSettings|risks\/RiskDetail(?:KriHistory|Questionnaires)Tab)|hooks\/useChartTheme|services\/entraAuth)/;
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), loginDependencyGraph()],
@@ -42,9 +63,176 @@ export default defineConfig({
   build: {
     manifest: true,
     rolldownOptions: {
+      preserveEntrySignatures: 'allow-extension',
       input: {
         main: path.resolve(frontendRoot, 'index.html'),
         prodLoginPreview: path.resolve(frontendRoot, 'prod-login-preview.html'),
+      },
+      output: {
+        strictExecutionOrder: true,
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            // Isolated heavy lazy features (never bundled into /login or unrelated routes).
+            {
+              name: 'msal-entra',
+              test: /node_modules\/@azure\/msal-(?:browser|common)\/|\/src\/services\/entraAuth\.ts$/,
+              priority: 100,
+            },
+            {
+              name: 'vendor-charts',
+              test: /node_modules\/(?:recharts|d3-[^/]+|victory-vendor|decimal\.js-light|eventemitter3|react-smooth|internmap|recharts-scale|lodash|es-toolkit|@reduxjs\/toolkit|react-redux|redux|redux-thunk|immer|reselect|tiny-invariant|use-sync-external-store)\/|\/src\/components\/ui\/ChartFrame\.tsx$|\/src\/components\/dashboard\/chartTooltip\.ts$|\/src\/hooks\/useChartTheme\.ts$/,
+              priority: 95,
+            },
+            {
+              name: 'vendor-markdown',
+              test: /node_modules\/(?:react-markdown|remark-[^/]+|rehype-[^/]+|unified|mdast-[^/]+|hast-[^/]+|micromark[^/]*|vfile[^/]*|unist-[^/]+|property-information|comma-separated-tokens|space-separated-tokens|decode-named-character-reference|character-entities[^/]*|bail|trough|is-plain-obj|devlop|ccount|markdown-table|longest-streak|escape-string-regexp|trim-lines|estree-[^/]+|html-url-attributes|zwitch|inline-style-parser|style-to-js|style-to-object|parse-entities|stringify-entities|is-alphabetical|is-alphanumerical|is-decimal|is-hexadecimal|@ungap\/structured-clone|extend)\//,
+              priority: 95,
+            },
+            // Per-language locale chunks: tiny boot namespaces for /login, domain namespaces for ProtectedApplication.
+            {
+              name: 'i18n-en-boot',
+              test: /\/src\/i18n\/locales\/en\/(?:common|auth|errorKeys)\.json$/,
+              priority: 90,
+            },
+            {
+              name: 'i18n-cs-boot',
+              test: /\/src\/i18n\/locales\/cs\/(?:common|auth|errorKeys)\.json$/,
+              priority: 90,
+            },
+            {
+              name: 'i18n-en-app',
+              test: /\/src\/i18n\/locales\/en\/(?!common\.json$|auth\.json$|errorKeys\.json$)[^/]+\.json$/,
+              priority: 89,
+            },
+            {
+              name: 'i18n-cs-app',
+              test: /\/src\/i18n\/locales\/cs\/(?!common\.json$|auth\.json$|errorKeys\.json$)[^/]+\.json$/,
+              priority: 89,
+            },
+            // Core runtime vendors shared with public routes.
+            {
+              name: 'vendor-react',
+              test: /node_modules\/(?:react|react-dom|scheduler|react-router|react-router-dom|react-is)\//,
+              priority: 80,
+            },
+            {
+              name: 'vendor-i18n',
+              test: /node_modules\/(?:i18next|react-i18next|i18next-browser-languagedetector)\//,
+              priority: 79,
+            },
+            // Protected-only heavy vendors (strictly outside /login).
+            {
+              name: 'vendor-query',
+              test: /node_modules\/@tanstack\//,
+              priority: 75,
+            },
+            {
+              name: 'vendor-motion',
+              test: /node_modules\/(?:framer-motion|motion-dom|motion-utils)\//,
+              priority: 75,
+            },
+            {
+              name: 'vendor-zod',
+              test: /node_modules\/zod\//,
+              priority: 75,
+            },
+            // Radix UI: keep toast/label primitives used by public routes separate from Select/Popover.
+            {
+              name: 'vendor-radix-app',
+              test: /node_modules\/(?:@radix-ui\/react-(?:select|popover|popper|focus-scope|focus-guards|roving-focus|arrow|direction|id|use-previous|use-rect|use-size)|@floating-ui|aria-hidden|react-remove-scroll(?:-bar)?|react-style-singleton|use-callback-ref|use-sidecar|get-nonce|detect-node-es|tslib)\//,
+              priority: 72,
+            },
+            {
+              name: 'vendor-ui-core',
+              test: (id) => (
+                /node_modules\/(?:@radix-ui|clsx|tailwind-merge|class-variance-authority)\//.test(id)
+                || PUBLIC_LUCIDE_ICON_RE.test(id)
+                || /node_modules\/lucide-react\/dist\/esm\/(?:shared|utils|build)\//.test(id)
+              ),
+              priority: 70,
+            },
+            // Consolidate all protected-only lucide icons into a single cacheable chunk.
+            {
+              name: 'vendor-icons',
+              test: /node_modules\/lucide-react\//,
+              priority: 65,
+            },
+            // Public/boot shared app modules (shared by /login and protected shell).
+            {
+              name: 'app-public',
+              test: PUBLIC_SRC_MODULE_RE,
+              priority: 60,
+            },
+            // Shared login/native-auth helpers (strictly public auth flows).
+            {
+              name: 'auth-shared',
+              test: /\/src\/pages\/(?:login\/|native\/(?:NativeFactor|NativeFrame|NativeLoginView|useNativeAction)\.tsx?$)/,
+              minShareCount: 2,
+              priority: 58,
+            },
+            // Business API schemas (strictly outside /login).
+            {
+              name: 'app-schemas',
+              test: /\/src\/services\/api\/schemas\/(?!auth\.ts$|nativeAuth\.ts$|entities\/preferences\.ts$)/,
+              priority: 55,
+            },
+            // Protected API services (strictly outside /login and entraAuth).
+            {
+              name: 'app-services',
+              test: (id) => (
+                /\/src\/services\//.test(id)
+                && !PUBLIC_SRC_MODULE_RE.test(id)
+                && !ISOLATED_PROTECTED_LAZY_RE.test(id)
+              ),
+              priority: 50,
+            },
+            // Shared protected core UI (primitives, tables, layout, confirm dialog, quick view).
+            {
+              name: 'app-ui',
+              test: (id) => (
+                /\/src\/components\/(?:ui|tables|layout|ConfirmDialog|confirmDialogCopy|RiskQuickViewModal)/.test(id)
+                && !PUBLIC_SRC_MODULE_RE.test(id)
+                && !ISOLATED_PROTECTED_LAZY_RE.test(id)
+              ),
+              minShareCount: 2,
+              priority: 46,
+            },
+            // Shared protected entity forms, approvals, linking dialogs, and detail widgets (off Dashboard/Settings).
+            {
+              name: 'app-forms',
+              test: (id) => (
+                /\/src\/components\//.test(id)
+                && !PUBLIC_SRC_MODULE_RE.test(id)
+                && !ISOLATED_PROTECTED_LAZY_RE.test(id)
+              ),
+              minShareCount: 2,
+              priority: 44,
+            },
+            // Shared protected hooks, lib, authz, constants, and shared shell helpers.
+            {
+              name: 'app-shared',
+              test: (id) => (
+                /\/src\/(?:hooks|lib|authz|constants|types|utils|contexts|pages\/shared|pages\/approvals\/approval(?:Navigation|WorkbenchQuery)\.ts|pages\/vendors\/vendorDetailPresentation\.ts|pages\/risks\/riskRegisterConfig\.ts|pages\/departments\/useDepartmentRegisterScope\.ts)/.test(id)
+                && !PUBLIC_SRC_MODULE_RE.test(id)
+                && !ISOLATED_PROTECTED_LAZY_RE.test(id)
+              ),
+              minShareCount: 2,
+              priority: 40,
+            },
+            // Shared domain register and detail helpers (off Dashboard/Settings).
+            {
+              name: 'app-registers',
+              test: (id) => (
+                /\/src\/pages\/(?!login\/|native\/|dashboard\/|ictRegisterCommittee\/|shared\/)[^/]+\//.test(id)
+                && !PUBLIC_SRC_MODULE_RE.test(id)
+                && !ISOLATED_PROTECTED_LAZY_RE.test(id)
+              ),
+              minShareCount: 2,
+              priority: 38,
+            },
+          ],
+        },
       },
     },
     // Diagnostic for any individual chunk; this is not a login-graph budget.

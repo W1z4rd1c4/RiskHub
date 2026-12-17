@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { User, Palette, Globe, BookOpen, Bell, Settings } from 'lucide-react';
@@ -5,17 +6,24 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import { useAuth } from '@/contexts/AuthContext';
-import { ProfileSettings, AppearanceSettings, LocalizationSettings, DocumentationSettings, NotificationSettings } from '@/components/settings';
+import { ProfileSettings, AppearanceSettings, LocalizationSettings, NotificationSettings } from '@/components/settings';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { Card } from '@/components/ui/card';
+import { LoadingState } from '@/components/ui/state';
 import { TabList, TabPanel } from '@/components/ui/tabs';
+
+const DocumentationSettings = lazy(() =>
+    import('@/components/settings/DocumentationSettings').then((module) => ({
+        default: module.DocumentationSettings,
+    })),
+);
 
 const settingsTabs = ['profile', 'appearance', 'localization', 'notifications', 'documentation'] as const;
 type TabId = (typeof settingsTabs)[number];
 const TABS_ID_PREFIX = 'settings';
 
 export function SettingsPage() {
-    const { t } = useTranslation(['settings', 'auth']);
+    const { t } = useTranslation(['settings', 'auth', 'common']);
     const { user } = useAuth();
     const [activeTab, setActiveTab] = useContentTabQuery<TabId>({
         tabs: settingsTabs,
@@ -54,7 +62,11 @@ export function SettingsPage() {
                             {tab === 'appearance' ? <AppearanceSettings /> : null}
                             {tab === 'localization' ? <LocalizationSettings /> : null}
                             {tab === 'notifications' ? <NotificationSettings /> : null}
-                            {tab === 'documentation' ? <DocumentationSettings /> : null}
+                            {tab === 'documentation' ? (
+                                <Suspense fallback={<LoadingState layout="section" label={t('common:loading.generic')} />}>
+                                    <DocumentationSettings />
+                                </Suspense>
+                            ) : null}
                         </Card>
                     ) : null}
                 </TabPanel>

@@ -347,9 +347,9 @@ async def test_issue_population_mutants_fail_existing_dashboard_destination_orac
 
         monkeypatch.setattr(implementation, "_load_scoped_issues", ignore_selection)
     elif mutation == "active_exception":
-        monkeypatch.setattr(
-            implementation, "issue_has_active_approved_exception", lambda *args: False
-        )
+        from sqlalchemy import true
+
+        monkeypatch.setattr(implementation, "unsuppressed_issue_clause", lambda *args: true())
     else:
         original = implementation._build_issue_metrics_bundle
 

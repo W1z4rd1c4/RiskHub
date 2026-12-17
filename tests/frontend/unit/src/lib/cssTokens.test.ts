@@ -98,7 +98,7 @@ describe('lib/cssTokens', () => {
         expect(first['--chart-1']).toBe('hsl(210 100% 60% / 0.5)');
     });
 
-    it('subscribes once per consumer and disconnects its observer on unmount', () => {
+    it('shares a single MutationObserver across consumers and disconnects when the last unmounts', () => {
         const Original = globalThis.MutationObserver;
         const live = new Set<MutationObserver>();
         let observeCalls = 0;
@@ -117,13 +117,15 @@ describe('lib/cssTokens', () => {
         try {
             const themeKey = renderHook(() => useCssThemeKey());
             const tokens = renderHook(() => useCssTokens(['--chart-1']));
-            expect(live.size).toBe(2);
+            expect(live.size).toBe(1);
 
             themeKey.rerender();
             tokens.rerender();
-            expect(observeCalls).toBe(2);
+            expect(observeCalls).toBe(1);
 
             themeKey.unmount();
+            expect(live.size).toBe(1);
+
             tokens.unmount();
             expect(live.size).toBe(0);
         } finally {
