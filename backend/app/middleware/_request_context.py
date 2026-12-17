@@ -36,6 +36,18 @@ def get_scope_header(scope: Scope, lower_name: bytes) -> str | None:
     return None
 
 
+def get_joined_scope_header(scope: Scope, lower_name: bytes) -> str | None:
+    """Return all header values matching ``lower_name`` joined per RFC 9110."""
+    values = [
+        raw_value.decode("latin-1")
+        for raw_name, raw_value in scope.get("headers", ())
+        if raw_name == lower_name or raw_name.lower() == lower_name
+    ]
+    if not values:
+        return None
+    return ", ".join(values)
+
+
 def get_scope_state(scope: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     """Return the mutable ``state`` mapping attached to an ASGI scope."""
     state = scope.get("state")
@@ -64,7 +76,7 @@ def get_or_resolve_client_ip_from_scope(
 
     client = scope.get("client")
     peer_ip = client[0] if client else "unknown"
-    forwarded_for = get_scope_header(scope, b"x-forwarded-for")
+    forwarded_for = get_joined_scope_header(scope, b"x-forwarded-for")
     resolved = resolver.resolve(peer_ip=peer_ip, forwarded_for=forwarded_for)
     state[RESOLVED_CLIENT_IP_STATE_KEY] = resolved
     state[_RESOLVED_CLIENT_IP_PROXIES_KEY] = trusted_proxies
@@ -92,7 +104,7 @@ def decode_access_token_cached(
             if cached.error is not None:
                 raise cached.error
             if cached.payload is not None:
-                return cached.payload
+                return dict(cached.payload)
 
     try:
         payload = active_decoder(token, settings=settings)
@@ -112,7 +124,7 @@ def decode_access_token_cached(
             token=token,
             secret_key=settings.secret_key,
             decoder=active_decoder,
-            payload=payload,
+            payload=dict(payload),
             error=None,
         )
-    return payload
+    return dict(payload)

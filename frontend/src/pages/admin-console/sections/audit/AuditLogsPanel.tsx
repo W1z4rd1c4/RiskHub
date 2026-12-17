@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileDown, RefreshCw } from 'lucide-react';
 
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
@@ -26,6 +26,7 @@ const AUDIT_USER_LOOKUP_CHUNK_SIZE = 200;
 export function AuditLogsPanel() {
     const { t } = useTranslation('admin');
     const format = useFormat();
+    const queryClient = useQueryClient();
     const [lines, setLines] = useState<number>(100);
     const [eventFilter, setEventFilter] = useState<string>('');
     const [autoRefresh, setAutoRefresh] = useState(false);
@@ -49,7 +50,13 @@ export function AuditLogsPanel() {
 
     const { data, isError, isFetching, isLoading, refetch: refetchLogs } = useQuery({
         queryKey: adminKeys.auditLogs(lines, eventFilter),
-        queryFn: () => adminApi.getAuditLogs({ lines, event_type: eventFilter || undefined }),
+        queryFn: async () => {
+            const response = await adminApi.getAuditLogs({ lines, event_type: eventFilter || undefined });
+            if (!eventFilter) {
+                queryClient.setQueryData(adminKeys.auditLogEventTypes(lines), response);
+            }
+            return response;
+        },
         refetchInterval: autoRefresh ? 5000 : false,
     });
     const logs = useMemo(() => data?.entries || [], [data?.entries]);

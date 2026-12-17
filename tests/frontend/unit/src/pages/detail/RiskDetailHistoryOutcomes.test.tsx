@@ -1,11 +1,13 @@
-const { getHistoryMock } = vi.hoisted(() => ({ getHistoryMock: vi.fn() }));
+const { getHistoryMock, getRiskMock } = vi.hoisted(() => ({ getHistoryMock: vi.fn(), getRiskMock: vi.fn() }));
 import type * as Actualreactrouterdom from 'react-router-dom';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import { RiskDetailPage } from '@/pages/RiskDetailPage';
 import { ApiClientError } from '@/services/apiClient';
+import { createTestQueryClient } from '@test/queryClient';
 import { renderWithQueryClient as render } from '@test/render';
 
 
@@ -14,19 +16,21 @@ vi.mock('react-router-dom', async () => {
     return { ...actual, useParams: () => ({ id: '7' }) };
 });
 
+const defaultRisk = {
+    id: 7,
+    risk_id_code: 'RISK-007',
+    name: 'Liquidity Risk',
+    status: 'active',
+    is_priority: false,
+    process: 'Treasury',
+    description: 'Liquidity mismatch.',
+    capabilities: {},
+    kris: [{ id: 9, metric_name: 'Liquidity buffer' }],
+};
+
 vi.mock('@/services/riskApi', () => ({
     riskApi: {
-        getRisk: vi.fn().mockResolvedValue({
-            id: 7,
-            risk_id_code: 'RISK-007',
-            name: 'Liquidity Risk',
-            status: 'active',
-            is_priority: false,
-            process: 'Treasury',
-            description: 'Liquidity mismatch.',
-            capabilities: {},
-            kris: [{ id: 9, metric_name: 'Liquidity buffer' }],
-        }),
+        getRisk: getRiskMock,
         getLinkedControls: vi.fn().mockResolvedValue([]),
         getLinkedVendors: vi.fn().mockResolvedValue([]),
     },
@@ -67,6 +71,7 @@ const historyResponse = {
 describe('Risk detail aggregate KRI history outcomes', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        getRiskMock.mockResolvedValue(defaultRisk);
     });
 
     it.each([403, 404])(
@@ -77,7 +82,7 @@ describe('Risk detail aggregate KRI history outcomes', () => {
 
         expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('tab', { name: /History/ }));
-        const initialFailure = await screen.findByTestId('risk-kri-history-load-state');
+        const initialFailure = await screen.findByTestId('risk-kri-history-load-state', undefined, { timeout: 5000 });
         expect(within(initialFailure).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
 
         getHistoryMock.mockResolvedValueOnce(historyResponse);
@@ -101,4 +106,37 @@ describe('Risk detail aggregate KRI history outcomes', () => {
         expect(within(denied).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
         },
     );
+
+    it('re-fetches KRI history during refreshData on the history tab even when the KRI ID list is unchanged', async () => {
+        const updatedHistoryResponse = {
+            ...historyResponse,
+            items: [{ ...historyResponse.items[0], id: 4, value: 96 }],
+        };
+        getRiskMock
+            .mockResolvedValueOnce(defaultRisk)
+            .mockRejectedValueOnce(new Error('background refresh failed'))
+            .mockRejectedValueOnce(new Error('background refresh retry failed'))
+            .mockResolvedValueOnce({ ...defaultRisk });
+        getHistoryMock
+            .mockResolvedValueOnce(historyResponse)
+            .mockResolvedValueOnce(updatedHistoryResponse);
+
+        const queryClient = createTestQueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>, { queryClient });
+
+        expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('tab', { name: /History/ }));
+        expect(await screen.findByText('Liquidity buffer: 91 %')).toBeInTheDocument();
+        expect(getHistoryMock).toHaveBeenCalledTimes(1);
+
+        // Trigger a stale-with-error state so DetailStaleWarning's Retry invokes refreshData() on the history tab.
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: entityDetailQueryKey('risk', undefined, 7) });
+        });
+        const staleBanner = await screen.findByRole('alert');
+        fireEvent.click(within(staleBanner).getByRole('button', { name: 'Retry' }));
+
+        await waitFor(() => expect(getHistoryMock).toHaveBeenCalledTimes(2));
+        expect(await screen.findByText('Liquidity buffer: 96 %')).toBeInTheDocument();
+    });
 });

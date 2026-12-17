@@ -120,17 +120,23 @@ async function ensureMswListening(): Promise<typeof globalThis.fetch> {
     if (!mswBootPromise) {
         mswBootPromise = (async () => {
             const currentFetch = globalThis.fetch;
-            const mod = await import('@test/mocks/server');
-            mswServer = mod.server;
-            // Restore nativeFetch while MSW attaches its interceptor so MSW wraps
-            // the underlying fetch rather than this lazy shim or a test spy.
-            globalThis.fetch = nativeFetch;
-            mswServer.listen({ onUnhandledRequest: 'error' });
-            mswFetch = globalThis.fetch;
-            if (currentFetch !== lazyMswFetch) {
+            try {
+                const mod = await import('@test/mocks/server');
+                mswServer = mod.server;
+                // Restore nativeFetch while MSW attaches its interceptor so MSW wraps
+                // the underlying fetch rather than this lazy shim or a test spy.
+                globalThis.fetch = nativeFetch;
+                mswServer.listen({ onUnhandledRequest: 'error' });
+                mswFetch = globalThis.fetch;
+                if (currentFetch !== lazyMswFetch) {
+                    globalThis.fetch = currentFetch;
+                }
+                return mswFetch;
+            } catch (error) {
+                mswBootPromise = null;
                 globalThis.fetch = currentFetch;
+                throw error;
             }
-            return mswFetch;
         })();
     }
     return mswBootPromise;
@@ -163,7 +169,9 @@ afterEach(async () => {
 });
 
 afterAll(() => {
-    mswServer?.close();
+    const testGlobals = globalThis as GlobalWithTestCleanupHooks;
+    const activeServer = mswServer ?? testGlobals.__RISKHUB_MSW_SERVER__;
+    activeServer?.close();
     mswServer = null;
     mswBootPromise = null;
     mswFetch = null;

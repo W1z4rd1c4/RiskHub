@@ -1,11 +1,13 @@
 import { executeGovernedMutation, type LinkMutationContinuation } from '@/lib/governedMutationOutcome';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import { approvalIdFromResponse, useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { useFeedback } from '@/hooks/useFeedback';
 import { translateUiMessage, useFormat, useTranslation } from '@/i18n/hooks';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import type { DetailActionMessage } from '@/pages/detail/DetailActionBanner';
 import { useEntityDetailMutationWorkflow } from '@/pages/detail/useEntityDetailMutationWorkflow';
 import { useDetailQuery } from '@/pages/detail/useDetailQuery';
@@ -47,6 +49,7 @@ const protectedSidecarFailureOptions = {
 
 export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { t } = useTranslation('common');
     const format = useFormat();
     const feedback = useFeedback();
@@ -267,9 +270,12 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
     }, [risk?.kris]);
     const kriIdsKey = (risk?.kris ?? []).map((kri) => kri.id).join(',');
 
+    const sidecarsStartedForRef = useRef<number | null>(null);
+
     useEffect(() => {
         Object.values(controllersRef.current).forEach((controller) => controller?.abort());
         controllersRef.current = {};
+        sidecarsStartedForRef.current = null;
         resetLinkedControls();
         resetLinkedVendors();
         resetOverdueKris();
@@ -281,13 +287,7 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
         setIsIssueModalOpen(false);
         setIsLinkDialogOpen(false);
         setLinkErrorKey(null);
-        if (resourceId !== null) {
-            void fetchLinkedControls(resourceId);
-            void fetchLinkedVendors(resourceId);
-        }
     }, [
-        fetchLinkedControls,
-        fetchLinkedVendors,
         resetKriHistory,
         resetLinkedControls,
         resetLinkedVendors,
@@ -296,10 +296,18 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
     ]);
 
     useEffect(() => {
+        if (resourceId === null) return;
         if (loadOutcome === 'unavailable') {
             Object.values(controllersRef.current).forEach((controller) => controller?.abort());
+            sidecarsStartedForRef.current = null;
+            return;
         }
-    }, [loadOutcome]);
+        if (sidecarsStartedForRef.current !== resourceId) {
+            sidecarsStartedForRef.current = resourceId;
+            void fetchLinkedControls(resourceId);
+            void fetchLinkedVendors(resourceId);
+        }
+    }, [fetchLinkedControls, fetchLinkedVendors, loadOutcome, resourceId]);
 
     useEffect(() => {
         if (riskLoadedId === null || riskLoadedId !== resourceId) return;
@@ -328,13 +336,30 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
     const refreshData = useCallback(async () => {
         const ownerId = detailOwnerRef.current;
         if (ownerId === null) return;
+        if (loadOutcome === 'unavailable') {
+            await refetch();
+            return;
+        }
         await Promise.all([
             refetch(),
             fetchLinkedControls(ownerId),
             fetchLinkedVendors(ownerId),
             ...(hasKris ? [fetchOverdueKris(ownerId)] : []),
+            ...(activeTab === 'history' && riskLoadedId === ownerId && hasKris
+                ? [fetchKriHistory(ownerId, riskKrisRef.current)]
+                : []),
         ]);
-    }, [fetchLinkedControls, fetchLinkedVendors, fetchOverdueKris, hasKris, refetch]);
+    }, [
+        activeTab,
+        fetchKriHistory,
+        fetchLinkedControls,
+        fetchLinkedVendors,
+        fetchOverdueKris,
+        hasKris,
+        loadOutcome,
+        refetch,
+        riskLoadedId,
+    ]);
 
     const handleArchive = useCallback(async (reason?: string) => {
         if (!risk) return;
@@ -343,6 +368,7 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
             approvalKey: 'risks:messages.archive_submitted_for_approval',
             isCurrent: () => detailOwnerRef.current === risk.id,
             onDirectSuccess: () => {
+                void invalidateCommitteeQueries(queryClient);
                 feedback.success({ title: t('outcome.archived', { name: risk.name }) });
                 void navigate(returnTo);
             },
@@ -353,7 +379,7 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
         ) {
             setIsDeleteDialogOpen(false);
         }
-    }, [feedback, navigate, returnTo, risk, runEntityMutation, t]);
+    }, [feedback, navigate, queryClient, returnTo, risk, runEntityMutation, t]);
 
     const handleRestore = useCallback(async () => {
         if (!risk) return;
@@ -363,10 +389,11 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
             successKey: 'risks:messages.restore_success',
             isCurrent: () => detailOwnerRef.current === ownerId,
             onDirectSuccess: async () => {
+                void invalidateCommitteeQueries(queryClient);
                 if (detailOwnerRef.current === ownerId) await refreshData();
             },
         });
-    }, [refreshData, risk, runEntityMutation]);
+    }, [queryClient, refreshData, risk, runEntityMutation]);
 
     const handleLinkControl = useCallback(async (
         controlId: number,

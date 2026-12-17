@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import time
 from collections.abc import Awaitable, Callable, Mapping
 
@@ -167,6 +168,22 @@ class RateLimitMiddleware:
 
     PROBE_EXEMPT_PATHS = frozenset({"/api/v1/livez", "/api/v1/readyz"})
 
+    @staticmethod
+    def _is_direct_loopback_probe(scope: Scope) -> bool:
+        if get_scope_header(scope, b"x-forwarded-for") is not None:
+            return False
+        client = scope.get("client")
+        peer_ip = client[0] if client else None
+        if not isinstance(peer_ip, str) or not peer_ip:
+            return False
+        try:
+            addr = ipaddress.ip_address(peer_ip)
+        except ValueError:
+            return False
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+            addr = addr.ipv4_mapped
+        return addr.is_loopback
+
     def _build_checks(
         self,
         *,
@@ -208,7 +225,7 @@ class RateLimitMiddleware:
         if method == "OPTIONS":
             return None
         path = scope.get("path", "")
-        if method in {"GET", "HEAD"} and path in self.PROBE_EXEMPT_PATHS:
+        if method in {"GET", "HEAD"} and path in self.PROBE_EXEMPT_PATHS and self._is_direct_loopback_probe(scope):
             return None
 
         client_ip = get_or_resolve_client_ip_from_scope(

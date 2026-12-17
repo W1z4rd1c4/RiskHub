@@ -122,7 +122,17 @@ export function registerRootThemeCacheReset(onReset: () => void): () => void {
 
 function subscribeToRootTheme(onChange: () => void): () => void {
     const root = defaultRoot();
-    if (!root || typeof MutationObserver === 'undefined') return () => undefined;
+    if (!root || typeof MutationObserver === 'undefined') {
+        if (sharedObserver) {
+            sharedObserver.disconnect();
+            sharedObserver = null;
+            observedRoot = null;
+        }
+        clearRootThemeCaches();
+        return () => {
+            clearRootThemeCaches();
+        };
+    }
 
     if (sharedObserver && observedRoot !== root) {
         sharedObserver.disconnect();

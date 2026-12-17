@@ -184,6 +184,11 @@ def test_prod_compose_artifact_is_absent():
     [
         ({"ALLOWED_HOSTS": '["riskhub.example.com"]'}, "riskhub.example.com"),
         ({"ALLOWED_HOSTS": '["2001:db8::1"]'}, "[2001:db8::1]"),
+        ({"ALLOWED_HOSTS": "riskhub.example.com,other.example.com"}, "riskhub.example.com"),
+        ({"ALLOWED_HOSTS": "[]", "PUBLIC_URL": "https://public.example.com:8443"}, "public.example.com"),
+        ({"ALLOWED_HOSTS": "[]", "PUBLIC_URL": ""}, "localhost"),
+        ({"ALLOWED_HOSTS": '["malformed', "PUBLIC_URL": "https://public.example.com:8443"}, "public.example.com"),
+        ({"ALLOWED_HOSTS": "[malformed", "PUBLIC_URL": ""}, "localhost"),
         ({"ALLOWED_HOSTS": "", "PUBLIC_URL": "https://public.example.com:8443"}, "public.example.com"),
         ({"ALLOWED_HOSTS": "", "PUBLIC_URL": ""}, "localhost"),
     ],
@@ -198,9 +203,11 @@ def test_backend_dockerfile_healthcheck_sends_configured_host_header_and_sets_we
     dockerfile = (REPO_ROOT / "backend/Dockerfile").read_text(encoding="utf-8")
     assert "WEB_CONCURRENCY=4" in dockerfile
 
-    match = re.search(r'HEALTHCHECK[^\n]*\\\n\s*CMD python -c "(.+)"$', dockerfile, re.MULTILINE)
+    match = re.search(r"HEALTHCHECK[^\n]*\\\n\s*CMD\s+(\[.+?\])$", dockerfile, re.MULTILINE)
     assert match is not None
-    probe_code = match.group(1)
+    cmd = json.loads(match.group(1))
+    assert cmd[:2] == ["python", "-c"] and len(cmd) == 3
+    probe_code = cmd[2]
 
     received_hosts: list[str] = []
 

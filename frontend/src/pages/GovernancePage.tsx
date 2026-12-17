@@ -11,6 +11,7 @@ import type { OrphanedItem } from '@/types/orphanedItem';
 import type { ApprovalCreatedResponse } from '@/types/approval';
 import { OrphanedItemsTable, ResolveOrphanModal, OrphanQuickViewModal } from '@/components/governance';
 import { GOVERNANCE_POLL_MS } from '@/config/constants';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { dashboardKeys, governanceKeys } from '@/lib/queryKeys';
 import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
@@ -81,6 +82,7 @@ function GovernancePageInner() {
     const invalidateAfterOrphanAction = (orphan: OrphanedItem | null) => {
         void queryClient.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
         void queryClient.invalidateQueries({ queryKey: dashboardKeys.overviewRoot() });
+        void invalidateCommitteeQueries(queryClient);
         if (orphan) {
             void queryClient.invalidateQueries({
                 queryKey: entityDetailQueryKey(orphan.item_type, getSessionSnapshot().user?.id, orphan.item_id),

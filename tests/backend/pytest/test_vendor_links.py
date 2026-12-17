@@ -27,12 +27,29 @@ from app.services._vendor_links.workflow import link_vendor_target
 
 
 async def _grant(db_session: AsyncSession, role: Role, resource: str, action: str) -> None:
-    perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
+    perm = (
+        await db_session.execute(
+            select(Permission).where(
+                Permission.resource == resource,
+                Permission.action == action,
+            )
+        )
+    ).scalar_one_or_none()
+    if perm is None:
+        perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
+        db_session.add(perm)
+        await db_session.flush()
 
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
+    existing_link = (
+        await db_session.execute(
+            select(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id == perm.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing_link is None:
+        db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
     await db_session.commit()
     db_session.expire(role, ["permissions"])
 
@@ -378,12 +395,7 @@ async def test_vendor_linked_risks_requires_risks_read(
     await db_session.commit()
     await db_session.refresh(role)
 
-    perm = Permission(resource="vendors", action="read", description="Read vendors")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await _grant(db_session, role, "vendors", "read")
 
     user = User(
         name="Vendor User",
@@ -430,12 +442,7 @@ async def test_vendor_linked_controls_requires_controls_read(
     await db_session.commit()
     await db_session.refresh(role)
 
-    perm = Permission(resource="vendors", action="read", description="Read vendors")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await _grant(db_session, role, "vendors", "read")
 
     user = User(
         name="Vendor User",

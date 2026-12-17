@@ -58,6 +58,14 @@ async def risk_capabilities(
         else await is_high_risk_for_approval_async(risk, db)
     )
     requires_privileged_update = bool(risk.is_priority)
+    resolved_control_owner: bool | None = is_control_owner_for_risk
+
+    async def _is_control_owner() -> bool:
+        nonlocal resolved_control_owner
+        if resolved_control_owner is None:
+            resolved_control_owner = await is_risk_control_owner(db, current_user.id, risk.id)
+        return resolved_control_owner
+
     can_manage_risk_control_links = can_access_department_id(current_user, risk.department_id)
     if not can_manage_risk_control_links:
         can_manage_risk_control_links = (
@@ -66,11 +74,7 @@ async def risk_capabilities(
             else await is_risk_kri_reporting_owner(db, current_user.id, risk.id)
         )
     if not can_manage_risk_control_links:
-        can_manage_risk_control_links = (
-            is_control_owner_for_risk
-            if is_control_owner_for_risk is not None
-            else await is_risk_control_owner(db, current_user.id, risk.id)
-        )
+        can_manage_risk_control_links = await _is_control_owner()
     can_link_controls = bool(
         can_read
         and can_manage_risk_control_links
@@ -78,6 +82,10 @@ async def risk_capabilities(
         and has_permission(current_user, "risks", "write")
         and has_permission(current_user, "controls", "read")
     )
+    has_issue_create_permission = bool(can_read and has_permission(current_user, "issues", "write"))
+    has_issue_create_scope = can_update_scope
+    if has_issue_create_permission and not has_issue_create_scope:
+        has_issue_create_scope = await _is_control_owner()
     return RiskCapabilities(
         can_read=can_read,
         can_update=bool(can_update and not is_archived),
@@ -95,7 +103,7 @@ async def risk_capabilities(
         can_unlink_controls=can_link_controls,
         can_view_linked_controls=bool(can_read and has_permission(current_user, "controls", "read")),
         can_view_linked_vendors=bool(can_read and has_permission(current_user, "vendors", "read")),
-        can_create_issue=bool(can_read and has_permission(current_user, "issues", "write")),
+        can_create_issue=bool(has_issue_create_permission and has_issue_create_scope),
         has_pending_delete_approval=has_pending_delete,
         has_pending_update_approval=has_pending_update,
         requires_privileged_update_approval=requires_privileged_update,

@@ -10,6 +10,7 @@ import { AuthProviderWithReady } from '@test/authBootstrap';
 import { createTestQueryClient } from '@test/queryClient';
 import { IctCommitteeSection } from '@/components/dashboard/IctCommitteeSection';
 import i18n from '@/i18n';
+import { ApiClientError } from '@/services/apiClient';
 import type { IctCommittee } from '@/types/ictRegisterCommittee';
 
 // FR-P3-4 (#62, N17 / C3 / C4): the Committee screen does not consume
@@ -90,9 +91,9 @@ function makeCommittee(): IctCommittee {
     };
 }
 
-function renderSection() {
+function renderSection(queryClient = createTestQueryClient()) {
     render(
-        <QueryClientProvider client={createTestQueryClient()}>
+        <QueryClientProvider client={queryClient}>
             <MemoryRouter>
                 <AuthProviderWithReady>
                     <ThemeProvider>
@@ -173,5 +174,39 @@ describe('IctCommitteeSection loading + error branches (FR-P3-4)', () => {
         renderSection();
 
         expect(await screen.findByTestId('committee-error')).toHaveTextContent(CS_TABLE_ERROR);
+    });
+
+    it.each([403, 404])('fails immediately without retrying on HTTP %i even under production retry defaults', async (status) => {
+        getCommittee.mockRejectedValue(new ApiClientError({
+            status,
+            messageKey: status === 403 ? 'errorKeys.forbidden' : 'errorKeys.not_found',
+        }));
+
+        const productionRetryClient = createTestQueryClient({
+            defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+        });
+        renderSection(productionRetryClient);
+
+        if (status === 403) {
+            expect(await screen.findByRole('heading')).toBeInTheDocument();
+        } else {
+            expect(await screen.findByTestId('committee-error')).toBeInTheDocument();
+        }
+        expect(getCommittee).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries transient HTTP 500 errors once under production retry defaults', async () => {
+        getCommittee.mockRejectedValue(new ApiClientError({
+            status: 500,
+            messageKey: 'errorKeys.server',
+        }));
+
+        const productionRetryClient = createTestQueryClient({
+            defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+        });
+        renderSection(productionRetryClient);
+
+        expect(await screen.findByTestId('committee-error')).toBeInTheDocument();
+        expect(getCommittee).toHaveBeenCalledTimes(2);
     });
 });

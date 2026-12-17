@@ -57,7 +57,7 @@ async def update_log_config(
     """
     from sqlalchemy import select
 
-    from app.models.global_config import GlobalConfig, clear_config_cache
+    from app.models.global_config import GlobalConfig, invalidate_config_cache
 
     canonical = config.to_log_config()
     previous_runtime_config = get_active_logging_config()
@@ -142,6 +142,6 @@ async def update_log_config(
                 )
         raise
 
-    clear_config_cache()
+    await invalidate_config_cache()
 
     return canonical

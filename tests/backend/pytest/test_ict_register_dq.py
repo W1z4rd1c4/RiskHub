@@ -2197,7 +2197,7 @@ async def test_dq_cache_ttl_starts_after_graph_evaluation_completes(monkeypatch)
     clock = [100.0]
     loads = 0
     expected = run_dq()
-    key = (1, 1, "test", "catalog")
+    key = (1, 1, 1, "test", "params", "catalog")
 
     async def revision_key(_db):
         return key, parameter_set()
@@ -2227,6 +2227,118 @@ async def test_dq_cache_ttl_starts_after_graph_evaluation_completes(monkeypatch)
     after_full_ttl = await dq_cache.get_cached_global_dq_result(object())
     assert after_full_ttl is expected
     assert loads == 2
+
+
+@pytest.mark.asyncio
+async def test_dq_and_committee_caches_invalidate_on_approval_out_of_order_activity_and_parameter_change(
+    db_session,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from app.models.activity_log import ActivityAction, ActivityEntityType, ActivityLog
+    from app.models.global_config import GlobalConfig
+
+    dq_loads = 0
+    committee_loads = 0
+    dq_expected = run_dq()
+    committee_sentinel = object()
+
+    async def load_dq(_db):
+        nonlocal dq_loads
+        dq_loads += 1
+        return IctRegisterDqGraph()
+
+    async def load_committee(_db):
+        nonlocal committee_loads
+        committee_loads += 1
+        return object()
+
+    monkeypatch.setattr(dq_cache, "load_ict_register_dq_graph", load_dq)
+    monkeypatch.setattr(dq_cache, "derive_ict_register_dq", lambda *_args: dq_expected)
+    monkeypatch.setattr(dq_cache, "load_ict_register_committee_graph", load_committee)
+    monkeypatch.setattr(dq_cache, "derive_ict_register_committee", lambda *_args: committee_sentinel)
+    dq_cache.clear_caches()
+    clear_config_cache()
+
+    # Baseline warm-up with an initial activity log at a high ID so we can test out-of-order inserts.
+    db_session.add(
+        ActivityLog(
+            id=500,
+            entity_type=ActivityEntityType.ASSET,
+            entity_id=1,
+            entity_name="Asset 1",
+            action=ActivityAction.CREATE,
+            actor_name="CRO",
+            description="Initial asset",
+        )
+    )
+    await db_session.commit()
+
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 1
+    assert committee_loads == 1
+
+    # Cache hit before any change.
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 1
+    assert committee_loads == 1
+
+    # (a) Out-of-order lower-ID commit keeps MAX(id)=500 constant while COUNT(id) increments.
+    db_session.add(
+        ActivityLog(
+            id=450,
+            entity_type=ActivityEntityType.ASSET,
+            entity_id=2,
+            entity_name="Asset 2",
+            action=ActivityAction.UPDATE,
+            actor_name="CRO",
+            description="Out-of-order lower-ID commit",
+        )
+    )
+    await db_session.commit()
+
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 2
+    assert committee_loads == 2
+
+    # (b) Governed APPROVAL activity log invalidates both DQ and committee caches immediately.
+    db_session.add(
+        ActivityLog(
+            id=501,
+            entity_type=ActivityEntityType.APPROVAL,
+            entity_id=10,
+            entity_name="Asset approval",
+            action=ActivityAction.APPROVE,
+            actor_name="CRO",
+            description="Approved governed asset mutation",
+        )
+    )
+    await db_session.commit()
+
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 3
+    assert committee_loads == 3
+
+    # (c) Updating a workbook parameter without changing P_Verze or writing an ActivityLog invalidates both caches.
+    db_session.add(
+        GlobalConfig(
+            key="ict_register_gdpr_min_c",
+            value="2",
+            value_type="int",
+            category="ict_register_parameters",
+            display_name="GDPR Min Confidentiality",
+        )
+    )
+    await db_session.commit()
+    clear_config_cache()
+
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 4
+    assert committee_loads == 4
 
 
 @pytest.mark.asyncio

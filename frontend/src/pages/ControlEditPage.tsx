@@ -8,6 +8,7 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { entityDetailQueryPrefix } from '@/lib/queryKeys/detail';
 import { controlApi } from '@/services/controlApi';
 import type { Control } from '@/types/control';
@@ -42,6 +43,7 @@ export function ControlEditPage() {
             queryKey: entityDetailQueryPrefix('control'),
             refetchType: 'none',
         });
+        void invalidateCommitteeQueries(queryClient);
         void navigate(detailPath);
     }, [detailPath, navigate, queryClient, setControl]);
 

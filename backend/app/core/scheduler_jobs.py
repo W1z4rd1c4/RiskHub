@@ -173,6 +173,18 @@ async def run_outbox_dispatch() -> None:
 # ── Job registration ────────────────────────────────────────────────
 
 
+def _register_outbox_retention_cleanup_job() -> None:
+    scheduler.add_job(
+        run_outbox_retention_cleanup,
+        CronTrigger(hour=3, minute=30),
+        id="outbox_retention_cleanup",
+        name="Daily Outbox and Scheduler Retention Cleanup",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
+
+
 def _register_outbox_dispatch_job() -> None:
     scheduler.add_job(
         run_outbox_dispatch,
@@ -240,15 +252,7 @@ def register_full_scheduler_jobs(settings) -> tuple[str, ...]:
             max_instances=1,
         )
         registered_job_ids.append("sso_jwks_refresh")
-    scheduler.add_job(
-        run_outbox_retention_cleanup,
-        CronTrigger(hour=3, minute=30),
-        id="outbox_retention_cleanup",
-        name="Daily Outbox and Scheduler Retention Cleanup",
-        replace_existing=True,
-        coalesce=True,
-        max_instances=1,
-    )
+    _register_outbox_retention_cleanup_job()
     registered_job_ids.append("outbox_retention_cleanup")
     _register_outbox_dispatch_job()
     registered_job_ids.append("outbox_dispatch")
@@ -256,6 +260,7 @@ def register_full_scheduler_jobs(settings) -> tuple[str, ...]:
 
 
 def register_outbox_only_scheduler_jobs() -> tuple[str, ...]:
+    _register_outbox_retention_cleanup_job()
     _register_outbox_dispatch_job()
     return OUTBOX_ONLY_SCHEDULER_JOB_IDS
 

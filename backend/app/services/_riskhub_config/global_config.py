@@ -35,7 +35,7 @@ async def ensure_total_assets_value_config(db: AsyncSession) -> None:
             db.add(
                 GlobalConfig(
                     key="total_assets_value",
-                    value="10000000000",
+                    value=str(ConfigDefaults.TOTAL_ASSETS_VALUE),
                     value_type="int",
                     category="risk_thresholds",
                     display_name="Total Assets Value",

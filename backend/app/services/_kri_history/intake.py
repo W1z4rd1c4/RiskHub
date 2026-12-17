@@ -36,13 +36,13 @@ async def record_kri_value_intake(
 ) -> KRIResponse:
     kri = await _load_kri_with_risk_or_404(db, kri_id, for_update=True)
 
+    await _assert_kri_submit_access(db, kri=kri, kri_id=kri_id, current_user=current_user)
     if is_kri_or_parent_risk_archived(kri):
         raise ConflictError(
             "Cannot submit values for archived KRI"
             if kri.is_archived
             else "Cannot submit values for KRI of archived risk"
         )
-    await _assert_kri_submit_access(db, kri=kri, kri_id=kri_id, current_user=current_user)
 
     mode = select_kri_value_intake_mode(can_resolve=approval_privilege_tier(current_user).is_privileged)
     try:

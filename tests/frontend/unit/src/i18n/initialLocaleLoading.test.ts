@@ -131,4 +131,34 @@ describe('initial locale loading', () => {
         expect(instance.t('ready', { defaultValue: 'missing' })).toBe('Ano');
         expect(warnings.flat().join('\n')).not.toMatch(/DEPRECATED/);
     });
+
+    it('detects Czech synchronously on cold boot without loading English boot resources', async () => {
+        const testGlobal = globalThis as typeof globalThis & { __RISKHUB_TEST_I18N_RESOURCES__?: unknown };
+        const savedTestResources = testGlobal.__RISKHUB_TEST_I18N_RESOURCES__;
+        delete testGlobal.__RISKHUB_TEST_I18N_RESOURCES__;
+        localStorage.setItem('riskhub-language', 'cs');
+        vi.resetModules();
+
+        try {
+            const { default: i18n, i18nInitPromise, INITIAL_NAMESPACES } = await import('@/i18n');
+
+            // Synchronous detection before async locale chunks settle.
+            expect(i18n.options.initAsync).toBe(false);
+            expect(i18n.language).toBe('cs');
+
+            await i18nInitPromise;
+
+            for (const ns of INITIAL_NAMESPACES) {
+                expect(i18n.hasResourceBundle('cs', ns)).toBe(true);
+                expect(i18n.hasResourceBundle('en', ns)).toBe(false);
+            }
+            const backendState = (
+                i18n.services as { backendConnector: { state: Record<string, number> } }
+            ).backendConnector.state;
+            expect(Object.keys(backendState).filter((key) => key.startsWith('en|'))).toEqual([]);
+        } finally {
+            testGlobal.__RISKHUB_TEST_I18N_RESOURCES__ = savedTestResources;
+            vi.resetModules();
+        }
+    });
 });

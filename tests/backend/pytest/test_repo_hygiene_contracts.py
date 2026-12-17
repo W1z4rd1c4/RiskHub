@@ -312,9 +312,13 @@ def _lint_repo_contract_step_problems(lint_text: str) -> list[str]:
             problems.append(f"{scope_name} sets run defaults")
         if set(scope.get("env") or {}) & set(_MAKE_ENVIRONMENT_VARIABLES):
             problems.append(f"{scope_name} env sets a make variable: {scope.get('env')}")
-    for key in ("continue-on-error", "if"):
-        if key in job:
-            problems.append(f"lint job sets {key}")
+    if "continue-on-error" in job:
+        problems.append("lint job sets continue-on-error")
+    job_if = job.get("if")
+    if job_if is not None and job_if != "${{ !cancelled() }}":
+        problems.append(f"lint job sets unsafe if: {job_if!r}")
+    if job.get("needs") and job_if != "${{ !cancelled() }}":
+        problems.append("lint job with needs must set if: ${{ !cancelled() }}")
     steps = [step for step in job["steps"] if step.get("name") == REPO_CONTRACT_STEP_NAME]
     if len(steps) != 1:
         return [*problems, f"expected one {REPO_CONTRACT_STEP_NAME!r} step, found {len(steps)}"]
@@ -357,6 +361,14 @@ _LINT_WORKFLOW_SEEDS = {
     "job-continue-on-error": (
         "    name: Frontend + Repo Contracts\n",
         "    name: Frontend + Repo Contracts\n    continue-on-error: true\n",
+    ),
+    "job-if-skip": (
+        "    if: ${{ !cancelled() }}\n",
+        "    if: ${{ false }}\n",
+    ),
+    "job-if-dropped-with-needs": (
+        "    if: ${{ !cancelled() }}\n",
+        "",
     ),
     "job-shell-default": (
         "    name: Frontend + Repo Contracts\n",

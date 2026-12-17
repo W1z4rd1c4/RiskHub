@@ -48,11 +48,12 @@ async def _load_scoped_issues(
     current_user: User,
     *,
     department_id: int | None,
+    now: datetime | None = None,
 ) -> list[_ScopedIssueRow]:
-    now = utc_now()
+    effective_now = now if now is not None else utc_now()
     query = select(Issue.id, Issue.severity, Issue.due_at, Issue.opened_at).where(
         Issue.status != IssueStatus.closed.value,
-        unsuppressed_issue_clause(now),
+        unsuppressed_issue_clause(effective_now),
     )
     scope_clause = await get_issue_scope_clause(db, current_user)
     if scope_clause is not None:
@@ -153,7 +154,7 @@ async def build_issue_dashboard_metrics_bundle(
     department_id: int | None,
 ) -> IssueDashboardMetricsBundle:
     now = utc_now()
-    issues = await _load_scoped_issues(db, current_user, department_id=department_id)
+    issues = await _load_scoped_issues(db, current_user, department_id=department_id, now=now)
     return _build_issue_metrics_bundle(issues, now)
 
 

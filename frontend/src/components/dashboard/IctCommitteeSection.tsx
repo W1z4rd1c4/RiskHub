@@ -1,10 +1,11 @@
 import type { ReactElement } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { RegisterExportLink } from '@/components/ict-register/RegisterExportLink';
 import { TableErrorState, useTableErrorContract } from '@/components/tables/tableError';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useFormat, useTranslation } from '@/i18n/hooks';
+import { shouldRetryProtectedQuery } from '@/lib/queryClient';
 import { ictRegisterKeys } from '@/lib/queryKeys/ictRegister';
 import {
     buildIctCommitteePresentation,
@@ -36,10 +37,12 @@ function renderCommitteeSection(section: IctCommitteePresentationSection): React
 export function IctCommitteeSection() {
     const { t } = useTranslation('ictRegisterCommittee');
     const format = useFormat();
+    const queryClient = useQueryClient();
     const query = useQuery({
         queryKey: ictRegisterKeys.committee(),
         queryFn: ({ signal }) => ictRegisterCommitteeApi.getCommittee({ signal }),
         staleTime: COMMITTEE_STALE_TIME_MS,
+        retry: (failureCount, queryError) => shouldRetryProtectedQuery(queryClient, failureCount, queryError),
     });
 
     const data = query.data ?? null;

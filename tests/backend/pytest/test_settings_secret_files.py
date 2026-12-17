@@ -297,8 +297,9 @@ def test_database_pool_and_timeout_settings_defaults_overrides_and_engine_wiring
     assert defaults.pool_size == 5
     assert defaults.max_overflow == 10
     assert defaults.pool_timeout_seconds == 30
-    assert defaults.command_timeout_seconds == 30
+    assert defaults.command_timeout_seconds == 45
     assert defaults.statement_timeout_ms == 30000
+    assert defaults.command_timeout_seconds * 1000 > defaults.statement_timeout_ms
     assert defaults.lock_timeout_ms == 5000
     assert defaults.idle_in_transaction_session_timeout_ms == 60000
 

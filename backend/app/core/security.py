@@ -2,6 +2,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 from datetime import timedelta
 from typing import Any, Final, Iterable, Optional
 
@@ -23,9 +24,22 @@ from app.core.permissions import ensure_business_view_access, has_permission
 from app.db.session import get_db
 from app.models import Role, RolePermission, User
 
+
+def _is_pytest_running() -> bool:
+    return "pytest" in sys.modules
+
+
+def _should_use_fast_test_kdf() -> bool:
+    return (
+        os.environ.get("RISKHUB_FAST_TEST_KDF") == "1"
+        and _is_pytest_running()
+        and os.environ.get("DEBUG", "").strip().lower() not in {"false", "0", "no", "off"}
+    )
+
+
 # New credentials use Argon2id; bcrypt remains a bounded legacy verifier.
 _PRODUCTION_ARGON2_HASHER: Final = Argon2Hasher(memory_cost=65536, time_cost=3, parallelism=1)
-_USE_FAST_TEST_KDF: Final = os.environ.get("RISKHUB_FAST_TEST_KDF") == "1"
+_USE_FAST_TEST_KDF: Final = _should_use_fast_test_kdf()
 password_hasher = PasswordHash(
     (
         Argon2Hasher(memory_cost=8, time_cost=1, parallelism=1) if _USE_FAST_TEST_KDF else _PRODUCTION_ARGON2_HASHER,

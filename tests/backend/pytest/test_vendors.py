@@ -993,3 +993,176 @@ async def test_vendor_sort_ties_use_id_as_deterministic_secondary_key(
     assert [row["id"] for row in response.json()["items"]] == sorted(
         (vendor.id for vendor in vendors), reverse=True
     )
+
+
+@pytest.mark.asyncio
+async def test_vendor_sort_is_case_insensitive_and_matches_postgres_null_order(
+    auth_client: AsyncClient,
+    db_session: AsyncSession,
+    test_department: Department,
+    test_user: User,
+):
+    vendors = [
+        Vendor(
+            name="SortParity Zebra",
+            process="IT",
+            country="DE",
+            department_id=test_department.id,
+            outsourcing_owner_user_id=test_user.id,
+            vendor_type="ict",
+            risk_score_1_5=3,
+            supports_important_core_insurance_function=False,
+            dora_relevant=False,
+            is_significant_vendor=False,
+            has_alternative_providers=False,
+            status="active",
+        ),
+        Vendor(
+            name="SortParity alpha",
+            process="IT",
+            country="CZ",
+            department_id=test_department.id,
+            outsourcing_owner_user_id=test_user.id,
+            vendor_type="ict",
+            risk_score_1_5=3,
+            supports_important_core_insurance_function=False,
+            dora_relevant=False,
+            is_significant_vendor=False,
+            has_alternative_providers=False,
+            status="active",
+        ),
+        Vendor(
+            name="SortParity Beta",
+            process="IT",
+            country=None,
+            department_id=test_department.id,
+            outsourcing_owner_user_id=test_user.id,
+            vendor_type="ict",
+            risk_score_1_5=3,
+            supports_important_core_insurance_function=False,
+            dora_relevant=False,
+            is_significant_vendor=False,
+            has_alternative_providers=False,
+            status="active",
+        ),
+    ]
+    db_session.add_all(vendors)
+    await db_session.commit()
+
+    # Case-insensitive name sort (ungrouped + SQL-grouped parity)
+    for extra in ({}, {"group_by": "type", "group_value": "ict"}):
+        asc_resp = await auth_client.get(
+            "/api/v1/vendors",
+            params={"search": "SortParity", "sort_by": "name", "sort_order": "asc", **extra},
+        )
+        desc_resp = await auth_client.get(
+            "/api/v1/vendors",
+            params={"search": "SortParity", "sort_by": "name", "sort_order": "desc", **extra},
+        )
+        assert asc_resp.status_code == 200
+        assert desc_resp.status_code == 200
+        assert [row["name"] for row in asc_resp.json()["items"]] == [
+            "SortParity alpha",
+            "SortParity Beta",
+            "SortParity Zebra",
+        ]
+        assert [row["name"] for row in desc_resp.json()["items"]] == [
+            "SortParity Zebra",
+            "SortParity Beta",
+            "SortParity alpha",
+        ]
+
+        # NULL ordering matches PostgreSQL default: ASC -> NULLS LAST, DESC -> NULLS FIRST.
+        country_asc = await auth_client.get(
+            "/api/v1/vendors",
+            params={"search": "SortParity", "sort_by": "country", "sort_order": "asc", **extra},
+        )
+        country_desc = await auth_client.get(
+            "/api/v1/vendors",
+            params={"search": "SortParity", "sort_by": "country", "sort_order": "desc", **extra},
+        )
+        assert country_asc.status_code == 200
+        assert country_desc.status_code == 200
+        assert [row["country"] for row in country_asc.json()["items"]] == ["CZ", "DE", None]
+        assert [row["country"] for row in country_desc.json()["items"]] == [None, "DE", "CZ"]
+
+
+@pytest.mark.asyncio
+async def test_vendor_sort_created_at_handles_mixed_naive_and_aware_datetimes(
+    auth_client: AsyncClient,
+    db_session: AsyncSession,
+    test_department: Department,
+    test_user: User,
+):
+    from datetime import UTC, datetime
+
+    naive_earlier = Vendor(
+        name="MixedTz Naive Earlier",
+        process="IT",
+        department_id=test_department.id,
+        outsourcing_owner_user_id=test_user.id,
+        vendor_type="ict",
+        risk_score_1_5=3,
+        supports_important_core_insurance_function=False,
+        dora_relevant=False,
+        is_significant_vendor=False,
+        has_alternative_providers=False,
+        status="active",
+        created_at=datetime(2026, 1, 10, 8, 0, 0),
+    )
+    aware_middle = Vendor(
+        name="MixedTz Aware Middle",
+        process="IT",
+        department_id=test_department.id,
+        outsourcing_owner_user_id=test_user.id,
+        vendor_type="ict",
+        risk_score_1_5=3,
+        supports_important_core_insurance_function=False,
+        dora_relevant=False,
+        is_significant_vendor=False,
+        has_alternative_providers=False,
+        status="active",
+        created_at=datetime(2026, 1, 10, 10, 0, 0, tzinfo=UTC),
+    )
+    naive_later = Vendor(
+        name="MixedTz Naive Later",
+        process="IT",
+        department_id=test_department.id,
+        outsourcing_owner_user_id=test_user.id,
+        vendor_type="ict",
+        risk_score_1_5=3,
+        supports_important_core_insurance_function=False,
+        dora_relevant=False,
+        is_significant_vendor=False,
+        has_alternative_providers=False,
+        status="active",
+        created_at=datetime(2026, 1, 10, 12, 0, 0),
+    )
+    db_session.add_all([naive_later, aware_middle, naive_earlier])
+    await db_session.commit()
+    # Keep distinct naive and aware timestamps live on the session-resident ORM instances
+    # so in-memory sorting exercises mixed-offset comparison even under SQLite.
+    naive_earlier.created_at = datetime(2026, 1, 10, 8, 0, 0)
+    aware_middle.created_at = datetime(2026, 1, 10, 10, 0, 0, tzinfo=UTC)
+    naive_later.created_at = datetime(2026, 1, 10, 12, 0, 0)
+
+    asc_resp = await auth_client.get(
+        "/api/v1/vendors",
+        params={"search": "MixedTz", "sort_by": "created_at", "sort_order": "asc"},
+    )
+    desc_resp = await auth_client.get(
+        "/api/v1/vendors",
+        params={"search": "MixedTz", "sort_by": "created_at", "sort_order": "desc"},
+    )
+    assert asc_resp.status_code == 200, asc_resp.text
+    assert desc_resp.status_code == 200, desc_resp.text
+    assert [row["name"] for row in asc_resp.json()["items"]] == [
+        "MixedTz Naive Earlier",
+        "MixedTz Aware Middle",
+        "MixedTz Naive Later",
+    ]
+    assert [row["name"] for row in desc_resp.json()["items"]] == [
+        "MixedTz Naive Later",
+        "MixedTz Aware Middle",
+        "MixedTz Naive Earlier",
+    ]

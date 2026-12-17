@@ -158,3 +158,58 @@ def test_entra_production_requires_graph_directory_provider() -> None:
 def test_production_requires_email_link_disabled() -> None:
     with pytest.raises(RuntimeError, match="AUTH_SSO_ALLOW_EMAIL_LINK must be false"):
         create_app(_production_settings(auth_sso_allow_email_link=True))
+
+
+def test_fast_test_kdf_guard_rejects_non_debug_runtime_outside_pytest(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core import security
+    from app.main import validate_settings_for_runtime
+
+    monkeypatch.setattr(security, "_is_pytest_running", lambda: False)
+    monkeypatch.setenv("RISKHUB_FAST_TEST_KDF", "1")
+    monkeypatch.setenv("DEBUG", "true")
+    assert security._should_use_fast_test_kdf() is False
+
+    with pytest.raises(RuntimeError, match="RISKHUB_FAST_TEST_KDF cannot be enabled in non-debug mode"):
+        validate_settings_for_runtime(_production_settings())
+
+    monkeypatch.delenv("RISKHUB_FAST_TEST_KDF", raising=False)
+    monkeypatch.setattr(security, "_USE_FAST_TEST_KDF", True)
+    with pytest.raises(RuntimeError, match="RISKHUB_FAST_TEST_KDF cannot be enabled in non-debug mode"):
+        validate_settings_for_runtime(_production_settings())
+
+    monkeypatch.setattr(security, "_USE_FAST_TEST_KDF", False)
+    validate_settings_for_runtime(_production_settings())
+
+
+def test_fast_test_kdf_disabled_when_debug_env_false_even_under_pytest(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core import security
+
+    monkeypatch.setenv("RISKHUB_FAST_TEST_KDF", "1")
+    monkeypatch.setenv("DEBUG", "false")
+    assert security._should_use_fast_test_kdf() is False
+
+
+def test_fast_test_kdf_cannot_activate_in_non_pytest_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    from app.main import validate_settings_for_runtime
+
+    monkeypatch.setenv("RISKHUB_FAST_TEST_KDF", "1")
+    monkeypatch.setenv("DEBUG", "false")
+    monkeypatch.delitem(sys.modules, "pytest", raising=False)
+
+    security_path = Path(__file__).resolve().parents[3] / "backend" / "app" / "core" / "security.py"
+    spec = importlib.util.spec_from_file_location("_test_non_pytest_security", security_path)
+    assert spec is not None and spec.loader is not None
+    loaded_security = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded_security)
+
+    assert loaded_security._USE_FAST_TEST_KDF is False
+    assert loaded_security.password_hasher.current_hasher is loaded_security._PRODUCTION_ARGON2_HASHER
+    assert loaded_security.DUMMY_PASSWORD_HASH.startswith("$argon2id$v=19$m=65536,t=3,p=1$")
+
+    with pytest.raises(RuntimeError, match="RISKHUB_FAST_TEST_KDF"):
+        validate_settings_for_runtime(_production_settings())
+

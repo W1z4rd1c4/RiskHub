@@ -2010,6 +2010,52 @@ linux_smoke {str(config)!r}
     assert reliability_attempts.read_text(encoding="utf-8").strip() == "2"
 
 
+def test_linux_smoke_cleans_up_runtime_dir_when_probe_dies(tmp_path: Path) -> None:
+    config = tmp_path / "riskhub.env"
+    secrets = tmp_path / "secrets"
+    runtime = tmp_path / "runtime"
+    smoke_tmp = tmp_path / "smoke-tmp"
+    smoke_tmp.mkdir()
+    runtime.mkdir(parents=True)
+    _write_config(config, FRONTEND_BIND_PORT="18084")
+    _write_secrets(secrets)
+
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    _write_exec(
+        fake_bin / "curl",
+        """#!/usr/bin/env bash
+set -euo pipefail
+printf '{"ready":false}\\n503\\n'
+""",
+    )
+    harness = f"""
+set -euo pipefail
+source {str(REPO_ROOT / 'scripts/deploy/lib/common.sh')!r}
+source {str(REPO_ROOT / 'scripts/deploy/lib/linux.sh')!r}
+SECRET_DIR={str(secrets)!r}
+RUNTIME_DIR={str(runtime)!r}
+RISKHUB_SMOKE_RETRIES=1
+RISKHUB_SMOKE_SLEEP_SECONDS=0
+linux_smoke {str(config)!r}
+"""
+    result = subprocess.run(
+        ["bash", "-c", harness],
+        cwd=REPO_ROOT,
+        env={
+            **os.environ,
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "TMPDIR": str(smoke_tmp),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "Smoke failed:" in result.stderr
+    assert list(smoke_tmp.iterdir()) == []
+
+
 def test_linux_reload_services_avoids_double_restart_and_preserves_active_redis(tmp_path: Path) -> None:
     systemctl_log = tmp_path / "systemctl.log"
     fake_bin = tmp_path / "bin"

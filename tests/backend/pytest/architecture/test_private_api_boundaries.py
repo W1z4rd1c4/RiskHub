@@ -210,6 +210,7 @@ def test_internal_module_move_preserves_real_http_journey(tmp_path: Path) -> Non
             "PYTHONPATH": str(sandbox / "backend") + os.pathsep + str(sandbox),
             "TEST_DATABASE_URL": "sqlite+aiosqlite:///:memory:",
             "DATABASE_URL": "sqlite+aiosqlite:///:memory:",
+            "PYTHONDONTWRITEBYTECODE": "1",
         }
     )
     result = subprocess.run(

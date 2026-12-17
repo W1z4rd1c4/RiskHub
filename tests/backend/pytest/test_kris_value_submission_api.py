@@ -1104,3 +1104,110 @@ async def test_record_value_rejects_archived_kri_and_archived_parent_risk(
         .where(KRIValueHistory.kri_id.in_([archived_kri.id, live_kri_of_archived_risk.id]))
     )
     assert history_count == 0
+
+
+@pytest.mark.asyncio
+async def test_record_value_returns_403_before_archive_conflict_for_out_of_scope_user(
+    client_factory,
+    db_session: AsyncSession,
+    test_department: Department,
+    test_role_employee: Role,
+    test_user: User,
+):
+    """Out-of-scope users must receive 403 rather than leaking archived state via 409."""
+    kri_submit = await _ensure_permission(db_session, "kri", "submit")
+    existing_rp = await db_session.scalar(
+        select(RolePermission).where(
+            RolePermission.role_id == test_role_employee.id,
+            RolePermission.permission_id == kri_submit.id,
+        )
+    )
+    if existing_rp is None:
+        db_session.add(RolePermission(role_id=test_role_employee.id, permission_id=kri_submit.id))
+
+    other_dept = Department(name="Foreign KRI Dept", code="FOR-KRI-ARCH", is_active=True)
+    db_session.add(other_dept)
+    await db_session.flush()
+
+    foreign_submitter = User(
+        name="Foreign KRI Submitter",
+        email="foreign-kri-arch-submitter@example.com",
+        role_id=test_role_employee.id,
+        department_id=other_dept.id,
+        is_active=True,
+        access_scope=AccessScope.DEPARTMENT,
+    )
+    db_session.add(foreign_submitter)
+
+    active_risk = Risk(
+        risk_id_code="R-AUTHZ-ARCH-KRI",
+        name="Active Risk With Archived KRI",
+        process="Test Process",
+        description="Risk hosting an archived KRI",
+        category="Test",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+        status=RiskStatus.active.value,
+        is_archived=False,
+    )
+    archived_risk = Risk(
+        risk_id_code="R-AUTHZ-ARCH-PARENT",
+        name="Archived Parent Risk For KRI Value",
+        process="Test Process",
+        description="Archived risk hosting a live KRI",
+        category="Test",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+        status=RiskStatus.active.value,
+        is_archived=True,
+    )
+    db_session.add_all([active_risk, archived_risk])
+    await db_session.flush()
+
+    archived_kri = KeyRiskIndicator(
+        risk_id=active_risk.id,
+        metric_name="Out-of-scope Archived KRI",
+        description="Archived KRI in another department",
+        current_value=50.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        frequency=KRIFrequency.monthly.value,
+        is_archived=True,
+    )
+    live_kri_of_archived_risk = KeyRiskIndicator(
+        risk_id=archived_risk.id,
+        metric_name="Out-of-scope KRI Of Archived Risk",
+        description="Live KRI under archived risk in another department",
+        current_value=50.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        frequency=KRIFrequency.monthly.value,
+        is_archived=False,
+    )
+    db_session.add_all([archived_kri, live_kri_of_archived_risk])
+    await db_session.commit()
+
+    async with client_factory(user=foreign_submitter) as foreign_client:
+        archived_kri_resp = await foreign_client.post(
+            f"/api/v1/kris/{archived_kri.id}/values",
+            json={"value": 75.0},
+        )
+        archived_parent_resp = await foreign_client.post(
+            f"/api/v1/kris/{live_kri_of_archived_risk.id}/values",
+            json={"value": 75.0},
+        )
+
+    assert archived_kri_resp.status_code == 403, archived_kri_resp.text
+    assert archived_parent_resp.status_code == 403, archived_parent_resp.text

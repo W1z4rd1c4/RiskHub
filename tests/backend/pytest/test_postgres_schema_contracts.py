@@ -178,3 +178,73 @@ async def test_postgres_schema_constraints_and_performance_indexes_contract(db_s
 
     action_types = await _schema_types(db_session, [("activity_logs", "action")])
     assert action_types == {("activity_logs", "action"): "character varying(64)"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.postgres
+async def test_postgres_quarterly_snapshot_department_fk_cascades_without_global_collision(
+    db_session,
+) -> None:
+    _require_postgres(db_session)
+
+    fk_result = await db_session.execute(
+        text(
+            """
+            SELECT con.conname AS constraint_name, con.confdeltype::text AS delete_rule
+            FROM pg_constraint con
+            JOIN pg_class c ON c.oid = con.conrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = current_schema()
+              AND c.relname = 'quarterly_metric_snapshots'
+              AND con.contype = 'f'
+            """
+        )
+    )
+    delete_rules = {row.constraint_name: row.delete_rule for row in fk_result.fetchall()}
+    assert delete_rules["fk_quarterly_metric_snapshots_department_id_departments"] == "c"
+    assert delete_rules["fk_quarterly_metric_snapshots_captured_by_user_id_users"] == "n"
+
+    from sqlalchemy import delete, select
+
+    from app.models.department import Department
+    from app.models.quarterly_metric_snapshot import QuarterlyMetricSnapshot, SnapshotType
+
+    dept = Department(name="Cascade Snapshot Dept", code="SNAP-CASC")
+    db_session.add(dept)
+    await db_session.flush()
+
+    global_snapshot = QuarterlyMetricSnapshot(
+        quarter="2099-Q1",
+        year=2099,
+        quarter_number=1,
+        snapshot_type=SnapshotType.MANUAL,
+        department_id=None,
+        metrics={"open_risks": 10},
+    )
+    dept_snapshot = QuarterlyMetricSnapshot(
+        quarter="2099-Q1",
+        year=2099,
+        quarter_number=1,
+        snapshot_type=SnapshotType.MANUAL,
+        department_id=dept.id,
+        metrics={"open_risks": 4},
+    )
+    db_session.add_all([global_snapshot, dept_snapshot])
+    await db_session.commit()
+
+    dept_id = dept.id
+    await db_session.execute(delete(Department).where(Department.id == dept_id))
+    await db_session.commit()
+
+    remaining = (
+        (
+            await db_session.execute(
+                select(QuarterlyMetricSnapshot).where(QuarterlyMetricSnapshot.quarter == "2099-Q1")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(remaining) == 1
+    assert remaining[0].department_id is None
+    assert remaining[0].metrics == {"open_risks": 10}

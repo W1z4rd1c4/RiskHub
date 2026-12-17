@@ -230,6 +230,8 @@ it.each(['medium_risk_min_net_score', 'high_risk_min_net_score', 'critical_risk_
     await userEvent.clear(input); await userEvent.type(input,'13');
     await userEvent.click(screen.getByRole('button',{name:'admin:system_settings.save_named:Configured threshold'}));
     await waitFor(()=>expect(invalidate).toHaveBeenCalledWith({queryKey:['dashboardOverview']}));
+    expect(invalidate).toHaveBeenCalledWith({queryKey: ['dashboardCommitteeSummary']});
+    expect(invalidate).toHaveBeenCalledWith({queryKey: ['ictRegister', 'committee']});
     expect(invalidate).toHaveBeenCalledWith({queryKey: ['riskHub','thresholds','public']});
 });
 
@@ -248,6 +250,8 @@ it.each([false,true])('does not invalidate capability populations for failed thr
     if(failure) await screen.findByRole('alert');
     else await waitFor(()=>expect(invalidate).toHaveBeenCalled());
     expect(invalidate).not.toHaveBeenCalledWith({queryKey:['dashboardOverview']});
+    expect(invalidate).not.toHaveBeenCalledWith({queryKey:['dashboardCommitteeSummary']});
+    expect(invalidate).not.toHaveBeenCalledWith({queryKey:['ictRegister','committee']});
     expect(invalidate).not.toHaveBeenCalledWith({queryKey:['riskHub','thresholds','public']});
     if(failure) expect(invalidate).not.toHaveBeenCalled();
     expect(input).toHaveValue('13');

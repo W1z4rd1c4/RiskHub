@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { useChartTheme } from '@/hooks/useChartTheme';
 import {
     CHART_TOKENS,
     getCssToken,
@@ -146,5 +147,38 @@ describe('lib/cssTokens', () => {
             expect(result.current).not.toBe(initial);
         });
         expect(result.current).toContain('theme-dark');
+    });
+
+    it('does not leak stale chart theme cache when MutationObserver is unavailable', () => {
+        const Original = globalThis.MutationObserver;
+        // Prime the cache while MutationObserver exists.
+        const primed = renderHook(() => useChartTheme());
+        expect(primed.result.current.series.primary).toBe('hsl(210 100% 60%)');
+
+        // Simulate an environment without MutationObserver where styles mutate under the same class.
+        Object.defineProperty(globalThis, 'MutationObserver', {
+            configurable: true,
+            writable: true,
+            value: undefined,
+        });
+        try {
+            primed.unmount();
+            document.documentElement.style.setProperty('--chart-1', '120 50% 40%');
+
+            const firstWithoutObserver = renderHook(() => useChartTheme());
+            expect(firstWithoutObserver.result.current.series.primary).toBe('hsl(120 50% 40%)');
+            firstWithoutObserver.unmount();
+
+            document.documentElement.style.setProperty('--chart-1', '340 80% 50%');
+            const secondWithoutObserver = renderHook(() => useChartTheme());
+            expect(secondWithoutObserver.result.current.series.primary).toBe('hsl(340 80% 50%)');
+            secondWithoutObserver.unmount();
+        } finally {
+            Object.defineProperty(globalThis, 'MutationObserver', {
+                configurable: true,
+                writable: true,
+                value: Original,
+            });
+        }
     });
 });

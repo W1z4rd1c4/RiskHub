@@ -1175,7 +1175,56 @@ describe('ApprovalsPage workbench continuity', () => {
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['shellSummary'] });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardOverview'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['governanceOverview'] });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['process', 'anonymous', 7] });
+    });
+
+    it('resynchronizes the search input to the committed query when tab or page navigation cancels a pending debounced search', async () => {
+        server.use(
+            http.get('*/api/v1/approvals', ({ request }) => {
+                const skip = Number(new URL(request.url).searchParams.get('skip') ?? 0);
+                return HttpResponse.json({
+                    items: [approval],
+                    total: 250,
+                    skip,
+                    limit: 100,
+                    skipped_corrupt_payloads: 0,
+                });
+            }),
+        );
+        const user = userEvent.setup();
+        renderPage('/approvals?tab=all&q=alpha');
+        const search = await screen.findByRole('searchbox', { name: 'Search approvals' });
+        await screen.findByText('Showing 1–100 of 250 requests');
+        expect(search).toHaveValue('alpha');
+
+        // Start a debounced search edit and cancel it via page navigation before the 250ms debounce fires.
+        fireEvent.change(search, { target: { value: 'uncommitted-page-search' } });
+        expect(search).toHaveValue('uncommitted-page-search');
+        fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('page=2'));
+        expect(search).toHaveValue('alpha');
+        expect(screen.getByTestId('location')).toHaveTextContent('q=alpha');
+
+        // Start another debounced search edit and cancel it via tab switch before the 250ms debounce fires.
+        fireEvent.change(search, { target: { value: 'uncommitted-tab-search' } });
+        expect(search).toHaveValue('uncommitted-tab-search');
+        fireEvent.click(screen.getByRole('tab', { name: 'My Requests' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('tab=mine'));
+        expect(search).toHaveValue('alpha');
+        expect(screen.getByTestId('location')).toHaveTextContent('q=alpha');
+
+        // Ensure neither cancelled debounce timer later commits to the URL.
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(search).toHaveValue('alpha');
+        expect(screen.getByTestId('location')).toHaveTextContent('q=alpha');
+        expect(screen.getByTestId('location')).not.toHaveTextContent('uncommitted');
+        void user;
     });
 });

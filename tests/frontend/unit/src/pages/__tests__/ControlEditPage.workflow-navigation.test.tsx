@@ -110,6 +110,7 @@ describe('ControlEditPage workflow navigation', () => {
         };
         vi.spyOn(controlApi, 'updateControl').mockResolvedValueOnce(updatedControl);
         const queryClient = createTestQueryClient();
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
         const router = createMemoryRouter([
             { path: '/controls/:id/edit', element: <ControlEditPage /> },
             { path: '/controls/:id', element: <DetailProbe /> },
@@ -131,6 +132,8 @@ describe('ControlEditPage workflow navigation', () => {
         const detailKey = entityDetailQueryKey('control', undefined, 10);
         expect(queryClient.getQueryData<Control>(detailKey)?.name).toBe('Updated payment reconciliation');
         expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
     });
 
     it('keeps a failed edit load on its exact URL and retries only that record', async () => {

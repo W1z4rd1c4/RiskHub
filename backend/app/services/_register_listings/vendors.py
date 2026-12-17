@@ -8,6 +8,7 @@ from sqlalchemy import String, asc, case, desc, false, func, literal, select, un
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.datetime_utils import coerce_utc
 from app.core.exceptions import ValidationError
 from app.core.permissions import (
     get_user_department_ids,
@@ -1111,6 +1112,8 @@ def plan_vendor_listing(
     serialize_items: SerializeItems[Vendor, Any],
     serialize_sql_items: SerializeItems[Vendor, Any],
     total: int,
+    facets: dict[str, Any] | None = None,
+    preloaded_models: list[Vendor] | None = None,
 ) -> RegisterListingPlan[Vendor, Any]:
     async def load_sql_groups(group_by: str):
         return await load_vendor_sql_groups(
@@ -1152,6 +1155,8 @@ def plan_vendor_listing(
             query,
             links=links,
         ),
+        facets=facets,
+        preloaded_models=preloaded_models,
     )
 
 
@@ -1371,41 +1376,44 @@ async def list_vendor_governance(
                 if sort_field == "country":
                     return vendor.country
                 if sort_field == "created_at":
-                    return vendor.created_at
+                    return coerce_utc(vendor.created_at)
                 return vendor.name
 
-            non_null_vendors = [vendor for vendor in matching_candidates if raw_sort_value(vendor) is not None]
-            null_vendors = [vendor for vendor in matching_candidates if raw_sort_value(vendor) is None]
-            non_null_vendors.sort(key=lambda vendor: (raw_sort_value(vendor), vendor.id), reverse=is_desc)
+            keyed_vendors = [(vendor, raw_sort_value(vendor)) for vendor in matching_candidates]
+            non_null_pairs = [(vendor, value) for vendor, value in keyed_vendors if value is not None]
+            null_vendors = [vendor for vendor, value in keyed_vendors if value is None]
+            non_null_pairs.sort(
+                key=lambda pair: (
+                    (pair[1].casefold(), pair[1]) if isinstance(pair[1], str) else pair[1],
+                    pair[0].id,
+                ),
+                reverse=is_desc,
+            )
             null_vendors.sort(key=lambda vendor: vendor.id, reverse=is_desc)
-            sorted_vendors = [*non_null_vendors, *null_vendors] if is_desc else [*null_vendors, *non_null_vendors]
+            non_null_vendors = [vendor for vendor, _value in non_null_pairs]
+            # Match PostgreSQL ORDER BY default NULL ordering: ASC -> NULLS LAST, DESC -> NULLS FIRST.
+            sorted_vendors = [*null_vendors, *non_null_vendors] if is_desc else [*non_null_vendors, *null_vendors]
 
-        if collection_query.group_by == "process":
-            all_items = await serialize_vendors(sorted_vendors)
-            paginated_items, grouped_total, groups = vendor_process_in_memory_grouped_page(
-                all_items,
-                collection_query,
-                links=links,
-            )
-            return VendorListResponse(
-                items=paginated_items,
-                total=grouped_total,
-                offset=collection_query.offset,
-                limit=collection_query.limit,
-                groups=groups,
-                capabilities=collection_capabilities,
-                facets=facets,
-            )
-
-        page_vendors = sorted_vendors[collection_query.offset : collection_query.offset + collection_query.limit]
-        items = await serialize_vendors(page_vendors)
-        return VendorListResponse(
-            items=items,
-            total=total,
-            offset=collection_query.offset,
-            limit=collection_query.limit,
+        listing_plan = plan_vendor_listing(
+            db=db,
+            filtered_ids=None,
+            current_user=current_user,
+            can_read_risks=can_read_risks,
+            links=links,
+            group_by=collection_query.group_by,
+            ordered_query=None,
             capabilities=collection_capabilities,
+            serialize_items=serialize_vendors,
+            serialize_sql_items=serialize_vendors,
+            total=total,
             facets=facets,
+            preloaded_models=sorted_vendors,
+        )
+        return await execute_register_listing_plan(
+            db=db,
+            response_model=VendorListResponse,
+            query=collection_query,
+            plan=listing_plan,
         )
 
     base_query = apply_vendor_visibility_scope(select(Vendor), current_user).where(Vendor.id.in_(eligible_ids))
@@ -1428,10 +1436,25 @@ async def list_vendor_governance(
             value=Vendor.id,
             else_=len(sorted_for_order),
         )
-        direction = asc
+        base_query = base_query.order_by(asc(order_column), asc(Vendor.id))
     else:
+        string_sort_fields = {"name", "legal_name", "registration_id", "vendor_type", "process", "country"}
+        sort_field = criteria.sort_by or "name"
         direction = desc if criteria.sort_order == "desc" else asc
-    base_query = base_query.order_by(direction(order_column), direction(Vendor.id))
+        if sort_field in string_sort_fields:
+            lowered = direction(func.lower(order_column))
+            raw_col = direction(order_column)
+            base_query = base_query.order_by(
+                lowered.nulls_first() if criteria.sort_order == "desc" else lowered.nulls_last(),
+                raw_col.nulls_first() if criteria.sort_order == "desc" else raw_col.nulls_last(),
+                direction(Vendor.id),
+            )
+        else:
+            raw_col = direction(order_column)
+            base_query = base_query.order_by(
+                raw_col.nulls_first() if criteria.sort_order == "desc" else raw_col.nulls_last(),
+                direction(Vendor.id),
+            )
 
     filtered_vendor_ids = base_query.with_only_columns(Vendor.id).order_by(None).subquery()
     ordered_query = base_query.options(*query_options)

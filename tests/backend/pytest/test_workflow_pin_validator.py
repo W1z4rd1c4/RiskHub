@@ -679,12 +679,21 @@ def test_scanner_docker_run_refs_are_digest_pinned_in_security_adapters() -> Non
 
 def test_lint_workflow_runs_blocking_frontend_vitest_job() -> None:
     text = LINT_WORKFLOW.read_text(encoding="utf-8")
+    workflow = _load_workflow_yaml(LINT_WORKFLOW)
 
     assert "frontend-unit-tests:" in text
     assert "Run frontend Vitest coverage gate" in text
     assert "npm run test:coverage" in text
     assert "needs: [frontend-unit-tests]" in text
     assert "docs-topology-consistency" not in text
+
+    lint_job = workflow["jobs"]["lint"]
+    assert lint_job.get("needs") == ["frontend-unit-tests"]
+    assert lint_job.get("if") == "${{ !cancelled() }}"
+    first_step = lint_job["steps"][0]
+    assert first_step.get("if") == "needs.frontend-unit-tests.result != 'success'"
+    assert "exit 1" in str(first_step.get("run", ""))
+    assert "needs" not in workflow["jobs"]["pr-merge-result-build"]
 
 
 def test_pr_workflow_keeps_exact_head_checks_and_a_merge_result_build() -> None:
@@ -771,6 +780,11 @@ EVENT_GATED_JOBS = {
     ("security.yml", "security-headers"): (
         "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'"
     ),
+}
+# Required aggregator jobs that run on every event and use `!cancelled()` so a failed
+# `needs:` dependency cannot mark the required check as skipped.
+NON_SKIPPING_GATE_JOBS = {
+    ("lint.yml", "lint"): "${{ !cancelled() }}",
 }
 # Contexts whose values a dispatcher or pull-request author controls (review S6).
 # Steps of the hosted workflows whose `if:` depends on the event, with their exact
@@ -896,7 +910,10 @@ def _dispatch_gate_violations(name: str, workflow: dict) -> list[str]:
     """Jobs and steps whose `if:` departs from the reviewed event gates (review S7)."""
     violations = []
     for job_id, job in workflow["jobs"].items():
-        if job.get("if") != EVENT_GATED_JOBS.get((name, job_id)):
+        expected_job_if = EVENT_GATED_JOBS.get(
+            (name, job_id), NON_SKIPPING_GATE_JOBS.get((name, job_id))
+        )
+        if job.get("if") != expected_job_if:
             violations.append(f"{name}:{job_id}: if: {job.get('if')!r}")
         for index, step in enumerate(job.get("steps", [])):
             reviewed = EVENT_GATED_STEPS.get((name, job_id, step.get("name", index)))

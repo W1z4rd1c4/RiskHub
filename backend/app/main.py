@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import os
 from contextlib import asynccontextmanager
 from typing import cast
 
@@ -65,6 +66,24 @@ def validate_settings_for_runtime(settings: Settings) -> None:
             "mock_auth_warning",
             message="MOCK_AUTH_ENABLED=true - Development mode only",
         )
+
+    from app.core import security as security_core
+
+    fast_test_kdf_env = os.environ.get("RISKHUB_FAST_TEST_KDF", "").strip().lower()
+    fast_test_kdf_requested = fast_test_kdf_env not in {"", "0", "false"}
+    if (
+        not settings.debug
+        and not security_core._is_pytest_running()
+        and (fast_test_kdf_requested or security_core._USE_FAST_TEST_KDF)
+    ):
+        bootstrap_logger.critical(
+            "fast_test_kdf_production_error",
+            message=(
+                "FATAL: RISKHUB_FAST_TEST_KDF with DEBUG=false is forbidden. "
+                "Unset RISKHUB_FAST_TEST_KDF for production deployment."
+            ),
+        )
+        raise RuntimeError("RISKHUB_FAST_TEST_KDF cannot be enabled in non-debug mode")
 
     if settings.debug:
         return
@@ -320,6 +339,10 @@ async def bootstrap_runtime_services(app: FastAPI) -> None:
     else:
         app.state.redis = None
 
+    from app.services._config.lookup import configure_config_cache_redis
+
+    configure_config_cache_redis(app.state.redis)
+
     from app.services.account_lockout_service import (
         AccountLockoutService,
         InMemoryAccountLockoutBackend,
@@ -391,6 +414,9 @@ async def lifespan(app: FastAPI):
 
     redis = getattr(app.state, "redis", None)
     if redis is not None:
+        from app.services._config.lookup import configure_config_cache_redis
+
+        configure_config_cache_redis(None)
         try:
             await redis.aclose()
         except Exception as exc:

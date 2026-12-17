@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, Protocol, TypeVar
 
@@ -12,6 +12,7 @@ from app.services._collection_contracts import (
     LoadSqlGroups,
     LoadTotal,
     QueryTransform,
+    build_collection_response,
     execute_collection_export_with_definition,
     execute_collection_listing_with_definition,
     load_collection_export_models_with_definition,
@@ -67,6 +68,7 @@ class InMemoryRegisterResult(Protocol[TItem]):
 class RegisterListingPlan(Generic[TModel, TItem]):
     ordered_query: Any
     listing_definition: CollectionListingDefinition[TModel, TItem]
+    preloaded_models: Sequence[TModel] | None = None
 
 
 def build_in_memory_register_response(
@@ -107,6 +109,7 @@ def build_register_listing_plan(
     sql_group_query_transform: QueryTransform | None = None,
     build_in_memory_grouped_page: BuildInMemoryGroupedPage[TItem] | None = None,
     facets: dict[str, Any] | None = None,
+    preloaded_models: Sequence[TModel] | None = None,
 ) -> RegisterListingPlan[TModel, TItem]:
     return RegisterListingPlan(
         ordered_query=ordered_query,
@@ -123,6 +126,7 @@ def build_register_listing_plan(
             build_in_memory_grouped_page=build_in_memory_grouped_page,
             facets=facets,
         ),
+        preloaded_models=preloaded_models,
     )
 
 
@@ -133,6 +137,34 @@ async def execute_register_listing_plan(
     query: CollectionQuery,
     plan: RegisterListingPlan[TModel, TItem],
 ) -> Any:
+    if plan.preloaded_models is not None and (
+        not query.group_by or query.group_by not in plan.listing_definition.sql_group_keys
+    ):
+        definition = plan.listing_definition
+        models = list(plan.preloaded_models)
+        if query.group_by and definition.build_in_memory_grouped_page is not None:
+            all_items = await definition.serialize_items(models)
+            page_items, grouped_total, groups = definition.build_in_memory_grouped_page(all_items, query)
+            return build_collection_response(
+                response_model,
+                query=query,
+                items=page_items,
+                total=grouped_total,
+                groups=groups,
+                capabilities=definition.capabilities,
+                facets=definition.facets,
+            )
+        page_models = models[query.offset : query.offset + query.limit]
+        page_items = await definition.serialize_items(page_models)
+        total = definition.total if definition.total is not None else len(models)
+        return build_collection_response(
+            response_model,
+            query=query,
+            items=page_items,
+            total=total,
+            capabilities=definition.capabilities,
+            facets=definition.facets,
+        )
     return await execute_collection_listing_with_definition(
         db=db,
         response_model=response_model,

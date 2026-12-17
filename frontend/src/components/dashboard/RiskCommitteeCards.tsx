@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { buildDashboardDrillthrough } from '@/pages/dashboard/dashboardStats';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
@@ -321,9 +322,11 @@ function RecentActivityCard({ summary, t }: { summary: DashboardCommitteeSummary
 }
 
 export function RiskCommitteeSummaryContent({
+    banner,
     summary,
     t,
 }: {
+    banner?: ReactNode;
     summary: DashboardCommitteeSummary;
     t: SafeTFunction;
 }) {
@@ -331,6 +334,7 @@ export function RiskCommitteeSummaryContent({
         <div
             className="space-y-6"
         >
+            {banner}
             <QuarterlyComparisonWidget />
 
             <div className="grid gap-6 lg:grid-cols-2">

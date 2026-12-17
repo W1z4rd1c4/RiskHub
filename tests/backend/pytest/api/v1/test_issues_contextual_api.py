@@ -585,3 +585,51 @@ async def test_contextual_create_blocks_foreign_kri_reporting_and_vendor_owners_
         )
         assert allowed.json()["department_id"] == second_department_id
         assert allowed.json()["capabilities"]["can_update"] is True
+
+    # Capability parity: Risk detail and list must report can_create_issue=False for
+    # read-only cross-department KRI reporting owners, and True for risk / linked control owners.
+    from app.models import ControlRiskLink
+
+    control_linked_foreign_risk = Risk(
+        risk_id_code="CTX-FOREIGN-CTRL-RISK",
+        name="Foreign Risk Linked To Owned Control",
+        process="Operations",
+        description="Employee owns a control linked to this foreign risk",
+        category="Operational",
+        department_id=second_department_id,
+        owner_id=None,
+        risk_type="operational",
+        gross_probability=2,
+        gross_impact=2,
+        net_probability=2,
+        net_impact=2,
+        status="active",
+    )
+    db_session.add(control_linked_foreign_risk)
+    await db_session.flush()
+    db_session.add(
+        ControlRiskLink(
+            risk_id=control_linked_foreign_risk.id,
+            control_id=owned_foreign_control.id,
+        )
+    )
+    await db_session.commit()
+
+    kri_only_detail = await client_employee.get(f"/api/v1/risks/{foreign_kri_risk.id}")
+    owned_risk_detail = await client_employee.get(f"/api/v1/risks/{owned_foreign_risk.id}")
+    ctrl_linked_detail = await client_employee.get(f"/api/v1/risks/{control_linked_foreign_risk.id}")
+    risk_list = await client_employee.get("/api/v1/risks")
+
+    assert kri_only_detail.status_code == 200
+    assert owned_risk_detail.status_code == 200
+    assert ctrl_linked_detail.status_code == 200
+    assert risk_list.status_code == 200
+
+    assert kri_only_detail.json()["capabilities"]["can_create_issue"] is False
+    assert owned_risk_detail.json()["capabilities"]["can_create_issue"] is True
+    assert ctrl_linked_detail.json()["capabilities"]["can_create_issue"] is True
+
+    list_by_id = {item["id"]: item["capabilities"]["can_create_issue"] for item in risk_list.json()["items"]}
+    assert list_by_id[foreign_kri_risk.id] is False
+    assert list_by_id[owned_foreign_risk.id] is True
+    assert list_by_id[control_linked_foreign_risk.id] is True

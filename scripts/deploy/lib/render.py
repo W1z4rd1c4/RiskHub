@@ -953,32 +953,45 @@ def _render_linux_nginx_full(config_path: Path, release_root: str) -> str:
 
 
 def _render_backend_unit(
-    config_path: Path, current_link: str, runtime_dir: Path, redis_service: str
+    config_path: Path,
+    current_link: str,
+    runtime_dir: Path,
+    redis_service: str,
+    log_dir: str = "/var/log/riskhub",
 ) -> str:
     config = DeployConfig.from_env_file(config_path)
     return _render_template(
         TEMPLATES_DIR / "linux" / "riskhub-backend.service.tmpl",
         {
-            **_unit_runtime_values(current_link, runtime_dir, redis_service),
+            **_unit_runtime_values(current_link, runtime_dir, redis_service, log_dir),
             "API_WORKERS": str(config.api_workers),
         },
     )
 
 
-def _unit_runtime_values(current_link: str, runtime_dir: Path, redis_service: str) -> dict[str, str]:
+def _unit_runtime_values(
+    current_link: str,
+    runtime_dir: Path,
+    redis_service: str,
+    log_dir: str = "/var/log/riskhub",
+) -> dict[str, str]:
     return {
         "CURRENT_LINK": _template_value("--current-link", current_link),
         "RUNTIME_ENV": _template_value("--runtime-dir", str(runtime_dir / "backend.env")),
         "REDIS_SERVICE": _template_value("--redis-service", redis_service),
+        "LOG_DIR": _template_value("--log-dir", log_dir),
     }
 
 
 def _render_scheduler_unit(
-    current_link: str, runtime_dir: Path, redis_service: str
+    current_link: str,
+    runtime_dir: Path,
+    redis_service: str,
+    log_dir: str = "/var/log/riskhub",
 ) -> str:
     return _render_template(
         TEMPLATES_DIR / "linux" / "riskhub-scheduler.service.tmpl",
-        _unit_runtime_values(current_link, runtime_dir, redis_service),
+        _unit_runtime_values(current_link, runtime_dir, redis_service, log_dir),
     )
 
 
@@ -1049,6 +1062,7 @@ def _build_parser() -> argparse.ArgumentParser:
     render_backend_unit.add_argument("--current-link", default="/opt/riskhub/current")
     render_backend_unit.add_argument("--runtime-dir", default=str(DEFAULT_RUNTIME_DIR))
     render_backend_unit.add_argument("--redis-service", default="riskhub-redis")
+    render_backend_unit.add_argument("--log-dir", default="/var/log/riskhub")
 
     render_scheduler_unit = sub.add_parser("render-linux-scheduler-unit")
     render_scheduler_unit.add_argument("--current-link", default="/opt/riskhub/current")
@@ -1056,6 +1070,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--runtime-dir", default=str(DEFAULT_RUNTIME_DIR)
     )
     render_scheduler_unit.add_argument("--redis-service", default="riskhub-redis")
+    render_scheduler_unit.add_argument("--log-dir", default="/var/log/riskhub")
 
     render_redis_unit = sub.add_parser("render-linux-redis-unit")
     render_redis_unit.add_argument("--secret-dir", default=str(DEFAULT_SECRET_DIR))
@@ -1282,13 +1297,17 @@ def main(argv: Iterable[str] | None = None) -> int:
                     args.current_link,
                     Path(args.runtime_dir),
                     args.redis_service,
+                    args.log_dir,
                 ),
                 end="",
             )
         elif args.command == "render-linux-scheduler-unit":
             print(
                 _render_scheduler_unit(
-                    args.current_link, Path(args.runtime_dir), args.redis_service
+                    args.current_link,
+                    Path(args.runtime_dir),
+                    args.redis_service,
+                    args.log_dir,
                 ),
                 end="",
             )

@@ -36,7 +36,7 @@ function isPlainRecord(value: unknown): value is PlainRecord {
 }
 
 function isFiniteNumber(value: unknown): value is number {
-    return typeof value === 'number' && !Number.isNaN(value);
+    return typeof value === 'number' && Number.isFinite(value);
 }
 
 function isStringArray(value: unknown): value is string[] {

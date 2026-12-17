@@ -12,6 +12,8 @@
  *   status-coded series the status tones from `lib/tones.ts`, never the
  *   categorical chart tokens.
  */
+import { useMemo } from 'react';
+
 import {
     createCssColorReader,
     registerRootThemeCacheReset,
@@ -198,12 +200,24 @@ function buildChartTheme(spec: Readonly<ChartThemeSpec> = CHART_THEME_TOKENS): C
 let cachedThemeKey: string | null = null;
 let cachedChartTheme: ChartTheme | null = null;
 
-registerRootThemeCacheReset(() => {
+function resetCachedChartTheme(): void {
     cachedThemeKey = null;
     cachedChartTheme = null;
-});
+}
+
+registerRootThemeCacheReset(resetCachedChartTheme);
+
+function canCacheRootChartTheme(): boolean {
+    return typeof document !== 'undefined'
+        && document.documentElement !== null
+        && typeof MutationObserver !== 'undefined';
+}
 
 function getCachedChartTheme(themeKey: string): ChartTheme {
+    if (!canCacheRootChartTheme()) {
+        resetCachedChartTheme();
+        return buildChartTheme();
+    }
     if (cachedChartTheme !== null && cachedThemeKey === themeKey) {
         return cachedChartTheme;
     }
@@ -224,5 +238,12 @@ function getCachedChartTheme(themeKey: string): ChartTheme {
  */
 export function useChartTheme(): ChartTheme {
     const themeKey = useCssThemeKey();
-    return getCachedChartTheme(themeKey);
+    const canCache = canCacheRootChartTheme();
+    const uncachedTheme = useMemo(() => {
+        if (canCache) return null;
+        resetCachedChartTheme();
+        void themeKey;
+        return buildChartTheme();
+    }, [canCache, themeKey]);
+    return canCache ? getCachedChartTheme(themeKey) : (uncachedTheme ?? buildChartTheme());
 }

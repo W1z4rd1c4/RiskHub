@@ -5,6 +5,7 @@ import { riskHubApi } from '@/services/riskHubApi';
 import { apiClient } from '@/services/apiClient';
 import type { GlobalConfig } from '@/services/riskHubApi';
 import { THRESHOLD_KEYS } from '@/hooks/useRiskHubConfig';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { dashboardKeys, riskHubKeys } from '@/lib/queryKeys';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -174,10 +175,11 @@ export function SystemSettingsPanel() {
     const updateMutation = useMutation({
         mutationFn: ({ key, value }: { key: string; value: string }) => riskHubApi.updateConfig(key, value),
         onSuccess: async (_result, { key }) => {
-            const refreshes = [queryClient.invalidateQueries({ queryKey: riskHubKeys.globalConfig() })];
+            const refreshes: Promise<unknown>[] = [queryClient.invalidateQueries({ queryKey: riskHubKeys.globalConfig() })];
             if ((Object.values(THRESHOLD_KEYS) as string[]).includes(key)) {
                 refreshes.push(queryClient.invalidateQueries({ queryKey: riskHubKeys.thresholdsPublic() }));
                 refreshes.push(queryClient.invalidateQueries({ queryKey: dashboardKeys.overviewRoot() }));
+                refreshes.push(invalidateCommitteeQueries(queryClient));
             }
             await Promise.all(refreshes);
         },

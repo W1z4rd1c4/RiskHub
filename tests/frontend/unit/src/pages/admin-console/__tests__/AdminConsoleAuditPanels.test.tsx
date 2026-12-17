@@ -492,6 +492,58 @@ describe('AuditLogsPanel', () => {
         ]);
     });
 
+    it('keeps cached eventVocabulary synchronized when unfiltered audit logs refresh within staleTime', async () => {
+        const queryClient = createTestQueryClient({
+            defaultOptions: {
+                queries: {
+                    staleTime: 60_000,
+                },
+            },
+        });
+        let unfilteredVersion = 1;
+        getAuditLogsMock.mockImplementation((params?: { event_type?: string }) => {
+            const base = auditLogsPayload();
+            const entries = unfilteredVersion === 1
+                ? base.entries
+                : [
+                    ...base.entries,
+                    {
+                        ...base.entries[0],
+                        timestamp: '2026-04-25T12:30:00Z',
+                        event: 'role_update',
+                        request_id: 'req-3',
+                    },
+                ];
+            return Promise.resolve({
+                ...base,
+                entries: params?.event_type ? entries.filter((entry) => entry.event === params.event_type) : entries,
+            });
+        });
+
+        renderWithQueryClient(<AuditLogsPanel />, { queryClient });
+
+        expect(await screen.findByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'audit.events.role_update' })).not.toBeInTheDocument();
+
+        // Filter once to warm the eventVocabulary query cache, then clear filter back to unfiltered.
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
+        await waitFor(() => expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 100, event_type: 'user_update' }));
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: '' } });
+
+        // Refresh unfiltered feed and receive a newly appeared event type.
+        unfilteredVersion = 2;
+        const refreshButton = screen.getByRole('button', { name: 'console.manual_refresh' });
+        await waitFor(() => expect(refreshButton).not.toBeDisabled());
+        fireEvent.click(refreshButton);
+
+        expect(await screen.findByRole('option', { name: 'audit.events.role_update' })).toBeInTheDocument();
+
+        // Filter again within the 60s staleTime window: the new event type must remain in eventVocabulary.
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
+        expect(screen.getByRole('option', { name: 'audit.events.role_update' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
+    });
+
     it('resolves audit actor names through the user lookup', async () => {
         renderAuditLogsPanel();
 

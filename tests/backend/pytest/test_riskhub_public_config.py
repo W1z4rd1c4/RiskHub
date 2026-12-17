@@ -183,3 +183,53 @@ async def test_public_config_uses_shared_config_cache(
     assert second.json() == first.json()
     assert len(first_queries) == 1
     assert second_queries == []
+
+
+@pytest.mark.asyncio
+async def test_public_config_total_assets_value_does_not_cache_uncommitted_row(
+    client_employee: AsyncClient,
+    db_session: AsyncSession,
+):
+    """Missing total_assets_value returns the canonical default without inserting or caching a phantom row."""
+    from sqlalchemy import delete
+
+    from app.services._config import lookup
+
+    await db_session.execute(delete(GlobalConfig).where(GlobalConfig.key == "total_assets_value"))
+    await db_session.commit()
+    clear_config_cache()
+
+    default_resp = await client_employee.get("/api/v1/riskhub/public-config/total_assets_value")
+    assert default_resp.status_code == 200
+    assert default_resp.json() == {
+        "key": "total_assets_value",
+        "value": 10_000_000_000,
+        "value_type": "int",
+    }
+    assert "total_assets_value" not in lookup._config_entry_cache
+    assert "total_assets_value" not in lookup._config_cache
+    persisted = (
+        await db_session.execute(select(GlobalConfig).where(GlobalConfig.key == "total_assets_value"))
+    ).scalar_one_or_none()
+    assert persisted is None
+
+    db_session.add(
+        GlobalConfig(
+            key="total_assets_value",
+            value="25000000000",
+            value_type="int",
+            category="risk_thresholds",
+            display_name="Total Assets Value",
+            is_editable=True,
+        )
+    )
+    await db_session.commit()
+
+    # Without manually clearing cache, the newly persisted value must be read cleanly.
+    live_resp = await client_employee.get("/api/v1/riskhub/public-config/total_assets_value")
+    assert live_resp.status_code == 200
+    assert live_resp.json() == {
+        "key": "total_assets_value",
+        "value": 25_000_000_000,
+        "value_type": "int",
+    }

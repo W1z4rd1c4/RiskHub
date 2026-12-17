@@ -264,6 +264,7 @@ def _run_read_model_move_case(base_dir: Path, package: str, exported: str):
             PYTHONPATH=str(sandbox / "backend") + os.pathsep + str(sandbox),
             TEST_DATABASE_URL="sqlite+aiosqlite:///:memory:",
             DATABASE_URL="sqlite+aiosqlite:///:memory:",
+            PYTHONDONTWRITEBYTECODE="1",
         ),
         capture_output=True,
         text=True,

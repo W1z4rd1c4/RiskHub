@@ -156,6 +156,7 @@ def _run_reporting_move_case(base_dir: Path, package: str, exported: str) -> sub
         PYTHONPATH=str(sandbox / "backend") + os.pathsep + str(sandbox),
         TEST_DATABASE_URL="sqlite+aiosqlite:///:memory:",
         DATABASE_URL="sqlite+aiosqlite:///:memory:",
+        PYTHONDONTWRITEBYTECODE="1",
     )
     return subprocess.run(
         [

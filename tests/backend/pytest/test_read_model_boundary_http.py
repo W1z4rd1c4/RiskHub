@@ -342,8 +342,8 @@ async def test_issue_population_mutants_fail_existing_dashboard_destination_orac
     if mutation == "department":
         original = implementation._load_scoped_issues
 
-        async def ignore_selection(db, current_user, *, department_id):
-            return await original(db, current_user, department_id=None)
+        async def ignore_selection(db, current_user, *, department_id, now=None):
+            return await original(db, current_user, department_id=None, now=now)
 
         monkeypatch.setattr(implementation, "_load_scoped_issues", ignore_selection)
     elif mutation == "active_exception":

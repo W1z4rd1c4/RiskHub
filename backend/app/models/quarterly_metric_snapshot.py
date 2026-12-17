@@ -59,7 +59,7 @@ class QuarterlyMetricSnapshot(Base):
 
     # Department scope (null = global, otherwise specific department)
     department_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("departments.id", ondelete="SET NULL"), nullable=True, index=True
+        Integer, ForeignKey("departments.id", ondelete="CASCADE"), nullable=True, index=True
     )
 
     # All metric values as JSON for flexibility

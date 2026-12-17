@@ -48,14 +48,14 @@ async def test_config_commit_failure_rolls_back_before_returning(
         rollback_calls += 1
         await original_rollback()
 
-    def unexpected_cache_clear():
+    async def unexpected_cache_invalidation(*_args, **_kwargs):
         pytest.fail("Failed config transactions must not invalidate the cache")
 
     monkeypatch.setattr(db_session, "commit", fail_commit)
     monkeypatch.setattr(db_session, "rollback", rollback)
     monkeypatch.setattr(
-        "app.services._riskhub_config.lifecycle.clear_config_cache",
-        unexpected_cache_clear,
+        "app.services._riskhub_config.lifecycle.invalidate_config_cache",
+        unexpected_cache_invalidation,
     )
     with pytest.raises(RuntimeError) as raised:
         if noop:

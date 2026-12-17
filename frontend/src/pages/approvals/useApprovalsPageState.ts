@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { dashboardKeys, governanceKeys } from '@/lib/queryKeys';
 import { entityDetailQueryKey, entityDetailQueryPrefix } from '@/lib/queryKeys/detail';
 import { isAbortError } from '@/services/api/requestRuntime';
@@ -148,7 +149,9 @@ export function useApprovalsPageState() {
         if (searchDebounceTimerRef.current !== null) {
             clearTimeout(searchDebounceTimerRef.current);
             searchDebounceTimerRef.current = null;
+            return true;
         }
+        return false;
     }, []);
 
     useLayoutEffect(() => {
@@ -418,6 +421,7 @@ export function useApprovalsPageState() {
     const invalidatePostMutationQueries = useCallback((approval: Pick<ApprovalRequest, 'resource_type' | 'resource_id'>) => {
         void queryClient.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
         void queryClient.invalidateQueries({ queryKey: dashboardKeys.overviewRoot() });
+        void invalidateCommitteeQueries(queryClient);
         void queryClient.invalidateQueries({ queryKey: governanceKeys.overview() });
         const detailKey = approval.resource_id !== null
             ? entityDetailQueryKey(approval.resource_type, getSessionSnapshot().user?.id, approval.resource_id)
@@ -436,7 +440,9 @@ export function useApprovalsPageState() {
     }, [setSearchParams]);
 
     const setFilter = useCallback((nextFilter: ApprovalWorkbenchTab) => {
-        clearPendingSearchDebounce();
+        if (clearPendingSearchDebounce()) {
+            setSearchInput(query);
+        }
         const nextParams = updateApprovalWorkbenchQuery(
             new URLSearchParams(serializedSearchParams),
             { tab: nextFilter },
@@ -445,7 +451,7 @@ export function useApprovalsPageState() {
             parseApprovalWorkbenchQuery(nextParams).state,
         );
         setSearchParams(nextParams);
-    }, [clearPendingSearchDebounce, serializedSearchParams, setSearchParams]);
+    }, [clearPendingSearchDebounce, query, serializedSearchParams, setSearchParams]);
 
     const setQuery = useCallback((nextQuery: string) => {
         setSearchInput(nextQuery);
@@ -462,7 +468,9 @@ export function useApprovalsPageState() {
     }, [clearPendingSearchDebounce, commitQueryToUrl]);
 
     const setPage = useCallback((nextPage: number) => {
-        clearPendingSearchDebounce();
+        if (clearPendingSearchDebounce()) {
+            setSearchInput(query);
+        }
         const nextParams = updateApprovalWorkbenchQuery(
             new URLSearchParams(serializedSearchParams),
             { page: nextPage },
@@ -471,7 +479,7 @@ export function useApprovalsPageState() {
             parseApprovalWorkbenchQuery(nextParams).state,
         );
         setSearchParams(nextParams);
-    }, [clearPendingSearchDebounce, serializedSearchParams, setSearchParams]);
+    }, [clearPendingSearchDebounce, query, serializedSearchParams, setSearchParams]);
 
     const closeDialog = useCallback(() => {
         setSelectedApproval(null);

@@ -13,13 +13,12 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-import { promoteJsxA11yWarnToError } from '../../eslint.config.js';
 import {
   evaluateZeroPolicy,
   parseEmptyBaseline,
@@ -34,38 +33,55 @@ const rulePrefix = 'jsx-a11y/';
 const baselineRelPath = path.join('scripts', 'a11y', 'jsx-a11y-baseline.json');
 const suppressionsRelPath = 'eslint-suppressions.json';
 
-const jsxA11yBaselineRules = Object.fromEntries(
-  Object.entries(jsxA11y.flatConfigs.recommended.rules).map(([rule, value]) => [
-    rule,
-    promoteJsxA11yWarnToError(value),
-  ]),
-);
+function extractJsxA11yConfigBlocks(eslintConfig) {
+  const blocks = [];
+  for (const block of eslintConfig) {
+    if (!block?.rules) continue;
+    const jsxA11yRules = Object.fromEntries(
+      Object.entries(block.rules).filter(([rule]) => rule.startsWith(rulePrefix)),
+    );
+    if (Object.keys(jsxA11yRules).length === 0) continue;
+    blocks.push({
+      files: block.files ?? ['src/**/*.{ts,tsx}'],
+      ...(block.ignores ? { ignores: block.ignores } : {}),
+      languageOptions: {
+        ecmaVersion: 2020,
+        globals: globals.browser,
+        parser: tseslint.parser,
+        parserOptions: {
+          ecmaFeatures: { jsx: true },
+        },
+      },
+      plugins: {
+        'jsx-a11y': block.plugins?.['jsx-a11y'] ?? jsxA11y,
+      },
+      rules: jsxA11yRules,
+    });
+  }
+  if (blocks.length === 0) {
+    throw new Error('No jsx-a11y rules found in eslint.config.js');
+  }
+  return blocks;
+}
 
-const syntaxOnlyJsxA11yConfig = [
-  {
-    ignores: ['dist/**'],
-  },
-  {
-    linterOptions: {
-      noInlineConfig: true,
+async function buildSyntaxOnlyJsxA11yConfig(root) {
+  const configModule = await import(pathToFileURL(path.join(root, 'eslint.config.js')).href);
+  const eslintConfig = configModule.default;
+  if (!Array.isArray(eslintConfig)) {
+    throw new Error('Expected eslint.config.js default export to be a flat config array');
+  }
+  return [
+    {
+      ignores: ['dist/**'],
     },
-  },
-  {
-    files: ['src/**/*.{ts,tsx}'],
-    languageOptions: {
-      ecmaVersion: 2020,
-      globals: globals.browser,
-      parser: tseslint.parser,
-      parserOptions: {
-        ecmaFeatures: { jsx: true },
+    {
+      linterOptions: {
+        noInlineConfig: true,
       },
     },
-    plugins: {
-      'jsx-a11y': jsxA11y,
-    },
-    rules: jsxA11yBaselineRules,
-  },
-];
+    ...extractJsxA11yConfigBlocks(eslintConfig),
+  ];
+}
 
 function flagValue(name) {
   const index = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
@@ -99,6 +115,7 @@ async function resolveRoot() {
 
 async function collectFindings(root) {
   const useCache = flagValue('--root') === null;
+  const syntaxOnlyJsxA11yConfig = await buildSyntaxOnlyJsxA11yConfig(root);
   const eslint = new ESLint({
     cwd: root,
     overrideConfigFile: true,

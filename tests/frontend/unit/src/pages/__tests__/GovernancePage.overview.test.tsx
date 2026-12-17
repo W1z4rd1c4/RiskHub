@@ -477,6 +477,8 @@ describe('GovernancePage overview aggregation', () => {
 
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: dashboardKeys.shellSummaryRoot() });
         expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: dashboardKeys.overviewRoot() });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: dashboardKeys.committeeSummary() });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
         expect(invalidateSpy).toHaveBeenCalledWith({
             queryKey: entityDetailQueryKey('risk', undefined, 10),
         });

@@ -1264,19 +1264,21 @@ _TEMPLATE_UNSAFE_CHARACTERS = (
 def _template_render_argv(tmp: Path, option: str, value: str) -> list[str]:
     config = str(tmp / "riskhub.env")
     defaults = {"--current-link": "/opt/riskhub/current", "--runtime-dir": "/etc/riskhub/runtime",
-                "--redis-service": "riskhub-redis", "--release-root": "/opt/riskhub/current",
-                "--secret-dir": "/etc/riskhub/secrets"}
+                "--redis-service": "riskhub-redis", "--log-dir": "/var/log/riskhub",
+                "--release-root": "/opt/riskhub/current", "--secret-dir": "/etc/riskhub/secrets"}
     values = {**defaults, option: value}
     commands = {
         "--secret-dir": ["render-linux-redis-unit", "--secret-dir", values["--secret-dir"]],
         "--release-root": ["render-linux-site", "--config", config, "--release-root", values["--release-root"]],
     }
-    unit_options = [opt for key in ("--current-link", "--runtime-dir", "--redis-service")
+    unit_options = [opt for key in ("--current-link", "--runtime-dir", "--redis-service", "--log-dir")
                     for opt in (key, values[key])]
     return commands.get(option) or ["render-linux-backend-unit", "--config", config, *unit_options]
 
 
-_TEMPLATE_OPTIONS = ("--secret-dir", "--current-link", "--runtime-dir", "--redis-service", "--release-root")
+_TEMPLATE_OPTIONS = (
+    "--secret-dir", "--current-link", "--runtime-dir", "--redis-service", "--log-dir", "--release-root",
+)
 
 
 @pytest.mark.parametrize("character", _TEMPLATE_UNSAFE_CHARACTERS, ids=lambda c: f"U+{ord(c):04X}")
@@ -1325,6 +1327,12 @@ def test_linux_templates_include_hardening_log_dir_redis_maxmemory_and_nginx_kee
 
     backend_unit = render._render_backend_unit(config, "/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis")
     scheduler_unit = render._render_scheduler_unit("/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis")
+    custom_backend_unit = render._render_backend_unit(
+        config, "/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis", "/srv/logs/riskhub"
+    )
+    custom_scheduler_unit = render._render_scheduler_unit(
+        "/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis", "/srv/logs/riskhub"
+    )
     redis_unit = render._render_redis_unit(secret_dir)
     nginx_site = render._render_linux_site(config, "/opt/riskhub/current")
     frontend_nginx = (REPO_ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
@@ -1338,6 +1346,9 @@ def test_linux_templates_include_hardening_log_dir_redis_maxmemory_and_nginx_kee
         assert "Environment=RISKHUB_LOG_DIR=/var/log/riskhub" in unit_text
         assert "LogsDirectory=riskhub" in unit_text
 
+    for unit_text in (custom_backend_unit, custom_scheduler_unit):
+        assert "Environment=RISKHUB_LOG_DIR=/srv/logs/riskhub" in unit_text
+
     assert "Environment=WEB_CONCURRENCY=6" in backend_unit
     assert "Environment=API_WORKERS=1" in scheduler_unit
     assert "Environment=WEB_CONCURRENCY=1" in scheduler_unit
@@ -1349,6 +1360,8 @@ def test_linux_templates_include_hardening_log_dir_redis_maxmemory_and_nginx_kee
     for nginx_text in (nginx_site, frontend_nginx):
         assert "upstream riskhub_backend" in nginx_text
         assert "keepalive 32;" in nginx_text
+        assert "keepalive_timeout 4s;" in nginx_text
+        assert "location ^~ /api/ {" in nginx_text
         assert "proxy_pass http://riskhub_backend;" in nginx_text
         assert 'proxy_set_header Connection "";' in nginx_text
         assert "gzip on;" in nginx_text

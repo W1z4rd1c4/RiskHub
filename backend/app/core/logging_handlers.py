@@ -45,6 +45,7 @@ class LockedRotatingFileHandler(logging.handlers.RotatingFileHandler):
     ) -> None:
         self._dev_ino: tuple[int, int] | None = None
         self._lock_file: IO[str] | None = None
+        self._lock_pid: int | None = None
         base_path = Path(os.path.abspath(os.fspath(filename)))
         self._lock_path = base_path.with_name(f".{base_path.name}.lock")
         super().__init__(
@@ -69,9 +70,16 @@ class LockedRotatingFileHandler(logging.handlers.RotatingFileHandler):
     def _ensure_lock_file(self) -> IO[str] | None:
         if _fcntl is None:
             return None
+        pid = os.getpid()
+        if self._lock_file is not None and self._lock_pid != pid:
+            with suppress(OSError):
+                self._lock_file.close()
+            self._lock_file = None
+            self._lock_pid = None
         if self._lock_file is None or self._lock_file.closed:
             self._lock_path.parent.mkdir(parents=True, exist_ok=True)
             self._lock_file = open(self._lock_path, "a+", encoding="utf-8")
+            self._lock_pid = pid
         return self._lock_file
 
     def _reopen_if_rotated(self) -> None:
@@ -88,12 +96,15 @@ class LockedRotatingFileHandler(logging.handlers.RotatingFileHandler):
                 self.stream.flush()
             with suppress(OSError):
                 self.stream.close()
+            self.stream = None
+            self._dev_ino = None
             self.stream = self._open()
 
     def emit(self, record: logging.LogRecord) -> None:
-        lock_file = self._ensure_lock_file()
+        lock_file: IO[str] | None = None
         locked = False
         try:
+            lock_file = self._ensure_lock_file()
             if lock_file is not None and _fcntl is not None:
                 _fcntl.flock(lock_file.fileno(), _fcntl.LOCK_EX)
                 locked = True
@@ -119,6 +130,7 @@ class LockedRotatingFileHandler(logging.handlers.RotatingFileHandler):
                 with suppress(OSError):
                     self._lock_file.close()
                 self._lock_file = None
+            self._lock_pid = None
         finally:
             self.release()
 

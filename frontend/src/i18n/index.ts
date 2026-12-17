@@ -1,4 +1,4 @@
-import i18n from 'i18next';
+import i18next from 'i18next';
 import type { i18n as I18nInstance, Resource } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
@@ -289,6 +289,7 @@ const dynamicNamespaceBackend = createDynamicNamespaceBackend(loadNamespace);
 const testResources: Resource | undefined = import.meta.env.MODE === 'test'
     ? (globalThis as TestGlobalWithI18nResources).__RISKHUB_TEST_I18N_RESOURCES__
     : undefined;
+const i18n = i18next.createInstance();
 
 export const i18nInitPromise: Promise<unknown> = i18n
     .use(LanguageDetector)
@@ -300,7 +301,7 @@ export const i18nInitPromise: Promise<unknown> = i18n
         nonExplicitSupportedLngs: true,
         resources: testResources,
         partialBundledLanguages: testResources !== undefined,
-        initAsync: testResources === undefined,
+        initAsync: false,
         defaultNS: 'common',
         ns: testResources !== undefined ? [...namespaces] : [...INITIAL_NAMESPACES],
         detection: {

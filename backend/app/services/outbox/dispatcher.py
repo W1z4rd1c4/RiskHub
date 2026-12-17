@@ -152,8 +152,8 @@ async def prune_outbox_and_scheduler_runs(
                 )
                 if not stale_event_ids:
                     break
-                await session.execute(delete(OutboxEvent).where(OutboxEvent.id.in_(stale_event_ids)))
-                outbox_deleted += len(stale_event_ids)
+                delete_result = await session.execute(delete(OutboxEvent).where(OutboxEvent.id.in_(stale_event_ids)))
+                outbox_deleted += int(getattr(delete_result, "rowcount", 0) or 0)
                 if len(stale_event_ids) < effective_batch:
                     break
 
@@ -178,8 +178,10 @@ async def prune_outbox_and_scheduler_runs(
                 )
                 if not stale_run_ids:
                     break
-                await session.execute(delete(SchedulerJobRun).where(SchedulerJobRun.id.in_(stale_run_ids)))
-                runs_deleted += len(stale_run_ids)
+                delete_result = await session.execute(
+                    delete(SchedulerJobRun).where(SchedulerJobRun.id.in_(stale_run_ids))
+                )
+                runs_deleted += int(getattr(delete_result, "rowcount", 0) or 0)
                 if len(stale_run_ids) < effective_batch:
                     break
 

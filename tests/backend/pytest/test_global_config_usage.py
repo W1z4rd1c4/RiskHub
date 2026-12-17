@@ -1039,3 +1039,153 @@ def test_ttl_cache_set_uses_single_deepcopy_and_isolates_cached_state(monkeypatc
     returned["items"].append(3)
     assert cache.get("k") == {"items": [1, 2]}
     assert copy_calls == 2
+
+
+@pytest.mark.asyncio
+async def test_config_cache_missing_sentinel_does_not_poison_different_defaults(
+    db_session: AsyncSession,
+    async_engine: AsyncEngine,
+):
+    """Absent keys cache a private sentinel so callers with different defaults get their own default with 0 DB hits."""
+    from app.services._config.lookup import get_config_values
+
+    executed_sql: list[str] = []
+
+    def _capture(_conn, clauseelement, _multiparams, _params, _execution_options):
+        executed_sql.append(str(clauseelement))
+
+    event.listen(async_engine.sync_engine, "before_execute", _capture)
+    try:
+        first = await get_config_value(db_session, "absent_sentinel_key", "default_a")
+        cold_queries = [stmt for stmt in executed_sql if "global_config" in stmt]
+        executed_sql.clear()
+        second = await get_config_value(db_session, "absent_sentinel_key", "default_b")
+        third = await get_config_values(db_session, {"absent_sentinel_key": 999})
+        warm_queries = [stmt for stmt in executed_sql if "global_config" in stmt]
+    finally:
+        event.remove(async_engine.sync_engine, "before_execute", _capture)
+
+    assert first == "default_a"
+    assert second == "default_b"
+    assert third == {"absent_sentinel_key": 999}
+    assert len(cold_queries) == 1
+    assert warm_queries == []
+
+
+@pytest.mark.asyncio
+async def test_config_cache_generation_prevents_stale_writeback_across_invalidation(
+    db_session: AsyncSession,
+):
+    """A read whose DB query overlaps an invalidation must not repopulate the cache with stale data."""
+    from app.services._config import lookup
+
+    config = GlobalConfig(
+        key="race_config_key",
+        value="10",
+        value_type="int",
+        category="test",
+        display_name="Race Config",
+    )
+    db_session.add(config)
+    await db_session.commit()
+
+    class _StaleScalarResult:
+        def __init__(self, row: GlobalConfig) -> None:
+            self._row = row
+
+        def scalar_one_or_none(self) -> GlobalConfig:
+            return self._row
+
+        def scalars(self) -> "_StaleScalarResult":
+            return self
+
+        def all(self) -> list[GlobalConfig]:
+            return [self._row]
+
+    class _OverlappingInvalidationSession:
+        def __init__(self, inner: AsyncSession, *, next_value: str) -> None:
+            self._inner = inner
+            self._next_value = next_value
+
+        async def execute(self, statement):
+            stale_snapshot = GlobalConfig(
+                key=config.key,
+                value=config.value,
+                value_type=config.value_type,
+                category=config.category,
+                display_name=config.display_name,
+            )
+            await self._inner.execute(statement)
+            # Simulate concurrent commit + invalidation finishing while this read was in flight.
+            config.value = self._next_value
+            await self._inner.commit()
+            await lookup.invalidate_config_cache()
+            return _StaleScalarResult(stale_snapshot)
+
+    # 1. get_config_value
+    clear_config_cache()
+    stale_val = await lookup.get_config_value(
+        _OverlappingInvalidationSession(db_session, next_value="20"),
+        "race_config_key",
+        0,
+    )
+    assert stale_val == 10
+    assert "race_config_key" not in lookup._config_cache
+    assert "race_config_key" not in lookup._config_entry_cache
+    assert await lookup.get_config_value(db_session, "race_config_key", 0) == 20
+
+    # 2. get_config_values
+    clear_config_cache()
+    stale_batch = await lookup.get_config_values(
+        _OverlappingInvalidationSession(db_session, next_value="30"),
+        {"race_config_key": 0},
+    )
+    assert stale_batch == {"race_config_key": 20}
+    assert "race_config_key" not in lookup._config_cache
+    assert "race_config_key" not in lookup._config_entry_cache
+    assert await lookup.get_config_values(db_session, {"race_config_key": 0}) == {"race_config_key": 30}
+
+    # 3. get_config_entry
+    clear_config_cache()
+    stale_entry = await lookup.get_config_entry(
+        _OverlappingInvalidationSession(db_session, next_value="40"),
+        "race_config_key",
+    )
+    assert stale_entry == (30, "int")
+    assert "race_config_key" not in lookup._config_entry_cache
+    assert "race_config_key" not in lookup._config_cache
+    assert await lookup.get_config_entry(db_session, "race_config_key") == (40, "int")
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_runtime_services_wires_config_cache_redis(monkeypatch: pytest.MonkeyPatch):
+    """bootstrap_runtime_services attaches app.state.redis to config cache invalidation."""
+    import fakeredis.aioredis
+    from fastapi import FastAPI
+
+    from app import main
+    from app.core.config import Settings
+    from app.services._config import lookup
+
+    fake_redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+
+    async def _noop_scheduler() -> None:
+        return None
+
+    monkeypatch.setattr("app.core.redis_client.create_redis_client", lambda _settings: fake_redis)
+    monkeypatch.setattr(main, "start_scheduler_async", _noop_scheduler)
+
+    runtime_app = FastAPI()
+    runtime_app.state.settings = Settings(
+        _env_file=None,
+        debug=False,
+        secret_key="test-secret-key-32-chars-minimum-value",
+        redis_url="redis://localhost:6379/0",
+    )
+    try:
+        await main.bootstrap_runtime_services(runtime_app)
+        assert runtime_app.state.redis is fake_redis
+        assert lookup._configured_redis is fake_redis
+    finally:
+        lookup.configure_config_cache_redis(None)
+        await fake_redis.aclose()

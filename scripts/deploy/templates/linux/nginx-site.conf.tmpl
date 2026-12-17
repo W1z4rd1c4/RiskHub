@@ -22,6 +22,7 @@ map "$upstream_http_cache_control:$sent_http_content_type" $riskhub_dynamic_cach
 upstream riskhub_backend {
     server __BACKEND_UPSTREAM__;
     keepalive 32;
+    keepalive_timeout 4s;
 }
 
 # If this site is the first on the port, reject requests with no matching name.
@@ -78,7 +79,7 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
-    location /api/ {
+    location ^~ /api/ {
         proxy_pass http://riskhub_backend;
         proxy_http_version 1.1;
         proxy_set_header Connection "";

@@ -614,7 +614,8 @@ render_linux_backend_unit() {
     --config "$config_path" \
     --current-link "$LINUX_CURRENT_LINK" \
     --runtime-dir "$RUNTIME_DIR" \
-    --redis-service "$LINUX_REDIS_SERVICE" >"$out_path"
+    --redis-service "$LINUX_REDIS_SERVICE" \
+    --log-dir "$LINUX_LOG_DIR" >"$out_path"
 }
 
 render_linux_scheduler_unit() {
@@ -624,7 +625,8 @@ render_linux_scheduler_unit() {
     render-linux-scheduler-unit \
     --current-link "$LINUX_CURRENT_LINK" \
     --runtime-dir "$RUNTIME_DIR" \
-    --redis-service "$LINUX_REDIS_SERVICE" >"$out_path"
+    --redis-service "$LINUX_REDIS_SERVICE" \
+    --log-dir "$LINUX_LOG_DIR" >"$out_path"
 }
 
 render_linux_redis_unit() {

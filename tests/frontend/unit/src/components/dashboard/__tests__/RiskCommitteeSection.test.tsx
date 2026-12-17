@@ -1,10 +1,12 @@
 import type * as FormattersModule from '@/i18n/formatters';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RiskCommitteeSection } from '@/components/dashboard/RiskCommitteeSection';
+import { dashboardKeys } from '@/lib/queryKeys/dashboard';
+import { ApiClientError } from '@/services/apiClient';
 import { dashboardApi, type DashboardCommitteeSummary } from '@/services/dashboardApi';
 import { createTestQueryClient } from '@test/queryClient';
 
@@ -52,15 +54,18 @@ function LocationProbe() {
     return <output data-testid="location">{location.pathname}{location.search}</output>;
 }
 
-function renderSection() {
-    return render(
-        <QueryClientProvider client={createTestQueryClient()}>
-            <MemoryRouter>
-                <RiskCommitteeSection />
-                <LocationProbe />
-            </MemoryRouter>
-        </QueryClientProvider>,
-    );
+function renderSection(queryClient = createTestQueryClient()) {
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <RiskCommitteeSection />
+                    <LocationProbe />
+                </MemoryRouter>
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 const emptySummary: DashboardCommitteeSummary = {
@@ -240,5 +245,58 @@ describe('RiskCommitteeSection', () => {
 
         expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
         expect(screen.getByText('15')).toBeInTheDocument();
+    });
+
+    it('preserves already-loaded summary cards when a background refetch fails and recovers on Retry', async () => {
+        fetchCommitteeSummaryMock
+            .mockResolvedValueOnce(populatedSummary())
+            .mockRejectedValueOnce(new Error('background refetch failed'))
+            .mockResolvedValueOnce(populatedSummary());
+
+        const { queryClient } = renderSection();
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: dashboardKeys.committeeSummary() });
+        });
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('errors.load_failed');
+        expect(screen.getByText('Solvency Stress')).toBeInTheDocument();
+        expect(screen.getByText('Claims Cloud')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'actions.retry' }));
+
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        expect(screen.getByText('Solvency Stress')).toBeInTheDocument();
+    });
+
+    it.each([403, 404])('fails immediately without retrying on HTTP %i even under production retry defaults', async (status) => {
+        fetchCommitteeSummaryMock.mockRejectedValue(new ApiClientError({
+            status,
+            messageKey: status === 403 ? 'errorKeys.forbidden' : 'errorKeys.not_found',
+        }));
+
+        const productionRetryClient = createTestQueryClient({
+            defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+        });
+        renderSection(productionRetryClient);
+
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries transient HTTP 500 errors once under production retry defaults', async () => {
+        fetchCommitteeSummaryMock.mockRejectedValue(new ApiClientError({
+            status: 500,
+            messageKey: 'errorKeys.server',
+        }));
+
+        const productionRetryClient = createTestQueryClient({
+            defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+        });
+        renderSection(productionRetryClient);
+
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(2);
     });
 });

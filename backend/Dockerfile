@@ -110,7 +110,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD python -c "import json, os, sys; from urllib.parse import urlparse; from urllib.request import Request, urlopen; r = os.getenv('ALLOWED_HOSTS', '').strip(); hs = json.loads(r) if (r.startswith('[') and chr(34) in r) else ([p.strip() for p in r.split(',')] if r else []); h = next((str(x).strip() for x in (hs if isinstance(hs, list) else [hs]) if str(x).strip() and '*' not in str(x)), '') or (urlparse(os.getenv('PUBLIC_URL', '').strip()).hostname or ''); h = f'[{h}]' if h.count(':') > 1 and not h.startswith('[') else h; sys.exit(0 if (urlopen(Request('http://localhost:8000/api/v1/livez', headers={'Host': h}), timeout=5).status == 200 if h else urlopen('http://localhost:8000/api/v1/livez', timeout=5).status == 200) else 1)"
+    CMD ["python", "-c", "import json, os, sys\nfrom urllib.parse import urlparse\nfrom urllib.request import Request, urlopen\nr = os.getenv('ALLOWED_HOSTS', '').strip()\ntry:\n    hs = json.loads(r) if r.startswith('[') else ([p.strip() for p in r.split(',')] if r else [])\nexcept ValueError:\n    hs = []\nh = next((str(x).strip() for x in (hs if isinstance(hs, list) else [hs]) if str(x).strip() and '*' not in str(x)), '') or (urlparse(os.getenv('PUBLIC_URL', '').strip()).hostname or '')\nh = f'[{h}]' if h.count(':') > 1 and not h.startswith('[') else h\nsys.exit(0 if (urlopen(Request('http://localhost:8000/api/v1/livez', headers={'Host': h}), timeout=5).status == 200 if h else urlopen('http://localhost:8000/api/v1/livez', timeout=5).status == 200) else 1)"]
 
 # Expose port
 EXPOSE 8000

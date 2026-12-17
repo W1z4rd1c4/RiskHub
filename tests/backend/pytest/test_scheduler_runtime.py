@@ -169,6 +169,7 @@ async def test_scheduler_outbox_only_profile_registers_only_dispatch_job_and_rec
 
     assert isolated_scheduler.runtime_state.scheduler.running is True
     assert provider.lock_acquired is True
+    assert set(OUTBOX_ONLY_SCHEDULER_JOB_IDS) == {"outbox_retention_cleanup", "outbox_dispatch"}
     assert _registered_job_ids(isolated_scheduler.runtime_state.scheduler) == set(OUTBOX_ONLY_SCHEDULER_JOB_IDS)
 
     async_session = async_sessionmaker(async_engine, class_=AsyncSession, expire_on_commit=False)
@@ -598,10 +599,15 @@ async def test_postgres_advisory_lock_provider_uses_autocommit_and_verifies_owne
         def __init__(self) -> None:
             self.isolation_levels: list[str] = []
             self.statements: list[str] = []
+            self.lifecycle_events: list[str] = []
+            self.invalidated = False
             self.closed = False
             self._in_tx = False
             self.verify_result = True
             self.raise_on_verify = False
+            self.unlock_result = True
+            self.raise_on_unlock = False
+            self.cancel_on_acquire = False
 
         async def execution_options(self, **kwargs: object) -> _FakeConnection:
             level = kwargs.get("isolation_level")
@@ -619,14 +625,25 @@ async def test_postgres_advisory_lock_provider_uses_autocommit_and_verifies_owne
             sql = str(statement)
             self.statements.append(sql)
             self._in_tx = True
+            if "pg_try_advisory_lock" in sql and self.cancel_on_acquire:
+                raise asyncio.CancelledError()
             if "pg_locks" in sql:
                 if self.raise_on_verify:
                     raise OSError("connection dropped")
                 return _FakeScalarResult(self.verify_result)
+            if "pg_advisory_unlock" in sql:
+                if self.raise_on_unlock:
+                    raise OSError("unlock failed")
+                return _FakeScalarResult(self.unlock_result)
             return _FakeScalarResult(True)
+
+        async def invalidate(self) -> None:
+            self.invalidated = True
+            self.lifecycle_events.append("invalidate")
 
         async def close(self) -> None:
             self.closed = True
+            self.lifecycle_events.append("close")
 
     class _FakeEngine:
         def __init__(self) -> None:
@@ -652,14 +669,89 @@ async def test_postgres_advisory_lock_provider_uses_autocommit_and_verifies_owne
     conn.verify_result = False
     assert await provider.verify_ownership() is False
     assert provider.lock_acquired is False
+    assert conn.invalidated is True
     assert conn.closed is True
+    assert conn.lifecycle_events == ["invalidate", "close"]
 
     assert await provider.acquire() is True
     conn2 = engine.connections[1]
     conn2.raise_on_verify = True
     assert await provider.verify_ownership() is False
     assert provider.lock_acquired is False
+    assert conn2.invalidated is True
     assert conn2.closed is True
+    assert conn2.lifecycle_events == ["invalidate", "close"]
+
+    # release() failure invalidates before close so the advisory lock is dropped with the session.
+    assert await provider.acquire() is True
+    conn3 = engine.connections[2]
+    conn3.raise_on_unlock = True
+    with pytest.raises(OSError, match="unlock failed"):
+        await provider.release()
+    assert provider.lock_acquired is False
+    assert conn3.invalidated is True
+    assert conn3.closed is True
+    assert conn3.lifecycle_events == ["invalidate", "close"]
+
+    # release() when pg_advisory_unlock returns False also invalidates before close.
+    assert await provider.acquire() is True
+    conn4 = engine.connections[3]
+    conn4.unlock_result = False
+    await provider.release()
+    assert provider.lock_acquired is False
+    assert conn4.lifecycle_events == ["invalidate", "close"]
+
+    # Clean release() closes cleanly without invalidation.
+    assert await provider.acquire() is True
+    conn5 = engine.connections[4]
+    await provider.release()
+    assert provider.lock_acquired is False
+    assert conn5.invalidated is False
+    assert conn5.closed is True
+    assert conn5.lifecycle_events == ["close"]
+
+
+@pytest.mark.asyncio
+async def test_postgres_advisory_lock_provider_invalidates_connection_on_acquire_cancellation() -> None:
+    class _CancellingConnection:
+        def __init__(self) -> None:
+            self.lifecycle_events: list[str] = []
+
+        async def execution_options(self, **_kwargs: object) -> _CancellingConnection:
+            return self
+
+        def in_transaction(self) -> bool:
+            return False
+
+        async def execute(self, _statement: object, _params: object = None) -> object:
+            raise asyncio.CancelledError()
+
+        async def invalidate(self) -> None:
+            self.lifecycle_events.append("invalidate")
+
+        async def close(self) -> None:
+            self.lifecycle_events.append("close")
+
+    class _CancellingEngine:
+        def __init__(self) -> None:
+            self.connections: list[_CancellingConnection] = []
+
+        async def connect(self) -> _CancellingConnection:
+            conn = _CancellingConnection()
+            self.connections.append(conn)
+            return conn
+
+    from typing import cast
+
+    engine = _CancellingEngine()
+    provider = PostgresAdvisoryLockProvider(cast(AsyncEngine, engine))
+
+    with pytest.raises(asyncio.CancelledError):
+        await provider.acquire()
+
+    assert provider.lock_acquired is False
+    assert len(engine.connections) == 1
+    assert engine.connections[0].lifecycle_events == ["invalidate", "close"]
 
 
 @pytest.mark.asyncio

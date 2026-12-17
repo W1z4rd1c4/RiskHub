@@ -6,13 +6,15 @@ import sys
 import time
 from collections.abc import Mapping
 from copy import deepcopy
-from typing import TYPE_CHECKING, Any, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Final, TypeVar, overload
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 T = TypeVar("T")
 
+_MISSING: Final = object()
+_cache_generation: int = 0
 _config_cache: dict[str, tuple[Any, float]] = {}
 _config_entry_cache: dict[str, tuple[tuple[Any, str], float]] = {}
 _CACHE_TTL_SECONDS = 60
@@ -29,9 +31,17 @@ def _clone_if_mutable(value: Any) -> Any:
     return deepcopy(value)
 
 
+def _clear_local_caches() -> None:
+    global _cache_generation
+    _cache_generation += 1
+    _config_cache.clear()
+    _config_entry_cache.clear()
+
+
 def configure_config_cache_redis(redis: Any | None) -> None:
     """Attach (or detach) an explicit Redis client for cross-worker config cache invalidation."""
-    global _configured_redis, _observed_redis_epoch
+    global _cache_generation, _configured_redis, _observed_redis_epoch
+    _cache_generation += 1
     _configured_redis = redis
     _observed_redis_epoch = None
 
@@ -68,8 +78,7 @@ async def _sync_redis_epoch(redis: Any | None = None) -> None:
     else:
         epoch = str(raw_epoch)
     if epoch != _observed_redis_epoch:
-        _config_cache.clear()
-        _config_entry_cache.clear()
+        _clear_local_caches()
         _observed_redis_epoch = epoch
 
 
@@ -99,6 +108,7 @@ class ConfigDefaults:
     HIGH_RISK_MIN_NET_SCORE = 10
     CRITICAL_RISK_MIN_NET_SCORE = 16
     MAX_NET_SCORE = 25
+    TOTAL_ASSETS_VALUE = 10_000_000_000
     ADVANCE_REMINDER_DAYS = 7
     OVERDUE_REMINDER_WEEKS = 1
     DUPLICATE_LOOKBACK_DAYS = 7
@@ -173,24 +183,28 @@ async def get_config_values(
         if cached is not None:
             value, cached_at = cached
             if now - cached_at < _CACHE_TTL_SECONDS:
-                resolved[key] = _clone_if_mutable(value)
+                resolved[key] = _clone_if_mutable(keys_with_defaults[key] if value is _MISSING else value)
                 continue
         missing_keys.append(key)
 
     if missing_keys:
+        gen = _cache_generation
         result = await db.execute(select(GlobalConfig).where(GlobalConfig.key.in_(missing_keys)))
         rows_by_key = {row.key: row for row in result.scalars().all()}
+        can_populate = _cache_generation == gen
+        write_now = time.time()
         for key in missing_keys:
             config = rows_by_key.get(key)
             if config is not None:
                 typed_value = parse_global_config_value(config.value, config.value_type)
-                _config_cache[key] = (typed_value, now)
-                _config_entry_cache[key] = ((typed_value, config.value_type), now)
+                if can_populate:
+                    _config_cache[key] = (typed_value, write_now)
+                    _config_entry_cache[key] = ((typed_value, config.value_type), write_now)
                 resolved[key] = _clone_if_mutable(typed_value)
             else:
-                default = keys_with_defaults[key]
-                _config_cache[key] = (default, now)
-                resolved[key] = _clone_if_mutable(default)
+                if can_populate:
+                    _config_cache[key] = (_MISSING, write_now)
+                resolved[key] = _clone_if_mutable(keys_with_defaults[key])
 
     return resolved
 
@@ -214,14 +228,17 @@ async def get_config_entry(
         if now - cached_at < _CACHE_TTL_SECONDS:
             return _clone_if_mutable(typed_value), value_type
 
+    gen = _cache_generation
     result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == key))
     config = result.scalar_one_or_none()
     if config is None:
         return None
 
     typed_value = parse_global_config_value(config.value, config.value_type)
-    _config_entry_cache[key] = ((typed_value, config.value_type), now)
-    _config_cache[key] = (typed_value, now)
+    if _cache_generation == gen:
+        write_now = time.time()
+        _config_entry_cache[key] = ((typed_value, config.value_type), write_now)
+        _config_cache[key] = (typed_value, write_now)
     return _clone_if_mutable(typed_value), config.value_type
 
 
@@ -249,18 +266,22 @@ async def get_config_value(
     if key in _config_cache:
         value, cached_at = _config_cache[key]
         if now - cached_at < _CACHE_TTL_SECONDS:
-            return _clone_if_mutable(value)
+            return _clone_if_mutable(default if value is _MISSING else value)
 
+    gen = _cache_generation
     result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == key))
     config = result.scalar_one_or_none()
 
     if config:
         typed_value = parse_global_config_value(config.value, config.value_type)
-        _config_cache[key] = (typed_value, now)
-        _config_entry_cache[key] = ((typed_value, config.value_type), now)
+        if _cache_generation == gen:
+            write_now = time.time()
+            _config_cache[key] = (typed_value, write_now)
+            _config_entry_cache[key] = ((typed_value, config.value_type), write_now)
         return _clone_if_mutable(typed_value)
 
-    _config_cache[key] = (default, now)
+    if _cache_generation == gen:
+        _config_cache[key] = (_MISSING, time.time())
     return _clone_if_mutable(default)
 
 
@@ -280,8 +301,7 @@ async def get_config_float(db: "AsyncSession", key: str, default: float) -> floa
 async def invalidate_config_cache(redis: Any | None = None) -> None:
     """Clear local config caches and await Redis invalidation epoch bump when available."""
     global _observed_redis_epoch
-    _config_cache.clear()
-    _config_entry_cache.clear()
+    _clear_local_caches()
     client = _resolve_redis_client(redis)
     if client is not None and callable(getattr(client, "incr", None)):
         await _bump_redis_epoch(client)
@@ -291,8 +311,7 @@ async def invalidate_config_cache(redis: Any | None = None) -> None:
 
 def clear_config_cache() -> None:
     global _observed_redis_epoch
-    _config_cache.clear()
-    _config_entry_cache.clear()
+    _clear_local_caches()
     client = _resolve_redis_client()
     if client is not None and callable(getattr(client, "incr", None)):
         try:

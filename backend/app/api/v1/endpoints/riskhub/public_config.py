@@ -8,9 +8,7 @@ from app.db.session import get_db
 from app.models import RiskTypeConfig, User
 from app.models.role import RoleType
 from app.schemas.riskhub import PublicRiskTypeRead
-from app.services._config.lookup import get_config_entry
-
-from ._shared import _ensure_total_assets_value_config
+from app.services._config.lookup import ConfigDefaults, get_config_entry
 
 router = APIRouter()
 
@@ -34,8 +32,11 @@ async def get_public_config(
 
     entry = await get_config_entry(db, key)
     if entry is None and key == "total_assets_value":
-        await _ensure_total_assets_value_config(db)
-        entry = await get_config_entry(db, key)
+        return {
+            "key": key,
+            "value": ConfigDefaults.TOTAL_ASSETS_VALUE,
+            "value_type": "int",
+        }
 
     if entry is None:
         raise HTTPException(status_code=404, detail=f"Config key '{key}' not found")

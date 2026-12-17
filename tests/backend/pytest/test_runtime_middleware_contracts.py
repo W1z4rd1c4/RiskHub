@@ -84,20 +84,22 @@ async def test_request_decodes_jwt_and_resolves_client_ip_only_once(
     db_session,
     test_user_employee,
 ) -> None:
+    from contextlib import asynccontextmanager
+
     from app.api import deps
     from app.core import security
     from app.core.client_ip import ClientIPResolver
-    from app.db.session import get_db
     from app.middleware import logging_context as logging_mw
     from app.middleware.rate_limit import middleware as rate_limit_mw
 
     settings = Settings(**PRODUCTION_SETTINGS, trusted_proxies=["127.0.0.1"])
     app = create_app(settings)
 
-    async def override_db():
+    @asynccontextmanager
+    async def shared_test_session():
         yield db_session
 
-    app.dependency_overrides[get_db] = override_db
+    app.state.db_sessionmaker = shared_test_session
     observed_state: dict[str, object] = {}
 
     @app.get("/api/v1/reports/_wave3b_probe")
@@ -138,15 +140,18 @@ async def test_request_decodes_jwt_and_resolves_client_ip_only_once(
     monkeypatch.setattr(ClientIPResolver, "resolve", counting_resolve)
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
-        response = await client.get(
-            "/api/v1/reports/_wave3b_probe",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "X-Forwarded-For": "198.51.100.77",
-                "Accept-Language": "cs-CZ,cs;q=0.9",
-            },
-        )
+    try:
+        async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+            response = await client.get(
+                "/api/v1/reports/_wave3b_probe",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "X-Forwarded-For": "198.51.100.77",
+                    "Accept-Language": "cs-CZ,cs;q=0.9",
+                },
+            )
+    finally:
+        await app.state.db_engine.dispose()
 
     assert response.status_code == 200, response.text
     assert response.json() == {"user_id": test_user_employee.id}
@@ -157,3 +162,46 @@ async def test_request_decodes_jwt_and_resolves_client_ip_only_once(
     assert response.headers["content-language"] == "cs"
     assert response.headers["x-request-id"]
     assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_request_context_joins_multiple_x_forwarded_for_headers_per_rfc_9110() -> None:
+    from app.core.client_ip import ClientIPResolver
+    from app.middleware._request_context import get_or_resolve_client_ip_from_scope
+
+    resolver = ClientIPResolver(["127.0.0.1"])
+    scope = {
+        "type": "http",
+        "client": ("127.0.0.1", 44321),
+        "headers": [
+            (b"x-forwarded-for", b"203.0.113.5"),
+            (b"x-forwarded-for", b"198.51.100.77"),
+        ],
+    }
+
+    resolved = get_or_resolve_client_ip_from_scope(
+        scope,
+        resolver=resolver,
+        trusted_proxies=("127.0.0.1",),
+    )
+    assert resolved == "198.51.100.77"
+
+
+def test_decode_access_token_cached_returns_defensive_copy() -> None:
+    from app.core import security
+    from app.middleware._request_context import decode_access_token_cached
+
+    settings = Settings(**PRODUCTION_SETTINGS)
+    token = security.create_access_token({"sub": "user@example.com", "user_id": 42}, settings=settings)
+    scope: dict[str, object] = {"type": "http"}
+
+    first = decode_access_token_cached(scope, token, settings=settings)
+    first["sub"] = "mutated@example.com"
+    first["injected"] = True
+
+    second = decode_access_token_cached(scope, token, settings=settings)
+    assert second["sub"] == "user@example.com"
+    assert "injected" not in second
+    second["sub"] = "mutated-again@example.com"
+
+    third = decode_access_token_cached(scope, token, settings=settings)
+    assert third["sub"] == "user@example.com"

@@ -278,3 +278,81 @@ class TestLogRotationConfig:
         for path in sorted(tmp_path.glob("audit.json.log*")):
             recorded.extend(line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
         assert sorted(recorded) == sorted(expected_messages)
+
+    def test_locked_rotating_file_handler_routes_lock_open_oserror_to_handle_error(self, tmp_path, monkeypatch):
+        from app.core.logging_handlers import LockedRotatingFileHandler
+
+        log_file = tmp_path / "app.json.log"
+        handler = LockedRotatingFileHandler(log_file, maxBytes=1024, backupCount=2, encoding="utf-8")
+        handled: list[logging.LogRecord] = []
+        monkeypatch.setattr(handler, "handleError", lambda record: handled.append(record))
+
+        def _fail_lock() -> None:
+            raise OSError("simulated lock open failure")
+
+        monkeypatch.setattr(handler, "_ensure_lock_file", _fail_lock)
+        record = logging.LogRecord("app.test", logging.INFO, __file__, 0, "hello", (), None)
+        try:
+            handler.emit(record)
+        finally:
+            handler.close()
+
+        assert handled == [record]
+
+    def test_locked_rotating_file_handler_reopens_lock_file_after_pid_change(self, tmp_path, monkeypatch):
+        import os
+
+        from app.core.logging_handlers import LockedRotatingFileHandler
+
+        log_file = tmp_path / "app.json.log"
+        handler = LockedRotatingFileHandler(log_file, maxBytes=1024, backupCount=2, encoding="utf-8")
+        real_pid = os.getpid()
+        try:
+            handler.emit(logging.LogRecord("app.test", logging.INFO, __file__, 0, "before-fork", (), None))
+            first_lock = handler._lock_file
+            assert first_lock is not None
+            assert handler._lock_pid == real_pid
+
+            monkeypatch.setattr(os, "getpid", lambda: real_pid + 1)
+            handler.emit(logging.LogRecord("app.test", logging.INFO, __file__, 0, "after-fork", (), None))
+            second_lock = handler._lock_file
+
+            assert first_lock.closed
+            assert second_lock is not None
+            assert second_lock is not first_lock
+            assert not second_lock.closed
+            assert handler._lock_pid == real_pid + 1
+        finally:
+            handler.close()
+
+    def test_locked_rotating_file_handler_clears_stream_when_reopen_after_rotation_fails(self, tmp_path, monkeypatch):
+        from app.core.logging_handlers import LockedRotatingFileHandler
+
+        log_file = tmp_path / "app.json.log"
+        handler = LockedRotatingFileHandler(log_file, maxBytes=1024, backupCount=2, encoding="utf-8")
+        handled: list[logging.LogRecord] = []
+        monkeypatch.setattr(handler, "handleError", lambda record: handled.append(record))
+        real_open = handler._open
+
+        try:
+            handler.emit(logging.LogRecord("app.test", logging.INFO, __file__, 0, "initial", (), None))
+            log_file.unlink()
+
+            def _fail_open():
+                raise OSError("simulated reopen failure")
+
+            monkeypatch.setattr(handler, "_open", _fail_open)
+            failed_record = logging.LogRecord("app.test", logging.INFO, __file__, 0, "during-failure", (), None)
+            handler.emit(failed_record)
+
+            assert handled == [failed_record]
+            assert handler.stream is None
+
+            monkeypatch.setattr(handler, "_open", real_open)
+            handler.emit(logging.LogRecord("app.test", logging.INFO, __file__, 0, "recovered", (), None))
+            assert handler.stream is not None
+            assert not handler.stream.closed
+        finally:
+            handler.close()
+
+        assert "recovered" in log_file.read_text(encoding="utf-8")

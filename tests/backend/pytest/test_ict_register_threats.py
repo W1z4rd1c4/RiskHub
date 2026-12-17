@@ -59,6 +59,29 @@ async def seeded_ciso_steward(db_session: AsyncSession):
     _CISO_STEWARD_ID = None
 
 
+async def _get_or_create_permission(
+    db_session: AsyncSession,
+    *,
+    resource: str,
+    action: str,
+    description: str,
+) -> Permission:
+    existing = (
+        await db_session.execute(
+            select(Permission).where(
+                Permission.resource == resource,
+                Permission.action == action,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
+    perm = Permission(resource=resource, action=action, description=description)
+    db_session.add(perm)
+    await db_session.flush()
+    return perm
+
+
 @pytest_asyncio.fixture
 async def test_user_seeded_risk_manager(db_session: AsyncSession) -> User:
     """Risk manager holding exactly the canonical RBAC seed permissions."""
@@ -69,8 +92,11 @@ async def test_user_seeded_risk_manager(db_session: AsyncSession) -> User:
     permissions = []
     for key in sorted(expand_permission_keys(RBAC_ROLE_PERMISSIONS["risk_manager"])):
         resource, action = key.split(":", maxsplit=1)
-        permissions.append(Permission(resource=resource, action=action, description=key))
-    db_session.add_all(permissions)
+        permissions.append(
+            await _get_or_create_permission(
+                db_session, resource=resource, action=action, description=key
+            )
+        )
     await db_session.commit()
     db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
     await db_session.commit()
@@ -675,11 +701,10 @@ async def test_threat_risk_link_mutations_follow_the_managing_end_write_permissi
     db_session.add(role)
     await db_session.commit()
     permissions = [
-        Permission(resource="risks", action="read", description="risks:read"),
-        Permission(resource="risks", action="write", description="risks:write"),
-        Permission(resource="threats", action="read", description="threats:read"),
+        await _get_or_create_permission(db_session, resource="risks", action="read", description="risks:read"),
+        await _get_or_create_permission(db_session, resource="risks", action="write", description="risks:write"),
+        await _get_or_create_permission(db_session, resource="threats", action="read", description="threats:read"),
     ]
-    db_session.add_all(permissions)
     await db_session.commit()
     db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
     await db_session.commit()
@@ -1088,11 +1113,10 @@ async def test_user_scoped_threat_maintainer(
     await db_session.commit()
 
     permissions = [
-        Permission(resource="threats", action="read", description="Read threats"),
-        Permission(resource="threats", action="write", description="Write threats"),
-        Permission(resource="risks", action="read", description="Read risks"),
+        await _get_or_create_permission(db_session, resource="threats", action="read", description="Read threats"),
+        await _get_or_create_permission(db_session, resource="threats", action="write", description="Write threats"),
+        await _get_or_create_permission(db_session, resource="risks", action="read", description="Read risks"),
     ]
-    db_session.add_all(permissions)
     await db_session.commit()
     db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
     await db_session.commit()
@@ -1323,15 +1347,18 @@ async def test_risk_process_link_reads_enforce_process_scope_and_owner_access(
     employee_department_id = test_user_employee.department_id
     assert employee_department_id is not None
 
-    risk_read_perm = Permission(
-        resource="risks", action="read", description="Read risks for process-owner test"
+    risk_read_perm = await _get_or_create_permission(
+        db_session,
+        resource="risks",
+        action="read",
+        description="Read risks for process-owner test",
     )
     owner_only_role = Role(
         name="process_owner_risk_reader",
         display_name="Process Owner Risk Reader",
         is_active=True,
     )
-    db_session.add_all([risk_read_perm, owner_only_role])
+    db_session.add(owner_only_role)
     await db_session.flush()
     db_session.add(
         RolePermission(role_id=owner_only_role.id, permission_id=risk_read_perm.id)

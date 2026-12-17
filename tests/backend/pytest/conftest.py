@@ -558,7 +558,7 @@ async def _postgres_session_engine(
         yield None
         return
 
-    engine = create_async_engine(TEST_DATABASE_URL)
+    engine = create_async_engine(TEST_DATABASE_URL, pool_use_lifo=True)
     loop = asyncio.get_running_loop()
     try:
         yield (engine, loop)
@@ -615,6 +615,7 @@ async def async_engine(
             yield engine
         finally:
             _POSTGRES_DIRTY[0] = True
+            await engine.dispose()
         return
 
     engine = create_async_engine(
@@ -688,9 +689,20 @@ async def db_session(
                 try:
                     yield session
                 finally:
-                    await session.close()
-                    if outer_tx.is_active:
-                        await outer_tx.rollback()
+                    try:
+                        await session.close()
+                    except BaseException:
+                        _POSTGRES_DIRTY[0] = True
+                        raise
+                    finally:
+                        if outer_tx.is_active:
+                            try:
+                                await outer_tx.rollback()
+                            except BaseException:
+                                _POSTGRES_DIRTY[0] = True
+                                raise
+                        else:
+                            _POSTGRES_DIRTY[0] = True
             return
 
         assert _sqlite_session_engine is not None

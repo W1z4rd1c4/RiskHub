@@ -40,6 +40,7 @@ _RELEVANT_ACTIVITY_TYPES = (
     ActivityEntityType.VENDOR_SUB_OUTSOURCING,
     ActivityEntityType.RISK,
     ActivityEntityType.RISK_LINK,
+    ActivityEntityType.APPROVAL,
     ActivityEntityType.CONFIG,
 )
 _COMMITTEE_ACTIVITY_TYPES = (
@@ -50,6 +51,8 @@ _COMMITTEE_ACTIVITY_TYPES = (
 DQ_CATALOG_VERSION = hashlib.sha256(
     repr((DQ_CHECK_CATALOG, tuple(PRODUCTION_INERT_REASONS.items()))).encode("utf-8")
 ).hexdigest()
+
+_RevisionKey = tuple[int, int, int, str, str, str]
 
 
 @dataclass(frozen=True)
@@ -64,10 +67,10 @@ class _CommitteeCacheEntry:
     result: IctRegisterCommittee
 
 
-_cache: dict[tuple[int, int, str, str], _CacheEntry] = {}
-_revision_locks: dict[tuple[int, int, str, str], asyncio.Lock] = {}
-_committee_cache: dict[tuple[int, int, str, str], _CommitteeCacheEntry] = {}
-_committee_revision_locks: dict[tuple[int, int, str, str], asyncio.Lock] = {}
+_cache: dict[_RevisionKey, _CacheEntry] = {}
+_revision_locks: dict[_RevisionKey, asyncio.Lock] = {}
+_committee_cache: dict[_RevisionKey, _CommitteeCacheEntry] = {}
+_committee_revision_locks: dict[_RevisionKey, asyncio.Lock] = {}
 
 
 def clear_caches() -> None:
@@ -78,21 +81,40 @@ def clear_caches() -> None:
     _committee_revision_locks.clear()
 
 
+def _parameter_values_digest(parameter_set: IctWorkbookParameterSet) -> str:
+    canonical = tuple(
+        sorted((name, type(value).__name__, str(value)) for name, value in parameter_set.values.items())
+    )
+    return hashlib.sha256(repr(canonical).encode("utf-8")).hexdigest()
+
+
+async def _activity_revision(
+    db: AsyncSession,
+    entity_types: tuple[ActivityEntityType, ...],
+) -> tuple[int, int]:
+    row = (
+        await db.execute(
+            select(func.max(ActivityLog.id), func.count(ActivityLog.id)).where(
+                ActivityLog.entity_type.in_(entity_types)
+            )
+        )
+    ).one()
+    return int(row[0] or 0), int(row[1] or 0)
+
+
 async def _revision_key(
     db: AsyncSession,
-) -> tuple[tuple[int, int, str, str], IctWorkbookParameterSet]:
+) -> tuple[_RevisionKey, IctWorkbookParameterSet]:
     parameter_set = await load_ict_workbook_parameter_set(db)
-    maximum_activity_id = await db.scalar(
-        select(func.max(ActivityLog.id)).where(
-            ActivityLog.entity_type.in_(_RELEVANT_ACTIVITY_TYPES)
-        )
-    )
+    maximum_activity_id, activity_count = await _activity_revision(db, _RELEVANT_ACTIVITY_TYPES)
     bind = db.get_bind()
     return (
         (
             id(bind),
-            int(maximum_activity_id or 0),
+            maximum_activity_id,
+            activity_count,
             parameter_set.version,
+            _parameter_values_digest(parameter_set),
             DQ_CATALOG_VERSION,
         ),
         parameter_set,
@@ -101,19 +123,17 @@ async def _revision_key(
 
 async def _committee_revision_key(
     db: AsyncSession,
-) -> tuple[tuple[int, int, str, str], IctWorkbookParameterSet]:
+) -> tuple[_RevisionKey, IctWorkbookParameterSet]:
     parameter_set = await load_ict_workbook_parameter_set(db)
-    maximum_activity_id = await db.scalar(
-        select(func.max(ActivityLog.id)).where(
-            ActivityLog.entity_type.in_(_COMMITTEE_ACTIVITY_TYPES)
-        )
-    )
+    maximum_activity_id, activity_count = await _activity_revision(db, _COMMITTEE_ACTIVITY_TYPES)
     bind = db.get_bind()
     return (
         (
             id(bind),
-            int(maximum_activity_id or 0),
+            maximum_activity_id,
+            activity_count,
             parameter_set.version,
+            _parameter_values_digest(parameter_set),
             DQ_CATALOG_VERSION,
         ),
         parameter_set,

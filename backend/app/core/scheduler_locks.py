@@ -40,13 +40,24 @@ class PostgresAdvisoryLockProvider(SchedulerLockProvider):
         if connection.in_transaction():
             await connection.commit()
 
-    async def _discard_connection(self) -> None:
+    async def _close_invalidated_connection(self, connection: AsyncConnection) -> None:
+        try:
+            with suppress(Exception):
+                await connection.invalidate()
+        finally:
+            with suppress(Exception):
+                await connection.close()
+
+    async def _discard_connection(self, *, invalidate: bool = True) -> None:
         connection = self._connection
         self._connection = None
         self.lock_acquired = False
         if connection is not None:
-            with suppress(Exception):
-                await connection.close()
+            if invalidate:
+                await self._close_invalidated_connection(connection)
+            else:
+                with suppress(Exception):
+                    await connection.close()
 
     async def acquire(self) -> bool:
         if self._connection is not None:
@@ -64,10 +75,9 @@ class PostgresAdvisoryLockProvider(SchedulerLockProvider):
                 ).scalar()
             )
             await self._end_connection_transaction(connection)
-        except Exception:
-            with suppress(Exception):
-                await connection.close()
+        except BaseException:
             self.lock_acquired = False
+            await self._close_invalidated_connection(connection)
             raise
 
         if acquired:
@@ -107,6 +117,9 @@ class PostgresAdvisoryLockProvider(SchedulerLockProvider):
         except Exception:
             await self._discard_connection()
             return False
+        except BaseException:
+            await self._discard_connection()
+            raise
 
         if not still_owned:
             await self._discard_connection()
@@ -118,11 +131,17 @@ class PostgresAdvisoryLockProvider(SchedulerLockProvider):
             self.lock_acquired = False
             return
 
+        unlocked = False
         try:
-            await self._connection.execute(
-                text("SELECT pg_advisory_unlock(:class_id, :object_id)"),
-                {"class_id": SCHEDULER_LOCK_CLASS_ID, "object_id": SCHEDULER_LOCK_OBJECT_ID},
+            unlock_result = bool(
+                (
+                    await self._connection.execute(
+                        text("SELECT pg_advisory_unlock(:class_id, :object_id)"),
+                        {"class_id": SCHEDULER_LOCK_CLASS_ID, "object_id": SCHEDULER_LOCK_OBJECT_ID},
+                    )
+                ).scalar()
             )
             await self._end_connection_transaction(self._connection)
+            unlocked = unlock_result
         finally:
-            await self._discard_connection()
+            await self._discard_connection(invalidate=not unlocked)

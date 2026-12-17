@@ -40,7 +40,7 @@ class DatabaseSettingsMixin:
         ),
     )
     command_timeout_seconds: int = Field(
-        default=30,
+        default=45,
         ge=1,
         le=600,
         validation_alias=AliasChoices(

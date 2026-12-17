@@ -391,17 +391,18 @@ linux_smoke() {
   local runtime_dir=""
   runtime_dir="$(make_runtime_dir "$config_path" "linux")" || exit $?
   local rc=0
-  {
-    source_metadata_env "$runtime_dir"
+  (
+    set -e
+    source_metadata_env "$runtime_dir" || exit $?
 
     local frontend_url="http://127.0.0.1:${FRONTEND_BIND_PORT}"
     local backend_url="http://127.0.0.1:8000"
 
     if [[ "$DRY_RUN" == "true" ]]; then
-      run curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/"
-      run curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/api/v1/readyz"
-      run curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/docs"
-      run curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/openapi.json"
+      run curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/" || exit $?
+      run curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/api/v1/readyz" || exit $?
+      run curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/docs" || exit $?
+      run curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/openapi.json" || exit $?
     else
       local attempt=1
       local last_frontend_status=""
@@ -444,7 +445,7 @@ linux_smoke() {
 
       [[ -L "$LINUX_CURRENT_LINK" ]] || die "Current linux deployment not found for reliability check"
       local release_dir
-      release_dir="$(readlink "$LINUX_CURRENT_LINK")"
+      release_dir="$(readlink "$LINUX_CURRENT_LINK")" || exit $?
       local python_bin="${release_dir}/venv/bin/python"
       local reliability_cmd
       reliability_cmd="$(cat <<EOF
@@ -546,7 +547,7 @@ EOF
       fi
       log "Smoke: reliability runtime OK ${reliability_report}"
     fi
-  } || rc=$?
+  ) || rc=$?
 
   cleanup_runtime_dir "$runtime_dir"
   return "$rc"

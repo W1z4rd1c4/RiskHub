@@ -6,6 +6,7 @@ from app.services._config.lookup import (
     get_config_int,
     get_config_value,
     get_risk_thresholds,
+    invalidate_config_cache,
     parse_global_config_value,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "get_config_int",
     "get_config_value",
     "get_risk_thresholds",
+    "invalidate_config_cache",
     "parse_global_config_value",
 ]

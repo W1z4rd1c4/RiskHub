@@ -115,6 +115,7 @@ describe('RiskEditPage workflow navigation', () => {
         vi.mocked(riskApi).updateRisk.mockResolvedValueOnce(updatedRisk);
 
         const { queryClient } = renderRiskEdit(returnTo, risk);
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
         await screen.findByTestId('risk-form-next-button');
         expect(vi.spyOn(riskApi, 'getRisk')).not.toHaveBeenCalled();
 
@@ -126,6 +127,8 @@ describe('RiskEditPage workflow navigation', () => {
         const detailKey = entityDetailQueryKey('risk', undefined, 10);
         expect(queryClient.getQueryData<Risk>(detailKey)?.name).toBe('Updated resilience risk');
         expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
     });
 
     it('returns an approval-queued edit to the risk with the pending notice and the validated list working set (D12)', async () => {

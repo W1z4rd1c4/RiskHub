@@ -22,12 +22,11 @@ depends_on: Union[str, Sequence[str], None] = None
 def _deduplicate_before_constraints() -> None:
     bind = op.get_bind()
 
-    # Clean orphaned quarterly snapshot foreign key references before adding FKs.
+    # Delete orphaned department-scoped snapshots rather than converting them into fake global snapshots.
     bind.execute(
         sa.text(
             """
-            UPDATE quarterly_metric_snapshots
-            SET department_id = NULL
+            DELETE FROM quarterly_metric_snapshots
             WHERE department_id IS NOT NULL
               AND department_id NOT IN (SELECT id FROM departments)
             """
@@ -237,7 +236,7 @@ def upgrade() -> None:
             "departments",
             ["department_id"],
             ["id"],
-            ondelete="SET NULL",
+            ondelete="CASCADE",
         )
         batch_op.create_foreign_key(
             "fk_quarterly_metric_snapshots_captured_by_user_id_users",
@@ -411,14 +410,9 @@ def downgrade() -> None:
     op.drop_index("ux_issue_links_issue_risk", table_name="issue_links", if_exists=True)
     op.drop_index("ux_quarterly_snapshot_global_quarter", table_name="quarterly_metric_snapshots", if_exists=True)
 
-    # Revert activity_logs.action column length.
-    with op.batch_alter_table("activity_logs", schema=None) as batch_op:
-        batch_op.alter_column(
-            "action",
-            existing_type=sa.String(length=64),
-            type_=sa.String(length=14),
-            existing_nullable=False,
-        )
+    # Intentionally leave activity_logs.action at VARCHAR(64) on downgrade (matching
+    # w0x1y2z3a4b5's forward-safe widening pattern): shrinking back to VARCHAR(14) fails
+    # with StringDataRightTruncation on PostgreSQL if any persisted row exceeds 14 chars.
 
     # Drop added constraints.
     with op.batch_alter_table("asset_asset_links", schema=None) as batch_op:

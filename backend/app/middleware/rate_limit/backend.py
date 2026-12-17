@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
+from redis.exceptions import NoScriptError
+
 RateLimitCheck = tuple[str, str, int, int]
 
 
@@ -19,25 +21,42 @@ def _bucket_digest(bucket: str) -> str:
     return hashlib.sha256(bucket.encode("utf-8")).hexdigest()
 
 
-def _get_registered_script(
+def _lua_sha1(lua_source: str) -> str:
+    return hashlib.sha1(lua_source.encode("utf-8"), usedforsecurity=False).hexdigest()
+
+
+async def _eval_cached_lua(
     redis: Any,
-    cache: weakref.WeakKeyDictionary[object, Any],
+    sha_cache: weakref.WeakKeyDictionary[object, str],
     lua_source: str,
-) -> Any | None:
-    register_script = getattr(redis, "register_script", None)
-    if not callable(register_script):
-        return None
-    try:
-        script = cache.get(redis)
-    except TypeError:
-        return register_script(lua_source)
-    if script is None:
-        script = register_script(lua_source)
+    default_sha: str,
+    keys: Sequence[str],
+    args: Sequence[int | str],
+) -> Any:
+    evalsha = getattr(redis, "evalsha", None)
+    script_load = getattr(redis, "script_load", None)
+    if callable(evalsha) and callable(script_load):
         try:
-            cache[redis] = script
+            sha = sha_cache.get(redis) or default_sha
         except TypeError:
-            pass
-    return script
+            sha = default_sha
+        try:
+            return await evalsha(sha, len(keys), *keys, *args)
+        except NoScriptError:
+            loaded = await script_load(lua_source)
+            loaded_sha = loaded.decode("utf-8") if isinstance(loaded, bytes) else str(loaded)
+            try:
+                sha_cache[redis] = loaded_sha
+            except TypeError:
+                pass
+            return await evalsha(loaded_sha, len(keys), *keys, *args)
+
+    register_script = getattr(redis, "register_script", None)
+    if callable(register_script):
+        script = register_script(lua_source)
+        return await script(keys=list(keys), args=list(args))
+
+    return await redis.eval(lua_source, len(keys), *keys, *args)
 
 
 @dataclass
@@ -189,9 +208,12 @@ class RedisRateLimitBackend:
     return {1, 0, 0}
     """
 
+    _REDIS_LUA_SHA = _lua_sha1(_REDIS_LUA)
+    _REDIS_MULTI_LUA_SHA = _lua_sha1(_REDIS_MULTI_LUA)
+
     def __init__(self) -> None:
-        self._single_scripts: weakref.WeakKeyDictionary[object, Any] = weakref.WeakKeyDictionary()
-        self._multi_scripts: weakref.WeakKeyDictionary[object, Any] = weakref.WeakKeyDictionary()
+        self._single_script_shas: weakref.WeakKeyDictionary[object, str] = weakref.WeakKeyDictionary()
+        self._multi_script_shas: weakref.WeakKeyDictionary[object, str] = weakref.WeakKeyDictionary()
 
     async def check(
         self,
@@ -209,23 +231,14 @@ class RedisRateLimitBackend:
         member = f"{now_ms}:{uuid.uuid4().hex}"
         key = f"{redis_key_prefix}:{client_ip}:{_bucket_digest(path)}"
 
-        script = _get_registered_script(redis, self._single_scripts, self._REDIS_LUA)
-        if script is not None:
-            result = await script(
-                keys=[key],
-                args=[now_ms, member, window_ms, max_requests, expire_seconds],
-            )
-        else:
-            result = await redis.eval(
-                self._REDIS_LUA,
-                1,
-                key,
-                now_ms,
-                member,
-                window_ms,
-                max_requests,
-                expire_seconds,
-            )
+        result = await _eval_cached_lua(
+            redis,
+            self._single_script_shas,
+            self._REDIS_LUA,
+            self._REDIS_LUA_SHA,
+            [key],
+            [now_ms, member, window_ms, max_requests, expire_seconds],
+        )
         return bool(result[0]), int(result[1])
 
     async def check_rate_limits_multi(
@@ -260,11 +273,14 @@ class RedisRateLimitBackend:
             args.append(int(max_requests))
             args.append(int(window_seconds + 5))
 
-        script = _get_registered_script(redis, self._multi_scripts, self._REDIS_MULTI_LUA)
-        if script is not None:
-            result = await script(keys=keys, args=args)
-        else:
-            result = await redis.eval(self._REDIS_MULTI_LUA, len(keys), *keys, *args)
+        result = await _eval_cached_lua(
+            redis,
+            self._multi_script_shas,
+            self._REDIS_MULTI_LUA,
+            self._REDIS_MULTI_LUA_SHA,
+            keys,
+            args,
+        )
 
         allowed = bool(result[0])
         retry_after = int(result[1])
