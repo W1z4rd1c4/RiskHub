@@ -32,6 +32,14 @@ current policy, version, effects and permissions are checked again. The business
 change, receipt and audit or outbox rows share a transaction. Retries recheck
 visibility before returning a result. Read, review and resolution remain distinct.
 
+Linked business actions use the same permission, ownership and workflow checks
+as the web operation. Link changes require separate reads of both endpoints.
+An approval also respects installation limits on the action it would apply.
+A KRI correction requires access to the exact history row. Opening a questionnaire
+is a separate change from reading its history. A batch that skips any recipient
+cannot execute. Each committee view and each component of a briefing has its own
+authorization check. A missing component cannot contribute a zero to a total.
+
 Asset, Process and Vendor detail pages link a related record when the
 relationship includes a resolved name and the user has read access to
 that register. An unresolved link stays descriptive and never exposes a

@@ -68,6 +68,29 @@ describe('personal change review', () => {
         expect(await screen.findByText(/Plán byl zrušen/)).toBeVisible();
     });
 
+    it('explains each questionnaire recipient and the relative deadline in Czech', async () => {
+        await i18n.changeLanguage('cs');
+        const data = example();
+        const operation = 'riskhub_questionnaires.batch_send_questionnaires';
+        Object.assign(data.steps[0], {
+            operation, target: operation, code: null, changes: {
+                related_records: { before: null, after: ['R-A · Záznam A → Jana', 'R-B · Záznam B → Petr'] },
+                due_days_after_sending: { before: null, after: 15 },
+            },
+            effects: { 'create.risk_questionnaires': 2 },
+        });
+        vi.spyOn(applications, 'preview').mockResolvedValue(data);
+        const save = vi.spyOn(applications, 'review');
+        open();
+        expect(await screen.findByRole('heading', { name: /Odeslat dotazníky/ })).toBeVisible();
+        for (const text of ['R-A · Záznam A → Jana', 'R-B · Záznam B → Petr',
+            'Související záznamy', 'Lhůta pro odpověď ve dnech od odeslání', '15']) {
+            expect(screen.getByText(text)).toBeVisible();
+        }
+        expect(screen.queryByText(operation)).not.toBeInTheDocument();
+        expect(save).not.toHaveBeenCalled();
+    });
+
     it('does not fetch an invalid or ambiguous review URL', async () => {
         const load = vi.spyOn(applications, 'preview');
         open('../elsewhere');

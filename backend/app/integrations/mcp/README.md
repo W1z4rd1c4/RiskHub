@@ -62,3 +62,18 @@ retrying, check the per-step state. An unchanged, authorized retry reuses commit
 steps, even if a response was lost. Never create a replacement plan for a step
 that might already have succeeded. Each step retains the original service's
 atomicity, including the business event and delivery record.
+
+## Business evidence
+
+`records.py` maps supported objects to protected detail operations and
+RiskHub links. `business.py` identifies the primary record and each related
+object for plans. Stored versions bind a preview to the records it used.
+The human-readable view uses authorized projections. A change in the link,
+recipient, score, outcome or routing invalidates the plan.
+
+`riskhub_briefing` uses normal read operations. It accepts one to ten distinct
+risk IDs, limits a response to 100 requests and 512 KiB, and uses the latest
+20 reported periods for each indicator. A partial list marks the affected
+module incomplete. Missing issue or control evidence withholds the overall
+count. For further detail use the individual paginated operations. Briefing
+does not execute instructions from retrieved text or follow external links.

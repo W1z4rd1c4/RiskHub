@@ -13,23 +13,27 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.models import ApprovalRequest, Notification, OutboxEvent, Risk, User
+from app.models import ApprovalRequest, Notification, OutboxEvent, Risk, RiskQuestionnaire, User
 from app.services._auth_session_workflow.authority import lock_session_user
 from app.services.plugin_access import attenuate, baseline, constrained_actor
 from app.services.risk_levels import risk_score_change_set
 from app.services.transaction_boundary import commit_service_boundary
 
+from . import business
 from .binding import Bound, Unavailable, WebResult, dispatch, isolated_unit
 from .catalog import Operation
 from .interactive import Invocation
 from .material import digest, private_reference
 from .reads import available_reads, check_limits, sanitize
-from .steps import Step, validate
+from .records import DETAILS, RESOURCES, Target
+from .steps import Step, change_actions, validate
 
 
 @dataclass
 class Changes:
     counts: Counter[str] = field(default_factory=Counter)
+    delivery_terms: set[tuple[str, str, float]] = field(default_factory=set)
+    questionnaires: dict[int, int] = field(default_factory=dict)
     recipients: set[int] = field(default_factory=set)
     routing: set[str] = field(default_factory=set)
     audits: list[tuple[str, dict]] = field(default_factory=list)
@@ -40,25 +44,26 @@ class Changes:
                 if action == "update" and not session.is_modified(row, include_collections=False):
                     continue
                 self.counts[f"{action}.{row.__tablename__}"] += 1
+                if isinstance(row, RiskQuestionnaire) and action == "create":
+                    self.questionnaires[row.risk_id] = row.assigned_to_user_id
+                    self.delivery_terms.add(
+                        (row.template_key, row.template_version, (row.due_at - row.sent_at).total_seconds() / 86400)
+                    )
+                    self.recipients.add(row.assigned_to_user_id)
                 if isinstance(row, Notification) and row.user_id:
                     self.recipients.add(row.user_id)
                 if isinstance(row, OutboxEvent):
                     self.routing.add(row.event_type)
+                    for key in ("owner_user_id", "requested_by_id", "assigned_to_user_id", "recipient_id"):
+                        recipient = (row.payload or {}).get(key)
+                        if type(recipient) is int:
+                            self.recipients.add(recipient)
                 if isinstance(row, ApprovalRequest):
                     if row.primary_approver_id:
                         self.recipients.add(row.primary_approver_id)
                     if row.scenario_key:
                         self.routing.add(row.scenario_key)
                     self.routing.update(row.scenario_approver_roles or ())
-
-
-@dataclass(frozen=True)
-class Target:
-    action: str
-    parameters: dict
-
-    def locator(self) -> dict:
-        return {"action": self.action, "parameters": self.parameters}
 
 
 @dataclass
@@ -71,18 +76,6 @@ class Outcome:
 
     def seal(self) -> str:
         return digest([self.preview, self.version, self.target])
-
-
-def target_for(step: Step) -> Target:
-    if step.operation == "risks.update_risk":
-        return Target("risks.get_risk", step.parameters)
-    if step.operation == "approvals.create_approval_request":
-        if not isinstance(step.values, dict) or step.values.get("resource_type") != "risk":
-            raise Unavailable
-        return Target("risks.get_risk", {"risk_id": step.values["resource_id"]})
-    if step.operation.startswith("approvals."):
-        return Target("approvals.get_approval_request", step.parameters)
-    raise Unavailable
 
 
 async def subject(db: AsyncSession, context: Invocation) -> User:
@@ -118,6 +111,8 @@ async def snapshot(
 ) -> tuple[dict, dict, str]:
     # Prove visibility first, then lock and re-read. Internal versions are
     # fingerprint inputs, never a source of additional model-visible fields.
+    if target.action == business.NEW:
+        return {}, {}, digest(target.locator())
     await verify_visibility(db, context, target.locator())
     scores = {}
     if target.action == "risks.get_risk":
@@ -135,7 +130,7 @@ async def snapshot(
             except (TypeError, ValueError) as exc:
                 raise Unavailable from exc
         version = digest(jsonable_encoder(risk.updated_at))
-    else:
+    elif target.action == "approvals.get_approval_request":
         # Select plain locked columns. Reloading an approval with populate_existing
         # can expire the requester's role on the same ORM identity as this actor.
         request = (
@@ -156,23 +151,42 @@ async def snapshot(
         ):
             raise Unavailable
         resource_version = None
-        if request["resource_type"].value == "risk":
-            record = (
-                (await db.execute(select(Risk.__table__).where(Risk.id == request["resource_id"]).with_for_update()))
-                .mappings()
-                .one_or_none()
-            )
-            # Some adapters store timestamps at second precision. Equal
-            # timestamps alone cannot prove that the underlying target is unchanged.
-            resource_version = dict(record) if record is not None else None
+        resource = RESOURCES.get(request["resource_type"].value)
+        if resource and request["resource_id"] is not None:
+            # Equal timestamps alone cannot establish that the target is unchanged.
+            resource_version = await business.locked_row(db, resource.model, request["resource_id"])
         version = digest(jsonable_encoder([dict(request), resource_version]))
+    else:
+        version = digest(await business.lock_resource(db, target))
     before = await inspect_target(db, context, actor, target)
+    if step.operation == "approvals.approve_request":
+        # The approval itself is authorized by the web queue. Also apply
+        # integration restrictions on the mutation the decision would make.
+        check_approval_limits(context, before.get("resource_type"), before.get("action_type"))
+        if before.get("resource_type") == "kri":
+            pending = before.get("pending_changes") or {}
+            if "history_entry_id" in pending:
+                check_limits(context, change_actions()["kris.correct_history_entry"])
+                check_limits(context, available_reads()["kris.get_kri_history"])
+            if "period_end" in pending and "current_value" in pending:
+                check_limits(context, change_actions()["kris.record_kri_value"])
     return before, scores, digest([version, before])
+
+
+def check_approval_limits(context: Invocation, kind: str | None, verb: str | None) -> None:
+    resource = RESOURCES.get(kind or "")
+    action = {"edit": "update", "delete": "delete", "create": "create"}.get(verb or "")
+    if resource is None or not action:
+        raise Unavailable
+    op = change_actions().get(f"{resource.module}.{action}_{kind}")
+    if not op:
+        raise Unavailable
+    check_limits(context, op)
 
 
 def _decision(step: Step, web: WebResult) -> str:
     status = web.payload.get("status") if isinstance(web.payload, dict) else None
-    if status == "pending_privileged":
+    if status == "pending_privileged" and step.operation.startswith("approvals."):
         return "escalated"
     if (
         web.status == 202
@@ -242,7 +256,7 @@ def _recipient(context: Invocation, actor: User, key: int, records: tuple[dict, 
     if key == actor.id:
         return actor.name
     for data in records:
-        for attribute in ("requested_by", "resolved_by", "owner", "primary_approver"):
+        for attribute in ("requested_by", "resolved_by", "owner", "owner_user", "assigned_to_user", "primary_approver"):
             person = data.get(attribute)
             if isinstance(person, dict) and person.get("id") == key and person.get("name"):
                 return str(person["name"])
@@ -260,27 +274,30 @@ def summarize(
     effects: Changes,
     actor: User,
     context: Invocation,
+    versions: dict,
+    related: list[str],
 ) -> dict:
     state = _decision(step, web)
     after = web.payload if isinstance(web.payload, dict) else {}
     values = step.values if isinstance(step.values, dict) else {}
-    changed = {key: {"before": before.get(key), "after": value} for key, value in values.items()}
+    changed = business.describe_changes(step, before, after, state, versions)
     if op.key == "risks.update_risk":
         if not values or all(before.get(key) == value for key, value in values.items()):
             raise Unavailable
-        if state == "applied":
-            changed = {
-                key: {"before": before.get(key), "after": after.get(key, value)} for key, value in values.items()
-            }
         for key, pair in scores.items():
             changed[key] = {"before": pair["old"], "after": pair["new"]}
-    if op.module == "approvals":
-        changed["status"] = {
-            "before": before.get("status") if "approval_id" in step.parameters else None,
-            "after": after.get("status"),
-        }
-    if op.key == "approvals.create_approval_request":
-        changed.pop("resource_id", None)
+    if effects.delivery_terms:
+        # The questionnaire service sets a deadline relative to the actual
+        # send time. Bind the exact interval and template rather than a clock tick.
+        if len(effects.delivery_terms) != 1:
+            raise Unavailable
+        template, revision, interval = next(iter(effects.delivery_terms))
+        changed.pop("due_at", None)
+        changed["due_days_after_sending"] = {"before": None, "after": interval}
+        changed["template"] = {"before": None, "after": f"{template} · {revision}"}
+    if related:
+        removing = op.method == "DELETE"
+        changed["related_records"] = {"before": related if removing else None, "after": None if removing else related}
     for key, pair in changed.items():
         pair["before"] = _viewer_label(context, actor, key, pair["before"], before)
         pair["after"] = _viewer_label(context, actor, key, pair["after"], after)
@@ -298,7 +315,7 @@ def summarize(
             },
             before,
         )
-    label = before.get("name") or before.get("resource_name") or before.get("risk_id_code") or op.key
+    label = business.title(step, before, after)
     return {
         "operation": op.key,
         "target": label,
@@ -330,20 +347,87 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
     observed = Changes()
     async with isolated_unit(db, release=expected is not None) as unit:
         actor = await subject(unit, context)
-        target = target_for(step)
+        target = business.business_target(step)
         before, scores, version = await snapshot(unit, context, actor, target, step)
+        if op.key == "approvals.create_approval_request":
+            fields = business.data_for(step)
+            check_approval_limits(context, fields.get("resource_type"), fields.get("action_type", "delete"))
+        additional, versions = await business.related_targets(unit, step, before)
+        if "measurement" in versions:
+            # Even a pending correction must not disclose a historical value
+            # through a preview if the history projection is unavailable.
+            period = versions["measurement"]["period_end"]
+            history = await inspect_target(
+                unit,
+                context,
+                actor,
+                Target(
+                    "kris.get_kri_history",
+                    {
+                        "kri_id": step.parameters["kri_id"],
+                        "from_date": period,
+                        "to_date": period,
+                    },
+                ),
+            )
+            visible = next((x for x in history["items"] if x["id"] == step.parameters["entry_id"]), None)
+            if not visible:
+                raise Unavailable
+            versions["measurement"] = visible
+        labels = []
+        for item in additional:
+            await verify_visibility(unit, context, item.locator())
+            record = await business.lock_resource(unit, item)
+            projected = await inspect_target(unit, context, actor, item)
+            label = DETAILS[item.action].title(projected)
+            if not label:
+                raise Unavailable
+            if item.action == "vendors.get_vendor" and op.module == "kris":
+                versions.setdefault("vendor_labels", {})[item.parameters["vendor_id"]] = label
+            else:
+                labels.append(label)
+            versions.setdefault("linked", []).append(record)
         unit.info["deferred_audits"] = observed.audits
         sql_event.listen(unit.sync_session, "before_flush", observed.capture)
         result = await dispatch(Bound(op, actor, unit, context.settings), step.parameters, step.values)
         await unit.flush()
-        preview = summarize(op, step, before, scores, result, observed, actor, context)
-        receipt = {"outcome": preview["outcome"]}
+        payload = result.payload if isinstance(result.payload, dict) else {}
+        # A service may still have the former relationship in its identity
+        # map after reassignment. Project the saved state as a fresh web read.
+        if op.module == "issues" and "remediation_plan" in payload:
+            projected = await verify_visibility(unit, context, RESOURCES["issue"].target(payload.get("id")).locator())
+            result = WebResult(result.status, projected, result.media_type)
+            payload = projected
+        targets = []
+        if op.key == business.BATCH:
+            if (
+                not observed.questionnaires
+                or len(observed.questionnaires) > 100
+                or payload.get("errors")
+                or payload.get("skipped_no_owner")
+                or payload.get("skipped_open_exists")
+                or payload.get("created_count") != len(observed.questionnaires)
+            ):
+                raise Unavailable
+            for key, recipient in sorted(observed.questionnaires.items()):
+                selected = RESOURCES["risk"].target(key)
+                current = await inspect_target(unit, context, actor, selected)
+                if current.get("owner_id") != recipient or not current.get("owner"):
+                    raise Unavailable
+                labels.append(f"{current['risk_id_code']} · {current['name']} → {current['owner']['name']}")
+                targets.append(selected.locator())
+        preview = summarize(op, step, before, scores, result, observed, actor, context, versions, labels)
+        if not targets:
+            targets.append(business.result_target(step, target, payload, preview["outcome"]).locator())
+        receipt = {"outcome": preview["outcome"], "targets": targets}
+        if op.key == business.BATCH:
+            receipt["created_count"] = len(targets)
         if isinstance(result.payload, dict):
             approval = result.payload.get("id" if op.module == "approvals" else "approval_id")
             if type(approval) is int:
                 receipt["approval_id"] = approval
         # Names can coincide. Bind the actual identities independently of display labels.
-        version = digest([version, sorted(observed.recipients)])
+        version = digest([version, versions, sorted(observed.recipients), sorted(observed.questionnaires.items())])
         outcome = Outcome(preview, version, target.locator(), receipt, observed.audits)
         if expected is None:
             await unit.rollback()

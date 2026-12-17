@@ -211,12 +211,14 @@ async def _status(db: AsyncSession, context: Invocation, row: PluginPlan, data: 
     )
     steps = []
     for receipt in receipts:
-        target = data["actions"][receipt.position - 1]["target"]
-        visible = await verify_visibility(db, context, target)
         result = material.restore(context.settings, f"{row.id}/{receipt.position}", receipt.result)
-        links = citations(available_reads()[target["action"]], visible, context.registration.issuer)
+        links = []
+        targets = result.pop("targets", [data["actions"][receipt.position - 1]["target"]])
+        for target in targets:
+            visible = await verify_visibility(db, context, target)
+            links.extend(citations(available_reads()[target["action"]], visible, context.registration.issuer))
         approval_id = result.get("approval_id")
-        if approval_id and target["action"] != "approvals.get_approval_request":
+        if approval_id and not any(item["action"] == "approvals.get_approval_request" for item in targets):
             approval = {"action": "approvals.get_approval_request", "parameters": {"approval_id": approval_id}}
             shown = await verify_visibility(db, context, approval)
             links.extend(

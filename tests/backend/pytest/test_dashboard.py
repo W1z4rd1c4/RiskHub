@@ -794,7 +794,7 @@ async def test_control_trends_active_status_excludes_archived_normalized_control
 
 
 @pytest.mark.asyncio
-async def test_control_trends_sqlite_week_label_has_unquoted_week_marker(
+async def test_control_trends_week_label_has_unquoted_week_marker(
     auth_client: AsyncClient,
     db_session,
     test_department: Department,
@@ -823,7 +823,9 @@ async def test_control_trends_sqlite_week_label_has_unquoted_week_marker(
 
     assert response.status_code == 200
     periods = {item["period"] for item in response.json()}
-    assert "2026-W16" in periods
+    # SQLite uses Monday-based %W. PostgreSQL uses ISO weeks (IYYY/IW).
+    expected = {"sqlite": "2026-W16", "postgresql": "2026-W17"}
+    assert expected[db_session.get_bind().dialect.name] in periods
     assert all('"' not in period for period in periods)
 
 

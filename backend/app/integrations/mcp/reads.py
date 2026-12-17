@@ -15,12 +15,39 @@ from .administration import IDENTITY_ONLY, READ_ONLY
 from .binding import Bound, Unavailable, contract, dispatch, isolated_unit
 from .catalog import Operation, operations
 from .interactive import Invocation
+from .records import DETAILS, record_links
 
 IDENTITY_ACTION = "auth.get_current_user_info"
-READ_TICKETS = {"358", "360", "362", "364", "365", "366", "367", "371", "372"}
+READ_TICKETS = {
+    "358",
+    "360",
+    "362",
+    "364",
+    "365",
+    "366",
+    "367",
+    "371",
+    "372",
+    "373",
+    "374",
+    "375",
+    "376",
+    "377",
+    "378",
+    "379",
+    "380",
+    "381",
+}
 RELATED = {
     "list_risk_asset_links_route": "assets",
     "list_risk_controls": "controls",
+    "list_control_risks": "risks",
+    "batch_send_questionnaires": "risk_questionnaires",
+    "lookup_control_owners": "controls",
+    "lookup_risk_owners": "risks",
+    "list_department_controls": "controls",
+    "list_department_kris": "kris",
+    "list_department_risks": "risks",
     "list_risk_process_links_route": "processes",
     "list_risk_threat_links_route": "threats",
     "list_risk_vendors": "vendors",
@@ -62,12 +89,25 @@ READ_HINTS = {
 
 @cache
 def available_reads() -> dict[str, Operation]:
-    return {op.key: op for op in operations() if op.mode == "read" and op.ticket in READ_TICKETS}
+    return {op.key: op for op in operations() if op.mode == "read" and (op.ticket in READ_TICKETS or op.key in DETAILS)}
+
+
+EQUIVALENTS = (
+    {"controls.log_execution", "executions.create_execution"},
+    {"controls.link_control_to_risk", "risks.link_risk_to_control"},
+    {"controls.unlink_control_from_risk", "risks.unlink_risk_from_control"},
+    {"kris.update_kri", "kris.replace_kri"},
+)
 
 
 def check_limits(context: Invocation, op: Operation) -> None:
     blocked = set(context.policy.blocked) | set(context.link.baseline.get("blocked", ()))
     if op.key in blocked or f"module:{op.module}" in blocked:
+        raise Unavailable
+    for group in EQUIVALENTS:
+        if op.key in group and any(key in blocked or "module:" + key.split(".", 1)[0] in blocked for key in group):
+            raise Unavailable
+    if op.action == "batch_send_questionnaires" and "risk_questionnaires.send_questionnaire_for_risk" in blocked:
         raise Unavailable
     if IDENTITY_ONLY in blocked and op.key != IDENTITY_ACTION:
         raise Unavailable
@@ -150,14 +190,7 @@ def citations(op: Operation, data: Any, origin: str) -> list[dict]:
             for row in data
             if row.get("destination", "").startswith("/") and not row["destination"].startswith("//")
         ]
-    if op.key not in ("risks.list_risks", "risks.get_risk"):
-        return []
-    items = data.get("items", [data])
-    return [
-        {"label": item["name"], "code": item["risk_id_code"], "url": f"{origin}/risks/{item['id']}"}
-        for item in items
-        if item.get("id") and item.get("name") and item.get("risk_id_code")
-    ]
+    return record_links(op, data, origin)
 
 
 def _match(data: dict, search: str) -> dict:

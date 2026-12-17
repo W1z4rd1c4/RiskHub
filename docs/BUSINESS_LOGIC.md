@@ -70,6 +70,17 @@ the entire plan from starting. After execution begins, independent committed ste
 survive interruption. A change to the expected effect or a pending prerequisite stops
 the remaining work. Check the existing plan before retrying an interrupted operation.
 
+Reporting through a linked account uses the web reporting calendar. A recorded zero
+is a measurement. A missing required period stays missing even when an earlier
+measurement exists. A shared overdue issue counts once in a briefing and retains
+each visible relationship. The Risk Committee and ICT Committee have separate
+entitlements. A request for analysis alone creates no proposals or deliveries.
+
+Sending a questionnaire requires review of each recipient and the deadline interval.
+A skipped recipient stops the batch before delivery. Reading history does not open a
+questionnaire. Only the assigned respondent may take the open or submit action under
+the existing workflow. A pending correction leaves official history unchanged.
+
 ### 1.1 Role Definitions
 
 | Role | Display Name | Category | Business Data Access | Platform Admin | Risk Hub Config |

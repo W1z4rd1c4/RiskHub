@@ -179,3 +179,18 @@ evidence. To stop traffic, disable AI Integration and close the private ingress.
 Keep the schema in place when rolling back to a compatible service. If recovery
 requires restoring a backup, keep the service isolated, rotate the registration
 and revoke any restored grants before reconnecting.
+
+## Test business permissions before rollout
+
+Use synthetic records. Compare a department user and an authorized committee
+member against the web app. Request the same quarter, a missing historical
+snapshot and an invalid future period. Check Risk Committee and ICT Committee
+independently. Link two risks to one control with one overdue issue, then
+remove one link. Confirm a fresh briefing shows the new relationship and
+a single issue. Restrict issue access and verify the total is unavailable.
+
+Have two clients prepare the same measurement and the same questionnaire send.
+Confirm the two reviews independently. Check the history, inbox, approval queue
+and outbox for a single effect. Repeat with an ineligible batch recipient and
+check no delivery was committed. Preserve only redacted evidence in the
+release comparison records.

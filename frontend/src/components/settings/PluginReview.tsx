@@ -35,7 +35,9 @@ function ActionStep({ step, number }: { step: Step; number: number }) {
     const { t } = useTranslation('settings');
     return <li className="space-y-3 rounded-lg border p-4 text-sm">
         <h3 className="font-semibold">{t('review.step', { number })} · {label(step.operation, t)}</h3>
-        <p className="break-words text-base"><bdi>{[step.code, step.target].filter(Boolean).join(' · ')}</bdi></p>
+        {step.target !== step.operation && <p className="break-words text-base">
+            <bdi>{[step.code, step.target].filter(Boolean).join(' · ')}</bdi>
+        </p>}
         <p>{t('review.expected')} <strong>{label(step.outcome, t)}</strong></p>
         {step.requires_privileged_approval && <p>{t('review.privileged')}</p>}
         {step.depends_on.length > 0 && <p>{t('review.dependencies', { steps: step.depends_on.join(', ') })}</p>}

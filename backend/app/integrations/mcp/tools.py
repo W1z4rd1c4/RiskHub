@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.plugin_access import reauthentication_required
 
-from . import material, plans
+from . import briefing, material, plans
 from .authority import LinkDenied
 from .binding import Unavailable, contract
 from .interactive import Invocation
@@ -126,6 +126,7 @@ def descriptors() -> list[dict]:
             },
             "annotations": READ_HINTS,
         },
+        briefing.descriptor(),
         *read_tools(),
         *_plan_tools(),
     ]
@@ -181,6 +182,8 @@ async def call(db: AsyncSession, context: Invocation, name: str, arguments: dict
             progress = await plans.execute(db, context, identifier, status_only=name == STATUS)
             return Result("plan.status" if name == STATUS else "plan.execute", progress, progress["state"], identifier)
         try:
+            if name == briefing.NAME:
+                return Result("risks.briefing", await briefing.build(db, context, arguments))
             op, data = await read(db, context, name, arguments)
         except Unavailable:
             raise
