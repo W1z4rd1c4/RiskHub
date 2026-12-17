@@ -403,7 +403,8 @@ async def _scheduler_ownership_monitor_loop(interval_seconds: float) -> None:
 
 
 def _ensure_monitor_task_started() -> None:
-    if runtime_state.monitor_task is None or runtime_state.monitor_task.done():
+    monitor_task = getattr(runtime_state, "monitor_task", None)
+    if monitor_task is None or monitor_task.done():
         runtime_state.monitor_task = asyncio.create_task(
             _scheduler_ownership_monitor_loop(resolve_scheduler_monitor_interval_seconds())
         )
@@ -485,7 +486,7 @@ async def start_scheduler_async() -> None:
 
 
 async def stop_scheduler_async() -> None:
-    monitor_task = runtime_state.monitor_task
+    monitor_task = getattr(runtime_state, "monitor_task", None)
     runtime_state.monitor_task = None
     if monitor_task is not None:
         monitor_task.cancel()

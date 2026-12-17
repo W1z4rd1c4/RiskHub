@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -1346,7 +1347,7 @@ def _run_make_target(
     record = tmp_path / "argv.jsonl"
     recorder = bin_dir / "record-argv"
     recorder.write_text(
-        f"#!{shutil.which('python3')}\n"
+        f"#!{sys.executable}\n"
         "import json, os, sys\n"
         f"with open({str(record)!r}, 'a', encoding='utf-8') as handle:\n"
         "    handle.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + '\\n')\n",
@@ -1369,6 +1370,7 @@ def _run_make_target(
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     )
     calls = [
         json.loads(line)

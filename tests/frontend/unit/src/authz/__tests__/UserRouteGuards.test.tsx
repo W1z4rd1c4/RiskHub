@@ -1,5 +1,6 @@
+import type * as AuthConfigModule from '@/services/authConfig';
 import type * as UserSettingsStorage from '@/utils/userSettingsStorage';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -9,7 +10,14 @@ import { AuthProviderWithReady, waitForAuthBootstrapReady } from '@test/authBoot
 import { server } from '@test/mocks/server';
 import { createTestQueryClient } from '@test/queryClient';
 import { clearAccessToken, setAccessToken } from '@test/accessTokenStoreHarness';
-import { clearBootstrapSession } from '@/services/session/coordinator';
+import {
+    __resetAuthSessionCoordinatorForTests,
+    clearBootstrapSession,
+} from '@/services/session/coordinator';
+import {
+    __resetExplicitLogoutSuppressionForTests,
+    clearRefreshSessionHint,
+} from '@/services/session/sessionStorage';
 import { DashboardFilterProvider } from '@/contexts/DashboardFilterContext';
 import { UserLifecycleRouteGuard, UsersRouteGuard } from '@/authz/BusinessRouteGuards';
 import { UsersPage } from '@/pages/UsersPage';
@@ -26,10 +34,13 @@ vi.mock('@/utils/userSettingsStorage', async () => {
     };
 });
 
-vi.mock('@/services/authConfig', () => ({
-    getAuthConfig: mockGetAuthConfig,
-    clearAuthConfigCache: vi.fn(),
-}));
+vi.mock('@/services/authConfig', async (importOriginal) => {
+    const actual = await importOriginal<typeof AuthConfigModule>();
+    return {
+        ...actual,
+        getAuthConfig: mockGetAuthConfig,
+    };
+});
 
 type AuthMeUser = {
     id: number;
@@ -114,7 +125,10 @@ async function renderUserNewRoute(route = '/users/new') {
 
 describe('users route guards', () => {
     beforeEach(() => {
+        __resetAuthSessionCoordinatorForTests();
         clearBootstrapSession();
+        clearRefreshSessionHint();
+        __resetExplicitLogoutSuppressionForTests();
         setAccessToken('test-token');
         mockGetAuthConfig.mockReset();
         mockGetAuthConfig.mockResolvedValue({
@@ -136,6 +150,15 @@ describe('users route guards', () => {
     afterEach(() => {
         clearAccessToken();
         clearBootstrapSession();
+        clearRefreshSessionHint();
+        __resetExplicitLogoutSuppressionForTests();
+        __resetAuthSessionCoordinatorForTests();
+        mockGetAuthConfig.mockReset();
+    });
+
+    afterAll(() => {
+        vi.clearAllMocks();
+        vi.restoreAllMocks();
     });
 
     it('renders generic denial for /users before UsersPage mounts while auth config bootstraps', async () => {

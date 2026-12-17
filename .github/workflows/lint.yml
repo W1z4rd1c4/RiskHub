@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   frontend-unit-tests:
     name: Frontend Unit Tests
@@ -40,6 +44,17 @@ jobs:
         run: npm ci
         working-directory: frontend
 
+      - name: Cache frontend test lint and TypeScript build info
+        if: ${{ !cancelled() && steps.frontend-install.outcome == 'success' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            frontend/node_modules/.cache/eslint
+            frontend/node_modules/.tmp
+          key: frontend-test-checks-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json', 'frontend/eslint.tests.config.js', 'frontend/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            frontend-test-checks-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json', 'frontend/eslint.tests.config.js', 'frontend/tsconfig*.json') }}-
+
       # Run each new gate independently after installation so the first CI run
       # exposes all existing test debt without suppressions or a fabricated baseline.
       - name: Verify frontend test tooling scope
@@ -55,7 +70,7 @@ jobs:
         if: ${{ !cancelled() && steps.frontend-install.outcome == 'success' }}
         run: |
           set -euo pipefail
-          npm run lint:tests 2>&1 | tee ../lint-frontend-tests.log
+          npm run lint:tests -- --cache --cache-location frontend/node_modules/.cache/eslint/tests/ 2>&1 | tee ../lint-frontend-tests.log
         working-directory: frontend
 
       - name: Typecheck centralized frontend tests and harnesses
@@ -120,6 +135,7 @@ jobs:
     name: PR Merge Result Build
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    needs: [frontend-unit-tests]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,6 +156,14 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
         working-directory: frontend
+
+      - name: Cache TypeScript incremental build info
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: frontend/node_modules/.tmp
+          key: frontend-merge-ts-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json', 'frontend/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            frontend-merge-ts-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json', 'frontend/tsconfig*.json') }}-
 
       - name: Build synthetic merge result
         run: npm run build
@@ -165,6 +189,7 @@ jobs:
             backend/requirements-runtime.txt
             backend/requirements-db.txt
             backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
 
       - name: Install backend lint dependencies
         run: |
@@ -204,7 +229,6 @@ jobs:
   lint:
     name: Frontend + Repo Contracts
     runs-on: ubuntu-latest
-    needs: [frontend-unit-tests]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -223,16 +247,30 @@ jobs:
         run: npm ci
         working-directory: frontend
 
-      # `npm run lint` includes app + centralized tests, then ADR-013 strict zero.
-      # Every enabled recommended jsx-a11y rule is an error; any finding, non-empty
-      # audit evidence, or suppression entry fails (FR-P1-4 · N4–N6).
+      - name: Cache ESLint and TypeScript incremental state
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            frontend/node_modules/.cache/eslint
+            frontend/node_modules/.tmp
+          key: frontend-lint-ts-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json', 'frontend/eslint.config.js', 'frontend/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            frontend-lint-ts-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json', 'frontend/eslint.config.js', 'frontend/tsconfig*.json') }}-
+
+      # Centralized test ESLint (`npm run lint:tests`) already runs in
+      # `frontend-unit-tests` (which gates `pr-merge-result-build`). Run app
+      # ESLint (with cache), ADR-013 strict-zero jsx-a11y, and dialog inventory
+      # here without duplicating `lint:tests` (FR-P1-4 · N4–N6).
       - name: Frontend lint (eslint + jsx-a11y strict zero)
-        # This aggregate command also checks the full typed centralized suite.
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: |
           set -euo pipefail
-          npm run lint | tee ../lint-frontend.log
+          {
+            npx eslint --cache --cache-location node_modules/.cache/eslint/app/ .
+            npm run lint:a11y
+            npm run lint:dialog-inventory
+          } | tee ../lint-frontend.log
         working-directory: frontend
 
       # G-RATCHET (audit 2026-09-30 §4.1, D15): per-file design-debt counts may only go down.
@@ -273,6 +311,7 @@ jobs:
             backend/requirements-runtime.txt
             backend/requirements-db.txt
             backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
 
       - name: Install repo contract Python dependencies
         run: python -m pip install -r backend/requirements-dev.txt
@@ -335,7 +374,6 @@ jobs:
           {
             echo "# Lint Summary";
             echo "";
-            echo "- Frontend unit tests: PASS";
             echo "- Frontend lint (eslint + jsx-a11y strict zero): PASS";
             echo "- Frontend UI consistency ratchet: PASS";
             echo "- Frontend i18n gate (parity + plural forms + hardcoded scan): PASS";

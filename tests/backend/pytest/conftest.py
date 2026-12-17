@@ -4,11 +4,15 @@ Pytest configuration and fixtures for backend tests.
 # ruff: noqa: E402
 
 import os
+import re
+import secrets
 
 # Ensure app can import in test runs without requiring production secrets.
 # Must run before importing any app modules that call get_settings() at import time.
 os.environ.setdefault("DEBUG", "true")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-32-chars-minimum-value")
+# Use fast Argon2id parameters by default in tests; policy-pin suites restore production cost.
+os.environ.setdefault("RISKHUB_FAST_TEST_KDF", "1")
 
 
 def _normalize_async_database_url(url: str) -> str:
@@ -24,8 +28,37 @@ def _normalize_async_database_url(url: str) -> str:
     return url
 
 
+def _derive_xdist_postgres_url(base_url: str, worker_id: str) -> tuple[str, str | None]:
+    """Return ``(worker_url, worker_db_name)`` for a pytest-xdist worker on PostgreSQL."""
+    cleaned_worker = re.sub(r"[^a-z0-9_]", "_", worker_id.strip().lower()).strip("_")
+    if not cleaned_worker or cleaned_worker == "master":
+        return base_url, None
+    from sqlalchemy.engine import make_url
+
+    parsed = make_url(base_url)
+    base_db = parsed.database or ""
+    if not base_db:
+        return base_url, None
+    suffix = f"_{cleaned_worker}"
+    worker_db = f"{base_db[: 63 - len(suffix)]}{suffix}"
+    worker_url = parsed.set(database=worker_db).render_as_string(hide_password=False)
+    return worker_url, worker_db
+
+
 # Default is fast SQLite in-memory. Override by exporting TEST_DATABASE_URL.
-TEST_DATABASE_URL = _normalize_async_database_url(os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:"))
+_RAW_TEST_DATABASE_URL = _normalize_async_database_url(
+    os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+)
+_USING_POSTGRES = _RAW_TEST_DATABASE_URL.startswith("postgresql")
+_POSTGRES_BASE_DATABASE_URL: str | None = _RAW_TEST_DATABASE_URL if _USING_POSTGRES else None
+_POSTGRES_WORKER_DB_NAME: str | None = None
+if _USING_POSTGRES:
+    TEST_DATABASE_URL, _POSTGRES_WORKER_DB_NAME = _derive_xdist_postgres_url(
+        _RAW_TEST_DATABASE_URL,
+        os.environ.get("PYTEST_XDIST_WORKER", ""),
+    )
+else:
+    TEST_DATABASE_URL = _RAW_TEST_DATABASE_URL
 os.environ["TEST_DATABASE_URL"] = TEST_DATABASE_URL
 # Ensure app settings and Alembic use the test database during test runs.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
@@ -42,9 +75,13 @@ from uuid import UUID
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
+from pwdlib import PasswordHash
+from pwdlib.hashers.argon2 import Argon2Hasher
+from pwdlib.hashers.bcrypt import BcryptHasher
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool, StaticPool
 from syrupy.assertion import SnapshotAssertion
 from syrupy.extensions.amber import AmberSnapshotExtension
 from syrupy.location import PyTestLocation
@@ -64,7 +101,25 @@ from app.models.user import AccessScope
 from tests.backend.pytest._app_state_test_support import StatePatch
 
 _ALEMBIC_INI_PATH = _BACKEND_ROOT / "alembic.ini"
-_USING_POSTGRES = TEST_DATABASE_URL.startswith("postgresql")
+# Existing SQLite test fixtures intentionally insert detached synthetic FK IDs
+# (e.g., test_vendors.py::test_vendors_list_scoping_includes_cross_department_owner,
+# test_controls.py::test_control_linked_risks_show_direct_owner_risk_and_redact_hidden_risk),
+# so keep SQLite's default PRAGMA foreign_keys=OFF semantics; Postgres enforces FKs in CI.
+_SQLITE_FOREIGN_KEYS_ENABLED = False
+_POSTGRES_DIRTY: list[bool] = [True]
+
+_PROD_KDF_TEST_FILES = frozenset(
+    {
+        "test_auth_password_hardening.py",
+        "test_local_identity.py",
+        "test_local_identity_postgres.py",
+        "test_native_credential_closeout_gaps.py",
+    }
+)
+_FAST_TEST_PASSWORD_HASHER = PasswordHash((Argon2Hasher(memory_cost=8, time_cost=1, parallelism=1), BcryptHasher()))
+_FAST_TEST_DUMMY_PASSWORD_HASH = _FAST_TEST_PASSWORD_HASHER.hash(secrets.token_urlsafe(32))
+_PROD_PASSWORD_HASHER = PasswordHash((Argon2Hasher(memory_cost=65536, time_cost=3, parallelism=1), BcryptHasher()))
+_PROD_DUMMY_PASSWORD_HASH: str | None = None
 
 
 @dataclass(frozen=True)
@@ -74,32 +129,19 @@ class AlembicLiveDb:
     head_revision: str | None
 
 
-@pytest.fixture
-def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[AlembicLiveDb, None, None]:
-    """Create a disposable migration-versioned DB and report revision state.
-
-    SQLite cannot execute several historical ALTER CONSTRAINT migrations. The fast
-    harness therefore creates metadata and stamps the disposable DB at head. The
-    Postgres gate remains responsible for exercising the real Alembic migration
-    chain against a production-like dialect.
-    """
+@pytest.fixture(scope="session")
+def _alembic_live_db_template(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str | None]:
+    """Create and stamp one reusable SQLite template DB at Alembic head per pytest session."""
     from alembic.config import Config
-    from alembic.runtime.migration import MigrationContext
     from alembic.script import ScriptDirectory
 
-    from app.core.settings import get_settings
-
-    db_path = tmp_path / "riskhub-alembic-live.db"
-    database_url = f"sqlite:///{db_path}"
-    monkeypatch.setenv("DATABASE_URL", database_url)
-    monkeypatch.setenv("TEST_DATABASE_URL", database_url.replace("sqlite://", "sqlite+aiosqlite://", 1))
-    get_settings.cache_clear()
-
+    template_dir = tmp_path_factory.mktemp("alembic_live_template")
+    template_path = template_dir / "riskhub-alembic-live-template.db"
     alembic_cfg = Config(str(_ALEMBIC_INI_PATH))
     script = ScriptDirectory.from_config(alembic_cfg)
     head_revision = script.get_current_head()
 
-    engine = create_engine(database_url)
+    engine = create_engine(f"sqlite:///{template_path}")
     try:
         with engine.begin() as connection:
             Base.metadata.create_all(connection)
@@ -109,6 +151,40 @@ def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generato
                 text("INSERT INTO alembic_version (version_num) VALUES (:revision)"),
                 {"revision": head_revision},
             )
+    finally:
+        engine.dispose()
+    return template_path, head_revision
+
+
+@pytest.fixture
+def alembic_live_db(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    _alembic_live_db_template: tuple[Path, str | None],
+) -> Generator[AlembicLiveDb, None, None]:
+    """Create a disposable migration-versioned DB and report revision state.
+
+    SQLite cannot execute several historical ALTER CONSTRAINT migrations. The fast
+    harness therefore creates metadata and stamps the disposable DB at head. The
+    Postgres gate remains responsible for exercising the real Alembic migration
+    chain against a production-like dialect.
+    """
+    import shutil
+
+    from alembic.runtime.migration import MigrationContext
+
+    from app.core.settings import get_settings
+
+    template_path, head_revision = _alembic_live_db_template
+    db_path = tmp_path / "riskhub-alembic-live.db"
+    shutil.copy2(template_path, db_path)
+    database_url = f"sqlite:///{db_path}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("TEST_DATABASE_URL", database_url.replace("sqlite://", "sqlite+aiosqlite://", 1))
+    get_settings.cache_clear()
+
+    engine = create_engine(database_url)
+    try:
         with engine.connect() as connection:
             current_revision = MigrationContext.configure(connection).get_current_revision()
         yield AlembicLiveDb(
@@ -239,18 +315,36 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         "contract: Architecture, documentation, and repository invariant-lock tests",
     )
+    config.addinivalue_line(
+        "markers",
+        "prod_kdf: Tests that require production Argon2id password hashing parameters",
+    )
 
 
-@pytest.fixture(scope="session")
-def event_loop() -> Generator:
-    """Create an instance of the default event loop for the test session."""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    yield loop
-    loop.run_until_complete(loop.shutdown_asyncgens())
-    loop.run_until_complete(loop.shutdown_default_executor())
-    loop.close()
-    asyncio.set_event_loop(None)
+def _get_prod_dummy_password_hash() -> str:
+    global _PROD_DUMMY_PASSWORD_HASH
+    if _PROD_DUMMY_PASSWORD_HASH is None:
+        _PROD_DUMMY_PASSWORD_HASH = _PROD_PASSWORD_HASHER.hash(secrets.token_urlsafe(32))
+    return _PROD_DUMMY_PASSWORD_HASH
+
+
+@pytest.fixture(autouse=True)
+def _configure_test_password_kdf(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Use fast Argon2id in ordinary tests; restore production cost for policy-pin suites."""
+    from app.core import security
+
+    use_prod_kdf = (
+        request.path.name in _PROD_KDF_TEST_FILES or request.node.get_closest_marker("prod_kdf") is not None
+    )
+    if use_prod_kdf:
+        monkeypatch.setattr(security, "password_hasher", _PROD_PASSWORD_HASHER)
+        monkeypatch.setattr(security, "DUMMY_PASSWORD_HASH", _get_prod_dummy_password_hash())
+    else:
+        monkeypatch.setattr(security, "password_hasher", _FAST_TEST_PASSWORD_HASHER)
+        monkeypatch.setattr(security, "DUMMY_PASSWORD_HASH", _FAST_TEST_DUMMY_PASSWORD_HASH)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
@@ -262,7 +356,6 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if os.getenv("PYTEST_THREAD_DEBUG") != "1":
         return
 
-    import sys
     import threading
     import traceback
 
@@ -279,8 +372,130 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
                 traceback.print_stack(frame)
 
 
-@pytest_asyncio.fixture(scope="session", autouse=True)
-async def _dispose_app_engine_at_session_end(event_loop) -> AsyncGenerator[None, None]:
+def _sync_psycopg_dsn(url_str: str, *, database: str | None = None) -> str:
+    parsed = make_url(url_str)
+    if database is not None:
+        parsed = parsed.set(database=database)
+    return parsed.set(drivername="postgresql").render_as_string(hide_password=False)
+
+
+def _run_alembic_upgrade_head(database_url: str) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    from app.core.config import get_settings
+
+    previous_database_url = os.environ.get("DATABASE_URL")
+    os.environ["DATABASE_URL"] = database_url
+    get_settings.cache_clear()
+    try:
+        # No ini file: with one, env.py calls logging.config.fileConfig(), which disables every
+        # logger that already exists. The app is imported by then, so caplog would see no app logs
+        # for the whole Postgres session.
+        alembic_cfg = Config()
+        alembic_cfg.set_main_option("script_location", str(_BACKEND_ROOT / "alembic"))
+        command.upgrade(alembic_cfg, "head")
+    finally:
+        if previous_database_url is None:
+            os.environ.pop("DATABASE_URL", None)
+        else:
+            os.environ["DATABASE_URL"] = previous_database_url
+        get_settings.cache_clear()
+
+
+def _is_postgres_at_alembic_head(database_url: str) -> bool:
+    import psycopg
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    alembic_cfg = Config()
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_ROOT / "alembic"))
+    heads = set(ScriptDirectory.from_config(alembic_cfg).get_heads())
+    if not heads:
+        return False
+    try:
+        with psycopg.connect(_sync_psycopg_dsn(database_url), autocommit=True) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT version_num FROM alembic_version")
+                current = {row[0] for row in cur.fetchall()}
+        return current == heads
+    except psycopg.Error:
+        return False
+
+
+def _clone_worker_postgres_db(base_url: str, worker_db: str) -> None:
+    import time
+
+    import psycopg
+    from psycopg import sql
+
+    base_db = make_url(base_url).database
+    if not base_db:
+        raise RuntimeError("TEST_DATABASE_URL must include a database name for PostgreSQL xdist isolation")
+    admin_dsn = _sync_psycopg_dsn(base_url, database="postgres")
+    with psycopg.connect(admin_dsn, autocommit=True) as admin_conn:
+        with admin_conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_lock(hashtext('riskhub_pytest_xdist_bootstrap'))")
+        try:
+            if not _is_postgres_at_alembic_head(base_url):
+                _run_alembic_upgrade_head(base_url)
+            with admin_conn.cursor() as cur:
+                cur.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(worker_db)))
+            cloned = False
+            for attempt in range(5):
+                try:
+                    with admin_conn.cursor() as cur:
+                        cur.execute(
+                            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                                sql.Identifier(worker_db),
+                                sql.Identifier(base_db),
+                            )
+                        )
+                    cloned = True
+                    break
+                except psycopg.errors.ObjectInUse:
+                    if attempt < 4:
+                        time.sleep(0.25)
+            if not cloned:
+                with admin_conn.cursor() as cur:
+                    cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(worker_db)))
+                _run_alembic_upgrade_head(TEST_DATABASE_URL)
+        finally:
+            with admin_conn.cursor() as cur:
+                cur.execute("SELECT pg_advisory_unlock(hashtext('riskhub_pytest_xdist_bootstrap'))")
+
+
+def _drop_worker_postgres_db(base_url: str, worker_db: str) -> None:
+    import psycopg
+    from psycopg import sql
+
+    admin_dsn = _sync_psycopg_dsn(base_url, database="postgres")
+    with psycopg.connect(admin_dsn, autocommit=True) as admin_conn:
+        with admin_conn.cursor() as cur:
+            cur.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(worker_db)))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def migrate_postgres_db() -> Generator[None, None, None]:
+    """Apply Alembic migrations once per test session (and clone per-worker DB under xdist)."""
+    if not _USING_POSTGRES or _POSTGRES_BASE_DATABASE_URL is None:
+        yield
+        return
+
+    if _POSTGRES_WORKER_DB_NAME is not None:
+        _clone_worker_postgres_db(_POSTGRES_BASE_DATABASE_URL, _POSTGRES_WORKER_DB_NAME)
+        try:
+            yield
+        finally:
+            _drop_worker_postgres_db(_POSTGRES_BASE_DATABASE_URL, _POSTGRES_WORKER_DB_NAME)
+        return
+
+    _run_alembic_upgrade_head(_POSTGRES_BASE_DATABASE_URL)
+    yield
+
+
+@pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)
+async def _dispose_app_engine_at_session_end(migrate_postgres_db: None) -> AsyncGenerator[None, None]:
     """
     Ensure the app-global SQLAlchemy engine is disposed at end-of-session.
 
@@ -295,13 +510,111 @@ async def _dispose_app_engine_at_session_end(event_loop) -> AsyncGenerator[None,
         await db_engine.dispose()
 
 
-@pytest_asyncio.fixture(scope="function")
-async def async_engine():
-    """Create async engine for each test."""
+def _configure_sqlite_savepoint_listeners(engine: AsyncEngine, *, enable_foreign_keys: bool = False) -> None:
+    """Disable sqlite3 implicit transactions so SAVEPOINT rollbacks cannot leak committed rows."""
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _on_connect(dbapi_connection: Any, _connection_record: Any) -> None:
+        dbapi_connection.isolation_level = None
+        if enable_foreign_keys:
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("PRAGMA foreign_keys=ON")
+            finally:
+                cursor.close()
+
+    @event.listens_for(engine.sync_engine, "begin")
+    def _on_begin(conn: Any) -> None:
+        conn.exec_driver_sql("BEGIN")
+
+
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def _sqlite_session_engine() -> AsyncGenerator[AsyncEngine | None, None]:
+    """Create and initialize one shared in-memory SQLite engine for the pytest session."""
     if _USING_POSTGRES:
-        engine = create_async_engine(TEST_DATABASE_URL)
+        yield None
+        return
+
+    engine = create_async_engine(
+        TEST_DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    _configure_sqlite_savepoint_listeners(engine, enable_foreign_keys=_SQLITE_FOREIGN_KEYS_ENABLED)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    try:
         yield engine
+    finally:
         await engine.dispose()
+
+
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def _postgres_session_engine(
+    migrate_postgres_db: None,
+) -> AsyncGenerator[tuple[AsyncEngine, asyncio.AbstractEventLoop] | None, None]:
+    """Reuse one pooled AsyncEngine for session-loop PostgreSQL tests."""
+    if not _USING_POSTGRES:
+        yield None
+        return
+
+    engine = create_async_engine(TEST_DATABASE_URL)
+    loop = asyncio.get_running_loop()
+    try:
+        yield (engine, loop)
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def _postgres_nullpool_engine(migrate_postgres_db: None) -> Generator[AsyncEngine | None, None, None]:
+    """Loop-independent AsyncEngine fallback when tests run on function-scoped event loops."""
+    if not _USING_POSTGRES:
+        yield None
+        return
+
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+    yield engine
+
+
+def _resolve_postgres_engine(
+    session_bundle: tuple[AsyncEngine, asyncio.AbstractEventLoop] | None,
+    nullpool_engine: AsyncEngine | None,
+) -> AsyncEngine:
+    if session_bundle is not None:
+        engine, session_loop = session_bundle
+        if asyncio.get_running_loop() is session_loop:
+            return engine
+    assert nullpool_engine is not None
+    return nullpool_engine
+
+
+async def _truncate_postgres_tables(engine: AsyncEngine) -> None:
+    from psycopg import sql
+
+    tables = [sql.Identifier(table.name) for table in Base.metadata.sorted_tables]
+    if not tables:
+        return
+    truncate = sql.SQL("TRUNCATE TABLE {} RESTART IDENTITY CASCADE").format(sql.SQL(", ").join(tables))
+    async with engine.begin() as conn:
+        await conn.exec_driver_sql(truncate.as_string())
+
+
+@pytest_asyncio.fixture(scope="function")
+async def async_engine(
+    _postgres_session_engine: tuple[AsyncEngine, asyncio.AbstractEventLoop] | None,
+    _postgres_nullpool_engine: AsyncEngine | None,
+) -> AsyncGenerator[AsyncEngine, None]:
+    """Provide an isolated AsyncEngine for tests that explicitly manage independent sessions."""
+    if _USING_POSTGRES:
+        engine = _resolve_postgres_engine(_postgres_session_engine, _postgres_nullpool_engine)
+        if _POSTGRES_DIRTY[0]:
+            await _truncate_postgres_tables(engine)
+        _POSTGRES_DIRTY[0] = True
+        try:
+            yield engine
+        finally:
+            _POSTGRES_DIRTY[0] = True
         return
 
     engine = create_async_engine(
@@ -313,51 +626,96 @@ async def async_engine():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    yield engine
+    try:
+        yield engine
+    finally:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+        await engine.dispose()
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
 
-    await engine.dispose()
+@pytest.fixture(scope="function")
+def _direct_async_engine(request: pytest.FixtureRequest) -> AsyncEngine | None:
+    """Resolve ``async_engine`` outside the running event loop only when requested by the test."""
+    if "async_engine" in request.fixturenames:
+        return request.getfixturevalue("async_engine")
+    return None
 
 
-@pytest.fixture(scope="session", autouse=True)
-def migrate_postgres_db() -> None:
-    """Apply Alembic migrations once per test session when using PostgreSQL."""
-    if not _USING_POSTGRES:
-        return
+def _clear_test_caches() -> None:
+    from app.services._ict_register_lifecycle import dq_cache
 
-    from alembic import command
-    from alembic.config import Config
-
-    # No ini file: with one, env.py calls logging.config.fileConfig(), which disables every
-    # logger that already exists. The app is imported by then, so caplog would see no app logs
-    # for the whole Postgres session.
-    alembic_cfg = Config()
-    alembic_cfg.set_main_option("script_location", str(_BACKEND_ROOT / "alembic"))
-    command.upgrade(alembic_cfg, "head")
+    dq_cache._cache.clear()
+    dq_cache._revision_locks.clear()
 
 
 @pytest_asyncio.fixture(scope="function")
-async def db_session(async_engine) -> AsyncGenerator[AsyncSession, None]:
-    """Create a new database session for each test."""
-    async_session_maker = async_sessionmaker(
-        async_engine,
-        class_=AsyncSession,
-        expire_on_commit=False,
-    )
+async def db_session(
+    _direct_async_engine: AsyncEngine | None,
+    _sqlite_session_engine: AsyncEngine | None,
+    _postgres_session_engine: tuple[AsyncEngine, asyncio.AbstractEventLoop] | None,
+    _postgres_nullpool_engine: AsyncEngine | None,
+) -> AsyncGenerator[AsyncSession, None]:
+    """Create a new database session for each test.
 
-    async with async_session_maker() as session:
+    Single-session tests run inside an outer transaction with SAVEPOINT rollback
+    against a session-scoped engine. Tests requesting ``async_engine`` directly
+    keep isolated SQLite engines or PostgreSQL ``TRUNCATE`` isolation.
+    """
+    _clear_test_caches()
+    try:
+        if _direct_async_engine is not None:
+            maker = async_sessionmaker(
+                _direct_async_engine,
+                class_=AsyncSession,
+                expire_on_commit=False,
+            )
+            async with maker() as session:
+                yield session
+            return
+
         if _USING_POSTGRES:
-            from psycopg import sql
+            engine = _resolve_postgres_engine(_postgres_session_engine, _postgres_nullpool_engine)
+            if _POSTGRES_DIRTY[0]:
+                await _truncate_postgres_tables(engine)
+                _POSTGRES_DIRTY[0] = False
+            async with engine.connect() as conn:
+                outer_tx = await conn.begin()
+                session = AsyncSession(
+                    bind=conn,
+                    expire_on_commit=False,
+                    join_transaction_mode="create_savepoint",
+                )
+                try:
+                    yield session
+                finally:
+                    await session.close()
+                    if outer_tx.is_active:
+                        await outer_tx.rollback()
+            return
 
-            tables = [sql.Identifier(table.name) for table in Base.metadata.sorted_tables]
-            if tables:
-                truncate = sql.SQL("TRUNCATE TABLE {} RESTART IDENTITY CASCADE").format(sql.SQL(", ").join(tables))
-                connection = await session.connection()
-                await connection.exec_driver_sql(truncate.as_string())
-                await session.commit()
-        yield session
+        assert _sqlite_session_engine is not None
+        async with _sqlite_session_engine.connect() as conn:
+            outer_tx = await conn.begin()
+            session = AsyncSession(
+                bind=conn,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            try:
+                yield session
+            finally:
+                try:
+                    await session.close()
+                finally:
+                    if outer_tx.is_active:
+                        await outer_tx.rollback()
+                    raw = await conn.get_raw_connection()
+                    driver_conn = getattr(raw, "driver_connection", None)
+                    if driver_conn is not None and getattr(driver_conn, "in_transaction", False):
+                        await driver_conn.rollback()
+    finally:
+        _clear_test_caches()
 
 
 # Entity factories

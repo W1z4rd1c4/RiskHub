@@ -29,6 +29,8 @@ def _is_commit_call(node: ast.AST) -> bool:
 
 
 def _commit_lines(source: str) -> list[int]:
+    if "commit" not in source:
+        return []
     return [node.lineno for node in ast.walk(ast.parse(source)) if _is_commit_call(node)]
 
 

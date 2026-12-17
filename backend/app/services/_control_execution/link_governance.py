@@ -63,8 +63,8 @@ async def list_control_risk_links(
         .scalars()
         .all()
     )
-    visible_links = await redact_links_for_visible_risks(db, current_user=current_user, links=links)
     context = await _ctx(db)
+    visible_links = await redact_links_for_visible_risks(db, current_user=current_user, links=links)
     return [ControlRiskLinkOutcome(link=link, monitoring_context=context) for link in visible_links]
 
 

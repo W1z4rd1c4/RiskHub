@@ -15,7 +15,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
+import { promoteJsxA11yWarnToError } from '../../eslint.config.js';
 import {
   evaluateZeroPolicy,
   parseEmptyBaseline,
@@ -29,6 +33,39 @@ const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const rulePrefix = 'jsx-a11y/';
 const baselineRelPath = path.join('scripts', 'a11y', 'jsx-a11y-baseline.json');
 const suppressionsRelPath = 'eslint-suppressions.json';
+
+const jsxA11yBaselineRules = Object.fromEntries(
+  Object.entries(jsxA11y.flatConfigs.recommended.rules).map(([rule, value]) => [
+    rule,
+    promoteJsxA11yWarnToError(value),
+  ]),
+);
+
+const syntaxOnlyJsxA11yConfig = [
+  {
+    ignores: ['dist/**'],
+  },
+  {
+    linterOptions: {
+      noInlineConfig: true,
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      globals: globals.browser,
+      parser: tseslint.parser,
+      parserOptions: {
+        ecmaFeatures: { jsx: true },
+      },
+    },
+    plugins: {
+      'jsx-a11y': jsxA11y,
+    },
+    rules: jsxA11yBaselineRules,
+  },
+];
 
 function flagValue(name) {
   const index = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
@@ -61,12 +98,26 @@ async function resolveRoot() {
 }
 
 async function collectFindings(root) {
+  const useCache = flagValue('--root') === null;
   const eslint = new ESLint({
     cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: syntaxOnlyJsxA11yConfig,
     errorOnUnmatchedPattern: false,
     allowInlineConfig: false,
+    cache: useCache,
+    cacheLocation: useCache ? path.join(root, 'node_modules', '.cache', 'eslint', 'a11y') : undefined,
   });
   const results = await eslint.lintFiles(['src']);
+  const fatalErrors = results.flatMap((result) => {
+    const file = path.relative(root, result.filePath).replaceAll(path.sep, '/');
+    return result.messages
+      .filter((message) => message.fatal)
+      .map((message) => `${file}:${message.line ?? 0}:${message.column ?? 0} ${message.message}`);
+  });
+  if (fatalErrors.length > 0) {
+    throw new Error(`jsx-a11y syntax-only parse failure(s): ${fatalErrors.join('; ')}`);
+  }
   return results.flatMap((result) => {
     const file = path.relative(root, result.filePath).replaceAll(path.sep, '/');
     return result.messages

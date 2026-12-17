@@ -570,6 +570,7 @@ async def test_refresh_rejects_sessions_with_less_than_minimum_remaining_lifetim
 @pytest.mark.asyncio
 async def test_refresh_endpoint_revokes_rotated_child_on_stale_replay(
     refresh_client: AsyncClient,
+    async_engine: AsyncEngine,
     db_session: AsyncSession,
     test_user: User,
     monkeypatch,

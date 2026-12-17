@@ -15,7 +15,7 @@ export default defineConfig([
     basePath: path.resolve(import.meta.dirname, ".."),
     files: [
       "tests/frontend/**/*.{ts,tsx}",
-      "frontend/{vitest.config,vitest.setup,playwright.config,playwright.notifications.config}.ts",
+      "frontend/{vitest.config,vitest.setup,vitest.setup.node,playwright.config,playwright.notifications.config}.ts",
     ],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
     linterOptions: { noInlineConfig: true },

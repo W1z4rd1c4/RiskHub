@@ -1,7 +1,48 @@
+import './vitest.setup.node';
 import '@testing-library/jest-dom/vitest';
+import {
+    Blob as NodeBlob,
+    File as NodeFile,
+} from 'node:buffer';
+import {
+    ReadableStream as NodeReadableStream,
+    TransformStream as NodeTransformStream,
+    WritableStream as NodeWritableStream,
+} from 'node:stream/web';
 import { cleanup } from '@testing-library/react';
-import './src/i18n';
 import type { server } from '@test/mocks/server';
+import './src/i18n';
+
+// vmThreads + jsdom omits Web Streams globals that MSW and undici require,
+// and exposes a separate jsdom Blob/File constructor from the Node undici fetch realm.
+const ensureGlobal = (name: string, value: unknown) => {
+    if (typeof Reflect.get(globalThis, name) === 'undefined') {
+        Object.defineProperty(globalThis, name, {
+            value,
+            configurable: true,
+            writable: true,
+        });
+    }
+};
+
+ensureGlobal('ReadableStream', NodeReadableStream);
+ensureGlobal('TransformStream', NodeTransformStream);
+ensureGlobal('WritableStream', NodeWritableStream);
+
+if (typeof globalThis.Blob !== 'undefined' && !(new NodeBlob([]) instanceof globalThis.Blob)) {
+    Object.defineProperty(globalThis, 'Blob', {
+        value: NodeBlob,
+        configurable: true,
+        writable: true,
+    });
+    if (typeof NodeFile !== 'undefined') {
+        Object.defineProperty(globalThis, 'File', {
+            value: NodeFile,
+            configurable: true,
+            writable: true,
+        });
+    }
+}
 
 class StorageMock {
     private store = new Map<string, string>();
@@ -60,6 +101,48 @@ if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !=
     Element.prototype.scrollIntoView = () => {};
 }
 
+type GlobalWithTestCleanupHooks = typeof globalThis & {
+    __RISKHUB_MSW_SERVER__?: typeof server;
+    __RISKHUB_RESET_SESSION_STORE__?: () => void;
+    __RISKHUB_RESET_AUTH_CONFIG__?: () => void;
+    __RISKHUB_CLEANUP_QUERY_CLIENTS__?: () => Promise<void>;
+};
+
+const nativeFetch = globalThis.fetch;
+let mswServer: typeof server | null = null;
+let mswBootPromise: Promise<typeof globalThis.fetch> | null = null;
+let mswFetch: typeof globalThis.fetch | null = null;
+
+async function ensureMswListening(): Promise<typeof globalThis.fetch> {
+    if (mswFetch) {
+        return mswFetch;
+    }
+    if (!mswBootPromise) {
+        mswBootPromise = (async () => {
+            const currentFetch = globalThis.fetch;
+            const mod = await import('@test/mocks/server');
+            mswServer = mod.server;
+            // Restore nativeFetch while MSW attaches its interceptor so MSW wraps
+            // the underlying fetch rather than this lazy shim or a test spy.
+            globalThis.fetch = nativeFetch;
+            mswServer.listen({ onUnhandledRequest: 'error' });
+            mswFetch = globalThis.fetch;
+            if (currentFetch !== lazyMswFetch) {
+                globalThis.fetch = currentFetch;
+            }
+            return mswFetch;
+        })();
+    }
+    return mswBootPromise;
+}
+
+const lazyMswFetch: typeof globalThis.fetch = async (input, init) => {
+    const activeFetch = mswFetch ?? (await ensureMswListening());
+    return activeFetch(input, init);
+};
+
+globalThis.fetch = lazyMswFetch;
+
 afterEach(async () => {
     cleanup();
     if (typeof localStorage !== 'undefined') {
@@ -68,23 +151,21 @@ afterEach(async () => {
     if (typeof sessionStorage !== 'undefined') {
         sessionStorage.clear();
     }
-    const sessionStore = await import('./src/services/session/store');
-    sessionStore.__resetSessionStoreForTests();
+    const testGlobals = globalThis as GlobalWithTestCleanupHooks;
+    testGlobals.__RISKHUB_RESET_SESSION_STORE__?.();
     // Clear auth config cache between tests to avoid cross-test leakage.
-    const mod = await import('./src/services/authConfig');
-    mod.clearAuthConfigCache();
-    const queryClientMod = await import('../tests/frontend/unit/src/test/queryClient');
-    await queryClientMod.cleanupTestQueryClients();
+    testGlobals.__RISKHUB_RESET_AUTH_CONFIG__?.();
+    if (testGlobals.__RISKHUB_CLEANUP_QUERY_CLIENTS__) {
+        await testGlobals.__RISKHUB_CLEANUP_QUERY_CLIENTS__();
+    }
+    const activeServer = mswServer ?? testGlobals.__RISKHUB_MSW_SERVER__;
+    activeServer?.resetHandlers();
 });
 
-let mswServer: typeof server | null = null;
-
-beforeAll(async () => {
-    // Import MSW server lazily so our localStorage mock is installed first.
-    const mod = await import('@test/mocks/server');
-    mswServer = mod.server;
-    mswServer.listen({ onUnhandledRequest: 'error' });
+afterAll(() => {
+    mswServer?.close();
+    mswServer = null;
+    mswBootPromise = null;
+    mswFetch = null;
+    globalThis.fetch = nativeFetch;
 });
-
-afterEach(() => mswServer?.resetHandlers());
-afterAll(() => mswServer?.close());

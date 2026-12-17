@@ -17,9 +17,9 @@ import pytest
 
 from tests.backend.pytest.architecture._private_api_boundary import (
     caller_violations,
-    copy_scanned_folders,
     load_surfaces,
     move_implementation,
+    overlay_move_sandbox,
     violations,
 )
 
@@ -51,8 +51,8 @@ def _defines(module: Path, name: str) -> bool:
 def test_moving_inbox_operations_to_a_new_leaf_keeps_callers_and_declaration(tmp_path: Path) -> None:
     """Tolerated internal move: only the package's own binding changes; callers stay legal."""
     sandbox = tmp_path / "repo"
-    copy_scanned_folders(ROOT, sandbox)
     package = "app.services._notification_inbox"
+    overlay_move_sandbox(ROOT, sandbox, package, include_scanned_folders=True)
     before = _binding_targets(sandbox, package)
     moved = move_implementation(sandbox, package, "list_notification_inbox")
     assert load_surfaces(sandbox) == load_surfaces(ROOT)

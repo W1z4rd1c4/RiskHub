@@ -2,6 +2,7 @@
 
 import ast
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -9,12 +10,22 @@ import pytest
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[4]
+_RELEVANT_IDENTIFIERS = (
+    "identity_field_owners",
+    "ensure_identity_field_update_allowed",
+    "access_user_capabilities",
+    "can_authenticate_user",
+    "lock_identity_transition",
+    "lock_refresh_rotation_user",
+)
 
 
 def assert_identity_contract(sources):
     owners = []
     consumers = set()
     for path, source in sources.items():
+        if not any(token in source for token in _RELEVANT_IDENTIFIERS):
+            continue
         tree = ast.parse(source)
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -35,11 +46,16 @@ def assert_identity_contract(sources):
     assert consumers == {"ensure_identity_field_update_allowed", "access_user_capabilities"}
 
 
-def sources():
+@lru_cache(maxsize=1)
+def _cached_sources() -> dict[str, str]:
     paths = subprocess.check_output(
         ["git", "ls-files", "--", "backend/**/*.py", "scripts/**/*.py"], cwd=ROOT, text=True
     ).splitlines()
     return {path: (ROOT / path).read_text() for path in paths}
+
+
+def sources():
+    return dict(_cached_sources())
 
 
 def test_one_ownership_answer_and_explicit_eligibility_context():

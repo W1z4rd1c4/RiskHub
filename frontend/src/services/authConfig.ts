@@ -25,3 +25,11 @@ export function clearAuthConfigCache(): void {
     authConfigInFlight = null;
     setStrictCapabilitiesEnabled(false);
 }
+
+type TestGlobalWithAuthConfigReset = typeof globalThis & {
+    __RISKHUB_RESET_AUTH_CONFIG__?: () => void;
+};
+
+if (import.meta.env.MODE === 'test') {
+    (globalThis as TestGlobalWithAuthConfigReset).__RISKHUB_RESET_AUTH_CONFIG__ = clearAuthConfigCache;
+}

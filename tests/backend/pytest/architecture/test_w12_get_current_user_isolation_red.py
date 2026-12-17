@@ -17,7 +17,10 @@ def test_get_current_user_imports_only_inside_allowed_files() -> None:
         rel = str(path.relative_to(REPO_ROOT))
         if rel in ALLOWED:
             continue
-        tree = ast.parse(path.read_text())
+        source = path.read_text()
+        if "get_current_user" not in source:
+            continue
+        tree = ast.parse(source)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module == "app.core.security":
                 if any(alias.name == "get_current_user" for alias in node.names):

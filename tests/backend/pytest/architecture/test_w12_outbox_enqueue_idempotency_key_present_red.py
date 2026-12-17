@@ -36,7 +36,10 @@ def test_outbox_enqueue_calls_provide_non_empty_idempotency_key() -> None:
     call_count = 0
 
     for path in sorted(APP_ROOT.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        source = path.read_text(encoding="utf-8")
+        if "enqueue" not in source:
+            continue
+        tree = ast.parse(source, filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not _is_outbox_enqueue_call(node):
                 continue

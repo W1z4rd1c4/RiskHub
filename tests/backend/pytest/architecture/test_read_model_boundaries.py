@@ -11,6 +11,7 @@ from tests.backend.pytest._app_targets import app_module
 from tests.backend.pytest.architecture._private_api_boundary import (
     load_surfaces,
     move_implementation,
+    overlay_move_sandbox,
     violations,
 )
 
@@ -210,41 +211,38 @@ def test_monitoring_classifier_reexport_keeps_its_existing_population_owner():
         assert dependencies[derive] is getattr(_monitoring_status, derive)
 
 
-@pytest.mark.parametrize(
-    "package,exported",
-    [
-        ("app.services._dashboard_metrics", "build_dashboard_summary_metrics"),
-        ("app.services._monitoring_status", "apply_kri_monitoring_rows"),
-        ("app.services._quarterly_comparison", "build_quarterly_comparison"),
-    ],
+_READ_MODEL_MOVE_CASES = (
+    ("app.services._dashboard_metrics", "build_dashboard_summary_metrics"),
+    ("app.services._monitoring_status", "apply_kri_monitoring_rows"),
+    ("app.services._quarterly_comparison", "build_quarterly_comparison"),
 )
-def test_real_read_model_move_preserves_unchanged_public_journeys(
-    tmp_path, package, exported
-):
+_READ_MODEL_MOVE_RESULTS: dict[tuple[str, str], object] = {}
+
+
+def _run_read_model_move_case(base_dir: Path, package: str, exported: str):
     import os
-    import shutil
     import subprocess
     import sys
 
-    sandbox = tmp_path / "repo"
-    for directory in ("backend/app", "tests"):
-        shutil.copytree(
-            ROOT / directory,
-            sandbox / directory,
-            ignore=shutil.ignore_patterns("__pycache__", "results", "node_modules"),
-        )
-    shutil.copy2(ROOT / "backend/pytest.ini", sandbox / "backend/pytest.ini")
-    move_implementation(sandbox, package, exported)
-    assert load_surfaces(sandbox) == load_surfaces(ROOT)
+    sandbox = base_dir / package.rsplit(".", 1)[-1] / "repo"
     journeys = [
         "test_read_model_boundary_http.py",
         "test_dashboard.py",
         "test_kri_export_population_http.py",
     ]
+    overlay_move_sandbox(
+        ROOT,
+        sandbox,
+        package,
+        include_tests=True,
+        copy_files=tuple(f"tests/backend/pytest/{file}" for file in journeys),
+    )
+    move_implementation(sandbox, package, exported)
+    assert load_surfaces(sandbox) == load_surfaces(ROOT)
     for file in journeys:
         relative = Path("tests/backend/pytest") / file
         assert (sandbox / relative).read_bytes() == (ROOT / relative).read_bytes()
-    result = subprocess.run(
+    return subprocess.run(
         [
             sys.executable,
             "-m",
@@ -271,6 +269,36 @@ def test_real_read_model_move_preserves_unchanged_public_journeys(
         text=True,
         timeout=100,
     )
+
+
+@pytest.mark.parametrize("package,exported", _READ_MODEL_MOVE_CASES)
+def test_real_read_model_move_preserves_unchanged_public_journeys(
+    tmp_path_factory, request, package, exported
+):
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+
+    key = (package, exported)
+    if key not in _READ_MODEL_MOVE_RESULTS:
+        selected = [
+            (item.callspec.params["package"], item.callspec.params["exported"])
+            for item in request.session.items
+            if getattr(item, "originalname", None)
+            == "test_real_read_model_move_preserves_unchanged_public_journeys"
+            and hasattr(item, "callspec")
+        ]
+        cases = tuple(dict.fromkeys(selected)) if key in selected else (key,)
+        pending = [case for case in cases if case not in _READ_MODEL_MOVE_RESULTS]
+        if pending:
+            base_dir = tmp_path_factory.mktemp("read_model_moves")
+            with ThreadPoolExecutor(max_workers=min(len(pending), os.cpu_count() or 3)) as executor:
+                futures = {
+                    case: executor.submit(_run_read_model_move_case, base_dir, case[0], case[1])
+                    for case in pending
+                }
+                for case, future in futures.items():
+                    _READ_MODEL_MOVE_RESULTS[case] = future.result()
+    result = _READ_MODEL_MOVE_RESULTS[key]
     assert result.returncode == 0, result.stdout + result.stderr
     assert "19 passed" in result.stdout, result.stdout
 

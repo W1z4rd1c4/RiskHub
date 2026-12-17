@@ -9,9 +9,9 @@ import pytest
 from tests.backend.pytest.architecture._private_api_boundary import (
     SCANNED_FOLDERS,
     caller_violations,
-    copy_scanned_folders,
     load_surfaces,
     move_implementation,
+    overlay_move_sandbox,
     violations,
 )
 
@@ -23,7 +23,14 @@ ROOT = Path(__file__).resolve().parents[4]
 def test_moving_kri_history_governance_inside_the_package_keeps_callers_valid(tmp_path: Path) -> None:
     """Move a declared implementation module; only the package's own wiring changes."""
     sandbox = tmp_path / "repo"
-    copy_scanned_folders(ROOT, sandbox)
+    endpoint_rel = "backend/app/api/v1/endpoints/kris/history.py"
+    overlay_move_sandbox(
+        ROOT,
+        sandbox,
+        "app.services._kri_history",
+        include_scanned_folders=True,
+        copy_files=(endpoint_rel,),
+    )
     package = sandbox / "backend/app/services/_kri_history"
     moved = move_implementation(sandbox, "app.services._kri_history", "record_kri_value_governance")
     changed_outside_package = [
@@ -37,7 +44,7 @@ def test_moving_kri_history_governance_inside_the_package_keeps_callers_valid(tm
     assert caller_violations(sandbox) == []
 
     # A caller importing the relocated module directly still violates the boundary.
-    endpoint = sandbox / "backend/app/api/v1/endpoints/kris/history.py"
+    endpoint = sandbox / endpoint_rel
     endpoint.write_text(endpoint.read_text() + f"\nfrom app.services._kri_history.{moved.stem} import *\n")
     assert caller_violations(sandbox)
 

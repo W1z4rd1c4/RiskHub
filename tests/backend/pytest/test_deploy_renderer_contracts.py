@@ -1352,4 +1352,5 @@ def test_linux_templates_include_hardening_log_dir_redis_maxmemory_and_nginx_kee
         assert "proxy_pass http://riskhub_backend;" in nginx_text
         assert 'proxy_set_header Connection "";' in nginx_text
         assert "gzip on;" in nginx_text
-        assert "public, immutable, max-age=31536000" in nginx_text
+    assert "expires 1y;" in nginx_site
+    assert "public, immutable, max-age=31536000" in frontend_nginx

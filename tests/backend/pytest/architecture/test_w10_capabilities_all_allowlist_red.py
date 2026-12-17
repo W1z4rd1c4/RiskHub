@@ -64,6 +64,8 @@ def _declared_public_names() -> list[str]:
 
 def _consumed_capability_names(source: str) -> set[str]:
     """Names a production caller takes from the private package or its public facade."""
+    if "authorization_capabilities" not in source:
+        return set()
     tree = ast.parse(source)
     consumed: set[str] = set()
     module_aliases: set[str] = set()

@@ -10,6 +10,10 @@ on:
     branches: [main, develop, "feat/identity-group-*"]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   e2e-scope:
     name: Classify Playwright E2E Scope
@@ -84,11 +88,13 @@ jobs:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
           POSTGRES_DB: riskhub_test
+          POSTGRES_INITDB_ARGS: --nosync
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 5s
           --health-timeout 5s
           --health-retries 5
 
@@ -150,7 +156,10 @@ jobs:
 
       - name: Install Playwright FFmpeg
         working-directory: frontend
-        run: npx playwright install ffmpeg
+        run: |
+          if ! compgen -G "$HOME/.cache/ms-playwright/ffmpeg-*/INSTALLATION_COMPLETE" >/dev/null; then
+            npx playwright install ffmpeg
+          fi
 
       - name: Start backend
         working-directory: backend
@@ -227,8 +236,10 @@ jobs:
           if [ "$SYSTEM_CHROME_AVAILABLE" != "true" ]; then
             unset PLAYWRIGHT_CHROMIUM_CHANNEL
           fi
-          npm run e2e:a11y:collect
-          npm run e2e:dora:collect
+          if [ "$E2E_SHARD" = "1" ]; then
+            npm run e2e:a11y:collect
+            npm run e2e:dora:collect
+          fi
           npx playwright test -c playwright.config.ts --project=ci --workers=1 --shard="$E2E_SHARD/4"
 
       - name: Upload test results
@@ -316,11 +327,13 @@ jobs:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
           POSTGRES_DB: riskhub_test
+          POSTGRES_INITDB_ARGS: --nosync
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 5s
           --health-timeout 5s
           --health-retries 5
       redis:

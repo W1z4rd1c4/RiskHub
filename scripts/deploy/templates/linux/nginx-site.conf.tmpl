@@ -69,11 +69,8 @@ server {
     add_header Cache-Control $riskhub_dynamic_cache always;
 
     # Keep add_header out of the location so security headers remain inherited.
-    # Empty values omit the field, and without "always" nginx skips it on errors.
-    set $asset_cache_control "";
-    add_header Cache-Control $asset_cache_control;
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
-        set $asset_cache_control "public, immutable, max-age=31536000";
+        expires 1y;
         access_log off;
     }
 

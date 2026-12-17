@@ -16,9 +16,9 @@ from tests.backend.pytest._app_targets import app_module, app_object
 from tests.backend.pytest.architecture._private_api_boundary import (
     bound_object_violations,
     caller_violations,
-    copy_scanned_folders,
     load_surfaces,
     move_implementation,
+    overlay_move_sandbox,
     violations,
 )
 
@@ -31,7 +31,7 @@ NEW_ENDPOINT = "app.api.v1.endpoints.renamed_identity_route"
 def test_moving_orphan_resolution_plan_inside_the_package_is_tolerated(tmp_path: Path) -> None:
     """Rename the plan implementation without changing the repair adapter."""
     sandbox = tmp_path / "repo"
-    copy_scanned_folders(ROOT, sandbox)
+    overlay_move_sandbox(ROOT, sandbox, "app.services._orphaned_items", include_scanned_folders=True)
     moved = move_implementation(sandbox, "app.services._orphaned_items", "build_resolution_plan")
     caller = "backend/app/api/v1/endpoints/admin/orphans.py"
     assert (sandbox / caller).read_bytes() == (ROOT / caller).read_bytes()

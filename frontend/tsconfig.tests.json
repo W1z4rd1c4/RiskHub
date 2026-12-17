@@ -8,6 +8,7 @@
     "../tests/frontend/unit/src/**/*.ts",
     "../tests/frontend/unit/src/**/*.tsx",
     "src/env.d.ts",
-    "vitest.setup.ts"
+    "vitest.setup.ts",
+    "vitest.setup.node.ts"
   ]
 }

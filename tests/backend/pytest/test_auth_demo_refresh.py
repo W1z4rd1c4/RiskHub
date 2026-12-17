@@ -102,6 +102,7 @@ async def test_demo_login_issues_refresh_cookie_and_refreshes_session(
 @pytest.mark.asyncio
 async def test_demo_refresh_replay_revokes_rotated_child(
     demo_auth_client: AsyncClient,
+    async_engine,
     db_session: AsyncSession,
     test_user: User,
 ):

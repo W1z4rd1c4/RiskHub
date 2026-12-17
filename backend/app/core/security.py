@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 import secrets
 from datetime import timedelta
@@ -23,10 +24,17 @@ from app.db.session import get_db
 from app.models import Role, RolePermission, User
 
 # New credentials use Argon2id; bcrypt remains a bounded legacy verifier.
-password_hasher = PasswordHash((Argon2Hasher(memory_cost=65536, time_cost=3, parallelism=1), BcryptHasher()))
+_PRODUCTION_ARGON2_HASHER: Final = Argon2Hasher(memory_cost=65536, time_cost=3, parallelism=1)
+_USE_FAST_TEST_KDF: Final = os.environ.get("RISKHUB_FAST_TEST_KDF") == "1"
+password_hasher = PasswordHash(
+    (
+        Argon2Hasher(memory_cost=8, time_cost=1, parallelism=1) if _USE_FAST_TEST_KDF else _PRODUCTION_ARGON2_HASHER,
+        BcryptHasher(),
+    )
+)
 logger = logging.getLogger(__name__)
 # Use the current password policy for timing equalization, including after a cost change.
-DUMMY_PASSWORD_HASH: Final = password_hasher.hash(secrets.token_urlsafe(32))
+DUMMY_PASSWORD_HASH: str = password_hasher.hash(secrets.token_urlsafe(32))
 
 # Public JWT claim identifiers, shared by token creation and validation.
 ACCESS_TOKEN_TYPE: Final = "access"

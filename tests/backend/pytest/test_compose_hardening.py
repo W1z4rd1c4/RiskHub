@@ -192,7 +192,6 @@ def test_backend_dockerfile_healthcheck_sends_configured_host_header_and_sets_we
     env_overrides: dict[str, str],
     expected_host: str,
 ) -> None:
-    import sys
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -222,21 +221,28 @@ def test_backend_dockerfile_healthcheck_sends_configured_host_header_and_sets_we
             "http://localhost:8000/api/v1/livez",
             f"http://127.0.0.1:{server.server_port}/api/v1/livez",
         )
-        env = {k: v for k, v in os.environ.items() if k not in {"ALLOWED_HOSTS", "PUBLIC_URL"}}
-        env.update(env_overrides)
-        result = subprocess.run(
-            [sys.executable, "-c", retargeted],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        saved_env = {k: os.environ.get(k) for k in ("ALLOWED_HOSTS", "PUBLIC_URL")}
+        try:
+            for k in ("ALLOWED_HOSTS", "PUBLIC_URL"):
+                os.environ.pop(k, None)
+            os.environ.update(env_overrides)
+            exit_code: int | str | None = 0
+            try:
+                exec(compile(retargeted, "<dockerfile-healthcheck>", "exec"), {})
+            except SystemExit as exc:
+                exit_code = exc.code
+        finally:
+            for k, v in saved_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
 
-    assert result.returncode == 0, result.stderr
+    assert exit_code in (0, None), f"HEALTHCHECK exited with {exit_code}"
     assert len(received_hosts) == 1
     if expected_host == "localhost":
         assert received_hosts[0] == f"127.0.0.1:{server.server_port}"

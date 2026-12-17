@@ -980,7 +980,7 @@ def test_runtime_verifier_does_not_stringify_unknown_payload_types(
 @pytest.mark.postgres
 @pytest.mark.asyncio
 async def test_runtime_verifier_reads_committed_postgres_job_history(
-    tmp_path, db_session
+    tmp_path, db_session, async_engine
 ):
     from uuid import uuid4
 
@@ -988,7 +988,7 @@ async def test_runtime_verifier_reads_committed_postgres_job_history(
 
     from app.models.scheduler_job_run import SchedulerJobRun
 
-    if db_session.bind.dialect.name != "postgresql":
+    if async_engine.dialect.name != "postgresql":
         pytest.skip("requires the isolated PostgreSQL test database")
     instant = datetime(
         2026, 10, 11, 3, 2, 3, 456789, tzinfo=timezone(timedelta(hours=2))
@@ -1015,7 +1015,7 @@ async def test_runtime_verifier_reads_committed_postgres_job_history(
     script.write_text(_runtime_verifier_python(), encoding="utf-8")
     database_file = tmp_path / "test_database_url"
     database_file.write_text(
-        db_session.bind.url.render_as_string(hide_password=False), encoding="utf-8"
+        async_engine.url.render_as_string(hide_password=False), encoding="utf-8"
     )
     database_file.chmod(0o600)
     process = None

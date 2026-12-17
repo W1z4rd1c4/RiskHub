@@ -2129,10 +2129,9 @@ async def test_dq_violations_endpoint_paginates_the_viewers_visible_rows(
 
 @pytest.mark.asyncio
 async def test_dq_evaluation_is_single_flight_cached_and_invalidated_by_mutation(
-    client_factory, db_session, test_user_cro: User
+    client_factory, db_session, async_engine, test_user_cro: User
 ):
-    engine = db_session.bind
-    assert engine is not None
+    engine = async_engine
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def fresh_session():

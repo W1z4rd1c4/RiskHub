@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextvars import ContextVar
 from unittest.mock import AsyncMock
 
 import pytest
@@ -64,7 +65,7 @@ from app.services._governed_mutations.process_identity import (
 from app.services.outbox.handlers import approvals as approval_handlers
 from app.services.outbox.payloads import ApprovalRequestCreatedPayload
 
-_ACCOUNTABILITY: dict[str, int] = {}
+_ACCOUNTABILITY: ContextVar[dict[str, int]] = ContextVar("_ACCOUNTABILITY", default={})
 
 
 async def _directly_corrupt_proposal(
@@ -81,12 +82,16 @@ async def _directly_corrupt_proposal(
 @pytest_asyncio.fixture(autouse=True)
 async def process_accountability(test_user_cro: User, test_department: Department):
     """Give every Process write a real active owner and Department."""
-    _ACCOUNTABILITY.update(
-        process_owner_user_id=test_user_cro.id,
-        owning_department_id=test_department.id,
+    token = _ACCOUNTABILITY.set(
+        {
+            "process_owner_user_id": test_user_cro.id,
+            "owning_department_id": test_department.id,
+        }
     )
-    yield
-    _ACCOUNTABILITY.clear()
+    try:
+        yield
+    finally:
+        _ACCOUNTABILITY.reset(token)
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -156,7 +161,7 @@ def _minimal_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "l0_area": "Provoz a služby klientům",
         "l1_process": "Správa pojistných smluv",
-        **_ACCOUNTABILITY,
+        **_ACCOUNTABILITY.get(),
     }
     payload.update(overrides)
     return payload
@@ -168,7 +173,7 @@ def _full_payload(**overrides: object) -> dict[str, object]:
         "l0_area": "Provoz a služby klientům",
         "l1_process": "Správa pojistných smluv",
         "l2_subprocess": "Změny smluv",
-        **_ACCOUNTABILITY,
+        **_ACCOUNTABILITY.get(),
         "impact_client": 4,
         "impact_market_operations": 3,
         "impact_regulatory": 2,

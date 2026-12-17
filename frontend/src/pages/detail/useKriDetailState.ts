@@ -7,7 +7,7 @@ import { useFeedback } from '@/hooks/useFeedback';
 import { useTranslation } from '@/i18n/hooks';
 import { parseUpdateResult } from '@/lib/approvalUi';
 import { KRI_HISTORY_PAGE_SIZE } from '@/lib/kriHistory';
-import { resolveCapability, resolveCapabilityFlag } from '@/lib/capabilities';
+import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { ApiClientError, apiClient, isSingleRecordUnavailableError } from '@/services/apiClient';
 import { kriApi } from '@/services/kriApi';
 import { logError } from '@/services/logger';
@@ -347,12 +347,20 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
 
     const dueDate = kri?.required_due_date ? new Date(kri.required_due_date) : null;
     const isOverdue = (kri?.days_overdue ?? 0) > 0;
-    const kriCorrectionCapability = kri?.capabilities?.can_request_history_correction;
-    const historyCorrectionCapability = historyCapabilities?.can_request_correction;
+    const hasKriCapabilities = Boolean(kri?.capabilities && 'can_request_history_correction' in kri.capabilities);
+    const hasHistoryCapabilities = Boolean(historyCapabilities && 'can_request_correction' in historyCapabilities);
+    const kriCanCorrect = resolveCapabilityFlag(
+        kri?.capabilities,
+        'can_request_history_correction',
+    );
+    const historyCanCorrect = resolveCapabilityFlag(
+        historyCapabilities,
+        'can_request_correction',
+    );
     const canRequestHistoryCorrection = Boolean(kri && !kri.is_archived) && (
-        typeof kriCorrectionCapability === 'boolean' && typeof historyCorrectionCapability === 'boolean'
-            ? kriCorrectionCapability && historyCorrectionCapability
-            : resolveCapability(kriCorrectionCapability ?? historyCorrectionCapability)
+        hasKriCapabilities && hasHistoryCapabilities
+            ? kriCanCorrect && historyCanCorrect
+            : kriCanCorrect || historyCanCorrect
     );
     const canRecordValue = resolveCapabilityFlag(
         kri?.capabilities,

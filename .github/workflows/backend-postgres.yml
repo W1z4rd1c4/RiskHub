@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   sqlite-tests:
     name: Backend SQLite Regression
@@ -38,6 +42,7 @@ jobs:
             backend/requirements-runtime.txt
             backend/requirements-db.txt
             backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
 
       - name: Install backend dependencies
         working-directory: backend
@@ -47,7 +52,7 @@ jobs:
 
       - name: Run SQLite regression suite
         working-directory: backend
-        run: pytest -m "not postgres and not benchmark" -q
+        run: pytest -m "not postgres and not benchmark" -q --cov=app --cov-report=term-missing --cov-fail-under=69
 
   postgres-tests:
     name: Backend Postgres Regression
@@ -60,11 +65,13 @@ jobs:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
           POSTGRES_DB: riskhub_test
+          POSTGRES_INITDB_ARGS: --nosync
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 5s
           --health-timeout 5s
           --health-retries 5
 
@@ -83,6 +90,7 @@ jobs:
             backend/requirements-runtime.txt
             backend/requirements-db.txt
             backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
 
       - name: Install backend dependencies
         id: backend-install

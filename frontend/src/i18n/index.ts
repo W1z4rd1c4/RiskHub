@@ -1,5 +1,5 @@
 import i18n from 'i18next';
-import type { i18n as I18nInstance } from 'i18next';
+import type { i18n as I18nInstance, Resource } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
@@ -162,9 +162,14 @@ export async function activateLanguage(
     signal?.throwIfAborted();
 }
 
+type TestGlobalWithI18nResources = typeof globalThis & {
+    __RISKHUB_TEST_I18N_RESOURCES__?: Resource;
+};
+
 const dynamicLocaleBackend = createDynamicLocaleBackend(loadLocale);
-const testResources = import.meta.env.MODE === 'test'
-    ? (await import('./allResources')).resources
+const testResources: Resource | undefined = import.meta.env.MODE === 'test'
+    ? (globalThis as TestGlobalWithI18nResources).__RISKHUB_TEST_I18N_RESOURCES__
+        ?? (await import('./allResources')).resources
     : undefined;
 
 await i18n
