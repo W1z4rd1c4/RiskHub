@@ -6,11 +6,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
+from fastapi.params import Depends as DependsParam
+
 from app.api.deps import get_current_user
 from app.models.role import RoleType
 from app.models.user import AccessScope
-from fastapi import HTTPException
-from fastapi.params import Depends as DependsParam
 
 pytestmark = pytest.mark.contract
 
@@ -130,7 +131,6 @@ def test_vendor_report_dependency_checks_reports_read_before_role() -> None:
 def test_policy_routes_mount_shared_dependency(method: str, path: str, dependency_name: str) -> None:
     from app.api.v1.endpoints import _auth_dependencies
     from app.api.v1.router import api_router
-
     from tests.backend.pytest._route_inventory import find_api_route
 
     dependency = getattr(_auth_dependencies, dependency_name)

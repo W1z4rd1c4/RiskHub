@@ -64,6 +64,59 @@ def _run_tool(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+@pytest.mark.parametrize("mode", ["valid", "tampered", "unlisted", "unexpected", "legacy"])
+def test_linux_runtime_manifests_require_an_authenticated_inventory(tmp_path: Path, mode: str) -> None:
+    bundle = tmp_path / "candidate.tar.gz"
+    root = "riskhub-linux-v-test"
+    assets = [
+        "frontend/dist/.vite/manifest.json",
+        "backend/app/core/password_data/manifest.json",
+    ]
+    if mode == "unexpected":
+        assets.append("nested/manifest.json")
+    data = b'{"ok":1}'
+    payload = {
+        "version": "v-test",
+        "git_commit": "0" * 40,
+        "git_ref": "refs/tags/v-test",
+        "bundle_root": root,
+    }
+    if mode != "legacy":
+        payload.update(
+            schema_version=1,
+            files={
+                name: {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+                for name in assets
+                if mode != "unlisted"
+            },
+        )
+    with tarfile.open(bundle, "w:gz") as archive:
+        _add_directory(archive, root)
+        _add_file(archive, f"{root}/manifest.json", json.dumps(payload).encode())
+        for name in assets:
+            content = data if mode != "tampered" else b'{"ok":0}'
+            _add_file(archive, f"{root}/{name}", content)
+    destination = tmp_path / "extract"
+    result = _run_tool(
+        "extract",
+        "--bundle",
+        str(bundle),
+        "--sha256",
+        hashlib.sha256(bundle.read_bytes()).hexdigest(),
+        "--destination",
+        str(destination),
+        "--expected-version",
+        "v-test",
+    )
+    if mode == "valid":
+        assert result.returncode == 0, result.stderr
+        for name in assets:
+            assert (destination / root / name).read_bytes() == data
+    else:
+        assert result.returncode != 0
+        assert not destination.exists()
+
+
 def test_exact_digest_and_inventory_preserve_offline_extraction(tmp_path: Path) -> None:
     bundle = tmp_path / "riskhub-linux-v-test.tar.gz"
     expected_payload = _write_bundle(bundle)

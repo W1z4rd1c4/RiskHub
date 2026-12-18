@@ -34,6 +34,19 @@ def test_zap_runs_in_security_workflow_and_uploads_only_the_summary(dast):
     assert uploads[0]["with"]["if-no-files-found"] == "error"
 
 
+@pytest.mark.parametrize("filename", ["frontend/nginx.conf", "scripts/deploy/templates/linux/nginx-site.conf.tmpl"])
+def test_discovery_uses_the_installed_authority_without_browser_credentials(filename):
+    config = (ROOT / filename).read_text(encoding="utf-8")
+    discovery = config.split("oauth-authorization-server|oauth-protected-resource", 1)[1].split(
+        "location ^~ /api/", 1
+    )[0]
+    assert "limit_except GET { deny all; }" in discovery
+    assert "proxy_pass_request_headers off;" in discovery
+    fields = [line.strip() for line in discovery.splitlines() if "proxy_set_header " in line]
+    assert fields == ["proxy_set_header Host $server_name;", "proxy_set_header X-Forwarded-Proto $scheme;"]
+    assert "location = /mcp { return 404; }" in config
+
+
 def test_zap_plan_is_passive_and_matches_the_response_checks(dast):
     plan = yaml.safe_load((dast.FIXTURES / "plan.yaml").read_text())
     assert plan["env"]["parameters"]["failOnWarning"] is True
@@ -45,11 +58,34 @@ def test_zap_plan_is_passive_and_matches_the_response_checks(dast):
         {"url": "https://127.0.0.1:${RISKHUB_DAST_PORT}" + path, "method": "GET", "responseCode": status}
         for path, status in dast.ROUTES.items()
     ]
-    assert len(dast.ROUTES) == 7
+    assert len(dast.ROUTES) == 15
+    assert dast.ROUTES["/api/v1/admin/ai-integration"] == dast.ROUTES["/api/v1/auth/connections"] == 401
+    assert dast.ROUTES["/api/oauth/authorize"] == 400
+    assert dast.ROUTES["/api/oauth/token"] == 405
+    assert dast.ROUTES["/.well-known/oauth-protected-resource/mcp"] == dast.ROUTES["/mcp"] == 404
     assert wait["type"] == "passiveScan-wait"
     assert report["type"] == "report"
     assert report["parameters"]["template"] == "traditional-json"
     assert "risks" not in report["parameters"]
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/oauth/authorize", "/.well-known/oauth-protected-resource", "/api/v1/admin/ai-integration"]
+)
+def test_unapproved_integration_responses_are_inert(dast, path):
+    headers = HTTPMessage()
+    for name, value in dast.EXPECTED_HEADERS.items():
+        headers[name] = "no-referrer" if name == "referrer-policy" else value
+    headers.replace_header("Content-Security-Policy", dast.API_CSP)
+    headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    headers["Cache-Control"] = "no-store"
+    assert not dast.check_headers(path, headers)
+    for name, value in (("Set-Cookie", "invalid"), ("Location", "/"), ("Referrer-Policy", "no-referrer")):
+        fields = HTTPMessage()
+        for key, existing in headers.items():
+            fields[key] = existing
+        fields[name] = value
+        assert dast.check_headers(path, fields)
 
 
 def test_auth_headers_cannot_be_duplicated_or_weakened(dast):
@@ -96,7 +132,7 @@ def evidence(dast):
     report = {
         "@version": "2.17.1",
         "site": [{"@name": ORIGIN, "alerts": []}],
-        "insights": [{"key": "insight.endpoint.total", "site": ORIGIN, "statistic": "7"}],
+        "insights": [{"key": "insight.endpoint.total", "site": ORIGIN, "statistic": str(len(dast.ROUTES))}],
     }
     return report, responses
 
@@ -125,7 +161,7 @@ def test_zap_rejects_empty_partial_or_wrong_site_reports(dast, evidence):
     assert dast.summarize(report, ORIGIN, responses)["result"] == "PASS"
     with pytest.raises(ValueError):
         dast.summarize(report, "https://other.invalid", responses)
-    report["insights"][0]["statistic"] = "6"
+    report["insights"][0]["statistic"] = str(len(dast.ROUTES) - 1)
     with pytest.raises(ValueError):
         dast.summarize(report, ORIGIN, responses)
     report["site"] = []

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
@@ -33,7 +32,10 @@ async def get_user_subordinates(
             detail="Access denied - can only view own subordinates or requires admin access",
         )
 
-    user_id_result = await db.execute(select(User.id).where(User.id == user_id))
+    # A hidden manager must be indistinguishable from an absent manager.
+    user_id_result = await db.execute(
+        build_access_users_query(current_user).with_only_columns(User.id).where(User.id == user_id)
+    )
     if user_id_result.scalar_one_or_none() is None:
         raise HTTPException(status_code=404, detail="User not found")
 

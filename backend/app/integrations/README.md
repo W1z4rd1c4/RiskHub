@@ -12,3 +12,5 @@ Folder for `backend/app/integrations` implementation assets.
 ## Notes
 
 Keep this README updated when responsibilities or structure in this folder change.
+
+- [Private MCP integration](./mcp/README.md) for ChatGPT and Codex

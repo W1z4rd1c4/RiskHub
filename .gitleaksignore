@@ -81,3 +81,8 @@ ff7395649694f19800d47372a0a77e0c1261d508:tests/backend/pytest/test_settings_secr
 1cb1bb3f2fb1473fde5baae09df813c9d8f7c4cf:frontend/src/components/risks/riskQuestionnaireQuestions.ts:generic-api-key:21
 8c4c7e455ab177b00734a5cc3479abb9924c14e1:frontend/src/components/risks/riskQuestionnaireQuestions.ts:generic-api-key:21
 a7acbadccefee727bc064c666888b06ba613aa31:tests/backend/pytest/test_outbox_approval_flow.py:generic-api-key:610
+
+# Reviewed 2026-12-17. This retired lookup key is the lowercase asset display label.
+# Restore the single fingerprint reviewed in a2430e90. Recheck by 2027-03-15
+# and remove after historical register cleanup. New content remains in scope.
+1119445512ee2f704cec9049d8084b621f4bec7f:docs/dora-ict-register/ict-register-accountability-map.synthetic.json:generic-api-key:1524

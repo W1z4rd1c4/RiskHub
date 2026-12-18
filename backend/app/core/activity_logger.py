@@ -211,7 +211,12 @@ async def log_activity(
     if siem_metadata.actor_name is not None:
         audit_payload["actor_name"] = siem_metadata.actor_name
 
-    audit_logger.info(action.value, **audit_payload)
+    # A reversible review must not announce committed changes to the SIEM.
+    deferred = getattr(db, "info", {}).get("deferred_audits")
+    if isinstance(deferred, list):
+        deferred.append((action.value, audit_payload))
+    else:
+        audit_logger.info(action.value, **audit_payload)
 
     # Note: commit handled by caller's transaction
     return entry

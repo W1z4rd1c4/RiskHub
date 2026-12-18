@@ -31,14 +31,16 @@ describe('route i18n namespace splitting', () => {
         expect(getRouteNamespaces('index')).toEqual([]);
         expect(INDEX_DASHBOARD_NAMESPACES).toEqual(['dashboard']);
         expect(getRouteNamespaces('risks')).toEqual(['risks']);
-        expect(getRouteNamespaces('admin')).toEqual(['admin']);
+        expect(getRouteNamespaces('admin')).toEqual(['admin', 'settings']);
+        expect(getRouteNamespaces('settings')).toEqual(['admin', 'settings']);
         expect(getRouteNamespaces('departments')).toEqual(['controls', 'dashboard', 'kris', 'risks']);
         expect(getRouteNamespacesForPathname('/', protectedAppRoutes)).toEqual([]);
         expect(getRouteNamespacesForPathname('/', protectedAppRoutes)).not.toContain('dashboard');
         expect(getRouteNamespacesForPathname('/departments', protectedAppRoutes)).toEqual(['controls', 'dashboard', 'kris', 'risks']);
         expect(getRouteNamespacesForPathname('/risks/42', protectedAppRoutes)).toContain('risks');
         expect(getRouteNamespacesForPathname('/risks/42', protectedAppRoutes)).not.toContain('admin');
-        expect(getRouteNamespacesForPathname('/admin', protectedAppRoutes)).toEqual(['admin']);
+        expect(getRouteNamespacesForPathname('/admin', protectedAppRoutes)).toEqual(['admin', 'settings']);
+        expect(getRouteNamespacesForPathname('/settings', protectedAppRoutes)).toEqual(['admin', 'settings']);
     });
 
     it('covers every explicit ns:key namespace referenced in DepartmentsPage.tsx on /departments', () => {

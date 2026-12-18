@@ -434,17 +434,17 @@ async def test_access_update_allows_cro_access_only_mutation(
 async def test_access_update_allows_cro_business_access_mutation(
     client_cro: AsyncClient,
     test_user_employee: User,
-    test_user: User,
+    test_user_risk_manager: User,
 ):
     response = await client_cro.patch(
         f"/api/v1/access/users/{test_user_employee.id}",
-        json={"department_id": None, "manager_id": test_user.id, "access_scope": "manager"},
+        json={"department_id": None, "manager_id": test_user_risk_manager.id, "access_scope": "manager"},
     )
 
     assert response.status_code == 200
     data = response.json()
     assert data["department_id"] is None
-    assert data["manager_id"] == test_user.id
+    assert data["manager_id"] == test_user_risk_manager.id
     assert data["access_scope"] == "manager"
 
 
@@ -691,13 +691,13 @@ async def test_access_update_logs_combined_user_changes(
     client_cro: AsyncClient,
     db_session,
     test_user_employee: User,
-    test_user: User,
+    test_user_risk_manager: User,
 ):
     response = await client_cro.patch(
         f"/api/v1/access/users/{test_user_employee.id}",
         json={
             "department_id": None,
-            "manager_id": test_user.id,
+            "manager_id": test_user_risk_manager.id,
         },
     )
 

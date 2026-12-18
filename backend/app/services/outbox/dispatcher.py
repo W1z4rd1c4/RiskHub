@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from sqlalchemy import delete, func, select
@@ -25,6 +26,9 @@ from app.services.outbox.payloads import (
 )
 from app.services.outbox.registry import OUTBOX_EVENT_HANDLERS
 from app.services.outbox.store import OUTBOX_BATCH_SIZE, OutboxService
+
+if TYPE_CHECKING:
+    from app.core.config import Settings
 
 logger = get_logger("outbox")
 
@@ -212,7 +216,7 @@ async def _prepare_local_auth_delivery(
     session: AsyncSession,
     *,
     delivery_id: str,
-) -> tuple[object, str, dict] | None:
+) -> tuple[Settings, str, dict] | None:
     """Validate and decrypt a local_auth delivery inside short TX #1 (no network I/O)."""
     from app.services._local_auth import delivery as local_auth_delivery
     from app.services.identity_installation import validate_installation_binding
@@ -290,7 +294,7 @@ async def dispatch_pending_outbox_events(
             event_type = "unknown"
             idempotency_key = None
             event_succeeded = False
-            pending_smtp: tuple[object, str, dict] | None = None
+            pending_smtp: tuple[Settings, str, dict] | None = None
             try:
                 async with sessionmaker() as session:
                     async with session.begin():
@@ -352,7 +356,7 @@ async def dispatch_pending_outbox_events(
                     try:
                         await asyncio.to_thread(
                             local_auth_delivery.send_smtp,
-                            smtp_settings,  # type: ignore[arg-type]
+                            smtp_settings,
                             delivery_id=delivery_id,
                             payload=mail_payload,
                         )

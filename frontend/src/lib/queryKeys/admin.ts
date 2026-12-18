@@ -1,4 +1,7 @@
 export const adminKeys = {
+    integration: () => ['adminIntegration'] as const,
+    integrationDetails: (area: 'accounts' | 'activity' | 'limits', offset = 0) =>
+        ['adminIntegration', area, offset] as const,
     sessions: () => ['adminSessions'] as const,
     capabilities: () => ['adminCapabilities'] as const,
     auditLogs: (lines: number, eventFilter: string) => ['adminAuditLogs', lines, eventFilter] as const,

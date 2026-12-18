@@ -50,6 +50,10 @@ def log_service_transaction_failure(
     error: BaseException,
 ) -> None:
     """Emit one structured transaction-failure event through the canonical sink."""
+    if any("deferred_audits" in getattr(unit, "info", {}) for unit in _DEFERRED_COMMIT_SESSIONS.get()):
+        # SQL exception strings and traces can contain the submitted fields.
+        get_logger("service_transaction").error(event, transaction_boundary=boundary, error_type=type(error).__name__)
+        return
     get_logger("service_transaction").exception(
         event,
         transaction_boundary=boundary,

@@ -186,7 +186,7 @@ jobs:
           set -euo pipefail
           owner_lc="${GITHUB_REPOSITORY_OWNER,,}"
           backend_image="ghcr.io/${owner_lc}/riskhub-backend:${RELEASE_VERSION}"
-          docker build --platform linux/amd64 --target runtime -t "${backend_image}" -f backend/Dockerfile backend
+          docker build --platform linux/amd64 --target runtime --build-arg "RISKHUB_CANDIDATE=${GITHUB_SHA}" -t "${backend_image}" -f backend/Dockerfile backend
           docker push "${backend_image}"
 
       - name: Build and push backend DB image

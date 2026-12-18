@@ -1,7 +1,7 @@
 # RiskHub Czech/English Glossary
 
-> **Version**: 1.2
-> **Last Updated**: 2026-07-31
+> **Version**: 1.3
+> **Last Updated**: 2026-12-17
 > **Audience**: Product, Documentation, Localization Owners
 > **Source of Truth**: `frontend/src/i18n/locales/`, `backend/app/i18n/`, `docs/BUSINESS_LOGIC.md`
 
@@ -73,6 +73,21 @@ This glossary standardizes the most common RiskHub domain terms used in UI, docs
 | Composite approval | Kompozitní schválení |
 | Accountability reassignment | Změna odpovědnosti |
 | Pending change | Čekající změna |
+
+## RiskHub plugin
+
+| English | Czech |
+|---|---|
+| RiskHub plugin | Doplněk RiskHub |
+| Plugin connection | Připojení doplňku |
+| Connected Applications | Připojené aplikace |
+| AI Integration | Integrace AI |
+| Delegated action | Akce provedená jménem uživatele |
+| Action preview | Náhled akce |
+| Execution plan | Plán provedení |
+| Action confirmation | Potvrzení akce |
+| Consequential action | Akce se závažnými důsledky |
+| Agent recommendation | Doporučení agenta |
 
 ## Documentation Terms
 

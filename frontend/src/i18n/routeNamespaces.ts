@@ -20,7 +20,7 @@ export const ROUTE_NAMESPACES: Readonly<Record<string, readonly Namespace[]>> = 
     // RouteNamespaces around DashboardPage so Platform Admins never download
     // i18n-*-dashboard on `/`.
     index: EMPTY_NAMESPACES,
-    settings: ['settings'],
+    settings: ['admin', 'settings'],
     users: ['admin', 'settings'],
     'users-new': ['admin'],
     'not-found': EMPTY_NAMESPACES,
@@ -80,7 +80,7 @@ export const ROUTE_NAMESPACES: Readonly<Record<string, readonly Namespace[]>> = 
     'vendor-reports': ['vendors'],
     'audit-trail': ['admin', 'controls'],
     'risk-hub': ['admin', 'settings'],
-    admin: ['admin'],
+    admin: ['admin', 'settings'],
     'admin-docs': EMPTY_NAMESPACES,
 };
 

@@ -1,5 +1,7 @@
 """Access management endpoints with privileged gating."""
 
+from collections.abc import Sequence
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,8 +69,10 @@ def _build_access_user_read(
     *,
     current_user: User,
     settings: Settings | None = None,
+    visible_managers: set[int] | None,
     effective_admin_ids: set[int] | None = None,
 ) -> AccessUserRead:
+    can_show_manager = visible_managers is None or user.manager_id in visible_managers
     return AccessUserRead(
         id=user.id,
         email=user.email,
@@ -81,8 +85,8 @@ def _build_access_user_read(
         role=RoleRead.model_validate(user.role),
         department_id=user.department_id,
         department_name=user.department.name if user.department else None,
-        manager_id=user.manager_id,
-        manager_name=user.manager.name if user.manager else None,
+        manager_id=user.manager_id if can_show_manager else None,
+        manager_name=user.manager.name if can_show_manager and user.manager else None,
         access_scope=AccessScopeEnum(user.access_scope.value),
         scope_label=get_scope_label(user),
         effective_permissions=get_effective_permissions(user),
@@ -109,6 +113,38 @@ def _build_role_with_permissions(role: Role) -> RoleWithPermissions:
         description=role.description,
         permissions=permissions,
     )
+
+
+async def _project_access_users(
+    db: AsyncSession, users: Sequence[User], viewer: User, settings: Settings
+) -> list[AccessUserRead]:
+    # Apply the same roster boundary to the self-referential manager field.
+    # A manager outside the selected department may still be visible.
+    visible_managers = None
+    admin_ids = None
+    if is_platform_admin(viewer):
+        admin_ids = await effective_platform_admin_ids(db, settings=settings)
+    else:
+        managers = {user.manager_id for user in users if user.manager_id is not None}
+        visible_managers = (
+            set(
+                await db.scalars(
+                    build_access_users_query(viewer).with_only_columns(User.id).where(User.id.in_(managers))
+                )
+            )
+            if managers
+            else set()
+        )
+    return [
+        _build_access_user_read(
+            user,
+            current_user=viewer,
+            settings=settings,
+            visible_managers=visible_managers,
+            effective_admin_ids=admin_ids,
+        )
+        for user in users
+    ]
 
 
 @router.get("/users", response_model=list[AccessUserRead])
@@ -140,11 +176,7 @@ async def list_access_users(
 
     result = await db.execute(query)
     users = result.scalars().all()
-    admin_ids = await effective_platform_admin_ids(db, settings=settings) if is_platform_admin(current_user) else None
-    return [
-        _build_access_user_read(user, current_user=current_user, settings=settings, effective_admin_ids=admin_ids)
-        for user in users
-    ]
+    return await _project_access_users(db, users, current_user, settings)
 
 
 @router.get("/users/my-department", response_model=list[AccessUserRead])
@@ -171,11 +203,7 @@ async def list_department_access_users(
 
     result = await db.execute(query)
     users = result.scalars().all()
-    admin_ids = await effective_platform_admin_ids(db, settings=settings) if is_platform_admin(current_user) else None
-    return [
-        _build_access_user_read(user, current_user=current_user, settings=settings, effective_admin_ids=admin_ids)
-        for user in users
-    ]
+    return await _project_access_users(db, users, current_user, settings)
 
 
 @router.get("/roles", response_model=list[RoleWithPermissions])
@@ -225,7 +253,4 @@ async def update_access_user(
         user_id=user_id,
         user_data=update_data,
     )
-    admin_ids = await effective_platform_admin_ids(db, settings=settings) if is_platform_admin(current_user) else None
-    return _build_access_user_read(
-        updated_user, current_user=current_user, settings=settings, effective_admin_ids=admin_ids
-    )
+    return (await _project_access_users(db, [updated_user], current_user, settings))[0]

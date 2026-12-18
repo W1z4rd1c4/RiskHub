@@ -168,6 +168,23 @@ async def update_log_config(
         },
     }
 
+    if db.info.get("defer_log_rotation") is True:
+        # The enclosing transaction owns both reconfiguration and recovery.
+        # This branch also lets a rolled-back preview compute actual values.
+        await log_activity(
+            db,
+            entity_type=ActivityEntityType.CONFIG,
+            entity_id=0,
+            entity_name="Log Rotation Config",
+            safe_entity_label="Log Rotation Config",
+            action=ActivityAction.UPDATE,
+            actor=admin_user,
+            department_id=None,
+            changes=audit_changes,
+            description="Updated log rotation configuration",
+        )
+        return canonical
+
     try:
         runtime_reconfigure_attempted = True
         reconfigure_log_rotation(

@@ -37,6 +37,8 @@ from app.core.schema_guard import enforce_schema_head
 from app.core.settings.database import DEFAULT_DATABASE_URL
 from app.core.tokens import CSRF_HEADER_NAME
 from app.db.session import init_app_db
+from app.integrations.mcp.protocol import router as plugin_router
+from app.integrations.mcp.web import router as plugin_oauth_router
 
 main_logger = get_logger("main")
 bootstrap_logger = get_logger("bootstrap")
@@ -308,6 +310,8 @@ def configure_observability(settings: Settings) -> None:
 
 def register_routes(app: FastAPI, settings: Settings) -> None:
     app.include_router(api_router, prefix="/api/v1")
+    app.include_router(plugin_oauth_router)
+    app.include_router(plugin_router)
 
     @app.get("/")
     async def root():

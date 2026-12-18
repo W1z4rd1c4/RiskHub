@@ -7,6 +7,11 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from httpx import AsyncClient
+from sqlalchemy import create_engine, event, inspect, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from app.core.datetime_utils import utc_now
 from app.models import (
     Asset,
@@ -52,10 +57,6 @@ from app.services._orphaned_items.resolution import (
 )
 from app.services.notification_creation_helpers import find_existing_notification
 from app.services.outbox.dispatcher import dispatch_pending_outbox_events
-from httpx import AsyncClient
-from sqlalchemy import create_engine, event, inspect, select, text
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
 @pytest.mark.asyncio
@@ -867,9 +868,9 @@ async def test_outbox_local_auth_smtp_runs_outside_open_db_transaction(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """H7: dispatch_pending_outbox_events executes local_auth.deliver SMTP outside any DB transaction."""
-    from app.services._local_auth import delivery as local_auth_delivery
     from sqlalchemy.ext.asyncio.session import AsyncSessionTransaction
 
+    from app.services._local_auth import delivery as local_auth_delivery
     from tests.backend.pytest.test_local_identity import create_invitation, latest_mail
 
     sessionmaker = async_sessionmaker(async_engine, class_=AsyncSession, expire_on_commit=False)
@@ -930,10 +931,11 @@ async def test_bootstrap_handoff_file_io_runs_outside_db_transaction(
     """Area 4 H5: publish_handoff in _local_auth/bootstrap.py runs with db.in_transaction() == False."""
     import base64
 
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     from app.main import app
     from app.services._local_auth import bootstrap
     from app.services._local_auth.common import build_context
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     trust = tmp_path / "approvers.json"
     trust.write_text(
@@ -990,6 +992,7 @@ def test_wave4_migration_z5a6b7c8d9e0_cleanup_constraints_and_downgrade_rehearsa
 
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
+
     from app.db.base import Base
 
     repo_root = Path(__file__).resolve().parents[3]
@@ -2110,12 +2113,13 @@ async def test_r1a_9_bootstrap_tx2_grant_recheck_cleanup_on_abort_and_eexist_ide
     import base64
     import errno
 
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
     from app.core.exceptions import ConflictError
     from app.main import app
     from app.models import LocalAuthGrant
     from app.services._local_auth import bootstrap
     from app.services._local_auth.common import build_context
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     trust = tmp_path / "r1a9_approvers.json"
     trust.write_text(
@@ -2268,7 +2272,6 @@ async def test_r1a_10_outbox_lease_fencing_and_post_smtp_tx2_transient_error_saf
     from app.services._local_auth import delivery as local_auth_delivery
     from app.services.outbox import dispatcher as outbox_dispatcher
     from app.services.outbox.store import OutboxService
-
     from tests.backend.pytest.test_local_identity import create_invitation, latest_mail
 
     sessionmaker = async_sessionmaker(async_engine, class_=AsyncSession, expire_on_commit=False)

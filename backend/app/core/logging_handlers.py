@@ -43,6 +43,22 @@ def is_audit_log_record(record: Any) -> bool:
     return isinstance(msg, dict) and msg.get("feature") == "audit"
 
 
+class PrivateRequestFilter(logging.Filter):
+    """Do not persist OAuth parameters or OAuthLib request representations."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.name == "oauthlib" or record.name.startswith("oauthlib."):
+            record.msg = "OAuth protocol diagnostic"
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+        if record.name == "uvicorn.access" and isinstance(record.args, tuple) and len(record.args) == 5:
+            remote, method, uri, version, status = record.args
+            if isinstance(uri, str) and uri.startswith(("/api/oauth/", "/mcp")):
+                record.args = (remote, method, uri.partition("?")[0], version, status)
+        return True
+
+
 class AuditFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         return record.name == "audit" or record.name.startswith("audit.")

@@ -10,7 +10,8 @@
     "health": "Stav systému",
     "application_logs": "Aplikační logy",
     "audit_logs": "Auditní logy",
-    "sessions": "Aktivní relace"
+    "sessions": "Aktivní relace",
+    "integration": "Integrace AI"
   },
   "console": {
     "title": "Administrace",
@@ -990,5 +991,132 @@
       "cancelled": "Odkaz zrušen",
       "none": "Žádné zaznamenané doručení"
     }
+  },
+  "integration": {
+    "access": {
+      "title": "Přístup a aktivita",
+      "accounts": "Propojené účty",
+      "activity": "Aktivita pluginu",
+      "limits": "Omezení přístupu",
+      "help": "Zkontrolujte propojené účty a poslední požadavky. Záznamy neobsahují obchodní data ani zprávy z chatu.",
+      "empty": "Na této stránce nejsou žádné záznamy.",
+      "error": "Tuto část se nepodařilo načíst.",
+      "saved": "Změny byly uloženy.",
+      "update_error": "Změnu se nepodařilo uložit. Zkontrolujte aktuální nastavení a zkuste to znovu.",
+      "active": "Připojeno",
+      "inactive": "Neaktivní",
+      "last_used": "Naposledy použito {{when}}",
+      "linked": "Připojeno {{when}}",
+      "previous": "Předchozí stránka",
+      "next": "Další stránka",
+      "revoke": "Odpojit",
+      "confirm_revoke": "Odpojit účet {{account}} od této aplikace? Ostatní propojení a webové relace zůstanou aktivní.",
+      "save": "Uložit omezení",
+      "confirm_save": "Použít zvolená omezení ({{count}}) pro všechna propojení? K obnovení odebraných oprávnění se uživatelé budou muset znovu přihlásit.",
+      "notice": "Omezení platí pouze pro propojené aplikace. Zaškrtnutím modulu nebo akce zablokujete příslušné nástroje. Pro přístup pouze k údajům o účtu zablokujte veškerá obchodní a administrativní data.",
+      "search": "Vyhledat modul nebo akci",
+      "selected_one": "Vybráno {{count}} omezení",
+      "selected_few": "Vybrána {{count}} omezení",
+      "selected_other": "Vybráno {{count}} omezení",
+      "reset": "Zahodit úpravy",
+      "empty_filter": "Žádná odpovídající omezení.",
+      "read_only": "Blokovat změny a exporty",
+      "identity_only": "Povolit pouze údaje o účtu",
+      "module": "Blokovat modul · {{name}}",
+      "action": "Blokovat akci · {{name}}",
+      "unknown": "Neověřený požadavek",
+      "request": "Požadavek nástroje",
+      "access": "Propojení účtu",
+      "setup": "Nastavení instalace",
+      "result": {
+        "read": "Přečteno",
+        "approved": "Schváleno",
+        "cancelled": "Zrušeno",
+        "denied": "Zamítnuto",
+        "replay": "Opakované použití",
+        "linked": "Připojeno",
+        "renewed": "Obnoveno",
+        "revoked": "Odvoláno",
+        "applied": "Použito",
+        "failed": "Chyba",
+        "prepared": "Stažení připraveno",
+        "downloaded": "Staženo",
+        "reserved": "Požadavek započítán",
+        "presented": "Náhled zobrazen",
+        "confirm": "Potvrzeno",
+        "cancel": "Zrušeno",
+        "waiting": "Čeká na kontrolu",
+        "reviewed": "Zkontrolováno",
+        "running": "Probíhá",
+        "complete": "Plán dokončen",
+        "blocked": "Zablokováno",
+        "stale": "Je nutný nový náhled",
+        "stopped": "Zastaveno",
+        "pending": "Čeká na schválení",
+        "escalated": "Čeká na vyšší schválení",
+        "rejected": "Odmítnuto",
+        "expired": "Platnost vypršela",
+        "other": "Jiná aktivita"
+      },
+      "adding": "Nová omezení",
+      "removing": "Odebíraná omezení"
+    },
+    "title": "Integrace AI",
+    "status": {
+      "disabled": "Vypnuto",
+      "setup": "Zapnuto · Vyžaduje nastavení",
+      "ready": "Zapnuto · Připraveno"
+    },
+    "rehearsal": "Pouze zkouška. Používejte smyšlená data. Toto dočasné schválení nelze použít k připojení produkčního pracovního prostoru.",
+    "reason": {
+      "qualification": "Pro tuto verzi aplikace nebo klienta chybí schválení vydání. Požádejte správce, aby ověřil nainstalovanou verzi a podepsanou registraci.",
+      "missing": "Požádejte správce instalace o registraci soukromého připojení a kontrolu obou klientů. Data z RiskHubu zatím nejsou přes doplněk dostupná.",
+      "invalid": "Soukromou registraci nelze načíst nebo v ní chybí povinné údaje. Požádejte správce o opravu a poté obnovte stránku.",
+      "identity": "Registrace neodpovídá této instalaci nebo jejímu způsobu přihlášení. Ověřte instalaci a adresu RiskHubu.",
+      "verification": "Projděte se správcem výsledky kontrol níže. Při dočasné chybě připojení zkuste znovu. Před schválením dokončete kontrolu obou klientů.",
+      "approval": "Oba klienti prošli kontrolou. Před schválením ověřte pracovní prostor.",
+      "verified": "Uživatelé si teď mohou propojit vlastní účet RiskHubu. Zachovají si svá stávající oprávnění."
+    },
+    "off": "Doplněk nemá přístup do RiskHubu. Po opětovném zapnutí si všichni musí znovu propojit své účty.",
+    "disclosure": "Soukromé připojení omezuje přístup ze sítě. Informace zobrazené v ChatGPT nebo Codexu se předávají společnosti OpenAI.",
+    "package": "Verze soukromého balíčku {{version}}",
+    "workspace": "Spravovaný pracovní prostor · {{workspace}}",
+    "actions": {
+      "enable": "Zapnout integraci",
+      "disable": "Vypnout integraci",
+      "approve": "Schválit pracovní prostor"
+    },
+    "confirm": {
+      "enable": "Zapnout tuto instalaci? Uživatelé ve schváleném prostoru budou moci znovu propojit účty.",
+      "disable": "Odpojit všechny uživatele a zrušit nevyužitá potvrzení? Webové relace zůstanou aktivní.",
+      "approve": "Povolit členům prostoru {{workspace}} propojení vlastních účtů RiskHub prostřednictvím tohoto soukromého pluginu?"
+    },
+    "clients": {
+      "chatgpt": "ChatGPT",
+      "codex": "Codex",
+      "web": "RiskHub",
+      "oauth": "OAuth",
+      "unknown": "Neznámá aplikace"
+    },
+    "stages": {
+      "transport": "Soukromé připojení",
+      "discovery": "Vyhledání serveru",
+      "sign_in": "Přihlášení v prohlížeči",
+      "callback": "Přesměrování po přihlášení",
+      "token": "Služba přístupových tokenů",
+      "account": "Účet a oprávnění",
+      "workspace": "Omezení pracovního prostoru",
+      "interaction": "Pouze interaktivní použití",
+      "presentation": "Viditelný náhled",
+      "review": "Potvrzení a zrušení"
+    },
+    "checks": {
+      "pending": "Čeká na ověření",
+      "verified": "Ověřeno",
+      "failed": "Vyžaduje opravu",
+      "transient": "Opakovat připojení"
+    },
+    "load_error": "Nastavení integrace AI se nepodařilo načíst",
+    "change_error": "Nastavení se nepodařilo uložit. Obnovte stránku a zkontrolujte aktuální registraci."
   }
 }

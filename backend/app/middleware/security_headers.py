@@ -62,9 +62,15 @@ class SecurityHeadersMiddleware:
             return
 
         path = scope.get("path", "")
-        sensitive_auth = path.startswith("/api/v1/auth/") or (
-            path.startswith("/api/v1/users/")
-            and any(part in path for part in ("invitations", "password-reset", "local-auth"))
+        sensitive_auth = (
+            path == "/mcp"
+            or path.startswith(
+                ("/api/v1/auth/", "/api/v1/admin/ai-integration", "/api/oauth/", "/.well-known/oauth-")
+            )
+            or (
+                path.startswith("/api/v1/users/")
+                and any(part in path for part in ("invitations", "password-reset", "local-auth"))
+            )
         )
 
         async def send_wrapper(message: Message) -> None:

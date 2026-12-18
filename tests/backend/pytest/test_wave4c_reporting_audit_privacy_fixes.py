@@ -8,6 +8,10 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core._snapshot_metrics.approvals import count_pending_approvals
 from app.core._snapshot_metrics.kri import count_risks_without_kri
 from app.core._snapshot_metrics.risk_control import calculate_control_coverage
@@ -46,10 +50,6 @@ from app.services._quarterly_comparison.period_metrics import get_quarter_period
 from app.services._reporting import tabular
 from app.services._vendor_governance.reports import _safe_replaceability_regulatory_value
 from app.services.vendor_reporting_service import VendorReportingService
-from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from tests.backend.pytest.factories import create_test_control, create_test_kri, create_test_risk, create_test_vendor
 
 

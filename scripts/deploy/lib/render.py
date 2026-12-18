@@ -446,6 +446,8 @@ class DeployConfig:
     otel_service_name: str
     trusted_proxies: tuple[str, ...] | None
     docker_network_subnet: str
+    mcp_release_public_key: str = ""
+    mcp_rehearsal_installation_id: str = ""
 
     @classmethod
     def from_env_file(cls, path: Path) -> "DeployConfig":
@@ -709,6 +711,8 @@ class DeployConfig:
             otel_service_name=otel_service_name,
             trusted_proxies=trusted_proxies,
             docker_network_subnet=docker_network_subnet,
+            mcp_release_public_key=values.get("MCP_RELEASE_PUBLIC_KEY", "").strip(),
+            mcp_rehearsal_installation_id=values.get("MCP_REHEARSAL_INSTALLATION_ID", "").strip(),
         )
 
     @property
@@ -816,6 +820,18 @@ class DeployConfig:
             "BOOTSTRAP_CRO_EMAIL": self.bootstrap_cro_email,
             "BOOTSTRAP_CRO_ACCESS_SCOPE": "global",
         }
+        # Both managed targets expose the protected runtime directory read-only
+        # to the API. Never take a mount path or a signing secret from the input.
+        # An invalid integration option holds back only this integration.
+        if self.mcp_release_public_key:
+            key = self.mcp_release_public_key
+            values["MCP_RELEASE_PUBLIC_KEY"] = key if re.fullmatch(r"[a-f0-9]{64}", key) else "invalid"
+            values["MCP_REGISTRATION_FILE"] = str(runtime_dir / "mcp-registration.json")
+            if self.mcp_rehearsal_installation_id:
+                rehearsal = self.mcp_rehearsal_installation_id
+                values["MCP_REHEARSAL_INSTALLATION_ID"] = (
+                    rehearsal if re.fullmatch(r"[a-f0-9-]{36}", rehearsal) else "invalid"
+                )
         if self.auth_mode == "password":
             values.update(self.local_config)
             values.update(

@@ -159,6 +159,19 @@ export class ApiClient {
         return undefined;
     }
 
+    async postBlob(
+        endpoint: string,
+        body: Record<string, unknown>,
+        options: Omit<RequestOptions, 'method' | 'body'> = {},
+    ): Promise<{ blob: Blob; headers: Headers }> {
+        return this.executeRequest({
+            endpoint,
+            options: { ...options, method: 'POST', body: JSON.stringify(body) },
+            parseSuccess: async (response) => ({ blob: await response.blob(), headers: response.headers }),
+            parseError: (response) => this.parseBlobError(response),
+        });
+    }
+
     async getBlob(
         endpoint: string,
         options: RequestOptions = {},

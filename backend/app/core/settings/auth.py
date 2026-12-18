@@ -16,6 +16,9 @@ class AuthSettingsMixin:
         repr=False,
     )
     mock_auth_enabled: bool = False
+    mcp_registration_file: str | None = Field(default=None, exclude=True, repr=False)
+    mcp_release_public_key: str | None = Field(default=None, exclude=True, repr=False)
+    mcp_rehearsal_installation_id: str | None = Field(default=None, exclude=True, repr=False)
     access_token_expire_minutes: int = Field(default=60, gt=0)
     platform_admin_access_token_expire_minutes: int = Field(default=60, gt=0)
     strict_capabilities_enabled: bool = False

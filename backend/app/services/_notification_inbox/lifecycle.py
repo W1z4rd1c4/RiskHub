@@ -165,10 +165,13 @@ async def mark_notification_unread(
 
 async def mark_all_notifications_read(db: AsyncSession, actor: User) -> NotificationReadOutcome:
     visibility_clause = await visible_notification_clause(db, actor)
-    await db.execute(
-        update(Notification)
-        .where(visibility_clause, Notification.is_read.is_(False))
-        .values(is_read=True)
-    )
+    statement = update(Notification).where(visibility_clause, Notification.is_read.is_(False)).values(is_read=True)
+    if "reviewed_inbox" in db.info:
+        # The linked client's preview records an exact set. Return identifiers
+        # only to the transaction owner so any concurrent arrival rolls back.
+        result = await db.scalars(statement.returning(Notification.id))
+        db.info["updated_inbox"] = set(result)
+    else:
+        await db.execute(statement)
     await commit_service_boundary(db, boundary="notification_inbox.mark_all_read")
     return NotificationReadOutcome(notification_id=None)

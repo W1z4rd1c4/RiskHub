@@ -39,3 +39,8 @@ replacement, assisted recovery, dual-approved operator recovery and key rotation
 Follow [identity-safe restore](identity-restore.md) for signed manifests, current security
 checkpoints, new signing authority, quarantine, explicit access review and compatible
 rollback. Old JWT keys and consumed authentication artifacts must never be reinstated.
+
+## Private integration
+
+[ChatGPT and Codex comparison procedure](mcp-parity.md) and
+[workflow cases](mcp-journeys.csv) cover the private RiskHub integration.

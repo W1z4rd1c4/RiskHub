@@ -574,14 +574,20 @@ async def resolve_orphan(
         if target_risk is None:
             raise ValueError("target_risk_id is required to resolve orphaned KRIs")
         kri_updates: dict[str, object] = {"risk_id": target_risk.id}
+        next_reporting_owner_id: int | None = None
+        update_reporting_owner = False
         if new_owner_id is not None:
+            next_reporting_owner_id = new_owner_id
+            update_reporting_owner = True
             kri_updates["reporting_owner_id"] = new_owner_id
         elif kri.reporting_owner_id == orphan.previous_owner_id:
+            next_reporting_owner_id = None
+            update_reporting_owner = True
             kri_updates["reporting_owner_id"] = None
         kri_changes = build_change_set(kri, kri_updates)
         kri.risk_id = target_risk.id
-        if "reporting_owner_id" in kri_updates:
-            kri.reporting_owner_id = kri_updates["reporting_owner_id"]  # type: ignore[assignment]
+        if update_reporting_owner:
+            kri.reporting_owner_id = next_reporting_owner_id
         await log_activity(
             db,
             entity_type=ActivityEntityType.KRI,

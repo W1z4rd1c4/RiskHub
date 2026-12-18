@@ -34,7 +34,7 @@ test('runner-specific projects include every centralized TypeScript suite and he
     assert.equal(Object.values(projects).filter(project => project.fileNames.includes(file)).length, 1,
       `Centralized test/config must have exactly one runner project: ${file}`);
   }
-  for (const file of ['vitest.config.ts', 'vitest.setup.ts', 'playwright.config.ts', 'src/env.d.ts']) {
+  for (const file of ['vitest.config.ts', 'vitest.setup.ts', 'playwright.config.ts', 'playwright.plugin.config.ts', 'src/env.d.ts']) {
     assert.ok(included.has(path.join(frontendRoot, file)), `Missing harness input: ${file}`);
   }
   for (const project of Object.values(projects)) {
@@ -77,6 +77,7 @@ test('test lint covers unit, E2E and harness files with real type-aware rules', 
     ['frontend/vitest.setup.ts', './tsconfig.tests.json'],
     ['frontend/vitest.config.ts', './tsconfig.test-tools.json'],
     ['frontend/playwright.config.ts', './tsconfig.test-tools.json'],
+    ['frontend/playwright.plugin.config.ts', './tsconfig.test-tools.json'],
     ['tests/frontend/unit/vitest.config.ts', './tsconfig.test-tools.json'],
     ['tests/frontend/e2e/playwright.config.ts', './tsconfig.test-tools.json'],
   ]) {

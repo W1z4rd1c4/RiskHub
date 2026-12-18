@@ -1,4 +1,4 @@
-import { Activity, Server, Shield, Terminal, Users } from 'lucide-react';
+import { Activity, Plug, Server, Shield, Terminal, Users } from 'lucide-react';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthz } from '@/authz/useAuthz';
@@ -10,6 +10,7 @@ import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { useTranslation } from '@/i18n/hooks';
 import { ReadAccessDeniedState } from '@/pages/shared/ReadAccessDeniedState';
 
+import { IntegrationPanel } from './admin-console/sections/IntegrationPanel';
 import { AuditLogsPanel } from './admin-console/sections/AdminConsoleAuditPanels';
 import { HealthPanel, LogsPanel, SessionsPanel } from './admin-console/sections/AdminConsoleOpsPanels';
 import { LoadingState } from '@/components/ui/state';
@@ -19,6 +20,7 @@ const tabDefs = [
     { id: 'logs', labelKey: 'tabs.application_logs', icon: Terminal },
     { id: 'audit', labelKey: 'tabs.audit_logs', icon: Shield },
     { id: 'sessions', labelKey: 'tabs.sessions', icon: Users },
+    { id: 'integration', labelKey: 'tabs.integration', icon: Plug },
 ] as const;
 
 type TabId = (typeof tabDefs)[number]['id'];
@@ -74,6 +76,7 @@ export function AdminConsolePage() {
                             {tab.id === 'logs' && <LogsPanel />}
                             {tab.id === 'audit' && <AuditLogsPanel />}
                             {tab.id === 'sessions' && <SessionsPanel />}
+                            {tab.id === 'integration' && <IntegrationPanel />}
                         </Card>
                     ) : null}
                 </TabPanel>

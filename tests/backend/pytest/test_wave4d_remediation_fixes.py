@@ -5,6 +5,11 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from fastapi import HTTPException
+from httpx import AsyncClient
+from sqlalchemy import event, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core._permissions.issues import get_issue_scope_clause
 from app.core.datetime_utils import utc_now
 from app.core.exceptions import (
@@ -101,10 +106,6 @@ from app.services.issue_deadline_service import IssueDeadlineService
 from app.services.kri_deadline_service import KRIDeadlineService
 from app.services.kri_deadline_support import load_kri_deadline_config
 from app.services.questionnaire_deadline_service import QuestionnaireDeadlineService
-from fastapi import HTTPException
-from httpx import AsyncClient
-from sqlalchemy import event, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 pytestmark = pytest.mark.asyncio
 

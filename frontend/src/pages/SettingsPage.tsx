@@ -1,12 +1,15 @@
 import { lazy, Suspense } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
-import { User, Palette, Globe, BookOpen, Bell, Settings } from 'lucide-react';
+import { User, Palette, Globe, BookOpen, Bell, Settings, Plug } from 'lucide-react';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import { useAuth } from '@/contexts/AuthContext';
 import { ProfileSettings, AppearanceSettings, LocalizationSettings, NotificationSettings } from '@/components/settings';
+import { PluginDownload } from '@/components/settings/PluginDownload';
+import { PluginReview } from '@/components/settings/PluginReview';
+import { ConnectedApplications } from '@/components/settings/ConnectedApplications';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { Card } from '@/components/ui/card';
 import { LoadingState } from '@/components/ui/state';
@@ -18,13 +21,16 @@ const DocumentationSettings = lazy(() =>
     })),
 );
 
-const settingsTabs = ['profile', 'appearance', 'localization', 'notifications', 'documentation'] as const;
+const settingsTabs = ['profile', 'appearance', 'localization', 'notifications', 'connections', 'documentation'] as const;
 type TabId = (typeof settingsTabs)[number];
 const TABS_ID_PREFIX = 'settings';
 
 export function SettingsPage() {
     const { t } = useTranslation(['settings', 'auth', 'common']);
     const { user } = useAuth();
+    const [params] = useSearchParams();
+    const reviews = params.getAll('review');
+    const downloads = params.getAll('download');
     const [activeTab, setActiveTab] = useContentTabQuery<TabId>({
         tabs: settingsTabs,
         defaultTab: 'profile',
@@ -35,6 +41,7 @@ export function SettingsPage() {
         { id: 'appearance' as TabId, label: t('tabs.appearance'), icon: Palette },
         { id: 'localization' as TabId, label: t('tabs.localization'), icon: Globe },
         { id: 'notifications' as TabId, label: t('tabs.notifications'), icon: Bell },
+        { id: 'connections' as TabId, label: t('tabs.connections'), icon: Plug },
         { id: 'documentation' as TabId, label: t('tabs.documentation'), icon: BookOpen },
     ];
 
@@ -62,6 +69,14 @@ export function SettingsPage() {
                             {tab === 'appearance' ? <AppearanceSettings /> : null}
                             {tab === 'localization' ? <LocalizationSettings /> : null}
                             {tab === 'notifications' ? <NotificationSettings /> : null}
+                            {tab === 'connections' && user && downloads.length > 0 && (
+                                <PluginDownload account={user.id} reference={
+                                    downloads.length === 1 && !reviews.length ? downloads[0] : ''
+                                } />
+                            )}
+                            {tab === 'connections' && user && !downloads.length && (reviews.length > 0
+                                ? <PluginReview account={user.id} plan={reviews.length === 1 ? reviews[0] : ''} />
+                                : <ConnectedApplications account={user.id} />)}
                             {tab === 'documentation' ? (
                                 <Suspense fallback={<LoadingState layout="section" label={t('common:loading.generic')} />}>
                                     <DocumentationSettings />

@@ -464,6 +464,7 @@ class TestUnifiedExportEndpoints:
         test_department: Department,
         second_department: Department,
         test_user_employee: User,
+        test_user: User,
     ):
         own_risk = Risk(
             risk_id_code="EMP-R-001",
@@ -487,7 +488,7 @@ class TestUnifiedExportEndpoints:
             description="Must stay hidden",
             category="Financial",
             department_id=second_department.id,
-            owner_id=test_user_employee.id + 1000,
+            owner_id=test_user.id,
             risk_type="operational",
             gross_probability=3,
             gross_impact=3,

@@ -328,6 +328,8 @@ def configure_logging_runtime(
                     log_level=resolved_config.log_level,
                 )
             )
+            for handler in built:
+                handler.addFilter(logging_handlers.PrivateRequestFilter())
         except BaseException:
             for handler in built:
                 with suppress(Exception):
@@ -384,6 +386,7 @@ def configure_logging_runtime(
                 respect_handler_level=True,
             )
             new_queue_handler.setLevel(min(numeric_log_level, logging.INFO))
+            new_queue_handler.addFilter(logging_handlers.PrivateRequestFilter())
             new_root_handlers: list[logging.Handler] = [new_queue_handler]
         else:
             new_root_handlers = list(target_handlers)

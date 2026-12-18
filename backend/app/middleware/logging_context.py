@@ -86,7 +86,7 @@ class LoggingContextMiddleware:
         query_bytes = scope.get("query_string", b"")
         query = (
             query_bytes.decode("latin-1")
-            if query_bytes and not path.startswith(("/api/v1/auth/", "/api/v1/users/"))
+            if query_bytes and not path.startswith(("/api/v1/auth/", "/api/v1/users/", "/api/oauth/", "/mcp"))
             else None
         )
 

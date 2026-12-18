@@ -139,6 +139,9 @@ async def update_role(
     # Update permissions if provided
     if data.permission_ids is not None:
         permissions = await validate_permission_ids(db, data.permission_ids)
+        from app.services.plugin_access import role_changed
+
+        await role_changed(db, role.id, permissions)
         # Clear existing permissions
         await db.execute(delete(RolePermission).where(RolePermission.role_id == role.id))
 

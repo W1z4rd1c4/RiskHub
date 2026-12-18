@@ -45,6 +45,7 @@ This guide defines the current testing matrix for backend, frontend unit tests, 
 | Backend PR CI (SQLite) | `cd backend && pytest -m "not postgres and not benchmark" -q` | Blocking PR lane for broad backend regression on the default fast harness |
 | Backend lint (maintainer lane) | `make -f scripts/Makefile lint-backend` | Maintainer-focused Ruff plus suppression budget visibility; not part of the protected PR path in Phase 253 |
 | Backend Postgres marker | `cd backend && TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_dev@localhost:5432/riskhub_test pytest -m postgres -v` | Postgres-sensitive behavior against a dedicated test database |
+| RiskHub private plugin | `cd backend && python -m pytest -q --no-cov ../tests/backend/pytest/test_mcp*.py` | Run on SQLite and with the dedicated PostgreSQL `TEST_DATABASE_URL`. The blocking PostgreSQL marker job includes the independent refresh, revocation, redelivery, double submission and download races. See [managed-client evidence](security/mcp-parity.md) before release. |
 | Backend PR CI (Postgres) | `TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test make -f scripts/Makefile test-postgres-ci` | Blocking PR lane for Postgres marker coverage plus the broader DB-sensitive regression contract |
 | Backend Redis integration marker | `cd backend && pytest -m redis_integration -q` | Redis fault-injection resilience checks (Docker-backed) |
 | Frontend unit | `cd frontend && npm run test:run` | Component and integration tests; PR-blocking in CI |
@@ -89,7 +90,7 @@ This guide defines the current testing matrix for backend, frontend unit tests, 
 | Frontend governed Vendor E2E | `cd frontend && npx playwright test -c playwright.config.ts --project=ci ../tests/frontend/e2e/approval-workflows/governed-vendor.spec.ts` | Protected Vendor accountability rejection and independent approval, unchanged approved truth while pending, approval-gated archive, direct restore, and zero-tolerance pending-state accessibility through the production UI |
 | Frontend accountability reassignment E2E (#88) | `cd frontend && npx playwright test -c playwright.config.ts --project=ci ../tests/frontend/e2e/approval-workflows/governed-process-edit.spec.ts ../tests/frontend/e2e/approval-workflows/governed-asset.spec.ts ../tests/frontend/e2e/approval-workflows/governed-vendor.spec.ts ../tests/frontend/e2e/threats.spec.ts ../tests/frontend/e2e/vendors.spec.ts ../tests/frontend/e2e/roles-access.spec.ts` | Bounded Process/Asset/Vendor/Threat matrix: required reason, one My Requests item, unchanged approved truth while pending, cancel/reject preservation, independent approval, fixed fourth scenario, and orphan persistence until approval |
 | Frontend Department register drill-down E2E (#89) | `cd frontend && npx playwright test -c playwright.config.ts --project=ci --workers=1 --retries=0 ../tests/frontend/e2e/department-register-drilldown.spec.ts` | Exact ten-tab/no-Threat contract, eight-card Overview, immutable canonical Department scope through search/filter/Clear All/export, URL and browser-history restoration, and canonical row drill-down |
-| OWASP ZAP DAST | [Local HTTPS stack and instructions](../scripts/security/zap/README.md) | `security.yml` checks seven paths for passive ZAP alerts, expected statuses, unique response headers and CSRF cookie attributes. |
+| OWASP ZAP DAST | [Local HTTPS stack and instructions](../scripts/security/zap/README.md) | `security.yml` checks fifteen paths, including the private integration boundaries, for passive ZAP alerts, expected statuses, unique response headers and CSRF cookie attributes. |
 | Frontend container nginx responses | `.github/workflows/frontend-nginx-security.yml`; after building the production frontend image, `python3 scripts/security/verify_frontend_nginx.py --image riskhub-frontend:headers` | Pinned runtime nginx config validation and real HTML/SPA, JS/CSS, HEAD/304, missing-asset 404, health, and hidden-file 403 header checks; preserves cache and routing behavior and retains response evidence |
 | Production-profile smoke | `.github/workflows/e2e.yml` job `production-profile-smoke` | PR-blocking backend startup/auth/header/docs-disabled smoke under production-safe config |
 | Docs topology consistency | `cd . && make -f scripts/Makefile docs-topology-consistency` | Maintainer-facing docs governance lane for README coverage, docs tree audit scope, and declared Git-index inventory accuracy (including retained numeric claims) and topology dates |
@@ -609,6 +610,52 @@ redeems that invitation through the real API. SMTP delivery remains separately
 covered by the backend TLS/outbox suite. `--kind reset` reads a password-reset link
 the same way for `native-sessions.spec.ts`. Use a fresh database/root per complete run. Traces, video and automatic
 screenshots are disabled; explicit screenshots precede credential entry.
+
+### Private plugin browser rehearsal
+
+Run this on an isolated Linux test machine as an unprivileged user. Use the backend
+test interpreter, Node 24, the installed frontend dependencies and Playwright's
+bundled Chromium. Provide OpenSSL and a local Docker Engine on the standard Unix
+socket with trusted Nginx and Redis images already present. The runner resolves
+the local IDs and never pulls images. It binds Nginx, the API and Redis on
+127.0.0.1 ports 19455, 18359 and 16359. The two containers use host networking.
+Do not run the rehearsal on a shared production host.
+
+Use a trusted Linux archive built from the same commit as the checkout. Obtain its
+SHA-256 through your trusted build channel. Set `TEST_DATABASE_URL` privately to a
+disposable PostgreSQL server on 127.0.0.1 using the `postgresql+asyncpg` driver
+and the maintenance database `/postgres`. The test account must be able to create
+and drop disposable databases. From the repository root run
+
+```sh
+python tests/frontend/e2e/setup/native_plugin_trial.py \
+  --bundle "$LINUX_BUNDLE" --sha256 "$LINUX_SHA256" \
+  --nginx-image "$LOCAL_NGINX_IMAGE" --redis-image "$LOCAL_REDIS_IMAGE"
+```
+
+The runner validates the archive, manifest, file inventory and commit markers. It
+installs the bundled wheels offline, serves the packaged UI through the Linux
+Nginx template and starts the packaged API with debug and mock sign-in disabled.
+Each MFA policy gets its own Redis process, random PostgreSQL database, synthetic
+workspace, registration, keys and native user handoffs. The normal account and
+workspace approvals still apply. The test respects the browser refresh quota when
+switching accounts. Allow several minutes for both policies.
+
+The browser checks cancellation and consent, code replay, a two-step change,
+retry, a routine correction, permission limits, ordinary logout, renewal and
+disconnect. It compares personal data and admin access using the web API and two
+simulated client identities. It verifies a CRO cannot administer the integration
+or read a blocked module and can still read risks. TLS trust for the self-signed
+certificate applies only in this test. Browser routes reject other origins.
+The test checks the setup, server, application and audit logs for the temporary
+passwords, handoffs, cookies, keys, OAuth grants and interaction tokens it used.
+Failures report source locations without the browser snapshot or log lines. The
+runner discards logs, test credentials and databases on normal exit and assertion
+failure. Browser recordings stay off.
+
+The test signs synthetic interaction claims locally. It cannot certify real
+ChatGPT, Codex, Entra or tunnel behavior. Follow the
+[managed-client comparison procedure](security/mcp-parity.md) before release.
 
 ## Identity restore rehearsal (#207)
 

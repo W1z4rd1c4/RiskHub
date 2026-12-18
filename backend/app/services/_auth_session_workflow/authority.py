@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.datetime_utils import utc_now
 from app.core.user_query_options import user_selectinload_options
 from app.models import RefreshToken, User
+from app.services.plugin_lifecycle import invalidate_personal_links
 
 
 async def lock_session_user(db: AsyncSession, *, user_id: int) -> User | None:
@@ -74,6 +75,7 @@ async def invalidate_user_authority(
     # beyond that floor while retaining the shared revocation boundary.
     user.token_version = max(user.token_version, version_floor if version_floor is not None else 0) + 1
     db.add(user)
+    await invalidate_personal_links(db, user, reason, now)
     refresh_count = await revoke_user_refresh_tokens(db=db, user_id=user.id, reason=reason, now=now)
     return AuthorityInvalidation(refresh_count, int(getattr(grants, "rowcount", 0) or 0))
 

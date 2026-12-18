@@ -2,6 +2,11 @@ import { apiClient } from '@/services/apiClient';
 import {
     activeSessionArraySchema,
     adminConsoleCapabilitiesSchema,
+    integrationSchema,
+    integrationActivitySchema,
+    integrationLimitsSchema,
+    linkedAccountsSchema,
+    voidSchema,
     directoryBreakGlassResponseSchema,
     directoryCheckAllResponseSchema,
     directoryCheckResultSchema,
@@ -21,6 +26,29 @@ import type {
 } from './adminTypes';
 
 export const adminRequests = {
+    getIntegration: (options?: { signal?: AbortSignal }) =>
+        apiClient.get('/admin/ai-integration', { ...options, schema: integrationSchema }),
+
+    configureIntegration: (change: { action: 'enable' | 'disable' | 'approve'; revision: number; candidate?: string | null }) =>
+        apiClient.post('/admin/ai-integration', change, { schema: integrationSchema }),
+
+    getIntegrationLimits: (signal?: AbortSignal) =>
+        apiClient.get('/admin/ai-integration/limits', { schema: integrationLimitsSchema, signal }),
+
+    setIntegrationLimits: (body: { revision: number; blocked: string[] }) =>
+        apiClient.post('/admin/ai-integration/limits', body, { schema: integrationLimitsSchema }),
+
+    getLinkedAccounts: (offset: number, signal?: AbortSignal) =>
+        apiClient.get('/admin/ai-integration/connections', { schema: linkedAccountsSchema, params: { offset }, signal }),
+
+    getIntegrationActivity: (offset: number, signal?: AbortSignal) =>
+        apiClient.get('/admin/ai-integration/activity', { schema: integrationActivitySchema, params: { offset }, signal }),
+
+    revokeConnection: (connection: string) =>
+        apiClient.post('/admin/ai-integration/connections/' + encodeURIComponent(connection) + '/disconnect', {}, {
+            schema: voidSchema,
+        }),
+
     getSystemHealth: (options?: { signal?: AbortSignal }) =>
         apiClient.get('/admin/health', { ...options, schema: systemHealthSchema }),
 

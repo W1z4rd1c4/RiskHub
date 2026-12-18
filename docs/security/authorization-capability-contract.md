@@ -10,6 +10,114 @@ On 2026-12-17 (Wave 2), test-harness and CI speed optimizations added test-mode-
 
 On 2026-12-17, Wave 1 security and business-logic remediation aligned runtime enforcement and capability projections with the documented contracts: ICT Register DQ previews and violation drill-downs now enforce canonical Process and Asset row visibility (`process_visibility_clause` / `asset_visibility_clause`) in addition to Vendor and Risk row visibility; `GET /api/v1/processes/{id}/risk-links` and `GET /api/v1/risks/{id}/process-links` now enforce canonical Process row readability and anti-enumerating `404` responses; Asset archive evaluates `protected_vendor_edit` independently of `protected_asset_edit`, Asset edit validates name/owners/department before queuing governed proposals, and Asset delete/restore enforces `can_read_asset_record`; Vendor/Contract/Sub-outsourcing and Asset restores enforce pending governance locks; Threat combined `PATCH` preserves and atomically applies all modified fields under governed steward reassignment; KRI creation, value submission, and history correction reject archived KRIs and archived parent Risks (`409`), legacy pending `EDIT` approvals auto-reject when the target or parent Risk is archived, KRI delete approval intake sets `requires_privileged_approval` from parent Risk priority/score, and KRI history correction auto-closure targets `Issue.source_id == entry.kri_id` on the latest period only; disabling `risk_edit_priority` no longer bypasses sensitive-field approval on Priority Risks; Issue scope includes direct cross-department `Risk.owner_id`, keeps KRI reporting-owner access via `IssueLink.risk_id` read-only, and enforces writable scope on `POST /api/v1/issues/contextual`; owning Department Heads can respond to Risk Questionnaire clarifications (`can_act_on_questionnaire`); batch orphan repair commits atomically; and frontend detail/approval/governance caches invalidate cleanly while `useKriDetailState` fails closed on archived KRIs.
 
+The Platform Admin role controls the private ChatGPT and Codex installation through
+`GET` and `POST /api/v1/admin/ai-integration`. Each change requires the current
+revision. Approval also binds the exact operator-verified registration to the installation.
+A CRO cannot administer the installation. The enabled default has no authority until
+setup succeeds and a person links their own account. Disabling rotates the installation
+epoch, invalidating all earlier connections. Re-enabling an unchanged installation
+allows people to create new links. A changed registration requires fresh approval.
+
+The signed registration includes the Codex package format. Changing the format
+requires a new decision and workspace approval. Localized labels in the editor
+and review screen refer to the same restriction keys and policy revision.
+
+Both due-soon and overdue KRI lists apply the existing Risk read and row
+visibility checks. The reporting owner takes precedence over the fallback Risk
+owner. Loading that fallback with the visible Risk keeps browser and linked
+results consistent. Each link points to the KRI in the visible row. Opening it
+still requires the ordinary detail permission and scope checks.
+
+A plugin call is bounded by the signed-in grant, current authority and installation
+limits. Web role and account changes reduce active grants in the same transaction.
+The plugin checks the intersection again on use and renewal. Department, manager,
+ownership, archive and field rules run through the same endpoint dependencies and
+response models as the browser. The Platform Admin can review connection and
+request metadata without receiving business evidence from another account.
+
+Connected Applications shows only the authenticated person's grants.
+Approval requires a recent native or Entra sign-in bound to the installation,
+a valid browser session, a one-time request, the trusted Origin and CSRF proof.
+The MCP resource accepts a separate, short-lived, audience-bound token and
+a signed interactive request. Web tokens and plugin tokens cannot be exchanged
+for one another. Disconnect, token replay, account recovery and global sign-out
+take effect before another step can run. Ordinary logout ends web access only.
+
+The personal review routes at `/api/v1/auth/connections/plans/{plan_id}` require
+the current authenticated web user, the matching live grant and the unchanged
+encrypted preview. The POST requires trusted Origin, CSRF and a proof derived from
+the exact browser session and review version. A reviewed plan cannot be confirmed
+twice. The agent can pass a plan ID only. At execution the signed client context,
+current policy, version, effects and permissions are checked again. The business
+change, receipt and audit or outbox rows share a transaction. Retries recheck
+visibility before returning a result. Read, review and resolution remain distinct.
+
+Linked business actions use the same permission, ownership and workflow checks
+as the web operation. Link changes require separate reads of both endpoints.
+An approval also respects installation limits on the action it would apply.
+A KRI correction requires access to the exact history row. Opening a questionnaire
+is a separate change from reading its history. A batch that skips any recipient
+cannot execute. Each committee view and each component of a briefing has its own
+authorization check. A missing component cannot contribute a zero to a total.
+
+A release signature binds the private registration, both managed client versions
+and the exact installed commit. An invalid, expired or missing decision disables
+integration approval and access. A separately enabled synthetic installation
+can accept a one-day rehearsal decision with pending operator checks. It still
+requires admin approval, OAuth, signed interactive requests and normal policy.
+Development builds and unqualified upgrades remain usable as web applications.
+
+Both the web and linked direct-report views apply the Admin visibility rule
+to the requested manager and to each returned report. This preserves the
+personal view of inactive and cross-department reports. Apply the same
+boundary to manager names and IDs on access rows and to selection in
+a combined access edit. A missing manager and a hidden manager produce
+the same validation response. General directory
+search and assignment pickers retain their own policies.
+
+Linked account administration uses the current roster projection and
+the service that owns each field. Reject mixed unauthorized fields before
+saving anything. A role edit binds the affected membership and effective
+permissions. A delegated change cannot give the caller a new role, include
+the caller as a new approver through fallback normalization, remove required
+approval, or widen installation access. Direct web administration retains
+its ordinary controls. Both account update paths obey an installation
+block on either operation.
+
+Only a Platform Admin can preview a stricter set of installation limits,
+disable the integration, or revoke another active connection. Changing
+installation policy requires a standalone confirmed plan. Changing the
+revision invalidates the plan and all older pending reviews. After commit,
+return only a completion receipt. Reinstatement, new registration approval
+and any widening of limits require the web console.
+
+Linked native invitations, resends, cancellations and reset requests use
+the existing installation, delivery queue and rate limits. A proposal
+cannot consume a delivery attempt. Personal credentials, MFA challenges,
+recovery, independent proofs and emergency re-enablement stay on trusted
+screens. Entra import and status checks require the installed provider.
+A provider failure cannot partially save a bulk check.
+
+The platform operations view omits free-form log content and diagnostic
+payloads. Log changes and quarterly capture require confirmation.
+Governed orphan reassignment uses the authorized detail and candidate
+views. Platform mapping repair omits underlying business labels and cannot
+replace the independent accountability process.
+
+Linked ICT actions use eligible owner and department pickers and verify both
+ends of each relationship. A record-only Vendor owner gains no authority over
+contracts or other Vendors. ICT quality answers count only the rows available
+to the caller. Bulk inbox changes must update the precise reviewed set.
+
+A native export uses the corresponding web route at preparation and again
+at collection. Both aliases for a report honor the same plugin restrictions.
+Only the original user with an active link may inspect a download through
+`GET /api/v1/auth/connections/downloads/{download_id}`. Collection uses POST
+at the same address with browser authentication, trusted origin, CSRF check
+and a proof bound to that browser session. The reference expires after ten
+minutes or one successful collection. No file or reusable access token lives
+in the URL. No third-party transmission is available.
+
 Asset, Process and Vendor detail pages link a related record when the
 relationship includes a resolved name and the user has read access to
 that register. An unresolved link stays descriptive and never exposes a

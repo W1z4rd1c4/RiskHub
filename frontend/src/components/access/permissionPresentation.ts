@@ -85,3 +85,21 @@ export function getPermissionLabel(permission: string, t: SafeTFunction): string
 export function getPermissionResourceLabel(resource: string, t: SafeTFunction): string {
     return t(permissionResourceLabelKeys[resource] ?? 'permissions.other_resource', { ns: 'settings' });
 }
+
+/** One description for a linked access restriction wherever it is selected or reviewed. */
+export function getIntegrationRestrictionLabel(value: string, t: SafeTFunction): string {
+    if (value === 'data:read_only' || value === 'data:identity_only') {
+        return t('integration.access.' + value.slice(5), { ns: 'admin' });
+    }
+    const moduleOnly = value.startsWith('module:');
+    const [module, action, extra] = (moduleOnly ? value.slice(7) : value).split('.');
+    if (!/^[a-z][a-z_]*$/.test(module) || extra !== undefined ||
+        (moduleOnly ? action !== undefined : !action || !/^[a-z][a-z_]*$/.test(action))) return value;
+
+    const resource = Object.hasOwn(permissionResourceLabelKeys, module)
+        ? getPermissionResourceLabel(module, t)
+        : t('review.modules.' + module, { ns: 'settings' });
+    if (moduleOnly) return t('integration.access.module', { ns: 'admin', name: resource });
+    const operation = t('review.labels.' + module + '_' + action, { ns: 'settings' });
+    return t('integration.access.action', { ns: 'admin', name: resource + ' · ' + operation });
+}

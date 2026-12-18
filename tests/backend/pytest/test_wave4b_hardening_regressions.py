@@ -7,6 +7,11 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from fastapi import HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import Request
+from starlette.responses import Response
+
 from app.api.deps import get_current_user_optional
 from app.api.v1.endpoints._auth_dependencies import require_cro
 from app.api.v1.endpoints.directory import _validate_directory_oid
@@ -37,10 +42,6 @@ from app.services._identity_access_lifecycle.policy import (
 from app.services.account_lockout_service import InMemoryAccountLockoutBackend
 from app.services.ad_deprovision_service import ADDeprovisionService
 from app.services.directory_provider_service import DirectoryUserNotFoundError
-from fastapi import HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.requests import Request
-from starlette.responses import Response
 
 
 def _test_settings(**overrides) -> Settings:
@@ -474,9 +475,10 @@ async def test_release_clean_read_transaction_skips_savepoint_and_commits_real_s
     db_session: AsyncSession,
     test_user_employee: User,
 ) -> None:
-    from app.services._auth_session_workflow.transactions import release_clean_read_transaction
     from sqlalchemy import select
     from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.services._auth_session_workflow.transactions import release_clean_read_transaction
 
     # Savepoint-joined session (if active) is skipped without expiring ORM fixtures.
     assert test_user_employee.email
@@ -560,6 +562,7 @@ async def test_guarded_network_backend_handles_connect_timeout_failover_and_fail
     import ipaddress
 
     import httpcore
+
     from app.core.outbound_guard import _GuardedAsyncNetworkBackend, build_outbound_client
 
     async def fake_resolve(_host: str):
@@ -847,10 +850,11 @@ async def test_r2a_2_access_scope_passes_settings_to_last_privileged_guards(
     test_role_employee: Role,
 ) -> None:
     """R2A #2: update_access_profile passes settings so unenrolled native accounts do not satisfy last-CRO checks."""
-    from app.core.exceptions import ValidationError
-    from app.services._identity_access_lifecycle.access_scope import update_access_profile
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
+
+    from app.core.exceptions import ValidationError
+    from app.services._identity_access_lifecycle.access_scope import update_access_profile
 
     settings = _test_settings(debug=False, auth_mode="password")
     test_user_cro.access_scope = AccessScope.GLOBAL

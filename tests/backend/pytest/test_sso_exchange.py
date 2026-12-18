@@ -5,6 +5,11 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
 from app.core.config import Settings, get_settings
 from app.core.datetime_utils import utc_now
 from app.core.policy import SAFE_DIRECTORY_DEFAULT_ROLE_CANDIDATES
@@ -13,10 +18,6 @@ from app.core.tokens import get_sso_challenge_cookie_name
 from app.main import app
 from app.models import Role, User
 from app.services.sso_token_service import VerifiedIdentity
-from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 
 def _sso_settings(**overrides) -> Settings:

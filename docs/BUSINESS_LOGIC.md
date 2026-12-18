@@ -42,6 +42,76 @@ Use this document as policy truth. Use the guides below for operational workflow
 
 ## 1. Roles & Access Scopes
 
+### Personal connections
+
+RiskHub checks the same visible rows and actions for a deployment's personal tools
+as for the web app. Additional installation limits can narrow linked access.
+A restored right requires a fresh authenticated link. For example, removing and
+restoring Risk read access does not reopen an existing link to the register.
+Department filters, cross-ownership and archived records retain their web rules.
+
+Only the Platform Admin may approve the [private integration](deployment/riskhub-plugin.md).
+A user decides whether to link their own account to that workspace. Each link has
+its own lifetime. Disconnecting one leaves other connections and web sessions
+intact. Ordinary sign-out ends web access. Signing out everywhere also ends all
+links. Completed recovery, credential reset, suspension and confirmed compromise
+invalidate existing grants. Enabling the integration again cannot revive them.
+
+A linked person can preview an edit in RiskHub and review the actual changes and
+approval path. Reviewing a request never decides it. Only a separate, explicit
+decision with a mandatory note may approve or reject it. A requester cannot act as
+their own independent approver. A score change always requires personal confirmation,
+even if it would apply immediately. A small nonpriority spelling correction with
+no added consequences needs verified presentation. Any required business approval
+remains independent. A pending request does not change the official score.
+
+One confirmation covers the exact ordered plan shown. An ineligible step prevents
+the entire plan from starting. After execution begins, independent committed steps
+survive interruption. A change to the expected effect or a pending prerequisite stops
+the remaining work. Check the existing plan before retrying an interrupted operation.
+
+Reporting through a linked account uses the web reporting calendar. A recorded zero
+is a measurement. A missing required period stays missing even when an earlier
+measurement exists. A shared overdue issue counts once in a briefing and retains
+each visible relationship. The Risk Committee and ICT Committee have separate
+entitlements. A request for analysis alone creates no proposals or deliveries.
+
+A CRO may change business access for an eligible account. A Platform Admin
+may maintain its identity, suspension, sessions and Admin assignment. A
+request combining the two authorities saves nothing. Preview the permitted
+subset separately. A delegation cannot expand its own authority or reduce
+the approval required for its own work. The native invitation or reset
+email goes only to the account address reviewed before confirmation.
+A reset email alone leaves the existing link valid.
+
+A Platform Admin may revoke a selected link, add restrictions or disable
+the integration. A confirmed policy change ends the current plan. Verify
+the resulting setting in the web console. Enabling or broadening access
+requires an authorized administrator working directly in RiskHub.
+
+Platform mapping diagnostics cannot resolve an accountability-bearing
+orphan. The governance workflow keeps the original owner and edit lock
+until required independent approval succeeds. A rejected or stale request
+leaves the orphan pending. A confirmed manual scan records one run.
+
+Linked ICT requests use current owner eligibility and the ordinary approval
+scenarios. A pending creation has no operational record. A protected edit
+leaves the approved record in force until independent approval. The linked
+data-quality summary counts only inspectable violations. The web oversight
+screen continues to show its global counts and filtered drill-down.
+
+A linked report request gives the requester a personal, single-use link.
+RiskHub regenerates the selected CSV under current access when the requester
+collects it. External distribution is unavailable. Each person sees only their
+own preferences and visible notifications. A change to the unread selection
+invalidates a pending bulk action. A manual deadline check uses the normal
+reminder permissions, delivery preferences and deduplication rules.
+
+Sending a questionnaire requires review of each recipient and the deadline interval.
+A skipped recipient stops the batch before delivery. Reading history does not open a
+questionnaire. Only the assigned respondent may take the open or submit action under
+the existing workflow. A pending correction leaves official history unchanged.
+
 ### 1.1 Role Definitions
 
 | Role | Display Name | Category | Business Data Access | Platform Admin | Risk Hub Config |
@@ -111,6 +181,7 @@ Access-management read/list behavior and write behavior are intentionally differ
 
 | Surface | Who Can Access | Notes |
 |---------|----------------|-------|
+| `GET` and `POST /api/v1/admin/ai-integration` | Platform Admin | The operator verifies the private workspace and installs the signed decision for this release. A Platform Admin approves it and can disable all access. Every person links their own account. |
 | `GET /api/v1/access/users` | GLOBAL-scope users | Platform-wide list/read endpoint. Platform Admin users are returned only to platform Admin callers; all non-Admin callers receive a business-user-only list. |
 | `GET /api/v1/access/users/my-department` | Department Head OR GLOBAL-scope users | Department-scoped list/read endpoint. Platform Admin users are excluded for non-Admin callers even when they share a department. |
 | `GET /api/v1/users/{id}/subordinates` | Self-lookup OR GLOBAL scope with `users:write` | Direct-report organization roster. Like Access rosters, only platform Admin callers receive Admin rows. Self-lookup remains available without `users:read`; ordinary direct reports retain cross-department and inactive visibility. This does not restrict the separately permissioned generic directory or assignment lookups. |
@@ -118,6 +189,8 @@ Access-management read/list behavior and write behavior are intentionally differ
 | `PATCH /api/v1/access/users/{id}` | **Admin or CRO only** | Single transactional save for `/users` access modal. CRO owns business-access fields (`department_id`, `manager_id`, `access_scope`) and non-admin `role_id` assignment for non-Admin users, including department assignment. Admin owns platform identity/lifecycle fields (`name`, `email`, authentication/local-account lifecycle) and Admin-role assignment only. Non-Admin callers cannot target platform Admin users; unavailable Admin targets are concealed with not-found behavior. Validation failures reject the whole patch. |
 
 `PATCH /api/v1/users/{id}` remains platform-Admin-only and applies the same field-level policy as `/access/users`: identity/lifecycle and Admin-role assignment are allowed; department/manager changes and business-role assignments are rejected atomically. The legacy schema does not expose `access_scope`; CRO business changes use `/access/users`. Unchanged role values are permitted, and native credential, SSO field-ownership, self-deactivation, and last-effective-Admin safeguards still apply.
+
+The manager field in an access response follows the same visibility rule as the manager selector. A hidden Admin contributes neither a name nor an ID. The API rejects attempts to assign a hidden manager with the same response as a missing manager. An unrelated edit leaves an omitted manager unchanged.
 
 Access-user responses may include additive `capabilities` metadata (`can_edit_identity`, `can_edit_business_access`, `can_edit_role`, `can_deactivate`, `can_change_active_status`, `can_break_glass_enable`, `can_revoke_sessions`). The frontend should prefer those 7 backend-authoritative flags over local role guesses per ADR-001; when a flag is absent, older local fallback behavior remains acceptable.
 
