@@ -83,4 +83,32 @@ describe('KRIHistoryEditModal dirty-task guard (PG-22)', () => {
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
+
+    it('clears the 1500ms auto-close timer when closed early after submission', async () => {
+        vi.useFakeTimers();
+        try {
+            const onClose = vi.fn();
+            const onSuccess = vi.fn();
+            const router = createMemoryRouter([{
+                path: '/',
+                element: <KRIHistoryEditModal isOpen onClose={onClose} kriId={7} entry={entry} onSuccess={onSuccess} />,
+            }]);
+            render(<RouterProvider router={router} />);
+
+            fireEvent.change(screen.getByRole('textbox', { name: /reason/i }), { target: { value: 'Source system corrected' } });
+            fireEvent.click(screen.getByRole('button', { name: /submit/i }));
+
+            await vi.waitFor(() => expect(screen.getByText('Correction submitted for approval')).toBeInTheDocument());
+            fireEvent.keyDown(document, { key: 'Escape' });
+
+            expect(onClose).toHaveBeenCalledTimes(1);
+            expect(onSuccess).toHaveBeenCalledTimes(1);
+
+            vi.advanceTimersByTime(2000);
+            expect(onClose).toHaveBeenCalledTimes(1);
+            expect(onSuccess).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

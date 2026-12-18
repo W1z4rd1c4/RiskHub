@@ -5,6 +5,7 @@ import json
 import sys
 import time
 from collections.abc import Mapping
+from contextvars import ContextVar, Token
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Final, TypeVar, overload
 
@@ -23,6 +24,32 @@ _REDIS_EPOCH_KEY = "riskhub:config:cache_epoch"
 _configured_redis: Any | None = None
 _observed_redis_epoch: str | None = None
 _pending_invalidation_tasks: set[asyncio.Task[None]] = set()
+
+
+class _RequestEpochSyncState:
+    """Per-HTTP-request state tracking which Redis clients have synced at a cache generation."""
+
+    __slots__ = ("synced", "lock")
+
+    def __init__(self) -> None:
+        self.synced: set[tuple[int, int]] = set()
+        self.lock: asyncio.Lock | None = None
+
+
+_request_epoch_sync_state: ContextVar[_RequestEpochSyncState | None] = ContextVar(
+    "config_cache_request_epoch_sync_state",
+    default=None,
+)
+
+
+def begin_config_cache_request_scope() -> Token[_RequestEpochSyncState | None]:
+    """Start a per-HTTP-request Redis epoch deduplication scope."""
+    return _request_epoch_sync_state.set(_RequestEpochSyncState())
+
+
+def end_config_cache_request_scope(token: Token[_RequestEpochSyncState | None]) -> None:
+    """End a per-HTTP-request Redis epoch deduplication scope."""
+    _request_epoch_sync_state.reset(token)
 
 
 def _clone_if_mutable(value: Any) -> Any:
@@ -59,18 +86,12 @@ def _resolve_redis_client(explicit_redis: Any | None = None) -> Any | None:
     return getattr(state, "redis", None)
 
 
-async def _sync_redis_epoch(redis: Any | None = None) -> None:
+async def _fetch_and_apply_redis_epoch(get_fn: Any) -> bool:
     global _observed_redis_epoch
-    client = _resolve_redis_client(redis)
-    if client is None:
-        return
-    get_fn = getattr(client, "get", None)
-    if not callable(get_fn):
-        return
     try:
         raw_epoch = await get_fn(_REDIS_EPOCH_KEY)
     except Exception:
-        return
+        return False
     if raw_epoch is None:
         epoch = None
     elif isinstance(raw_epoch, bytes):
@@ -80,6 +101,32 @@ async def _sync_redis_epoch(redis: Any | None = None) -> None:
     if epoch != _observed_redis_epoch:
         _clear_local_caches()
         _observed_redis_epoch = epoch
+    return True
+
+
+async def _sync_redis_epoch(redis: Any | None = None) -> None:
+    client = _resolve_redis_client(redis)
+    if client is None:
+        return
+    get_fn = getattr(client, "get", None)
+    if not callable(get_fn):
+        return
+
+    request_state = _request_epoch_sync_state.get()
+    if request_state is not None:
+        client_id = id(client)
+        if (client_id, _cache_generation) in request_state.synced:
+            return
+        if request_state.lock is None:
+            request_state.lock = asyncio.Lock()
+        async with request_state.lock:
+            if (client_id, _cache_generation) in request_state.synced:
+                return
+            if await _fetch_and_apply_redis_epoch(get_fn):
+                request_state.synced.add((client_id, _cache_generation))
+        return
+
+    await _fetch_and_apply_redis_epoch(get_fn)
 
 
 async def _bump_redis_epoch(client: Any) -> None:

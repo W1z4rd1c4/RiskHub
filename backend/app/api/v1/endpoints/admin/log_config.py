@@ -10,9 +10,11 @@ from app.core.logging import (
     DEFAULT_LOG_ROTATION_SIZE_MB,
     configure_logging_from_snapshot,
     get_active_logging_config,
+    get_log_directory,
     get_logger,
     reconfigure_log_rotation,
 )
+from app.core.logging_handlers import publish_log_rotation_config
 from app.db.session import get_db
 from app.models import User
 from app.schemas.admin import LogConfig, LogConfigUpdate
@@ -53,7 +55,8 @@ async def update_log_config(
 ) -> LogConfig:
     """
     Update log rotation settings (separate for app and audit logs).
-    Changes are persisted and applied to the current process immediately.
+    Changes are persisted, applied to the current process immediately,
+    and published for sibling workers to pick up without restart.
     """
     from sqlalchemy import select
 
@@ -65,6 +68,7 @@ async def update_log_config(
     previous_runtime_config = get_active_logging_config()
     runtime_reconfigure_attempted = False
     previous_persisted: dict[str, int] = {}
+    persisted_found: dict[str, int] = {}
 
     # Helper to upsert config and capture the prior persisted integer value
     async def upsert_config(key: str, value: int, default_value: int, display: str, desc: str) -> None:
@@ -73,9 +77,13 @@ async def update_log_config(
 
         if cfg:
             try:
-                previous_persisted[key] = int(cfg.value)
+                parsed_previous = int(cfg.value)
             except (TypeError, ValueError):
                 previous_persisted[key] = default_value
+            else:
+                previous_persisted[key] = parsed_previous
+                if parsed_previous >= 1:
+                    persisted_found[key] = parsed_previous
             cfg.value = str(value)
         else:
             previous_persisted[key] = default_value
@@ -123,6 +131,17 @@ async def update_log_config(
         "Audit Log Retention Count",
         "Number of backup audit log files to keep after rotation",
     )
+
+    # Ensure rollback restores the latest persisted cluster rotation settings even on
+    # sibling workers whose in-process startup defaults had not yet synced from disk.
+    for db_key, runtime_key in (
+        ("app_log_rotation_size_mb", "app_rotation_size_mb"),
+        ("app_log_retention_count", "app_retention_count"),
+        ("audit_log_rotation_size_mb", "audit_rotation_size_mb"),
+        ("audit_log_retention_count", "audit_retention_count"),
+    ):
+        if db_key in persisted_found:
+            previous_runtime_config[runtime_key] = persisted_found[db_key]
 
     try:
         await db.flush()
@@ -184,6 +203,21 @@ async def update_log_config(
                     restore_error=str(restore_exc),
                 )
         raise
+
+    try:
+        publish_log_rotation_config(
+            log_directory=get_log_directory(),
+            app_rotation_size_mb=canonical.app_log_rotation_size_mb,
+            app_retention_count=canonical.app_log_retention_count,
+            audit_rotation_size_mb=canonical.audit_log_rotation_size_mb,
+            audit_retention_count=canonical.audit_log_retention_count,
+        )
+    except OSError as exc:
+        logger.warning(
+            "log_rotation_config_publish_failed",
+            message="Failed to publish shared log rotation config for sibling workers.",
+            error=str(exc),
+        )
 
     await invalidate_config_cache()
 

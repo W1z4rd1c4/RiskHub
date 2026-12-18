@@ -1,16 +1,8 @@
 import { approvalRequestHref } from '@/pages/approvals/approvalNavigation';
 import { ApiClientError } from '@/services/api/apiErrors';
-import type { ApprovalCreatedResponse } from '@/types/approval';
+import { isApprovalCreatedResponse, type ApprovalCreatedResponse } from '@/types/approval';
 
-/** Both legacy and proposal-bearing 202 envelopes share this discriminator. */
-export function isApprovalCreatedResponse(response: unknown): response is ApprovalCreatedResponse {
-    if (!response || typeof response !== 'object' || Array.isArray(response)) return false;
-    const value = response as Record<string, unknown>;
-    return value.status === 'approval_required'
-        && typeof value.approval_id === 'number'
-        && Number.isSafeInteger(value.approval_id)
-        && value.approval_id > 0;
-}
+export { isApprovalCreatedResponse };
 
 export type GovernedSuccess<T> =
     | { kind: 'applied'; response: Exclude<T, ApprovalCreatedResponse> }

@@ -83,6 +83,7 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
     const [selectedHistoryEntry, setSelectedHistoryEntry] = useState<KRIHistoryEntry | null>(null);
     const historyControllerRef = useRef<AbortController | null>(null);
     const linkedRiskControllerRef = useRef<AbortController | null>(null);
+    const historyStartedKeyRef = useRef<string | null>(null);
     const loadKRI = useCallback(
         (id: number, signal?: AbortSignal) => kriApi.getKRI(id, { include_archived: true }, { signal }),
         [],
@@ -115,6 +116,7 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
 
     useEffect(() => () => {
         detailOwnerRef.current = null;
+        historyStartedKeyRef.current = null;
         historyControllerRef.current?.abort();
         linkedRiskControllerRef.current?.abort();
     }, []);
@@ -236,7 +238,16 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
         setIsLoadingHistory,
     ]);
 
+    const kriLoadedId = kri?.id ?? null;
+    const kriRiskId = kri?.risk_id ?? null;
+    const kriIsArchived = kri?.is_archived;
+    const lastArchivedStateRef = useRef<boolean | undefined>(undefined);
+
     useEffect(() => {
+        historyStartedKeyRef.current = null;
+        lastArchivedStateRef.current = undefined;
+        historyControllerRef.current?.abort();
+        linkedRiskControllerRef.current?.abort();
         resetHistory();
         resetLinkedRisk();
         setIsDeleteDialogOpen(false);
@@ -249,21 +260,43 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
     }, [kriId, resetHistory, resetLinkedRisk]);
 
     useEffect(() => {
-        if (!kri) {
+        if (kriLoadedId === null) {
             return;
         }
-        const ownerId = kri.id;
-        void fetchLinkedRisk(ownerId, kri.risk_id);
+        void fetchLinkedRisk(kriLoadedId, kriRiskId);
         return () => {
             linkedRiskControllerRef.current?.abort();
         };
-    }, [fetchLinkedRisk, kri]);
+    }, [fetchLinkedRisk, kriLoadedId, kriRiskId]);
 
     useEffect(() => {
         setSelectedHistoryEntry(null);
-        if (kri) void fetchHistory(kri.id);
-        return () => historyControllerRef.current?.abort();
-    }, [fetchHistory, kri]);
+        if (kriId === null) {
+            return;
+        }
+        if (loadOutcome === 'unavailable') {
+            historyControllerRef.current?.abort();
+            historyStartedKeyRef.current = null;
+            return;
+        }
+        const requestKey = `${kriId}:${historyPage}`;
+        if (historyStartedKeyRef.current === requestKey) {
+            return;
+        }
+        historyStartedKeyRef.current = requestKey;
+        void fetchHistory(kriId);
+    }, [fetchHistory, historyPage, kriId, loadOutcome]);
+
+    useEffect(() => {
+        if (kriId === null || kriIsArchived === undefined) {
+            return;
+        }
+        const previousArchived = lastArchivedStateRef.current;
+        lastArchivedStateRef.current = kriIsArchived;
+        if (previousArchived !== undefined && previousArchived !== kriIsArchived) {
+            void fetchHistory(kriId);
+        }
+    }, [fetchHistory, kriId, kriIsArchived]);
 
     useEffect(() => {
         if (historyOutcome.kind === 'denied') {
@@ -342,8 +375,9 @@ export function useKriDetailState({ rawId, returnTo }: UseKriDetailStateArgs) {
     const handleRecordSuccess = useCallback(() => {
         if (kri && detailOwnerRef.current === kri.id) {
             void fetchKRI();
+            void fetchHistory(kri.id);
         }
-    }, [fetchKRI, kri]);
+    }, [fetchHistory, fetchKRI, kri]);
 
     const dueDate = kri?.required_due_date ? new Date(kri.required_due_date) : null;
     const isOverdue = (kri?.days_overdue ?? 0) > 0;

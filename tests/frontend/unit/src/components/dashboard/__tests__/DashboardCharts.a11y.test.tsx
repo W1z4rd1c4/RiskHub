@@ -167,7 +167,10 @@ describe('risk distribution matrix — Czech plurals and named cells', () => {
 
         const cells = screen.getAllByRole('button');
         expect(cells).toHaveLength(3);
-        for (const cell of cells) expectLabelInName(cell);
+        for (const cell of cells) {
+            expectLabelInName(cell);
+            expect(cell.className).not.toContain('hover:opacity-80');
+        }
     });
 });
 

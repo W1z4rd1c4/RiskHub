@@ -8,6 +8,7 @@ import { isForbiddenApiError, isSingleRecordUnavailableError } from '@/services/
 import { dashboardApi } from '@/services/dashboardApi';
 import { useTranslation } from '@/i18n/hooks';
 import { logError } from '@/services/logger';
+import { QuarterlyComparisonWidget } from './QuarterlyComparisonWidget';
 import {
     RiskCommitteeErrorState,
     RiskCommitteeLoadingState,
@@ -48,33 +49,32 @@ export function RiskCommitteeSection() {
         return <ReadAccessDeniedState />;
     }
 
-    if (isPending) {
-        return <RiskCommitteeLoadingState />;
-    }
-
-    if (!visibleSummary) {
-        return (
-            <RiskCommitteeErrorState
-                message={isError ? t('errors.load_failed') : null}
-                onRetry={isError ? () => void refetch() : undefined}
-                isRetrying={isFetching}
-                t={t}
-            />
-        );
-    }
-
     return (
-        <RiskCommitteeSummaryContent
-            summary={visibleSummary}
-            t={t}
-            banner={isError ? (
+        <div className="space-y-6">
+            {visibleSummary && isError ? (
                 <ErrorState
                     variant="banner"
                     message={t('errors.load_failed')}
                     onRetry={() => void refetch()}
                     isRetrying={isFetching}
                 />
-            ) : undefined}
-        />
+            ) : null}
+            <QuarterlyComparisonWidget />
+            {isPending ? (
+                <RiskCommitteeLoadingState />
+            ) : !visibleSummary ? (
+                <RiskCommitteeErrorState
+                    message={isError ? t('errors.load_failed') : null}
+                    onRetry={isError ? () => void refetch() : undefined}
+                    isRetrying={isFetching}
+                    t={t}
+                />
+            ) : (
+                <RiskCommitteeSummaryContent
+                    summary={visibleSummary}
+                    t={t}
+                />
+            )}
+        </div>
     );
 }

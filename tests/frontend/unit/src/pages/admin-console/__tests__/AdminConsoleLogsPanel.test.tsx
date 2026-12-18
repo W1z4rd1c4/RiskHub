@@ -78,18 +78,21 @@ describe('LogsPanel event vocabulary', () => {
         ));
     });
 
-    it('keeps the bounded unfiltered event vocabulary after selecting an event', async () => {
-        // The vocabulary and row requests settle independently. Force the
-        // rows to arrive first instead of relying on the query notification order.
-        let publishVocabulary!: (rows: typeof logs) => void;
-        getTechnicalLogsMock.mockReturnValueOnce(new Promise<typeof logs>((resolve) => {
-            publishVocabulary = resolve;
-        }));
+    it('issues only a single technical log query when unfiltered on initial load', async () => {
         renderWithQueryClient(<LogsPanel />);
 
         expect(await screen.findByText('Risk created')).toBeInTheDocument();
-        publishVocabulary(logs);
-        expect(await screen.findByRole('option', { name: 'risk_created' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'risk_created' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'control_failed' })).toBeInTheDocument();
+        expect(getTechnicalLogsMock).toHaveBeenCalledTimes(1);
+        expect(getTechnicalLogsMock).toHaveBeenCalledWith({ event_type: undefined, limit: 100 });
+    });
+
+    it('keeps the bounded unfiltered event vocabulary after selecting an event', async () => {
+        renderWithQueryClient(<LogsPanel />);
+
+        expect(await screen.findByText('Risk created')).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'risk_created' })).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText('application_logs.all_events'), {
             target: { value: 'risk_created' },
         });
@@ -103,21 +106,30 @@ describe('LogsPanel event vocabulary', () => {
         expect(screen.getByRole('option', { name: 'control_failed' })).toBeInTheDocument();
     });
 
-    it('falls back to the loaded rows when the bounded event-vocabulary request fails', async () => {
-        getTechnicalLogsMock
-            .mockRejectedValueOnce(new Error('event vocabulary unavailable'))
-            .mockResolvedValue(logs);
-
+    it('keeps the unfiltered vocabulary when the filtered event-vocabulary request fails', async () => {
         renderWithQueryClient(<LogsPanel />);
 
         expect(await screen.findByRole('option', { name: 'risk_created' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'control_failed' })).toBeInTheDocument();
+
+        getTechnicalLogsMock.mockImplementation((params?: { event_type?: string }) => (
+            params?.event_type
+                ? Promise.resolve(logs.filter((entry) => entry.event_type === params.event_type))
+                : Promise.reject(new Error('event vocabulary unavailable'))
+        ));
+        fireEvent.change(screen.getByLabelText('application_logs.all_events'), {
+            target: { value: 'risk_created' },
+        });
+
+        await waitFor(() => {
+            expect(getTechnicalLogsMock).toHaveBeenCalledWith({ event_type: 'risk_created', limit: 100 });
+        });
+        expect(screen.queryByText('Control failed')).not.toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'risk_created' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'control_failed' })).toBeInTheDocument();
     });
 
     it('keeps the unfiltered fallback vocabulary after selecting an empty event', async () => {
-        getTechnicalLogsMock
-            .mockRejectedValueOnce(new Error('event vocabulary unavailable'))
-            .mockResolvedValue(logs);
         renderWithQueryClient(<LogsPanel />);
         expect(await screen.findByRole('option', { name: 'control_failed' })).toBeInTheDocument();
 

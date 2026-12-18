@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Badge } from '@/components/ui/badge';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
@@ -17,16 +17,27 @@ const LOG_LEVEL_TONES: Readonly<Record<string, Tone>> = {
     ERROR: 'danger',
 };
 
+function extractEventTypes(entries: ReadonlyArray<{ event_type: string }>): string[] {
+    return [...new Set(entries.map((log) => log.event_type))];
+}
+
 export function LogsPanel() {
     const { t } = useTranslation('admin');
     const format = useFormat();
+    const queryClient = useQueryClient();
     const [eventFilter, setEventFilter] = useState<string>('');
-    const [eventTypes, setEventTypes] = useState<string[]>([]);
+    const [savedEventTypes, setSavedEventTypes] = useState<string[]>([]);
 
     const limit = 100;
+    const isFiltered = eventFilter !== '';
     const { data: eventVocabulary, isError: isEventVocabularyError } = useQuery({
         queryKey: adminKeys.logEventTypes(limit),
-        queryFn: () => adminApi.getTechnicalLogs({ event_type: undefined, limit }),
+        queryFn: async () => {
+            const response = await adminApi.getTechnicalLogs({ event_type: undefined, limit });
+            queryClient.setQueryData(adminKeys.logs(''), response);
+            return response;
+        },
+        enabled: isFiltered,
     });
     const {
         data: logs,
@@ -36,20 +47,42 @@ export function LogsPanel() {
         refetch: refetchLogs,
     } = useQuery({
         queryKey: adminKeys.logs(eventFilter),
-        queryFn: () => adminApi.getTechnicalLogs({ event_type: eventFilter || undefined, limit }),
+        queryFn: async () => {
+            const response = await adminApi.getTechnicalLogs({ event_type: eventFilter || undefined, limit });
+            if (!eventFilter) {
+                queryClient.setQueryData(adminKeys.logEventTypes(limit), response);
+            }
+            return response;
+        },
     });
 
+    const eventTypes = useMemo(() => {
+        if (!isFiltered && logs) {
+            return extractEventTypes(logs);
+        }
+        if (isFiltered && eventVocabulary) {
+            return extractEventTypes(eventVocabulary);
+        }
+        if (savedEventTypes.length > 0) {
+            return savedEventTypes;
+        }
+        if (isFiltered && isEventVocabularyError && logs) {
+            return extractEventTypes(logs);
+        }
+        return [];
+    }, [eventVocabulary, isEventVocabularyError, isFiltered, logs, savedEventTypes]);
+
     useEffect(() => {
-        if (eventVocabulary) {
-            setEventTypes([...new Set(eventVocabulary.map((log) => log.event_type))]);
+        if (!isFiltered && logs) {
+            setSavedEventTypes(extractEventTypes(logs));
             return;
         }
-        if (isEventVocabularyError && !eventFilter && logs) {
-            setEventTypes([...new Set(logs.map((log) => log.event_type))]);
+        if (isFiltered && eventVocabulary) {
+            setSavedEventTypes(extractEventTypes(eventVocabulary));
         }
-    }, [eventFilter, eventVocabulary, isEventVocabularyError, logs]);
+    }, [eventVocabulary, isFiltered, logs]);
 
-    if (isLoading && !eventVocabulary && eventTypes.length === 0) {
+    if (isLoading && !logs && !eventVocabulary && eventTypes.length === 0) {
         return <LoadingState label={t('application_logs.loading')} />;
     }
 

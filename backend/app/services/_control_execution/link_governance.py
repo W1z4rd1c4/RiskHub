@@ -33,6 +33,7 @@ from app.services._control_execution.projection import (
     visible_risk_control_links,
 )
 from app.services._monitoring_response import MonitoringResponseContext, load_monitoring_response_context
+from app.services._monitoring_status import preload_control_execution_summaries
 
 
 async def _ctx(db: AsyncSession) -> MonitoringResponseContext:
@@ -55,7 +56,7 @@ async def list_control_risk_links(
                 select(ControlRiskLink)
                 .options(
                     selectinload(ControlRiskLink.risk),
-                    selectinload(ControlRiskLink.control).selectinload(Control.executions),
+                    selectinload(ControlRiskLink.control),
                 )
                 .where(ControlRiskLink.control_id == control_id)
             )
@@ -63,8 +64,9 @@ async def list_control_risk_links(
         .scalars()
         .all()
     )
-    context = await _ctx(db)
     visible_links = await redact_links_for_visible_risks(db, current_user=current_user, links=links)
+    await preload_control_execution_summaries(db, (link.control for link in visible_links))
+    context = await _ctx(db)
     return [ControlRiskLinkOutcome(link=link, monitoring_context=context) for link in visible_links]
 
 
@@ -146,7 +148,7 @@ async def list_risk_control_links(
             await db.execute(
                 select(ControlRiskLink)
                 .options(
-                    selectinload(ControlRiskLink.control).selectinload(Control.executions),
+                    selectinload(ControlRiskLink.control),
                     selectinload(ControlRiskLink.risk),
                 )
                 .where(ControlRiskLink.risk_id == risk_id)
@@ -156,6 +158,7 @@ async def list_risk_control_links(
         .all()
     )
     visible_links = await visible_risk_control_links(db, current_user=current_user, links=links)
+    await preload_control_execution_summaries(db, (link.control for link in visible_links))
     context = await _ctx(db)
     return [ControlRiskLinkOutcome(link=link, monitoring_context=context) for link in visible_links]
 

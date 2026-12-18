@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import ValidationError
-from app.core.permissions import visible_risk_ids
+from app.core.permissions import risk_visibility_clause
 from app.core.security import check_permission
 from app.models import (
     Asset,
@@ -209,6 +209,7 @@ async def _load_visible_link_context(
     *,
     current_user: User,
     process_ids: set[int],
+    kinds: set[str] | None = None,
 ) -> ProcessLinkContext:
     assets: dict[int, set[int]] = defaultdict(set)
     vendors: dict[int, set[int]] = defaultdict(set)
@@ -219,72 +220,73 @@ async def _load_visible_link_context(
     if not process_ids:
         return ProcessLinkContext(assets, vendors, risks, asset_labels, vendor_labels, risk_labels)
 
-    asset_query = (
-        select(ProcessAssetLink.process_id, Asset.id, Asset.name)
-        .join(Asset, Asset.id == ProcessAssetLink.asset_id)
-        .where(ProcessAssetLink.process_id.in_(process_ids))
-    )
-    asset_clause = asset_visibility_clause(current_user)
-    if asset_clause is not None:
-        asset_query = asset_query.where(asset_clause)
-    asset_rows = (await db.execute(asset_query)).all()
-    visible_asset_ids: set[int] = set()
-    for process_id, asset_id, label in asset_rows:
-        assets[process_id].add(asset_id)
-        visible_asset_ids.add(asset_id)
-        asset_labels[asset_id] = label
+    include_assets = kinds is None or "assets" in kinds
+    include_vendors = kinds is None or "vendors" in kinds
+    include_risks = kinds is None or "risks" in kinds
 
-    direct_vendor_rows = (
-        await db.execute(
-            select(ProcessVendorLink.process_id, ProcessVendorLink.vendor_id).where(
-                ProcessVendorLink.process_id.in_(process_ids)
-            )
+    visible_asset_ids: set[int] = set()
+    if include_assets or include_vendors:
+        asset_query = (
+            select(ProcessAssetLink.process_id, Asset.id, Asset.name)
+            .join(Asset, Asset.id == ProcessAssetLink.asset_id)
+            .where(ProcessAssetLink.process_id.in_(process_ids))
         )
-    ).all()
-    transitive_vendor_rows: Sequence[tuple[int, int]] = []
-    if visible_asset_ids:
-        transitive_vendor_rows = (
-            (
-                await db.execute(
-                    select(ProcessAssetLink.process_id, AssetVendorLink.vendor_id)
-                    .join(AssetVendorLink, AssetVendorLink.asset_id == ProcessAssetLink.asset_id)
-                    .where(
-                        ProcessAssetLink.process_id.in_(process_ids),
-                        ProcessAssetLink.asset_id.in_(visible_asset_ids),
-                    )
+        asset_clause = asset_visibility_clause(current_user)
+        if asset_clause is not None:
+            asset_query = asset_query.where(asset_clause)
+        asset_rows = (await db.execute(asset_query)).all()
+        for process_id, asset_id, label in asset_rows:
+            assets[process_id].add(asset_id)
+            visible_asset_ids.add(asset_id)
+            asset_labels[asset_id] = label
+
+    if include_vendors:
+        direct_vendor_rows = (
+            await db.execute(
+                select(ProcessVendorLink.process_id, ProcessVendorLink.vendor_id).where(
+                    ProcessVendorLink.process_id.in_(process_ids)
                 )
             )
-            .all()
-        )
-    candidate_vendor_ids = {row[1] for row in (*direct_vendor_rows, *transitive_vendor_rows)}
-    if candidate_vendor_ids:
-        vendor_query = apply_vendor_visibility_scope(
-            select(Vendor.id, Vendor.name).where(Vendor.id.in_(candidate_vendor_ids)),
-            current_user,
-        )
-        vendor_labels = dict((await db.execute(vendor_query)).all())
-        readable_vendor_ids = set(vendor_labels)
-        for process_id, vendor_id in (*direct_vendor_rows, *transitive_vendor_rows):
-            if vendor_id in readable_vendor_ids:
-                vendors[process_id].add(vendor_id)
-
-    risk_rows = (
-        await db.execute(
-            select(RiskProcessLink.process_id, RiskProcessLink.risk_id).where(
-                RiskProcessLink.process_id.in_(process_ids)
+        ).all()
+        transitive_vendor_rows: Sequence[tuple[int, int]] = []
+        if visible_asset_ids:
+            transitive_vendor_rows = (
+                (
+                    await db.execute(
+                        select(ProcessAssetLink.process_id, AssetVendorLink.vendor_id)
+                        .join(AssetVendorLink, AssetVendorLink.asset_id == ProcessAssetLink.asset_id)
+                        .where(
+                            ProcessAssetLink.process_id.in_(process_ids),
+                            ProcessAssetLink.asset_id.in_(visible_asset_ids),
+                        )
+                    )
+                )
+                .all()
             )
+        candidate_vendor_ids = {row[1] for row in (*direct_vendor_rows, *transitive_vendor_rows)}
+        if candidate_vendor_ids:
+            vendor_query = apply_vendor_visibility_scope(
+                select(Vendor.id, Vendor.name).where(Vendor.id.in_(candidate_vendor_ids)),
+                current_user,
+            )
+            vendor_labels = dict((await db.execute(vendor_query)).all())
+            readable_vendor_ids = set(vendor_labels)
+            for process_id, vendor_id in (*direct_vendor_rows, *transitive_vendor_rows):
+                if vendor_id in readable_vendor_ids:
+                    vendors[process_id].add(vendor_id)
+
+    if include_risks and check_permission(current_user, "risks", "read"):
+        risk_query = (
+            select(RiskProcessLink.process_id, Risk.id, Risk.risk_id_code)
+            .join(Risk, Risk.id == RiskProcessLink.risk_id)
+            .where(RiskProcessLink.process_id.in_(process_ids))
         )
-    ).all()
-    candidate_risk_ids = {row.risk_id for row in risk_rows}
-    readable_risk_ids = await visible_risk_ids(db, current_user, candidate_risk_ids)
-    if readable_risk_ids:
-        risk_labels = dict(
-            (await db.execute(select(Risk.id, Risk.risk_id_code).where(Risk.id.in_(readable_risk_ids))))
-            .all()
-        )
-        for process_id, risk_id in risk_rows:
-            if risk_id in readable_risk_ids:
-                risks[process_id].add(risk_id)
+        risk_clause = await risk_visibility_clause(db, current_user)
+        if risk_clause is not None:
+            risk_query = risk_query.where(risk_clause)
+        for process_id, risk_id, code in (await db.execute(risk_query)).all():
+            risks[process_id].add(risk_id)
+            risk_labels[risk_id] = code
 
     return ProcessLinkContext(dict(assets), dict(vendors), dict(risks), asset_labels, vendor_labels, risk_labels)
 
@@ -639,6 +641,7 @@ async def process_filter_lookups(
             db,
             current_user=current_user,
             process_ids=process_ids,
+            kinds={kind},
         )
         context_values = {
             "assets": (links.assets, links.asset_labels),

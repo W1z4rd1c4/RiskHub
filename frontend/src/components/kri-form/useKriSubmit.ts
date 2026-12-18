@@ -1,14 +1,17 @@
-import { type FormEvent, useCallback } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { type FormEvent, useCallback, useContext } from "react";
 import type { NavigateFunction } from "react-router-dom";
 
 import { useApprovalQueued } from "@/hooks/useApprovalQueued";
 import { parseUpdateResult } from "@/lib/approvalUi";
+import { entityDetailQueryKey, entityDetailQueryPrefix } from "@/lib/queryKeys/detail";
 import { useVendorContextOutcome } from "@/pages/vendors/useVendorContextOutcome";
 import { ApiClientError } from "@/services/apiClient";
 import { kriApi } from "@/services/kriApi";
 import { logError } from "@/services/logger";
+import { getSessionSnapshot } from "@/services/session";
 import { vendorLinkApi } from "@/services/vendorLinkApi";
-import type { KRICreate } from "@/types/kri";
+import type { KeyRiskIndicator, KRICreate } from "@/types/kri";
 import { isProcessApprovalQueuedResponse } from "@/types/process";
 
 import { validateKriCreatePrerequisites } from "./kriForm.utils";
@@ -47,19 +50,11 @@ async function submitProtectedParentRiskLink(
   riskId: number | null | undefined,
   options: KriCreateOptions,
 ): Promise<ParentRiskLinkApproval | null> {
-  if (
-    !vendorContext?.protectedChangeRequiresApproval ||
-    !options.linkRiskFirst ||
-    !riskId
-  ) {
+  if (!vendorContext?.protectedChangeRequiresApproval || !options.linkRiskFirst || !riskId) {
     return null;
   }
 
-  const result = await vendorLinkApi.linkRisk(
-    vendorContext.vendorId,
-    riskId,
-    options.requestReason,
-  );
+  const result = await vendorLinkApi.linkRisk(vendorContext.vendorId, riskId, options.requestReason);
   if (isProcessApprovalQueuedResponse(result)) {
     return { approvalId: result.approval_id, returnTo: vendorContext.returnTo };
   }
@@ -84,6 +79,7 @@ export function useKriSubmit({
   vendorContext,
 }: UseKriSubmitArgs) {
   const isProtectedVendorContext = Boolean(vendorContext?.protectedChangeRequiresApproval);
+  const queryClient = useContext(QueryClientContext);
   // D12 / PM-2: approval-routed outcomes return to the entity page with the
   // pending notice + toast; D9: vendor-context outcomes are toasts.
   const announceApprovalQueued = useApprovalQueued();
@@ -99,11 +95,7 @@ export function useKriSubmit({
       let completionPatch: KriFormStatePatch = {};
       try {
         setStatePatch({ error: null, isSubmitting: true });
-        const parentRiskApproval = await submitProtectedParentRiskLink(
-          vendorContext,
-          formData.risk_id,
-          options,
-        );
+        const parentRiskApproval = await submitProtectedParentRiskLink(vendorContext, formData.risk_id, options);
         if (parentRiskApproval !== null) {
           completionPatch = { pendingGovernedCreate: null };
           acceptCurrentSnapshot(submittedSnapshot);
@@ -114,9 +106,7 @@ export function useKriSubmit({
           ...(formData as KRICreate),
           linked_vendor_ids:
             vendorContext && isProtectedVendorContext
-              ? effectiveVendorIds.filter(
-                  (vendorId) => vendorId !== vendorContext.vendorId,
-                )
+              ? effectiveVendorIds.filter((vendorId) => vendorId !== vendorContext.vendorId)
               : effectiveVendorIds,
           ensure_parent_risk_vendor_ids:
             vendorContext && options.linkRiskFirst && !isProtectedVendorContext
@@ -128,11 +118,7 @@ export function useKriSubmit({
           let linkedDirectly = true;
           if (isProtectedVendorContext) {
             try {
-              const result = await vendorLinkApi.linkKRI(
-                vendorContext.vendorId,
-                newKRI.id,
-                options.requestReason,
-              );
+              const result = await vendorLinkApi.linkKRI(vendorContext.vendorId, newKRI.id, options.requestReason);
               if (isProcessApprovalQueuedResponse(result)) {
                 acceptCurrentSnapshot(submittedSnapshot);
                 announceApprovalQueued({ approvalId: result.approval_id, to: vendorContext.returnTo });
@@ -165,28 +151,13 @@ export function useKriSubmit({
           setStatePatch({ error: "errorKeys.save_kri_failed" });
         }
       } finally {
-        setStatePatch({
-          isMismatchDialogOpen: false,
-          isSubmitting: false,
-          ...completionPatch,
-        });
+        setStatePatch({ isMismatchDialogOpen: false, isSubmitting: false, ...completionPatch });
       }
     },
     [
-      effectiveVendorIds,
-      acceptCurrentSnapshot,
-      announceApprovalQueued,
-      formData,
-      isProtectedVendorContext,
-      navigate,
-      onSuccess,
-      reportVendorOutcome,
-      setStatePatch,
-      submittedSnapshot,
-      t,
-      validateStep1,
-      validateStep2,
-      vendorContext,
+      effectiveVendorIds, acceptCurrentSnapshot, announceApprovalQueued, formData,
+      isProtectedVendorContext, navigate, onSuccess, reportVendorOutcome,
+      setStatePatch, submittedSnapshot, t, validateStep1, validateStep2, vendorContext,
     ],
   );
 
@@ -234,9 +205,16 @@ export function useKriSubmit({
             announceApprovalQueued({ approvalId: parsed.approvalId, to: `/kris/${kriId}` });
             return;
           }
-        }
-
-        if (kriId) {
+          if (queryClient) {
+            queryClient.setQueryData(
+              entityDetailQueryKey("kri", getSessionSnapshot().user?.id, kriId),
+              result as KeyRiskIndicator,
+            );
+            void queryClient.invalidateQueries({
+              queryKey: entityDetailQueryPrefix("kri"),
+              refetchType: "none",
+            });
+          }
           acceptCurrentSnapshot(submittedSnapshot);
           void navigate(`/kris/${kriId}`);
         }
@@ -251,21 +229,10 @@ export function useKriSubmit({
       }
     },
     [
-      effectiveVendorIds,
-      acceptCurrentSnapshot,
-      announceApprovalQueued,
-      beginCreate,
-      formData,
-      isEdit,
-      isSubmitting,
-      isSelectedRiskLinkedToVendor,
-      kriId,
-      navigate,
-      setStatePatch,
-      submittedSnapshot,
-      validateStep1,
-      validateStep2,
-      vendorContext,
+      effectiveVendorIds, acceptCurrentSnapshot, announceApprovalQueued, beginCreate,
+      formData, isEdit, isSubmitting, isSelectedRiskLinkedToVendor, kriId,
+      navigate, queryClient, setStatePatch, submittedSnapshot, validateStep1,
+      validateStep2, vendorContext,
     ],
   );
 

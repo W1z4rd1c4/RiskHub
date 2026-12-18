@@ -1,7 +1,6 @@
 import logging
 import os
 import re
-import secrets
 import sys
 from datetime import timedelta
 from typing import Any, Final, Iterable, Optional
@@ -47,8 +46,23 @@ password_hasher = PasswordHash(
     )
 )
 logger = logging.getLogger(__name__)
-# Use the current password policy for timing equalization, including after a cost change.
-DUMMY_PASSWORD_HASH: str = password_hasher.hash(secrets.token_urlsafe(32))
+# Precomputed Argon2id timing-equalization digests for discarded 256-bit random inputs so worker/CLI
+# imports avoid a 64 MiB Argon2id hash at startup while preserving exact verification cost.
+_PRODUCTION_DUMMY_ARGON2_DIGEST: Final[str] = (
+    "$argon2id$v=19$m=65536,t=3,p=1$gZ0HNDmY4gRHY/17gQPamA$Le0qOukHN/9w1wetCt+DmHAsBNBDj0VSgnXa/zLvbqE"
+)
+_FAST_TEST_DUMMY_ARGON2_DIGEST: Final[str] = (
+    "$argon2id$v=19$m=8,t=1,p=1$/4Sr248XzvZkjNIzzHFUyg$Z9PoK3hHHk7dM+c9UeZC4RUlzJ0c2AZzeRrp55lzIXM"
+)
+DUMMY_PASSWORD_HASH: str = (
+    _FAST_TEST_DUMMY_ARGON2_DIGEST if _USE_FAST_TEST_KDF else _PRODUCTION_DUMMY_ARGON2_DIGEST
+)
+
+
+def get_dummy_password_hash() -> str:
+    """Return the active timing-equalization dummy hash without import-time KDF work."""
+    return DUMMY_PASSWORD_HASH
+
 
 # Public JWT claim identifiers, shared by token creation and validation.
 ACCESS_TOKEN_TYPE: Final = "access"
@@ -77,7 +91,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
     try:
         if hashed_password.startswith("$2") and len(plain_password.encode("utf-8")) > 72:
-            password_hasher.verify(plain_password, DUMMY_PASSWORD_HASH)
+            password_hasher.verify(plain_password, get_dummy_password_hash())
             return False
         return password_hasher.verify(plain_password, hashed_password)
     # pwdlib >= 0.4.1 raises HashVerificationError when the backend rejects a stored hash.
@@ -88,7 +102,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 def verify_password_or_dummy(plain_password: str, hashed_password: str | None) -> bool:
     """Unknown, missing and malformed hashes still perform current-cost work."""
     if not hashed_password or not _bounded_password_hash(hashed_password):
-        verify_password(plain_password, DUMMY_PASSWORD_HASH)
+        verify_password(plain_password, get_dummy_password_hash())
         return False
     return verify_password(plain_password, hashed_password)
 

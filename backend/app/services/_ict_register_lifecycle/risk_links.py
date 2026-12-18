@@ -24,7 +24,7 @@ from app.core.audit import risk as audit_risk
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.permissions import visible_risk_ids
 from app.core.security import check_permission
-from app.models import Process, Risk, RiskAssetLink, RiskProcessLink, User
+from app.models import Asset, Process, Risk, RiskAssetLink, RiskProcessLink, User
 from app.schemas.risk import (
     RiskAssetLinkCreate,
     RiskAssetLinkRead,
@@ -47,7 +47,7 @@ from app.services._governed_mutations import (
 from app.services.transaction_boundary import commit_service_boundary
 
 from .asset_apply import apply_asset_relationship
-from .asset_policy import assert_asset_readable, can_read_asset_record, load_asset
+from .asset_policy import assert_asset_readable, asset_visibility_clause, can_read_asset_record, load_asset
 from .derivation import process_display_name
 from .policy import assert_process_readable, load_process, process_visibility_clause
 from .threat_links import require_risk_end_access
@@ -374,13 +374,15 @@ async def list_risk_asset_links(
     )
     result = await db.execute(select(RiskAssetLink).where(RiskAssetLink.risk_id == risk_id).order_by(RiskAssetLink.id))
     links = list(result.scalars().all())
-    readable_assets = [
-        asset
-        for link in links
-        if (asset := await load_asset(db, link.asset_id)) is not None and can_read_asset_record(current_user, asset)
-    ]
-    readable_asset_ids = {asset.id for asset in readable_assets}
-    asset_names = {asset.id: asset.name for asset in readable_assets}
+    asset_ids = {link.asset_id for link in links}
+    asset_names: dict[int, str] = {}
+    if asset_ids:
+        asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(asset_ids))
+        asset_clause = asset_visibility_clause(current_user)
+        if asset_clause is not None:
+            asset_query = asset_query.where(asset_clause)
+        asset_names = {row_id: name for row_id, name in (await db.execute(asset_query)).all()}
+    readable_asset_ids = set(asset_names)
     return [
         _serialize_risk_asset_link(
             link,

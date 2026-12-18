@@ -60,6 +60,7 @@ from app.services._monitoring_response import (
     serialize_kri_response,
     serialize_risk_read,
 )
+from app.services._monitoring_status import preload_control_execution_summaries
 from app.services._vendor_links import assign_vendors_to_kri, validate_assignable_vendors
 from app.services.authorization_capabilities import control_capabilities, kri_capabilities, risk_capabilities
 from app.services.transaction_boundary import commit_service_boundary
@@ -410,7 +411,6 @@ async def restore_control_detail(
         .options(
             selectinload(Control.department),
             selectinload(Control.control_owner),
-            selectinload(Control.executions),
         )
         .where(Control.id == control_id)
     )
@@ -446,11 +446,11 @@ async def restore_control_detail(
         .options(
             selectinload(Control.department),
             selectinload(Control.control_owner),
-            selectinload(Control.executions),
         )
         .where(Control.id == control.id)
     )
     reloaded_control = result.scalar_one()
+    await preload_control_execution_summaries(db, [reloaded_control])
     now = utc_now()
     monitoring_context = await load_monitoring_response_context(db, now=now, today=now.date())
     capabilities = await control_capabilities(db, current_user=current_user, control=reloaded_control)

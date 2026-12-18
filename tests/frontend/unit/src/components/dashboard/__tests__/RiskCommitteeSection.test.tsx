@@ -29,9 +29,19 @@ vi.mock('@/i18n/hooks', async () => {
     };
 });
 
-vi.mock('@/components/dashboard/QuarterlyComparisonWidget', () => ({
-    QuarterlyComparisonWidget: () => <div>quarterly comparison</div>,
-}));
+const quarterlyMountCount = vi.hoisted(() => ({ current: 0 }));
+
+vi.mock('@/components/dashboard/QuarterlyComparisonWidget', async () => {
+    const { useEffect } = await import('react');
+    return {
+        QuarterlyComparisonWidget: () => {
+            useEffect(() => {
+                quarterlyMountCount.current += 1;
+            }, []);
+            return <div>quarterly comparison</div>;
+        },
+    };
+});
 
 vi.mock('@/hooks/useRiskHubConfig', () => ({
     useRiskThresholds: () => ({
@@ -129,6 +139,7 @@ describe('RiskCommitteeSection', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.useRealTimers();
+        quarterlyMountCount.current = 0;
     });
 
     it('shows the quarterly widget while committee summary is loading', () => {
@@ -138,6 +149,26 @@ describe('RiskCommitteeSection', () => {
 
         expect(screen.getByText('quarterly comparison')).toBeInTheDocument();
         expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps QuarterlyComparisonWidget mounted once across loading to summary transitions', async () => {
+        let resolveSummary!: (value: DashboardCommitteeSummary) => void;
+        fetchCommitteeSummaryMock.mockReturnValueOnce(new Promise((resolve) => {
+            resolveSummary = resolve;
+        }));
+
+        renderSection();
+        expect(screen.getByText('quarterly comparison')).toBeInTheDocument();
+        expect(quarterlyMountCount.current).toBe(1);
+
+        await act(async () => {
+            resolveSummary(populatedSummary());
+            await Promise.resolve();
+        });
+
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+        expect(screen.getByText('quarterly comparison')).toBeInTheDocument();
+        expect(quarterlyMountCount.current).toBe(1);
     });
 
     it('uses configured critical and Vendor score criteria rather than workbook or ignored legacy parameters', async () => {

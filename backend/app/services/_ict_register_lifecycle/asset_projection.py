@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -9,23 +8,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.core.permissions import visible_vendor_ids
+from app.core.permissions import can_read_vendor, visible_vendor_ids
 from app.core.security import check_permission
 from app.models import (
     ApprovalRequest,
     ApprovalScenario,
     ApprovalStatus,
     Asset,
-    AssetAssetLink,
-    AssetVendorLink,
     GovernedMutationImpactLock,
     GovernedMutationProposal,
     OrphanedItem,
     Process,
     ProcessAssetLink,
     User,
-    Vendor,
 )
+from app.models.role import RoleType
 from app.schemas.asset import (
     AssetDepartmentRead,
     AssetDerived,
@@ -36,20 +33,23 @@ from app.schemas.asset import (
 )
 from app.services._authorization_capabilities import asset_capabilities
 from app.services._authorization_capabilities.governed_reasons import asset_reason_requirements
-from app.services._ict_register_reference.parameters import load_ict_workbook_parameter_set
+from app.services._ict_register_reference.parameters import (
+    IctWorkbookParameterSet,
+    load_ict_workbook_parameter_set,
+)
 
 from ._derivation_impl import ARTICLE8_CRITICAL, ARTICLE8_NON_CRITICAL
-from .asset_policy import asset_visibility_clause
+from .asset_policy import asset_visibility_clause, can_read_asset_record
 from .derivation import (
     ANO,
     CRITICALITY_CLASSES,
     NE,
+    IctRegisterDerivation,
     IctRegisterGraph,
     derive_ict_register,
-    process_display_name,
 )
-from .derivation_inputs import load_ict_register_graph
-from .policy import process_visibility_clause
+from .derivation_inputs import LoadedIctRegisterGraph, load_ict_register_graph_with_rows
+from .policy import can_read_process_record, process_visibility_clause
 
 _ASSET_CRITICALITY_CODE_BY_ENGINE_VALUE = dict(
     zip(CRITICALITY_CLASSES, ("low", "medium", "high", "critical"), strict=True)
@@ -136,28 +136,36 @@ async def load_primary_process_ids(db: AsyncSession, asset_ids: list[int], *, cu
 
 
 async def load_asset_derived_blocks(
-    db: AsyncSession, assets: list[Asset], *, current_user: User
+    db: AsyncSession,
+    assets: list[Asset],
+    *,
+    current_user: User,
+    parameters: IctWorkbookParameterSet | None = None,
+    graph: IctRegisterGraph | None = None,
+    loaded_graph: LoadedIctRegisterGraph | None = None,
+    canonical_derivation: IctRegisterDerivation | None = None,
 ) -> dict[int, AssetDerived]:
     """Compute Asset results only from counterpart rows the viewer may read."""
     if not assets:
         return {}
-    parameters = await load_ict_workbook_parameter_set(db)
-    graph = await load_ict_register_graph(db, assets=assets)
-    graph = await _viewer_filtered_asset_graph(
+    resolved_parameters = parameters if parameters is not None else await load_ict_workbook_parameter_set(db)
+    resolved_loaded = loaded_graph
+    canonical_graph = loaded_graph.graph if loaded_graph is not None else graph
+    if canonical_graph is None:
+        resolved_loaded = await load_ict_register_graph_with_rows(db, assets=assets)
+        canonical_graph = resolved_loaded.graph
+    viewer_graph, all_counterparts_visible = await _viewer_filtered_asset_graph_with_status(
         db,
-        graph=graph,
+        graph=canonical_graph,
         target_asset_ids={asset.id for asset in assets},
         current_user=current_user,
+        loaded_graph=resolved_loaded,
     )
-    derivation = derive_ict_register(graph, parameters)
-    blocks = {asset.id: _canonical_asset_derived_block(derivation.assets[asset.id]) for asset in assets}
-    return await _filter_asset_linked_context(
-        db,
-        assets=assets,
-        current_user=current_user,
-        blocks=blocks,
-        process_derivations=derivation.processes,
-    )
+    if all_counterparts_visible and canonical_derivation is not None:
+        derivation = canonical_derivation
+    else:
+        derivation = derive_ict_register(viewer_graph, resolved_parameters)
+    return {asset.id: _canonical_asset_derived_block(derivation.assets[asset.id]) for asset in assets}
 
 
 async def _viewer_filtered_asset_graph(
@@ -166,187 +174,129 @@ async def _viewer_filtered_asset_graph(
     graph: IctRegisterGraph,
     target_asset_ids: set[int],
     current_user: User,
+    loaded_graph: LoadedIctRegisterGraph | None = None,
 ) -> IctRegisterGraph:
     """Remove unreadable counterpart rows before they can affect Asset formulas."""
+    filtered_graph, _ = await _viewer_filtered_asset_graph_with_status(
+        db,
+        graph=graph,
+        target_asset_ids=target_asset_ids,
+        current_user=current_user,
+        loaded_graph=loaded_graph,
+    )
+    return filtered_graph
+
+
+async def _viewer_filtered_asset_graph_with_status(
+    db: AsyncSession,
+    *,
+    graph: IctRegisterGraph,
+    target_asset_ids: set[int],
+    current_user: User,
+    loaded_graph: LoadedIctRegisterGraph | None = None,
+) -> tuple[IctRegisterGraph, bool]:
+    """Remove unreadable counterpart rows and report whether the graph was unchanged."""
     candidate_process_ids = {link.process_id for link in graph.process_asset_links if link.asset_id in target_asset_ids}
-    process_query = select(Process.id).where(Process.id.in_(candidate_process_ids))
-    process_clause = process_visibility_clause(current_user)
-    if process_clause is not None:
-        process_query = process_query.where(process_clause)
-    visible_process_ids = set((await db.execute(process_query)).scalars().all()) if candidate_process_ids else set()
+    if not candidate_process_ids:
+        visible_process_ids: set[int] = set()
+    elif loaded_graph is not None:
+        visible_process_ids = {
+            process_id
+            for process_id in candidate_process_ids
+            if (process := loaded_graph.processes_by_id.get(process_id)) is not None
+            and can_read_process_record(current_user, process)
+        }
+    else:
+        process_clause = process_visibility_clause(current_user)
+        if process_clause is None:
+            visible_process_ids = set(candidate_process_ids)
+        else:
+            process_query = select(Process.id).where(Process.id.in_(candidate_process_ids), process_clause)
+            visible_process_ids = set((await db.execute(process_query)).scalars().all())
 
     candidate_supporting_ids = {
         link.supporting_asset_id for link in graph.asset_asset_links if link.dependent_asset_id in target_asset_ids
     }
-    supporting_query = select(Asset.id).where(Asset.id.in_(candidate_supporting_ids))
-    supporting_clause = asset_visibility_clause(current_user)
-    if supporting_clause is not None:
-        supporting_query = supporting_query.where(supporting_clause)
-    visible_supporting_ids = (
-        set((await db.execute(supporting_query)).scalars().all()) if candidate_supporting_ids else set()
-    )
+    if not candidate_supporting_ids:
+        visible_supporting_ids: set[int] = set()
+    else:
+        supporting_clause = asset_visibility_clause(current_user)
+        role_name = getattr(getattr(current_user, "role", None), "name", None)
+        if supporting_clause is None:
+            visible_supporting_ids = set(candidate_supporting_ids)
+        elif loaded_graph is not None and role_name != RoleType.DEPARTMENT_HEAD:
+            visible_supporting_ids = {
+                supporting_id
+                for supporting_id in candidate_supporting_ids
+                if supporting_id in target_asset_ids
+                or (
+                    (supporting_asset := loaded_graph.assets_by_id.get(supporting_id)) is not None
+                    and can_read_asset_record(current_user, supporting_asset)
+                )
+            }
+        else:
+            unverified_ids = candidate_supporting_ids - target_asset_ids
+            visible_supporting_ids = set(candidate_supporting_ids & target_asset_ids)
+            if unverified_ids:
+                supporting_query = select(Asset.id).where(Asset.id.in_(unverified_ids), supporting_clause)
+                visible_supporting_ids.update((await db.execute(supporting_query)).scalars().all())
 
     candidate_vendor_ids = {link.vendor_id for link in graph.asset_vendor_links if link.asset_id in target_asset_ids}
-    readable_vendor_ids = (
-        await visible_vendor_ids(db, current_user, candidate_vendor_ids)
-        if check_permission(current_user, "vendors", "read")
-        else set()
+    if not candidate_vendor_ids or not check_permission(current_user, "vendors", "read"):
+        readable_vendor_ids: set[int] = set()
+    elif loaded_graph is not None:
+        readable_vendor_ids = {
+            vendor_id
+            for vendor_id in candidate_vendor_ids
+            if (vendor_info := loaded_graph.vendors_by_id.get(vendor_id)) is not None
+            and can_read_vendor(vendor_info, current_user)
+        }
+    else:
+        readable_vendor_ids = await visible_vendor_ids(db, current_user, candidate_vendor_ids)
+
+    all_counterparts_visible = (
+        visible_process_ids == candidate_process_ids
+        and visible_supporting_ids == candidate_supporting_ids
+        and readable_vendor_ids == candidate_vendor_ids
+        and all(link.asset_id in target_asset_ids for link in graph.process_asset_links)
+        and all(link.dependent_asset_id in target_asset_ids for link in graph.asset_asset_links)
+        and all(link.asset_id in target_asset_ids for link in graph.asset_vendor_links)
     )
+    if all_counterparts_visible:
+        return graph, True
+
     retained_asset_ids = target_asset_ids | visible_supporting_ids
-    return replace(
-        graph,
-        processes=tuple(process for process in graph.processes if process.id in visible_process_ids),
-        assets=tuple(asset for asset in graph.assets if asset.id in retained_asset_ids),
-        process_asset_links=tuple(
-            link
-            for link in graph.process_asset_links
-            if link.asset_id in target_asset_ids and link.process_id in visible_process_ids
+    return (
+        replace(
+            graph,
+            processes=tuple(process for process in graph.processes if process.id in visible_process_ids),
+            assets=tuple(asset for asset in graph.assets if asset.id in retained_asset_ids),
+            process_asset_links=tuple(
+                link
+                for link in graph.process_asset_links
+                if link.asset_id in target_asset_ids and link.process_id in visible_process_ids
+            ),
+            asset_asset_links=tuple(
+                link
+                for link in graph.asset_asset_links
+                if link.dependent_asset_id in target_asset_ids and link.supporting_asset_id in visible_supporting_ids
+            ),
+            asset_vendor_links=tuple(
+                link
+                for link in graph.asset_vendor_links
+                if link.asset_id in target_asset_ids and link.vendor_id in readable_vendor_ids
+            ),
+            process_vendor_links=tuple(
+                link
+                for link in graph.process_vendor_links
+                if link.process_id in visible_process_ids and link.vendor_id in readable_vendor_ids
+            ),
+            vendors=tuple(vendor for vendor in graph.vendors if vendor.id in readable_vendor_ids),
+            contracts=tuple(contract for contract in graph.contracts if contract.vendor_id in readable_vendor_ids),
+            sub_outsourcing=tuple(entry for entry in graph.sub_outsourcing if entry.vendor_id in readable_vendor_ids),
         ),
-        asset_asset_links=tuple(
-            link
-            for link in graph.asset_asset_links
-            if link.dependent_asset_id in target_asset_ids and link.supporting_asset_id in visible_supporting_ids
-        ),
-        asset_vendor_links=tuple(
-            link
-            for link in graph.asset_vendor_links
-            if link.asset_id in target_asset_ids and link.vendor_id in readable_vendor_ids
-        ),
-        process_vendor_links=tuple(
-            link
-            for link in graph.process_vendor_links
-            if link.process_id in visible_process_ids and link.vendor_id in readable_vendor_ids
-        ),
-        vendors=tuple(vendor for vendor in graph.vendors if vendor.id in readable_vendor_ids),
-        contracts=tuple(contract for contract in graph.contracts if contract.vendor_id in readable_vendor_ids),
-        sub_outsourcing=tuple(entry for entry in graph.sub_outsourcing if entry.vendor_id in readable_vendor_ids),
+        False,
     )
-
-
-async def _filter_asset_linked_context(
-    db: AsyncSession,
-    *,
-    assets: list[Asset],
-    current_user: User,
-    blocks: dict[int, AssetDerived],
-    process_derivations: Mapping[int, object],
-) -> dict[int, AssetDerived]:
-    """Filter linked labels, identifiers, and counts through counterpart policies."""
-    asset_ids = {asset.id for asset in assets}
-    process_rows = (
-        await db.execute(
-            select(
-                ProcessAssetLink.asset_id,
-                ProcessAssetLink.process_id,
-                ProcessAssetLink.is_primary,
-            )
-            .where(ProcessAssetLink.asset_id.in_(asset_ids))
-            .order_by(ProcessAssetLink.id)
-        )
-    ).all()
-    candidate_process_ids = {row.process_id for row in process_rows}
-    process_query = select(Process).where(Process.id.in_(candidate_process_ids))
-    process_clause = process_visibility_clause(current_user)
-    if process_clause is not None:
-        process_query = process_query.where(process_clause)
-    visible_processes = {process.id: process for process in (await db.execute(process_query)).scalars().all()}
-
-    supporting_rows = (
-        await db.execute(
-            select(AssetAssetLink.dependent_asset_id, AssetAssetLink.supporting_asset_id)
-            .where(AssetAssetLink.dependent_asset_id.in_(asset_ids))
-            .order_by(AssetAssetLink.id)
-        )
-    ).all()
-    candidate_supporting_ids = {row.supporting_asset_id for row in supporting_rows}
-    supporting_query = select(Asset).where(Asset.id.in_(candidate_supporting_ids))
-    supporting_visibility_clause = asset_visibility_clause(current_user)
-    if supporting_visibility_clause is not None:
-        supporting_query = supporting_query.where(supporting_visibility_clause)
-    supporting_assets = {asset.id: asset for asset in (await db.execute(supporting_query)).scalars().all()}
-
-    vendor_rows = (
-        await db.execute(
-            select(
-                AssetVendorLink.asset_id,
-                AssetVendorLink.vendor_id,
-                AssetVendorLink.ict_service_code,
-                AssetVendorLink.contract_reference,
-            )
-            .where(AssetVendorLink.asset_id.in_(asset_ids))
-            .order_by(AssetVendorLink.id)
-        )
-    ).all()
-    candidate_vendor_ids = {row.vendor_id for row in vendor_rows}
-    readable_vendor_ids = (
-        await visible_vendor_ids(db, current_user, candidate_vendor_ids)
-        if check_permission(current_user, "vendors", "read")
-        else set()
-    )
-    visible_vendors = {
-        vendor.id: vendor
-        for vendor in (await db.execute(select(Vendor).where(Vendor.id.in_(readable_vendor_ids)))).scalars().all()
-    }
-
-    filtered: dict[int, AssetDerived] = {}
-    for asset in assets:
-        block = blocks[asset.id]
-        visible_process_rows = [
-            row for row in process_rows if row.asset_id == asset.id and row.process_id in visible_processes
-        ]
-        visible_cif_processes = [
-            visible_processes[row.process_id]
-            for row in visible_process_rows
-            if getattr(process_derivations.get(row.process_id), "cif", None) == ANO
-        ]
-        visible_primary = next(
-            (visible_processes[row.process_id] for row in visible_process_rows if row.is_primary),
-            None,
-        )
-        visible_supporting_assets = [
-            supporting_assets[row.supporting_asset_id]
-            for row in supporting_rows
-            if row.dependent_asset_id == asset.id and row.supporting_asset_id in supporting_assets
-        ]
-        visible_vendor_rows = [
-            row for row in vendor_rows if row.asset_id == asset.id and row.vendor_id in visible_vendors
-        ]
-        filtered_inputs = block.inputs.model_copy(
-            update={"primary_process_id": visible_primary.id if visible_primary is not None else None}
-        )
-        filtered[asset.id] = block.model_copy(
-            update={
-                "primary_process_name": (
-                    process_display_name(visible_primary.l1_process, visible_primary.l2_subprocess)
-                    if visible_primary is not None
-                    else None
-                ),
-                "primary_process_criticality": (
-                    block.primary_process_criticality if visible_primary is not None else None
-                ),
-                "inherited_impact_operations": (
-                    block.inherited_impact_operations if visible_primary is not None else None
-                ),
-                "inherited_impact_financial": (
-                    block.inherited_impact_financial if visible_primary is not None else None
-                ),
-                "inherited_rto_hours": (block.inherited_rto_hours if visible_primary is not None else None),
-                "cif_process_count": len(visible_cif_processes),
-                "cif_process_names": [
-                    process_display_name(process.l1_process, process.l2_subprocess) for process in visible_cif_processes
-                ],
-                "linked_process_count": len(visible_process_rows),
-                "linked_vendor_count": len(visible_vendor_rows),
-                "linked_asset_names": [linked_asset.name for linked_asset in visible_supporting_assets],
-                "vendor_names": [visible_vendors[row.vendor_id].name for row in visible_vendor_rows],
-                "ict_service_codes": [row.ict_service_code for row in visible_vendor_rows],
-                "contract_references": [
-                    row.contract_reference for row in visible_vendor_rows if row.contract_reference is not None
-                ],
-                "inputs": filtered_inputs,
-            }
-        )
-    return filtered
 
 
 def serialize_asset_detail(
@@ -690,16 +640,32 @@ async def serialize_asset_detail_with_primary(
     *,
     current_user: User,
 ) -> AssetRead:
-    reasons = await asset_reason_requirements(db, [asset])
-    primary_map = await load_primary_process_ids(db, [asset.id], current_user=current_user)
-    blocks = await load_asset_derived_blocks(db, [asset], current_user=current_user)
+    parameters = await load_ict_workbook_parameter_set(db)
+    loaded_graph = await load_ict_register_graph_with_rows(db, assets=[asset])
+    canonical_derivation = derive_ict_register(loaded_graph.graph, parameters)
+    reasons = await asset_reason_requirements(
+        db,
+        [asset],
+        parameters=parameters,
+        graph=loaded_graph.graph,
+        derivation=canonical_derivation,
+    )
+    blocks = await load_asset_derived_blocks(
+        db,
+        [asset],
+        current_user=current_user,
+        parameters=parameters,
+        loaded_graph=loaded_graph,
+        canonical_derivation=canonical_derivation,
+    )
     orphaned = await pending_asset_responsibility_roles(db, asset_ids=[asset.id])
     pending, pending_asset_ids = await load_pending_asset_changes(db, asset_ids=[asset.id], current_user=current_user)
+    derived_block = blocks[asset.id]
     return serialize_asset_detail(
         asset,
         current_user=current_user,
-        primary_process_id=primary_map.get(asset.id),
-        derived=blocks[asset.id],
+        primary_process_id=derived_block.inputs.primary_process_id,
+        derived=derived_block,
         orphaned_roles=orphaned.get(asset.id),
         pending_change=pending.get(asset.id),
         has_pending_change=asset.id in pending_asset_ids,

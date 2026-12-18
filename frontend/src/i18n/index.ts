@@ -36,6 +36,8 @@ export type Namespace = typeof namespaces[number];
 
 export const INITIAL_NAMESPACES = ['common', 'auth', 'errorKeys'] as const satisfies readonly Namespace[];
 
+export const SHELL_NAMESPACES = ['navigation', 'layout', 'notifications'] as const satisfies readonly Namespace[];
+
 export const PROTECTED_NAMESPACES = [
     'navigation',
     'dashboard',

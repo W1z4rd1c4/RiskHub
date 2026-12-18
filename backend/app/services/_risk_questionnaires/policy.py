@@ -59,8 +59,14 @@ async def questionnaire_capabilities(
     db: AsyncSession,
     current_user: User,
     questionnaire: RiskQuestionnaire,
+    *,
+    can_read_override: bool | None = None,
 ) -> dict[str, bool]:
-    can_read = await can_read_questionnaire(db, current_user, questionnaire)
+    can_read = (
+        can_read_override
+        if can_read_override is not None
+        else await can_read_questionnaire(db, current_user, questionnaire)
+    )
     is_archived_risk = bool(questionnaire.risk is not None and questionnaire.risk.is_archived)
     can_act = can_read and not is_archived_risk and can_act_on_questionnaire(current_user, questionnaire)
     is_open = questionnaire.status in OPEN_QUESTIONNAIRE_STATUSES

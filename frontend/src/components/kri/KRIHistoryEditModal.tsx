@@ -1,4 +1,4 @@
-import { useState, useId } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Edit3 } from 'lucide-react';
 import { DialogBody, DialogFooter, DialogHeader, DialogShell } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
@@ -39,6 +39,36 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
     const titleId = useId();
     const descriptionId = useId();
     const formId = useId();
+    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const mountedRef = useRef(true);
+
+    const clearCloseTimer = useCallback(() => {
+        if (closeTimerRef.current !== null) {
+            clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            clearCloseTimer();
+        };
+    }, [clearCloseTimer]);
+
+    useEffect(() => {
+        if (!isOpen) clearCloseTimer();
+    }, [clearCloseTimer, isOpen]);
+
+    const handleClose = () => {
+        const hadPendingCloseTimer = closeTimerRef.current !== null;
+        clearCloseTimer();
+        if (hadPendingCloseTimer) {
+            onSuccess();
+        }
+        onClose();
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -52,6 +82,7 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
                 reason: reason.trim(),
             };
             const response = await kriApi.requestHistoryEdit(kriId, entry.id, data);
+            if (!mountedRef.current) return;
             acceptCurrentSnapshot();
 
             if ('approval_id' in response) {
@@ -62,22 +93,27 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
                 setResult({ type: 'success', messageKey: 'correction.success' });
             }
 
-            setTimeout(() => {
+            clearCloseTimer();
+            closeTimerRef.current = setTimeout(() => {
+                closeTimerRef.current = null;
                 onSuccess();
                 onClose();
             }, 1500);
         } catch (err: unknown) {
+            if (!mountedRef.current) return;
             setErrorKey(apiClient.toUiMessageKey(err));
             onError?.();
         } finally {
-            setIsSubmitting(false);
+            if (mountedRef.current) {
+                setIsSubmitting(false);
+            }
         }
     };
 
     return (
         <DialogShell
             isOpen={isOpen}
-            onClose={onClose}
+            onClose={handleClose}
             titleId={titleId}
             descriptionIds={[descriptionId]}
             isBusy={isSubmitting}

@@ -155,4 +155,148 @@ describe('CreatableCombobox', () => {
         expect(input).toHaveAttribute('aria-activedescendant', operations.id);
         expect(operationsScroll).toHaveBeenCalledWith({ block: 'nearest' });
     });
+
+    it('closes only the open suggestion list on first Escape inside DialogShell and closes the dialog on second Escape', async () => {
+        const { DialogShell } = await import('@/components/ui/dialog');
+        const onClose = vi.fn();
+
+        function DialogComboboxHarness() {
+            const [open, setOpen] = useState(true);
+            const [value, setValue] = useState('');
+            return (
+                <DialogShell
+                    isOpen={open}
+                    onClose={() => {
+                        setOpen(false);
+                        onClose();
+                    }}
+                    titleId="combo-dialog-title"
+                >
+                    <h2 id="combo-dialog-title">Edit process</h2>
+                    <label id="dialog-process-label" htmlFor="dialog-process">Process</label>
+                    <CreatableCombobox
+                        id="dialog-process"
+                        aria-labelledby="dialog-process-label"
+                        aria-describedby={undefined}
+                        aria-invalid={undefined}
+                        aria-required={undefined}
+                        value={value}
+                        suggestions={['Finance', 'Operations', 'Planning']}
+                        onValueChange={setValue}
+                        createValueLabel="Use custom process"
+                    />
+                </DialogShell>
+            );
+        }
+
+        const user = userEvent.setup();
+        render(<DialogComboboxHarness />);
+
+        const input = screen.getByRole('combobox', { name: 'Process' });
+        await user.click(input);
+        expect(screen.getByRole('listbox')).toBeVisible();
+
+        // First Escape closes only the combobox suggestions, NOT the dialog.
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+        // Typing a non-matching free-entry value opens the hint overlay; Escape closes only the overlay.
+        await user.type(input, 'Treasury');
+        expect(screen.getByText('Use custom process')).toBeVisible();
+        await user.keyboard('{Escape}');
+        expect(screen.queryByText('Use custom process')).not.toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+        // Escape with the combobox overlay closed now closes the enclosing DialogShell.
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes only the listbox and restores input focus when Escape is pressed inside the listbox inside DialogShell', async () => {
+        const { DialogShell } = await import('@/components/ui/dialog');
+        const onClose = vi.fn();
+
+        function ListboxFocusHarness() {
+            const [value, setValue] = useState('');
+            return (
+                <DialogShell isOpen onClose={onClose} titleId="listbox-dialog-title">
+                    <h2 id="listbox-dialog-title">Edit process</h2>
+                    <label id="listbox-process-label" htmlFor="listbox-process">Process</label>
+                    <CreatableCombobox
+                        id="listbox-process"
+                        aria-labelledby="listbox-process-label"
+                        aria-describedby={undefined}
+                        aria-invalid={undefined}
+                        aria-required={undefined}
+                        value={value}
+                        suggestions={['Finance', 'Operations']}
+                        onValueChange={setValue}
+                    />
+                </DialogShell>
+            );
+        }
+
+        const user = userEvent.setup();
+        render(<ListboxFocusHarness />);
+
+        const input = screen.getByRole('combobox', { name: 'Process' });
+        await user.click(input);
+        const listbox = screen.getByRole('listbox');
+        fireEvent.keyDown(listbox, { key: 'Escape' });
+
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(input).toHaveFocus();
+    });
+
+    it('keeps the overlay closed when Escape restores focus from an option button inside the combobox container', async () => {
+        const { DialogShell } = await import('@/components/ui/dialog');
+        const onClose = vi.fn();
+
+        function OptionFocusHarness() {
+            const [value, setValue] = useState('');
+            return (
+                <DialogShell isOpen onClose={onClose} titleId="option-dialog-title">
+                    <h2 id="option-dialog-title">Edit process</h2>
+                    <label id="option-process-label" htmlFor="option-process">Process</label>
+                    <CreatableCombobox
+                        id="option-process"
+                        aria-labelledby="option-process-label"
+                        aria-describedby={undefined}
+                        aria-invalid={undefined}
+                        aria-required={undefined}
+                        value={value}
+                        suggestions={['Finance', 'Operations']}
+                        onValueChange={setValue}
+                    />
+                </DialogShell>
+            );
+        }
+
+        const user = userEvent.setup();
+        render(<OptionFocusHarness />);
+
+        const input = screen.getByRole('combobox', { name: 'Process' });
+        await user.click(input);
+        const financeOption = screen.getByRole('option', { name: 'Finance' });
+
+        // Move focus off <input> onto an option button inside the combobox container.
+        financeOption.focus();
+        expect(financeOption).toHaveFocus();
+        expect(screen.getByRole('listbox')).toBeVisible();
+
+        // Dispatch Escape from the focused option: overlay must close and STAY closed while input regains focus.
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        expect(input).toHaveAttribute('aria-expanded', 'false');
+        expect(input).toHaveFocus();
+        expect(onClose).not.toHaveBeenCalled();
+
+        // Subsequent explicit click still opens the overlay normally (skipNextFocusOpenRef was consumed).
+        await user.click(input);
+        expect(screen.getByRole('listbox')).toBeVisible();
+    });
 });

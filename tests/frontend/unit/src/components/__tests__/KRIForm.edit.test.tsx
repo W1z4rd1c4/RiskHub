@@ -190,4 +190,56 @@ describe("KRIForm edit flow", () => {
       expect(mockNavigate).toHaveBeenCalledWith("/kris/21");
     });
   });
+
+  it("updates and invalidates the KRI detail query cache on direct-save edit before navigating", async () => {
+    const { QueryClientProvider } = await import("@tanstack/react-query");
+    const { createTestQueryClient } = await import("@test/queryClient");
+    const { entityDetailQueryKey, entityDetailQueryPrefix } = await import("@/lib/queryKeys/detail");
+    const { getSessionSnapshot } = await import("@/services/session");
+
+    const updatedKri = {
+      id: 21,
+      risk_id: 101,
+      metric_name: "Updated Claims Leakage Ratio",
+      description: "Monitors operational leakage trend.",
+      current_value: 12.5,
+      lower_limit: 0,
+      upper_limit: 10,
+      unit: "%",
+      frequency: "quarterly",
+    };
+    mockUpdateKri.mockResolvedValue(updatedKri);
+
+    const queryClient = createTestQueryClient();
+    const detailKey = entityDetailQueryKey("kri", getSessionSnapshot().user?.id, 21);
+    queryClient.setQueryData(detailKey, { ...updatedKri, metric_name: "Stale Name" });
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const router = createMemoryRouter([{
+      path: "/",
+      element: (
+        <QueryClientProvider client={queryClient}>
+          <KRIForm
+            initialData={initialData}
+            initialLinkedVendorIds={[12]}
+            isEdit
+            kriId={21}
+          />
+        </QueryClientProvider>
+      ),
+    }]);
+    render(<RouterProvider router={router} />);
+
+    await advanceToDetailsAndSelectVendor();
+    fireEvent.click(screen.getByRole("button", { name: /Edit KRI|Upravit KRI/i }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/kris/21");
+    });
+    expect(queryClient.getQueryData(detailKey)).toEqual(updatedKri);
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: entityDetailQueryPrefix("kri"),
+      refetchType: "none",
+    });
+  });
 });

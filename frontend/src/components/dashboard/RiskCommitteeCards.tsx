@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { buildDashboardDrillthrough } from '@/pages/dashboard/dashboardStats';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
@@ -15,7 +14,6 @@ import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Card, cardClassName, CardHeader } from '@/components/ui/card';
 import { EmptyState, ErrorState, LoadingState, Skeleton } from '@/components/ui/state';
 import { translateCode } from '@/lib/humanizeCode';
-import { QuarterlyComparisonWidget } from './QuarterlyComparisonWidget';
 
 /** Activity actions → status tones (lib/tones.ts); unknown actions stay neutral. */
 const ACTION_TONES: Readonly<Record<string, StatusTone>> = {
@@ -42,25 +40,22 @@ function ScoreWithBand({ score, band, t }: { score: string | number; band: Sever
 
 export function RiskCommitteeLoadingState() {
     return (
-        <div className="space-y-6">
-            <QuarterlyComparisonWidget />
-            <LoadingState
-                skeleton={(
-                    <div className="grid gap-6 lg:grid-cols-3">
-                        {Array(3).fill(0).map((_, i) => (
-                            <Card key={i}>
-                                <Skeleton className="mb-4 h-8 w-1/3" />
-                                <div className="space-y-3">
-                                    {Array(3).fill(0).map((_, j) => (
-                                        <Skeleton key={j} className="h-16" />
-                                    ))}
-                                </div>
-                            </Card>
-                        ))}
-                    </div>
-                )}
-            />
-        </div>
+        <LoadingState
+            skeleton={(
+                <div className="grid gap-6 lg:grid-cols-3">
+                    {Array(3).fill(0).map((_, i) => (
+                        <Card key={i}>
+                            <Skeleton className="mb-4 h-8 w-1/3" />
+                            <div className="space-y-3">
+                                {Array(3).fill(0).map((_, j) => (
+                                    <Skeleton key={j} className="h-16" />
+                                ))}
+                            </div>
+                        </Card>
+                    ))}
+                </div>
+            )}
+        />
     );
 }
 
@@ -75,21 +70,16 @@ export function RiskCommitteeErrorState({
     onRetry?: () => void;
     t: SafeTFunction;
 }) {
-    return (
-        <div className="space-y-6">
-            <QuarterlyComparisonWidget />
-            {message ? (
-                <ErrorState
-                    layout="section"
-                    message={message}
-                    onRetry={onRetry}
-                    isRetrying={isRetrying}
-                    className={cardClassName()}
-                />
-            ) : (
-                <EmptyState layout="section" title={t('risk_committee.no_summary_data')} className={cardClassName()} />
-            )}
-        </div>
+    return message ? (
+        <ErrorState
+            layout="section"
+            message={message}
+            onRetry={onRetry}
+            isRetrying={isRetrying}
+            className={cardClassName()}
+        />
+    ) : (
+        <EmptyState layout="section" title={t('risk_committee.no_summary_data')} className={cardClassName()} />
     );
 }
 
@@ -338,11 +328,9 @@ function RecentActivityCard({ summary, t }: { summary: DashboardCommitteeSummary
 }
 
 export function RiskCommitteeSummaryContent({
-    banner,
     summary,
     t,
 }: {
-    banner?: ReactNode;
     summary: DashboardCommitteeSummary;
     t: SafeTFunction;
 }) {
@@ -350,9 +338,6 @@ export function RiskCommitteeSummaryContent({
         <div
             className="space-y-6"
         >
-            {banner}
-            <QuarterlyComparisonWidget />
-
             <div className="grid gap-6 lg:grid-cols-2">
                 <CriticalRisksCard summary={summary} t={t} />
                 <CriticalVendorsCard summary={summary} t={t} />

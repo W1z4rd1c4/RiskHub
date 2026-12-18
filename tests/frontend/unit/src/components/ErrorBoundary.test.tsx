@@ -87,6 +87,31 @@ describe('ErrorBoundary', () => {
         expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
     });
 
+    it('logs_caught_render_error_and_component_stack_via_logger', async () => {
+        const logErrorMock = vi.fn();
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        vi.resetModules();
+        vi.doMock('@/services/logger', () => ({
+            logError: logErrorMock,
+        }));
+        const { ErrorBoundary } = await import('@/components/ErrorBoundary');
+
+        render(
+            <ErrorBoundary resetKey="telemetry">
+                <ThrowingChild />
+            </ErrorBoundary>,
+        );
+
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
+        expect(logErrorMock).toHaveBeenCalledWith(
+            'ErrorBoundary caught render error',
+            expect.objectContaining({
+                error: expect.objectContaining({ message: 'route crashed' }) as Error,
+                componentStack: expect.stringContaining('ThrowingChild') as string,
+            }),
+        );
+    });
+
     it('renders_fallback_when_public_route_throws', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
 

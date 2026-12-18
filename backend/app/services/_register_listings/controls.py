@@ -38,7 +38,11 @@ from app.services._collection_filters import (
     coerce_optional_string,
 )
 from app.services._monitoring_response import build_control_monitoring_fields, load_monitoring_response_context
-from app.services._monitoring_status import ControlMonitoringStatus, apply_control_monitoring_status_filter
+from app.services._monitoring_status import (
+    ControlMonitoringStatus,
+    apply_control_monitoring_status_filter,
+    preload_control_execution_summaries,
+)
 from app.services.authorization_capabilities import control_capabilities
 
 from .lifecycle import CollectionQuery, RegisterListingPlan, SerializeItems, build_register_listing_plan
@@ -560,7 +564,6 @@ async def build_control_listing_plan(
     query_options = (
         selectinload(Control.department),
         selectinload(Control.control_owner),
-        selectinload(Control.executions),
         selectinload(Control.risk_links)
         .selectinload(ControlRiskLink.risk)
         .options(selectinload(Risk.owner), selectinload(Risk.department)),
@@ -619,7 +622,10 @@ async def build_control_listing_plan(
         )
 
     async def serialize_controls(controls: list[Control]) -> list[ControlSummary]:
+        if not controls:
+            return []
         control_ids = {control.id for control in controls}
+        await preload_control_execution_summaries(db, controls)
         approvals_by_control = await pending_approvals_for_resources(
             db,
             resource_type=ApprovalResourceType.CONTROL,

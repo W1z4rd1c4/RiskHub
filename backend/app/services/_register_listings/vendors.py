@@ -53,7 +53,10 @@ from app.services._collection_filters import (
 )
 from app.services._ict_register_lifecycle.asset_policy import asset_visibility_clause
 from app.services._ict_register_lifecycle.derivation import derive_ict_register
-from app.services._ict_register_lifecycle.derivation_inputs import load_ict_register_graph
+from app.services._ict_register_lifecycle.derivation_inputs import (
+    LoadedIctRegisterGraph,
+    load_ict_register_graph_with_rows,
+)
 from app.services._ict_register_lifecycle.policy import process_visibility_clause
 from app.services._ict_register_reference.parameters import load_ict_workbook_parameter_set
 from app.services._ict_register_reference.vendor_values import (
@@ -273,6 +276,8 @@ async def _load_visible_vendor_link_context(
     current_user: User,
     vendor_ids: set[int],
     check_permission_fn=check_permission,
+    loaded_graph: LoadedIctRegisterGraph | None = None,
+    kinds: set[str] | None = None,
 ) -> VendorLinkContext:
     """Load only linked-register identities the caller may independently read."""
     processes: dict[int, set[int]] = defaultdict(set)
@@ -304,50 +309,86 @@ async def _load_visible_vendor_link_context(
     if not vendor_ids or not check_permission_fn(current_user, "vendors", "read"):
         return empty
 
-    if check_permission_fn(current_user, "assets", "read"):
-        asset_query = (
-            select(AssetVendorLink.vendor_id, Asset.id, Asset.name)
-            .join(Asset, Asset.id == AssetVendorLink.asset_id)
-            .where(AssetVendorLink.vendor_id.in_(vendor_ids))
-        )
-        asset_clause = asset_visibility_clause(current_user)
-        if asset_clause is not None:
-            asset_query = asset_query.where(asset_clause)
-        for vendor_id, asset_id, label in (await db.execute(asset_query)).all():
-            assets[vendor_id].add(asset_id)
-            asset_labels[asset_id] = label
+    want_assets = kinds is None or "assets" in kinds
+    want_processes = kinds is None or "processes" in kinds
+    want_risks = kinds is None or "risks" in kinds
+    want_controls = kinds is None or "controls" in kinds
+    want_kris = kinds is None or "kris" in kinds
 
-    if check_permission_fn(current_user, "processes", "read"):
-        direct_query = (
-            select(ProcessVendorLink.vendor_id, Process.id, Process.f_code, Process.l1_process)
-            .join(Process, Process.id == ProcessVendorLink.process_id)
-            .where(ProcessVendorLink.vendor_id.in_(vendor_ids))
-        )
-        process_clause = process_visibility_clause(current_user)
-        if process_clause is not None:
-            direct_query = direct_query.where(process_clause)
-        for vendor_id, process_id, code, name in (await db.execute(direct_query)).all():
-            processes[vendor_id].add(process_id)
-            direct_processes[vendor_id].add(process_id)
-            process_labels[process_id] = f"{code}: {name}"
+    asset_clause = asset_visibility_clause(current_user) if (want_assets or want_processes) else None
+    process_clause = process_visibility_clause(current_user) if want_processes else None
 
-        transitive_query = (
-            select(AssetVendorLink.vendor_id, Process.id, Process.f_code, Process.l1_process)
-            .join(ProcessAssetLink, ProcessAssetLink.asset_id == AssetVendorLink.asset_id)
-            .join(Process, Process.id == ProcessAssetLink.process_id)
-            .join(Asset, Asset.id == AssetVendorLink.asset_id)
-            .where(AssetVendorLink.vendor_id.in_(vendor_ids))
-        )
-        if process_clause is not None:
-            transitive_query = transitive_query.where(process_clause)
-        visible_asset_clause = asset_visibility_clause(current_user)
-        if visible_asset_clause is not None:
-            transitive_query = transitive_query.where(visible_asset_clause)
-        for vendor_id, process_id, code, name in (await db.execute(transitive_query)).all():
-            processes[vendor_id].add(process_id)
-            process_labels[process_id] = f"{code}: {name}"
+    if want_assets and check_permission_fn(current_user, "assets", "read"):
+        if loaded_graph is not None and asset_clause is None:
+            for av_link in loaded_graph.graph.asset_vendor_links:
+                if av_link.vendor_id not in vendor_ids:
+                    continue
+                asset = loaded_graph.assets_by_id.get(av_link.asset_id)
+                if asset is not None:
+                    assets[av_link.vendor_id].add(asset.id)
+                    asset_labels[asset.id] = asset.name
+        else:
+            asset_query = (
+                select(AssetVendorLink.vendor_id, Asset.id, Asset.name)
+                .join(Asset, Asset.id == AssetVendorLink.asset_id)
+                .where(AssetVendorLink.vendor_id.in_(vendor_ids))
+            )
+            if asset_clause is not None:
+                asset_query = asset_query.where(asset_clause)
+            for vendor_id, asset_id, label in (await db.execute(asset_query)).all():
+                assets[vendor_id].add(asset_id)
+                asset_labels[asset_id] = label
 
-    if check_permission_fn(current_user, "risks", "read"):
+    if want_processes and check_permission_fn(current_user, "processes", "read"):
+        if loaded_graph is not None and process_clause is None and asset_clause is None:
+            for pv_link in loaded_graph.graph.process_vendor_links:
+                if pv_link.vendor_id not in vendor_ids:
+                    continue
+                process = loaded_graph.processes_by_id.get(pv_link.process_id)
+                if process is not None:
+                    processes[pv_link.vendor_id].add(process.id)
+                    direct_processes[pv_link.vendor_id].add(process.id)
+                    process_labels[process.id] = f"{process.f_code}: {process.l1_process}"
+            processes_by_asset: dict[int, list[int]] = defaultdict(list)
+            for pa_link in loaded_graph.graph.process_asset_links:
+                processes_by_asset[pa_link.asset_id].append(pa_link.process_id)
+            for av_link in loaded_graph.graph.asset_vendor_links:
+                if av_link.vendor_id not in vendor_ids or av_link.asset_id not in loaded_graph.assets_by_id:
+                    continue
+                for process_id in processes_by_asset.get(av_link.asset_id, ()):
+                    process = loaded_graph.processes_by_id.get(process_id)
+                    if process is not None:
+                        processes[av_link.vendor_id].add(process.id)
+                        process_labels[process.id] = f"{process.f_code}: {process.l1_process}"
+        else:
+            direct_query = (
+                select(ProcessVendorLink.vendor_id, Process.id, Process.f_code, Process.l1_process)
+                .join(Process, Process.id == ProcessVendorLink.process_id)
+                .where(ProcessVendorLink.vendor_id.in_(vendor_ids))
+            )
+            if process_clause is not None:
+                direct_query = direct_query.where(process_clause)
+            for vendor_id, process_id, code, name in (await db.execute(direct_query)).all():
+                processes[vendor_id].add(process_id)
+                direct_processes[vendor_id].add(process_id)
+                process_labels[process_id] = f"{code}: {name}"
+
+            transitive_query = (
+                select(AssetVendorLink.vendor_id, Process.id, Process.f_code, Process.l1_process)
+                .join(ProcessAssetLink, ProcessAssetLink.asset_id == AssetVendorLink.asset_id)
+                .join(Process, Process.id == ProcessAssetLink.process_id)
+                .join(Asset, Asset.id == AssetVendorLink.asset_id)
+                .where(AssetVendorLink.vendor_id.in_(vendor_ids))
+            )
+            if process_clause is not None:
+                transitive_query = transitive_query.where(process_clause)
+            if asset_clause is not None:
+                transitive_query = transitive_query.where(asset_clause)
+            for vendor_id, process_id, code, name in (await db.execute(transitive_query)).all():
+                processes[vendor_id].add(process_id)
+                process_labels[process_id] = f"{code}: {name}"
+
+    if want_risks and check_permission_fn(current_user, "risks", "read"):
         risk_rows = (
             await db.execute(
                 select(VendorRiskLink.vendor_id, Risk.id, Risk.risk_id_code, Risk.name)
@@ -361,7 +402,7 @@ async def _load_visible_vendor_link_context(
                 risks[vendor_id].add(risk_id)
                 risk_labels[risk_id] = f"{code}: {name}"
 
-    if check_permission_fn(current_user, "controls", "read"):
+    if want_controls and check_permission_fn(current_user, "controls", "read"):
         control_rows = (
             await db.execute(
                 select(VendorControlLink.vendor_id, Control.id, Control.name)
@@ -375,7 +416,7 @@ async def _load_visible_vendor_link_context(
                 controls[vendor_id].add(control_id)
                 control_labels[control_id] = name
 
-    if check_permission_fn(current_user, "kris", "read"):
+    if want_kris and check_permission_fn(current_user, "kris", "read"):
         kri_rows = (
             await db.execute(
                 select(VendorKRILink.vendor_id, KeyRiskIndicator.id, KeyRiskIndicator.metric_name)
@@ -688,19 +729,16 @@ async def vendor_filter_lookups(
     limit: int,
 ) -> list[VendorLookupOption]:
     """Resolve remote Vendor filters without crossing the caller's list scope."""
-    vendor_query = apply_vendor_visibility_scope(select(Vendor), current_user).options(
-        selectinload(Vendor.department),
-        selectinload(Vendor.outsourcing_owner),
-    )
-    vendors = list((await db.execute(vendor_query)).scalars().unique().all())
-    vendor_ids = {vendor.id for vendor in vendors}
-    links = await _load_visible_vendor_link_context(
-        db,
-        current_user=current_user,
-        vendor_ids=vendor_ids,
-    )
+    link_kinds = {"processes", "assets", "risks", "controls", "kris"}
+    if kind not in {"outsourcing-owners", "departments", *link_kinds}:
+        raise ValidationError("Invalid Vendor lookup kind")
+
     rows: list[tuple[int, str, str | None, int]] = []
     if kind == "outsourcing-owners":
+        vendor_query = apply_vendor_visibility_scope(select(Vendor), current_user).options(
+            selectinload(Vendor.outsourcing_owner),
+        )
+        vendors = list((await db.execute(vendor_query)).scalars().unique().all())
         counts = Counter(vendor.outsourcing_owner_user_id for vendor in vendors)
         rows = [
             (
@@ -713,6 +751,10 @@ async def vendor_filter_lookups(
             if vendor.outsourcing_owner
         ]
     elif kind == "departments":
+        vendor_query = apply_vendor_visibility_scope(select(Vendor), current_user).options(
+            selectinload(Vendor.department),
+        )
+        vendors = list((await db.execute(vendor_query)).scalars().unique().all())
         counts = Counter(vendor.department_id for vendor in vendors if vendor.department_id)
         rows = [
             (vendor.department_id, vendor.department.name, vendor.department.code, counts[vendor.department_id])
@@ -720,6 +762,14 @@ async def vendor_filter_lookups(
             if vendor.department_id and vendor.department
         ]
     else:
+        vendor_id_query = apply_vendor_visibility_scope(select(Vendor.id), current_user)
+        vendor_ids = set((await db.execute(vendor_id_query)).scalars().all())
+        links = await _load_visible_vendor_link_context(
+            db,
+            current_user=current_user,
+            vendor_ids=vendor_ids,
+            kinds={kind},
+        )
         contexts = {
             "processes": (links.processes, links.process_labels),
             "assets": (links.assets, links.asset_labels),
@@ -727,8 +777,6 @@ async def vendor_filter_lookups(
             "controls": (links.controls, links.control_labels),
             "kris": (links.kris, links.kri_labels),
         }
-        if kind not in contexts:
-            raise ValidationError("Invalid Vendor lookup kind")
         memberships, labels = contexts[kind]
         counts = Counter(entity_id for vendor_id in vendor_ids for entity_id in memberships.get(vendor_id, set()))
         rows = [(entity_id, label, None, counts[entity_id]) for entity_id, label in labels.items()]
@@ -1241,42 +1289,44 @@ async def list_vendor_governance(
     visible_query = apply_vendor_visibility_scope(select(Vendor), current_user).options(*query_options)
     candidates = list((await db.execute(visible_query.order_by(Vendor.id))).scalars().unique().all())
     candidate_ids = {vendor.id for vendor in candidates}
-    links = await _load_visible_vendor_link_context(
-        db,
-        current_user=current_user,
-        vendor_ids=candidate_ids,
-        check_permission_fn=check_permission_fn,
-    )
     derived: dict[int, dict[str, Any]] = {}
-    graph = None
+    loaded_graph: LoadedIctRegisterGraph | None = None
     if can_view_full_derivation and candidates:
         parameters = await load_ict_workbook_parameter_set(db)
-        graph = await load_ict_register_graph(db, vendors=candidates)
-        derivation = derive_ict_register(graph, parameters)
+        loaded_graph = await load_ict_register_graph_with_rows(db, vendors=candidates)
+        derivation = derive_ict_register(loaded_graph.graph, parameters)
         derived = {
             vendor_id: canonicalize_vendor_derived(block)
             for vendor_id, block in derivation.vendors.items()
             if vendor_id in candidate_ids
         }
+    links = await _load_visible_vendor_link_context(
+        db,
+        current_user=current_user,
+        vendor_ids=candidate_ids,
+        check_permission_fn=check_permission_fn,
+        loaded_graph=loaded_graph,
+    )
     roi_vendor_ids: set[int] = set()
     sub_outsourcing_vendor_ids: set[int] = set()
     if can_view_contract_context and candidate_ids:
-        roi_vendor_ids = set(
-            (
-                await db.execute(
-                    select(VendorContract.vendor_id).where(
-                        VendorContract.vendor_id.in_(candidate_ids),
-                        archived_clause(VendorContract, archived=False),
-                        VendorContract.roi_scope == "Ano",
-                    )
-                )
-            ).scalars()
-        )
-        if graph is not None:
+        if loaded_graph is not None:
+            roi_vendor_ids = set(loaded_graph.live_roi_vendor_ids & candidate_ids)
             sub_outsourcing_vendor_ids = {
-                entry.vendor_id for entry in graph.sub_outsourcing if entry.vendor_id in candidate_ids
+                entry.vendor_id for entry in loaded_graph.graph.sub_outsourcing if entry.vendor_id in candidate_ids
             }
         else:
+            roi_vendor_ids = set(
+                (
+                    await db.execute(
+                        select(VendorContract.vendor_id).where(
+                            VendorContract.vendor_id.in_(candidate_ids),
+                            archived_clause(VendorContract, archived=False),
+                            VendorContract.roi_scope == "Ano",
+                        )
+                    )
+                ).scalars()
+            )
             sub_outsourcing_vendor_ids = set(
                 (
                     await db.execute(

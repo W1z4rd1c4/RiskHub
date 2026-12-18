@@ -201,4 +201,22 @@ describe('Sidebar badge polling', () => {
         expect(approvals.querySelector('.bg-nav-badge [aria-hidden="true"]')).toHaveTextContent('4');
         expect(await screen.findByRole('link', { name: 'sidebar.governance sidebar_badges.orphan_count' })).toBeInTheDocument();
     });
+
+    it('announces logout failures with role="alert"', async () => {
+        mockUseAuth.mockReturnValue({
+            user: { id: 123, name: 'User', role_display_name: 'Role', department_id: 7, access_scope: 'global' },
+            hasPermission: () => true,
+            logout: vi.fn(),
+            logoutErrorKey: 'logout_failed',
+        });
+
+        render(
+            <MemoryRouter>
+                <Sidebar />
+            </MemoryRouter>,
+            { wrapper: createWrapper() },
+        );
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('logout_failed');
+    });
 });

@@ -3,6 +3,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import i18n from '@/i18n';
+import { logError } from '@/services/logger';
 
 type ErrorBoundaryProps = {
     children: ReactNode;
@@ -22,8 +23,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         return { error };
     }
 
-    componentDidCatch(_error: Error, _errorInfo: ErrorInfo) {
-        // React logs component stacks in development; the boundary keeps the UI recoverable.
+    componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+        logError('ErrorBoundary caught render error', {
+            error,
+            componentStack: errorInfo.componentStack,
+        });
     }
 
     componentDidUpdate(previousProps: ErrorBoundaryProps) {

@@ -385,7 +385,7 @@ describe('RiskQuestionnaireDetail open flow', () => {
     it.each([
         ['save', 'risks:questionnaire.actions.save', 'saveDraft'],
         ['submit', 'common:actions.submit', 'submit'],
-    ] as const)('does not leave %s pending after close and reopen', async (_label, buttonName, apiMethod) => {
+    ] as const)('disables all Close buttons during in-flight %s and resets pending state after external close and reopen', async (_label, buttonName, apiMethod) => {
         vi.mocked(riskQuestionnairesApi.open).mockResolvedValue(sentQuestionnaire({
             status: 'in_progress',
             answers: completeAnswers,
@@ -398,11 +398,18 @@ describe('RiskQuestionnaireDetail open flow', () => {
 
         await userEvent.click(await screen.findByRole('button', { name: buttonName }));
         const closeButtons = screen.getAllByRole('button', { name: 'common:actions.close' });
-        await userEvent.click(closeButtons[closeButtons.length - 1]);
-        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(closeButtons.length).toBeGreaterThanOrEqual(2);
+        for (const closeButton of closeButtons) {
+            expect(closeButton).toBeDisabled();
+        }
+        const signal = vi.mocked(riskQuestionnairesApi[apiMethod]).mock.calls[0]?.[2]?.signal as AbortSignal;
+        expect(signal.aborted).toBe(false);
+        expect(onClose).not.toHaveBeenCalled();
+
         view.rerender(
             <RiskQuestionnaireDetail isOpen={false} onClose={onClose} questionnaireId={123} risk={baseRisk} />,
         );
+        expect(signal.aborted).toBe(true);
         view.rerender(
             <RiskQuestionnaireDetail isOpen onClose={onClose} questionnaireId={123} risk={baseRisk} />,
         );

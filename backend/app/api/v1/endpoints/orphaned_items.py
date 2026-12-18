@@ -7,6 +7,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.endpoints._auth_dependencies import require_governance_operator
+from app.api.v1.endpoints.users.summary import invalidate_all_shell_summaries
 from app.core.permission_cache import build_permission_sensitive_cache_key
 from app.core.scheduler_runtime import execute_tracked_job_with_session
 from app.core.ttl_cache import TTLCache
@@ -36,7 +37,7 @@ from app.services._orphaned_items import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-ORPHAN_OVERVIEW_CACHE = TTLCache[dict](ttl_seconds=15, max_entries=500)
+ORPHAN_OVERVIEW_CACHE = TTLCache[OrphanedItemsOverview](ttl_seconds=15, max_entries=500, copy_on_access=False)
 
 
 async def _get_latest_orphan_scan(db: AsyncSession) -> SchedulerJobRun | None:
@@ -93,6 +94,7 @@ async def scan_orphaned_items(
         trigger_type="manual",
     )
     ORPHAN_OVERVIEW_CACHE.clear()
+    invalidate_all_shell_summaries()
     flagged = int((result or {}).get("flagged", 0))
     return OrphanScanResponse(flagged=flagged)
 
@@ -128,7 +130,7 @@ async def get_orphaned_items_overview(
     )
     cached = ORPHAN_OVERVIEW_CACHE.get(cache_key)
     if cached is not None:
-        return OrphanedItemsOverview(**cached)
+        return cached
 
     stats = await load_orphan_stats(db, current_user=current_user)
     items = await get_pending_orphans_with_details(
@@ -138,13 +140,16 @@ async def get_orphaned_items_overview(
         current_user=current_user,
     )
     last_scan = await _get_latest_orphan_scan(db)
-    payload = {
-        "stats": OrphanedItemStats(**stats).model_dump(),
-        "items": items,
-        "last_scan_at": last_scan.started_at.isoformat() if last_scan else None,
-        "scan_status": last_scan.status if last_scan else None,
-    }
-    return OrphanedItemsOverview(**ORPHAN_OVERVIEW_CACHE.set(cache_key, payload))
+    overview_model = OrphanedItemsOverview(
+        stats=OrphanedItemStats(**stats),
+        items=[
+            item if isinstance(item, OrphanedItemDetail) else OrphanedItemDetail.model_validate(item)
+            for item in items
+        ],
+        last_scan_at=last_scan.started_at if last_scan else None,
+        scan_status=last_scan.status if last_scan else None,
+    )
+    return ORPHAN_OVERVIEW_CACHE.set(cache_key, overview_model)
 
 
 @router.get("/stats", response_model=OrphanedItemStats)
@@ -203,6 +208,7 @@ async def resolve_orphan(
             request_reason=body.request_reason,
         )
         ORPHAN_OVERVIEW_CACHE.clear()
+        invalidate_all_shell_summaries()
         if not isinstance(result, OrphanedItem):
             return result
 

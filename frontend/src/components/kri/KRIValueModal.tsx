@@ -1,4 +1,4 @@
-import { useState, useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Save, Activity, Calendar } from 'lucide-react';
 import { DialogBody, DialogFooter, DialogHeader, DialogShell } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
@@ -42,6 +42,27 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
     const titleId = useId();
     const subtitleId = useId();
     const valueInputRef = useRef<HTMLInputElement>(null);
+    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const mountedRef = useRef(true);
+
+    const clearCloseTimer = useCallback(() => {
+        if (closeTimerRef.current !== null) {
+            clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            clearCloseTimer();
+        };
+    }, [clearCloseTimer]);
+
+    useEffect(() => {
+        if (!isOpen) clearCloseTimer();
+    }, [clearCloseTimer, isOpen]);
 
     const canSubmitBackdatedValue = resolveCapabilityFlag(kri.capabilities, 'can_submit_backdated_value');
     const canRequestValueSubmissionApproval = resolveCapabilityFlag(
@@ -56,28 +77,36 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
             setSubmitResult(null);
 
             const response = await kriApi.recordValue(kri.id, formData);
+            if (!mountedRef.current) return;
             acceptCurrentSnapshot();
 
             if (isApprovalCreatedResponse(response)) {
                 setSubmitResult('pending_approval');
             } else {
                 setSubmitResult('success');
+                clearCloseTimer();
                 // For immediate success, trigger refresh and close
-                setTimeout(() => {
+                closeTimerRef.current = setTimeout(() => {
+                    closeTimerRef.current = null;
                     onSuccess();
                     onClose();
                 }, 1500);
             }
         } catch (err: unknown) {
             logError('Record value failed:', err);
+            if (!mountedRef.current) return;
             setErrorKey(apiClient.toUiMessageKey(err));
         } finally {
-            setIsSaving(false);
+            if (mountedRef.current) {
+                setIsSaving(false);
+            }
         }
     };
 
     const handleClose = () => {
-        if (submitResult === 'pending_approval') {
+        const hadPendingSuccessTimer = closeTimerRef.current !== null;
+        clearCloseTimer();
+        if (submitResult === 'pending_approval' || hadPendingSuccessTimer) {
             onSuccess(); // Refresh parent to update UI
         }
         setSubmitResult(null);

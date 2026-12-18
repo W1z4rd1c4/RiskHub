@@ -16,7 +16,16 @@ if TYPE_CHECKING:
         build_control_monitoring_facts as build_control_monitoring_facts,
     )
     from app.services._monitoring_status.controls import (
+        clear_precomputed_control_monitoring_facts as clear_precomputed_control_monitoring_facts,
+    )
+    from app.services._monitoring_status.controls import (
         derive_control_monitoring_snapshot as derive_control_monitoring_snapshot,
+    )
+    from app.services._monitoring_status.controls import (
+        load_control_execution_summaries as load_control_execution_summaries,
+    )
+    from app.services._monitoring_status.controls import (
+        preload_control_execution_summaries as preload_control_execution_summaries,
     )
     from app.services._monitoring_status.export_rows import (
         apply_control_monitoring_rows as apply_control_monitoring_rows,
@@ -72,12 +81,15 @@ CALLER_EXPORTS = {
     "build_control_monitoring_facts": ("service",),
     "build_kri_monitoring_facts": ("service",),
     "classify_kri_breach": ("service",),
+    "clear_precomputed_control_monitoring_facts": ("service",),
     "derive_control_monitoring_snapshot": ("service",),
     "derive_kri_monitoring_snapshot": ("service",),
     "get_control_monitoring_config": ("endpoint", "service"),
     "get_kri_monitoring_config": ("endpoint", "service"),
     "is_within_upper_warning_margin": ("service",),
     "kri_monitoring_status_expression": ("service",),
+    "load_control_execution_summaries": ("endpoint", "service"),
+    "preload_control_execution_summaries": ("endpoint", "service"),
 }
 CALLER_ROLES = {}  # type: dict[str, str]
 CALLER_FACADES = ()
@@ -125,6 +137,9 @@ _BINDINGS = {
         "app.services._monitoring_status.kris"
     ).build_kri_monitoring_facts,
     "classify_kri_breach": lambda: import_module("app.services.kri_populations").classify_kri_breach,
+    "clear_precomputed_control_monitoring_facts": lambda: import_module(
+        "app.services._monitoring_status.controls"
+    ).clear_precomputed_control_monitoring_facts,
     "derive_control_monitoring_snapshot": lambda: import_module(
         "app.services._monitoring_status.controls"
     ).derive_control_monitoring_snapshot,
@@ -143,6 +158,12 @@ _BINDINGS = {
     "kri_monitoring_status_expression": lambda: import_module(
         "app.services._monitoring_status.queries"
     ).kri_monitoring_status_expression,
+    "load_control_execution_summaries": lambda: import_module(
+        "app.services._monitoring_status.controls"
+    ).load_control_execution_summaries,
+    "preload_control_execution_summaries": lambda: import_module(
+        "app.services._monitoring_status.controls"
+    ).preload_control_execution_summaries,
 }
 
 

@@ -20,4 +20,4 @@ async def get_questionnaire_inbox(
     current_user: User = Depends(require_permission("risks", "read")),
 ) -> list[RiskQuestionnaireListItemRead]:
     items = await list_questionnaire_inbox(db, current_user)
-    return [await _serialize_list_item_for_user(db, current_user, q) for q in items]
+    return [await _serialize_list_item_for_user(db, current_user, q, can_read_risk=True) for q in items]

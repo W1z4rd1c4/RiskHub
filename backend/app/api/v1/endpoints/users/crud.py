@@ -52,7 +52,7 @@ async def list_users(
     if role_id:
         query = query.where(User.role_id == role_id)
 
-    result = await db.execute(query.offset(skip).limit(limit))
+    result = await db.execute(query.order_by(User.id).offset(skip).limit(limit))
     return result.scalars().all()
 
 

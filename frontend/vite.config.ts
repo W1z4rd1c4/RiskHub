@@ -41,6 +41,7 @@ const PUBLIC_SRC_MODULE_RE = new RegExp(
   + '|hooks/(?:useLatestPreferenceSync|usePageTitle)\\.ts'
   + '|i18n/(?:errorMessageKey|formatters|hooks|index)\\.ts'
   + '|lib/(?:tones|utils)\\.ts'
+  + '|pages/native/useNativeAction\\.ts'
   + '|services/(?:apiClient|authApi|authConfig|authRedirect|authRequest|capabilityFlags|logger|nativeAuthApi|preferencesApi)\\.ts'
   + '|services/api/(?!schemas/(?!auth\\.ts$|nativeAuth\\.ts$|entities/preferences\\.ts$)).+\\.ts'
   + '|services/session/[^/]+\\.ts'
@@ -50,7 +51,25 @@ const PUBLIC_SRC_MODULE_RE = new RegExp(
 
 const PUBLIC_LUCIDE_ICON_RE = /node_modules\/lucide-react\/dist\/esm\/(?:createLucideIcon|defaultAttributes|Icon|context|shared\/|icons\/(?:alert-circle|alert-triangle|arrow-left|arrow-right|check-circle-2|chevron-down|chevron-right|circle-check|circle-check-big|circle-exclamation-point|clock-3|inbox|info|key-round|loader-2|loader-circle|lock|refresh-cw|search-x|shield-check|shield-question|shield-question-mark|shield-x|sparkles|triangle-exclamation-point|x)\.(?:js|mjs))/;
 
-const ISOLATED_PROTECTED_LAZY_RE = /\/src\/(?:components\/(?:ui\/ChartFrame|dashboard\/|documentation\/|history\/|settings\/DocumentationSettings|risks\/RiskDetail(?:KriHistory|Questionnaires)Tab)|hooks\/useChartTheme|services\/entraAuth)/;
+const ISOLATED_PROTECTED_LAZY_RE = /\/src\/(?:components\/(?:ui\/ChartFrame|dashboard\/|documentation\/|history\/|kris\/KRIDetailHistoryTab|settings\/DocumentationSettings|risks\/RiskDetail(?:KriHistory|Questionnaires)Tab)|hooks\/useChartTheme|pages\/(?:dashboard\/DashboardOverviewContent|users\/NativeUserLifecyclePanel)|services\/entraAuth)/;
+
+const LAZY_I18N_NAMESPACES = [
+  'admin',
+  'dashboard',
+  'risks',
+  'controls',
+  'kris',
+  'approvals',
+  'settings',
+  'vendors',
+  'processes',
+  'assets',
+  'threats',
+  'ictRegisterDq',
+  'ictRegisterCommittee',
+  'issues',
+  'evidence',
+] as const;
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -89,27 +108,25 @@ export default defineConfig({
               test: /node_modules\/(?:react-markdown|remark-[^/]+|rehype-[^/]+|unified|mdast-[^/]+|hast-[^/]+|micromark[^/]*|vfile[^/]*|unist-[^/]+|property-information|comma-separated-tokens|space-separated-tokens|decode-named-character-reference|character-entities[^/]*|bail|trough|is-plain-obj|devlop|ccount|markdown-table|longest-streak|escape-string-regexp|trim-lines|estree-[^/]+|html-url-attributes|zwitch|inline-style-parser|style-to-js|style-to-object|parse-entities|stringify-entities|is-alphabetical|is-alphanumerical|is-decimal|is-hexadecimal|@ungap\/structured-clone|extend)\//,
               priority: 95,
             },
-            // Per-language locale chunks: tiny boot namespaces for /login, domain namespaces for ProtectedApplication.
-            {
-              name: 'i18n-en-boot',
-              test: /\/src\/i18n\/locales\/en\/(?:common|auth|errorKeys)\.json$/,
-              priority: 90,
-            },
-            {
-              name: 'i18n-cs-boot',
-              test: /\/src\/i18n\/locales\/cs\/(?:common|auth|errorKeys)\.json$/,
-              priority: 90,
-            },
-            {
-              name: 'i18n-en-app',
-              test: /\/src\/i18n\/locales\/en\/(?!common\.json$|auth\.json$|errorKeys\.json$)[^/]+\.json$/,
-              priority: 89,
-            },
-            {
-              name: 'i18n-cs-app',
-              test: /\/src\/i18n\/locales\/cs\/(?!common\.json$|auth\.json$|errorKeys\.json$)[^/]+\.json$/,
-              priority: 89,
-            },
+            // Per-language locale chunks: tiny boot namespaces for /login, shell chunk for
+            // ProtectedApplication, and per-domain namespace chunks loaded on demand per route.
+            ...(['en', 'cs'] as const).flatMap((lang) => [
+              {
+                name: `i18n-${lang}-boot`,
+                test: new RegExp(`/src/i18n/locales/${lang}/(?:common|auth|errorKeys)\\.json$`),
+                priority: 90,
+              },
+              {
+                name: `i18n-${lang}-shell`,
+                test: new RegExp(`/src/i18n/locales/${lang}/(?:navigation|layout|notifications)\\.json$`),
+                priority: 89,
+              },
+              ...LAZY_I18N_NAMESPACES.map((ns) => ({
+                name: `i18n-${lang}-${ns}`,
+                test: new RegExp(`/src/i18n/locales/${lang}/${ns}\\.json$`),
+                priority: 88,
+              })),
+            ]),
             // Core runtime vendors shared with public routes.
             {
               name: 'vendor-react',
@@ -167,31 +184,57 @@ export default defineConfig({
             // Shared login/native-auth helpers (strictly public auth flows).
             {
               name: 'auth-shared',
-              test: /\/src\/pages\/(?:login\/|native\/(?:NativeFactor|NativeFrame|NativeLoginView|useNativeAction)\.tsx?$)/,
+              test: /\/src\/pages\/(?:login\/|native\/(?:NativeFactor|NativeFrame|NativeLoginView)\.tsx?$)/,
               minShareCount: 2,
               priority: 58,
             },
-            // Business API schemas (strictly outside /login).
+            // Business API schemas and their leaf runtime constants (strictly outside /login).
             {
               name: 'app-schemas',
-              test: /\/src\/services\/api\/schemas\/(?!auth\.ts$|nativeAuth\.ts$|entities\/preferences\.ts$)/,
+              test: (id) => (
+                !/\/node_modules\//.test(id)
+                && (
+                  /\/src\/services\/api\/schemas\/(?!auth\.ts$|nativeAuth\.ts$|entities\/preferences\.ts$)/.test(id)
+                  || /\/src\/(?:lib\/vendorValues|types\/approval)\.ts$/.test(id)
+                )
+              ),
               priority: 55,
             },
             // Protected API services (strictly outside /login and entraAuth).
             {
               name: 'app-services',
               test: (id) => (
-                /\/src\/services\//.test(id)
+                !/\/node_modules\//.test(id)
+                && /\/src\/services\//.test(id)
                 && !PUBLIC_SRC_MODULE_RE.test(id)
                 && !ISOLATED_PROTECTED_LAZY_RE.test(id)
               ),
               priority: 50,
             },
+            // Shared protected hooks, lib, authz, constants, contexts, and shell-shared primitives.
+            // Layered strictly below app-ui, app-forms, app-registers, and ProtectedApplication so
+            // static imports form a strict DAG with zero circular chunk cycles.
+            {
+              name: 'app-shared',
+              test: (id) => (
+                !/\/node_modules\//.test(id)
+                && !PUBLIC_SRC_MODULE_RE.test(id)
+                && !ISOLATED_PROTECTED_LAZY_RE.test(id)
+                && !/\/src\/(?:hooks\/useDirtyTaskGuard\.tsx|pages\/shared\/RegisterChoiceField\.tsx)$/.test(id)
+                && (
+                  /\/src\/(?:hooks|lib|authz|constants|config|types|utils|contexts|pages\/shared)\//.test(id)
+                  || /\/src\/(?:i18n\/RouteNamespaces\.tsx|components\/ui\/dialog\.tsx|components\/access\/UserAvatar\.tsx|components\/layout\/useRecordReturnFocus\.ts|components\/notifications\/notificationPresentation\.tsx)$/.test(id)
+                  || /\/src\/pages\/(?:approvals\/approval(?:Navigation|WorkbenchQuery)\.ts|controls\/controlsPagePresentation\.ts|processes\/processesPagePresentation\.ts|vendors\/vendorDetailPresentation\.ts|risks\/(?:riskRegisterConfig|useRiskTypeLabel)\.ts|departments\/useDepartmentRegisterScope\.ts)$/.test(id)
+                )
+              ),
+              priority: 48,
+            },
             // Shared protected core UI (primitives, tables, layout, confirm dialog, quick view).
             {
               name: 'app-ui',
               test: (id) => (
-                /\/src\/components\/(?:ui|tables|layout|ConfirmDialog|confirmDialogCopy|RiskQuickViewModal)/.test(id)
+                !/\/node_modules\//.test(id)
+                && /\/src\/components\/(?:ui|tables|layout|ConfirmDialog|confirmDialogCopy|RiskQuickViewModal)/.test(id)
                 && !PUBLIC_SRC_MODULE_RE.test(id)
                 && !ISOLATED_PROTECTED_LAZY_RE.test(id)
               ),
@@ -202,29 +245,23 @@ export default defineConfig({
             {
               name: 'app-forms',
               test: (id) => (
-                /\/src\/components\//.test(id)
+                !/\/node_modules\//.test(id)
+                && (
+                  /\/src\/components\//.test(id)
+                  || /\/src\/(?:hooks\/useDirtyTaskGuard\.tsx|pages\/shared\/RegisterChoiceField\.tsx)$/.test(id)
+                )
                 && !PUBLIC_SRC_MODULE_RE.test(id)
                 && !ISOLATED_PROTECTED_LAZY_RE.test(id)
               ),
               minShareCount: 2,
               priority: 44,
             },
-            // Shared protected hooks, lib, authz, constants, and shared shell helpers.
-            {
-              name: 'app-shared',
-              test: (id) => (
-                /\/src\/(?:hooks|lib|authz|constants|types|utils|contexts|pages\/shared|pages\/approvals\/approval(?:Navigation|WorkbenchQuery)\.ts|pages\/vendors\/vendorDetailPresentation\.ts|pages\/risks\/riskRegisterConfig\.ts|pages\/departments\/useDepartmentRegisterScope\.ts)/.test(id)
-                && !PUBLIC_SRC_MODULE_RE.test(id)
-                && !ISOLATED_PROTECTED_LAZY_RE.test(id)
-              ),
-              minShareCount: 2,
-              priority: 40,
-            },
             // Shared domain register and detail helpers (off Dashboard/Settings).
             {
               name: 'app-registers',
               test: (id) => (
-                /\/src\/pages\/(?!login\/|native\/|dashboard\/|ictRegisterCommittee\/|shared\/)[^/]+\//.test(id)
+                !/\/node_modules\//.test(id)
+                && /\/src\/pages\/(?!login\/|native\/|dashboard\/|ictRegisterCommittee\/|shared\/)[^/]+\//.test(id)
                 && !PUBLIC_SRC_MODULE_RE.test(id)
                 && !ISOLATED_PROTECTED_LAZY_RE.test(id)
               ),

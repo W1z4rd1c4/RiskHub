@@ -207,6 +207,26 @@ describe('Risk detail optional sidecar outcomes', () => {
         expect(getOverdueMock).not.toHaveBeenCalled();
     });
 
+    it('scopes overdue KRI fetches by the risk department_id when present', async () => {
+        getRiskMock.mockResolvedValueOnce(risk({
+            department_id: 14,
+            kris: [{ id: 81, name: 'Liquidity threshold' }],
+        }));
+        getLinkedControlsMock.mockResolvedValueOnce([]);
+        getOverdueMock.mockResolvedValueOnce([]);
+
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>);
+
+        expect(await screen.findByText('kri:Liquidity threshold')).toBeInTheDocument();
+        await waitFor(() => expect(getOverdueMock).toHaveBeenCalledTimes(1));
+        const [params, options] = getOverdueMock.mock.calls[0] as [
+            { department_id?: number } | undefined,
+            { signal?: AbortSignal } | undefined,
+        ];
+        expect(params).toEqual({ department_id: 14 });
+        expect(options?.signal).toBeInstanceOf(AbortSignal);
+    });
+
     it('retains stale data on ordinary failure and clears it on protected denial', async () => {
         getLinkedControlsMock.mockResolvedValueOnce([linkedControl('Control A')]);
         render(<MemoryRouter><RiskDetailPage /></MemoryRouter>);

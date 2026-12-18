@@ -12,7 +12,7 @@ from app.core.snapshot_service import SNAPSHOT_METRIC_DEFINITION_IDS, get_quarte
 from app.models import User
 from app.models.quarterly_metric_snapshot import SnapshotType
 from app.services._quarterly_comparison.changes import SuppressionReason, calculate_changes
-from app.services._quarterly_comparison.period_metrics import get_quarter_period_metrics
+from app.services._quarterly_comparison.period_metrics import get_quarterly_comparison_period_metrics
 from app.services._quarterly_comparison.periods import calculate_quarter_boundaries, validate_quarter_selection
 from app.services._quarterly_comparison.snapshots import (
     resolve_snapshot_department_id,
@@ -85,11 +85,13 @@ async def build_quarterly_comparison(
         effective_last_quarter_end = min(last_quarter_start + elapsed, last_quarter_end)
         window_type = "equal_elapsed"
 
-    this_quarter_period = await get_quarter_period_metrics(
-        db, current_quarter_start, effective_current_quarter_end, dept_ids
-    )
-    last_quarter_period = await get_quarter_period_metrics(
-        db, last_quarter_start, effective_last_quarter_end, dept_ids
+    this_quarter_period, last_quarter_period = await get_quarterly_comparison_period_metrics(
+        db,
+        current_start=current_quarter_start,
+        current_end=effective_current_quarter_end,
+        compare_start=last_quarter_start,
+        compare_end=effective_last_quarter_end,
+        dept_ids=dept_ids,
     )
 
     last_quarter_label = get_quarter_label(last_quarter_start)

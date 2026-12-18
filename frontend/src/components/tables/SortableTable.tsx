@@ -202,7 +202,10 @@ export function SortableTable<T extends object>({
     const hasData = data.length > 0;
     const errorContract = useTableErrorContract({ isError, hasData });
 
-    const columns = suppliedColumns.filter((column) => !column.actionAvailable || data.some(column.actionAvailable));
+    const columns = useMemo(
+        () => suppliedColumns.filter((column) => !column.actionAvailable || data.some(column.actionAvailable)),
+        [suppliedColumns, data],
+    );
     const identity = columns.find((col) => col.identity);
     const linkInName = identity && rowHref && rowLabel && !onRowActivate;
     const hasTrailingCell = Boolean((rowHref && !linkInName) || getRowActions);

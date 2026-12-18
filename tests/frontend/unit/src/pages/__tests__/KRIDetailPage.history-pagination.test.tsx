@@ -52,7 +52,7 @@ beforeEach(() => {
 describe('KRI bounded history pagination', () => {
     it('reaches the oldest of 75 entries and discloses the page and date window', async () => {
         mount();
-        await screen.findByText('75 units', { selector: 'h4' });
+        await screen.findByText('75 units', { selector: 'h4' }, { timeout: 5000 });
         expect(screen.getByText('1–50 of 75')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Older entries' }));
         await screen.findByText('1 units', { selector: 'h4' });

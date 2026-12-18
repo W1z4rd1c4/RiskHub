@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Archive, Target, Plus, Clock, History, RotateCcw } from 'lucide-react';
 import { KRIModal } from '@/components/kri/KRIModal';
@@ -12,7 +13,6 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
 import { InlineMessage, type InlineMessageTone } from '@/components/ui/inline-message';
 import { KRIDetailOverviewTab } from '@/components/kris/KRIDetailOverviewTab';
-import { KRIDetailHistoryTab } from '@/components/kris/KRIDetailHistoryTab';
 import { getKriMonitoringMeta } from '@/lib/monitoringStatus';
 import { canArchive, resolveCapabilityFlag } from '@/lib/capabilities';
 import { translateUiMessage, useFormat, useTranslation } from '@/i18n/hooks';
@@ -24,6 +24,12 @@ import { kriDetailTabs, useKriDetailState } from '@/pages/detail/useKriDetailSta
 import { hasPendingKriApproval } from '@/pages/kris/kriColumns';
 import { resolveRegisterReturnTo } from '@/pages/shared/registerReturnContext';
 import { LoadingState } from '@/components/ui/state';
+
+const KRIDetailHistoryTab = lazy(() =>
+    import('@/components/kris/KRIDetailHistoryTab').then((module) => ({
+        default: module.KRIDetailHistoryTab,
+    })),
+);
 
 const KRI_TABS_ID_PREFIX = 'kri-detail';
 
@@ -248,21 +254,25 @@ function KRIDetailRoute({ rawId }: { rawId: string | undefined }) {
             </TabPanel>
 
             <TabPanel tab="history" activeTab={activeTab} idPrefix={KRI_TABS_ID_PREFIX}>
-                {activeTab === 'history' && <KRIDetailHistoryTab
-                    history={history}
-                    historyTotal={historyTotal}
-                    page={historyPage}
-                    onPageChange={setHistoryPage}
-                    isLoadingHistory={isLoadingHistory}
-                    lowerLimit={kri.lower_limit}
-                    upperLimit={kri.upper_limit}
-                    unit={kri.unit}
-                    onSelectEntry={setSelectedHistoryEntry}
-                    canRequestCorrection={canRequestHistoryCorrection}
-                    outcome={historyOutcome}
-                    accessDenied={historyAccessDenied}
-                    onRetry={() => kriId !== null && void refreshHistory(kriId)}
-                />}
+                {activeTab === 'history' && (
+                    <Suspense fallback={<LoadingState layout="section" label={t('loading.generic')} />}>
+                        <KRIDetailHistoryTab
+                            history={history}
+                            historyTotal={historyTotal}
+                            page={historyPage}
+                            onPageChange={setHistoryPage}
+                            isLoadingHistory={isLoadingHistory}
+                            lowerLimit={kri.lower_limit}
+                            upperLimit={kri.upper_limit}
+                            unit={kri.unit}
+                            onSelectEntry={setSelectedHistoryEntry}
+                            canRequestCorrection={canRequestHistoryCorrection}
+                            outcome={historyOutcome}
+                            accessDenied={historyAccessDenied}
+                            onRetry={() => kriId !== null && void refreshHistory(kriId)}
+                        />
+                    </Suspense>
+                )}
             </TabPanel>
 
             {/* Edit Modal */}

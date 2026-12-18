@@ -46,11 +46,11 @@ from .asset_policy import (
     assert_asset_readable,
     assert_asset_update_allowed,
     assert_locked_asset_ordinary_mutation_allowed,
+    asset_visibility_clause,
     can_read_asset_record,
-    load_asset,
 )
 from .derivation import process_display_name
-from .policy import assert_process_readable, can_read_process_record, load_process
+from .policy import assert_process_readable, can_read_process_record, process_visibility_clause
 
 
 async def _process_names_by_id(db: AsyncSession, process_ids: set[int]) -> dict[int, str]:
@@ -233,16 +233,20 @@ async def list_asset_process_links(
         select(ProcessAssetLink).where(ProcessAssetLink.asset_id == asset_id).order_by(ProcessAssetLink.id)
     )
     links = list(result.scalars().all())
-    processes = [
-        process
-        for link in links
-        if (process := await load_process(db, link.process_id)) is not None
-        and can_read_process_record(current_user, process)
-    ]
-    readable_process_ids = {process.id for process in processes}
-    process_names = {
-        process.id: process_display_name(process.l1_process, process.l2_subprocess) for process in processes
-    }
+    process_ids = {link.process_id for link in links}
+    process_names: dict[int, str] = {}
+    if process_ids:
+        process_query = select(Process.id, Process.l1_process, Process.l2_subprocess).where(
+            Process.id.in_(process_ids)
+        )
+        process_clause = process_visibility_clause(current_user)
+        if process_clause is not None:
+            process_query = process_query.where(process_clause)
+        process_names = {
+            process_id: process_display_name(l1, l2)
+            for process_id, l1, l2 in (await db.execute(process_query)).all()
+        }
+    readable_process_ids = set(process_names)
     blocked_process_ids = await active_governed_process_mutation_ids(db, process_ids=readable_process_ids)
     return [
         _serialize_process_asset_link(
@@ -273,13 +277,15 @@ async def list_process_asset_links(
         select(ProcessAssetLink).where(ProcessAssetLink.process_id == process_id).order_by(ProcessAssetLink.id)
     )
     links = list(result.scalars().all())
-    assets = [
-        asset
-        for link in links
-        if (asset := await load_asset(db, link.asset_id)) is not None and can_read_asset_record(current_user, asset)
-    ]
-    readable_asset_ids = {asset.id for asset in assets}
-    asset_names = {asset.id: asset.name for asset in assets}
+    asset_ids = {link.asset_id for link in links}
+    asset_names: dict[int, str] = {}
+    if asset_ids:
+        asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(asset_ids))
+        asset_clause = asset_visibility_clause(current_user)
+        if asset_clause is not None:
+            asset_query = asset_query.where(asset_clause)
+        asset_names = {row_id: name for row_id, name in (await db.execute(asset_query)).all()}
+    readable_asset_ids = set(asset_names)
     process_name = process_display_name(process.l1_process, process.l2_subprocess)
     blocked_process_ids = await active_governed_process_mutation_ids(db, process_ids={process.id} if links else set())
     return [
@@ -645,16 +651,17 @@ async def list_asset_asset_links(
     )
     links = list(result.scalars().all())
     candidate_ids = {link.dependent_asset_id for link in links} | {link.supporting_asset_id for link in links}
-    candidates = [asset for candidate_id in candidate_ids if (asset := await load_asset(db, candidate_id)) is not None]
-    readable_ids = {
-        candidate.id
-        for candidate in candidates
-        if candidate.id == asset_id or can_read_asset_record(current_user, candidate)
-    }
+    asset_names: dict[int, str] = {}
+    if candidate_ids:
+        asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(candidate_ids))
+        asset_clause = asset_visibility_clause(current_user)
+        if asset_clause is not None:
+            asset_query = asset_query.where((Asset.id == asset_id) | asset_clause)
+        asset_names = {row_id: name for row_id, name in (await db.execute(asset_query)).all()}
+    readable_ids = set(asset_names)
     visible_links = [
         link for link in links if link.dependent_asset_id in readable_ids and link.supporting_asset_id in readable_ids
     ]
-    asset_names = {candidate.id: candidate.name for candidate in candidates if candidate.id in readable_ids}
     return [_serialize_asset_asset_link(link, asset_names) for link in visible_links]
 
 

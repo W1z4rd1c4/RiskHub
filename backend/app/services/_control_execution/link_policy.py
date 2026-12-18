@@ -12,6 +12,7 @@ from app.core.audit.control import control_display_name
 from app.core.audit.risk import risk_display_name
 from app.models import Control, ControlRiskLink, Risk, User
 from app.models.activity_log import ActivityAction, ActivityEntityType
+from app.services._monitoring_status import preload_control_execution_summaries
 from app.services.transaction_boundary import commit_service_boundary, rollback_service_boundary_after_failure
 
 
@@ -34,29 +35,33 @@ async def load_link(
 
 
 async def reload_link_for_control_response(db: AsyncSession, link_id: int) -> ControlRiskLink:
-    return (
+    link = (
         await db.execute(
             select(ControlRiskLink)
             .options(
                 selectinload(ControlRiskLink.risk),
-                selectinload(ControlRiskLink.control).selectinload(Control.executions),
+                selectinload(ControlRiskLink.control),
             )
             .where(ControlRiskLink.id == link_id)
         )
     ).scalar_one()
+    await preload_control_execution_summaries(db, [link.control])
+    return link
 
 
 async def reload_link_for_risk_response(db: AsyncSession, link_id: int) -> ControlRiskLink:
-    return (
+    link = (
         await db.execute(
             select(ControlRiskLink)
             .options(
-                selectinload(ControlRiskLink.control).selectinload(Control.executions),
+                selectinload(ControlRiskLink.control),
                 selectinload(ControlRiskLink.risk),
             )
             .where(ControlRiskLink.id == link_id)
         )
     ).scalar_one()
+    await preload_control_execution_summaries(db, [link.control])
+    return link
 
 
 async def assert_link_does_not_exist(db: AsyncSession, *, control_id: int, risk_id: int) -> None:

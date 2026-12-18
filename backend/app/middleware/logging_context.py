@@ -26,6 +26,10 @@ from app.middleware._request_context import (
     decode_access_token_cached,
     get_or_resolve_client_ip_from_scope,
 )
+from app.services._config.lookup import (
+    begin_config_cache_request_scope,
+    end_config_cache_request_scope,
+)
 
 logger = get_logger("middleware.logging")
 
@@ -89,6 +93,7 @@ class LoggingContextMiddleware:
         # Set context variables for the duration of this request
         request_id_token = request_id_ctx.set(request_id)
         client_ip_token = client_ip_ctx.set(client_ip)
+        config_scope_token = begin_config_cache_request_scope()
         user_id_token = None
 
         try:
@@ -144,6 +149,7 @@ class LoggingContextMiddleware:
             raise
         finally:
             # Reset context variables
+            end_config_cache_request_scope(config_scope_token)
             request_id_ctx.reset(request_id_token)
             client_ip_ctx.reset(client_ip_token)
             if user_id_token:

@@ -34,6 +34,7 @@ paths stay golden-covered via direct input (see the engine module docstring).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sqlalchemy import or_, select
@@ -238,14 +239,35 @@ def sub_outsourcing_derivation_input(entry: VendorSubOutsourcing) -> SubOutsourc
     )
 
 
-async def load_ict_register_graph(
+@dataclass(frozen=True)
+class VendorScopeInfo:
+    """Minimal Vendor visibility + display columns loaded alongside graph edges."""
+
+    id: int
+    name: str
+    department_id: int | None
+    outsourcing_owner_user_id: int | None
+
+
+@dataclass(frozen=True)
+class LoadedIctRegisterGraph:
+    """Canonical derivation graph paired with the persistence rows already loaded to build it."""
+
+    graph: IctRegisterGraph
+    processes_by_id: dict[int, Process]
+    assets_by_id: dict[int, Asset]
+    vendors_by_id: dict[int, VendorScopeInfo]
+    live_roi_vendor_ids: frozenset[int]
+
+
+async def load_ict_register_graph_with_rows(
     db: "AsyncSession",
     *,
     processes: Sequence[Process] = (),
     assets: Sequence[Asset] = (),
     vendors: Sequence[Vendor] = (),
-) -> IctRegisterGraph:
-    """Load the graph slice whose derivations are authoritative for the targets."""
+) -> LoadedIctRegisterGraph:
+    """Load the graph slice once and return both the pure graph and loaded row metadata."""
     process_rows = list(processes)
     asset_rows = list(assets)
     vendor_rows = list(vendors)
@@ -359,17 +381,35 @@ async def load_ict_register_graph(
             (await db.execute(select(Asset).where(Asset.id.in_(missing_supporting_ids)))).scalars()
         )
 
-    # Vendor name lookups for the loaded sheet-10 links (dod_seznam and the
-    # §2 vendor-name column) — resolved here, the engine stays pure.
-    vendor_names_by_id: dict[int, str] = {vendor.id: vendor.name for vendor in vendor_rows}
-    linked_vendor_ids = {link.vendor_id for link in asset_vendor_links} - set(vendor_names_by_id)
+    # Vendor name + visibility lookups for the loaded sheet-10 links (dod_seznam
+    # and the §2 vendor-name column) — resolved here, the engine stays pure.
+    vendors_by_id: dict[int, VendorScopeInfo] = {
+        vendor.id: VendorScopeInfo(
+            id=vendor.id,
+            name=vendor.name,
+            department_id=vendor.department_id,
+            outsourcing_owner_user_id=vendor.outsourcing_owner_user_id,
+        )
+        for vendor in vendor_rows
+    }
+    linked_vendor_ids = {link.vendor_id for link in asset_vendor_links} - set(vendors_by_id)
     if linked_vendor_ids:
-        vendor_name_rows = await db.execute(
-            select(Vendor.id, Vendor.name).where(Vendor.id.in_(linked_vendor_ids))
+        vendor_scope_rows = await db.execute(
+            select(
+                Vendor.id,
+                Vendor.name,
+                Vendor.department_id,
+                Vendor.outsourcing_owner_user_id,
+            ).where(Vendor.id.in_(linked_vendor_ids))
         )
-        vendor_names_by_id.update(
-            {vendor_id: name for vendor_id, name in vendor_name_rows.all()}
-        )
+        for vendor_id, name, department_id, outsourcing_owner_user_id in vendor_scope_rows.all():
+            vendors_by_id[vendor_id] = VendorScopeInfo(
+                id=vendor_id,
+                name=name,
+                department_id=department_id,
+                outsourcing_owner_user_id=outsourcing_owner_user_id,
+            )
+    vendor_names_by_id: dict[int, str] = {vendor_id: info.name for vendor_id, info in vendors_by_id.items()}
 
     # Contracts + Sub-outsourcing (vendor targets only): whole-register loads —
     # the duplicate check (08!U) and the chain scans (09!E/F) are global.
@@ -380,9 +420,15 @@ async def load_ict_register_graph(
     # count as an active DUPLICITA — sub_outsourcing_policy.py:120-121.
     contracts: list[VendorContract] = []
     sub_outsourcing: list[VendorSubOutsourcing] = []
+    live_roi_vendor_ids: frozenset[int] = frozenset()
     if vendor_ids:
         contracts = list(
             (await db.execute(select(VendorContract).order_by(VendorContract.id))).scalars()
+        )
+        live_roi_vendor_ids = frozenset(
+            contract.vendor_id
+            for contract in contracts
+            if not contract.is_archived and contract.roi_scope == "Ano"
         )
         sub_outsourcing = list(
             (
@@ -394,7 +440,7 @@ async def load_ict_register_graph(
             ).scalars()
         )
 
-    return IctRegisterGraph(
+    graph = IctRegisterGraph(
         processes=tuple(process_derivation_input(process) for process in process_rows),
         assets=tuple(asset_derivation_input(asset) for asset in asset_rows),
         process_asset_links=tuple(
@@ -433,6 +479,30 @@ async def load_ict_register_graph(
         contracts=tuple(contract_derivation_input(contract) for contract in contracts),
         sub_outsourcing=tuple(sub_outsourcing_derivation_input(entry) for entry in sub_outsourcing),
     )
+    return LoadedIctRegisterGraph(
+        graph=graph,
+        processes_by_id={process.id: process for process in process_rows},
+        assets_by_id={asset.id: asset for asset in asset_rows},
+        vendors_by_id=vendors_by_id,
+        live_roi_vendor_ids=live_roi_vendor_ids,
+    )
+
+
+async def load_ict_register_graph(
+    db: "AsyncSession",
+    *,
+    processes: Sequence[Process] = (),
+    assets: Sequence[Asset] = (),
+    vendors: Sequence[Vendor] = (),
+) -> IctRegisterGraph:
+    """Load the graph slice whose derivations are authoritative for the targets."""
+    loaded = await load_ict_register_graph_with_rows(
+        db,
+        processes=processes,
+        assets=assets,
+        vendors=vendors,
+    )
+    return loaded.graph
 
 
 def risk_dq_input(risk: Risk) -> RiskDqInput:

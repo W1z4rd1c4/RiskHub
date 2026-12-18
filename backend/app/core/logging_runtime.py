@@ -1,11 +1,209 @@
 from __future__ import annotations
 
+import atexit
 import logging
+import os
+import queue
+import sys
+import threading
+from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
 import structlog
 
 from app.core import logging_config, logging_handlers
+
+_runtime_lock = threading.RLock()
+_active_config_lock = threading.Lock()
+_active_queue_listener: logging_handlers.FlushableQueueListener | None = None
+_active_listener_handlers: list[logging.Handler] = []
+_active_queue_handler: logging_handlers.StructlogQueueHandler | None = None
+_at_fork_held_handler_locks: list[Any] = []
+_published_rotation_config_sigs: dict[Path, tuple[int, int, int, int] | None] = {}
+_module_logger = logging.getLogger(__name__)
+
+
+def _should_use_async_queue(async_queue: bool | None) -> bool:
+    if async_queue is not None:
+        return async_queue
+    env_override = os.getenv("RISKHUB_ASYNC_LOG_QUEUE", "").strip().lower()
+    if env_override in {"1", "true", "yes", "on"}:
+        return True
+    if env_override in {"0", "false", "no", "off"}:
+        return False
+    # Keep direct synchronous handlers under pytest so existing handler-inspection
+    # and immediate audit-file assertions stay deterministic unless explicitly opted in.
+    return "pytest" not in sys.modules
+
+
+def _select_audit_fallback_handlers(handlers: list[logging.Handler]) -> tuple[logging.Handler, ...]:
+    """Return file handlers for audit fallback (audit first), omitting stdout console handlers."""
+    audit_handlers: list[logging.Handler] = []
+    other_file_handlers: list[logging.Handler] = []
+    for handler in handlers:
+        if not isinstance(handler, logging.FileHandler):
+            continue
+        if isinstance(handler, logging_handlers.LockedRotatingFileHandler) and handler._config_section == "audit":
+            audit_handlers.append(handler)
+        elif any(isinstance(f, logging_handlers.AuditFilter) for f in getattr(handler, "filters", ())):
+            audit_handlers.append(handler)
+        else:
+            other_file_handlers.append(handler)
+    return tuple(audit_handlers + other_file_handlers)
+
+
+def _stop_listener_and_close_handlers(
+    listener: logging_handlers.FlushableQueueListener | None,
+    handlers: list[logging.Handler],
+) -> bool:
+    stopped = True
+    if listener is not None:
+        try:
+            stopped = listener.stop_and_wait()
+        except Exception:
+            stopped = not listener.is_alive
+    if stopped:
+        for handler in handlers:
+            with suppress(Exception):
+                handler.close()
+    else:
+        _module_logger.warning(
+            "Previous QueueListener thread remained alive after stop timeout; "
+            "skipped closing %d target handler(s) to avoid closing active streams.",
+            len(handlers),
+        )
+    return stopped
+
+
+def _stop_active_queue_listener_locked() -> bool:
+    global _active_queue_listener, _active_listener_handlers, _active_queue_handler
+    listener = _active_queue_listener
+    handlers = _active_listener_handlers
+    _active_queue_listener = None
+    _active_listener_handlers = []
+    _active_queue_handler = None
+    return _stop_listener_and_close_handlers(listener, handlers)
+
+
+def _discard_inherited_handler_in_child(handler: logging.Handler) -> None:
+    if isinstance(handler, logging_handlers.LockedRotatingFileHandler):
+        handler.reopen_after_fork(reopen=False)
+
+
+def _collect_fork_managed_file_handlers() -> list[logging_handlers.LockedRotatingFileHandler]:
+    """Return deduplicated LockedRotatingFileHandlers sorted deterministically by id(handler)."""
+    by_id: dict[int, logging_handlers.LockedRotatingFileHandler] = {}
+    candidates: list[logging.Handler] = list(_active_listener_handlers)
+    if _active_queue_handler is not None:
+        candidates.extend(_active_queue_handler._fallback_handlers)
+    candidates.extend(logging.getLogger().handlers)
+    for handler in candidates:
+        if isinstance(handler, logging_handlers.LockedRotatingFileHandler):
+            by_id[id(handler)] = handler
+    return [by_id[handler_id] for handler_id in sorted(by_id)]
+
+
+def _at_fork_before() -> None:
+    global _at_fork_held_handler_locks
+    _runtime_lock.acquire()
+    held_locks: list[Any] = []
+    try:
+        for handler in _collect_fork_managed_file_handlers():
+            lock = getattr(handler, "lock", None)
+            if lock is not None:
+                lock.acquire()
+                held_locks.append(lock)
+        _active_config_lock.acquire()
+    except BaseException:
+        for lock in reversed(held_locks):
+            with suppress(RuntimeError):
+                lock.release()
+        with suppress(RuntimeError):
+            _runtime_lock.release()
+        raise
+    _at_fork_held_handler_locks = held_locks
+
+
+def _at_fork_after_in_parent() -> None:
+    global _at_fork_held_handler_locks
+    held_locks = _at_fork_held_handler_locks
+    _at_fork_held_handler_locks = []
+    with suppress(RuntimeError):
+        _active_config_lock.release()
+    for lock in reversed(held_locks):
+        with suppress(RuntimeError):
+            lock.release()
+    with suppress(RuntimeError):
+        _runtime_lock.release()
+
+
+def _at_fork_after_in_child() -> None:
+    global _runtime_lock, _active_config_lock, _active_queue_listener
+    global _active_listener_handlers, _at_fork_held_handler_locks
+    _at_fork_held_handler_locks = []
+    _runtime_lock = threading.RLock()
+    _active_config_lock = threading.Lock()
+    _active_queue_listener = None
+    handlers_to_reset = _collect_fork_managed_file_handlers()
+    _active_listener_handlers = []
+    for handler in handlers_to_reset:
+        _discard_inherited_handler_in_child(handler)
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(
+        before=_at_fork_before,
+        after_in_parent=_at_fork_after_in_parent,
+        after_in_child=_at_fork_after_in_child,
+    )
+
+
+def flush_logging_runtime(timeout: float = 5.0) -> bool:
+    """Deterministically flush queued log records to underlying handlers."""
+    with _runtime_lock:
+        listener = _active_queue_listener
+    if listener is not None:
+        return listener.flush(timeout=timeout)
+    root_logger = logging.getLogger()
+    for handler in root_logger.handlers[:]:
+        with suppress(OSError):
+            handler.flush()
+    return True
+
+
+def shutdown_logging_runtime() -> None:
+    """Drain and stop the background QueueListener cleanly on process shutdown."""
+    with _runtime_lock:
+        _stop_active_queue_listener_locked()
+
+
+def get_active_queue_listener() -> logging_handlers.FlushableQueueListener | None:
+    """Return the currently running background QueueListener, if async queue mode is active."""
+    with _runtime_lock:
+        return _active_queue_listener
+
+
+def get_active_logging_config_runtime(
+    *,
+    active_config: dict[str, int | str | bool],
+    log_directory: Path,
+) -> dict[str, int | str | bool]:
+    """Return active logging config, syncing any newly published rotation config on disk."""
+    resolved_dir = log_directory.resolve()
+    config_path = resolved_dir / logging_handlers.ROTATION_CONFIG_FILENAME
+    current_sig = logging_handlers.stat_log_rotation_config(config_path)
+    with _active_config_lock:
+        last_sig = _published_rotation_config_sigs.get(resolved_dir)
+        if current_sig is not None and current_sig != last_sig:
+            published = logging_handlers.read_published_log_rotation_config(resolved_dir)
+            if published is not None:
+                active_config.update(published)
+                _published_rotation_config_sigs[resolved_dir] = current_sig
+        return dict(active_config)
+
+
+atexit.register(shutdown_logging_runtime)
 
 
 def log_settings(
@@ -40,7 +238,9 @@ def configure_logging_runtime(
     app_retention_count: int | None = None,
     audit_rotation_size_mb: int | None = None,
     audit_retention_count: int | None = None,
+    async_queue: bool | None = None,
 ) -> structlog.BoundLogger:
+    global _active_queue_listener, _active_listener_handlers, _active_queue_handler
     resolved_config = logging_config.resolve_logging_config(
         log_level=log_level,
         json_console=json_console,
@@ -57,6 +257,7 @@ def configure_logging_runtime(
     )
 
     log_directory.mkdir(parents=True, exist_ok=True)
+    resolved_dir = log_directory.resolve()
     shared_processors = logging_handlers.shared_processors(context_processor)
     structlog.configure(
         processors=shared_processors + [structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
@@ -71,45 +272,171 @@ def configure_logging_runtime(
         json_console=resolved_config.json_console,
     )
     numeric_log_level = logging_handlers.resolve_numeric_log_level(resolved_config.log_level)
-    handlers = [
-        logging_handlers.build_file_handler(
-            log_file=str(log_directory / "app.json.log"),
-            size_bytes=resolved_config.app_size_bytes,
-            backup_count=resolved_config.app_retention_count,
-            formatter=json_formatter,
-            audit=False,
-            log_level=resolved_config.log_level,
-        ),
-        logging_handlers.build_file_handler(
-            log_file=str(log_directory / "audit.json.log"),
-            size_bytes=resolved_config.audit_size_bytes,
-            backup_count=resolved_config.audit_retention_count,
-            formatter=json_formatter,
-            audit=True,
-            log_level=resolved_config.log_level,
-        ),
-        logging_handlers.build_console_handler(
-            formatter=console_formatter,
-            log_level=resolved_config.log_level,
-        ),
-    ]
-    root_logger = logging.getLogger()
-    root_logger.setLevel(numeric_log_level)
-    for handler in root_logger.handlers[:]:
-        root_logger.removeHandler(handler)
-        handler.close()
-    for handler in handlers:
-        root_logger.addHandler(handler)
 
-    audit_stdlib_logger = logging.getLogger("audit")
-    audit_stdlib_logger.setLevel(min(numeric_log_level, logging.INFO))
+    def _on_rotation_config_synced(
+        synced_values: dict[str, int],
+        sig: tuple[int, int, int, int],
+    ) -> None:
+        with _active_config_lock:
+            active_config.update(synced_values)
+            _published_rotation_config_sigs[resolved_dir] = sig
 
-    for logger_name in ["uvicorn", "uvicorn.access", "uvicorn.error"]:
-        uvicorn_logger = logging.getLogger(logger_name)
-        uvicorn_logger.handlers = []
-        uvicorn_logger.propagate = True
+    def _build_target_handlers(*, use_active_config: bool) -> list[logging.Handler]:
+        if use_active_config:
+            with _active_config_lock:
+                app_size_bytes = int(
+                    active_config.get("app_rotation_size_mb", resolved_config.app_rotation_size_mb)
+                ) * 1024 * 1024
+                app_count = int(active_config.get("app_retention_count", resolved_config.app_retention_count))
+                audit_size_bytes = int(
+                    active_config.get("audit_rotation_size_mb", resolved_config.audit_rotation_size_mb)
+                ) * 1024 * 1024
+                audit_count = int(active_config.get("audit_retention_count", resolved_config.audit_retention_count))
+        else:
+            app_size_bytes = resolved_config.app_size_bytes
+            app_count = resolved_config.app_retention_count
+            audit_size_bytes = resolved_config.audit_size_bytes
+            audit_count = resolved_config.audit_retention_count
 
-    active_config.update(resolved_config.as_active_config())
+        built: list[logging.Handler] = []
+        try:
+            built.append(
+                logging_handlers.build_file_handler(
+                    log_file=str(log_directory / "app.json.log"),
+                    size_bytes=app_size_bytes,
+                    backup_count=app_count,
+                    formatter=json_formatter,
+                    audit=False,
+                    log_level=resolved_config.log_level,
+                    on_config_synced=_on_rotation_config_synced,
+                )
+            )
+            built.append(
+                logging_handlers.build_file_handler(
+                    log_file=str(log_directory / "audit.json.log"),
+                    size_bytes=audit_size_bytes,
+                    backup_count=audit_count,
+                    formatter=json_formatter,
+                    audit=True,
+                    log_level=resolved_config.log_level,
+                    on_config_synced=_on_rotation_config_synced,
+                )
+            )
+            built.append(
+                logging_handlers.build_console_handler(
+                    formatter=console_formatter,
+                    log_level=resolved_config.log_level,
+                )
+            )
+        except BaseException:
+            for handler in built:
+                with suppress(Exception):
+                    handler.close()
+            raise
+        return built
+
+    target_handlers = _build_target_handlers(use_active_config=False)
+    use_async = _should_use_async_queue(async_queue)
+
+    old_listener: logging_handlers.FlushableQueueListener | None = None
+    old_listener_handlers: list[logging.Handler] = []
+    old_root_handlers: list[logging.Handler] = []
+    new_listener: logging_handlers.FlushableQueueListener | None = None
+    new_queue_handler: logging_handlers.StructlogQueueHandler | None = None
+
+    try:
+        if use_async:
+            log_queue: queue.Queue[Any] = queue.Queue(maxsize=logging_handlers.DEFAULT_LOG_QUEUE_MAXSIZE)
+            new_listener = logging_handlers.FlushableQueueListener(
+                log_queue,
+                *target_handlers,
+                respect_handler_level=True,
+            )
+            new_listener.start()
+
+            def _reset_queue_after_fork() -> tuple[queue.Queue[Any], tuple[logging.Handler, ...]]:
+                global _active_queue_listener, _active_listener_handlers
+                with _runtime_lock:
+                    prev_listener = _active_queue_listener
+                    prev_handlers = list(_active_listener_handlers)
+                    fresh_handlers = _build_target_handlers(use_active_config=True)
+                    fresh_queue: queue.Queue[Any] = queue.Queue(maxsize=logging_handlers.DEFAULT_LOG_QUEUE_MAXSIZE)
+                    child_listener = logging_handlers.FlushableQueueListener(
+                        fresh_queue,
+                        *fresh_handlers,
+                        respect_handler_level=True,
+                    )
+                    child_listener.start()
+                    _active_queue_listener = child_listener
+                    _active_listener_handlers = list(fresh_handlers)
+                if prev_listener is not None:
+                    _stop_listener_and_close_handlers(prev_listener, prev_handlers)
+                else:
+                    for prev_handler in prev_handlers:
+                        _discard_inherited_handler_in_child(prev_handler)
+                return fresh_queue, _select_audit_fallback_handlers(fresh_handlers)
+
+            new_queue_handler = logging_handlers.StructlogQueueHandler(
+                log_queue,
+                context_processor=context_processor,
+                on_fork_reset=_reset_queue_after_fork,
+                fallback_handlers=_select_audit_fallback_handlers(target_handlers),
+                respect_handler_level=True,
+            )
+            new_queue_handler.setLevel(min(numeric_log_level, logging.INFO))
+            new_root_handlers: list[logging.Handler] = [new_queue_handler]
+        else:
+            new_root_handlers = list(target_handlers)
+
+        with _runtime_lock:
+            old_listener = _active_queue_listener
+            old_listener_handlers = list(_active_listener_handlers)
+            root_logger = logging.getLogger()
+            old_root_handlers = list(root_logger.handlers)
+
+            # Attach NEW handlers BEFORE detaching OLD handlers and stopping OLD listener
+            # to eliminate the concurrent reconfiguration log-loss window.
+            for handler in new_root_handlers:
+                root_logger.addHandler(handler)
+            for handler in old_root_handlers:
+                root_logger.removeHandler(handler)
+            root_logger.setLevel(numeric_log_level)
+
+            _active_queue_listener = new_listener
+            _active_listener_handlers = list(target_handlers) if use_async else []
+            _active_queue_handler = new_queue_handler
+
+            audit_stdlib_logger = logging.getLogger("audit")
+            audit_stdlib_logger.setLevel(min(numeric_log_level, logging.INFO))
+
+            for logger_name in ["uvicorn", "uvicorn.access", "uvicorn.error"]:
+                uvicorn_logger = logging.getLogger(logger_name)
+                uvicorn_logger.handlers = []
+                uvicorn_logger.propagate = True
+
+            rotation_config_sig = logging_handlers.stat_log_rotation_config(
+                resolved_dir / logging_handlers.ROTATION_CONFIG_FILENAME
+            )
+            with _active_config_lock:
+                active_config.update(resolved_config.as_active_config())
+                _published_rotation_config_sigs[resolved_dir] = rotation_config_sig
+    except BaseException:
+        if new_listener is not None:
+            _stop_listener_and_close_handlers(new_listener, target_handlers)
+        else:
+            for handler in target_handlers:
+                with suppress(Exception):
+                    handler.close()
+        raise
+
+    # Drain and stop the old listener AFTER the new runtime is attached to root_logger.
+    _stop_listener_and_close_handlers(old_listener, old_listener_handlers)
+    old_listener_handler_ids = {id(handler) for handler in old_listener_handlers}
+    for handler in old_root_handlers:
+        if id(handler) not in old_listener_handler_ids:
+            with suppress(Exception):
+                handler.close()
+
     return structlog.get_logger("riskhub")
 
 

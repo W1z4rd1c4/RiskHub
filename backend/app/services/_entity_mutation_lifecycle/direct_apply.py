@@ -19,6 +19,7 @@ from app.services._entity_mutation_lifecycle.projection import (
     serialize_risk_mutation_response,
 )
 from app.services._kri_history import visible_linked_vendors
+from app.services._monitoring_status import preload_control_execution_summaries
 from app.services._vendor_links import assign_vendors_to_kri
 from app.services.authorization_capabilities import control_capabilities, kri_capabilities, risk_capabilities
 from app.services.transaction_boundary import commit_service_boundary, rollback_service_boundary_after_failure
@@ -62,11 +63,12 @@ async def reload_control_with_relationships(db: AsyncSession, control_id: int) -
         .options(
             selectinload(Control.department),
             selectinload(Control.control_owner),
-            selectinload(Control.executions),
         )
         .where(Control.id == control_id)
     )
-    return result.scalar_one()
+    control = result.scalar_one()
+    await preload_control_execution_summaries(db, [control])
+    return control
 
 
 async def reload_kri_with_relationships(db: AsyncSession, kri_id: int) -> KeyRiskIndicator:

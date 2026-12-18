@@ -32,6 +32,11 @@ vi.mock('@/authz/useAuthz', () => ({
     }),
 }));
 
+const { loadNamespacesMock, overviewModuleFactorySpy } = vi.hoisted(() => ({
+    loadNamespacesMock: vi.fn<(namespaces: string | readonly string[]) => Promise<void>>(() => Promise.resolve()),
+    overviewModuleFactorySpy: vi.fn(),
+}));
+
 vi.mock('@/i18n/hooks', async () => {
     const formatters = await vi.importActual<typeof Actualformatters>('@/i18n/formatters');
     type FormatDate = Date | string | null | undefined;
@@ -48,10 +53,14 @@ vi.mock('@/i18n/hooks', async () => {
         currency: (value: FormatNumber, currency?: string) => formatters.formatCurrencyValue(value, 'en', currency),
         count: (count: number, key: string) => `${key}:${count}`,
     };
+    const mockI18n = {
+        language: 'en',
+        loadNamespaces: (namespaces: string | readonly string[]) => loadNamespacesMock(namespaces),
+    };
     return {
         useTranslation: () => ({
             t: (key: string) => key,
-            i18n: { language: 'en' },
+            i18n: mockI18n,
         }),
         useFormat: () => format,
     };
@@ -66,9 +75,12 @@ vi.mock('@/services/dashboardApi', () => ({
 // Stand-ins: the real sections own their own data fetches, so asserting on the
 // presence/absence of these markers is equivalent to asserting whether the
 // committee data would be fetched.
-vi.mock('@/pages/dashboard/DashboardOverviewContent', () => ({
-    DashboardOverviewContent: () => <div>overview content</div>,
-}));
+vi.mock('@/pages/dashboard/DashboardOverviewContent', () => {
+    overviewModuleFactorySpy();
+    return {
+        DashboardOverviewContent: () => <div>overview content</div>,
+    };
+});
 vi.mock('@/components/dashboard/RiskCommitteeSection', () => ({
     RiskCommitteeSection: () => <div>risk committee section</div>,
 }));
@@ -150,6 +162,29 @@ beforeEach(() => {
 });
 
 describe('DashboardPage — ICT Committee tab addressability (#64)', () => {
+    it('does not prefetch overview namespace or chunk when landing directly on a committee view', async () => {
+        canViewIctCommitteeMock = true;
+
+        renderDashboard(['/?view=ict-committee']);
+
+        expect(await screen.findByText('ict committee section')).toBeInTheDocument();
+        expect(loadNamespacesMock).not.toHaveBeenCalled();
+        expect(overviewModuleFactorySpy).not.toHaveBeenCalled();
+    });
+
+    it('prefetches overview i18n namespace and lazy overview chunk in parallel while overview data is still loading', async () => {
+        fetchOverviewMock.mockReturnValue(new Promise(() => {}));
+
+        renderDashboard(['/']);
+
+        expect(await screen.findByText('loading')).toBeInTheDocument();
+        expect(screen.queryByText('overview content')).not.toBeInTheDocument();
+        await waitFor(() => {
+            expect(loadNamespacesMock).toHaveBeenCalledWith(['kris']);
+            expect(overviewModuleFactorySpy).toHaveBeenCalledTimes(1);
+        });
+    });
+
     it('(a) resolves an authorized ?view=ict-committee deep-link to the ICT tab', async () => {
         canViewIctCommitteeMock = true;
 
