@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter, useNavigate } from 'react-router-dom';
 
 import '@/index.css';
-import '@/i18n';
+import i18n, { i18nInitPromise, namespaces } from '@/i18n';
 
 import { ExecutionHistory } from '@/components/executions/ExecutionHistory';
 import { GovernedMutationReasonDialog } from '@/components/approvals/GovernedMutationReasonDialog';
@@ -378,6 +378,9 @@ const router = createBrowserRouter([
     ),
   },
 ]);
+
+await i18nInitPromise;
+await i18n.loadNamespaces([...namespaces]);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

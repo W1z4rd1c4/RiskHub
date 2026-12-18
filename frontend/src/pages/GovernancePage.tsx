@@ -348,7 +348,7 @@ function GovernancePageInner() {
                             key={bar.id}
                             padding="compact"
                             data-testid={`governance-filter-card-${bar.id}`}
-                            className="group relative flex flex-col justify-between overflow-hidden cursor-default transition-colors duration-base"
+                            className="group relative flex flex-col justify-between overflow-hidden cursor-default"
                         >
                             {statCardContents(bar, false)}
                         </Card>

@@ -8,11 +8,11 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services._auth_session_workflow.authority import lock_session_user
 from app.services.plugin_access import attenuate, baseline, constrained_actor
 
 from . import telemetry
 from .administration import IDENTITY_ONLY, READ_ONLY
+from .authority import verify_actor_for_commit
 from .binding import Bound, Unavailable, contract, dispatch, isolated_unit
 from .catalog import Operation, operations
 from .interactive import Invocation
@@ -281,12 +281,20 @@ async def read(db: AsyncSession, context: Invocation, name: str, arguments: dict
     telemetry.validate(op.key, parameters)
     if op.module == "ict_register" and op.action.startswith("get_data_quality_"):
         await reserve(db, context, "ict-register/dq")
-    # The outer transaction retains admission, account and connection locks.
-    # This separate identity map always rolls back any incidental web-side writes.
+    # The outer transaction retains the installation policy lock.
+    # This separate identity map re-verifies account and connection authority with
+    # FOR SHARE NOWAIT and always rolls back any incidental web-side writes.
     async with isolated_unit(db) as reader:
-        account = await lock_session_user(reader, user_id=context.actor.id)
-        if not account:
-            raise Unavailable
+        account = await verify_actor_for_commit(
+            reader,
+            settings=context.settings,
+            policy=context.policy,
+            registration=context.registration,
+            user_id=context.actor.id,
+            connection_id=context.link.id,
+            generation=context.link.generation,
+            expected_baseline=context.link.baseline,
+        )
         reduced = attenuate(context.link.baseline, baseline(account, context.policy.blocked))
         actor = constrained_actor(account, reduced, scoped_read=op.module in {"risks", "lookups"})
         if not actor:

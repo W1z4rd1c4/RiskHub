@@ -179,13 +179,15 @@ async def mcp(
         native.attach(db, request)
         outcome = await call(db, invocation, name, arguments)
     except (ToolDenied, ToolFailed) as exc:
-        outcome_name = "failed" if isinstance(exc, ToolFailed) else "denied"
-        await touch_connection(
-            db,
-            connection_id=invocation.link.id,
-            surface=invocation.surface,
-            attenuated_baseline=invocation.link.baseline,
-        )
+        link_denied = isinstance(exc.__cause__, LinkDenied)
+        outcome_name = "failed" if isinstance(exc, ToolFailed) and not link_denied else "denied"
+        if not link_denied:
+            await touch_connection(
+                db,
+                connection_id=invocation.link.id,
+                surface=invocation.surface,
+                attenuated_baseline=invocation.link.baseline,
+            )
         event(db, "tools.call", outcome_name, invocation.link, surface=invocation.surface)
         await commit_service_transaction(db)
         return result(

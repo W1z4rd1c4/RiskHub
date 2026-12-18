@@ -22,7 +22,7 @@ _active_listener_handlers: list[logging.Handler] = []
 _active_queue_handler: logging_handlers.StructlogQueueHandler | None = None
 _at_fork_held_handler_locks: list[Any] = []
 _published_rotation_config_sigs: dict[Path, tuple[int, int, int, int] | None] = {}
-_console_stream: IO[str] | None = None
+_redirect_console_to_stderr: bool = False
 _module_logger = logging.getLogger(__name__)
 
 
@@ -186,6 +186,10 @@ def get_active_queue_listener() -> logging_handlers.FlushableQueueListener | Non
         return _active_queue_listener
 
 
+def _resolve_console_stream() -> IO[str]:
+    return sys.stderr if _redirect_console_to_stderr else sys.stdout
+
+
 def _retarget_console_handlers(
     handlers: Sequence[logging.Handler],
     *,
@@ -201,24 +205,20 @@ def _retarget_console_handlers(
         if (
             isinstance(handler, logging.StreamHandler)
             and not isinstance(handler, logging.FileHandler)
-            and handler.stream in source_streams
+            and (handler.stream in source_streams or getattr(handler, "_riskhub_console_handler", False))
             and handler.stream is not target_stream
         ):
             handler.setStream(target_stream)
+            setattr(handler, "_riskhub_console_handler", True)
 
 
 def redirect_console_logs_to_stderr(*, timeout: float = 5.0) -> None:
     """Route console log output to stderr for active handlers, queued listeners, and future reconfigs."""
-    global _console_stream
-    target_stream = sys.stderr
+    global _redirect_console_to_stderr
     with _runtime_lock:
-        previous_stream = _console_stream
-        _console_stream = target_stream
-        source_streams: tuple[object, ...] = (
-            (sys.stdout, sys.__stdout__, previous_stream)
-            if previous_stream is not None
-            else (sys.stdout, sys.__stdout__)
-        )
+        _redirect_console_to_stderr = True
+        target_stream = sys.stderr
+        source_streams: tuple[object, ...] = (sys.stdout, sys.__stdout__, sys.__stderr__)
         listener = _active_queue_listener
         candidates: list[logging.Handler] = list(logging.getLogger().handlers)
         candidates.extend(_active_listener_handlers)
@@ -229,15 +229,15 @@ def redirect_console_logs_to_stderr(*, timeout: float = 5.0) -> None:
             target_stream=target_stream,
             source_streams=source_streams,
         )
-        if listener is not None:
-            listener.flush(timeout=timeout)
+    if listener is not None:
+        listener.flush(timeout=timeout)
 
 
 def reset_console_stream_override() -> None:
     """Clear any redirected console stream override so future reconfigurations default to stdout."""
-    global _console_stream
+    global _redirect_console_to_stderr
     with _runtime_lock:
-        _console_stream = None
+        _redirect_console_to_stderr = False
 
 
 def get_active_logging_config_runtime(
@@ -382,9 +382,10 @@ def configure_logging_runtime(
                 formatter=console_formatter,
                 log_level=resolved_config.log_level,
             )
+            setattr(console_handler, "_riskhub_console_handler", True)
             with _runtime_lock:
-                console_stream = _console_stream
-            if console_stream is not None and console_handler.stream is not console_stream:
+                console_stream = _resolve_console_stream()
+            if console_handler.stream is not console_stream:
                 console_handler.setStream(console_stream)
             built.append(console_handler)
             for handler in built:
@@ -451,11 +452,11 @@ def configure_logging_runtime(
             new_root_handlers = list(target_handlers)
 
         with _runtime_lock:
-            if _console_stream is not None:
+            if _redirect_console_to_stderr:
                 _retarget_console_handlers(
                     target_handlers,
-                    target_stream=_console_stream,
-                    source_streams=(sys.stdout, sys.__stdout__),
+                    target_stream=sys.stderr,
+                    source_streams=(sys.stdout, sys.__stdout__, sys.__stderr__),
                 )
             old_listener = _active_queue_listener
             old_listener_handlers = list(_active_listener_handlers)

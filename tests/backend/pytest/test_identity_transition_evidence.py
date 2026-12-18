@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.core.datetime_utils import utc_now
 from app.core.security import decode_access_token, get_password_hash, password_hash_needs_update
 from app.core.tokens import decode_refresh_token
-from app.models import RefreshToken
+from app.models import RefreshToken, User
 from app.schemas.directory import DirectoryUserRead
 from app.services.directory_provider_service import DirectoryProviderService
 from tests.backend.pytest.test_identity_foundations import identity_settings
@@ -38,7 +38,25 @@ async def test_production_signed_claim_matrix_retains_valid_control(
     db_session, client_factory, test_user_employee, field, bad, kind
 ):
     user = test_user_employee
-    user.hashed_password = get_password_hash(PASSWORD)
+    if field == "user_id" and bad is True and user.id != 1:
+        existing = await db_session.get(User, 1)
+        if existing is None:
+            existing = User(
+                id=1,
+                email="alias-id-1@example.com",
+                name="Alias ID One",
+                role_id=user.role_id,
+                access_scope=user.access_scope,
+                department_id=user.department_id,
+                is_active=True,
+                hashed_password=get_password_hash(PASSWORD),
+            )
+            db_session.add(existing)
+        else:
+            existing.hashed_password = get_password_hash(PASSWORD)
+        user = existing
+    else:
+        user.hashed_password = get_password_hash(PASSWORD)
     await db_session.commit()
     settings = identity_settings(auth_mode="password", mock_auth_enabled=True)
     async with client_factory(settings=settings) as client:

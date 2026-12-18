@@ -19,6 +19,7 @@ from app.models import User
 from app.services.transaction_boundary import commit_service_transaction
 
 from . import material, plans
+from .authority import verify_actor_for_commit
 from .binding import Bound, Unavailable, dispatch, isolated_unit
 from .catalog import Operation, operations
 from .effects import subject
@@ -175,6 +176,16 @@ async def collect(
         row.state = "downloaded"
         row.material = None
         event(db, op.key, "downloaded", context.link, surface="web", target=row.id)
+        await verify_actor_for_commit(
+            db,
+            settings=settings,
+            policy=context.policy,
+            registration=context.registration,
+            user_id=context.actor.id,
+            connection_id=context.link.id,
+            generation=context.link.generation,
+            expected_baseline=context.link.baseline,
+        )
         await commit_service_transaction(db)
         return StreamingResponse(
             iter(lambda: output.read(65536), b""),

@@ -329,21 +329,12 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
 
     useEffect(() => {
         if (riskLoadedId === null || riskLoadedId !== resourceId) return;
-        if (!hasKris) {
-            controllersRef.current['overdue-kris']?.abort();
-            applyOverdueKrisSuccess(String(riskLoadedId), collectionPayload([]));
-            setOverdueKrisLoading(false);
-            return;
-        }
         void fetchOverdueKris(riskLoadedId, riskDepartmentId);
     }, [
-        applyOverdueKrisSuccess,
         fetchOverdueKris,
-        hasKris,
         resourceId,
         riskDepartmentId,
         riskLoadedId,
-        setOverdueKrisLoading,
     ]);
 
     useEffect(() => {
@@ -363,7 +354,7 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
             refetch(),
             fetchLinkedControls(ownerId),
             fetchLinkedVendors(ownerId),
-            ...(hasKris ? [fetchOverdueKris(ownerId, riskDepartmentId)] : []),
+            fetchOverdueKris(ownerId, riskDepartmentId),
             ...(activeTab === 'history' && riskLoadedId === ownerId && hasKris
                 ? [fetchKriHistory(ownerId, riskKrisRef.current)]
                 : []),

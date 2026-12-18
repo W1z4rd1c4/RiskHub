@@ -39,7 +39,7 @@ export function RiskQuestionnaireActions({
                 <span className="text-xs text-muted-foreground">{t('risks:questionnaire.readonly_hint')}</span>
             ) : undefined}
         >
-            <Button type="button" variant="secondary" onClick={onClose} disabled={actionsDisabled}>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isBusy}>
                 {t('common:actions.close')}
             </Button>
             {isEditable && canSaveDraft && (

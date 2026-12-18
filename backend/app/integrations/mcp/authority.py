@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
@@ -160,6 +160,13 @@ async def current_actor(
     return user, link
 
 
+def _is_lock_not_available(exc: DBAPIError) -> bool:
+    orig = exc.orig
+    if orig is None:
+        return False
+    return getattr(orig, "sqlstate", None) == "55P03" or getattr(orig, "pgcode", None) == "55P03"
+
+
 async def verify_actor_for_commit(
     db: AsyncSession,
     *,
@@ -171,7 +178,7 @@ async def verify_actor_for_commit(
     generation: int,
     expected_baseline: dict,
     terminal: bool = False,
-) -> None:
+) -> User:
     """Re-verify actor and connection authority at step release using FOR SHARE NOWAIT.
 
     FOR SHARE allows concurrent calls by the same actor/connection while conflicting
@@ -179,38 +186,42 @@ async def verify_actor_for_commit(
     instead of waiting behind a concurrent account writer and forming a deadlock cycle.
     """
     try:
-        user = (
-            await db.execute(
-                select(User)
-                .options(*user_selectinload_options(include_permissions=True))
-                .where(User.id == user_id)
-                .with_for_update(of=User, read=True, nowait=True)
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
-        link = await db.get(
-            PluginConnection,
-            connection_id,
-            with_for_update={"read": True, "nowait": True},
-            populate_existing=True,
-        )
+        async with db.begin_nested():
+            with db.no_autoflush:
+                user = (
+                    await db.execute(
+                        select(User)
+                        .options(*user_selectinload_options(include_permissions=True))
+                        .where(User.id == user_id)
+                        .with_for_update(of=User, read=True, nowait=True)
+                        .execution_options(populate_existing=True)
+                    )
+                ).scalar_one_or_none()
+                link = await db.get(
+                    PluginConnection,
+                    connection_id,
+                    with_for_update={"read": True, "nowait": True},
+                    populate_existing=True,
+                )
     except DBAPIError as exc:
-        if getattr(exc.orig, "sqlstate", None) == "55P03":
+        if _is_lock_not_available(exc):
             raise LinkDenied from exc
         raise
-    if not user or not link or link.user_id != user.id or link.generation != generation or not link.generation:
-        raise LinkDenied
-    if link.identity != await identity_binding(db, settings, user):
-        raise LinkDenied
-    if terminal:
-        expires = coerce_utc(link.expires_at)
-        if link.revoked_at is not None or not expires or expires <= utc_now():
+    with db.no_autoflush:
+        if not user or not link or link.user_id != user.id or link.generation != generation or not link.generation:
             raise LinkDenied
-        return
-    if not active(link, policy, registration):
-        raise LinkDenied
-    if attenuate(link.baseline, baseline(user, policy.blocked)) != expected_baseline:
-        raise LinkDenied
+        if link.identity != await identity_binding(db, settings, user):
+            raise LinkDenied
+        if terminal:
+            expires = coerce_utc(link.expires_at)
+            if link.revoked_at is not None or not expires or expires <= utc_now():
+                raise LinkDenied
+            return user
+        if not active(link, policy, registration):
+            raise LinkDenied
+        if attenuate(link.baseline, baseline(user, policy.blocked)) != expected_baseline:
+            raise LinkDenied
+    return user
 
 
 async def touch_connection(
@@ -223,18 +234,33 @@ async def touch_connection(
     """Persist connection last_used/surface (and any attenuated baseline) after tool work finishes."""
     now = utc_now()
     attenuated_ids = db.info.get("_attenuated_connections")
-    if isinstance(attenuated_ids, set) and connection_id in attenuated_ids:
-        link = await db.get(PluginConnection, connection_id, with_for_update=True, populate_existing=True)
-        if not link:
+    try:
+        async with db.begin_nested():
+            with db.no_autoflush:
+                link = (
+                    await db.execute(
+                        select(PluginConnection)
+                        .where(
+                            PluginConnection.id == connection_id,
+                            PluginConnection.revoked_at.is_(None),
+                        )
+                        .with_for_update(nowait=True)
+                        .execution_options(populate_existing=True)
+                    )
+                ).scalar_one_or_none()
+            if not link:
+                if isinstance(attenuated_ids, set):
+                    attenuated_ids.discard(connection_id)
+                return
+            link.last_used = now
+            link.surface = surface
+            if isinstance(attenuated_ids, set) and connection_id in attenuated_ids:
+                link.baseline = attenuate(link.baseline, attenuated_baseline)
+                attenuated_ids.discard(connection_id)
+            await db.flush()
+    except DBAPIError as exc:
+        if _is_lock_not_available(exc):
+            if isinstance(attenuated_ids, set):
+                attenuated_ids.discard(connection_id)
             return
-        link.last_used = now
-        link.surface = surface
-        if link.revoked_at is None:
-            link.baseline = attenuate(link.baseline, attenuated_baseline)
-        attenuated_ids.discard(connection_id)
-        return
-    await db.execute(
-        update(PluginConnection)
-        .where(PluginConnection.id == connection_id)
-        .values(last_used=now, surface=surface)
-    )
+        raise

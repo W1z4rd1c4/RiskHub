@@ -1610,6 +1610,116 @@ def test_route_console_logs_to_stderr_redirects_async_queue_listener_and_reconfi
         core_logging.configure_logging_from_snapshot(original_config)
 
 
+def test_redirect_console_logs_to_stderr_tracks_rebound_stderr_and_flushes_outside_runtime_lock(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R2A #6: stderr redirect resolves sys.stderr dynamically across rebind/reconfig and flushes unlocked."""
+    import io
+
+    original_config = core_logging.get_active_logging_config()
+    active_snapshot = dict(original_config)
+    fake_stdout = io.StringIO()
+    stderr_first = io.StringIO()
+    stderr_second = io.StringIO()
+    stderr_third = io.StringIO()
+
+    monkeypatch.setattr(sys, "stdout", fake_stdout)
+    monkeypatch.setattr(sys, "stderr", stderr_first)
+
+    try:
+        logging_runtime.configure_logging_runtime(
+            context_processor=core_logging.add_context_vars,
+            active_config=active_snapshot,
+            log_directory=tmp_path,
+            default_app_size_mb=10,
+            default_app_count=10,
+            default_audit_size_mb=50,
+            default_audit_count=30,
+            log_level="INFO",
+            json_console=True,
+            async_queue=True,
+        )
+
+        listener = logging_runtime.get_active_queue_listener()
+        assert listener is not None
+        lock_free_during_flush: list[bool] = []
+        real_flush = listener.flush
+
+        def _spy_flush(timeout: float = 5.0) -> bool:
+            acquired = [False]
+
+            def _probe() -> None:
+                got = logging_runtime._runtime_lock.acquire(blocking=False)
+                if got:
+                    acquired[0] = True
+                    logging_runtime._runtime_lock.release()
+
+            probe_thread = threading.Thread(target=_probe)
+            probe_thread.start()
+            probe_thread.join(timeout=2.0)
+            lock_free_during_flush.append(acquired[0])
+            return real_flush(timeout=timeout)
+
+        monkeypatch.setattr(listener, "flush", _spy_flush)
+
+        logging_runtime.redirect_console_logs_to_stderr(timeout=5.0)
+        assert lock_free_during_flush == [True]
+
+        # Rebind sys.stderr and reconfigure: new console handler must resolve stderr_second, NOT pinned stderr_first.
+        monkeypatch.setattr(sys, "stderr", stderr_second)
+        logging_runtime.configure_logging_runtime(
+            context_processor=core_logging.add_context_vars,
+            active_config=active_snapshot,
+            log_directory=tmp_path,
+            default_app_size_mb=10,
+            default_app_count=10,
+            default_audit_size_mb=50,
+            default_audit_count=30,
+            log_level="INFO",
+            json_console=True,
+            async_queue=True,
+        )
+        logging.getLogger("operator.reconfig").info("dynamic_stderr_after_reconfig")
+        assert logging_runtime.flush_logging_runtime(timeout=5.0) is True
+        assert "dynamic_stderr_after_reconfig" in stderr_second.getvalue()
+        assert "dynamic_stderr_after_reconfig" not in stderr_first.getvalue()
+        assert fake_stdout.getvalue() == ""
+
+        # Rebind sys.stderr again and re-invoke redirect_console_logs_to_stderr without reconfiguring.
+        monkeypatch.setattr(sys, "stderr", stderr_third)
+        logging_runtime.redirect_console_logs_to_stderr(timeout=5.0)
+        logging.getLogger("operator.rebind").info("dynamic_stderr_after_rebind")
+        assert logging_runtime.flush_logging_runtime(timeout=5.0) is True
+        assert "dynamic_stderr_after_rebind" in stderr_third.getvalue()
+        assert "dynamic_stderr_after_rebind" not in stderr_second.getvalue()
+        assert fake_stdout.getvalue() == ""
+
+        # Clearing override restores dynamic sys.stdout on the next reconfiguration.
+        logging_runtime.reset_console_stream_override()
+        logging_runtime.configure_logging_runtime(
+            context_processor=core_logging.add_context_vars,
+            active_config=active_snapshot,
+            log_directory=tmp_path,
+            default_app_size_mb=10,
+            default_app_count=10,
+            default_audit_size_mb=50,
+            default_audit_count=30,
+            log_level="INFO",
+            json_console=True,
+            async_queue=True,
+        )
+        logging.getLogger("operator.reset").info("restored_stdout_after_reset")
+        assert logging_runtime.flush_logging_runtime(timeout=5.0) is True
+        assert "restored_stdout_after_reset" in fake_stdout.getvalue()
+        assert "restored_stdout_after_reset" not in stderr_third.getvalue()
+    finally:
+        logging_runtime.shutdown_logging_runtime()
+        logging_runtime.reset_console_stream_override()
+        monkeypatch.undo()
+        core_logging.configure_logging_from_snapshot(original_config)
+
+
 @pytest.mark.asyncio
 async def test_r1a_rate_limit_fail_closed_prefixes_and_mcp_subpath_security_headers() -> None:
     """R1A #4.1/#4.2: default fail-closed prefixes cover /api/oauth & /mcp; security headers cover /mcp/*."""

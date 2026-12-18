@@ -22,6 +22,9 @@ from app.models import (
     Notification,
     NotificationType,
     OrphanedItem,
+    PluginConnection,
+    PluginEvent,
+    PluginPlan,
     PluginReceipt,
     User,
 )
@@ -34,7 +37,9 @@ from app.services._config.lookup import (
 from tests.backend.pytest import mcp_support, test_mcp_administration
 from tests.backend.pytest.factories import create_test_risk
 from tests.backend.pytest.test_mcp_business import action, apply_once
+from tests.backend.pytest.test_mcp_plans import call as mcp_call
 from tests.backend.pytest.test_mcp_plans import execute, prepare
+from tests.backend.pytest.test_mcp_reads import read as mcp_read
 from tests.backend.pytest.test_mcp_registers import create as create_register_record
 from tests.backend.pytest.test_mcp_registers import scenarios as seed_register_scenarios
 from tests.backend.pytest.test_orphan_accountability_reassignment import (
@@ -86,14 +91,16 @@ def _statement_lock_info(statement: Any, dialect: Any = None) -> tuple[str, bool
     return label, bool(getattr(lock_arg, "read", False)), bool(getattr(lock_arg, "nowait", False)), sql
 
 
-def _is_mcp_caller() -> bool:
+def _mcp_caller() -> tuple[bool, str]:
     for frame in inspect.stack()[2:12]:
         filename = frame.filename
         if filename.startswith(MCP_DIR):
-            return not filename.endswith("policy.py")
+            if filename.endswith("policy.py"):
+                return False, frame.function
+            return True, frame.function
         if "/app/api/v1/endpoints/" in filename or "/app/services/" in filename:
-            return False
-    return False
+            return False, frame.function
+    return False, ""
 
 
 def _record_lock_events(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
@@ -106,9 +113,11 @@ def _record_lock_events(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]
         info = _statement_lock_info(statement, dialect=dialect)
         if info is not None:
             table, read, nowait, sql = info
+            is_mcp, fn_name = _mcp_caller()
             events.append(
                 {
-                    "source": "mcp" if _is_mcp_caller() else "service",
+                    "source": "mcp" if is_mcp else "service",
+                    "fn": fn_name,
                     "table": table,
                     "read": read,
                     "nowait": nowait,
@@ -124,9 +133,11 @@ def _record_lock_events(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]
             read = bool(with_for_update.get("read")) if isinstance(with_for_update, dict) else False
             nowait = bool(with_for_update.get("nowait")) if isinstance(with_for_update, dict) else False
             table = getattr(getattr(entity, "__table__", None), "name", getattr(entity, "__name__", str(entity)))
+            is_mcp, fn_name = _mcp_caller()
             events.append(
                 {
-                    "source": "mcp" if _is_mcp_caller() else "service",
+                    "source": "mcp" if is_mcp else "service",
+                    "fn": fn_name,
                     "table": table,
                     "read": read,
                     "nowait": nowait,
@@ -264,9 +275,13 @@ async def test_preview_takes_zero_mcp_row_locks_and_does_not_bust_caches(
             )
             assert user_plan["state"] == "waiting"
 
-        # Preview must take zero FOR UPDATE/FOR SHARE locks from MCP pre-locking.
-        mcp_locks = [e for e in locks if e["source"] == "mcp"]
-        assert mcp_locks == [], mcp_locks
+        # Preview must take zero FOR UPDATE/FOR SHARE locks from MCP pre-locking;
+        # the only post-tool lock is touch_connection's non-blocking FOR UPDATE NOWAIT on active plugin_connections.
+        mcp_pre_locks = [e for e in locks if e["source"] == "mcp" and e["fn"] != "touch_connection"]
+        assert mcp_pre_locks == [], mcp_pre_locks
+        touch_locks = [e for e in locks if e["source"] == "mcp" and e["fn"] == "touch_connection"]
+        assert len(touch_locks) == 4, touch_locks
+        assert all(e["table"] == "plugin_connections" and not e["read"] and e["nowait"] for e in touch_locks)
         assert fake_redis.incr_calls == 0
         assert SHELL_SUMMARY_CACHE.get(shell_key) is not None
         assert ORPHAN_OVERVIEW_CACHE.get(overview_key) is not None
@@ -695,16 +710,25 @@ async def test_release_lock_ordering_respects_wave4a_canonical_hierarchy_for_ide
         )
         service_user_idx = next(i for i, e in enumerate(locks) if e["source"] == "service" and "users" in e["table"])
         pre_dispatch_mcp_locks = [
-            e for e in locks[:service_user_idx] if e["source"] == "mcp" and e["table"] != "plugin_plans"
+            e
+            for e in locks[:service_user_idx]
+            if e["source"] == "mcp" and e["table"] != "plugin_plans" and e["fn"] != "touch_connection"
         ]
         assert pre_dispatch_mcp_locks == [], pre_dispatch_mcp_locks
         post_dispatch_actor_locks = [
             e
             for e in locks[service_user_idx:]
-            if e["source"] == "mcp" and e["table"] in {"users", "plugin_connections"}
+            if e["source"] == "mcp"
+            and e["table"] in {"users", "plugin_connections"}
+            and e["fn"] != "touch_connection"
         ]
         assert post_dispatch_actor_locks
         assert all(e["read"] and e["nowait"] for e in post_dispatch_actor_locks), post_dispatch_actor_locks
+        post_touch_locks = [
+            e for e in locks[service_user_idx:] if e["source"] == "mcp" and e["fn"] == "touch_connection"
+        ]
+        assert post_touch_locks
+        assert all(e["table"] == "plugin_connections" and not e["read"] and e["nowait"] for e in post_touch_locks)
 
         # 2. Asset-Asset link deletion from higher-ID asset:
         #    zero MCP pre-dispatch locks on assets/links; service locks Asset(ORDER BY id) -> AssetAssetLink.
@@ -721,7 +745,9 @@ async def test_release_lock_ordering_respects_wave4a_canonical_hierarchy_for_ide
         pre_asset_mcp_locks = [
             e
             for e in locks[:first_service_asset_idx]
-            if e["source"] == "mcp" and e["table"] in {"assets", "asset_asset_links", "users", "plugin_connections"}
+            if e["source"] == "mcp"
+            and e["fn"] != "touch_connection"
+            and e["table"] in {"assets", "asset_asset_links", "users", "plugin_connections"}
         ]
         assert pre_asset_mcp_locks == [], pre_asset_mcp_locks
         assert not await db_session.get(AssetAssetLink, link_id)
@@ -762,6 +788,8 @@ async def test_release_lock_ordering_respects_wave4a_canonical_hierarchy_for_ide
 async def test_verify_actor_for_commit_nowait_contention_fails_closed_without_committing(
     client_factory, deployment, principals, db_session, seed_risk_types, monkeypatch
 ):
+    from app.integrations.mcp import protocol
+
     cro = principals["cro"]
     risk = await create_test_risk(
         db_session,
@@ -777,7 +805,13 @@ async def test_verify_actor_for_commit_nowait_contention_fails_closed_without_co
         )
         assert plan["state"] == "waiting"
 
+        touch_calls: list[str] = []
+        real_touch = protocol.touch_connection
         real_execute = AsyncSession.execute
+
+        async def spy_touch(db: AsyncSession, **kwargs: Any) -> None:
+            touch_calls.append(kwargs["connection_id"])
+            await real_touch(db, **kwargs)
 
         async def simulate_55p03(self: AsyncSession, statement: Any, *args: Any, **kwargs: Any) -> Any:
             info = _statement_lock_info(statement)
@@ -789,11 +823,377 @@ async def test_verify_actor_for_commit_nowait_contention_fails_closed_without_co
                 )
             return await real_execute(self, statement, *args, **kwargs)
 
-        monkeypatch.setattr(AsyncSession, "execute", simulate_55p03)
-        res = await execute(client, cro, tokens, plan, confirmed=True)
+        with monkeypatch.context() as mp:
+            mp.setattr(protocol, "touch_connection", spy_touch)
+            mp.setattr(AsyncSession, "execute", simulate_55p03)
+            res = await execute(client, cro, tokens, plan, confirmed=True)
         assert res["isError"]
         assert "structuredContent" not in res
+        # R2A #2: LinkDenied contention must skip touch_connection completely.
+        assert touch_calls == []
         await db_session.refresh(risk)
         assert risk.name == "Original title"
         assert not await db_session.scalar(select(PluginReceipt))
         assert not await db_session.scalar(select(ActivityLog).where(ActivityLog.entity_id == risk.id))
+
+        # R2A #1: Step-1 LinkDenied must restore PluginPlan to waiting/unconfirmed, never stranded in running.
+        plan_row = await db_session.get(PluginPlan, plan["plan_id"], populate_existing=True)
+        assert plan_row is not None
+        assert plan_row.state == "waiting"
+        assert plan_row.presented_at is None
+        assert plan_row.confirmed_at is None
+
+        # Retry without confirmation still fails (_host_review was not bypassed), then retry with confirmation succeeds.
+        unconfirmed = await execute(client, cro, tokens, plan, confirmed=False)
+        assert unconfirmed["isError"]
+        retried = await execute(client, cro, tokens, plan, confirmed=True)
+        assert not retried["isError"]
+        assert retried["structuredContent"]["state"] == "complete"
+        await db_session.refresh(risk)
+        assert risk.name == "Contended title"
+
+
+async def test_r2a_touch_connection_locks_active_row_nowait_skips_revoked_and_survives_55p03(
+    client_factory, deployment, principals, db_session, monkeypatch
+):
+    from app.core.datetime_utils import utc_now
+    from app.integrations.mcp.authority import touch_connection
+    from app.integrations.mcp.links import event
+    from app.services.transaction_boundary import commit_service_transaction
+
+    cro = principals["cro"]
+    async with client_factory(settings=deployment.settings) as client:
+        await cro.link(client)
+
+    conn = await db_session.scalar(select(PluginConnection).where(PluginConnection.user_id == cro.user.id))
+    assert conn is not None
+    conn_id = conn.id
+    original_baseline = dict(conn.baseline)
+
+    # 1. On PostgreSQL 55P03 lock contention, touch_connection returns silently without aborting outer tx.
+    real_execute = AsyncSession.execute
+    nowait_seen: list[tuple[str, bool, bool]] = []
+
+    async def contend_on_touch(self: AsyncSession, statement: Any, *args: Any, **kwargs: Any) -> Any:
+        info = _statement_lock_info(statement)
+        if info is not None and info[0] == "plugin_connections" and not info[1] and info[2]:
+            nowait_seen.append((info[0], info[1], info[2]))
+            raise DBAPIError(
+                "SELECT plugin_connections FOR UPDATE NOWAIT",
+                {},
+                SimpleNamespace(sqlstate="55P03"),
+            )
+        return await real_execute(self, statement, *args, **kwargs)
+
+    db_session.info.setdefault("_attenuated_connections", set()).add(conn_id)
+    with monkeypatch.context() as mp:
+        mp.setattr(AsyncSession, "execute", contend_on_touch)
+        await touch_connection(
+            db_session,
+            connection_id=conn_id,
+            surface="chatgpt",
+            attenuated_baseline={**original_baseline, "permissions": []},
+        )
+    assert nowait_seen == [("plugin_connections", False, True)]
+    assert conn_id not in (db_session.info.get("_attenuated_connections") or set())
+    # Outer transaction stays healthy and can still persist audit events cleanly.
+    event(db_session, "tools.call", "denied", conn, surface="chatgpt")
+    await commit_service_transaction(db_session)
+    refreshed = await db_session.get(PluginConnection, conn_id, populate_existing=True)
+    assert refreshed is not None
+    assert refreshed.last_used is None
+    assert refreshed.surface is None
+    assert refreshed.baseline == original_baseline
+
+    # 2. On an already-revoked connection, touch_connection leaves last_used/surface/baseline untouched.
+    refreshed.revoked_at = utc_now()
+    refreshed.revoked_reason = "disconnect"
+    await db_session.commit()
+    db_session.info.setdefault("_attenuated_connections", set()).add(conn_id)
+    await touch_connection(
+        db_session,
+        connection_id=conn_id,
+        surface="codex",
+        attenuated_baseline={**original_baseline, "permissions": []},
+    )
+    await db_session.commit()
+    after_revoked = await db_session.get(PluginConnection, conn_id, populate_existing=True)
+    assert after_revoked is not None
+    assert after_revoked.last_used is None
+    assert after_revoked.surface is None
+    assert after_revoked.baseline == original_baseline
+
+
+async def test_r2a_mcp_read_uses_verify_actor_for_commit_for_share_nowait_and_fails_closed_on_55p03(
+    client_factory, deployment, principals, db_session, seed_risk_types, monkeypatch
+):
+    from app.integrations.mcp import protocol
+
+    cro = principals["cro"]
+    await create_test_risk(
+        db_session,
+        department_id=cro.user.department_id,
+        owner_id=cro.user.id,
+        risk_id_code="R-READ-NOWAIT",
+        name="Read Lock Verification Risk",
+    )
+    async with client_factory(settings=deployment.settings) as client:
+        tokens = await cro.link(client)
+
+        # 1. Normal read acquires FOR SHARE NOWAIT on users + plugin_connections (never FOR UPDATE on users).
+        locks = _record_lock_events(monkeypatch)
+        ok = await mcp_read(client, cro, tokens, "risks.list_risks", {})
+        assert not ok["isError"], ok
+        user_locks = [e for e in locks if e["source"] == "mcp" and e["table"] == "users"]
+        assert user_locks, locks
+        assert all(e["read"] and e["nowait"] and e["fn"] == "verify_actor_for_commit" for e in user_locks), user_locks
+        conn_verify_locks = [
+            e
+            for e in locks
+            if e["source"] == "mcp" and e["table"] == "plugin_connections" and e["fn"] == "verify_actor_for_commit"
+        ]
+        assert conn_verify_locks
+        assert all(e["read"] and e["nowait"] for e in conn_verify_locks), conn_verify_locks
+
+        # 2. On 55P03 contention during read, read fails closed with outcome="denied" and skips touch_connection.
+        touch_calls: list[str] = []
+        real_touch = protocol.touch_connection
+        real_execute = AsyncSession.execute
+
+        async def spy_touch(db: AsyncSession, **kwargs: Any) -> None:
+            touch_calls.append(kwargs["connection_id"])
+            await real_touch(db, **kwargs)
+
+        async def contend_read_user(self: AsyncSession, statement: Any, *args: Any, **kwargs: Any) -> Any:
+            info = _statement_lock_info(statement)
+            if info is not None and info[0] == "users" and info[1] and info[2]:
+                raise DBAPIError(
+                    "SELECT users FOR SHARE NOWAIT",
+                    {},
+                    SimpleNamespace(sqlstate="55P03"),
+                )
+            return await real_execute(self, statement, *args, **kwargs)
+
+        with monkeypatch.context() as mp:
+            mp.setattr(protocol, "touch_connection", spy_touch)
+            mp.setattr(AsyncSession, "execute", contend_read_user)
+            denied = await mcp_read(client, cro, tokens, "risks.list_risks", {})
+        assert denied["isError"]
+        assert "structuredContent" not in denied
+        assert touch_calls == []
+        latest_event = await db_session.scalar(
+            select(PluginEvent)
+            .where(PluginEvent.user_id == cro.user.id, PluginEvent.operation == "tools.call")
+            .order_by(PluginEvent.id.desc())
+        )
+        assert latest_event is not None and latest_event.outcome == "denied"
+
+
+async def test_r2a_browser_decide_and_export_collect_verify_actor_for_commit_before_commit(
+    client_factory, deployment, principals, db_session, seed_risk_types, monkeypatch
+):
+    cro = principals["cro"]
+    risk = await create_test_risk(
+        db_session,
+        department_id=cro.user.department_id,
+        owner_id=cro.user.id,
+        risk_id_code="R-BROWSER-VERIFY",
+        name="Browser Commit Verification Risk",
+    )
+    async with client_factory(settings=deployment.settings) as client:
+        tokens = await cro.link(client)
+
+        # 1. browser_decide fails closed on 55P03 without committing reviewed state or aborting outer session.
+        plan = await prepare(
+            client, cro, tokens, action("risks.update_risk", {"net_probability": 3}, risk_id=risk.id)
+        )
+        plan_path = cro.root + "/plans/" + plan["plan_id"]
+        preview = (await client.get(plan_path, headers=cro.headers)).json()
+
+        real_execute = AsyncSession.execute
+
+        async def contend_verify_user(self: AsyncSession, statement: Any, *args: Any, **kwargs: Any) -> Any:
+            info = _statement_lock_info(statement)
+            if info is not None and info[0] == "users" and info[1] and info[2]:
+                raise DBAPIError(
+                    "SELECT users FOR SHARE NOWAIT",
+                    {},
+                    SimpleNamespace(sqlstate="55P03"),
+                )
+            return await real_execute(self, statement, *args, **kwargs)
+
+        with monkeypatch.context() as mp:
+            mp.setattr(AsyncSession, "execute", contend_verify_user)
+            denied_review = await client.post(
+                plan_path,
+                headers=cro.headers,
+                json={"proof": preview["proof"], "decision": "confirm"},
+            )
+        assert denied_review.status_code == 404
+        plan_row = await db_session.get(PluginPlan, plan["plan_id"], populate_existing=True)
+        assert plan_row is not None
+        assert plan_row.state == "waiting"
+        assert plan_row.presented_at is None
+        assert plan_row.confirmed_at is None
+
+        # Once contention clears, browser_decide succeeds with FOR SHARE NOWAIT verification.
+        locks = _record_lock_events(monkeypatch)
+        accepted = await client.post(
+            plan_path,
+            headers=cro.headers,
+            json={"proof": preview["proof"], "decision": "confirm"},
+        )
+        assert accepted.status_code == 200
+        assert accepted.json()["state"] == "reviewed"
+        assert any(
+            e["fn"] == "verify_actor_for_commit" and e["table"] == "users" and e["read"] and e["nowait"] for e in locks
+        )
+
+        # 2. exports.collect fails closed on 55P03 without committing downloaded state or streaming CSV.
+        prep = await mcp_call(
+            client,
+            cro,
+            tokens,
+            "prepare_download",
+            {"operation": "risks.export_risks", "parameters": {"format": "csv"}},
+        )
+        assert not prep["isError"], prep
+        download_id = prep["structuredContent"]["download_id"]
+        dl_path = cro.root + "/downloads/" + download_id
+        dl_preview = (await client.get(dl_path, headers=cro.headers)).json()
+
+        with monkeypatch.context() as mp:
+            mp.setattr(AsyncSession, "execute", contend_verify_user)
+            denied_collect = await client.post(dl_path, headers=cro.headers, json={"proof": dl_preview["proof"]})
+        assert denied_collect.status_code == 404
+        assert "Browser Commit Verification Risk" not in denied_collect.text
+        dl_row = await db_session.get(PluginPlan, download_id, populate_existing=True)
+        assert dl_row is not None
+        assert dl_row.state == "download"
+        assert dl_row.material is not None
+
+        # Once contention clears, exports.collect succeeds with FOR SHARE NOWAIT verification.
+        locks.clear()
+        collected = await client.post(dl_path, headers=cro.headers, json={"proof": dl_preview["proof"]})
+        assert collected.status_code == 200
+        assert "Browser Commit Verification Risk" in collected.text
+        assert any(
+            e["fn"] == "verify_actor_for_commit" and e["table"] == "users" and e["read"] and e["nowait"] for e in locks
+        )
+
+
+async def test_r2a_usage_reserve_acquires_postgres_advisory_xact_lock_before_budget_check(
+    client_factory, deployment, principals, db_session, monkeypatch
+):
+    from app.integrations.mcp.interactive import Invocation
+    from app.integrations.mcp.links import configured
+    from app.integrations.mcp.usage import reserve
+
+    cro = principals["cro"]
+    async with client_factory(settings=deployment.settings) as client:
+        await cro.link(client)
+
+    policy, registration = await configured(db_session, deployment.settings)
+    conn = await db_session.scalar(select(PluginConnection).where(PluginConnection.user_id == cro.user.id))
+    assert conn is not None
+    context = Invocation(cro.user, conn, "chatgpt", registration, policy, "", deployment.settings)
+
+    executed: list[tuple[str, Any]] = []
+    real_execute = AsyncSession.execute
+    real_scalar = AsyncSession.scalar
+
+    async def spy_execute(self: AsyncSession, statement: Any, *args: Any, **kwargs: Any) -> Any:
+        sql = str(statement)
+        params = args[0] if args else kwargs.get("params")
+        executed.append((sql, params))
+        if "pg_advisory_xact_lock" in sql:
+            return SimpleNamespace(scalar=lambda: None, scalar_one_or_none=lambda: None)
+        return await real_execute(self, statement, *args, **kwargs)
+
+    async def spy_scalar(self: AsyncSession, statement: Any, *args: Any, **kwargs: Any) -> Any:
+        sql = str(statement)
+        params = args[0] if args else kwargs.get("params")
+        executed.append((sql, params))
+        return await real_scalar(self, statement, *args, **kwargs)
+
+    fake_pg_bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+    monkeypatch.setattr(db_session, "get_bind", lambda *_a, **_kw: fake_pg_bind)
+    monkeypatch.setattr(AsyncSession, "execute", spy_execute)
+    monkeypatch.setattr(AsyncSession, "scalar", spy_scalar)
+
+    await reserve(db_session, context, "reports")
+
+    lock_idx = next(
+        (
+            i
+            for i, (sql, _) in enumerate(executed)
+            if "pg_advisory_xact_lock(hashtext('riskhub.mcp.usage'), :user_id)" in sql
+        ),
+        None,
+    )
+    budget_idx = next((i for i, (sql, _) in enumerate(executed) if "plugin_events" in sql and "OFFSET" in sql), None)
+    assert lock_idx is not None, executed
+    assert budget_idx is not None, executed
+    assert lock_idx < budget_idx
+    assert executed[lock_idx][1] == {"user_id": cro.user.id}
+
+
+async def test_r2a_web_log_config_locks_global_config_in_alphabetical_order_matching_mcp(
+    client_factory, deployment, principals, db_session, tmp_path, monkeypatch
+):
+    from app.core import logging as core_logging
+
+    admin = principals["platform"]
+    monkeypatch.setenv("RISKHUB_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr("app.api.v1.endpoints.admin.log_config.reconfigure_log_rotation", lambda **_: None)
+    monkeypatch.setattr(core_logging, "reconfigure_log_rotation", lambda **_: None)
+
+    for key, val in (
+        ("app_log_rotation_size_mb", "10"),
+        ("app_log_retention_count", "5"),
+        ("audit_log_rotation_size_mb", "20"),
+        ("audit_log_retention_count", "15"),
+    ):
+        db_session.add(
+            GlobalConfig(
+                key=key,
+                value=val,
+                value_type="int",
+                category="system",
+                display_name=key,
+                is_editable=True,
+                min_value=1,
+                max_value=500,
+            )
+        )
+    await db_session.commit()
+
+    payload = {
+        "app_log_rotation_size_mb": 16,
+        "app_log_retention_count": 8,
+        "audit_log_rotation_size_mb": 32,
+        "audit_log_retention_count": 20,
+    }
+    locks = _record_lock_events(monkeypatch)
+    async with client_factory(settings=deployment.settings) as client:
+        # 1. Web POST /api/v1/admin/logs/config locks global_config in ORDER BY global_config.key FOR UPDATE.
+        locks.clear()
+        resp = await client.post("/api/v1/admin/logs/config", headers=admin.headers, json=payload)
+        assert resp.status_code == 200, resp.text
+        web_cfg_locks = [e for e in locks if e["table"] == "global_config"]
+        assert len(web_cfg_locks) == 1, web_cfg_locks
+        assert not web_cfg_locks[0]["read"]
+        assert "ORDER BY global_config.key" in web_cfg_locks[0]["sql"].replace('"', "")
+
+        # 2. MCP preview of admin.update_log_config takes ZERO global_config FOR UPDATE locks.
+        tokens = await admin.link(client)
+        locks.clear()
+        plan = await prepare(
+            client,
+            admin,
+            tokens,
+            action("admin.update_log_config", {**payload, "app_log_rotation_size_mb": 24}),
+        )
+        assert plan["state"] == "waiting"
+        assert [e for e in locks if e["table"] == "global_config"] == []
+

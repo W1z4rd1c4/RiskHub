@@ -4,14 +4,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { RiskNewPage } from '@/pages/RiskNewPage';
-import i18n from '@/i18n';
+import i18n, { i18nInitPromise, namespaces } from '@/i18n';
 import '@/index.css';
 
 const params = new URLSearchParams(location.search);
 const locale = params.get('locale') ?? 'en';
 localStorage.setItem('riskhub-theme', params.get('theme') ?? 'light');
 document.documentElement.lang = locale;
+await i18nInitPromise;
 await i18n.changeLanguage(locale);
+await i18n.loadNamespaces([...namespaces]);
 createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={new QueryClient()}>
         <AuthProvider><ThemeProvider>

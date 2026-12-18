@@ -19,7 +19,7 @@ from app.models.plugin import PluginPlan, PluginReceipt
 from app.services.transaction_boundary import commit_service_boundary
 
 from . import installation, material, platform
-from .authority import LinkDenied, current_actor
+from .authority import LinkDenied, current_actor, verify_actor_for_commit
 from .binding import Unavailable, flush_deferred_invalidations
 from .effects import evaluate, verify_visibility
 from .interactive import Invocation
@@ -209,6 +209,16 @@ async def browser_decide(
             row.confirmed_at = row.presented_at
         row.state = "reviewed"
     event(db, "plan.review", review.decision, context.link, surface="web", target=row.id)
+    await verify_actor_for_commit(
+        db,
+        settings=settings,
+        policy=context.policy,
+        registration=context.registration,
+        user_id=context.actor.id,
+        connection_id=context.link.id,
+        generation=context.link.generation,
+        expected_baseline=context.link.baseline,
+    )
     await commit_service_boundary(db, boundary="plugin.trusted_review")
     return {"state": row.state}
 
@@ -270,6 +280,11 @@ async def execute(db: AsyncSession, context: Invocation, identifier: str, *, sta
     # release. Rechecking an earlier step can consume the rest of the lifetime.
     deadline = int((coerce_utc(row.expires_at) or utc_now()).timestamp())
     context = replace(context, access_expires=min(context.access_expires, deadline))
+    initial_state, initial_presented_at, initial_confirmed_at = (
+        row.state,
+        row.presented_at,
+        row.confirmed_at,
+    )
     _host_review(row, context, data["confirmation_required"])
     connection, generation = context.link.id, context.link.generation
     if row.state == "reviewed":
@@ -298,6 +313,11 @@ async def execute(db: AsyncSession, context: Invocation, identifier: str, *, sta
         try:
             outcome = await evaluate(db, context, step, expected=action["seal"])
         except LinkDenied:
+            if position == 1:
+                row.state = initial_state
+                row.presented_at = initial_presented_at
+                row.confirmed_at = initial_confirmed_at
+                await db.flush()
             raise
         except Unavailable:
             row.state = "stale"

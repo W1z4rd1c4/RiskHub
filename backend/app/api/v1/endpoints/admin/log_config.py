@@ -70,10 +70,20 @@ async def update_log_config(
     previous_persisted: dict[str, int] = {}
     persisted_found: dict[str, int] = {}
 
+    # Pre-lock existing rotation rows in alphabetical key order matching MCP
+    # platform.py so concurrent web and MCP updates cannot form an AB/BA cycle.
+    rotation_keys = tuple(sorted(LogConfig.model_fields))
+    rotation_stmt = select(GlobalConfig).where(GlobalConfig.key.in_(rotation_keys)).order_by(GlobalConfig.key)
+    if not (db.info.get("defer_log_rotation") is True and not db.info.get("linked_release")):
+        rotation_stmt = rotation_stmt.with_for_update()
+    locked_rows = {
+        cfg.key: cfg
+        for cfg in (await db.execute(rotation_stmt.execution_options(populate_existing=True))).scalars().all()
+    }
+
     # Helper to upsert config and capture the prior persisted integer value
     async def upsert_config(key: str, value: int, default_value: int, display: str, desc: str) -> None:
-        result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == key))
-        cfg = result.scalar_one_or_none()
+        cfg = locked_rows.get(key)
 
         if cfg:
             try:
@@ -100,7 +110,14 @@ async def update_log_config(
             )
             db.add(cfg)
 
-    # App log settings
+    # Upsert in alphabetical key order matching the pre-lock order above.
+    await upsert_config(
+        "app_log_retention_count",
+        canonical.app_log_retention_count,
+        DEFAULT_LOG_RETENTION_COUNT,
+        "App Log Retention Count",
+        "Number of backup application log files to keep after rotation",
+    )
     await upsert_config(
         "app_log_rotation_size_mb",
         canonical.app_log_rotation_size_mb,
@@ -109,27 +126,18 @@ async def update_log_config(
         "Maximum size of each application log file before rotation in megabytes",
     )
     await upsert_config(
-        "app_log_retention_count",
-        canonical.app_log_retention_count,
-        DEFAULT_LOG_RETENTION_COUNT,
-        "App Log Retention Count",
-        "Number of backup application log files to keep after rotation",
+        "audit_log_retention_count",
+        canonical.audit_log_retention_count,
+        DEFAULT_AUDIT_LOG_RETENTION_COUNT,
+        "Audit Log Retention Count",
+        "Number of backup audit log files to keep after rotation",
     )
-
-    # Audit log settings
     await upsert_config(
         "audit_log_rotation_size_mb",
         canonical.audit_log_rotation_size_mb,
         DEFAULT_AUDIT_LOG_ROTATION_SIZE_MB,
         "Audit Log Rotation Size (MB)",
         "Maximum size of each audit log file before rotation in megabytes",
-    )
-    await upsert_config(
-        "audit_log_retention_count",
-        canonical.audit_log_retention_count,
-        DEFAULT_AUDIT_LOG_RETENTION_COUNT,
-        "Audit Log Retention Count",
-        "Number of backup audit log files to keep after rotation",
     )
 
     # Ensure rollback restores the latest persisted cluster rotation settings even on

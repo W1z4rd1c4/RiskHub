@@ -1,4 +1,6 @@
 import { getErrorMessageKey } from '@/i18n/errorMessageKey';
+import { AuthRequestError } from '@/services/authRequest';
+import type { UiErrorCode } from '@/types/i18n';
 
 import { RequestRuntimeError } from './requestRuntime';
 import type { ApiClientErrorPayload } from './apiTypes';
@@ -47,9 +49,33 @@ export function parseErrorMessage(errorData: unknown, status: number): string {
     return `Request failed with status ${status}`;
 }
 
+function getErrorCodeFromStatus(status?: number): UiErrorCode {
+    if (status === 401) return 'UNAUTHORIZED';
+    if (status === 403) return 'FORBIDDEN';
+    if (status === 404) return 'NOT_FOUND';
+    if (status === 422) return 'VALIDATION_ERROR';
+    if (status !== undefined && status >= 500) return 'SERVER_ERROR';
+    if (status !== undefined && status >= 400) return 'REQUEST_FAILED';
+    return 'UNKNOWN_ERROR';
+}
+
 export function toApiClientError(error: unknown): ApiClientError {
     if (error instanceof ApiClientError) {
         return error;
+    }
+
+    if (error instanceof AuthRequestError) {
+        const code: UiErrorCode = error.code === 'AUTH_REQUEST_TIMEOUT'
+            ? 'REQUEST_TIMEOUT'
+            : error.code === 'AUTH_SERVICE_UNAVAILABLE'
+                ? 'SERVER_ERROR'
+                : getErrorCodeFromStatus(error.status);
+        return new ApiClientError({
+            status: error.status,
+            code,
+            messageKey: getErrorMessageKey(code, error.status),
+            rawMessage: error.rawMessage ?? error.message,
+        });
     }
 
     if (error instanceof RequestRuntimeError) {

@@ -23,11 +23,16 @@ import {
 } from '@/services/api/responseParsing';
 import { AuthRequestError, fetchAuthResponse, isAuthUnavailableError } from '@/services/authRequest';
 import {
-    clearRefreshSessionHint,
     hasRefreshSessionHint,
     isExplicitLogoutSuppressed,
 } from '@/services/session/sessionStorage';
-import { applyAnonymousSession, trySilentSessionRefresh } from '@/services/session/coordinator';
+import {
+    clearAuthenticatedSession,
+    getSessionOwnershipSnapshot,
+    isSessionOwnershipCurrent,
+    trySilentSessionRefresh,
+    type SessionOwnershipSnapshot,
+} from '@/services/session/coordinator';
 import { getSessionSnapshot } from '@/services/session/store';
 
 const API_URL = '/api/v1/auth';
@@ -330,14 +335,22 @@ async function postLogoutAll(accessToken: string): Promise<void> {
     }, 'Logout all failed', logoutSuccessSchema);
 }
 
-async function refreshTokenForLogoutAll(): Promise<string | null> {
-    const refreshed = await trySilentSessionRefresh();
+async function refreshTokenForLogoutAll(owner: SessionOwnershipSnapshot): Promise<string | null> {
+    const refreshed = await trySilentSessionRefresh(owner);
     if (refreshed) {
         return refreshed;
     }
-    if (!getSessionSnapshot().token && !hasRefreshSessionHint() && !isExplicitLogoutSuppressed()) {
+    if (
+        isSessionOwnershipCurrent(owner)
+        && !getSessionSnapshot().token
+        && !hasRefreshSessionHint()
+        && !isExplicitLogoutSuppressed()
+    ) {
         try {
             const response = await authApi.refresh();
+            if (!isSessionOwnershipCurrent(owner)) {
+                return null;
+            }
             return response.access_token || null;
         } catch (error) {
             if (isAuthUnavailableError(error)) {
@@ -349,11 +362,33 @@ async function refreshTokenForLogoutAll(): Promise<string | null> {
     return null;
 }
 
+function clearOwnedLogoutAllSession(owner: SessionOwnershipSnapshot): void {
+    if (isSessionOwnershipCurrent(owner)) {
+        clearAuthenticatedSession({ clearBootstrap: true, clearRefreshHint: true });
+    }
+}
+
+async function postLogoutAllAfterRefresh(
+    refreshedToken: string,
+    owner: SessionOwnershipSnapshot,
+): Promise<void> {
+    try {
+        await postLogoutAll(refreshedToken);
+    } catch (retryError) {
+        if (retryError instanceof AuthRequestError && retryError.status === 401) {
+            clearOwnedLogoutAllSession(owner);
+        }
+        throw retryError;
+    }
+}
+
 async function logoutAll(): Promise<void> {
+    let owner = getSessionOwnershipSnapshot();
     const accessToken = getSessionSnapshot().token;
     if (!accessToken) {
-        const refreshedToken = await refreshTokenForLogoutAll();
+        const refreshedToken = await refreshTokenForLogoutAll(owner);
         if (!refreshedToken) {
+            clearOwnedLogoutAllSession(owner);
             throw new AuthRequestError({
                 code: 'AUTH_REQUEST_FAILED',
                 message: 'Logout all failed',
@@ -361,7 +396,10 @@ async function logoutAll(): Promise<void> {
                 status: 401,
             });
         }
-        await postLogoutAll(refreshedToken);
+        if (getSessionSnapshot().token === refreshedToken) {
+            owner = getSessionOwnershipSnapshot();
+        }
+        await postLogoutAllAfterRefresh(refreshedToken, owner);
     } else {
         try {
             await postLogoutAll(accessToken);
@@ -369,15 +407,18 @@ async function logoutAll(): Promise<void> {
             if (!(error instanceof AuthRequestError) || error.status !== 401) {
                 throw error;
             }
-            const refreshedToken = await refreshTokenForLogoutAll();
+            const refreshedToken = await refreshTokenForLogoutAll(owner);
             if (!refreshedToken) {
+                clearOwnedLogoutAllSession(owner);
                 throw error;
             }
-            await postLogoutAll(refreshedToken);
+            if (getSessionSnapshot().token === refreshedToken) {
+                owner = getSessionOwnershipSnapshot();
+            }
+            await postLogoutAllAfterRefresh(refreshedToken, owner);
         }
     }
-    applyAnonymousSession();
-    clearRefreshSessionHint();
+    clearOwnedLogoutAllSession(owner);
 }
 
 async function logout(): Promise<void> {
