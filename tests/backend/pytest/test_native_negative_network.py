@@ -841,6 +841,7 @@ class NativeLane:
             "PLATFORM_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES": "15",
             "ENABLE_SCHEDULER": "true",
             "API_WORKERS": "1",
+            "WEB_CONCURRENCY": "1",
         }
         self.server: subprocess.Popen | None = None
         self.container = ""
@@ -903,7 +904,7 @@ class NativeLane:
         bind = "0.0.0.0" if TARGET == "docker" else "127.0.0.1"
         argv, env = self.command(
             self.runtime_image,
-            "uvicorn", "app.main:app", "--host", bind, "--port", str(self.port), "--loop", "asyncio",
+            "uvicorn", "app.main:app", "--host", bind, "--port", str(self.port), "--workers", "1", "--loop", "asyncio",
             "--ssl-keyfile", self.tls_key, "--ssl-certfile", self.tls_cert,
             name=self.container,
             publish=True,

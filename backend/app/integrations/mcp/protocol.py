@@ -14,7 +14,7 @@ from app.db.session import get_db
 from app.services.transaction_boundary import commit_service_transaction
 
 from . import native
-from .authority import LinkDenied
+from .authority import LinkDenied, touch_connection
 from .interactive import authenticate
 from .links import event
 from .policy import active_registration
@@ -180,6 +180,12 @@ async def mcp(
         outcome = await call(db, invocation, name, arguments)
     except (ToolDenied, ToolFailed) as exc:
         outcome_name = "failed" if isinstance(exc, ToolFailed) else "denied"
+        await touch_connection(
+            db,
+            connection_id=invocation.link.id,
+            surface=invocation.surface,
+            attenuated_baseline=invocation.link.baseline,
+        )
         event(db, "tools.call", outcome_name, invocation.link, surface=invocation.surface)
         await commit_service_transaction(db)
         return result(
@@ -187,6 +193,12 @@ async def mcp(
             {"isError": True, "content": [{"type": "text", "text": "Action unavailable."}]},
             version=version,
         )
+    await touch_connection(
+        db,
+        connection_id=invocation.link.id,
+        surface=invocation.surface,
+        attenuated_baseline=invocation.link.baseline,
+    )
     event(db, outcome.operation, outcome.outcome, invocation.link, surface=invocation.surface, target=outcome.target)
     await commit_service_transaction(db)
     return result(

@@ -20,10 +20,10 @@ from app.models import (
     VendorSubOutsourcing,
 )
 
-from .binding import Bound, Unavailable, dispatch
+from .binding import Bound, Unavailable, dispatch, read_row
 from .interactive import Invocation
 from .reads import available_reads, check_limits, sanitize
-from .records import RESOURCES, Target, locked_row, rows
+from .records import RESOURCES, Target, rows
 from .steps import Step, change_actions
 
 INSERTS = {
@@ -133,7 +133,7 @@ async def relationships(db: AsyncSession, step: Step, add: Callable[[str, Any], 
         add(key, fields[key + "_id"])
     if op in {"risks.delete_risk_threat_link", "threats.delete_threat_risk_link"}:
         key, other = ("risk", "threat") if op.startswith("risks.") else ("threat", "risk")
-        link = await locked_row(db, ThreatRiskLink, fields["link_id"], **{key + "_id": fields[key + "_id"]})
+        link = await read_row(db, ThreatRiskLink, fields["link_id"], lock=False, **{key + "_id": fields[key + "_id"]})
         versions["link"] = link
         add(other, link[other + "_id"])
     if op.startswith("vendor_links."):
@@ -144,7 +144,7 @@ async def relationships(db: AsyncSession, step: Step, add: Callable[[str, Any], 
         add("vendor", fields["vendor_id"])
     if op in {"assets.delete_asset_vendor_link", "processes.delete_process_vendor_link"}:
         model, parent = (AssetVendorLink, "asset_id") if op.startswith("assets.") else (ProcessVendorLink, "process_id")
-        link = await locked_row(db, model, fields["link_id"], **{parent: fields[parent]})
+        link = await read_row(db, model, fields["link_id"], lock=False, **{parent: fields[parent]})
         versions["link"] = link
         add("vendor", link["vendor_id"])
     if op in {
@@ -155,19 +155,17 @@ async def relationships(db: AsyncSession, step: Step, add: Callable[[str, Any], 
         add("process", fields["process_id"])
         if op != "assets.create_asset_process_link":
             link_id = await db.scalar(
-                select(ProcessAssetLink.id)
-                .where(
+                select(ProcessAssetLink.id).where(
                     ProcessAssetLink.process_id == fields["process_id"], ProcessAssetLink.asset_id == fields["asset_id"]
                 )
-                .with_for_update()
             )
             if not link_id:
                 raise Unavailable
-            versions["link"] = await locked_row(db, ProcessAssetLink, link_id)
+            versions["link"] = await read_row(db, ProcessAssetLink, link_id, lock=False)
     if op in {"assets.create_asset_asset_link", "assets.delete_asset_asset_link"}:
         values = fields
         if op == "assets.delete_asset_asset_link":
-            values = await locked_row(db, AssetAssetLink, fields["link_id"])
+            values = await read_row(db, AssetAssetLink, fields["link_id"], lock=False)
             versions["link"] = values
         pair = {values["dependent_asset_id"], values["supporting_asset_id"]}
         if fields["asset_id"] not in pair or len(pair) != 2:
@@ -222,12 +220,10 @@ async def inspect_inputs(db: AsyncSession, context: Invocation, actor: User, ste
         if identifier is None:
             continue
         if field in CANDIDATES:
-            search = await db.scalar(select(User.name).where(User.id == identifier).with_for_update(read=True))
+            search = await db.scalar(select(User.name).where(User.id == identifier))
             operation = CANDIDATES[field]
         else:
-            search = await db.scalar(
-                select(Department.name).where(Department.id == identifier).with_for_update(read=True)
-            )
+            search = await db.scalar(select(Department.name).where(Department.id == identifier))
             operation = DEPARTMENTS[module]
         if not search:
             raise Unavailable
@@ -244,7 +240,9 @@ async def inspect_inputs(db: AsyncSession, context: Invocation, actor: User, ste
         options = await lookup(op, vendor_id=vendor_id, include_archived=True)
         if not any(item["id"] == identifier for item in options):
             raise Unavailable
-        versions.setdefault("children", []).append(await locked_row(db, model, identifier, vendor_id=vendor_id))
+        versions.setdefault("children", []).append(
+            await read_row(db, model, identifier, lock=False, vendor_id=vendor_id)
+        )
         current = await lookup(op, vendor_id=vendor_id, include_archived=True)
         row = next((item for item in current if item["id"] == identifier), None)
         if not row:

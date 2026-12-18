@@ -8,16 +8,18 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import cache
 from tempfile import SpooledTemporaryFile
-from typing import Any, cast
+from typing import Any, Literal, cast
 from urllib.parse import urlencode
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.routing import APIRoute, iter_route_contexts
+from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -27,6 +29,7 @@ from starlette.types import Message, Scope
 from app.api import deps
 from app.core.config import Settings, get_settings
 from app.core.exceptions import DomainError, domain_error_handler
+from app.db.base import Base
 from app.db.session import get_db
 from app.models import User
 from app.services.transaction_boundary import defer_service_boundary_commits
@@ -34,6 +37,10 @@ from app.services.transaction_boundary import defer_service_boundary_commits
 from .catalog import Operation
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+DeferredInvalidation = tuple[
+    Literal["config_cache", "shell_summary_user", "shell_summary_all", "orphan_overview"],
+    int | None,
+]
 
 
 @asynccontextmanager
@@ -51,6 +58,7 @@ async def isolated_unit(db: AsyncSession, *, release: bool = False) -> AsyncIter
             bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False, autoflush=False
         ) as unit:
             unit.info["deferred_audits"] = []
+            unit.info["deferred_invalidations"] = []
             unit.info["linked_runtime"] = db.info.get("linked_runtime")
             unit.info["linked_release"] = release
             unit.info["isolated_config"] = True
@@ -66,6 +74,63 @@ async def isolated_unit(db: AsyncSession, *, release: bool = False) -> AsyncIter
 
 class Unavailable(Exception):
     """No web payload can be disclosed for this operation."""
+
+
+async def read_row(
+    db: AsyncSession,
+    model: type[Base],
+    identifier: int,
+    *,
+    lock: bool = False,
+    **relations: int,
+) -> dict:
+    table = model.__table__
+    query = select(table).where(table.c.id == identifier)
+    for field, value in relations.items():
+        query = query.where(table.c[field] == value)
+    if lock:
+        query = query.with_for_update()
+    row = (await db.execute(query)).mappings().one_or_none()
+    if not row:
+        raise Unavailable
+    return jsonable_encoder(dict(row))
+
+
+async def flush_deferred_invalidations(tokens: Iterable[DeferredInvalidation]) -> None:
+    """Execute cache invalidations collected inside an isolated savepoint strictly after commit."""
+    items = tuple(tokens)
+    if not items:
+        return
+    invalidate_config = False
+    clear_all_shell = False
+    shell_users: set[int] = set()
+    clear_orphan_overview = False
+    for kind, target_id in items:
+        if kind == "config_cache":
+            invalidate_config = True
+        elif kind == "shell_summary_all":
+            clear_all_shell = True
+        elif kind == "shell_summary_user" and target_id is not None:
+            shell_users.add(target_id)
+        elif kind == "orphan_overview":
+            clear_orphan_overview = True
+    if invalidate_config:
+        from app.models.global_config import invalidate_config_cache
+
+        await invalidate_config_cache()
+    if clear_orphan_overview:
+        from app.api.v1.endpoints.orphaned_items import ORPHAN_OVERVIEW_CACHE
+
+        ORPHAN_OVERVIEW_CACHE.clear()
+    if clear_all_shell:
+        from app.api.v1.endpoints.users.summary import invalidate_all_shell_summaries
+
+        invalidate_all_shell_summaries()
+    elif shell_users:
+        from app.api.v1.endpoints.users.summary import invalidate_shell_summary_for_user
+
+        for user_id in sorted(shell_users):
+            invalidate_shell_summary_for_user(user_id)
 
 
 @dataclass(frozen=True)

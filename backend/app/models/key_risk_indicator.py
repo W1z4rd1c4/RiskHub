@@ -41,7 +41,7 @@ class KeyRiskIndicator(ArchivableMixin, Base):
 
     __tablename__ = "key_risk_indicators"
     __table_args__ = (
-        CheckConstraint("lower_limit < upper_limit", name="ck_kris_lower_lt_upper"),
+        CheckConstraint("lower_limit <= upper_limit", name="ck_kris_lower_le_upper"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

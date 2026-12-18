@@ -63,7 +63,7 @@ class SecurityHeadersMiddleware:
 
         path = scope.get("path", "")
         sensitive_auth = (
-            path == "/mcp"
+            (path == "/mcp" or path.startswith("/mcp/"))
             or path.startswith(
                 ("/api/v1/auth/", "/api/v1/admin/ai-integration", "/api/oauth/", "/.well-known/oauth-")
             )

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
-from contextlib import AsyncExitStack
+from collections.abc import AsyncIterator, Iterator
+from contextlib import AsyncExitStack, suppress
 
 import pyotp
 import pytest
@@ -28,6 +28,49 @@ from tests.backend.pytest.test_local_identity import (
 )
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.postgres]
+
+
+def _named_independent_db(async_engine, names: Iterator[str]):
+    async def independent_db() -> AsyncIterator[AsyncSession]:
+        name = next(names)
+        async with async_engine.connect() as conn:
+            await conn.execute(
+                text("SELECT set_config('application_name', :name, false)"),
+                {"name": name},
+            )
+            await conn.commit()
+            try:
+                async with AsyncSession(bind=conn, expire_on_commit=False) as session:
+                    yield session
+            finally:
+                if not conn.closed and not conn.invalidated:
+                    with suppress(Exception):
+                        if conn.in_transaction():
+                            await conn.rollback()
+                        await conn.execute(text("SELECT set_config('application_name', '', false)"))
+                        await conn.commit()
+
+    return independent_db
+
+
+async def _await_gated_tasks(
+    gate: AsyncSession,
+    observer: AsyncSession,
+    expected_names: set[str],
+    tasks: list[asyncio.Task],
+):
+    try:
+        try:
+            await wait_for_lock_waiters(observer, expected_names)
+        finally:
+            await gate.commit()
+        return await asyncio.wait_for(asyncio.gather(*tasks), timeout=20)
+    finally:
+        pending = [task for task in tasks if not task.done()]
+        for task in pending:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def test_overlapping_email_confirmations_preserve_loser_and_case_insensitive_uniqueness(
@@ -234,15 +277,7 @@ async def test_native_one_time_proof_concurrent_consumption(
     # Release the fixture's read transaction before independent HTTP transactions.
     await db_session.rollback()
     maker = async_sessionmaker(async_engine, expire_on_commit=False)
-    names = iter(["native-proof-0", "native-proof-1"])
-
-    async def independent_db() -> AsyncIterator[AsyncSession]:
-        async with maker() as session:
-            await session.execute(
-                text("SELECT set_config('application_name', :name, true)"),
-                {"name": next(names)},
-            )
-            yield session
+    independent_db = _named_independent_db(async_engine, iter(["native-proof-0", "native-proof-1"]))
 
     async with maker() as gate, maker() as observer:
         await gate.execute(select(User.id).where(User.id == user_id).with_for_update())
@@ -256,13 +291,9 @@ async def test_native_one_time_proof_concurrent_consumption(
             tasks = [
                 asyncio.create_task(client.post(path, json=body)) for body in bodies
             ]
-            try:
-                await wait_for_lock_waiters(
-                    observer, {"native-proof-0", "native-proof-1"}
-                )
-            finally:
-                await gate.commit()
-            results = await asyncio.wait_for(asyncio.gather(*tasks), timeout=20)
+            results = await _await_gated_tasks(
+                gate, observer, {"native-proof-0", "native-proof-1"}, tasks
+            )
     assert sorted(result.status_code for result in results) == (
         [202, 401] if operation == "enrollment" else [200, 401]
     )
@@ -344,15 +375,7 @@ async def test_concurrent_invitation_email_uniqueness_has_one_outbox_side_effect
     role_id = test_user_employee.role_id
     await db_session.commit()
     maker = async_sessionmaker(async_engine, expire_on_commit=False)
-    names = iter(["native-invite-0", "native-invite-1"])
-
-    async def independent_db() -> AsyncIterator[AsyncSession]:
-        async with maker() as session:
-            await session.execute(
-                text("SELECT set_config('application_name', :name, true)"),
-                {"name": next(names)},
-            )
-            yield session
+    independent_db = _named_independent_db(async_engine, iter(["native-invite-0", "native-invite-1"]))
 
     async with maker() as gate, maker() as observer:
         await gate.execute(
@@ -380,13 +403,9 @@ async def test_concurrent_invitation_email_uniqueness_has_one_outbox_side_effect
                 )
                 for _ in range(2)
             ]
-            try:
-                await wait_for_lock_waiters(
-                    observer, {"native-invite-0", "native-invite-1"}
-                )
-            finally:
-                await gate.commit()
-            results = await asyncio.wait_for(asyncio.gather(*tasks), timeout=20)
+            results = await _await_gated_tasks(
+                gate, observer, {"native-invite-0", "native-invite-1"}, tasks
+            )
     assert sorted(result.status_code for result in results) == [202, 409]
     users = (
         (await db_session.execute(select(User).where(User.email == "same@example.com")))
@@ -464,15 +483,7 @@ async def test_native_reset_racing_refresh_cannot_leave_usable_old_authority(
         cookies = dict(client.cookies)
     await db_session.rollback()
     maker = async_sessionmaker(async_engine, expire_on_commit=False)
-    names = iter(["native-reset-race-0", "native-reset-race-1"])
-
-    async def independent_db() -> AsyncIterator[AsyncSession]:
-        async with maker() as session:
-            await session.execute(
-                text("SELECT set_config('application_name', :name, true)"),
-                {"name": next(names)},
-            )
-            yield session
+    independent_db = _named_independent_db(async_engine, iter(["native-reset-race-0", "native-reset-race-1"]))
 
     async with maker() as gate, maker() as observer:
         await gate.execute(select(User.id).where(User.id == user_id).with_for_update())
@@ -493,14 +504,8 @@ async def test_native_reset_racing_refresh_cannot_leave_usable_old_authority(
                 )
             )
             refresh = asyncio.create_task(client.post("/api/v1/auth/refresh"))
-            try:
-                await wait_for_lock_waiters(
-                    observer, {"native-reset-race-0", "native-reset-race-1"}
-                )
-            finally:
-                await gate.commit()
-            reset_result, refresh_result = await asyncio.wait_for(
-                asyncio.gather(reset, refresh), timeout=20
+            reset_result, refresh_result = await _await_gated_tasks(
+                gate, observer, {"native-reset-race-0", "native-reset-race-1"}, [reset, refresh]
             )
     assert reset_result.status_code == 200, reset_result.text
     assert refresh_result.status_code in {200, 401}
@@ -578,18 +583,23 @@ async def test_native_bcrypt_rehash_cannot_overwrite_committed_password_reset(
         client.headers["X-CSRF-Token"] = cookies["riskhub_csrf_token"]
         login = asyncio.create_task(client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD}))
         try:
-            await asyncio.wait_for(reached.wait(), timeout=20)
-            reset = await client.post("/api/v1/auth/local/password/reset/complete",
-                                      json={"grant": mail["credential"], "password": changed_password})
-            assert reset.status_code == 200, reset.text
-            async with maker() as observer:
-                persisted = await observer.get(User, uid)
-                reset_hash = persisted.hashed_password
-                assert persisted.token_version == version + 1
-                assert verify_password(changed_password, reset_hash) and not verify_password(PASSWORD, reset_hash)
+            try:
+                await asyncio.wait_for(reached.wait(), timeout=20)
+                reset = await client.post("/api/v1/auth/local/password/reset/complete",
+                                          json={"grant": mail["credential"], "password": changed_password})
+                assert reset.status_code == 200, reset.text
+                async with maker() as observer:
+                    persisted = await observer.get(User, uid)
+                    reset_hash = persisted.hashed_password
+                    assert persisted.token_version == version + 1
+                    assert verify_password(changed_password, reset_hash) and not verify_password(PASSWORD, reset_hash)
+            finally:
+                release.set()
+            rejected = await asyncio.wait_for(login, timeout=20)
         finally:
-            release.set()
-        rejected = await asyncio.wait_for(login, timeout=20)
+            if not login.done():
+                login.cancel()
+            await asyncio.gather(login, return_exceptions=True)
         assert rejected.status_code == 401 and "access_token" not in rejected.json()
     async with maker() as observer:
         persisted = await observer.get(User, uid)

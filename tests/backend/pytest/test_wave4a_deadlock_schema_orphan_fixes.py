@@ -1066,13 +1066,14 @@ def test_wave4_migration_z5a6b7c8d9e0_cleanup_constraints_and_downgrade_rehearsa
                 "(4, 1, 'approved', 'Legacy NULL approved_at', NULL, '2099-01-01 00:00:00')"
             )
         )
-        # Seed inverted & equal KRI limits
+        # Seed inverted, equal, and zero-tolerance KRI limits
         conn.execute(
             text(
                 "INSERT INTO key_risk_indicators (id, risk_id, metric_name, description, current_value, "
                 "lower_limit, upper_limit, unit, frequency, is_archived) VALUES "
                 "(1, 1, 'Inverted KRI', 'desc', 5.0, 20.0, 10.0, '%', 'monthly', 0), "
-                "(2, 1, 'Equal KRI', 'desc', 5.0, 10.0, 10.0, '%', 'monthly', 0)"
+                "(2, 1, 'Equal KRI', 'desc', 5.0, 10.0, 10.0, '%', 'monthly', 0), "
+                "(3, 1, 'Zero Tolerance KRI', 'desc', 0.0, 0.0, 0.0, 'count', 'monthly', 0)"
             )
         )
 
@@ -1083,6 +1084,7 @@ def test_wave4_migration_z5a6b7c8d9e0_cleanup_constraints_and_downgrade_rehearsa
     assert "ix_activity_logs_entity_type_created_at" in {ix["name"] for ix in insp.get_indexes("activity_logs")}
     assert "uq_orphaned_items_pending_item_null_role" in {ix["name"] for ix in insp.get_indexes("orphaned_items")}
     assert "uq_issue_exceptions_active_approved" in {ix["name"] for ix in insp.get_indexes("issue_exceptions")}
+    assert "ck_kris_lower_le_upper" in {ck["name"] for ck in insp.get_check_constraints("key_risk_indicators")}
 
     with engine.connect() as conn:
         # Duplicate pending null-role orphan cleaned down to 1
@@ -1093,9 +1095,9 @@ def test_wave4_migration_z5a6b7c8d9e0_cleanup_constraints_and_downgrade_rehearsa
             for row in conn.execute(text("SELECT id FROM issue_exceptions WHERE status = 'approved' ORDER BY id")).all()
         ]
         assert approved_ids == [3]
-        # Legacy KRI limits normalized to lower_limit < upper_limit
+        # Inverted KRI limits are normalized while valid equal/zero-tolerance limits stay untouched
         limits = conn.execute(text("SELECT id, lower_limit, upper_limit FROM key_risk_indicators ORDER BY id")).all()
-        assert limits == [(1, 10.0, 20.0), (2, 10.0, 11.0)]
+        assert limits == [(1, 10.0, 20.0), (2, 10.0, 10.0), (3, 0.0, 0.0)]
 
     # Verify DB-level constraint enforcement
     with pytest.raises(IntegrityError), engine.begin() as conn:
@@ -1112,6 +1114,16 @@ def test_wave4_migration_z5a6b7c8d9e0_cleanup_constraints_and_downgrade_rehearsa
                 "VALUES (1, 'approved', 'Duplicate approved', '2099-01-01 00:00:00')"
             )
         )
+    # Equal zero-tolerance limits (lower_limit == upper_limit == 0.0) are explicitly allowed
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO key_risk_indicators (risk_id, metric_name, description, current_value, "
+                "lower_limit, upper_limit, unit, frequency, is_archived) "
+                "VALUES (1, 'New Zero Tolerance KRI', 'desc', 0.0, 0.0, 0.0, 'count', 'monthly', 0)"
+            )
+        )
+    # Inverted limits (lower_limit > upper_limit) are rejected by ck_kris_lower_le_upper
     with pytest.raises(IntegrityError), engine.begin() as conn:
         conn.execute(
             text(
@@ -1125,6 +1137,7 @@ def test_wave4_migration_z5a6b7c8d9e0_cleanup_constraints_and_downgrade_rehearsa
     run_op(migration.downgrade)
     insp_down = inspect(engine)
     assert "uq_issue_exceptions_active_approved" not in {ix["name"] for ix in insp_down.get_indexes("issue_exceptions")}
+    assert "ck_kris_lower_le_upper" not in {ck["name"] for ck in insp_down.get_check_constraints("key_risk_indicators")}
     run_op(migration.upgrade)
     engine.dispose()
 

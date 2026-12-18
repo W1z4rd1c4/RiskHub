@@ -38,7 +38,7 @@ export function ConnectedApplications({ account }: { account: number }) {
         },
         onSettled: async (_, error, action) => {
             setReview(null);
-            if (error || action.kind === 'disconnect') await cache.invalidateQueries({ queryKey });
+            if (!error && action.kind === 'disconnect') await cache.invalidateQueries({ queryKey });
         },
     });
     if (listing.isPending) return <LoadingState label={t('connections.loading')} />;

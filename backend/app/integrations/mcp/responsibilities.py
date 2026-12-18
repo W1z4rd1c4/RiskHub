@@ -7,12 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Department, OrphanedItem, User
 
-from .binding import Unavailable
+from .binding import Unavailable, read_row
 from .interactive import Invocation
 from .managed import ROSTER, Review, pick, view
 from .material import private_reference
 from .reads import check_limits
-from .records import RESOURCES, Target, locked_row, rows
+from .records import RESOURCES, Target, rows
 from .registers import DEPARTMENTS
 from .steps import Step, change_actions
 
@@ -41,7 +41,7 @@ def restricted(context: Invocation, kind: str) -> None:
 
 
 async def _candidate(db: AsyncSession, context: Invocation, actor: User, kind: str, uid: int, *, admin: bool) -> dict:
-    name = await db.scalar(select(User.name).where(User.id == uid, User.is_active.is_(True)).with_for_update(read=True))
+    name = await db.scalar(select(User.name).where(User.id == uid, User.is_active.is_(True)))
     if not name or uid == actor.id:
         raise Unavailable
     if admin:
@@ -57,13 +57,16 @@ async def _candidate(db: AsyncSession, context: Invocation, actor: User, kind: s
 
 
 async def _row(db: AsyncSession, context: Invocation, actor: User, fields: dict, *, admin: bool) -> tuple[dict, dict]:
-    orphan = await locked_row(db, OrphanedItem, fields["orphan_id"])
+    # Pre-dispatch reads stay unlocked so the dispatched orphan resolution
+    # service owns the canonical Wave 4A lock order (identity -> Department ->
+    # Process/Asset/Vendor/Threat -> OrphanedItem, or sorted OrphanedItem batch).
+    orphan = await read_row(db, OrphanedItem, fields["orphan_id"], lock=False)
     kind = orphan["item_type"]
     restricted(context, kind)
     if orphan["status"] != "pending" or (admin and kind not in {"risk", "control", "kri"}):
         raise Unavailable
     entity = RESOURCES[kind]
-    version = {"orphan": orphan, "record": await locked_row(db, entity.model, orphan["item_id"])}
+    version = {"orphan": orphan, "record": await read_row(db, entity.model, orphan["item_id"], lock=False)}
     proposed = {"item_type": kind}
     if admin:
         # Mapping diagnostics never imply permission to open a business record.
@@ -79,9 +82,7 @@ async def _row(db: AsyncSession, context: Invocation, actor: User, fields: dict,
             department = department or chosen.get("department_id")
     if department:
         name = await db.scalar(
-            select(Department.name)
-            .where(Department.id == department, Department.is_active.is_(True))
-            .with_for_update(read=True)
+            select(Department.name).where(Department.id == department, Department.is_active.is_(True))
         )
         if not name:
             raise Unavailable
@@ -94,7 +95,7 @@ async def _row(db: AsyncSession, context: Invocation, actor: User, fields: dict,
         version["department"] = selected
     if risk := fields.get("target_risk_id"):
         check_limits(context, change_actions()["risks.update_risk"])
-        version["risk"] = await locked_row(db, RESOURCES["risk"].model, risk)
+        version["risk"] = await read_row(db, RESOURCES["risk"].model, risk, lock=False)
         if admin:
             proposed["target_risk"] = private_reference(context.settings, context.link.id + ":risk", risk)
         else:
@@ -117,9 +118,12 @@ async def prepare(db: AsyncSession, context: Invocation, actor: User, step: Step
     if step.operation == REPAIR:
         target = Target("admin.get_orphan_stats", {})
         before = await view(db, context, actor, target)
-        resolutions = step.values["resolutions"]
-        if step.values.get("dry_run") or len(resolutions) > 25:
+        raw_resolutions = step.values["resolutions"]
+        if step.values.get("dry_run") or len(raw_resolutions) > 25:
             # The entire plan operation is already a validation-only preview.
+            raise Unavailable
+        resolutions = sorted(raw_resolutions, key=lambda r: r["orphan_id"])
+        if len({r["orphan_id"] for r in resolutions}) != len(resolutions):
             raise Unavailable
         pairs = [await _row(db, context, actor, r, admin=True) for r in resolutions]
         return Review(target, "Mapping", before, {"rows": [v for v, _ in pairs]}, {"mappings": [p for _, p in pairs]})
@@ -159,10 +163,11 @@ async def changes(
     if step.operation == REPAIR:
         if response["dry_run"] or response["resolved_count"] != len(review.scope["mappings"]):
             raise Unavailable
-        for item, stored in zip(response["results"], review.versions["rows"], strict=True):
+        ordered_results = sorted(response["results"], key=lambda item: item["orphan_id"])
+        for item, stored in zip(ordered_results, review.versions["rows"], strict=True):
             if item["orphan_id"] != stored["orphan"]["id"] or not item["applied"]:
                 raise Unavailable
-            if (await locked_row(db, OrphanedItem, item["orphan_id"]))["status"] != "resolved":
+            if (await read_row(db, OrphanedItem, item["orphan_id"], lock=False))["status"] != "resolved":
                 raise Unavailable
     elif current["status"] != ("pending" if pending else "resolved"):
         raise Unavailable

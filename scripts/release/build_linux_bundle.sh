@@ -114,6 +114,7 @@ find "${STAGE_ROOT}" -type d \( -name "__pycache__" -o -name ".pytest_cache" \) 
 find "${STAGE_ROOT}" -name ".DS_Store" -delete
 
 cp -R "${REPO_ROOT}/frontend/dist" "${FRONTEND_STAGE}/dist"
+rm -rf "${FRONTEND_STAGE}/dist/.vite"
 cp "${REPO_ROOT}/scripts/deploy/lib/render.py" "${DEPLOY_STAGE}/lib/render.py"
 cp -R "${REPO_ROOT}/scripts/deploy/templates/linux" "${DEPLOY_STAGE}/templates/linux"
 cp "${REPO_ROOT}/scripts/deploy/templates/riskhub.env.example" "${DEPLOY_STAGE}/templates/riskhub.env.example"

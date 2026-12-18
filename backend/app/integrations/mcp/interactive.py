@@ -84,7 +84,7 @@ async def authenticate(
     claims = decode_access(settings, registration, access)
     request_hash = hashlib.sha256(body).hexdigest()
     evidence = verify_interaction(registration, proof, access, request_hash)
-    user, link = await current_actor(db, settings, policy, registration, claims["sub"])
+    user, link = await current_actor(db, settings, policy, registration, claims["sub"], lock=False)
     if claims["generation"] != link.generation or not link.generation:
         raise LinkDenied
     now = utc_now()
@@ -104,8 +104,6 @@ async def authenticate(
     except IntegrityError as exc:
         await db.rollback()
         raise LinkDenied from exc
-    link.last_used = now
-    link.surface = evidence["surface"]
     return Invocation(
         user,
         link,

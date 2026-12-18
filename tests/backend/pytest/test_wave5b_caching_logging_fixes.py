@@ -1532,3 +1532,121 @@ def test_r2a_audit_fallback_evaluates_filters_before_lock_and_bounds_non_audit_h
         core_logging.configure_logging_from_snapshot(original_config)
 
 
+def test_route_console_logs_to_stderr_redirects_async_queue_listener_and_reconfig(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """route_console_logs_to_stderr redirects active QueueListener console handlers and persists across reconfig."""
+    import io
+
+    from app.services._local_auth.operator_io import route_console_logs_to_stderr
+
+    original_config = core_logging.get_active_logging_config()
+    active_snapshot = dict(original_config)
+    fake_stdout = io.StringIO()
+    fake_stderr = io.StringIO()
+
+    monkeypatch.setattr(sys, "stdout", fake_stdout)
+    monkeypatch.setattr(sys, "stderr", fake_stderr)
+
+    try:
+        logging_runtime.configure_logging_runtime(
+            context_processor=core_logging.add_context_vars,
+            active_config=active_snapshot,
+            log_directory=tmp_path,
+            default_app_size_mb=10,
+            default_app_count=10,
+            default_audit_size_mb=50,
+            default_audit_count=30,
+            log_level="INFO",
+            json_console=True,
+            async_queue=True,
+        )
+
+        listener = logging_runtime.get_active_queue_listener()
+        assert listener is not None
+        console_handlers = [
+            h
+            for h in listener.handlers
+            if isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
+        ]
+        assert len(console_handlers) == 1
+        assert console_handlers[0].stream is fake_stdout
+
+        route_console_logs_to_stderr()
+        assert console_handlers[0].stream is fake_stderr
+
+        logging.getLogger("alembic.runtime.plugins").info("setup plugin alembic.autogenerate.schemas")
+        core_logging.get_logger("operator_cli").info("operator_diagnostic_event")
+        assert logging_runtime.flush_logging_runtime(timeout=5.0) is True
+
+        assert fake_stdout.getvalue() == ""
+        stderr_output = fake_stderr.getvalue()
+        assert "setup plugin alembic.autogenerate.schemas" in stderr_output
+        assert "operator_diagnostic_event" in stderr_output
+
+        # Subsequent reconfiguration keeps writing console logs to stderr, never stdout.
+        logging_runtime.configure_logging_runtime(
+            context_processor=core_logging.add_context_vars,
+            active_config=active_snapshot,
+            log_directory=tmp_path,
+            default_app_size_mb=10,
+            default_app_count=10,
+            default_audit_size_mb=50,
+            default_audit_count=30,
+            log_level="INFO",
+            json_console=True,
+            async_queue=True,
+        )
+        logging.getLogger("alembic.runtime.plugins").info("post_reconfig_plugin_log")
+        assert logging_runtime.flush_logging_runtime(timeout=5.0) is True
+
+        assert fake_stdout.getvalue() == ""
+        assert "post_reconfig_plugin_log" in fake_stderr.getvalue()
+    finally:
+        logging_runtime.shutdown_logging_runtime()
+        logging_runtime.reset_console_stream_override()
+        monkeypatch.undo()
+        core_logging.configure_logging_from_snapshot(original_config)
+
+
+@pytest.mark.asyncio
+async def test_r1a_rate_limit_fail_closed_prefixes_and_mcp_subpath_security_headers() -> None:
+    """R1A #4.1/#4.2: default fail-closed prefixes cover /api/oauth & /mcp; security headers cover /mcp/*."""
+    from starlette.datastructures import Headers
+
+    from app.core.config import Settings
+    from app.middleware.security_headers import SecurityHeadersMiddleware
+
+    settings = Settings(_env_file=None)
+    prefixes = settings.redis.rate_limit_fail_closed_prefixes
+    assert "/api/oauth" in prefixes
+    assert "/mcp" in prefixes
+
+    async def _ok_app(scope, receive, send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    middleware = SecurityHeadersMiddleware(_ok_app, enable_hsts=False)
+
+    async def _headers_for_path(path: str) -> Headers:
+        captured: list[dict[str, object]] = []
+
+        async def _send(message) -> None:
+            captured.append(message)
+
+        async def _receive() -> dict[str, object]:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        await middleware({"type": "http", "path": path, "headers": []}, _receive, _send)
+        return Headers(scope=captured[0])
+
+    for sensitive_path in ("/mcp", "/mcp/", "/mcp/tools/list"):
+        hdrs = await _headers_for_path(sensitive_path)
+        assert hdrs.get("cache-control") == "no-store", sensitive_path
+        assert hdrs.get("referrer-policy") == "no-referrer", sensitive_path
+
+    for non_sensitive_path in ("/mcp-other", "/api/v1/health"):
+        hdrs = await _headers_for_path(non_sensitive_path)
+        assert hdrs.get("cache-control") is None, non_sensitive_path
+        assert hdrs.get("referrer-policy") == "strict-origin-when-cross-origin", non_sensitive_path

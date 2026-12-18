@@ -15,8 +15,19 @@ describe('shouldAttemptSilentSessionRefresh', () => {
         expect(shouldAttemptSilentSessionRefresh({ pathname: '/api/v1/risks', attempt: 1 })).toBe(false);
     });
 
-    it('returns false for /api/v1/auth/* paths', () => {
+    it('returns false for /api/v1/auth/* non-connection paths', () => {
         expect(shouldAttemptSilentSessionRefresh({ pathname: '/api/v1/auth/login', attempt: 0 })).toBe(false);
+        expect(shouldAttemptSilentSessionRefresh({ pathname: '/api/v1/auth/refresh', attempt: 0 })).toBe(false);
+        expect(shouldAttemptSilentSessionRefresh({ pathname: '/api/v1/auth/logout', attempt: 0 })).toBe(false);
+        expect(shouldAttemptSilentSessionRefresh({ pathname: '/api/v1/auth/connections-other', attempt: 0 })).toBe(false);
+    });
+
+    it('returns true on first attempt for /api/v1/auth/connections and nested paths', () => {
+        expect(shouldAttemptSilentSessionRefresh({ pathname: '/api/v1/auth/connections', attempt: 0 })).toBe(true);
+        expect(
+            shouldAttemptSilentSessionRefresh({ pathname: '/api/v1/auth/connections/plans/123', attempt: 0 }),
+        ).toBe(true);
+        expect(shouldAttemptSilentSessionRefresh({ pathname: '/api/v1/auth/connections', attempt: 1 })).toBe(false);
     });
 
     it('returns true on first attempt for non-auth paths', () => {

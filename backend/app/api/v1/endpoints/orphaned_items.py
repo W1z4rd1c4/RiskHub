@@ -40,6 +40,18 @@ router = APIRouter()
 ORPHAN_OVERVIEW_CACHE = TTLCache[OrphanedItemsOverview](ttl_seconds=15, max_entries=500, copy_on_access=False)
 
 
+def _is_isolated_config(db: AsyncSession | None) -> bool:
+    info = getattr(db, "info", None)
+    return isinstance(info, dict) and info.get("isolated_config") is True
+
+
+def _invalidate_orphan_overview_cache(db: AsyncSession | None = None) -> None:
+    if _is_isolated_config(db) and db is not None:
+        db.info.setdefault("deferred_invalidations", []).append(("orphan_overview", None))
+        return
+    ORPHAN_OVERVIEW_CACHE.clear()
+
+
 async def _get_latest_orphan_scan(db: AsyncSession) -> SchedulerJobRun | None:
     return (
         await db.execute(
@@ -96,8 +108,8 @@ async def scan_orphaned_items(
         lambda session: _run_manual_orphan_scan(session),
         trigger_type="manual",
     )
-    ORPHAN_OVERVIEW_CACHE.clear()
-    invalidate_all_shell_summaries()
+    _invalidate_orphan_overview_cache(db)
+    invalidate_all_shell_summaries(db=db)
     flagged = int((result or {}).get("flagged", 0))
     return OrphanScanResponse(flagged=flagged)
 
@@ -110,30 +122,33 @@ async def get_orphaned_items_overview(
     status: str = Query("pending", description="Filter by status: pending, resolved"),
 ):
     """Get governance overview payload without triggering a scan."""
+    isolated = _is_isolated_config(db)
     # Approval, user deactivation, or /scan may add or resolve an orphan in
     # another worker after this actor cached the overview. Read committed
     # pending + resolved state before cache lookup; counts + max ID also catch
     # equal timestamps and out-of-order transaction commits.
-    orphan_revision = (
-        await db.execute(
-            select(
-                func.sum(case((OrphanedItem.status == "pending", 1), else_=0)),
-                func.sum(case((OrphanedItem.status == "resolved", 1), else_=0)),
-                func.max(OrphanedItem.id),
-                func.max(OrphanedItem.orphaned_at),
-                func.max(OrphanedItem.resolved_at),
+    cache_key: tuple[object, ...] | None = None
+    if not isolated:
+        orphan_revision = (
+            await db.execute(
+                select(
+                    func.sum(case((OrphanedItem.status == "pending", 1), else_=0)),
+                    func.sum(case((OrphanedItem.status == "resolved", 1), else_=0)),
+                    func.max(OrphanedItem.id),
+                    func.max(OrphanedItem.orphaned_at),
+                    func.max(OrphanedItem.resolved_at),
+                )
             )
+        ).one()
+        cache_key = build_permission_sensitive_cache_key(
+            current_user,
+            item_type,
+            status,
+            tuple(orphan_revision),
         )
-    ).one()
-    cache_key = build_permission_sensitive_cache_key(
-        current_user,
-        item_type,
-        status,
-        tuple(orphan_revision),
-    )
-    cached = ORPHAN_OVERVIEW_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
+        cached = ORPHAN_OVERVIEW_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
 
     stats = await load_orphan_stats(db, current_user=current_user)
     items = await get_pending_orphans_with_details(
@@ -152,6 +167,8 @@ async def get_orphaned_items_overview(
         last_scan_at=last_scan.started_at if last_scan else None,
         scan_status=last_scan.status if last_scan else None,
     )
+    if isolated or cache_key is None:
+        return overview_model
     return ORPHAN_OVERVIEW_CACHE.set(cache_key, overview_model)
 
 
@@ -210,8 +227,8 @@ async def resolve_orphan(
             target_risk_id=body.target_risk_id,
             request_reason=body.request_reason,
         )
-        ORPHAN_OVERVIEW_CACHE.clear()
-        invalidate_all_shell_summaries()
+        _invalidate_orphan_overview_cache(db)
+        invalidate_all_shell_summaries(db=db)
         if not isinstance(result, OrphanedItem):
             return result
 

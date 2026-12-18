@@ -21,9 +21,13 @@ import {
     rawErrorMessageFromBody,
     readResponseBody,
 } from '@/services/api/responseParsing';
-import { AuthRequestError, fetchAuthResponse } from '@/services/authRequest';
-import { clearRefreshSessionHint } from '@/services/session/sessionStorage';
-import { applyAnonymousSession } from '@/services/session/coordinator';
+import { AuthRequestError, fetchAuthResponse, isAuthUnavailableError } from '@/services/authRequest';
+import {
+    clearRefreshSessionHint,
+    hasRefreshSessionHint,
+    isExplicitLogoutSuppressed,
+} from '@/services/session/sessionStorage';
+import { applyAnonymousSession, trySilentSessionRefresh } from '@/services/session/coordinator';
 import { getSessionSnapshot } from '@/services/session/store';
 
 const API_URL = '/api/v1/auth';
@@ -318,13 +322,60 @@ async function refresh(): Promise<TokenResponse> {
     return performRefresh(true);
 }
 
-async function logoutAll(): Promise<void> {
-    const accessToken = getSessionSnapshot().token;
+async function postLogoutAll(accessToken: string): Promise<void> {
     await requestAuthJson('/logout-all', {
         method: 'POST',
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        headers: { Authorization: `Bearer ${accessToken}` },
         credentials: 'include',
     }, 'Logout all failed', logoutSuccessSchema);
+}
+
+async function refreshTokenForLogoutAll(): Promise<string | null> {
+    const refreshed = await trySilentSessionRefresh();
+    if (refreshed) {
+        return refreshed;
+    }
+    if (!getSessionSnapshot().token && !hasRefreshSessionHint() && !isExplicitLogoutSuppressed()) {
+        try {
+            const response = await authApi.refresh();
+            return response.access_token || null;
+        } catch (error) {
+            if (isAuthUnavailableError(error)) {
+                throw error;
+            }
+            return null;
+        }
+    }
+    return null;
+}
+
+async function logoutAll(): Promise<void> {
+    const accessToken = getSessionSnapshot().token;
+    if (!accessToken) {
+        const refreshedToken = await refreshTokenForLogoutAll();
+        if (!refreshedToken) {
+            throw new AuthRequestError({
+                code: 'AUTH_REQUEST_FAILED',
+                message: 'Logout all failed',
+                rawMessage: 'Logout all failed',
+                status: 401,
+            });
+        }
+        await postLogoutAll(refreshedToken);
+    } else {
+        try {
+            await postLogoutAll(accessToken);
+        } catch (error) {
+            if (!(error instanceof AuthRequestError) || error.status !== 401) {
+                throw error;
+            }
+            const refreshedToken = await refreshTokenForLogoutAll();
+            if (!refreshedToken) {
+                throw error;
+            }
+            await postLogoutAll(refreshedToken);
+        }
+    }
     applyAnonymousSession();
     clearRefreshSessionHint();
 }

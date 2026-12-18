@@ -326,8 +326,16 @@ async def bootstrap_runtime_services(app: FastAPI) -> None:
 
     from app.core.local_session import native_identity_selected
 
-    if not settings.debug or native_identity_selected(settings):
+    native_selected = native_identity_selected(settings)
+    worker_count = resolve_process_worker_count()
+
+    if not settings.debug or native_selected or worker_count > 1:
         if not settings.redis_url:
+            if settings.debug and not native_selected:
+                raise RuntimeError(
+                    "FATAL: in-memory account lockout is unsafe for multi-worker runtime. "
+                    "Set REDIS_URL or run a single worker for debug/demo mode."
+                )
             raise RuntimeError("FATAL: REDIS_URL is required in production mode or native identity mode.")
         from app.core.redis_client import create_redis_client
 
@@ -364,7 +372,6 @@ async def bootstrap_runtime_services(app: FastAPI) -> None:
             app.state.redis, namespace=f"riskhub:{installation_id}:sso:{signing_epoch}:challenge"
         )
     else:
-        worker_count = resolve_process_worker_count()
         if worker_count > 1:
             raise RuntimeError(
                 "FATAL: in-memory account lockout is unsafe for multi-worker runtime. "

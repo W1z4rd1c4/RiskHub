@@ -171,6 +171,7 @@ async def update_log_config(
     if db.info.get("defer_log_rotation") is True:
         # The enclosing transaction owns both reconfiguration and recovery.
         # This branch also lets a rolled-back preview compute actual values.
+        db.info["prior_log_rotation"] = dict(persisted_found)
         await log_activity(
             db,
             entity_type=ActivityEntityType.CONFIG,

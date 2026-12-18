@@ -21,6 +21,18 @@ import type {
     SchemaRequestOptions,
 } from './apiTypes';
 
+export type ApiRequestInit = RequestOptions & {
+    resolveHeaders?: () => Promise<HeadersInit>;
+};
+
+export type ApiSchemaRequestOptions<S extends SchemaLike> = SchemaRequestOptions<S> & {
+    resolveHeaders?: () => Promise<HeadersInit>;
+};
+
+type ApiRequestExecutorOptions<T> = Omit<RequestExecutorOptions<T>, 'options'> & {
+    options?: ApiRequestInit;
+};
+
 export class ApiClient {
     private readonly baseUrl: string;
 
@@ -47,10 +59,10 @@ export class ApiClient {
             attempt = 0,
             parseSuccess,
             parseError = (response) => this.parseJsonError(response),
-        }: RequestExecutorOptions<T>,
+        }: ApiRequestExecutorOptions<T>,
         requestOwner: SessionOwnershipSnapshot = getSessionOwnershipSnapshot(),
     ): Promise<T> {
-        const prepared = buildPreparedRequest(this.baseUrl, endpoint, options);
+        const { resolveHeaders, ...requestOptions } = options;
         const assertAuthenticatedOwnerCurrent = () => {
             if (requestOwner.principalId !== null) {
                 assertRequestSessionOwnershipCurrent(requestOwner);
@@ -58,6 +70,24 @@ export class ApiClient {
         };
 
         try {
+            let effectiveOptions: RequestOptions = requestOptions;
+            if (resolveHeaders) {
+                if (requestOptions.signal?.aborted) {
+                    throw new DOMException('The operation was aborted.', 'AbortError');
+                }
+                const resolvedHeaders = await resolveHeaders();
+                assertAuthenticatedOwnerCurrent();
+                if (requestOptions.signal?.aborted) {
+                    throw new DOMException('The operation was aborted.', 'AbortError');
+                }
+                const mergedHeaders = new Headers(requestOptions.headers);
+                new Headers(resolvedHeaders).forEach((value, key) => {
+                    mergedHeaders.set(key, value);
+                });
+                effectiveOptions = { ...requestOptions, headers: mergedHeaders };
+            }
+
+            const prepared = buildPreparedRequest(this.baseUrl, endpoint, effectiveOptions);
             const response = await fetchWithTimeout(prepared.url.toString(), prepared.init, prepared.timeoutMs);
             assertAuthenticatedOwnerCurrent();
 
@@ -102,7 +132,7 @@ export class ApiClient {
 
     private async request<S extends SchemaLike>(
         endpoint: string,
-        options: SchemaRequestOptions<S>,
+        options: ApiSchemaRequestOptions<S>,
         attempt = 0,
     ): Promise<SchemaOutput<S>> {
         return this.executeRequest({
@@ -116,14 +146,14 @@ export class ApiClient {
         });
     }
 
-    get<S extends SchemaLike>(endpoint: string, options: SchemaRequestOptions<S>) {
+    get<S extends SchemaLike>(endpoint: string, options: ApiSchemaRequestOptions<S>) {
         return this.request(endpoint, { ...options, method: 'GET' });
     }
 
     post<S extends SchemaLike, B = unknown>(
         endpoint: string,
         body: B,
-        options: Omit<SchemaRequestOptions<S>, 'body' | 'method'>,
+        options: Omit<ApiSchemaRequestOptions<S>, 'body' | 'method'>,
     ) {
         return this.request(endpoint, { ...options, method: 'POST', body: JSON.stringify(body) });
     }
@@ -131,7 +161,7 @@ export class ApiClient {
     put<S extends SchemaLike, B = unknown>(
         endpoint: string,
         body: B,
-        options: Omit<SchemaRequestOptions<S>, 'body' | 'method'>,
+        options: Omit<ApiSchemaRequestOptions<S>, 'body' | 'method'>,
     ) {
         return this.request(endpoint, { ...options, method: 'PUT', body: JSON.stringify(body) });
     }
@@ -139,12 +169,12 @@ export class ApiClient {
     patch<S extends SchemaLike, B = unknown>(
         endpoint: string,
         body: B,
-        options: Omit<SchemaRequestOptions<S>, 'body' | 'method'>,
+        options: Omit<ApiSchemaRequestOptions<S>, 'body' | 'method'>,
     ) {
         return this.request(endpoint, { ...options, method: 'PATCH', body: JSON.stringify(body) });
     }
 
-    delete<S extends SchemaLike>(endpoint: string, options: SchemaRequestOptions<S>) {
+    delete<S extends SchemaLike>(endpoint: string, options: ApiSchemaRequestOptions<S>) {
         return this.request(endpoint, { ...options, method: 'DELETE' });
     }
 
@@ -162,7 +192,7 @@ export class ApiClient {
     async postBlob(
         endpoint: string,
         body: Record<string, unknown>,
-        options: Omit<RequestOptions, 'method' | 'body'> = {},
+        options: Omit<ApiRequestInit, 'method' | 'body'> = {},
     ): Promise<{ blob: Blob; headers: Headers }> {
         return this.executeRequest({
             endpoint,
@@ -174,7 +204,7 @@ export class ApiClient {
 
     async getBlob(
         endpoint: string,
-        options: RequestOptions = {},
+        options: ApiRequestInit = {},
         attempt = 0,
     ): Promise<{ blob: Blob; headers: Headers }> {
         return this.executeRequest({

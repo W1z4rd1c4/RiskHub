@@ -60,22 +60,22 @@ export type ReviewChoice = 'presented' | 'confirm' | 'cancel';
 
 const reviewPath = (plan: string) => root + '/plans/' + z.string().uuid().parse(plan);
 
-async function protection() {
-    return { 'X-CSRF-Token': await authApi.ensureCsrf() };
+async function protection(signal?: AbortSignal) {
+    return { 'X-CSRF-Token': await authApi.ensureCsrf(signal) };
 }
 
 export const connectedApplicationsApi = {
     list: (signal?: AbortSignal) => apiClient.get(root, { schema: personal, signal }),
     async decide(requestId: string, approve: boolean) {
         const { redirect_to } = await apiClient.post(root + '/consent', { request_id: requestId, approve }, {
-            headers: await protection(),
+            resolveHeaders: protection,
             schema: z.object({ redirect_to: z.string().url().startsWith('https://') }),
         });
         window.location.replace(redirect_to);
     },
     async disconnect(connection: string) {
         return apiClient.post(root + '/' + encodeURIComponent(connection) + '/disconnect', {}, {
-            schema: voidSchema, headers: await protection(),
+            schema: voidSchema, resolveHeaders: protection,
         });
     },
     async preview(plan: string, signal?: AbortSignal) {
@@ -85,7 +85,7 @@ export const connectedApplicationsApi = {
     },
     async review(plan: string, decision: ReviewChoice, proof: string) {
         return apiClient.post(reviewPath(plan), { decision, proof }, {
-            headers: await protection(),
+            resolveHeaders: protection,
             schema: z.object({ state: z.enum(['reviewed', 'cancelled']) }),
         });
     },
@@ -97,7 +97,7 @@ export const connectedApplicationsApi = {
     async collect(data: z.infer<typeof download>, signal: AbortSignal) {
         const { download_id: key, proof, filename } = download.parse(data);
         const { blob, headers } = await apiClient.postBlob(downloadPath(key), { proof }, {
-            headers: await protection(), timeoutMs: null, signal,
+            resolveHeaders: () => protection(signal), timeoutMs: null, signal,
         });
         if (signal.aborted || headers.get('Content-Type')?.split(';')[0] !== 'text/csv' ||
             headers.get('Content-Disposition') !== 'attachment; filename="' + filename + '"') {

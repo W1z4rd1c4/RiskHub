@@ -5,14 +5,17 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.config import Settings
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.identity_policy import can_authenticate_user
 from app.core.local_session import native_identity_selected
 from app.core.security import TokenDecodeError, decode_access_token
+from app.core.user_query_options import user_selectinload_options
 from app.models import LocalAuthFactor, User
 from app.models.plugin import PluginConnection, PluginPolicy
 from app.services._auth_session_workflow.authority import lock_session_user
@@ -36,6 +39,18 @@ def digest(value: str) -> str:
 def reference(identifier: str) -> str:
     """A stable display label shared by the personal and admin screens."""
     return "RH-" + digest(identifier)[:10].upper()
+
+
+async def load_session_user(db: AsyncSession, *, user_id: int) -> User | None:
+    """Load the user with full authorization relationships without taking FOR UPDATE."""
+    return (
+        await db.execute(
+            select(User)
+            .options(*user_selectinload_options(include_permissions=True))
+            .where(User.id == user_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
 
 
 async def identity_binding(db: AsyncSession, settings: Settings, user: User) -> str:
@@ -111,17 +126,115 @@ def active(link: PluginConnection, policy: PluginPolicy, registration: Registrat
 
 
 async def current_actor(
-    db: AsyncSession, settings: Settings, policy: PluginPolicy, registration: Registration, connection_id: str
+    db: AsyncSession,
+    settings: Settings,
+    policy: PluginPolicy,
+    registration: Registration,
+    connection_id: str,
+    *,
+    lock: bool = True,
 ) -> tuple[User, PluginConnection]:
-    # Take the account lock before its connection. Logout and account writers use the same order.
+    # OAuth exchanges (lock=True) lock User -> PluginConnection without entering
+    # Wave 4A advisory locks. Interactive tool calls and previews use lock=False
+    # so User/PluginConnection row locks never invert Wave 4A advisory locks.
     hint = await db.get(PluginConnection, connection_id)
     if not hint:
         raise LinkDenied
-    user = await lock_session_user(db, user_id=hint.user_id)
-    link = await db.get(PluginConnection, connection_id, with_for_update=True, populate_existing=True)
+    if lock:
+        user = await lock_session_user(db, user_id=hint.user_id)
+        link = await db.get(PluginConnection, connection_id, with_for_update=True, populate_existing=True)
+    else:
+        user = await load_session_user(db, user_id=hint.user_id)
+        link = await db.get(PluginConnection, connection_id, populate_existing=True)
     if not user or not link or link.user_id != user.id or not active(link, policy, registration):
         raise LinkDenied
     if link.identity != await identity_binding(db, settings, user):
         raise LinkDenied
-    link.baseline = attenuate(link.baseline, baseline(user, policy.blocked))
+    attenuated = attenuate(link.baseline, baseline(user, policy.blocked))
+    if lock:
+        link.baseline = attenuated
+    else:
+        if attenuated != link.baseline:
+            db.info.setdefault("_attenuated_connections", set()).add(link.id)
+        set_committed_value(link, "baseline", attenuated)
     return user, link
+
+
+async def verify_actor_for_commit(
+    db: AsyncSession,
+    *,
+    settings: Settings,
+    policy: PluginPolicy,
+    registration: Registration,
+    user_id: int,
+    connection_id: str,
+    generation: int,
+    expected_baseline: dict,
+    terminal: bool = False,
+) -> None:
+    """Re-verify actor and connection authority at step release using FOR SHARE NOWAIT.
+
+    FOR SHARE allows concurrent calls by the same actor/connection while conflicting
+    with FOR UPDATE identity/session/connection writers. NOWAIT fails closed immediately
+    instead of waiting behind a concurrent account writer and forming a deadlock cycle.
+    """
+    try:
+        user = (
+            await db.execute(
+                select(User)
+                .options(*user_selectinload_options(include_permissions=True))
+                .where(User.id == user_id)
+                .with_for_update(of=User, read=True, nowait=True)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        link = await db.get(
+            PluginConnection,
+            connection_id,
+            with_for_update={"read": True, "nowait": True},
+            populate_existing=True,
+        )
+    except DBAPIError as exc:
+        if getattr(exc.orig, "sqlstate", None) == "55P03":
+            raise LinkDenied from exc
+        raise
+    if not user or not link or link.user_id != user.id or link.generation != generation or not link.generation:
+        raise LinkDenied
+    if link.identity != await identity_binding(db, settings, user):
+        raise LinkDenied
+    if terminal:
+        expires = coerce_utc(link.expires_at)
+        if link.revoked_at is not None or not expires or expires <= utc_now():
+            raise LinkDenied
+        return
+    if not active(link, policy, registration):
+        raise LinkDenied
+    if attenuate(link.baseline, baseline(user, policy.blocked)) != expected_baseline:
+        raise LinkDenied
+
+
+async def touch_connection(
+    db: AsyncSession,
+    *,
+    connection_id: str,
+    surface: str,
+    attenuated_baseline: dict,
+) -> None:
+    """Persist connection last_used/surface (and any attenuated baseline) after tool work finishes."""
+    now = utc_now()
+    attenuated_ids = db.info.get("_attenuated_connections")
+    if isinstance(attenuated_ids, set) and connection_id in attenuated_ids:
+        link = await db.get(PluginConnection, connection_id, with_for_update=True, populate_existing=True)
+        if not link:
+            return
+        link.last_used = now
+        link.surface = surface
+        if link.revoked_at is None:
+            link.baseline = attenuate(link.baseline, attenuated_baseline)
+        attenuated_ids.discard(connection_id)
+        return
+    await db.execute(
+        update(PluginConnection)
+        .where(PluginConnection.id == connection_id)
+        .values(last_used=now, surface=surface)
+    )

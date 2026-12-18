@@ -55,7 +55,6 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
     const [errorKey, setErrorKey] = useState<string | null>(null);
     const mountedRef = useRef(true);
     const latestConfigValueRef = useRef(config.value);
-    latestConfigValueRef.current = config.value;
     const lastSavedValueRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -64,6 +63,10 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
             mountedRef.current = false;
         };
     }, []);
+
+    useEffect(() => {
+        latestConfigValueRef.current = config.value;
+    }, [config.value]);
 
     useEffect(() => {
         if (config.value === syncedServerValue) return;

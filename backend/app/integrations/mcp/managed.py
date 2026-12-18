@@ -5,20 +5,29 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.models import ApprovalScenario, Department, GlobalConfig, RefreshToken, RiskTypeConfig, Role, User
 from app.models.plugin import PluginConnection
+from app.services._org_chart import acquire_org_chart_lock
 
-from .binding import Bound, Unavailable, dispatch
+from .binding import Bound, Unavailable, dispatch, read_row
 from .business import data_for
 from .interactive import Invocation
 from .material import digest
 from .reads import available_reads, check_limits, sanitize
-from .records import Target, locked_row
+from .records import Target
 from .steps import Step
+
+_RISK_THRESHOLD_KEYS = frozenset(
+    {
+        "critical_risk_min_net_score",
+        "high_risk_min_net_score",
+        "medium_risk_min_net_score",
+    }
+)
 
 
 @dataclass
@@ -89,10 +98,18 @@ async def account(db: AsyncSession, context: Invocation, actor: User, step: Step
         raise Unavailable
     target = selection(ROSTER, "id", uid)
     await project(db, context, actor, target)
-    current = (
+    release = bool(db.info.get("linked_release"))
+    if release and db.get_bind().dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('riskhub.identity.administration'))"))
+    if release and step.operation == "admin.revoke_user_session":
         await db.execute(
-            select(User.id, User.updated_at, User.token_version, User.role_id).where(User.id == uid).with_for_update()
+            select(User.id)
+            .where(User.id.in_(sorted({actor.id, uid})))
+            .order_by(User.id)
+            .with_for_update(of=User)
         )
+    current = (
+        await db.execute(select(User.id, User.updated_at, User.token_version, User.role_id).where(User.id == uid))
     ).one_or_none()
     if not current:
         raise Unavailable
@@ -133,7 +150,6 @@ async def account(db: AsyncSession, context: Invocation, actor: User, step: Step
                     RefreshToken.user_id == uid, RefreshToken.revoked_at.is_(None), RefreshToken.expires_at > utc_now()
                 )
                 .order_by(RefreshToken.id)
-                .with_for_update()
             )
         )
         if len(active) != count:
@@ -164,7 +180,19 @@ async def configuration(db: AsyncSession, context: Invocation, actor: User, step
     key = "key" if "key" in step.parameters else "id"
     target = selection(listing, key, step.parameters[key])
     visible = await project(db, context, actor, target)
-    stored = await locked_row(db, model, visible["id"])
+    release = bool(db.info.get("linked_release"))
+    if release and kind == "department":
+        await acquire_org_chart_lock(db)
+    if release and kind == "config" and step.parameters["key"] in _RISK_THRESHOLD_KEYS:
+        await db.execute(
+            select(GlobalConfig.id)
+            .where(GlobalConfig.key.in_(_RISK_THRESHOLD_KEYS))
+            .order_by(GlobalConfig.key)
+            .with_for_update()
+        )
+        stored = await read_row(db, model, visible["id"], lock=False)
+    else:
+        stored = await read_row(db, model, visible["id"], lock=release)
     current = await project(db, context, actor, target)
     if kind == "approval_scenario":
         added = set(values.get("approver_roles") or ()) - set(current.get("approver_roles") or ())

@@ -20,7 +20,7 @@ class RedisSettingsMixin:
     redis_pool_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
     rate_limit_limits: dict[str, tuple[int, int]] = Field(default_factory=dict)
     rate_limit_fail_closed_prefixes: list[str] = Field(
-        default_factory=lambda: ["/api/v1/auth", "/api/v1/admin", "/api/v1/approvals"]
+        default_factory=lambda: ["/api/v1/auth", "/api/v1/admin", "/api/v1/approvals", "/api/oauth", "/mcp"]
     )
     rate_limit_fail_closed_on_backend_error: bool = True
     lockout_fail_closed_on_backend_error: bool = True

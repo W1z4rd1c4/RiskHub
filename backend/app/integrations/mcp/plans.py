@@ -20,7 +20,7 @@ from app.services.transaction_boundary import commit_service_boundary
 
 from . import installation, material, platform
 from .authority import LinkDenied, current_actor
-from .binding import Unavailable
+from .binding import Unavailable, flush_deferred_invalidations
 from .effects import evaluate, verify_visibility
 from .interactive import Invocation
 from .links import configured, event
@@ -49,17 +49,17 @@ def _open(row: PluginPlan, context: Invocation) -> dict:
     return data
 
 
-async def _load(db: AsyncSession, context: Invocation, identifier: str) -> tuple[PluginPlan, dict]:
-    row = await db.scalar(
-        select(PluginPlan)
-        .where(
-            PluginPlan.id == identifier,
-            PluginPlan.connection_id == context.link.id,
-            PluginPlan.user_id == context.actor.id,
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
+async def _load(
+    db: AsyncSession, context: Invocation, identifier: str, *, lock: bool = True
+) -> tuple[PluginPlan, dict]:
+    stmt = select(PluginPlan).where(
+        PluginPlan.id == identifier,
+        PluginPlan.connection_id == context.link.id,
+        PluginPlan.user_id == context.actor.id,
     )
+    if lock:
+        stmt = stmt.with_for_update()
+    row = await db.scalar(stmt.execution_options(populate_existing=True))
     if not row:
         raise Unavailable
     return row, _open(row, context)
@@ -163,23 +163,24 @@ async def browser_context(
     identifier: UUID,
     *,
     state: Literal["waiting", "download"] = "waiting",
+    lock: bool = True,
 ) -> tuple[Invocation, PluginPlan, dict]:
-    policy, registration = await configured(db, settings, lock=True)
+    policy, registration = await configured(db, settings, lock=lock)
     hint = await db.scalar(select(PluginPlan).where(PluginPlan.id == str(identifier), PluginPlan.user_id == user.id))
     if not hint:
         raise Unavailable
-    actor, link = await current_actor(db, settings, policy, registration, hint.connection_id)
+    actor, link = await current_actor(db, settings, policy, registration, hint.connection_id, lock=False)
     if actor.id != user.id:
         raise Unavailable
     context = Invocation(actor, link, hint.surface, registration, policy, "", settings)
-    row, data = await _load(db, context, str(identifier))
+    row, data = await _load(db, context, str(identifier), lock=lock)
     if row.state != state or (state == "download") != ("export" in data):
         raise Unavailable
     return context, row, data
 
 
 async def browser_preview(db: AsyncSession, settings: Settings, user: User, identifier: UUID, bearer: str) -> dict:
-    context, row, data = await browser_context(db, settings, user, identifier)
+    context, row, data = await browser_context(db, settings, user, identifier, lock=False)
     await _recheck(db, context, data["actions"])
     return {
         **_preview(row, data),
@@ -214,7 +215,7 @@ async def browser_decide(
 
 async def _refresh(db: AsyncSession, context: Invocation, connection: str, generation: int) -> Invocation:
     policy, config = await configured(db, context.settings, lock=True)
-    actor, link = await current_actor(db, context.settings, policy, config, connection)
+    actor, link = await current_actor(db, context.settings, policy, config, connection, lock=False)
     if link.generation != generation or context.access_expires <= utc_now().timestamp():
         raise LinkDenied
     return replace(context, actor=actor, link=link, policy=policy, registration=config)
@@ -260,7 +261,7 @@ def _host_review(row: PluginPlan, context: Invocation, required: bool) -> None:
 
 
 async def execute(db: AsyncSession, context: Invocation, identifier: str, *, status_only: bool = False) -> dict:
-    row, data = await _load(db, context, identifier)
+    row, data = await _load(db, context, identifier, lock=not status_only)
     if "actions" not in data:
         raise Unavailable
     if status_only or row.state in {"complete", "stale", "stopped", "failed"}:
@@ -296,6 +297,8 @@ async def execute(db: AsyncSession, context: Invocation, identifier: str, *, sta
             break
         try:
             outcome = await evaluate(db, context, step, expected=action["seal"])
+        except LinkDenied:
+            raise
         except Unavailable:
             row.state = "stale"
             break
@@ -321,8 +324,9 @@ async def execute(db: AsyncSession, context: Invocation, identifier: str, *, sta
         )
         action_event.correlation = identifier
         row.state = "complete" if position == len(data["actions"]) else "running"
-        with platform.rotation(outcome.rotation):
+        async with platform.rotation(outcome.rotation, outcome.prior_rotation):
             await commit_service_boundary(db, boundary="plugin.commit_step")
+        await flush_deferred_invalidations(outcome.invalidations)
         if step.operation in installation.TERMINAL:
             # This single-step plan changed the authority to which it was
             # bound. Return only the fact that its own commit succeeded.
@@ -334,10 +338,6 @@ async def execute(db: AsyncSession, context: Invocation, identifier: str, *, sta
                 "not_attempted": [],
                 "steps": [{"step": position, "operation": step.operation, "outcome": "applied", "citations": []}],
             }
-        if step.operation == "riskhub.update_config":
-            from app.models.global_config import clear_config_cache
-
-            clear_config_cache()
         for verb, fields in outcome.audits:
             try:
                 get_audit_logger().info(verb, **fields, source=context.surface, plan=identifier, step=position)

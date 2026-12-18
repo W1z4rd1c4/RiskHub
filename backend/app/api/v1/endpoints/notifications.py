@@ -103,7 +103,7 @@ async def mark_as_read(
     Returns the updated unread count for immediate UI sync.
     """
     outcome = await mark_notification_read(db, notification_id=notification_id, actor=current_user)
-    invalidate_shell_summary_for_user(current_user.id)
+    invalidate_shell_summary_for_user(current_user.id, db=db)
     return {"unread_count": outcome.unread_count or 0}
 
 
@@ -119,7 +119,7 @@ async def mark_as_unread(
         notification_id=notification_id,
         actor=current_user,
     )
-    invalidate_shell_summary_for_user(current_user.id)
+    invalidate_shell_summary_for_user(current_user.id, db=db)
     return {"unread_count": outcome.unread_count or 0}
 
 
@@ -132,7 +132,7 @@ async def mark_all_as_read(
     Mark all unread notifications as read for the current user.
     """
     await mark_all_notifications_read(db, current_user)
-    invalidate_shell_summary_for_user(current_user.id)
+    invalidate_shell_summary_for_user(current_user.id, db=db)
 
 
 @router.post("/trigger-kri-check", status_code=status.HTTP_200_OK)
@@ -154,5 +154,5 @@ async def trigger_kri_deadline_check(
         )
 
     result = await KRIDeadlineService.check_kri_deadlines(db)
-    invalidate_all_shell_summaries()
+    invalidate_all_shell_summaries(db=db)
     return {"status": "completed", "results": result}

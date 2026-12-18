@@ -9,9 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import IssueLink, KRIValueHistory, RiskAssetLink, RiskProcessLink, RiskQuestionnaireClarification
 
 from . import personal, registers
-from .binding import Unavailable
+from .binding import Unavailable, read_row
 from .material import digest
-from .records import MODULES, RESOURCES, Target, locked_row
+from .records import MODULES, RESOURCES, Target
 from .steps import Step
 
 INSERTS = {
@@ -82,7 +82,7 @@ async def related_targets(db: AsyncSession, step: Step, before: dict) -> tuple[l
     if op in {"risks.delete_risk_asset_link", "risks.delete_risk_process_link"}:
         kind = "asset" if "asset" in op else "process"
         model = RiskAssetLink if kind == "asset" else RiskProcessLink
-        link = await locked_row(db, model, fields["link_id"], risk_id=fields["risk_id"])
+        link = await read_row(db, model, fields["link_id"], lock=False, risk_id=fields["risk_id"])
         versions["link"] = link
         add(kind, link[kind + "_id"])
     if op.startswith("kris."):
@@ -93,7 +93,9 @@ async def related_targets(db: AsyncSession, step: Step, before: dict) -> tuple[l
             for vendor in fields.get(key) or []:
                 add("vendor", vendor)
     if op == "kris.correct_history_entry":
-        versions["measurement"] = await locked_row(db, KRIValueHistory, fields["entry_id"], kri_id=fields["kri_id"])
+        versions["measurement"] = await read_row(
+            db, KRIValueHistory, fields["entry_id"], lock=False, kri_id=fields["kri_id"]
+        )
     if op == "issues.create_contextual_issue":
         add(fields.get("entity_type", ""), fields.get("entity_id"))
     if op in {"issues.update_issue", "issues.create_issue"} and {"source_type", "source_id"}.intersection(fields):
@@ -103,7 +105,7 @@ async def related_targets(db: AsyncSession, step: Step, before: dict) -> tuple[l
             add(entity, source["source_id"])
     if op in {"issues.add_issue_link", "issues.delete_issue_link"}:
         if op == "issues.delete_issue_link":
-            fields = await locked_row(db, IssueLink, fields["link_id"], issue_id=fields["issue_id"])
+            fields = await read_row(db, IssueLink, fields["link_id"], lock=False, issue_id=fields["issue_id"])
             versions["link"] = fields
         for kind in ("risk", "control", "execution", "kri", "vendor"):
             if fields.get(kind + "_id"):
@@ -111,8 +113,12 @@ async def related_targets(db: AsyncSession, step: Step, before: dict) -> tuple[l
         if not related:
             raise Unavailable
     if op == "risk_questionnaires.respond_to_questionnaire_clarification":
-        versions["clarification"] = await locked_row(
-            db, RiskQuestionnaireClarification, fields["clarification_id"], questionnaire_id=fields["questionnaire_id"]
+        versions["clarification"] = await read_row(
+            db,
+            RiskQuestionnaireClarification,
+            fields["clarification_id"],
+            lock=False,
+            questionnaire_id=fields["questionnaire_id"],
         )
     await registers.relationships(db, step, add, versions)
     # Stable lock order and bounded review material for a single action.

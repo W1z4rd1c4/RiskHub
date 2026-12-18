@@ -80,21 +80,14 @@ def _cleanup_before_constraints() -> None:
         )
     )
 
-    # Normalize any legacy KRI rows where lower_limit >= upper_limit before adding CHECK.
+    # Normalize any legacy KRI rows where lower_limit > upper_limit before adding CHECK.
     bind.execute(
         sa.text(
             """
             UPDATE key_risk_indicators
-            SET lower_limit = CASE
-                    WHEN lower_limit > upper_limit THEN upper_limit
-                    ELSE lower_limit
-                END,
-                upper_limit = CASE
-                    WHEN lower_limit > upper_limit THEN lower_limit
-                    WHEN lower_limit = upper_limit THEN upper_limit + 1.0
-                    ELSE upper_limit
-                END
-            WHERE lower_limit >= upper_limit
+            SET lower_limit = upper_limit,
+                upper_limit = lower_limit
+            WHERE lower_limit > upper_limit
             """
         )
     )
@@ -134,14 +127,14 @@ def upgrade() -> None:
 
     with op.batch_alter_table("key_risk_indicators", schema=None) as batch_op:
         batch_op.create_check_constraint(
-            "ck_kris_lower_lt_upper",
-            "lower_limit < upper_limit",
+            "ck_kris_lower_le_upper",
+            "lower_limit <= upper_limit",
         )
 
 
 def downgrade() -> None:
     with op.batch_alter_table("key_risk_indicators", schema=None) as batch_op:
-        batch_op.drop_constraint("ck_kris_lower_lt_upper", type_="check")
+        batch_op.drop_constraint("ck_kris_lower_le_upper", type_="check")
 
     op.drop_index(
         "uq_issue_exceptions_active_approved",

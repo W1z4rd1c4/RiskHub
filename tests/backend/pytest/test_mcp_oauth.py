@@ -159,7 +159,7 @@ async def test_web_proxies_publish_only_oauth_metadata():
         assert "limit_except GET { deny all; }" in template
         if "linux" in name:
             oauth = template.split("location ^~ /api/oauth/ {", 1)[1].split("}", 1)[0]
-            assert "access_log off;" in oauth and "proxy_pass http://__BACKEND_UPSTREAM__;" in oauth
+            assert "access_log off;" in oauth and "proxy_pass http://riskhub_backend;" in oauth
         else:
             assert '"$request_method $uri $server_protocol"' in template
 

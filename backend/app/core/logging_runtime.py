@@ -6,9 +6,10 @@ import os
 import queue
 import sys
 import threading
+from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import structlog
 
@@ -21,6 +22,7 @@ _active_listener_handlers: list[logging.Handler] = []
 _active_queue_handler: logging_handlers.StructlogQueueHandler | None = None
 _at_fork_held_handler_locks: list[Any] = []
 _published_rotation_config_sigs: dict[Path, tuple[int, int, int, int] | None] = {}
+_console_stream: IO[str] | None = None
 _module_logger = logging.getLogger(__name__)
 
 
@@ -184,6 +186,60 @@ def get_active_queue_listener() -> logging_handlers.FlushableQueueListener | Non
         return _active_queue_listener
 
 
+def _retarget_console_handlers(
+    handlers: Sequence[logging.Handler],
+    *,
+    target_stream: IO[str],
+    source_streams: tuple[object, ...],
+) -> None:
+    seen: set[int] = set()
+    for handler in handlers:
+        handler_id = id(handler)
+        if handler_id in seen:
+            continue
+        seen.add(handler_id)
+        if (
+            isinstance(handler, logging.StreamHandler)
+            and not isinstance(handler, logging.FileHandler)
+            and handler.stream in source_streams
+            and handler.stream is not target_stream
+        ):
+            handler.setStream(target_stream)
+
+
+def redirect_console_logs_to_stderr(*, timeout: float = 5.0) -> None:
+    """Route console log output to stderr for active handlers, queued listeners, and future reconfigs."""
+    global _console_stream
+    target_stream = sys.stderr
+    with _runtime_lock:
+        previous_stream = _console_stream
+        _console_stream = target_stream
+        source_streams: tuple[object, ...] = (
+            (sys.stdout, sys.__stdout__, previous_stream)
+            if previous_stream is not None
+            else (sys.stdout, sys.__stdout__)
+        )
+        listener = _active_queue_listener
+        candidates: list[logging.Handler] = list(logging.getLogger().handlers)
+        candidates.extend(_active_listener_handlers)
+        if listener is not None:
+            candidates.extend(listener.handlers)
+        _retarget_console_handlers(
+            candidates,
+            target_stream=target_stream,
+            source_streams=source_streams,
+        )
+        if listener is not None:
+            listener.flush(timeout=timeout)
+
+
+def reset_console_stream_override() -> None:
+    """Clear any redirected console stream override so future reconfigurations default to stdout."""
+    global _console_stream
+    with _runtime_lock:
+        _console_stream = None
+
+
 def get_active_logging_config_runtime(
     *,
     active_config: dict[str, int | str | bool],
@@ -322,12 +378,15 @@ def configure_logging_runtime(
                     on_config_synced=_on_rotation_config_synced,
                 )
             )
-            built.append(
-                logging_handlers.build_console_handler(
-                    formatter=console_formatter,
-                    log_level=resolved_config.log_level,
-                )
+            console_handler = logging_handlers.build_console_handler(
+                formatter=console_formatter,
+                log_level=resolved_config.log_level,
             )
+            with _runtime_lock:
+                console_stream = _console_stream
+            if console_stream is not None and console_handler.stream is not console_stream:
+                console_handler.setStream(console_stream)
+            built.append(console_handler)
             for handler in built:
                 handler.addFilter(logging_handlers.PrivateRequestFilter())
         except BaseException:
@@ -392,6 +451,12 @@ def configure_logging_runtime(
             new_root_handlers = list(target_handlers)
 
         with _runtime_lock:
+            if _console_stream is not None:
+                _retarget_console_handlers(
+                    target_handlers,
+                    target_stream=_console_stream,
+                    source_streams=(sys.stdout, sys.__stdout__),
+                )
             old_listener = _active_queue_listener
             old_listener_handlers = list(_active_listener_handlers)
             root_logger = logging.getLogger()

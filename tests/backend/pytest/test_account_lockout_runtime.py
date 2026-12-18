@@ -85,6 +85,69 @@ async def test_native_debug_startup_requires_redis(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.asyncio
+async def test_debug_multi_worker_with_redis_url_connects_and_configures_redis_backends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from app.services._config.lookup import configure_config_cache_redis
+    from app.services.account_lockout_service import RedisAccountLockoutBackend
+    from app.services.sso_challenge_store import RedisSsoChallengeStore
+
+    class _FakeAsyncRedis:
+        def __init__(self) -> None:
+            self.ping_calls = 0
+            self.closed = False
+            self.registered_scripts: list[str] = []
+
+        async def ping(self) -> bool:
+            self.ping_calls += 1
+            return True
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+        def register_script(self, script: str):
+            self.registered_scripts.append(script)
+
+            async def _noop(*, keys: list[str], args: list[object]) -> tuple[int, int]:
+                return 0, 0
+
+            return _noop
+
+    fake_redis = _FakeAsyncRedis()
+    created_for: list[Settings] = []
+    start = AsyncMock()
+
+    def _fake_create_redis_client(settings: Settings) -> _FakeAsyncRedis:
+        created_for.append(settings)
+        return fake_redis
+
+    monkeypatch.delenv("API_WORKERS", raising=False)
+    monkeypatch.delenv("UVICORN_WORKERS", raising=False)
+    monkeypatch.setenv("WEB_CONCURRENCY", "4")
+    monkeypatch.setattr("app.main.start_scheduler_async", start)
+    monkeypatch.setattr("app.core.redis_client.create_redis_client", _fake_create_redis_client)
+
+    settings = _settings(debug=True, auth_mode="hybrid_dev", redis_url="redis://redis:6379/0")
+    app = _app_with_settings(settings)
+
+    try:
+        await bootstrap_runtime_services(app)
+
+        assert created_for == [settings]
+        assert fake_redis.ping_calls == 1
+        assert fake_redis.closed is False
+        assert app.state.redis is fake_redis
+        assert isinstance(app.state.account_lockout, AccountLockoutService)
+        assert isinstance(app.state.account_lockout.backend, RedisAccountLockoutBackend)
+        assert isinstance(app.state.sso_challenge_store, RedisSsoChallengeStore)
+        start.assert_awaited_once()
+    finally:
+        configure_config_cache_redis(None)
+
+
+@pytest.mark.asyncio
 async def test_redis_lockout_records_failed_attempt_in_one_registered_script_rtt() -> None:
     from app.services.account_lockout_service import RedisAccountLockoutBackend
 

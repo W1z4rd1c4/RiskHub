@@ -16,19 +16,55 @@ from app.core.datetime_utils import utc_now
 from app.models import ApprovalRequest, Notification, OutboxEvent, Risk, RiskQuestionnaire, User
 from app.models.plugin import PluginEvent
 from app.schemas.admin import LogConfig
-from app.services._auth_session_workflow.authority import lock_session_user
+from app.services.notification_visibility import visible_notification_clause
 from app.services.plugin_access import attenuate, baseline, constrained_actor
 from app.services.risk_levels import risk_score_change_set
 from app.services.transaction_boundary import commit_service_boundary
 
 from . import business, directory, installation, managed, native, personal, platform, registers, responsibilities
-from .binding import Bound, Unavailable, WebResult, dispatch, isolated_unit
+from .authority import load_session_user, verify_actor_for_commit
+from .binding import Bound, DeferredInvalidation, Unavailable, WebResult, dispatch, isolated_unit, read_row
 from .catalog import Operation
 from .interactive import Invocation
 from .material import digest, private_reference
 from .reads import available_reads, check_limits, sanitize
-from .records import DETAILS, RESOURCES, Target, lock_resource, locked_row
+from .records import DETAILS, RESOURCES, Target
 from .steps import MANAGEMENT, Step, change_actions, validate
+
+# Only single-record core mutations whose services never acquire Wave 4A
+# advisory locks or higher-rank parent locks may pre-lock their primary row on
+# release. All register, link, and approval mutations defer locking to the
+# dispatched service's canonical lock hierarchy.
+_LOCK_PRIMARY_ON_RELEASE = frozenset(
+    {
+        "risks.update_risk",
+        "risks.delete_risk",
+        "risks.restore_risk",
+        "risk_questionnaires.send_questionnaire_for_risk",
+        "controls.update_control",
+        "controls.delete_control",
+        "controls.restore_control",
+        "controls.log_execution",
+        "executions.create_execution",
+        "issues.update_issue",
+        "issues.assign_issue",
+        "issues.close_issue",
+        "issues.start_remediation",
+        "issues.update_remediation_progress",
+        "issues.request_exception",
+        "issues.approve_exception",
+        "issues.revoke_exception",
+        "kris.record_kri_value",
+        "kris.correct_history_entry",
+        "kris.delete_kri",
+        "kris.restore_kri",
+        "risk_questionnaires.update_questionnaire_draft",
+        "risk_questionnaires.open_questionnaire",
+        "risk_questionnaires.submit_questionnaire",
+        "risk_questionnaires.create_questionnaire_clarification",
+        "risk_questionnaires.respond_to_questionnaire_clarification",
+    }
+)
 
 
 @dataclass
@@ -80,13 +116,22 @@ class Outcome:
     audits: list[tuple[str, dict]]
 
     rotation: LogConfig | None = None
+    prior_rotation: dict[str, int] | None = None
+    invalidations: tuple[DeferredInvalidation, ...] = ()
 
     def seal(self) -> str:
         return digest([self.preview, self.version, self.target])
 
 
+async def read_resource(db: AsyncSession, target: Target, *, lock: bool = False) -> dict:
+    entity = DETAILS.get(target.action)
+    if not entity:
+        raise Unavailable
+    return await read_row(db, entity.model, target.parameters[entity.identifier], lock=lock)
+
+
 async def subject(db: AsyncSession, context: Invocation, *, project: bool = False) -> User:
-    account = await lock_session_user(db, user_id=context.actor.id)
+    account = await load_session_user(db, user_id=context.actor.id)
     if not account:
         raise Unavailable
     reduced = attenuate(context.link.baseline, baseline(account, context.policy.blocked))
@@ -94,6 +139,27 @@ async def subject(db: AsyncSession, context: Invocation, *, project: bool = Fals
     if not actor:
         raise Unavailable
     return actor
+
+
+async def _preview_inbox_selection(db: AsyncSession, actor: User, target: Target) -> dict:
+    key = target.parameters.get("notification_id")
+    visible = await visible_notification_clause(db, actor)
+    stmt = select(Notification).where(visible)
+    if key is None:
+        stmt = stmt.where(Notification.is_read.is_(False))
+    else:
+        stmt = stmt.where(Notification.id == key)
+    items = list(await db.scalars(stmt.order_by(Notification.id).execution_options(populate_existing=True)))
+    if key is not None and not items:
+        raise Unavailable
+    selected = [
+        (item.id, item.type.value, item.title, item.created_at, item.resource_type, item.resource_id, item.is_read)
+        for item in items
+    ]
+    if key is not None:
+        return {"title": items[0].title, "is_read": items[0].is_read, "selected": jsonable_encoder(selected)}
+    db.info["reviewed_inbox"] = {row.id for row in items}
+    return {"selected": jsonable_encoder(selected), "unread_count": len(items)}
 
 
 async def inspect_target(db: AsyncSession, context: Invocation, actor: User, target: Target) -> dict:
@@ -106,7 +172,9 @@ async def inspect_target(db: AsyncSession, context: Invocation, actor: User, tar
     if "selected" in target.parameters:
         return await managed.project(db, context, actor, target)
     if op.key == personal.INBOX:
-        return await personal.selection(db, actor, target)
+        if db.info.get("linked_release"):
+            return await personal.selection(db, actor, target)
+        return await _preview_inbox_selection(db, actor, target)
     response = await dispatch(Bound(op, actor, db, context.settings), target.parameters)
     if not isinstance(response.payload, dict):
         raise Unavailable
@@ -122,22 +190,22 @@ async def verify_visibility(db: AsyncSession, context: Invocation, locator: dict
 async def snapshot(
     db: AsyncSession, context: Invocation, actor: User, target: Target, step: Step
 ) -> tuple[dict, dict, str]:
-    # Prove visibility first, then lock and re-read. Internal versions are
-    # fingerprint inputs, never a source of additional model-visible fields.
+    # Prove visibility first, then capture pre-state. Only single-record core
+    # operations lock on release; previews and Wave 4A governed/register/link
+    # operations never take pre-dispatch row locks here.
     if target.action in personal.TARGETS:
         current = await inspect_target(db, context, actor, target)
         return current, {}, digest(current)
     if target.action == business.NEW:
         return {}, {}, digest(target.locator())
     await verify_visibility(db, context, target.locator())
+    lock_primary = bool(db.info.get("linked_release")) and step.operation in _LOCK_PRIMARY_ON_RELEASE
     scores = {}
     if target.action == "risks.get_risk":
-        risk = await db.scalar(
-            select(Risk)
-            .where(Risk.id == target.parameters["risk_id"])
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
+        risk_stmt = select(Risk).where(Risk.id == target.parameters["risk_id"])
+        if lock_primary:
+            risk_stmt = risk_stmt.with_for_update()
+        risk = await db.scalar(risk_stmt.execution_options(populate_existing=True))
         if not risk:
             raise Unavailable
         if step.operation == "risks.update_risk" and isinstance(step.values, dict):
@@ -147,14 +215,12 @@ async def snapshot(
                 raise Unavailable from exc
         version = digest(jsonable_encoder(risk.updated_at))
     elif target.action == "approvals.get_approval_request":
-        # Select plain locked columns. Reloading an approval with populate_existing
-        # can expire the requester's role on the same ORM identity as this actor.
+        # Select plain columns without locking so governed approval dispatch
+        # retains canonical name/envelope/impact/department/resource lock order.
         request = (
             (
                 await db.execute(
-                    select(ApprovalRequest.__table__)
-                    .where(ApprovalRequest.id == target.parameters["approval_id"])
-                    .with_for_update()
+                    select(ApprovalRequest.__table__).where(ApprovalRequest.id == target.parameters["approval_id"])
                 )
             )
             .mappings()
@@ -170,10 +236,10 @@ async def snapshot(
         resource = RESOURCES.get(request["resource_type"].value)
         if resource and request["resource_id"] is not None:
             # Equal timestamps alone cannot establish that the target is unchanged.
-            resource_version = await locked_row(db, resource.model, request["resource_id"])
+            resource_version = await read_row(db, resource.model, request["resource_id"], lock=False)
         version = digest(jsonable_encoder([dict(request), resource_version]))
     else:
-        version = digest(await lock_resource(db, target))
+        version = digest(await read_resource(db, target, lock=lock_primary))
     before = await inspect_target(db, context, actor, target)
     if step.operation == "approvals.approve_request":
         # The approval itself is authorized by the web queue. Also apply
@@ -381,13 +447,13 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
     async with isolated_unit(db, release=expected is not None) as unit:
         # Resolving a proposal refreshes the requester and can expire ORM
         # relationships on the same user. Keep the checked context independent
-        # of that refresh, while retaining the account lock in this transaction.
+        # of that refresh without holding a pre-dispatch FOR UPDATE on User.
         actor = await subject(unit, context, project=op.module == "approvals")
         if op.key in MANAGEMENT:
             unit.info["deferred_audits"] = observed.audits
             sql_event.listen(unit.sync_session, "before_flush", observed.capture)
             outcome = await administrative(unit, context, actor, step, op, observed)
-            return await finish(unit, context, outcome, expected)
+            return await finish(unit, context, outcome, expected, operation=op.key)
         target = business.business_target(step)
         before, scores, version = await snapshot(unit, context, actor, target, step)
         if op.key == "approvals.create_approval_request":
@@ -421,7 +487,7 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
         classifications = []
         for item in additional:
             await verify_visibility(unit, context, item.locator())
-            record = await lock_resource(unit, item)
+            record = await read_resource(unit, item, lock=False)
             projected = await inspect_target(unit, context, actor, item)
             label = DETAILS[item.action].title(projected)
             if not label:
@@ -502,16 +568,41 @@ async def evaluate(db: AsyncSession, context: Invocation, step: Step, *, expecte
                 receipt["approval_id"] = approval
         # Names can coincide. Bind the actual identities independently of display labels.
         version = digest([version, versions, sorted(observed.recipients), sorted(observed.questionnaires.items())])
-        outcome = Outcome(preview, version, target.locator(), receipt, observed.audits)
-        return await finish(unit, context, outcome, expected)
+        outcome = Outcome(
+            preview,
+            version,
+            target.locator(),
+            receipt,
+            observed.audits,
+            invalidations=tuple(unit.info.get("deferred_invalidations", ())),
+        )
+        return await finish(unit, context, outcome, expected, operation=op.key)
 
 
-async def finish(unit: AsyncSession, context: Invocation, outcome: Outcome, expected: str | None) -> Outcome:
+async def finish(
+    unit: AsyncSession,
+    context: Invocation,
+    outcome: Outcome,
+    expected: str | None,
+    *,
+    operation: str = "",
+) -> Outcome:
     if expected is None:
         await unit.rollback()
     elif expected != outcome.seal() or utc_now().timestamp() >= context.access_expires:
         raise Unavailable
     else:
+        await verify_actor_for_commit(
+            unit,
+            settings=context.settings,
+            policy=context.policy,
+            registration=context.registration,
+            user_id=context.actor.id,
+            connection_id=context.link.id,
+            generation=context.link.generation,
+            expected_baseline=context.link.baseline,
+            terminal=operation in installation.TERMINAL,
+        )
         # Release the savepoint only. The caller still owns the atomic
         # business effect, receipt, audit, and request proof transaction.
         await commit_service_boundary(unit, boundary="plugin.release_step")
@@ -599,6 +690,11 @@ async def administrative(
         "requires_privileged_approval": bool(state == "pending" and result.payload.get("requires_privileged_approval")),
         "proposal": None,
     }
+    prior_rotation = (
+        dict(unit.info["prior_log_rotation"])
+        if step.operation == platform.ROTATE and isinstance(unit.info.get("prior_log_rotation"), dict)
+        else None
+    )
     return Outcome(
         preview,
         version,
@@ -606,4 +702,6 @@ async def administrative(
         receipt,
         observed.audits,
         rotation=LogConfig.model_validate(current) if step.operation == platform.ROTATE else None,
+        prior_rotation=prior_rotation,
+        invalidations=tuple(unit.info.get("deferred_invalidations", ())),
     )
