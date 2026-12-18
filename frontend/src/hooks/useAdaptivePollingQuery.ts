@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, type QueryFunction, type QueryKey, type UseQueryOptions } from '@tanstack/react-query';
 
 interface UseAdaptivePollingQueryOptions<TQueryFnData, TError = Error, TData = TQueryFnData>
@@ -30,17 +30,33 @@ export function useAdaptivePollingQuery<TQueryFnData, TError = Error, TData = TQ
 }: UseAdaptivePollingQueryOptions<TQueryFnData, TError, TData>) {
     const [isVisible, setIsVisible] = useState(getVisibilityState);
     const [failureCount, setFailureCount] = useState(0);
+    const effectivePollMs = Math.min(pollMs * 2 ** failureCount, maxBackoffMs);
 
     const query = useQuery({
         ...options,
         queryKey,
         queryFn,
         enabled,
-        refetchInterval: enabled && isVisible ? Math.min(pollMs * 2 ** failureCount, maxBackoffMs) : false,
+        refetchInterval: enabled && isVisible ? effectivePollMs : false,
         refetchIntervalInBackground: false,
         refetchOnWindowFocus: false,
     });
-    const { refetch } = query;
+    const { dataUpdatedAt, errorUpdatedAt, isFetching, refetch } = query;
+    const freshnessRef = useRef({
+        dataUpdatedAt,
+        errorUpdatedAt,
+        isFetching,
+        effectivePollMs,
+    });
+
+    useEffect(() => {
+        freshnessRef.current = {
+            dataUpdatedAt,
+            errorUpdatedAt,
+            isFetching,
+            effectivePollMs,
+        };
+    }, [dataUpdatedAt, effectivePollMs, errorUpdatedAt, isFetching]);
 
     useEffect(() => {
         setFailureCount(query.failureCount);
@@ -55,7 +71,17 @@ export function useAdaptivePollingQuery<TQueryFnData, TError = Error, TData = TQ
             const nowVisible = document.visibilityState === 'visible';
             setIsVisible(nowVisible);
             if (nowVisible && enabled) {
-                void refetch();
+                const {
+                    dataUpdatedAt: lastDataAt,
+                    errorUpdatedAt: lastErrorAt,
+                    isFetching: currentlyFetching,
+                    effectivePollMs: currentIntervalMs,
+                } = freshnessRef.current;
+                const lastSettledAt = Math.max(lastDataAt, lastErrorAt);
+                const isStaleForPolling = lastSettledAt === 0 || Date.now() - lastSettledAt >= currentIntervalMs;
+                if (!currentlyFetching && isStaleForPolling) {
+                    void refetch();
+                }
             }
         };
 
@@ -73,6 +99,6 @@ export function useAdaptivePollingQuery<TQueryFnData, TError = Error, TData = TQ
         ...query,
         refresh,
         isPollingActive: enabled && isVisible,
-        currentPollMs: enabled && isVisible ? Math.min(pollMs * 2 ** failureCount, maxBackoffMs) : null,
+        currentPollMs: enabled && isVisible ? effectivePollMs : null,
     };
 }

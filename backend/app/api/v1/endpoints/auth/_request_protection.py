@@ -46,8 +46,10 @@ def _allowed_origins(settings: Settings) -> set[str]:
 
 def validate_request_origin(request: Request, settings: Settings) -> JSONResponse | None:
     allowed_origins = _allowed_origins(settings)
-    request_origin = _normalize_origin(request.headers.get("origin"))
-    if request_origin is None:
+    raw_origin = request.headers.get("origin")
+    if raw_origin is not None:
+        request_origin = _normalize_origin(raw_origin)
+    else:
         request_origin = _normalize_origin(request.headers.get("referer"))
     if request_origin is None or request_origin not in allowed_origins:
         return _forbidden("origin_not_allowed", "Request origin is not allowed.")
@@ -57,6 +59,13 @@ def validate_request_origin(request: Request, settings: Settings) -> JSONRespons
 def validate_csrf(request: Request) -> JSONResponse | None:
     header_value = request.headers.get(CSRF_HEADER_NAME)
     cookie_value = get_csrf_cookie(request)
-    if not header_value or not cookie_value or not secrets.compare_digest(header_value, cookie_value):
+    if (
+        len(request.headers.getlist(CSRF_HEADER_NAME)) != 1
+        or not header_value
+        or not cookie_value
+        or not header_value.isascii()
+        or not cookie_value.isascii()
+        or not secrets.compare_digest(header_value, cookie_value)
+    ):
         return _forbidden("csrf_validation_failed", "CSRF validation failed.")
     return None

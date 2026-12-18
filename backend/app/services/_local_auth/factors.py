@@ -37,6 +37,19 @@ from .common import NativeContext, atomic_local_work, audit_local, commit_local,
 from .factor_policy import evaluate_factor_policy
 
 
+async def _release_clean_read_transaction(db: AsyncSession, label: str) -> None:
+    sync_session = getattr(db, "sync_session", None)
+    if (
+        getattr(sync_session, "join_transaction_mode", None) != "create_savepoint"
+        and db.in_transaction()
+        and not db.in_nested_transaction()
+        and not db.new
+        and not db.dirty
+        and not db.deleted
+    ):
+        await commit_local(db, label)
+
+
 async def begin_password_login(
     db: AsyncSession, ctx: NativeContext, *, email: str, password: str, browser: str
 ) -> LocalAuthChallenge | CompletedLocalAuthentication:
@@ -53,8 +66,11 @@ async def begin_password_login(
                 .where(email_equals(User.email, account))
             )
         ).scalar_one_or_none()
+        user_id = user.id if user else None
         verified_hash = user.hashed_password if user else None
         version = user.token_version if user else None
+        user_ready = bool(user is not None and (local_user_ready(user) or local_user_ready(user, enrollment=True)))
+        await _release_clean_read_transaction(db, "login_read")
 
         def verify_and_upgrade() -> tuple[bool, str | None]:
             valid = verify_password_or_dummy(password, verified_hash)
@@ -68,13 +84,13 @@ async def begin_password_login(
             return valid, upgraded
 
         valid, upgraded = await run_password_work(verify_and_upgrade)
-        if not valid or user is None or not (local_user_ready(user) or local_user_ready(user, enrollment=True)):
+        if not valid or user_id is None or not user_ready:
             await ctx.limiter.password_failed(account)
             await audit_local(db, None, "local_login_failed", action=ActivityAction.FAILED_LOGIN)
             await commit_local(db, "login_failed")
             raise invalid_proof()
         await ctx.limiter.password_succeeded(account)
-        user = await lock_session_user(db, user_id=user.id)
+        user = await lock_session_user(db, user_id=user_id)
         if (
             user is None
             or user.token_version != version
@@ -120,7 +136,9 @@ async def factor_limits(ctx: NativeContext, user_id: int) -> None:
 async def setup_factor(db: AsyncSession, ctx: NativeContext, *, raw: str, browser: str) -> FactorSetupResponse:
     async with atomic_local_work(db):
         _, user = await read_grant(db, ctx, raw, "enrollment", browser=browser)
-        await factor_limits(ctx, user.id)
+        user_id = user.id
+        await _release_clean_read_transaction(db, "setup_factor_read")
+        await factor_limits(ctx, user_id)
         grant, user = await read_grant(db, ctx, raw, "enrollment", browser=browser, locked=True)
         if not (local_user_ready(user, enrollment=True) or local_user_ready(user)):
             raise invalid_proof()
@@ -201,7 +219,9 @@ async def confirm_factor(
 ) -> FactorEnrollmentResponse:
     async with atomic_local_work(db):
         _, user = await read_grant(db, ctx, raw, "setup", browser=browser)
-        await factor_limits(ctx, user.id)
+        user_id = user.id
+        await _release_clean_read_transaction(db, "confirm_factor_read")
+        await factor_limits(ctx, user_id)
         grant, user = await read_grant(db, ctx, raw, "setup", browser=browser, locked=True)
         factor = await db.get(LocalAuthFactor, user.id, populate_existing=True)
         expiry = coerce_utc(factor.setup_expires_at) if factor else None
@@ -248,7 +268,9 @@ async def verify_factor(
 ) -> CompletedLocalAuthentication:
     """Leave the transaction open so the canonical issuer commits factor + session together."""
     _, user = await read_grant(db, ctx, raw, "mfa", browser=browser)
-    await factor_limits(ctx, user.id)
+    user_id = user.id
+    await _release_clean_read_transaction(db, "verify_factor_read")
+    await factor_limits(ctx, user_id)
     grant, user = await read_grant(db, ctx, raw, "mfa", browser=browser, locked=True)
     factor = await db.get(LocalAuthFactor, user.id, populate_existing=True)
     if (
@@ -304,6 +326,7 @@ async def recent_authentication(
         from .recovery_policy import require_recovery_actor
 
         require_recovery_actor(actor)
+    await _release_clean_read_transaction(db, "recent_auth_precheck")
     await ctx.limiter.require("password-source", ctx.source, 30, 900)
     await factor_limits(ctx, actor.id)
     account = normalize_email(actor.email) or ""
@@ -316,6 +339,7 @@ async def recent_authentication(
             )
         ).scalar_one()
         version, encoded = snapshot_user.token_version, snapshot_user.hashed_password
+        await _release_clean_read_transaction(db, "recent_auth_read")
         if not await run_password_work(lambda: verify_password_or_dummy(data.password.get_secret_value(), encoded)):
             await ctx.limiter.password_failed(account)
             await audit_local(db, None, "local_recent_auth_failed", action=ActivityAction.FAILED_LOGIN)

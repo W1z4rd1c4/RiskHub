@@ -195,7 +195,7 @@ describe('ProcessDetailPage ownership resolution', () => {
     });
 
     it('suppresses edit and links an authorized operator to Process Governance accessibly', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderPage('view');
 
         expect(screen.queryByTestId('process-detail-edit')).not.toBeInTheDocument();
@@ -275,7 +275,7 @@ describe('ProcessDetailPage ownership resolution', () => {
     });
 
     it('confirms the captured Process target before cancelling its pending change', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mocks.canEdit = false;
         mocks.process = governedPendingProcess();
         renderPage('view');
@@ -289,7 +289,7 @@ describe('ProcessDetailPage ownership resolution', () => {
     });
 
     it('keeps an exact rejected Process archive rationale in the open dialog', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mocks.process = {
             ...orphanedProcess(),
             owner_orphaned: false,

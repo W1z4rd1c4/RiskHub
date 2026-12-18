@@ -188,7 +188,7 @@ describe('Issue Workflow dirty-task protection', () => {
     });
 
     it('treats lookup-driven owner clearing as clean while a later owner edit remains dirty', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockListAssignableOwners.mockResolvedValue([
             { id: 7, name: 'Boris Novak', role_name: 'Owner', department_name: 'Risk Management' },
         ]);
@@ -226,7 +226,7 @@ describe('Issue Workflow dirty-task protection', () => {
     });
 
     it('guards workflow tab, visible Back, sidebar, browser Back, and native unload until an exact revert', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { router } = renderWorkflow();
         const progress = await screen.findByDisplayValue('50');
 
@@ -262,7 +262,7 @@ describe('Issue Workflow dirty-task protection', () => {
     });
 
     it('accepts only the fields acknowledged by a successful workflow mutation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockUpdateProgress.mockResolvedValue({
             ...initialIssue,
             remediation_plan: {
@@ -294,7 +294,7 @@ describe('Issue Workflow dirty-task protection', () => {
     });
 
     it('accepts exception reason and expiry only after their respective successful operations', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const requestedIssue: Issue = issueFixture({
             ...initialIssue,
             exceptions: [{
@@ -341,7 +341,7 @@ describe('Issue Workflow dirty-task protection', () => {
     });
 
     it('keeps failed workflow fields dirty and confirms one leave navigation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockUpdateProgress.mockRejectedValue(new Error('Save failed'));
         const { router, visitedLocations } = renderWorkflow();
         const progress = await screen.findByDisplayValue('50');
@@ -359,7 +359,7 @@ describe('Issue Workflow dirty-task protection', () => {
     });
 
     it('preserves dirty fields while a background refresh advances clean accepted fields', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { queryClient } = renderWorkflow();
         const progress = await screen.findByDisplayValue('50');
 
@@ -383,7 +383,7 @@ describe('Issue Workflow dirty-task protection', () => {
     });
 
     it('locks workflow exits while a mutation is pending and unlocks after its acknowledged result', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let resolveUpdate: (value: Issue) => void = () => {};
         mockUpdateProgress.mockReturnValue(new Promise<Issue>((resolve) => {
             resolveUpdate = resolve;

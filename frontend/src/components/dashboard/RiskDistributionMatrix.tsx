@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { RiskDistributionItem } from '../../types/dashboard';
@@ -68,23 +67,24 @@ export function RiskDistributionMatrix({ distribution, onCellClick }: RiskDistri
                                     </>
                                 ) : null;
                                 const cellClassName = cn(
-                                    'flex h-16 w-16 flex-col items-center justify-center gap-1 whitespace-normal rounded-xl border border-border backdrop-blur-xl transition-[transform,scale,opacity] duration-slow',
+                                    'flex h-16 w-16 flex-col items-center justify-center gap-1 whitespace-normal rounded-xl border border-border backdrop-blur-xl transition-[background-color,border-color,box-shadow,transform,scale] duration-slow',
                                     getCellClasses(p, i),
                                     count > 0 ? 'scale-100 shadow-md' : 'scale-95',
-                                    isClickable && 'cursor-pointer focus-ring hover:opacity-80',
+                                    isClickable && 'cursor-pointer focus-ring hover:border-foreground/40 hover:shadow-lg',
                                 );
                                 const cellTitle = `${t('risk_distribution_matrix.cell_title', { probability: p, impact: i, count, level })}${isClickable ? t('risk_distribution_matrix.click_to_view') : ''}`;
 
-                                // The motion wrapper owns the hover/tap press feedback (#191: no entrance; cells
+                                // CSS transform handles hover/press feedback (#191: no entrance; cells
                                 // render at rest once the matrix data is ready); a clickable
                                 // cell is a <Button> without a variant because its fill is the data-driven
                                 // severity heat colour (lib/severity), not an action tone.
                                 return (
-                                    <motion.div
+                                    <div
                                         key={`${p}-${i}`}
-                                        whileHover={isClickable ? { scale: 1.08, y: -3 } : undefined}
-                                        whileTap={isClickable ? { scale: 0.95 } : undefined}
-                                        className="m-1.5"
+                                        className={cn(
+                                            'm-1.5',
+                                            isClickable && 'transition-transform duration-fast hover:-translate-y-0.5 hover:scale-105 active:scale-95',
+                                        )}
                                     >
                                         {isClickable ? (
                                             <Button
@@ -102,7 +102,7 @@ export function RiskDistributionMatrix({ distribution, onCellClick }: RiskDistri
                                                 {cellContent}
                                             </div>
                                         )}
-                                    </motion.div>
+                                    </div>
                                 );
                             })}
                         </div>

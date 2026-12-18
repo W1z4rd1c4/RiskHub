@@ -15,7 +15,7 @@ export default defineConfig([
     basePath: path.resolve(import.meta.dirname, ".."),
     files: [
       "tests/frontend/**/*.{ts,tsx}",
-      "frontend/{vitest.config,vitest.setup,playwright.config,playwright.notifications.config}.ts",
+      "frontend/{vitest.config,vitest.setup,vitest.setup.node,playwright.config,playwright.notifications.config,playwright.plugin.config}.ts",
     ],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
     linterOptions: { noInlineConfig: true },
@@ -40,6 +40,9 @@ export default defineConfig([
       // Match the production policy for explicit escape hatches. Unsafe use of
       // those values still fails the recommended type-aware rules above.
       "@typescript-eslint/no-explicit-any": "warn",
+      // Aligned with frontend/eslint.config.js:263; avoids redundant type-checker
+      // re-evaluation on every assertion across the test suite.
+      "@typescript-eslint/no-unnecessary-type-assertion": "off",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
     },
   },
@@ -55,7 +58,7 @@ export default defineConfig([
     name: "riskhub/test-config-environment",
     basePath: path.resolve(import.meta.dirname, ".."),
     files: [
-      "frontend/{vitest,playwright,playwright.notifications}.config.ts",
+      "frontend/{vitest,playwright,playwright.notifications,playwright.plugin}.config.ts",
       "tests/frontend/unit/vitest.config.ts",
       "tests/frontend/e2e/playwright.config.ts",
     ],

@@ -16,6 +16,7 @@ import secrets
 import stat
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -73,7 +74,7 @@ async def drop_browser_database(raw: str) -> None:
         await connection.close()
 
 
-def prepare(args: argparse.Namespace) -> None:
+def prepare(args: argparse.Namespace, *, database_cleanup: ExitStack | None = None) -> None:
     public = urlsplit(args.public_url)
     if public.scheme != "http" or public.hostname not in {"localhost", "127.0.0.1"} or public.path not in {"", "/"}:
         raise ValueError("The component browser origin must be a loopback HTTP origin")
@@ -85,7 +86,11 @@ def prepare(args: argparse.Namespace) -> None:
     root = Path(args.root).resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     (root / "handoff").mkdir(mode=0o700)
-    asyncio.run(fresh_database(args.database_url))
+    database_url = args.database_url
+    asyncio.run(fresh_database(database_url))
+    if database_cleanup is not None:
+        # Only the caller that successfully created this database can own cleanup.
+        database_cleanup.callback(lambda: asyncio.run(drop_browser_database(database_url)))
     keys = {
         "version": 1,
         "purposes": {

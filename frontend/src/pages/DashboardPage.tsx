@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useDashboardFilters } from '@/contexts/DashboardFilterContext';
@@ -9,18 +9,16 @@ import { logError } from '@/services/logger';
 import type { DashboardFilters } from '@/types/dashboard';
 
 import { FilterBar } from '@/components/dashboard/FilterBar';
-import { RiskCommitteeSection } from '@/components/dashboard/RiskCommitteeSection';
-import { IctCommitteeSection } from '@/components/dashboard/IctCommitteeSection';
 
 import { DashboardErrorState } from './dashboard/DashboardErrorState';
 import { DashboardHeader } from './dashboard/DashboardHeader';
 import { DashboardLoadingState } from './dashboard/DashboardLoadingState';
-import { DashboardOverviewContent } from './dashboard/DashboardOverviewContent';
 import {
     DASHBOARD_VIEW_TABS_ID_PREFIX,
     DashboardViewTabs,
     type DashboardView,
 } from './dashboard/DashboardViewTabs';
+import { RouteNamespaces } from '@/i18n/RouteNamespaces';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -33,6 +31,27 @@ import {
     dashboardFilterSnapshotsEqual,
     parseDashboardFilterUrlState,
 } from './dashboard/dashboardFilterUrlState';
+
+const OVERVIEW_NAMESPACES = ['kris'] as const;
+const ICT_COMMITTEE_NAMESPACES = ['ictRegisterCommittee'] as const;
+
+const loadDashboardOverviewContent = () => import('./dashboard/DashboardOverviewContent');
+
+const DashboardOverviewContent = lazy(() =>
+    loadDashboardOverviewContent().then((module) => ({
+        default: module.DashboardOverviewContent,
+    })),
+);
+const RiskCommitteeSection = lazy(() =>
+    import('@/components/dashboard/RiskCommitteeSection').then((module) => ({
+        default: module.RiskCommitteeSection,
+    })),
+);
+const IctCommitteeSection = lazy(() =>
+    import('@/components/dashboard/IctCommitteeSection').then((module) => ({
+        default: module.IctCommitteeSection,
+    })),
+);
 
 // `?view=` addresses the active dashboard tab (issue #64). Overview is the
 // canonical default (no param). A requested view is honored only when the user
@@ -163,7 +182,7 @@ function DashboardPageContent({ isExporting, exportError, onExport }: DashboardP
     const [searchParams, setSearchParams] = useSearchParams();
     const { filters } = useDashboardFilters();
     const authz = useAuthz();
-    const { t } = useTranslation('dashboard');
+    const { t, i18n } = useTranslation('dashboard');
     const format = useFormat();
     const { t: tCommon } = useTranslation('common');
 
@@ -205,6 +224,17 @@ function DashboardPageContent({ isExporting, exportError, onExport }: DashboardP
             setSearchParams(next, { replace: true });
         }
     }, [requestedView, activeView, searchParams, setSearchParams]);
+
+    // Download the overview i18n namespace (`kris`) and lazy chart/overview
+    // chunks in parallel with `/api/v1/dashboard/overview` rather than waiting
+    // for the loading early-return below to clear.
+    useEffect(() => {
+        if (activeView !== 'overview') return;
+        if (typeof i18n?.loadNamespaces === 'function') {
+            void i18n.loadNamespaces([...OVERVIEW_NAMESPACES]);
+        }
+        void loadDashboardOverviewContent().catch(() => undefined);
+    }, [activeView, i18n]);
 
     const {
         drillthrough,
@@ -279,51 +309,67 @@ function DashboardPageContent({ isExporting, exportError, onExport }: DashboardP
     // The view tabs (and their panel) render only when a committee view exists.
     const showViewTabs = canViewRiskCommittee || canViewIctCommittee;
     const viewContent = activeView === 'risk-committee' ? (
-        <RiskCommitteeSection />
+        <Suspense fallback={<DashboardLoadingState label={t('loading')} />}>
+            <RiskCommitteeSection />
+        </Suspense>
     ) : activeView === 'ict-committee' ? (
-        <IctCommitteeSection />
+        <RouteNamespaces
+            namespaces={ICT_COMMITTEE_NAMESPACES}
+            fallback={<DashboardLoadingState label={t('loading')} />}
+        >
+            <Suspense fallback={<DashboardLoadingState label={t('loading')} />}>
+                <IctCommitteeSection />
+            </Suspense>
+        </RouteNamespaces>
     ) : (
-        <DashboardOverviewContent
-            drillthrough={drillthrough}
-            breachHistoryTitle={t('sections.kri_breach_history')}
-            breachTrends={breachTrends}
-            canReadIssues={canViewIssueMetrics}
-            canUseDepartmentFilter={canUseDepartmentFilter}
-            canReadDepartments={authz.canReadDepartments}
-            categoryAnalyticsTitle={t('sections.control_analytics')}
-            controlExecutionTitle={t('sections.control_execution_trends')}
-            departmentMetrics={departmentMetrics}
-            departmentVisibilityTitle={t('sections.departmental_visibility')}
-            grossDistribution={grossDistribution}
-            grossMatrixTitle={t('sections.gross_risk_matrix')}
-            historicalTitle={t('sections.time_series_analysis')}
-            issueAging={issueAging}
-            issueAgingTitle={t('issues.summary.open_by_age')}
-            issueSeverity={issueSeverity}
-            issueSeverityTitle={t('issues.summary.open_by_severity')}
-            issueSummary={issueSummary}
-            netDistribution={netDistribution}
-            netMatrixTitle={t('sections.net_risk_matrix')}
-            noExecutionHistoryLabel={t('sections.no_execution_history')}
-            onGrossCellClick={(probability, impact) =>
-                setSelectedCell({ probability, impact, riskType: 'gross' })
-            }
-            onNetCellClick={(probability, impact) =>
-                setSelectedCell({ probability, impact, riskType: 'net' })
-            }
-            onRiskModalClose={() => setSelectedCell(null)}
-            riskCreationTitle={t('sections.risk_creation_trends')}
-            riskModal={{
-                impact: selectedCell?.impact ?? 0,
-                isOpen: selectedCell !== null,
-                probability: selectedCell?.probability ?? 0,
-                riskType: selectedCell?.riskType ?? 'net',
-            }}
-            riskTrends={riskTrends}
-            stats={stats}
-            summary={summary}
-            trends={trends}
-        />
+        <RouteNamespaces
+            namespaces={OVERVIEW_NAMESPACES}
+            fallback={<DashboardLoadingState label={t('loading')} />}
+        >
+            <Suspense fallback={<DashboardLoadingState label={t('loading')} />}>
+                <DashboardOverviewContent
+                    drillthrough={drillthrough}
+                    breachHistoryTitle={t('sections.kri_breach_history')}
+                    breachTrends={breachTrends}
+                    canReadIssues={canViewIssueMetrics}
+                    canUseDepartmentFilter={canUseDepartmentFilter}
+                    canReadDepartments={authz.canReadDepartments}
+                    categoryAnalyticsTitle={t('sections.control_analytics')}
+                    controlExecutionTitle={t('sections.control_execution_trends')}
+                    departmentMetrics={departmentMetrics}
+                    departmentVisibilityTitle={t('sections.departmental_visibility')}
+                    grossDistribution={grossDistribution}
+                    grossMatrixTitle={t('sections.gross_risk_matrix')}
+                    historicalTitle={t('sections.time_series_analysis')}
+                    issueAging={issueAging}
+                    issueAgingTitle={t('issues.summary.open_by_age')}
+                    issueSeverity={issueSeverity}
+                    issueSeverityTitle={t('issues.summary.open_by_severity')}
+                    issueSummary={issueSummary}
+                    netDistribution={netDistribution}
+                    netMatrixTitle={t('sections.net_risk_matrix')}
+                    noExecutionHistoryLabel={t('sections.no_execution_history')}
+                    onGrossCellClick={(probability, impact) =>
+                        setSelectedCell({ probability, impact, riskType: 'gross' })
+                    }
+                    onNetCellClick={(probability, impact) =>
+                        setSelectedCell({ probability, impact, riskType: 'net' })
+                    }
+                    onRiskModalClose={() => setSelectedCell(null)}
+                    riskCreationTitle={t('sections.risk_creation_trends')}
+                    riskModal={{
+                        impact: selectedCell?.impact ?? 0,
+                        isOpen: selectedCell !== null,
+                        probability: selectedCell?.probability ?? 0,
+                        riskType: selectedCell?.riskType ?? 'net',
+                    }}
+                    riskTrends={riskTrends}
+                    stats={stats}
+                    summary={summary}
+                    trends={trends}
+                />
+            </Suspense>
+        </RouteNamespaces>
     );
 
     return (

@@ -14,7 +14,11 @@ from app.models import ApprovalRequest, ApprovalResourceType, Control, Risk, Use
 from app.schemas.risk import RiskStatusEnum
 
 from .constants import EDITABLE_FIELDS
-from .helpers import apply_whitelisted_pending_changes, missing_resource_auto_rejection
+from .helpers import (
+    apply_whitelisted_pending_changes,
+    archived_resource_auto_rejection,
+    missing_resource_auto_rejection,
+)
 from .results import SideEffectResult
 
 logger = logging.getLogger("app.services.approval_execution_service")
@@ -72,7 +76,10 @@ async def _apply_edit_risk_control(
         risk = risk_result.scalar_one_or_none()
         if not risk:
             return missing_resource_auto_rejection(approval, resource_label="Risk", logger=logger)
+        if risk.is_archived:
+            return archived_resource_auto_rejection(approval, resource_label="Risk", logger=logger)
         if risk:
+            previous_owner_id = risk.owner_id
             allowed_fields = EDITABLE_FIELDS.get("risk", set())
             field_changes = await apply_whitelisted_pending_changes(
                 db,
@@ -110,6 +117,15 @@ async def _apply_edit_risk_control(
                 if risk.net_score != old_net_score:
                     risk_applied_changes["net_score"] = {"old": old_net_score, "new": risk.net_score}
 
+            if "owner_id" in risk_applied_changes and risk.owner_id != previous_owner_id and risk.owner_id is not None:
+                from app.services._risk_questionnaires import sync_open_questionnaire_owner
+
+                await sync_open_questionnaire_owner(
+                    db,
+                    risk_id=risk.id,
+                    new_owner_id=risk.owner_id,
+                )
+
             if risk_applied_changes:
                 await risk_updated(
                     db,
@@ -126,6 +142,8 @@ async def _apply_edit_risk_control(
         control = control_result.scalar_one_or_none()
         if not control:
             return missing_resource_auto_rejection(approval, resource_label="Control", logger=logger)
+        if control.is_archived:
+            return archived_resource_auto_rejection(approval, resource_label="Control", logger=logger)
         if control:
             allowed_fields = EDITABLE_FIELDS.get("control", set())
             field_changes = await apply_whitelisted_pending_changes(

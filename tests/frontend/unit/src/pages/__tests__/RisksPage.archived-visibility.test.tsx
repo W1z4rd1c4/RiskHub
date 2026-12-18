@@ -239,7 +239,7 @@ describe('RisksPage archived visibility', () => {
         await screen.findByText('Active Risk');
         expect(screen.queryByText('Archived Risk')).not.toBeInTheDocument();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-trigger'));
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-option-archived'));
 
@@ -283,7 +283,7 @@ describe('RisksPage archived visibility', () => {
         expect(await screen.findByText('Query A Risk')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'New risk' })).toBeInTheDocument();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-trigger'));
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-option-archived'));
 
@@ -321,7 +321,7 @@ describe('RisksPage archived visibility', () => {
         );
 
         await renderWithRoute('/risks?q=claims&page=3&source=audit#group-heading');
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByText('Active Risk'));
 
         expect(await screen.findByTestId('location')).toHaveTextContent(
@@ -376,7 +376,7 @@ describe('RisksPage archived visibility', () => {
         const workingSet = '/departments/7?tab=risks&q=payments&page=3&source=audit#group-heading';
 
         await renderDepartmentRiskJourney(workingSet);
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByText('Department Risk'));
         await screen.findByRole('heading', { name: 'Department Risk' });
         await uiUser.click(screen.getByRole('button', { name: /back to risks/i }));
@@ -398,7 +398,7 @@ describe('RisksPage archived visibility', () => {
         const original = '/risks?ict_linked=true&page=3&source=audit#group-heading';
 
         await renderWithRoute(original);
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByTestId('semantic-filter-remove-ict_linked'));
 
         expect(screen.getByTestId('location')).toHaveTextContent('/risks?source=audit#group-heading');
@@ -425,7 +425,7 @@ describe('RisksPage archived visibility', () => {
 
         expect(await screen.findByTestId('location')).toHaveTextContent('/risks?source=review&page=4');
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('button', { name: 'browser back' }));
         expect(screen.getByTestId('location')).toHaveTextContent('/risks?source=before');
     });
@@ -441,7 +441,7 @@ describe('RisksPage archived visibility', () => {
         if(department) await renderDepartmentRiskJourney('/departments/7'+query+'&tab=risks');
         else await renderWithRoute('/risks'+query);
         expect(await screen.findByText('Configured Risk level: High')).toBeVisible();
-        const user=userEvent.setup();
+        const user=userEvent.setup({ delay: null });
         await user.click(await screen.findByRole('button',{name:/export/i}));
         await user.click(screen.getByTestId('export-purpose-point-in-time'));
         expect(screen.getByText(/Snapshot export cannot apply the configured Risk criterion: High/)).toBeVisible();

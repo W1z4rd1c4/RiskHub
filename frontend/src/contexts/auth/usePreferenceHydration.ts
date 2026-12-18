@@ -9,6 +9,7 @@ export function usePreferenceHydration(initialReady: boolean) {
     const [isPreferencesHydrated, setIsPreferencesHydrated] = useState(initialReady);
     const hydrationControllerRef = useRef<AbortController | null>(null);
     const hydrationPrincipalRef = useRef<number | null>(null);
+    const hydratedSessionRef = useRef<{ generation: number; principalId: number } | null>(null);
 
     useEffect(() => {
         if (
@@ -19,7 +20,14 @@ export function usePreferenceHydration(initialReady: boolean) {
             hydrationControllerRef.current = null;
             hydrationPrincipalRef.current = null;
         }
+        if (
+            hydratedSessionRef.current !== null
+            && hydratedSessionRef.current.principalId !== principalId
+        ) {
+            hydratedSessionRef.current = null;
+        }
         if (principalId === null) {
+            hydratedSessionRef.current = null;
             setIsPreferencesHydrated(true);
         }
     }, [principalId]);
@@ -29,6 +37,7 @@ export function usePreferenceHydration(initialReady: boolean) {
             hydrationControllerRef.current?.abort();
             hydrationControllerRef.current = null;
             hydrationPrincipalRef.current = null;
+            hydratedSessionRef.current = null;
         };
     }, []);
 
@@ -37,10 +46,27 @@ export function usePreferenceHydration(initialReady: boolean) {
     }, []);
 
     const hydratePreferences = useCallback(async () => {
+        const owner = getSessionOwnershipSnapshot();
+        if (owner.principalId === null) {
+            hydratedSessionRef.current = null;
+            markPreferencesReady(true);
+            return;
+        }
+        if (
+            hydratedSessionRef.current !== null
+            && hydratedSessionRef.current.generation === owner.generation
+            && hydratedSessionRef.current.principalId === owner.principalId
+        ) {
+            return;
+        }
         hydrationControllerRef.current?.abort();
         const controller = new AbortController();
         hydrationControllerRef.current = controller;
-        hydrationPrincipalRef.current = getSessionOwnershipSnapshot().principalId;
+        hydrationPrincipalRef.current = owner.principalId;
+        hydratedSessionRef.current = {
+            generation: owner.generation,
+            principalId: owner.principalId,
+        };
         markPreferencesReady(false);
 
         try {

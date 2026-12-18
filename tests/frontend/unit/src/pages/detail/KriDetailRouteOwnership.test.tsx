@@ -319,4 +319,30 @@ describe('KRI detail route ownership', () => {
         expect(await screen.findByRole('button', { name: 'history:200' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'history:100' })).not.toBeInTheDocument();
     });
+
+    it('starts KRI history fetch in parallel with getKRI using the URL kriId', async () => {
+        const kriDeferred = deferred<ReturnType<typeof kri>>();
+        getKriMock.mockReturnValueOnce(kriDeferred.promise);
+        getHistoryMock.mockResolvedValueOnce({ items: [], total: 0 });
+        getRiskMock.mockResolvedValue({ id: 10, name: 'Risk 10' });
+
+        const router = createMemoryRouter([
+            { path: '/kris/:id', element: <KRIDetailPage /> },
+        ], { initialEntries: ['/kris/1'] });
+        render(<QueryClientProvider client={createTestQueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
+
+        await waitFor(() => {
+            expect(getKriMock).toHaveBeenCalledTimes(1);
+            expect(getHistoryMock).toHaveBeenCalledTimes(1);
+        });
+        expect(getHistoryMock.mock.calls[0]?.[0]).toBe(1);
+
+        await act(async () => {
+            kriDeferred.resolve(kri(1));
+            await Promise.resolve();
+        });
+        expect(await screen.findByRole('heading', { name: 'KRI 1' })).toBeInTheDocument();
+        // Settling getKRI must not trigger a duplicate history refetch.
+        expect(getHistoryMock).toHaveBeenCalledTimes(1);
+    });
 });

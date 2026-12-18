@@ -34,6 +34,7 @@ async def linked_controls(db_session, test_department, test_role_employee):
         process="Finance",
         description="Restricted risk details",
         status="active",
+        created_at=utc_now() - timedelta(days=5),
     )
     visible = Risk(
         risk_id_code="VISIBLE-RISK-001",
@@ -43,9 +44,16 @@ async def linked_controls(db_session, test_department, test_role_employee):
         process="Operations",
         description="Visible risk details",
         status="active",
+        created_at=utc_now() - timedelta(days=5),
     )
     controls = {
-        name: Control(name=name, description="Readable control", department_id=test_department.id, status="active")
+        name: Control(
+            name=name,
+            description="Readable control",
+            department_id=test_department.id,
+            status="active",
+            created_at=utc_now() - timedelta(days=5),
+        )
         for name in ("Hidden only", "Mixed links", "Visible only", "Unlinked")
     }
     db_session.add_all([hidden, visible, *controls.values()])

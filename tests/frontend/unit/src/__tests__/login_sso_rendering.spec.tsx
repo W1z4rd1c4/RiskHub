@@ -99,7 +99,7 @@ describe('LoginPage (SSO + demo modes)', () => {
       }),
     );
 
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderLogin('/login?returnTo=%2Frisks');
 
     const button = await screen.findByRole('button', { name: /microsoft/i });

@@ -24,7 +24,7 @@ from app.core.audit import risk as audit_risk
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.permissions import visible_risk_ids
 from app.core.security import check_permission
-from app.models import Process, Risk, RiskAssetLink, RiskProcessLink, User
+from app.models import Asset, Process, Risk, RiskAssetLink, RiskProcessLink, User
 from app.schemas.risk import (
     RiskAssetLinkCreate,
     RiskAssetLinkRead,
@@ -47,9 +47,9 @@ from app.services._governed_mutations import (
 from app.services.transaction_boundary import commit_service_boundary
 
 from .asset_apply import apply_asset_relationship
-from .asset_policy import assert_asset_readable, can_read_asset_record, load_asset
+from .asset_policy import assert_asset_readable, asset_visibility_clause, can_read_asset_record, load_asset
 from .derivation import process_display_name
-from .policy import load_process
+from .policy import assert_process_readable, load_process, process_visibility_clause
 from .threat_links import require_risk_end_access
 
 
@@ -93,13 +93,19 @@ def _serialize_risk_asset_link(
     )
 
 
-async def _process_names_by_id(db: AsyncSession, process_ids: set[int]) -> dict[int, str]:
-    """Workbook display names (l1 [– l2]) for the Process end of link rows."""
+async def _visible_process_names(
+    db: AsyncSession, current_user: User, process_ids: set[int]
+) -> dict[int, str]:
+    """Workbook display names (l1 [– l2]) for the caller-visible Process slice."""
     if not process_ids:
         return {}
-    rows = await db.execute(
-        select(Process.id, Process.l1_process, Process.l2_subprocess).where(Process.id.in_(process_ids))
+    query = select(Process.id, Process.l1_process, Process.l2_subprocess).where(
+        Process.id.in_(process_ids)
     )
+    visibility_clause = process_visibility_clause(current_user)
+    if visibility_clause is not None:
+        query = query.where(visibility_clause)
+    rows = await db.execute(query)
     return {process_id: process_display_name(l1, l2) for process_id, l1, l2 in rows.all()}
 
 
@@ -131,20 +137,23 @@ async def list_risk_process_links(
         select(RiskProcessLink).where(RiskProcessLink.risk_id == risk_id).order_by(RiskProcessLink.id)
     )
     links = list(result.scalars().all())
-    process_names = await _process_names_by_id(db, {link.process_id for link in links})
+    process_names = await _visible_process_names(
+        db, current_user, {link.process_id for link in links}
+    )
     blocked_process_ids = await active_governed_process_mutation_ids(
-        db, process_ids={link.process_id for link in links}
+        db, process_ids=set(process_names)
     )
     return [
         _serialize_risk_process_link(
             link,
             current_user,
-            process_name=process_names.get(link.process_id),
+            process_name=process_names[link.process_id],
             risk_id_code=risk.risk_id_code,
             risk_name=risk.name,
             process_business_edit_blocked=link.process_id in blocked_process_ids,
         )
         for link in links
+        if link.process_id in process_names
     ]
 
 
@@ -160,13 +169,13 @@ async def list_process_risk_links(
     a dept-scoped user sees only the linked Risks the Risk register itself
     would show them.
     """
-    if not check_permission(current_user, "processes", "read"):
-        raise AuthorizationError("Permission denied: processes:read")
     if not check_permission(current_user, "risks", "read"):
         raise AuthorizationError("Permission denied: risks:read")
-    process = await load_process(db, process_id)
-    if not process:
-        raise NotFoundError("Process not found")
+    process = await assert_process_readable(
+        db,
+        process_id=process_id,
+        current_user=current_user,
+    )
 
     result = await db.execute(
         select(RiskProcessLink).where(RiskProcessLink.process_id == process_id).order_by(RiskProcessLink.id)
@@ -365,13 +374,15 @@ async def list_risk_asset_links(
     )
     result = await db.execute(select(RiskAssetLink).where(RiskAssetLink.risk_id == risk_id).order_by(RiskAssetLink.id))
     links = list(result.scalars().all())
-    readable_assets = [
-        asset
-        for link in links
-        if (asset := await load_asset(db, link.asset_id)) is not None and can_read_asset_record(current_user, asset)
-    ]
-    readable_asset_ids = {asset.id for asset in readable_assets}
-    asset_names = {asset.id: asset.name for asset in readable_assets}
+    asset_ids = {link.asset_id for link in links}
+    asset_names: dict[int, str] = {}
+    if asset_ids:
+        asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(asset_ids))
+        asset_clause = asset_visibility_clause(current_user)
+        if asset_clause is not None:
+            asset_query = asset_query.where(asset_clause)
+        asset_names = {row_id: name for row_id, name in (await db.execute(asset_query)).all()}
+    readable_asset_ids = set(asset_names)
     return [
         _serialize_risk_asset_link(
             link,

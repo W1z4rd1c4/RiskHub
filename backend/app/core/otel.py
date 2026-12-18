@@ -137,3 +137,16 @@ def configure_opentelemetry(
         return False
     configure_exporter(normalize_otlp_traces_endpoint(endpoint), settings.otel_service_name)
     return True
+
+
+def shutdown_opentelemetry() -> None:
+    """Flush and shut down the active OpenTelemetry tracer provider if installed."""
+    try:
+        from opentelemetry import trace
+    except ModuleNotFoundError:
+        return
+
+    provider = trace.get_tracer_provider()
+    shutdown = getattr(provider, "shutdown", None)
+    if callable(shutdown):
+        shutdown()

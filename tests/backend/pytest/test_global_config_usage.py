@@ -936,3 +936,389 @@ async def test_config_cache_prevents_repeated_queries(
     clear_config_cache()
     result3 = await get_config_value(db_session, "cached_key", "cached_default")
     assert result3 == "db_value"
+
+
+@pytest.mark.asyncio
+async def test_get_config_values_batches_multiple_keys_in_one_query(
+    db_session: AsyncSession,
+    async_engine: AsyncEngine,
+):
+    from app.services._config.lookup import get_config_values, get_risk_thresholds
+
+    await _seed_risk_threshold_configs(db_session, medium=6, high=11, critical=18)
+    executed_sql: list[str] = []
+
+    def _capture(_conn, clauseelement, _multiparams, _params, _execution_options):
+        executed_sql.append(str(clauseelement))
+
+    event.listen(async_engine.sync_engine, "before_execute", _capture)
+    try:
+        thresholds = await get_risk_thresholds(db_session)
+        cold_queries = [stmt for stmt in executed_sql if "global_config" in stmt]
+        executed_sql.clear()
+        batched = await get_config_values(
+            db_session,
+            {
+                "medium_risk_min_net_score": 5,
+                "high_risk_min_net_score": 10,
+                "missing_batch_key": 99,
+            },
+        )
+        warm_plus_missing_queries = [stmt for stmt in executed_sql if "global_config" in stmt]
+    finally:
+        event.remove(async_engine.sync_engine, "before_execute", _capture)
+
+    assert thresholds == (6, 11, 18)
+    assert len(cold_queries) == 1
+    assert batched == {
+        "medium_risk_min_net_score": 6,
+        "high_risk_min_net_score": 11,
+        "missing_batch_key": 99,
+    }
+    assert len(warm_plus_missing_queries) == 1
+
+
+@pytest.mark.asyncio
+async def test_config_cache_invalidates_across_workers_via_redis_epoch(
+    db_session: AsyncSession,
+):
+    import fakeredis.aioredis
+
+    from app.services._config import lookup
+
+    redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    lookup.configure_config_cache_redis(redis)
+    try:
+        config = GlobalConfig(
+            key="epoch_test_key",
+            value="10",
+            value_type="int",
+            category="test",
+            display_name="Epoch Test",
+        )
+        db_session.add(config)
+        await db_session.commit()
+
+        assert await get_config_value(db_session, "epoch_test_key", 0) == 10
+
+        # Mutate DB directly and simulate another worker bumping the shared Redis epoch.
+        config.value = "25"
+        await db_session.commit()
+        await redis.incr(lookup._REDIS_EPOCH_KEY)
+
+        assert await get_config_value(db_session, "epoch_test_key", 0) == 25
+
+        # Calling invalidate_config_cache bumps epoch and clears local cache cleanly.
+        config.value = "40"
+        await db_session.commit()
+        await lookup.invalidate_config_cache(redis)
+        assert await get_config_value(db_session, "epoch_test_key", 0) == 40
+    finally:
+        lookup.configure_config_cache_redis(None)
+        await redis.aclose()
+
+
+def test_ttl_cache_set_uses_single_deepcopy_and_isolates_cached_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    from copy import deepcopy as real_deepcopy
+
+    from app.core import ttl_cache as ttl_cache_module
+
+    copy_calls = 0
+
+    def _counting_deepcopy(value, memo=None):
+        nonlocal copy_calls
+        copy_calls += 1
+        return real_deepcopy(value, memo)
+
+    monkeypatch.setattr(ttl_cache_module, "deepcopy", _counting_deepcopy)
+    cache = ttl_cache_module.TTLCache[dict[str, list[int]]](ttl_seconds=60, max_entries=10)
+    payload = {"items": [1, 2]}
+
+    returned = cache.set("k", payload)
+    assert copy_calls == 1
+    returned["items"].append(3)
+    assert cache.get("k") == {"items": [1, 2]}
+    assert copy_calls == 2
+
+
+@pytest.mark.asyncio
+async def test_config_cache_missing_sentinel_does_not_poison_different_defaults(
+    db_session: AsyncSession,
+    async_engine: AsyncEngine,
+):
+    """Absent keys cache a private sentinel so callers with different defaults get their own default with 0 DB hits."""
+    from app.services._config.lookup import get_config_values
+
+    executed_sql: list[str] = []
+
+    def _capture(_conn, clauseelement, _multiparams, _params, _execution_options):
+        executed_sql.append(str(clauseelement))
+
+    event.listen(async_engine.sync_engine, "before_execute", _capture)
+    try:
+        first = await get_config_value(db_session, "absent_sentinel_key", "default_a")
+        cold_queries = [stmt for stmt in executed_sql if "global_config" in stmt]
+        executed_sql.clear()
+        second = await get_config_value(db_session, "absent_sentinel_key", "default_b")
+        third = await get_config_values(db_session, {"absent_sentinel_key": 999})
+        warm_queries = [stmt for stmt in executed_sql if "global_config" in stmt]
+    finally:
+        event.remove(async_engine.sync_engine, "before_execute", _capture)
+
+    assert first == "default_a"
+    assert second == "default_b"
+    assert third == {"absent_sentinel_key": 999}
+    assert len(cold_queries) == 1
+    assert warm_queries == []
+
+
+@pytest.mark.asyncio
+async def test_config_cache_generation_prevents_stale_writeback_across_invalidation(
+    db_session: AsyncSession,
+):
+    """A read whose DB query overlaps an invalidation must not repopulate the cache with stale data."""
+    from app.services._config import lookup
+
+    config = GlobalConfig(
+        key="race_config_key",
+        value="10",
+        value_type="int",
+        category="test",
+        display_name="Race Config",
+    )
+    db_session.add(config)
+    await db_session.commit()
+
+    class _StaleScalarResult:
+        def __init__(self, row: GlobalConfig) -> None:
+            self._row = row
+
+        def scalar_one_or_none(self) -> GlobalConfig:
+            return self._row
+
+        def scalars(self) -> "_StaleScalarResult":
+            return self
+
+        def all(self) -> list[GlobalConfig]:
+            return [self._row]
+
+    class _OverlappingInvalidationSession:
+        def __init__(self, inner: AsyncSession, *, next_value: str) -> None:
+            self._inner = inner
+            self._next_value = next_value
+
+        async def execute(self, statement):
+            stale_snapshot = GlobalConfig(
+                key=config.key,
+                value=config.value,
+                value_type=config.value_type,
+                category=config.category,
+                display_name=config.display_name,
+            )
+            await self._inner.execute(statement)
+            # Simulate concurrent commit + invalidation finishing while this read was in flight.
+            config.value = self._next_value
+            await self._inner.commit()
+            await lookup.invalidate_config_cache()
+            return _StaleScalarResult(stale_snapshot)
+
+    # 1. get_config_value
+    clear_config_cache()
+    stale_val = await lookup.get_config_value(
+        _OverlappingInvalidationSession(db_session, next_value="20"),
+        "race_config_key",
+        0,
+    )
+    assert stale_val == 10
+    assert "race_config_key" not in lookup._config_cache
+    assert "race_config_key" not in lookup._config_entry_cache
+    assert await lookup.get_config_value(db_session, "race_config_key", 0) == 20
+
+    # 2. get_config_values
+    clear_config_cache()
+    stale_batch = await lookup.get_config_values(
+        _OverlappingInvalidationSession(db_session, next_value="30"),
+        {"race_config_key": 0},
+    )
+    assert stale_batch == {"race_config_key": 20}
+    assert "race_config_key" not in lookup._config_cache
+    assert "race_config_key" not in lookup._config_entry_cache
+    assert await lookup.get_config_values(db_session, {"race_config_key": 0}) == {"race_config_key": 30}
+
+    # 3. get_config_entry
+    clear_config_cache()
+    stale_entry = await lookup.get_config_entry(
+        _OverlappingInvalidationSession(db_session, next_value="40"),
+        "race_config_key",
+    )
+    assert stale_entry == (30, "int")
+    assert "race_config_key" not in lookup._config_entry_cache
+    assert "race_config_key" not in lookup._config_cache
+    assert await lookup.get_config_entry(db_session, "race_config_key") == (40, "int")
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_runtime_services_wires_config_cache_redis(monkeypatch: pytest.MonkeyPatch):
+    """bootstrap_runtime_services attaches app.state.redis to config cache invalidation."""
+    import fakeredis.aioredis
+    from fastapi import FastAPI
+
+    from app import main
+    from app.core.config import Settings
+    from app.services._config import lookup
+
+    fake_redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+
+    async def _noop_scheduler() -> None:
+        return None
+
+    monkeypatch.setattr("app.core.redis_client.create_redis_client", lambda _settings: fake_redis)
+    monkeypatch.setattr(main, "start_scheduler_async", _noop_scheduler)
+
+    runtime_app = FastAPI()
+    runtime_app.state.settings = Settings(
+        _env_file=None,
+        debug=False,
+        secret_key="test-secret-key-32-chars-minimum-value",
+        redis_url="redis://localhost:6379/0",
+    )
+    try:
+        await main.bootstrap_runtime_services(runtime_app)
+        assert runtime_app.state.redis is fake_redis
+        assert lookup._configured_redis is fake_redis
+    finally:
+        lookup.configure_config_cache_redis(None)
+        await fake_redis.aclose()
+
+
+@pytest.mark.asyncio
+async def test_configure_config_cache_redis_clears_local_caches(db_session: AsyncSession):
+    """Attaching a Redis client evicts pre-existing local entries even when the remote epoch key is unset."""
+    import fakeredis.aioredis
+
+    from app.services._config import lookup
+
+    config = GlobalConfig(
+        key="configure_clear_key",
+        value="10",
+        value_type="int",
+        category="test",
+        display_name="Configure Clear Key",
+    )
+    db_session.add(config)
+    await db_session.commit()
+
+    fresh_redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    try:
+        lookup.configure_config_cache_redis(None)
+        assert await lookup.get_config_value(db_session, "configure_clear_key", 0) == 10
+        assert "configure_clear_key" in lookup._config_cache
+        assert "configure_clear_key" in lookup._config_entry_cache
+
+        config.value = "25"
+        await db_session.commit()
+
+        # Remote Redis has no epoch key yet (get -> None), matching _observed_redis_epoch=None.
+        # configure_config_cache_redis must clear local dicts immediately so stale values are not served.
+        lookup.configure_config_cache_redis(fresh_redis)
+        assert lookup._config_cache == {}
+        assert lookup._config_entry_cache == {}
+        assert await lookup.get_config_value(db_session, "configure_clear_key", 0) == 25
+    finally:
+        lookup.configure_config_cache_redis(None)
+        await fresh_redis.aclose()
+
+
+@pytest.mark.asyncio
+async def test_bump_redis_epoch_clears_concurrent_fills_and_blocks_in_flight_reads(
+    db_session: AsyncSession,
+):
+    """_bump_redis_epoch evicts fills that landed during await incr and invalidates in-flight DB reads."""
+    from app.services._config import lookup
+
+    config = GlobalConfig(
+        key="epoch_race_key",
+        value="10",
+        value_type="int",
+        category="test",
+        display_name="Epoch Race Key",
+    )
+    db_session.add(config)
+    await db_session.commit()
+
+    incr_entered = asyncio.Event()
+    allow_incr_return = asyncio.Event()
+
+    class _RacingRedis:
+        def __init__(self) -> None:
+            self.epoch = 1
+
+        async def get(self, _key: str) -> str:
+            return str(self.epoch)
+
+        async def incr(self, _key: str) -> int:
+            incr_entered.set()
+            await allow_incr_return.wait()
+            # Simulate both a concurrent fill landing before incr completes and a cross-worker jump.
+            lookup._config_cache["epoch_race_key"] = (10, 9_999_999_999.0)
+            lookup._config_entry_cache["epoch_race_key"] = ((10, "int"), 9_999_999_999.0)
+            self.epoch += 2
+            return self.epoch
+
+    class _StaleResult:
+        def __init__(self, row: GlobalConfig) -> None:
+            self._row = row
+
+        def scalar_one_or_none(self) -> GlobalConfig:
+            return self._row
+
+    in_flight_db_started = asyncio.Event()
+    allow_db_finish = asyncio.Event()
+
+    class _SlowReadSession:
+        async def execute(self, _statement):
+            stale_row = GlobalConfig(
+                key="epoch_race_key",
+                value="10",
+                value_type="int",
+                category="test",
+                display_name="Epoch Race Key",
+            )
+            in_flight_db_started.set()
+            await allow_db_finish.wait()
+            return _StaleResult(stale_row)
+
+    racing_redis = _RacingRedis()
+    try:
+        lookup.configure_config_cache_redis(racing_redis)
+        assert await lookup.get_config_value(db_session, "epoch_race_key", 0) == 10
+
+        # Mutate DB to new value and start invalidation; pause inside await incr(...).
+        config.value = "99"
+        await db_session.commit()
+        invalidation_task = asyncio.create_task(lookup.invalidate_config_cache(racing_redis))
+        await incr_entered.wait()
+
+        # Start an in-flight DB read while incr(...) is suspended so it captures the pre-return generation.
+        stale_read_task = asyncio.create_task(
+            lookup.get_config_value(_SlowReadSession(), "epoch_race_key", 0, redis=racing_redis)
+        )
+        await in_flight_db_started.wait()
+
+        # Finish incr(...): _bump_redis_epoch must evict the concurrent fill AND bump _cache_generation.
+        allow_incr_return.set()
+        await invalidation_task
+        assert "epoch_race_key" not in lookup._config_cache
+        assert "epoch_race_key" not in lookup._config_entry_cache
+        assert lookup._observed_redis_epoch == "3"
+
+        # Now let the slow stale DB read complete; bumped _cache_generation must prevent stale writeback.
+        allow_db_finish.set()
+        assert await stale_read_task == 10
+        assert "epoch_race_key" not in lookup._config_cache
+        assert "epoch_race_key" not in lookup._config_entry_cache
+
+        assert await lookup.get_config_value(db_session, "epoch_race_key", 0) == 99
+    finally:
+        lookup.configure_config_cache_redis(None)
+

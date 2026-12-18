@@ -17,7 +17,7 @@ from app.schemas.approval_request import ApprovalRequestListResponse, ApprovalRe
 from app.services._governed_mutations import (
     any_governed_mutation_proposal_exists_clause,
     live_asset_resolver_approval_ids,
-    valid_asset_approval_ids,
+    valid_asset_approvals,
     valid_extended_process_approval_ids,
 )
 from app.services._ict_register_lifecycle.policy import can_use_process_assignment_lookup
@@ -120,6 +120,34 @@ async def list_approval_queue_page(
     q: str | None = None,
 ) -> ApprovalRequestListResponse:
     tier = approval_privilege_tier(current_user)
+    queue_logger.info(
+        (
+            f"List approvals: user={current_user.id} can_resolve={tier.is_privileged} "
+            f"filter={status_filter} my={my_requests}"
+        )
+    )
+    if status_filter == ApprovalStatusEnum.pending and not my_requests:
+        pending_query = await build_visible_pending_approvals_query(
+            db,
+            current_user=current_user,
+            resource_type=ApprovalResourceType(resource_type.value) if resource_type else None,
+        )
+        search_clause = _approval_queue_search_clause(q)
+        if search_clause is not None:
+            pending_query = pending_query.where(search_clause)
+        count_query = select(func.count()).select_from(pending_query.order_by(None).subquery())
+        total = (await db.execute(count_query)).scalar() or 0
+        result = await db.execute(pending_query.options(*_projection_load_options()).offset(skip).limit(limit))
+        approvals = list(result.scalars().all())
+        return await _project_approval_queue_page(
+            db=db,
+            approvals=approvals,
+            total=total,
+            skip=skip,
+            limit=limit,
+            current_user=current_user,
+        )
+
     candidate_statuses: tuple[ApprovalStatus, ...] | None
     if status_filter == ApprovalStatusEnum.pending:
         candidate_statuses = (
@@ -130,18 +158,15 @@ async def list_approval_queue_page(
         candidate_statuses = (ApprovalStatus(status_filter.value.upper()),)
     else:
         candidate_statuses = None
-    valid_extended_ids = (
-        frozenset()
-        if status_filter == ApprovalStatusEnum.pending and not my_requests
-        else await valid_extended_process_approval_ids(
-            db,
-            approval_statuses=candidate_statuses,
-        )
-    )
-    valid_asset_ids = await valid_asset_approval_ids(
+    valid_extended_ids = await valid_extended_process_approval_ids(
         db,
         approval_statuses=candidate_statuses,
     )
+    valid_asset_proposals = await valid_asset_approvals(
+        db,
+        approval_statuses=candidate_statuses,
+    )
+    valid_asset_ids = frozenset(valid_asset_proposals)
     valid_vendor_proposals = await valid_vendor_approvals(
         db,
         approval_statuses=candidate_statuses,
@@ -157,10 +182,14 @@ async def list_approval_queue_page(
         asset_governed,
         ApprovalRequest.requested_by_id == current_user.id,
     )
-    live_asset_resolver_ids = await live_asset_resolver_approval_ids(
-        db,
-        current_user=current_user,
-        approval_statuses=candidate_statuses,
+    live_asset_resolver_ids = (
+        frozenset()
+        if my_requests
+        else await live_asset_resolver_approval_ids(
+            db,
+            current_user=current_user,
+            proposals=valid_asset_proposals,
+        )
     )
     asset_resolver = ApprovalRequest.id.in_(tuple(live_asset_resolver_ids)) if live_asset_resolver_ids else false()
     vendor_governed = (
@@ -172,10 +201,14 @@ async def list_approval_queue_page(
         vendor_governed,
         ApprovalRequest.requested_by_id == current_user.id,
     )
-    live_vendor_resolver_ids = await live_vendor_resolver_approval_ids(
-        db,
-        current_user=current_user,
-        proposals=valid_vendor_proposals,
+    live_vendor_resolver_ids = (
+        frozenset()
+        if my_requests
+        else await live_vendor_resolver_approval_ids(
+            db,
+            current_user=current_user,
+            proposals=valid_vendor_proposals,
+        )
     )
     vendor_resolver = (
         ApprovalRequest.id.in_(tuple(live_vendor_resolver_ids))
@@ -191,26 +224,23 @@ async def list_approval_queue_page(
         threat_governed,
         ApprovalRequest.requested_by_id == current_user.id,
     )
-    live_threat_resolver_ids = await live_threat_resolver_approval_ids(
-        db,
-        current_user=current_user,
-        proposals=valid_threat_proposals,
+    live_threat_resolver_ids = (
+        frozenset()
+        if my_requests
+        else await live_threat_resolver_approval_ids(
+            db,
+            current_user=current_user,
+            proposals=valid_threat_proposals,
+        )
     )
     threat_resolver = (
         ApprovalRequest.id.in_(tuple(live_threat_resolver_ids))
         if live_threat_resolver_ids
         else false()
     )
-    queue_logger.info(
-        (
-            f"List approvals: user={current_user.id} can_resolve={tier.is_privileged} "
-            f"filter={status_filter} my={my_requests}"
-        )
-    )
     base_query = select(ApprovalRequest)
     is_privileged = tier.is_privileged
     if my_requests:
-        governed_process = governed_process_approval_exists_clause(valid_extended_ids)
         any_proposal = any_governed_mutation_proposal_exists_clause()
         base_query = base_query.where(
             or_(
@@ -224,7 +254,7 @@ async def list_approval_queue_page(
                 threat_requester,
             )
         )
-    elif status_filter != ApprovalStatusEnum.pending:
+    else:
         governed_process = governed_process_approval_exists_clause(valid_extended_ids)
         any_proposal = any_governed_mutation_proposal_exists_clause()
         if is_privileged:
@@ -266,31 +296,9 @@ async def list_approval_queue_page(
 
     if status_filter:
         if status_filter == ApprovalStatusEnum.pending:
-            if my_requests:
-                base_query = base_query.where(
-                    ApprovalRequest.status.in_([ApprovalStatus.PENDING, ApprovalStatus.PENDING_PRIVILEGED])
-                )
-            else:
-                pending_query = await build_visible_pending_approvals_query(
-                    db,
-                    current_user=current_user,
-                    resource_type=ApprovalResourceType(resource_type.value) if resource_type else None,
-                )
-                search_clause = _approval_queue_search_clause(q)
-                if search_clause is not None:
-                    pending_query = pending_query.where(search_clause)
-                count_query = select(func.count()).select_from(pending_query.order_by(None).subquery())
-                total = (await db.execute(count_query)).scalar() or 0
-                result = await db.execute(pending_query.options(*_projection_load_options()).offset(skip).limit(limit))
-                approvals = list(result.scalars().all())
-                return await _project_approval_queue_page(
-                    db=db,
-                    approvals=approvals,
-                    total=total,
-                    skip=skip,
-                    limit=limit,
-                    current_user=current_user,
-                )
+            base_query = base_query.where(
+                ApprovalRequest.status.in_([ApprovalStatus.PENDING, ApprovalStatus.PENDING_PRIVILEGED])
+            )
         else:
             base_query = base_query.where(ApprovalRequest.status == ApprovalStatus(status_filter.value.upper()))
     if resource_type:

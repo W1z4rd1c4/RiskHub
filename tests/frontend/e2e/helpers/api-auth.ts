@@ -3,12 +3,15 @@ const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 export interface DemoTokenOptions {
     email: string;
     fallbackUserIds?: number[];
+    forceRefresh?: boolean;
+    useCache?: boolean;
 }
 
 const DEMO_TOKEN_OPTIONS_BY_ACCOUNT_NAME: Record<string, DemoTokenOptions> = {
     'System Admin': { email: 'admin@riskhub.local', fallbackUserIds: [1] },
     'Anna Kowalski': { email: 'cro@riskhub.local', fallbackUserIds: [2] },
     'Petra Svobodová': { email: 'risk.manager@riskhub.local', fallbackUserIds: [3] },
+    'Klára Černá': { email: 'ciso@riskhub.local' },
     'Eva Králová': { email: 'ops.head@riskhub.local', fallbackUserIds: [4] },
     'Martin Procházka': { email: 'fin.head@riskhub.local', fallbackUserIds: [5] },
     'Tomáš Novotný': { email: 'it.head@riskhub.local', fallbackUserIds: [6] },
@@ -16,6 +19,82 @@ const DEMO_TOKEN_OPTIONS_BY_ACCOUNT_NAME: Record<string, DemoTokenOptions> = {
     'Lukáš Dvořák': { email: 'fin.analyst@riskhub.local', fallbackUserIds: [8] },
     'Barbora Němcová': { email: 'it.analyst@riskhub.local', fallbackUserIds: [9] },
 };
+
+const RISK_MANAGER_TOKEN_OPTIONS: DemoTokenOptions = {
+    email: 'risk.manager@riskhub.local',
+    fallbackUserIds: [3],
+};
+
+const TOKEN_EXPIRY_SAFETY_MARGIN_MS = 60_000;
+const DEFAULT_OPAQUE_TOKEN_TTL_MS = 10 * 60_000;
+
+interface CachedDemoToken {
+    token: string;
+    expiresAtMs: number;
+}
+
+const demoLoginConfigVerifiedByBaseUrl = new Set<string>();
+const demoTokenCache = new Map<string, CachedDemoToken>();
+const demoTokenInFlight = new Map<string, Promise<string>>();
+let cacheGeneration = 0;
+
+function shouldUseDemoTokenCache(useCache?: boolean): boolean {
+    return useCache === true;
+}
+
+function parseJwtExpiryMs(token: string): number | null {
+    const parts = token.split('.');
+    if (parts.length !== 3 || !parts[1]) {
+        return null;
+    }
+    try {
+        const decoded = Buffer.from(parts[1], 'base64url').toString('utf8');
+        const payload = JSON.parse(decoded) as { exp?: unknown };
+        if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+            return payload.exp * 1000;
+        }
+    } catch {
+        return null;
+    }
+    return null;
+}
+
+function resolveCachedExpiryMs(token: string, nowMs: number): number {
+    const jwtExpMs = parseJwtExpiryMs(token);
+    if (jwtExpMs !== null) {
+        return jwtExpMs - TOKEN_EXPIRY_SAFETY_MARGIN_MS;
+    }
+    return nowMs + DEFAULT_OPAQUE_TOKEN_TTL_MS;
+}
+
+function buildTokenCacheKey(apiBase: string, email: string): string {
+    return `${apiBase}::${email.trim().toLowerCase()}`;
+}
+
+/**
+ * Clear cached demo access tokens and preflight auth config state.
+ * Call in tests that intentionally invalidate sessions, revoke tokens, or reset auth mode.
+ */
+export function clearDemoTokenCache(email?: string): void {
+    cacheGeneration += 1;
+    if (email === undefined) {
+        demoTokenCache.clear();
+        demoTokenInFlight.clear();
+        demoLoginConfigVerifiedByBaseUrl.clear();
+        return;
+    }
+    const suffix = `::${email.trim().toLowerCase()}`;
+    for (const key of demoTokenCache.keys()) {
+        if (key.endsWith(suffix)) {
+            demoTokenCache.delete(key);
+        }
+    }
+    for (const key of demoTokenInFlight.keys()) {
+        if (key.endsWith(suffix)) {
+            demoTokenInFlight.delete(key);
+        }
+    }
+}
 
 export interface VendorLookup {
     id: number;
@@ -78,17 +157,22 @@ export function getApiBaseUrl(): string {
     return process.env.BACKEND_URL || DEFAULT_API_BASE_URL;
 }
 
-export async function getDemoTokenByAccountName(accountName: string): Promise<string> {
+export function getDemoTokenOptionsByAccountName(accountName: string): DemoTokenOptions {
     const options = DEMO_TOKEN_OPTIONS_BY_ACCOUNT_NAME[accountName];
     if (!options) {
         throw new Error(`No demo token mapping defined for account '${accountName}'`);
     }
-    return getDemoToken(options);
+    return options;
 }
 
-export async function getDemoToken(options: DemoTokenOptions): Promise<string> {
-    const { email, fallbackUserIds = [] } = options;
-    const apiBase = getApiBaseUrl();
+export async function getDemoTokenByAccountName(accountName: string): Promise<string> {
+    return getDemoToken(getDemoTokenOptionsByAccountName(accountName));
+}
+
+async function ensureDemoLoginEnabled(apiBase: string): Promise<void> {
+    if (demoLoginConfigVerifiedByBaseUrl.has(apiBase)) {
+        return;
+    }
 
     // Preflight: demo login is only available in hybrid dev mode.
     try {
@@ -101,6 +185,9 @@ export async function getDemoToken(options: DemoTokenOptions): Promise<string> {
                     'Start backend with AUTH_MODE=hybrid_dev and demo auth enabled.',
                 );
             }
+            if (body && typeof body === 'object' && body.demo_login_enabled === true) {
+                demoLoginConfigVerifiedByBaseUrl.add(apiBase);
+            }
         }
     } catch (e) {
         // If the config endpoint is unavailable or returns an unexpected response, fall back
@@ -109,37 +196,113 @@ export async function getDemoToken(options: DemoTokenOptions): Promise<string> {
             throw e;
         }
     }
+}
 
-    const candidates: Array<{ url: string; body?: Record<string, string> }> = [
-        { url: `${apiBase}/api/v1/auth/demo-login`, body: { email } },
-        ...fallbackUserIds.map((id) => ({ url: `${apiBase}/api/v1/auth/demo-login/${id}` })),
-    ];
+export async function getDemoToken(options: DemoTokenOptions): Promise<string> {
+    const { email, fallbackUserIds = [], forceRefresh = false, useCache } = options;
+    const apiBase = getApiBaseUrl();
+    const cacheKey = buildTokenCacheKey(apiBase, email);
+    const cacheEnabled = shouldUseDemoTokenCache(useCache);
 
-    for (const candidate of candidates) {
-        const response = await fetch(candidate.url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(candidate.body ?? {}),
-        });
-        if (!response.ok) continue;
-        const data = await response.json() as { access_token?: string };
-        if (data.access_token) return data.access_token;
+    if (cacheEnabled && !forceRefresh) {
+        const cached = demoTokenCache.get(cacheKey);
+        if (cached && Date.now() < cached.expiresAtMs) {
+            return cached.token;
+        }
+        if (cached) {
+            demoTokenCache.delete(cacheKey);
+        }
+        const pending = demoTokenInFlight.get(cacheKey);
+        if (pending) {
+            return pending;
+        }
     }
 
-    throw new Error(`Failed to get API token for ${email} via demo-login endpoints`);
+    const requestGeneration = cacheGeneration;
+    const fetchPromise = (async (): Promise<string> => {
+        await ensureDemoLoginEnabled(apiBase);
+
+        const candidates: Array<{ url: string; body?: Record<string, string> }> = [
+            { url: `${apiBase}/api/v1/auth/demo-login`, body: { email } },
+            ...fallbackUserIds.map((id) => ({ url: `${apiBase}/api/v1/auth/demo-login/${id}` })),
+        ];
+
+        for (const candidate of candidates) {
+            const response = await fetch(candidate.url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(candidate.body ?? {}),
+            });
+            if (!response.ok) continue;
+            const data = await response.json() as { access_token?: string };
+            if (data.access_token) {
+                if (cacheEnabled && requestGeneration === cacheGeneration) {
+                    const nowMs = Date.now();
+                    const expiresAtMs = resolveCachedExpiryMs(data.access_token, nowMs);
+                    if (expiresAtMs > nowMs) {
+                        demoTokenCache.set(cacheKey, { token: data.access_token, expiresAtMs });
+                    } else {
+                        demoTokenCache.delete(cacheKey);
+                    }
+                }
+                return data.access_token;
+            }
+        }
+
+        throw new Error(`Failed to get API token for ${email} via demo-login endpoints`);
+    })();
+
+    if (!cacheEnabled) {
+        return fetchPromise;
+    }
+
+    demoTokenInFlight.set(cacheKey, fetchPromise);
+    try {
+        return await fetchPromise;
+    } finally {
+        if (demoTokenInFlight.get(cacheKey) === fetchPromise) {
+            demoTokenInFlight.delete(cacheKey);
+        }
+    }
+}
+
+async function fetchWithDemoToken(
+    tokenOptions: DemoTokenOptions,
+    url: string,
+    init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {},
+): Promise<Response> {
+    const buildInit = (token: string): RequestInit => ({
+        ...init,
+        headers: {
+            ...init.headers,
+            Authorization: `Bearer ${token}`,
+        },
+    });
+
+    const token = await getDemoToken({ ...tokenOptions, useCache: true });
+    const response = await fetch(url, buildInit(token));
+    if (response.status !== 401) {
+        return response;
+    }
+
+    await response.body?.cancel().catch(() => undefined);
+    clearDemoTokenCache(tokenOptions.email);
+    const refreshedToken = await getDemoToken({ ...tokenOptions, useCache: true, forceRefresh: true });
+    return fetch(url, buildInit(refreshedToken));
 }
 
 export async function listNotificationsByAccountName(accountName: string): Promise<NotificationLookup[]> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoTokenByAccountName(accountName);
+    const tokenOptions = getDemoTokenOptionsByAccountName(accountName);
     const params = new URLSearchParams({
         skip: '0',
         limit: '50',
         unread_only: 'false',
     });
-    const response = await fetch(`${apiBase}/api/v1/notifications?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-    });
+    const response = await fetchWithDemoToken(
+        tokenOptions,
+        `${apiBase}/api/v1/notifications?${params.toString()}`,
+    );
     if (!response.ok) {
         throw new Error(`Failed to load notifications for '${accountName}': ${response.status}`);
     }
@@ -172,15 +335,15 @@ export async function waitForNotificationByAccountName(
 
 export async function getVendorByRegistration(registrationId: string): Promise<VendorLookup | null> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
     const params = new URLSearchParams({
         search: registrationId,
         include_archived: 'true',
         limit: '50',
     });
-    const response = await fetch(`${apiBase}/api/v1/vendors?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-    });
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/vendors?${params.toString()}`,
+    );
     if (!response.ok) {
         throw new Error(`Failed to load vendors for ${registrationId}: ${response.status}`);
     }
@@ -202,24 +365,25 @@ export async function ensureVendorArchived(registrationId: string, archived: boo
         return vendor.id;
     }
 
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
     if (archived) {
-        const archiveResponse = await fetch(`${apiBase}/api/v1/vendors/${vendor.id}`, {
-            method: 'DELETE',
-            headers: { Authorization: `Bearer ${token}` },
-        });
+        const archiveResponse = await fetchWithDemoToken(
+            RISK_MANAGER_TOKEN_OPTIONS,
+            `${apiBase}/api/v1/vendors/${vendor.id}`,
+            { method: 'DELETE' },
+        );
         if (!(archiveResponse.ok || archiveResponse.status === 204)) {
             throw new Error(`Failed to archive vendor ${vendor.id}: ${archiveResponse.status}`);
         }
     } else {
-        const restoreResponse = await fetch(`${apiBase}/api/v1/vendors/${vendor.id}/restore`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json',
+        const restoreResponse = await fetchWithDemoToken(
+            RISK_MANAGER_TOKEN_OPTIONS,
+            `${apiBase}/api/v1/vendors/${vendor.id}/restore`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
             },
-            body: JSON.stringify({}),
-        });
+        );
         if (!restoreResponse.ok) {
             throw new Error(`Failed to restore vendor ${vendor.id}: ${restoreResponse.status}`);
         }
@@ -230,15 +394,15 @@ export async function ensureVendorArchived(registrationId: string, archived: boo
 
 export async function getRiskByCode(code: string): Promise<RiskLookup | null> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
     const params = new URLSearchParams({
         search: code,
         include_archived: 'true',
         limit: '50',
     });
-    const response = await fetch(`${apiBase}/api/v1/risks?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-    });
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/risks?${params.toString()}`,
+    );
     if (!response.ok) {
         throw new Error(`Failed to load risks for ${code}: ${response.status}`);
     }
@@ -260,25 +424,26 @@ export async function ensureRiskStatus(code: string, status: 'active' | 'archive
         return risk.id;
     }
 
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
     if (status === 'archived') {
         const params = new URLSearchParams({ reason: 'E2E: ensure archived state' });
-        const archiveResponse = await fetch(`${apiBase}/api/v1/risks/${risk.id}?${params.toString()}`, {
-            method: 'DELETE',
-            headers: { Authorization: `Bearer ${token}` },
-        });
+        const archiveResponse = await fetchWithDemoToken(
+            RISK_MANAGER_TOKEN_OPTIONS,
+            `${apiBase}/api/v1/risks/${risk.id}?${params.toString()}`,
+            { method: 'DELETE' },
+        );
         if (!archiveResponse.ok && archiveResponse.status !== 204) {
             throw new Error(`Failed to archive risk ${risk.id}: ${archiveResponse.status}`);
         }
     } else {
-        const restoreResponse = await fetch(`${apiBase}/api/v1/risks/${risk.id}/restore`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json',
+        const restoreResponse = await fetchWithDemoToken(
+            RISK_MANAGER_TOKEN_OPTIONS,
+            `${apiBase}/api/v1/risks/${risk.id}/restore`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
             },
-            body: JSON.stringify({}),
-        });
+        );
         if (!restoreResponse.ok) {
             throw new Error(`Failed to restore risk ${risk.id}: ${restoreResponse.status}`);
         }
@@ -300,15 +465,15 @@ export async function ensureRiskStatus(code: string, status: 'active' | 'archive
 
 export async function getControlByName(name: string): Promise<ControlLookup | null> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
     const params = new URLSearchParams({
         search: name,
         include_archived: 'true',
         limit: '50',
     });
-    const response = await fetch(`${apiBase}/api/v1/controls?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-    });
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/controls?${params.toString()}`,
+    );
     if (!response.ok) {
         throw new Error(`Failed to load controls for ${name}: ${response.status}`);
     }
@@ -330,25 +495,26 @@ export async function ensureControlStatus(name: string, status: 'active' | 'arch
         return control.id;
     }
 
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
     if (status === 'archived') {
         const params = new URLSearchParams({ reason: 'E2E: ensure archived state' });
-        const archiveResponse = await fetch(`${apiBase}/api/v1/controls/${control.id}?${params.toString()}`, {
-            method: 'DELETE',
-            headers: { Authorization: `Bearer ${token}` },
-        });
+        const archiveResponse = await fetchWithDemoToken(
+            RISK_MANAGER_TOKEN_OPTIONS,
+            `${apiBase}/api/v1/controls/${control.id}?${params.toString()}`,
+            { method: 'DELETE' },
+        );
         if (!archiveResponse.ok && archiveResponse.status !== 204) {
             throw new Error(`Failed to archive control ${control.id}: ${archiveResponse.status}`);
         }
     } else {
-        const restoreResponse = await fetch(`${apiBase}/api/v1/controls/${control.id}/restore`, {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json',
+        const restoreResponse = await fetchWithDemoToken(
+            RISK_MANAGER_TOKEN_OPTIONS,
+            `${apiBase}/api/v1/controls/${control.id}/restore`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
             },
-            body: JSON.stringify({}),
-        });
+        );
         if (!restoreResponse.ok) {
             throw new Error(`Failed to restore control ${control.id}: ${restoreResponse.status}`);
         }
@@ -370,15 +536,15 @@ export async function ensureControlStatus(name: string, status: 'active' | 'arch
 
 export async function getKRIByMetricName(metricName: string): Promise<KRILookup | null> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
     const params = new URLSearchParams({
         search: metricName,
         include_archived: 'true',
         size: '50',
     });
-    const response = await fetch(`${apiBase}/api/v1/kris?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-    });
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/kris?${params.toString()}`,
+    );
     if (!response.ok) {
         throw new Error(`Failed to load KRIs for ${metricName}: ${response.status}`);
     }
@@ -389,15 +555,15 @@ export async function getKRIByMetricName(metricName: string): Promise<KRILookup 
 
 export async function linkVendorToRisk(vendorId: number, riskId: number): Promise<void> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
-    const response = await fetch(`${apiBase}/api/v1/vendors/${vendorId}/linked-risks`, {
-        method: 'POST',
-        headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/vendors/${vendorId}/linked-risks`,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ risk_id: riskId }),
         },
-        body: JSON.stringify({ risk_id: riskId }),
-    });
+    );
     if (!response.ok && response.status !== 400) {
         throw new Error(`Failed to link vendor ${vendorId} to risk ${riskId}: ${response.status}`);
     }
@@ -405,15 +571,15 @@ export async function linkVendorToRisk(vendorId: number, riskId: number): Promis
 
 export async function linkVendorToControl(vendorId: number, controlId: number): Promise<void> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
-    const response = await fetch(`${apiBase}/api/v1/vendors/${vendorId}/linked-controls`, {
-        method: 'POST',
-        headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/vendors/${vendorId}/linked-controls`,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ control_id: controlId }),
         },
-        body: JSON.stringify({ control_id: controlId }),
-    });
+    );
     if (!response.ok && response.status !== 400) {
         throw new Error(`Failed to link vendor ${vendorId} to control ${controlId}: ${response.status}`);
     }
@@ -421,15 +587,15 @@ export async function linkVendorToControl(vendorId: number, controlId: number): 
 
 export async function linkVendorToKRI(vendorId: number, kriId: number): Promise<void> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
-    const response = await fetch(`${apiBase}/api/v1/vendors/${vendorId}/linked-kris`, {
-        method: 'POST',
-        headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/vendors/${vendorId}/linked-kris`,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kri_id: kriId }),
         },
-        body: JSON.stringify({ kri_id: kriId }),
-    });
+    );
     if (!response.ok && response.status !== 400) {
         throw new Error(`Failed to link vendor ${vendorId} to KRI ${kriId}: ${response.status}`);
     }
@@ -437,13 +603,11 @@ export async function linkVendorToKRI(vendorId: number, kriId: number): Promise<
 
 export async function unlinkVendorFromKRI(vendorId: number, kriId: number): Promise<void> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
-    const response = await fetch(`${apiBase}/api/v1/vendors/${vendorId}/linked-kris/${kriId}`, {
-        method: 'DELETE',
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
-    });
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/vendors/${vendorId}/linked-kris/${kriId}`,
+        { method: 'DELETE' },
+    );
     if (!response.ok && response.status !== 404) {
         throw new Error(`Failed to unlink vendor ${vendorId} from KRI ${kriId}: ${response.status}`);
     }
@@ -458,15 +622,15 @@ export async function setVendorFlags(
     },
 ): Promise<void> {
     const apiBase = getApiBaseUrl();
-    const token = await getDemoToken({ email: 'risk.manager@riskhub.local', fallbackUserIds: [3] });
-    const response = await fetch(`${apiBase}/api/v1/vendors/${vendorId}`, {
-        method: 'PATCH',
-        headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
+    const response = await fetchWithDemoToken(
+        RISK_MANAGER_TOKEN_OPTIONS,
+        `${apiBase}/api/v1/vendors/${vendorId}`,
+        {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(flags),
         },
-        body: JSON.stringify(flags),
-    });
+    );
     if (!response.ok) {
         throw new Error(`Failed to update vendor flags for ${vendorId}: ${response.status}`);
     }

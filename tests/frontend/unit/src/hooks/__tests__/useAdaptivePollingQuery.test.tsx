@@ -53,8 +53,12 @@ describe('useAdaptivePollingQuery', () => {
         });
     });
 
-    it('pauses while hidden and refetches immediately when visible again', async () => {
-        const queryFn = () => Promise.resolve(({ value: 1 }));
+    it('pauses while hidden and refetches immediately when visible again once stale', async () => {
+        let calls = 0;
+        const queryFn = () => {
+            calls += 1;
+            return Promise.resolve({ value: calls });
+        };
 
         render(<TestHarness pollMs={20} queryFn={queryFn} />, { wrapper: createWrapper() });
 
@@ -78,6 +82,43 @@ describe('useAdaptivePollingQuery', () => {
         document.dispatchEvent(new Event('visibilitychange'));
 
         await waitFor(() => expect(screen.getByTestId('poll-ms')).toHaveTextContent('20'));
+        await waitFor(() => expect(calls).toBeGreaterThanOrEqual(2));
+    });
+
+    it('skips immediate refetch on visibilitychange when data is still fresh within pollMs', async () => {
+        let calls = 0;
+        const queryFn = () => {
+            calls += 1;
+            return Promise.resolve({ value: calls });
+        };
+
+        render(<TestHarness pollMs={60_000} queryFn={queryFn} />, { wrapper: createWrapper() });
+
+        await waitFor(() => expect(screen.getByTestId('value')).toHaveTextContent('1'));
+        expect(calls).toBe(1);
+
+        act(() => {
+            Object.defineProperty(document, 'visibilityState', {
+                configurable: true,
+                value: 'hidden',
+            });
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(screen.getByTestId('poll-ms')).toHaveTextContent('stopped');
+
+        act(() => {
+            Object.defineProperty(document, 'visibilityState', {
+                configurable: true,
+                value: 'visible',
+            });
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 30));
+        });
+        expect(screen.getByTestId('poll-ms')).toHaveTextContent('60000');
+        expect(calls).toBe(1);
     });
 
     it('backs off after errors and resets the interval after a manual refresh', async () => {

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from typing import Literal
 
 from sqlalchemy import and_, case, desc, func, select
@@ -15,8 +14,6 @@ from app.services.risk_levels import (
     build_risk_level_condition_from_ranges,
     get_configured_risk_level_ranges,
 )
-
-logger = logging.getLogger(__name__)
 
 
 async def load_risk_distribution(
@@ -140,41 +137,37 @@ async def load_risk_trends(
     include_archived: bool,
     risk_level: Literal["critical", "high", "medium", "low"] | None = None,
 ) -> list[RiskTrendPoint]:
-    try:
-        conditions = []
-        if not include_archived:
-            conditions.append(Risk.live())
-        visibility_clause = await risk_visibility_clause(db, current_user, department_id=department_id)
-        if visibility_clause is not None:
-            conditions.append(visibility_clause)
-        risk_level_ranges = await get_configured_risk_level_ranges(db)
-        if risk_level:
-            risk_level_condition = build_risk_level_condition_from_ranges(risk_level, risk_level_ranges)
-            if risk_level_condition is not None:
-                conditions.append(risk_level_condition)
+    conditions = []
+    if not include_archived:
+        conditions.append(Risk.live())
+    visibility_clause = await risk_visibility_clause(db, current_user, department_id=department_id)
+    if visibility_clause is not None:
+        conditions.append(visibility_clause)
+    risk_level_ranges = await get_configured_risk_level_ranges(db)
+    if risk_level:
+        risk_level_condition = build_risk_level_condition_from_ranges(risk_level, risk_level_ranges)
+        if risk_level_condition is not None:
+            conditions.append(risk_level_condition)
 
-        period_expr = month_period_expr(db, Risk.created_at)
-        critical_threshold = risk_level_ranges["critical"][0]
-        query = select(
-            period_expr.label("period"),
-            func.count(Risk.id).label("total_new"),
-            func.sum(case((Risk.net_score >= critical_threshold, 1), else_=0)).label("critical_new"),
+    period_expr = month_period_expr(db, Risk.created_at)
+    critical_threshold = risk_level_ranges["critical"][0]
+    query = select(
+        period_expr.label("period"),
+        func.count(Risk.id).label("total_new"),
+        func.sum(case((Risk.net_score >= critical_threshold, 1), else_=0)).label("critical_new"),
+    )
+
+    if conditions:
+        query = query.where(and_(*conditions))
+
+    rows = (
+        await db.execute(
+            query.group_by(period_expr).order_by(desc(period_expr)).limit(DASHBOARD_TREND_MONTHS)
         )
-
-        if conditions:
-            query = query.where(and_(*conditions))
-
-        rows = (
-            await db.execute(
-                query.group_by(period_expr).order_by(desc(period_expr)).limit(DASHBOARD_TREND_MONTHS)
-            )
-        ).all()
-        trends = [
-            RiskTrendPoint(period=row.period, total_new=row.total_new or 0, critical_new=int(row.critical_new or 0))
-            for row in rows
-            if row.period
-        ]
-        return list(reversed(trends))
-    except Exception as exc:
-        logger.exception("Error fetching risk trends: %s", str(exc))
-        return []
+    ).all()
+    trends = [
+        RiskTrendPoint(period=row.period, total_new=row.total_new or 0, critical_new=int(row.critical_new or 0))
+        for row in rows
+        if row.period
+    ]
+    return list(reversed(trends))

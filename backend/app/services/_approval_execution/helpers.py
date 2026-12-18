@@ -13,6 +13,7 @@ from .results import SideEffectResult
 from .staleness import reject_if_stale_pending_change
 
 MISSING_RESOURCE_REASON = "Resource was deleted before approval could be applied."
+ARCHIVED_RESOURCE_REASON = "Resource was archived before approval could be applied."
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,23 @@ def missing_resource_auto_rejection(
             approval.resource_id,
         )
     return SideEffectResult.auto_rejected(MISSING_RESOURCE_REASON)
+
+
+def archived_resource_auto_rejection(
+    approval: ApprovalRequest,
+    *,
+    resource_label: str,
+    reason: str = ARCHIVED_RESOURCE_REASON,
+    logger=None,
+) -> SideEffectResult:
+    if logger is not None:
+        logger.warning(
+            "Approval #%s: %s %s was archived before approval could be applied",
+            approval.id,
+            resource_label,
+            approval.resource_id,
+        )
+    return SideEffectResult.auto_rejected(reason)
 
 
 async def apply_whitelisted_pending_changes(

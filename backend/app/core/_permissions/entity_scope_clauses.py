@@ -28,22 +28,30 @@ def _department_strict_clause(
     return department_column == department_id
 
 
-def risk_cross_ownership_clause(user_id: int, risk_id_column: Any) -> ColumnElement[bool]:
+def risk_cross_ownership_clause(
+    user_id: int,
+    risk_id_column: Any,
+    *,
+    include_kri_reporting_owner: bool = True,
+) -> ColumnElement[bool]:
     """Express cross-department KRI and Control ownership without materializing ID lists."""
-    owned_kri = aliased(KeyRiskIndicator)
     owned_control = aliased(Control)
     owned_control_link = aliased(ControlRiskLink)
+    control_clause = exists().where(
+        owned_control_link.risk_id == risk_id_column,
+        owned_control_link.control_id == owned_control.id,
+        owned_control.control_owner_id == user_id,
+    )
+    if not include_kri_reporting_owner:
+        return control_clause
+    owned_kri = aliased(KeyRiskIndicator)
     return or_(
         exists().where(
             owned_kri.risk_id == risk_id_column,
             owned_kri.reporting_owner_id == user_id,
             owned_kri.is_archived.is_(False),
         ),
-        exists().where(
-            owned_control_link.risk_id == risk_id_column,
-            owned_control_link.control_id == owned_control.id,
-            owned_control.control_owner_id == user_id,
-        ),
+        control_clause,
     )
 
 

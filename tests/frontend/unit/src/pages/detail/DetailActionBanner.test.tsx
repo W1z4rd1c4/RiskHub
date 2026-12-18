@@ -22,7 +22,7 @@ describe('DetailActionBanner', () => {
     });
 
     it('announces a queued approval politely with a working approvals link', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onNavigateApprovals = vi.fn();
         renderWithoutProviders(
             <DetailActionBanner

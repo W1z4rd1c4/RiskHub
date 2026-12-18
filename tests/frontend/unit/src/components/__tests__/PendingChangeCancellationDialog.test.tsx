@@ -49,7 +49,7 @@ function CancellationHarness({ cancel }: { cancel: () => Promise<void> }) {
 
 describe('PendingChangeCancellationDialog', () => {
     it('sends no request on dismissal and retains the named target for a failed retry', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const firstAttempt = deferred();
         const cancel = vi.fn()
             .mockImplementationOnce(() => firstAttempt.promise)

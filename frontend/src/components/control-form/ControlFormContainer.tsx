@@ -41,6 +41,7 @@ interface ControlFormProps {
     onSuccess?: (
         controlId: number,
         acceptNavigation?: () => void,
+        savedControl?: Control,
     ) => void | Promise<void>;
     /** Entity page shown after an approval-routed edit (D12 / PM-2). */
     approvalReturnTo?: string;

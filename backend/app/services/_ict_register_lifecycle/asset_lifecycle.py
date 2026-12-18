@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import asset as audit_asset
-from app.core.exceptions import ValidationError
-from app.models import User
+from app.core.exceptions import NotFoundError, ValidationError
+from app.models import Department, User
 from app.schemas.asset import AssetCreate, AssetRead, AssetUpdate
 from app.services._asset_owner_lock import acquire_asset_owner_identity_locks
 from app.services.transaction_boundary import commit_service_boundary
@@ -19,7 +20,9 @@ from .asset_policy import (
     assert_asset_readable,
     assert_asset_restore_allowed,
     assert_asset_update_allowed,
+    can_read_asset_record,
     load_asset,
+    load_asset_for_update,
 )
 from .asset_projection import (
     serialize_asset_detail_with_primary,
@@ -141,7 +144,9 @@ async def update_asset_detail(
 
     from app.services._governed_mutations import (
         acquire_asset_name_lock,
+        assert_no_pending_asset_mutation,
         duplicate_asset_display_name_exists,
+        submit_asset_edit_if_required,
     )
 
     if "name" in updates:
@@ -149,39 +154,64 @@ async def update_asset_detail(
         # governed resolution cannot land the same display name.
         await acquire_asset_name_lock(db, asset_name=updates["name"])
 
+    expected_owner_ids = (asset.business_owner_user_id, asset.ict_owner_user_id)
+    expected_owning_department_id = asset.owning_department_id
     proposed_business_owner_id = (
-        int(updates["business_owner_user_id"]) if "business_owner_user_id" in updates else asset.business_owner_user_id
+        int(updates["business_owner_user_id"]) if "business_owner_user_id" in updates else expected_owner_ids[0]
     )
     proposed_ict_owner_id = (
-        int(updates["ict_owner_user_id"]) if "ict_owner_user_id" in updates else asset.ict_owner_user_id
+        int(updates["ict_owner_user_id"]) if "ict_owner_user_id" in updates else expected_owner_ids[1]
     )
-    asset = await assert_asset_ordinary_mutation_allowed(
+    # Canonical lock hierarchy: advisory locks -> Department FOR UPDATE -> Asset FOR UPDATE.
+    await acquire_asset_owner_identity_locks(
         db,
-        asset_id=asset_id,
-        current_user=current_user,
-        additional_owner_user_ids=(
+        user_ids=(
+            *expected_owner_ids,
             proposed_business_owner_id,
             proposed_ict_owner_id,
         ),
     )
+    locked_departments: dict[int, Department] = {}
+    if "owning_department_id" in updates:
+        target_dept_id = int(updates["owning_department_id"])
+        dept_ids = sorted(
+            {dept_id for dept_id in (expected_owning_department_id, target_dept_id) if dept_id is not None}
+        )
+        if dept_ids:
+            locked_dept_rows = (
+                await db.execute(
+                    select(Department)
+                    .where(Department.id.in_(dept_ids))
+                    .order_by(Department.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalars().all()
+            locked_departments = {dept.id: dept for dept in locked_dept_rows}
 
-    from app.services._governed_mutations import (
-        submit_asset_edit_if_required,
-    )
-
-    queued = await submit_asset_edit_if_required(
-        db=db,
-        asset=asset,
-        payload=payload,
+    asset = await assert_asset_ordinary_mutation_allowed(
+        db,
+        asset_id=asset_id,
         current_user=current_user,
-        updates=updates,
+        expected_owner_ids=expected_owner_ids,
+        expected_owning_department_id=expected_owning_department_id,
     )
-    if queued is not None:
-        return queued
+    updates = {
+        field: value
+        for field, value in updates.items()
+        if getattr(asset, field) != value
+    }
+    if not updates:
+        return await serialize_asset_detail_with_primary(
+            db,
+            asset,
+            current_user=current_user,
+        )
 
-    # The rename holds the asset name lock even when policy allows
-    # direct application. Recheck under that lock, excluding the Asset itself,
-    # so a concurrent creation cannot land a duplicate display name.
+    await assert_no_pending_asset_mutation(db, asset_id=asset.id)
+
+    # Validate name uniqueness and referenced owners/department before any
+    # governed proposal is queued so invalid edits fail fast without locking.
     if "name" in updates and await duplicate_asset_display_name_exists(
         db,
         asset_name=updates["name"],
@@ -205,10 +235,20 @@ async def update_asset_detail(
             acquire_identity_lock=False,
         )
     if "owning_department_id" in updates:
-        department = await assert_active_asset_department(
-            db,
-            department_id=int(updates["owning_department_id"]),
-        )
+        target_dept_id = int(updates["owning_department_id"])
+        department = locked_departments.get(target_dept_id)
+        if department is None or not department.is_active:
+            raise ValidationError("Owning department must be active")
+
+    queued = await submit_asset_edit_if_required(
+        db=db,
+        asset=asset,
+        payload=payload,
+        current_user=current_user,
+        updates=updates,
+    )
+    if queued is not None:
+        return queued
 
     changes = audit_asset.asset_update_changes(asset, updates)
     apply_asset_edit(
@@ -256,6 +296,17 @@ async def restore_asset_detail(
     current_user: User,
 ) -> AssetRead:
     asset = await assert_asset_restore_allowed(db, asset_id=asset_id, current_user=current_user)
+    locked_asset = await load_asset_for_update(db, asset.id)
+    if locked_asset is None or not can_read_asset_record(current_user, locked_asset):
+        raise NotFoundError("Asset not found")
+    if not locked_asset.is_archived:
+        raise ValidationError("Asset is not archived")
+    asset = locked_asset
+    from app.services._governed_mutations import (
+        assert_no_pending_asset_mutation,
+    )
+
+    await assert_no_pending_asset_mutation(db, asset_id=asset.id)
     changes = audit_asset.asset_restore_changes(asset)
     apply_asset_archive(asset=asset, actor=current_user, restore=True)
     await audit_asset.asset_restored(db, actor=current_user, asset=asset, changes=changes)

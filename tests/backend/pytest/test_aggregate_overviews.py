@@ -582,7 +582,25 @@ async def test_orphaned_items_overview_cache_returns_stale_data_until_expiry(
     first_resp = await client.get("/api/v1/orphaned-items/overview", headers=_headers_for(test_user_cro))
     assert first_resp.status_code == 200
     assert first_resp.json()["stats"]["total_count"] == 1
+    assert first_resp.json()["items"][0]["item_name"] == "Orphan Risk One"
 
+    # Mutating an underlying entity without touching orphaned_items keeps the
+    # revision key unchanged, so the TTL cache returns stale display metadata
+    # until expiry.
+    risk_one.name = "Orphan Risk One Renamed"
+    await db_session.commit()
+
+    cached_resp = await client.get("/api/v1/orphaned-items/overview", headers=_headers_for(test_user_cro))
+    assert cached_resp.status_code == 200
+    assert cached_resp.json()["items"][0]["item_name"] == "Orphan Risk One"
+
+    ORPHAN_OVERVIEW_CACHE.expire_all()
+    refreshed_resp = await client.get("/api/v1/orphaned-items/overview", headers=_headers_for(test_user_cro))
+    assert refreshed_resp.status_code == 200
+    assert refreshed_resp.json()["items"][0]["item_name"] == "Orphan Risk One Renamed"
+
+    # Adding a new pending orphan (e.g. /scan or user deactivation in another
+    # worker) changes the pending revision key and immediately busts the cache.
     risk_two = Risk(
         risk_id_code="R-ORPH-002",
         name="Orphan Risk Two",
@@ -610,14 +628,9 @@ async def test_orphaned_items_overview_cache_returns_stale_data_until_expiry(
     )
     await db_session.commit()
 
-    cached_resp = await client.get("/api/v1/orphaned-items/overview", headers=_headers_for(test_user_cro))
-    assert cached_resp.status_code == 200
-    assert cached_resp.json()["stats"]["total_count"] == 1
-
-    ORPHAN_OVERVIEW_CACHE.expire_all()
-    refreshed_resp = await client.get("/api/v1/orphaned-items/overview", headers=_headers_for(test_user_cro))
-    assert refreshed_resp.status_code == 200
-    assert refreshed_resp.json()["stats"]["total_count"] == 2
+    invalidated_resp = await client.get("/api/v1/orphaned-items/overview", headers=_headers_for(test_user_cro))
+    assert invalidated_resp.status_code == 200
+    assert invalidated_resp.json()["stats"]["total_count"] == 2
 
 
 @pytest.mark.asyncio

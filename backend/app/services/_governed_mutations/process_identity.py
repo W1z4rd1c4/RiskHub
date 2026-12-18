@@ -1150,7 +1150,8 @@ def _compile_json_process_update_valid_postgresql(
             month = f"CAST(substring({value} from 6 for 2) AS integer)"
             day = f"CAST(substring({value} from 9 for 2) AS integer)"
             february_days = (
-                f"CASE WHEN ({year} % 400 = 0 OR ({year} % 4 = 0 AND {year} % 100 != 0)) " "THEN 29 ELSE 28 END"
+                f"CASE WHEN (MOD({year}, 400) = 0 OR (MOD({year}, 4) = 0 AND MOD({year}, 100) != 0)) "
+                "THEN 29 ELSE 28 END"
             )
             valid = (
                 f"{value_type} = 'string' AND CASE WHEN {value} ~ {date_pattern} "

@@ -5,7 +5,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RiskDetailPage } from '@/pages/RiskDetailPage';
+import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import { ApiClientError } from '@/services/apiClient';
+import { createTestQueryClient } from '@test/queryClient';
 import { renderWithQueryClient as render } from '@test/render';
 
 
@@ -164,6 +166,9 @@ describe('Risk detail optional sidecar outcomes', () => {
     });
 
     it('does not quantify or render false-empty sidecars during initial loading', async () => {
+        getRiskMock.mockResolvedValueOnce(risk({
+            kris: [{ id: 81, name: 'Liquidity threshold' }],
+        }));
         const controls = deferred<ReturnType<typeof linkedControl>[]>();
         const vendors = deferred<ReturnType<typeof vendor>[]>();
         const overdue = deferred<Array<{ kri_id: number }>>();
@@ -190,6 +195,37 @@ describe('Risk detail optional sidecar outcomes', () => {
         expect(screen.getByText('empty-controls')).toBeInTheDocument();
         expect(screen.getByText('empty-vendors')).toBeInTheDocument();
         expect(screen.getByText('empty-overdue')).toBeInTheDocument();
+    });
+
+    it('surfaces overdue KRI sidecar failure truthfully even when the risk has no linked KRIs', async () => {
+        getLinkedControlsMock.mockResolvedValueOnce([]);
+        getOverdueMock.mockRejectedValueOnce(new Error('overdue unavailable'));
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>);
+
+        expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
+        expect(await screen.findByText('empty-controls')).toBeInTheDocument();
+        expect(await screen.findByTestId('risk-overdue-kris-load-state')).toBeInTheDocument();
+        expect(getOverdueMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('scopes overdue KRI fetches by the risk department_id when present', async () => {
+        getRiskMock.mockResolvedValueOnce(risk({
+            department_id: 14,
+            kris: [{ id: 81, name: 'Liquidity threshold' }],
+        }));
+        getLinkedControlsMock.mockResolvedValueOnce([]);
+        getOverdueMock.mockResolvedValueOnce([]);
+
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>);
+
+        expect(await screen.findByText('kri:Liquidity threshold')).toBeInTheDocument();
+        await waitFor(() => expect(getOverdueMock).toHaveBeenCalledTimes(1));
+        const [params, options] = getOverdueMock.mock.calls[0] as [
+            { department_id?: number } | undefined,
+            { signal?: AbortSignal } | undefined,
+        ];
+        expect(params).toEqual({ department_id: 14 });
+        expect(options?.signal).toBeInstanceOf(AbortSignal);
     });
 
     it('retains stale data on ordinary failure and clears it on protected denial', async () => {
@@ -263,5 +299,194 @@ describe('Risk detail optional sidecar outcomes', () => {
         } else {
             expect(within(localOutcome).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
         }
+    });
+
+    it('skips speculative sidecars while revisiting a cached unavailable risk and loads them once recovered to content', async () => {
+        const queryClient = createTestQueryClient({
+            defaultOptions: { queries: { retryDelay: 0, retryOnMount: false } },
+        });
+        const detailKey = entityDetailQueryKey('risk', undefined, 7);
+        const forbiddenError = new ApiClientError({
+            status: 403,
+            messageKey: 'errorKeys.forbidden',
+        });
+        getRiskMock.mockRejectedValue(forbiddenError);
+        getLinkedControlsMock.mockResolvedValue([linkedControl('Control A')]);
+        getLinkedVendorsMock.mockResolvedValue([vendor('Vendor A')]);
+
+        // First visit populates the query cache with an errored/unavailable entry, then user navigates away.
+        const firstVisit = render(<MemoryRouter><RiskDetailPage /></MemoryRouter>, { queryClient });
+        expect(await screen.findByRole('heading', { name: /record unavailable/i })).toBeInTheDocument();
+        firstVisit.unmount();
+
+        getLinkedControlsMock.mockClear();
+        getLinkedVendorsMock.mockClear();
+
+        // Revisit the risk while its cached query is already in error (unavailable) state.
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>, { queryClient });
+
+        expect(await screen.findByRole('heading', { name: /record unavailable/i })).toBeInTheDocument();
+        expect(getLinkedControlsMock).not.toHaveBeenCalled();
+        expect(getLinkedVendorsMock).not.toHaveBeenCalled();
+
+        // Recover via background refetch (e.g. window focus) transitioning unavailable -> content.
+        getRiskMock.mockResolvedValueOnce(risk());
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: detailKey });
+        });
+
+        expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
+        expect(await screen.findByText('control:Control A')).toBeInTheDocument();
+        expect(await screen.findByText('vendor:Vendor A')).toBeInTheDocument();
+        expect(screen.getByText('counts:1:1')).toBeInTheDocument();
+        expect(getLinkedControlsMock).toHaveBeenCalledTimes(1);
+        expect(getLinkedVendorsMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips sidecars on an initial unavailable failure and fetches them once recovered to content', async () => {
+        const queryClient = createTestQueryClient({
+            defaultOptions: { queries: { retryDelay: 0 } },
+        });
+        const detailKey = entityDetailQueryKey('risk', undefined, 7);
+        getRiskMock
+            .mockRejectedValueOnce(new Error('initial failure'))
+            .mockRejectedValueOnce(new Error('initial retry failure'))
+            .mockResolvedValueOnce(risk());
+        getLinkedControlsMock.mockResolvedValueOnce([linkedControl('Control A')]);
+        getLinkedVendorsMock.mockResolvedValueOnce([vendor('Vendor A')]);
+
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>, { queryClient });
+
+        expect(await screen.findByRole('heading', { name: /record unavailable/i })).toBeInTheDocument();
+        expect(getLinkedControlsMock).not.toHaveBeenCalled();
+        expect(getLinkedVendorsMock).not.toHaveBeenCalled();
+
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: detailKey });
+        });
+
+        expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
+        expect(await screen.findByText('control:Control A')).toBeInTheDocument();
+        expect(await screen.findByText('vendor:Vendor A')).toBeInTheDocument();
+        expect(screen.getByText('counts:1:1')).toBeInTheDocument();
+        expect(getLinkedControlsMock).toHaveBeenCalledTimes(1);
+        expect(getLinkedVendorsMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('fires linked controls and vendors only once on a normal first load without duplicating on content transition', async () => {
+        getLinkedControlsMock.mockResolvedValue([linkedControl('Control A')]);
+        getLinkedVendorsMock.mockResolvedValue([vendor('Vendor A')]);
+
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>);
+
+        expect(await screen.findByText('control:Control A')).toBeInTheDocument();
+        expect(await screen.findByText('vendor:Vendor A')).toBeInTheDocument();
+        expect(getLinkedControlsMock).toHaveBeenCalledTimes(1);
+        expect(getLinkedVendorsMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('resets pre-403 sidecar collections on unavailable so a 500 recovery sidecar failure never resurfaces stale data', async () => {
+        const queryClient = createTestQueryClient({
+            defaultOptions: { queries: { retryDelay: 0 } },
+        });
+        const detailKey = entityDetailQueryKey('risk', undefined, 7);
+        getRiskMock
+            .mockResolvedValueOnce(risk())
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 403,
+                messageKey: 'errorKeys.forbidden',
+            }))
+            .mockResolvedValueOnce(risk());
+        getLinkedControlsMock
+            .mockResolvedValueOnce([linkedControl('Control A')])
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 500,
+                messageKey: 'errorKeys.server',
+            }))
+            .mockResolvedValueOnce([linkedControl('Control B')]);
+        getLinkedVendorsMock
+            .mockResolvedValueOnce([vendor('Vendor A')])
+            .mockResolvedValueOnce([vendor('Vendor B')]);
+
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>, { queryClient });
+
+        expect(await screen.findByText('control:Control A')).toBeInTheDocument();
+        expect(await screen.findByText('vendor:Vendor A')).toBeInTheDocument();
+
+        // Transition content -> unavailable via 403 background refetch.
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: detailKey });
+        });
+        expect(await screen.findByRole('heading', { name: /record unavailable/i })).toBeInTheDocument();
+
+        // Recover unavailable -> content while linked controls fails with HTTP 500.
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: detailKey });
+        });
+
+        expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
+        expect(await screen.findByText('vendor:Vendor B')).toBeInTheDocument();
+        const controlsError = await screen.findByTestId('risk-linked-controls-load-state');
+        expect(screen.queryByText('control:Control A')).not.toBeInTheDocument();
+        expect(within(controlsError).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+
+        fireEvent.click(within(controlsError).getByRole('button', { name: 'Retry' }));
+        expect(await screen.findByText('control:Control B')).toBeInTheDocument();
+    });
+
+    it('keeps sidecar state clean across an initial 403 unavailable -> content recovery', async () => {
+        const queryClient = createTestQueryClient({
+            defaultOptions: { queries: { retryDelay: 0 } },
+        });
+        const detailKey = entityDetailQueryKey('risk', undefined, 7);
+        const recoveredControls = deferred<ReturnType<typeof linkedControl>[]>();
+        const recoveredVendors = deferred<ReturnType<typeof vendor>[]>();
+        let rejectInitialRisk!: (error: unknown) => void;
+        const initialRiskPromise = new Promise<ReturnType<typeof risk>>((_, reject) => {
+            rejectInitialRisk = reject;
+        });
+
+        getRiskMock
+            .mockReturnValueOnce(initialRiskPromise)
+            .mockResolvedValueOnce(risk());
+        getLinkedControlsMock.mockReturnValueOnce(recoveredControls.promise);
+        getLinkedVendorsMock.mockReturnValueOnce(recoveredVendors.promise);
+
+        render(<MemoryRouter><RiskDetailPage /></MemoryRouter>, { queryClient });
+
+        // Sidecars must not fire speculatively before the primary risk query settles.
+        expect(getLinkedControlsMock).not.toHaveBeenCalled();
+        expect(getLinkedVendorsMock).not.toHaveBeenCalled();
+
+        await act(async () => {
+            rejectInitialRisk(new ApiClientError({
+                status: 403,
+                messageKey: 'errorKeys.forbidden',
+            }));
+            await Promise.resolve();
+        });
+        expect(await screen.findByRole('heading', { name: /record unavailable/i })).toBeInTheDocument();
+        expect(getLinkedControlsMock).not.toHaveBeenCalled();
+        expect(getLinkedVendorsMock).not.toHaveBeenCalled();
+
+        // Recover unavailable -> content; while recovery sidecars are pending, stale denied state must NOT appear.
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: detailKey });
+        });
+
+        expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
+        expect(screen.getByText('counts:—:—')).toBeInTheDocument();
+        expect(screen.queryByTestId('risk-linked-controls-load-state')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('risk-linked-vendors-load-state')).not.toBeInTheDocument();
+
+        await act(async () => {
+            recoveredControls.resolve([linkedControl('Control B')]);
+            recoveredVendors.resolve([vendor('Vendor B')]);
+            await Promise.resolve();
+        });
+
+        expect(await screen.findByText('control:Control B')).toBeInTheDocument();
+        expect(await screen.findByText('vendor:Vendor B')).toBeInTheDocument();
+        expect(screen.getByText('counts:1:1')).toBeInTheDocument();
     });
 });

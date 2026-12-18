@@ -372,8 +372,86 @@ describe('auth timeout and retry flow', () => {
         await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
         await firstAttemptExpectation;
 
+        // Immediate retry within the cooldown window is suppressed to prevent unavailable storms,
+        // while preserving the unavailable error so callers do not treat outage as logout.
+        await expect(trySilentSessionRefresh()).rejects.toMatchObject({ code: 'AUTH_REQUEST_TIMEOUT' });
+        expect(refreshCalls).toBe(1);
+
+        // Once the cooldown elapses, silent refresh succeeds.
+        await vi.advanceTimersByTimeAsync(1_000);
         await expect(trySilentSessionRefresh()).resolves.toBe('refreshed-token');
         expect(refreshCalls).toBe(2);
+    });
+
+    it('preserves the refreshed session during bootstrap when /auth/me fails with 401 and silent refresh succeeds', async () => {
+        setAccessToken('expired-token');
+
+        vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+            const url = (input instanceof Request ? input.url : input.toString());
+            if (url.endsWith('/api/v1/auth/me')) {
+                return Promise.resolve(new Response(JSON.stringify({ detail: 'Token expired' }), {
+                    status: 401,
+                    headers: { 'Content-Type': 'application/json' },
+                }));
+            }
+            if (url.endsWith('/api/v1/auth/csrf')) {
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'csrf-token' } }));
+            }
+            if (url.endsWith('/api/v1/auth/refresh')) {
+                return Promise.resolve(new Response(JSON.stringify({
+                    access_token: 'fresh-rotated-token',
+                    token_type: 'bearer',
+                    user: {
+                        id: 42,
+                        email: 'user@riskhub.local',
+                        name: 'Refreshed User',
+                        role: 'employee',
+                        role_display_name: 'Employee',
+                        department_id: null,
+                        department_name: null,
+                        permissions: [],
+                        effective_permissions: [],
+                        access_scope: 'department',
+                        scope_label: 'Department',
+                    },
+                }), {
+                    status: 200,
+                    headers: { 'Content-Type': 'application/json' },
+                }));
+            }
+            throw new Error(`Unexpected fetch call: ${url}`);
+        });
+
+        const result = await bootstrapAuthSession();
+        expect(result.token).toBe('fresh-rotated-token');
+        expect(result.user?.id).toBe(42);
+    });
+
+    it('applies cooldown after 503 unavailable refresh responses to prevent retry storms', async () => {
+        __setRefreshSessionHintForTests();
+
+        let refreshCalls = 0;
+        vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+            const url = (input instanceof Request ? input.url : input.toString());
+            if (url.endsWith('/api/v1/auth/csrf')) {
+                return Promise.resolve(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'csrf-503' } }));
+            }
+            if (url.endsWith('/api/v1/auth/refresh')) {
+                refreshCalls += 1;
+                return Promise.resolve(new Response(JSON.stringify({ detail: 'Unavailable' }), {
+                    status: 503,
+                    headers: { 'Content-Type': 'application/json' },
+                }));
+            }
+            throw new Error(`Unexpected fetch call: ${url}`);
+        });
+
+        await expect(trySilentSessionRefresh()).rejects.toMatchObject({ status: 503 });
+        expect(refreshCalls).toBe(1);
+
+        // Cooldown prevents immediate 503 storm while re-throwing the unavailable error instead of logging out.
+        await expect(trySilentSessionRefresh()).rejects.toMatchObject({ status: 503 });
+        expect(refreshCalls).toBe(1);
     });
 
     it('clears the session hint after a failed refresh and skips subsequent anonymous probes', async () => {

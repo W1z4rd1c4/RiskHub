@@ -24,7 +24,9 @@ export type RefreshOutcome =
 export function shouldAttemptSilentSessionRefresh({ pathname, attempt }: SessionRefreshContext): boolean {
     if (isExplicitLogoutSuppressed()) return false;
     if (attempt > 0) return false;
-    if (pathname.startsWith('/api/v1/auth/')) return false;
+    const isConnectionsRoute = pathname === '/api/v1/auth/connections'
+        || pathname.startsWith('/api/v1/auth/connections/');
+    if (pathname.startsWith('/api/v1/auth/') && !isConnectionsRoute) return false;
     return true;
 }
 

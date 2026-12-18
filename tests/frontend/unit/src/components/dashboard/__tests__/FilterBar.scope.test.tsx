@@ -30,7 +30,7 @@ describe('FilterBar population scope', () => {
     });
 
     it('states which panels remain unfiltered when a risk filter is active', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <DashboardFilterProvider>
                 <FilterBar
@@ -68,7 +68,7 @@ describe('FilterBar population scope', () => {
     });
 
     it('associates every filter control with its visible label (GAP-D-12)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <DashboardFilterProvider>
                 <FilterBar canUseDepartmentFilter />

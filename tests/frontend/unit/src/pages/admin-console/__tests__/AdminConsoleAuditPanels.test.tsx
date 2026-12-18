@@ -406,62 +406,73 @@ describe('AuditLogsPanel', () => {
         expect(screen.getByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
     });
 
-    it('falls back to loaded rows when the event-vocabulary request fails', async () => {
-        getAuditLogsMock
-            .mockRejectedValueOnce(new Error('event vocabulary unavailable'))
-            .mockResolvedValue(auditLogsPayload());
-
+    it('issues only a single audit log query when unfiltered on initial load and manual refresh', async () => {
         renderAuditLogsPanel();
 
-        expect(await screen.findByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
-        expect(screen.getByRole('option', { name: 'audit.events.user_update' })).toBeInTheDocument();
+        expect(await screen.findAllByText('audit.events.user_update')).not.toHaveLength(0);
+        expect(screen.getByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
+        expect(getAuditLogsMock).toHaveBeenCalledTimes(1);
+        expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 100, event_type: undefined });
+
+        const refreshButton = screen.getByRole('button', { name: 'console.manual_refresh' });
+        await waitFor(() => expect(refreshButton).not.toBeDisabled());
+        fireEvent.click(refreshButton);
+
+        await waitFor(() => expect(getAuditLogsMock).toHaveBeenCalledTimes(2));
+        expect(getAuditLogsMock).toHaveBeenLastCalledWith({ lines: 100, event_type: undefined });
     });
 
-    it('keeps the unfiltered fallback vocabulary after the filtered response loads', async () => {
-        getAuditLogsMock
-            .mockRejectedValueOnce(new Error('event vocabulary unavailable'))
-            .mockResolvedValue(auditLogsPayload());
+    it('keeps the unfiltered vocabulary when the filtered event-vocabulary request fails', async () => {
         renderAuditLogsPanel();
         expect(await screen.findByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
 
-        getAuditLogsMock.mockImplementation((params?: { event_type?: string }) => Promise.resolve(
+        getAuditLogsMock.mockImplementation((params?: { event_type?: string }) => (
             params?.event_type
-                ? {
+                ? Promise.resolve({
                     ...auditLogsPayload(),
                     entries: [{
                         ...auditLogsPayload().entries[0],
                         timestamp: '2026-04-25T12:00:00Z',
                     }],
-                }
-                : auditLogsPayload(),
+                })
+                : Promise.reject(new Error('event vocabulary unavailable'))
         ));
         fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
 
         expect(await screen.findByText('formatted:2026-04-25T12:00:00Z')).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'audit.events.user_update' })).toBeInTheDocument();
     });
 
-    it('replaces the old vocabulary with same-window fallback rows when the lines window changes', async () => {
+    it('replaces the old vocabulary with same-window fallback rows when the lines window changes while filtered', async () => {
         renderAuditLogsPanel();
         expect(await screen.findByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
 
-        getAuditLogsMock
-            .mockRejectedValueOnce(new Error('new vocabulary unavailable'))
-            .mockResolvedValueOnce({
-                ...auditLogsPayload(),
-                entries: [{ ...auditLogsPayload().entries[0], event: 'control_update' }],
-            });
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
+        await waitFor(() => {
+            expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 100, event_type: 'user_update' });
+        });
+
+        getAuditLogsMock.mockImplementation((params?: { lines?: number; event_type?: string }) => (
+            params?.event_type
+                ? Promise.resolve({
+                    ...auditLogsPayload(),
+                    entries: [{ ...auditLogsPayload().entries[0], event: 'control_update' }],
+                })
+                : Promise.reject(new Error('new vocabulary unavailable'))
+        ));
         fireEvent.change(screen.getByLabelText('audit.last_n: 100'), { target: { value: '50' } });
 
         await waitFor(() => {
             expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 50, event_type: undefined });
+            expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 50, event_type: 'user_update' });
         });
         expect(await screen.findByRole('option', { name: 'audit.events.control_update' })).toBeInTheDocument();
         expect(screen.queryByRole('option', { name: 'audit.events.risk_create' })).not.toBeInTheDocument();
         expect(screen.queryByRole('option', { name: 'audit.events.user_update' })).not.toBeInTheDocument();
     });
 
-    it('manual refresh updates both the loaded rows and their event vocabulary', async () => {
+    it('manual refresh updates both the loaded rows and their event vocabulary when filtered', async () => {
         renderAuditLogsPanel();
         await screen.findAllByText('audit.events.user_update');
         fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
@@ -479,6 +490,124 @@ describe('AuditLogsPanel', () => {
             { lines: 100, event_type: 'user_update' },
             { lines: 100, event_type: undefined },
         ]);
+    });
+
+    it('keeps cached eventVocabulary synchronized when unfiltered audit logs refresh within staleTime', async () => {
+        const queryClient = createTestQueryClient({
+            defaultOptions: {
+                queries: {
+                    staleTime: 60_000,
+                },
+            },
+        });
+        let unfilteredVersion = 1;
+        getAuditLogsMock.mockImplementation((params?: { event_type?: string }) => {
+            const base = auditLogsPayload();
+            const entries = unfilteredVersion === 1
+                ? base.entries
+                : [
+                    ...base.entries,
+                    {
+                        ...base.entries[0],
+                        timestamp: '2026-04-25T12:30:00Z',
+                        event: 'role_update',
+                        request_id: 'req-3',
+                    },
+                ];
+            return Promise.resolve({
+                ...base,
+                entries: params?.event_type ? entries.filter((entry) => entry.event === params.event_type) : entries,
+            });
+        });
+
+        renderWithQueryClient(<AuditLogsPanel />, { queryClient });
+
+        expect(await screen.findByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'audit.events.role_update' })).not.toBeInTheDocument();
+
+        // Filter once to warm the eventVocabulary query cache, then clear filter back to unfiltered.
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
+        await waitFor(() => expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 100, event_type: 'user_update' }));
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: '' } });
+
+        // Refresh unfiltered feed and receive a newly appeared event type.
+        unfilteredVersion = 2;
+        const refreshButton = screen.getByRole('button', { name: 'console.manual_refresh' });
+        await waitFor(() => expect(refreshButton).not.toBeDisabled());
+        fireEvent.click(refreshButton);
+
+        expect(await screen.findByRole('option', { name: 'audit.events.role_update' })).toBeInTheDocument();
+
+        // Filter again within the 60s staleTime window: the new event type must remain in eventVocabulary.
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
+        expect(screen.getByRole('option', { name: 'audit.events.role_update' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
+    });
+
+    it('mirrors fresh eventVocabulary into unfiltered audit logs cache and reflects vocabulary loading on Refresh', async () => {
+        const queryClient = createTestQueryClient({
+            defaultOptions: {
+                queries: {
+                    staleTime: 60_000,
+                },
+            },
+        });
+        let resolvePendingVocabulary: ((value: ReturnType<typeof auditLogsPayload>) => void) | null = null;
+        let filteredRefreshCount = 0;
+
+        getAuditLogsMock.mockImplementation((params?: { event_type?: string }) => {
+            const base = auditLogsPayload();
+            if (params?.event_type) {
+                return Promise.resolve({
+                    ...base,
+                    entries: base.entries.filter((entry) => entry.event === params.event_type),
+                });
+            }
+            if (filteredRefreshCount > 0) {
+                return new Promise<ReturnType<typeof auditLogsPayload>>((resolve) => {
+                    resolvePendingVocabulary = resolve;
+                });
+            }
+            return Promise.resolve(base);
+        });
+
+        renderWithQueryClient(<AuditLogsPanel />, { queryClient });
+
+        expect(await screen.findAllByText('audit.events.user_update')).not.toHaveLength(0);
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
+        await waitFor(() => expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 100, event_type: 'user_update' }));
+
+        const refreshButton = screen.getByRole('button', { name: 'console.manual_refresh' });
+        await waitFor(() => expect(refreshButton).not.toBeDisabled());
+
+        // Trigger manual refresh while filtered: filtered logs resolve immediately, vocabulary stays in flight.
+        filteredRefreshCount = 1;
+        fireEvent.click(refreshButton);
+
+        await waitFor(() => expect(resolvePendingVocabulary).not.toBeNull());
+        expect(refreshButton).toBeDisabled();
+        expect(refreshButton).toHaveAttribute('aria-busy', 'true');
+
+        const freshUnfiltered = {
+            ...auditLogsPayload(),
+            entries: [
+                ...auditLogsPayload().entries,
+                {
+                    ...auditLogsPayload().entries[0],
+                    timestamp: '2026-04-25T13:45:00Z',
+                    event: 'role_update',
+                    request_id: 'req-9',
+                },
+            ],
+        };
+        resolvePendingVocabulary!(freshUnfiltered);
+
+        await waitFor(() => expect(refreshButton).not.toBeDisabled());
+        expect(screen.getByRole('option', { name: 'audit.events.role_update' })).toBeInTheDocument();
+
+        // Clearing the filter within the 60s staleTime window immediately renders the mirrored fresh entries.
+        fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: '' } });
+        expect(await screen.findByText('formatted:2026-04-25T13:45:00Z')).toBeInTheDocument();
     });
 
     it('resolves audit actor names through the user lookup', async () => {
@@ -514,7 +643,7 @@ describe('AuditLogsPanel', () => {
         expect(createObjectURLMock).toHaveBeenNthCalledWith(1, expect.any(Blob));
         expect(createObjectURLMock).toHaveBeenNthCalledWith(2, expect.any(Blob));
         expect(clickMock).toHaveBeenCalledTimes(2);
-        expect(getAuditLogsMock).toHaveBeenCalledTimes(2);
+        expect(getAuditLogsMock).toHaveBeenCalledTimes(1);
         clickMock.mockRestore();
     });
 

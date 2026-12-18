@@ -32,9 +32,10 @@ async def _close_retracted_kri_breach_issues(
         select(Issue)
         .where(
             Issue.source_type == IssueSourceType.kri_breach,
-            Issue.source_id == entry.id,
+            Issue.source_id == entry.kri_id,
             Issue.status != IssueStatus.closed,
         )
+        .order_by(Issue.id)
         .with_for_update()
     )
     issues = list(result.scalars().all())
@@ -86,26 +87,35 @@ async def apply_history_correction(
     Returns:
         Updated KRIValueHistory entry
     """
-    # Get the entry
-    result = await db.execute(
-        select(KRIValueHistory)
-        .where(KRIValueHistory.id == entry_id)
-        .options(selectinload(KRIValueHistory.kri))
-        .with_for_update()
+    # Lock parent KeyRiskIndicator BEFORE child KRIValueHistory to match
+    # canonical KRI -> History lock ordering across recording and corrections.
+    kri_id = await db.scalar(
+        select(KRIValueHistory.kri_id).where(KRIValueHistory.id == entry_id)
     )
-    entry = result.scalar_one_or_none()
-
-    if not entry:
+    if kri_id is None:
         raise ValueError(f"History entry {entry_id} not found")
     kri_result = await db.execute(
         select(KeyRiskIndicator)
-        .where(KeyRiskIndicator.id == entry.kri_id)
+        .where(KeyRiskIndicator.id == kri_id)
         .options(selectinload(KeyRiskIndicator.risk))
         .with_for_update()
     )
     locked_kri = kri_result.scalar_one_or_none()
     if locked_kri is None:
-        raise ValueError(f"KRI {entry.kri_id} not found")
+        raise ValueError(f"KRI {kri_id} not found")
+
+    result = await db.execute(
+        select(KRIValueHistory)
+        .where(
+            KRIValueHistory.id == entry_id,
+            KRIValueHistory.kri_id == locked_kri.id,
+        )
+        .options(selectinload(KRIValueHistory.kri))
+        .with_for_update()
+    )
+    entry = result.scalar_one_or_none()
+    if not entry:
+        raise ValueError(f"History entry {entry_id} not found")
 
     actor = await db.get(User, corrected_by_id)
     if actor is None:
@@ -129,8 +139,6 @@ async def apply_history_correction(
         changes={"value": {"old": old_value, "new": new_value}},
         description=description,
     )
-    if breach_status == "within":
-        await _close_retracted_kri_breach_issues(db, entry=entry, actor=actor)
 
     # Check if this is the latest entry for the KRI
     latest_result = await db.execute(
@@ -144,8 +152,12 @@ async def apply_history_correction(
         .limit(1)
     )
     latest_entry = latest_result.scalar_one_or_none()
+    is_latest_entry = bool(latest_entry and latest_entry.id == entry.id)
 
-    if latest_entry and latest_entry.id == entry.id:
+    if breach_status == "within" and is_latest_entry:
+        await _close_retracted_kri_breach_issues(db, entry=entry, actor=actor)
+
+    if is_latest_entry:
         # Update KRI current value
         locked_kri.current_value = new_value
         if locked_kri.last_period_end is None or entry.period_end >= locked_kri.last_period_end:

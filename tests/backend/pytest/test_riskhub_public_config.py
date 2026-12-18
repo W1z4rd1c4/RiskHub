@@ -1,9 +1,16 @@
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import event, select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.models.global_config import GlobalConfig
+from app.models.global_config import GlobalConfig, clear_config_cache
+
+
+@pytest.fixture(autouse=True)
+def _isolate_public_config_cache():
+    clear_config_cache()
+    yield
+    clear_config_cache()
 
 
 @pytest.mark.asyncio
@@ -135,3 +142,94 @@ async def test_public_config_threshold_keys_accessible(
         data = response.json()
         assert data["key"] == key
         assert data["value"] == int(expected_value)  # Typed value conversion
+
+
+@pytest.mark.asyncio
+async def test_public_config_uses_shared_config_cache(
+    client_employee: AsyncClient,
+    db_session: AsyncSession,
+    async_engine: AsyncEngine,
+):
+    """Warm public-config reads hit the shared TTL cache with 0 global_config SQL queries."""
+    config = GlobalConfig(
+        key="kri_reminder_days_before",
+        value="4",
+        value_type="int",
+        category="kri",
+        display_name="KRI Reminder Days Before",
+        is_editable=True,
+    )
+    db_session.add(config)
+    await db_session.commit()
+
+    sql_statements: list[str] = []
+
+    def _capture(_conn, clauseelement, _multiparams, _params, _execution_options):
+        sql_statements.append(str(clauseelement))
+
+    event.listen(async_engine.sync_engine, "before_execute", _capture)
+    try:
+        first = await client_employee.get("/api/v1/riskhub/public-config/kri_reminder_days_before")
+        first_queries = [stmt for stmt in sql_statements if "global_config" in stmt]
+        sql_statements.clear()
+        second = await client_employee.get("/api/v1/riskhub/public-config/kri_reminder_days_before")
+        second_queries = [stmt for stmt in sql_statements if "global_config" in stmt]
+    finally:
+        event.remove(async_engine.sync_engine, "before_execute", _capture)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json() == {"key": "kri_reminder_days_before", "value": 4, "value_type": "int"}
+    assert second.json() == first.json()
+    assert len(first_queries) == 1
+    assert second_queries == []
+
+
+@pytest.mark.asyncio
+async def test_public_config_total_assets_value_does_not_cache_uncommitted_row(
+    client_employee: AsyncClient,
+    db_session: AsyncSession,
+):
+    """Missing total_assets_value returns the canonical default without inserting or caching a phantom row."""
+    from sqlalchemy import delete
+
+    from app.services._config import lookup
+
+    await db_session.execute(delete(GlobalConfig).where(GlobalConfig.key == "total_assets_value"))
+    await db_session.commit()
+    clear_config_cache()
+
+    default_resp = await client_employee.get("/api/v1/riskhub/public-config/total_assets_value")
+    assert default_resp.status_code == 200
+    assert default_resp.json() == {
+        "key": "total_assets_value",
+        "value": 10_000_000_000,
+        "value_type": "int",
+    }
+    assert "total_assets_value" not in lookup._config_entry_cache
+    assert "total_assets_value" not in lookup._config_cache
+    persisted = (
+        await db_session.execute(select(GlobalConfig).where(GlobalConfig.key == "total_assets_value"))
+    ).scalar_one_or_none()
+    assert persisted is None
+
+    db_session.add(
+        GlobalConfig(
+            key="total_assets_value",
+            value="25000000000",
+            value_type="int",
+            category="risk_thresholds",
+            display_name="Total Assets Value",
+            is_editable=True,
+        )
+    )
+    await db_session.commit()
+
+    # Without manually clearing cache, the newly persisted value must be read cleanly.
+    live_resp = await client_employee.get("/api/v1/riskhub/public-config/total_assets_value")
+    assert live_resp.status_code == 200
+    assert live_resp.json() == {
+        "key": "total_assets_value",
+        "value": 25_000_000_000,
+        "value_type": "int",
+    }

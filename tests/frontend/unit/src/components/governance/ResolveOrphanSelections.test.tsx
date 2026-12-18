@@ -45,7 +45,7 @@ describe('ResolveOrphanOwnerSelection', () => {
 
     it('exposes the chosen owner in a radiogroup named by its heading', async () => {
         const props = renderOwner();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         const group = screen.getByRole('radiogroup', { name: 'Assign new owner' });
         const radios = screen.getAllByRole('radio');
@@ -67,7 +67,7 @@ describe('ResolveOrphanOwnerSelection', () => {
 
     it('toggles the orphan department filter as a pressed-state button', async () => {
         const props = renderOwner();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         const filter = screen.getByRole('button', { name: 'Operations' });
         expect(filter).toHaveAttribute('aria-pressed', 'false');
@@ -93,7 +93,7 @@ describe('ResolveOrphanDepartmentSelection', () => {
 
     it('marks the selected department (not by colour alone) and selects with the keyboard-native radio', async () => {
         const props = renderDepartments();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         expect(screen.getByRole('radiogroup', { name: 'Select department' })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: /FIN Finance/ })).toBeChecked();
@@ -131,7 +131,7 @@ describe('ResolveOrphanRiskSelection', () => {
 
     it('lists the risks as one radiogroup, every option a real radio (no stray untyped button)', async () => {
         const props = renderRisks();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         expect(screen.getByRole('radiogroup', { name: /Link/i })).toBeInTheDocument();
         expect(screen.getByRole('radio', { name: /Target Risk/ })).toBeChecked();

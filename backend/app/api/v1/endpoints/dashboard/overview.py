@@ -30,7 +30,16 @@ from app.services._dashboard_metrics import (
 
 router = APIRouter()
 
-DASHBOARD_OVERVIEW_CACHE = TTLCache[dict](ttl_seconds=15, max_entries=500)
+DASHBOARD_OVERVIEW_CACHE = TTLCache[DashboardOverviewResponse](
+    ttl_seconds=15,
+    max_entries=500,
+    copy_on_access=False,
+)
+
+
+def invalidate_dashboard_overview_cache() -> None:
+    """Clear all cached dashboard overview entries."""
+    DASHBOARD_OVERVIEW_CACHE.clear()
 
 
 @router.get("/overview", response_model=DashboardOverviewResponse)
@@ -62,7 +71,7 @@ async def get_dashboard_overview(
     )
     cached = DASHBOARD_OVERVIEW_CACHE.get(cache_key)
     if cached is not None:
-        return DashboardOverviewResponse(**cached)
+        return cached
 
     summary = await build_dashboard_summary_metrics(
         db=db,
@@ -131,26 +140,26 @@ async def get_dashboard_overview(
         issue_aging = issue_metrics.aging
         issue_severity = issue_metrics.severity
 
-    payload = {
-        "summary": summary.model_dump(),
-        "department_metrics": [item.model_dump() for item in department_metrics],
-        "gross_distribution": gross_distribution.model_dump(),
-        "net_distribution": net_distribution.model_dump(),
-        "control_trends": [item.model_dump() for item in control_trends],
-        "risk_trends": [item.model_dump() for item in risk_trends],
-        "kri_breach_trends": [item.model_dump() for item in kri_breach_trends],
-        "issue_summary": issue_summary.model_dump() if issue_summary is not None else None,
-        "issue_aging": issue_aging.model_dump() if issue_aging is not None else None,
-        "issue_severity": issue_severity.model_dump() if issue_severity is not None else None,
-        "generated_at": utc_now().isoformat(),
-        "capabilities": DashboardOverviewCapabilities(
+    response_model = DashboardOverviewResponse(
+        summary=summary,
+        department_metrics=department_metrics,
+        gross_distribution=gross_distribution,
+        net_distribution=net_distribution,
+        control_trends=control_trends,
+        risk_trends=risk_trends,
+        kri_breach_trends=kri_breach_trends,
+        issue_summary=issue_summary,
+        issue_aging=issue_aging,
+        issue_severity=issue_severity,
+        generated_at=utc_now().isoformat(),
+        capabilities=DashboardOverviewCapabilities(
             can_read=True,
             can_view_issue_metrics=has_permission(current_user, "issues", "read"),
             can_view_committee=can_view_risk_committee(current_user) and has_permission(current_user, "risks", "read"),
             can_view_vendor_metrics=has_permission(current_user, "vendors", "read"),
             can_use_department_filter=get_user_department_ids(current_user) is None,
             can_export_or_report=has_permission(current_user, "reports", "read"),
-        ).model_dump(),
-        "filter_scope": DashboardFilterScope().model_dump(),
-    }
-    return DashboardOverviewResponse(**DASHBOARD_OVERVIEW_CACHE.set(cache_key, payload))
+        ),
+        filter_scope=DashboardFilterScope(),
+    )
+    return DASHBOARD_OVERVIEW_CACHE.set(cache_key, response_model)

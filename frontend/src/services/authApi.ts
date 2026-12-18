@@ -2,11 +2,11 @@
  * Authentication API client for JWT-based authentication
  */
 
-import type { infer as ZodInfer, ZodTypeAny } from 'zod';
 import type { LocalAuthChallenge } from '@/types/localAuth.generated';
 import { localAuthChallengeSchema } from '@/services/api/schemas/nativeAuth';
 
 import { ApiClientError } from '@/services/api/apiErrors';
+import type { SchemaLike, SchemaOutput } from '@/services/api/apiTypes';
 import {
     authConfigResponseSchema,
     authUserSchema,
@@ -15,16 +15,24 @@ import {
     ssoStartResponseSchema,
     tokenResponseSchema,
 } from '@/services/api/schemas/auth';
-import { voidSchema } from '@/services/api/schemas/common';
 import {
     extractErrorCode,
     parseBodyWithSchema,
     rawErrorMessageFromBody,
     readResponseBody,
 } from '@/services/api/responseParsing';
-import { AuthRequestError, fetchAuthResponse } from '@/services/authRequest';
-import { clearRefreshSessionHint } from '@/services/session/sessionStorage';
-import { applyAnonymousSession } from '@/services/session/coordinator';
+import { AuthRequestError, fetchAuthResponse, isAuthUnavailableError } from '@/services/authRequest';
+import {
+    hasRefreshSessionHint,
+    isExplicitLogoutSuppressed,
+} from '@/services/session/sessionStorage';
+import {
+    clearAuthenticatedSession,
+    getSessionOwnershipSnapshot,
+    isSessionOwnershipCurrent,
+    trySilentSessionRefresh,
+    type SessionOwnershipSnapshot,
+} from '@/services/session/coordinator';
 import { getSessionSnapshot } from '@/services/session/store';
 
 const API_URL = '/api/v1/auth';
@@ -151,11 +159,22 @@ function buildAuthRequestError(response: Response, detail: string): AuthRequestE
     });
 }
 
-async function parseValidatedAuthBody<S extends ZodTypeAny>(
+const voidResponseSchema: SchemaLike<void> = {
+    safeParse(input: unknown) {
+        if (input === undefined) return { success: true, data: undefined };
+        return { success: false, error: { message: 'Expected empty response body' } };
+    },
+    parse(input: unknown) {
+        if (input === undefined) return undefined;
+        throw new Error('Expected empty response body');
+    },
+};
+
+async function parseValidatedAuthBody<S extends SchemaLike>(
     response: Response,
     schema: S,
     fallbackMessage: string,
-): Promise<ZodInfer<S>> {
+): Promise<SchemaOutput<S>> {
     const body = await readResponseBody(response);
     try {
         return parseBodyWithSchema(body, schema, response.status);
@@ -167,12 +186,12 @@ async function parseValidatedAuthBody<S extends ZodTypeAny>(
     }
 }
 
-async function requestAuthJson<S extends ZodTypeAny>(
+async function requestAuthJson<S extends SchemaLike>(
     path: string,
     init: RequestInit,
     fallbackMessage: string,
     schema: S,
-): Promise<ZodInfer<S>> {
+): Promise<SchemaOutput<S>> {
     const response = await fetchAuthResponse(`${API_URL}${path}`, init);
     if (!response.ok) {
         const { detail } = await parseAuthError(response, fallbackMessage);
@@ -277,7 +296,7 @@ async function ensureCsrf(signal?: AbortSignal): Promise<string> {
         const { detail } = await parseAuthError(response, message);
         throw buildAuthRequestError(response, detail);
     }
-    await parseValidatedAuthBody(response, voidSchema, message);
+    await parseValidatedAuthBody(response, voidResponseSchema, message);
     const token = response.headers.get('X-CSRF-Token');
     if (response.status !== 204 || !token || !/^[A-Za-z0-9_-]+$/.test(token)) {
         throw new AuthRequestError({ code: 'AUTH_REQUEST_FAILED', message, status: 403 });
@@ -308,15 +327,98 @@ async function refresh(): Promise<TokenResponse> {
     return performRefresh(true);
 }
 
-async function logoutAll(): Promise<void> {
-    const accessToken = getSessionSnapshot().token;
+async function postLogoutAll(accessToken: string): Promise<void> {
     await requestAuthJson('/logout-all', {
         method: 'POST',
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        headers: { Authorization: `Bearer ${accessToken}` },
         credentials: 'include',
     }, 'Logout all failed', logoutSuccessSchema);
-    applyAnonymousSession();
-    clearRefreshSessionHint();
+}
+
+async function refreshTokenForLogoutAll(owner: SessionOwnershipSnapshot): Promise<string | null> {
+    const refreshed = await trySilentSessionRefresh(owner);
+    if (refreshed) {
+        return refreshed;
+    }
+    if (
+        isSessionOwnershipCurrent(owner)
+        && !getSessionSnapshot().token
+        && !hasRefreshSessionHint()
+        && !isExplicitLogoutSuppressed()
+    ) {
+        try {
+            const response = await authApi.refresh();
+            if (!isSessionOwnershipCurrent(owner)) {
+                return null;
+            }
+            return response.access_token || null;
+        } catch (error) {
+            if (isAuthUnavailableError(error)) {
+                throw error;
+            }
+            return null;
+        }
+    }
+    return null;
+}
+
+function clearOwnedLogoutAllSession(owner: SessionOwnershipSnapshot): void {
+    if (isSessionOwnershipCurrent(owner)) {
+        clearAuthenticatedSession({ clearBootstrap: true, clearRefreshHint: true });
+    }
+}
+
+async function postLogoutAllAfterRefresh(
+    refreshedToken: string,
+    owner: SessionOwnershipSnapshot,
+): Promise<void> {
+    try {
+        await postLogoutAll(refreshedToken);
+    } catch (retryError) {
+        if (retryError instanceof AuthRequestError && retryError.status === 401) {
+            clearOwnedLogoutAllSession(owner);
+        }
+        throw retryError;
+    }
+}
+
+async function logoutAll(): Promise<void> {
+    let owner = getSessionOwnershipSnapshot();
+    const accessToken = getSessionSnapshot().token;
+    if (!accessToken) {
+        const refreshedToken = await refreshTokenForLogoutAll(owner);
+        if (!refreshedToken) {
+            clearOwnedLogoutAllSession(owner);
+            throw new AuthRequestError({
+                code: 'AUTH_REQUEST_FAILED',
+                message: 'Logout all failed',
+                rawMessage: 'Logout all failed',
+                status: 401,
+            });
+        }
+        if (getSessionSnapshot().token === refreshedToken) {
+            owner = getSessionOwnershipSnapshot();
+        }
+        await postLogoutAllAfterRefresh(refreshedToken, owner);
+    } else {
+        try {
+            await postLogoutAll(accessToken);
+        } catch (error) {
+            if (!(error instanceof AuthRequestError) || error.status !== 401) {
+                throw error;
+            }
+            const refreshedToken = await refreshTokenForLogoutAll(owner);
+            if (!refreshedToken) {
+                clearOwnedLogoutAllSession(owner);
+                throw error;
+            }
+            if (getSessionSnapshot().token === refreshedToken) {
+                owner = getSessionOwnershipSnapshot();
+            }
+            await postLogoutAllAfterRefresh(refreshedToken, owner);
+        }
+    }
+    clearOwnedLogoutAllSession(owner);
 }
 
 async function logout(): Promise<void> {

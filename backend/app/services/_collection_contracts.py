@@ -355,8 +355,11 @@ async def execute_collection_export_with_definition(
         export_query = apply_collection_group_filter(export_query, group_filter)
         serializer = definition.serialize_sql_items or definition.serialize_items
 
-    result = await db.execute(export_query)
+    from app.services.report_export_limits import MAX_SYNC_EXPORT_ROWS, enforce_sync_export_row_limit
+
+    result = await db.execute(export_query.limit(MAX_SYNC_EXPORT_ROWS + 1))
     models = list(result.scalars().all())
+    enforce_sync_export_row_limit(len(models))
     items = await serializer(models)
 
     if query.group_by and query.group_value and query.group_by not in definition.sql_group_keys:
@@ -381,6 +384,7 @@ async def load_collection_export_models_with_definition(
     group keys fail closed as an empty export, matching collection drilldowns;
     legitimate in-memory groups must continue through the serialized exporter.
     """
+    from app.services.report_export_limits import MAX_SYNC_EXPORT_ROWS, enforce_sync_export_row_limit
 
     export_query = ordered_query
     if query.group_by and query.group_value:
@@ -395,5 +399,7 @@ async def load_collection_export_models_with_definition(
             export_query = definition.sql_group_query_transform(export_query)
         export_query = apply_collection_group_filter(export_query, group_filter)
 
-    result = await db.execute(export_query)
-    return list(result.scalars().unique().all())
+    result = await db.execute(export_query.limit(MAX_SYNC_EXPORT_ROWS + 1))
+    models = list(result.scalars().unique().all())
+    enforce_sync_export_row_limit(len(models))
+    return models

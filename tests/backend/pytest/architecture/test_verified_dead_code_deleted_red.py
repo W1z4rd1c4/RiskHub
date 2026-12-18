@@ -93,7 +93,10 @@ def test_verified_dead_backend_paths_are_deleted(relative_path: str) -> None:
 def test_verified_dead_backend_symbols_are_deleted() -> None:
     offenders: list[str] = []
     for path in (REPO_ROOT / "backend/app").rglob("*.py"):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        source = path.read_text(encoding="utf-8")
+        if not any(symbol in source for symbol in DELETED_BACKEND_SYMBOLS):
+            continue
+        tree = ast.parse(source)
         names: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):

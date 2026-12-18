@@ -51,8 +51,17 @@ vi.mock('@/pages/processes/useProcessDetailState', () => ({
 }));
 
 vi.mock('@/pages/processes/ProcessForm', () => ({
-    ProcessForm: ({ onApprovalQueued }: { onApprovalQueued?: (queued: { approval_id: number }) => void }) => (
-        <button type="button" onClick={() => onApprovalQueued?.({ approval_id: 501 })}>queue-edit</button>
+    ProcessForm: ({
+        onApprovalQueued,
+        onSaved,
+    }: {
+        onApprovalQueued?: (queued: { approval_id: number }) => void;
+        onSaved?: (saved: Process) => void;
+    }) => (
+        <div>
+            <button type="button" onClick={() => onApprovalQueued?.({ approval_id: 501 })}>queue-edit</button>
+            <button type="button" onClick={() => onSaved?.(processFixture())}>save-direct</button>
+        </div>
     ),
 }));
 
@@ -145,5 +154,39 @@ describe('ProcessDetailPage approval-queued rule', () => {
         expect(within(notice).getByRole('link')).toHaveAttribute('href', '/approvals?tab=mine&approvalId=502');
         expect(screen.getByTestId('location')).toHaveTextContent('/processes/74');
         expect(mocks.fetchProcess).toHaveBeenCalled();
+    });
+
+    it('invalidates committee queries on direct Process creation when a QueryClientProvider is present', async () => {
+        const { QueryClientProvider } = await import('@tanstack/react-query');
+        const { createTestQueryClient } = await import('@test/queryClient');
+        const { processApi } = await import('@/services/processApi');
+        vi.mocked(processApi).getProcesses.mockResolvedValueOnce({
+            items: [],
+            total: 0,
+            offset: 0,
+            limit: 1,
+            capabilities: { can_create: true },
+        } as never);
+        const queryClient = createTestQueryClient();
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <FeedbackProvider>
+                    <MemoryRouter initialEntries={['/processes/new']}>
+                        <Routes>
+                            <Route path="/processes/new" element={<ProcessDetailPage mode="new" />} />
+                            <Route path="/processes/:id" element={<LocationProbe />} />
+                        </Routes>
+                    </MemoryRouter>
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+
+        fireEvent.click(await screen.findByRole('button', { name: 'save-direct' }));
+
+        expect(await screen.findByTestId('location')).toHaveTextContent('/processes/74');
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
     });
 });

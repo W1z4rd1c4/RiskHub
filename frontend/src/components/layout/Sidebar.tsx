@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from '@/i18n/hooks';
 import { cn } from '@/lib/utils';
@@ -70,8 +70,16 @@ export function Sidebar() {
     }, [notificationCountOverride, unreadNotificationCount]);
 
     const displayedUnreadNotificationCount = notificationCountOverride ?? unreadNotificationCount;
+    const displayedUnreadNotificationCountRef = useRef(displayedUnreadNotificationCount);
+    useLayoutEffect(() => {
+        displayedUnreadNotificationCountRef.current = displayedUnreadNotificationCount;
+    }, [displayedUnreadNotificationCount]);
 
     const handleUnreadCountChange = useCallback((count: number) => {
+        if (count === displayedUnreadNotificationCountRef.current) {
+            return;
+        }
+        displayedUnreadNotificationCountRef.current = count;
         setNotificationCountOverride(count);
         if (notificationRefreshTimeoutRef.current !== null) {
             window.clearTimeout(notificationRefreshTimeoutRef.current);
@@ -292,7 +300,7 @@ export function Sidebar() {
                         {t('user_menu.logout')}
                     </Button>
                     {logoutErrorKey && (
-                        <p className="px-3 text-xs text-destructive">{tErrors(logoutErrorKey)}</p>
+                        <p role="alert" className="px-3 text-xs text-destructive">{tErrors(logoutErrorKey)}</p>
                     )}
                 </div>
             </Card>

@@ -53,6 +53,17 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
     const pendingMutationRef = useRef<number | 'all' | null>(null);
     const pendingListRetryRef = useRef(false);
     const latestListRequestRef = useRef(0);
+    const unreadCountRef = useRef(unreadCount);
+    useLayoutEffect(() => {
+        unreadCountRef.current = unreadCount;
+    }, [unreadCount]);
+
+    const notifyUnreadCountIfChanged = useCallback((nextCount: number) => {
+        if (nextCount !== unreadCountRef.current) {
+            unreadCountRef.current = nextCount;
+            onUnreadCountChange?.(nextCount);
+        }
+    }, [onUnreadCountChange]);
 
     useLayoutEffect(() => {
         if (!isOpen) return undefined;
@@ -90,14 +101,14 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
                 capabilities: null,
                 total: response.total,
             });
-            onUnreadCountChange?.(response.unread_count);
+            notifyUnreadCountIfChanged(response.unread_count);
         } catch (error) {
             if (requestId === latestListRequestRef.current) {
                 logError('Failed to fetch notifications:', error);
                 const failure = applyFailure(error, { fallbackErrorKey: 'errors.load_failed' });
                 if (failure.isAccessDenied) {
                     setMutationError(null);
-                    onUnreadCountChange?.(0);
+                    notifyUnreadCountIfChanged(0);
                 }
             }
         } finally {
@@ -108,7 +119,7 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
     }, [
         applyFailure,
         applySuccess,
-        onUnreadCountChange,
+        notifyUnreadCountIfChanged,
         setIsLoading,
     ]);
 
@@ -178,7 +189,7 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
                 errorKey,
                 isAccessDenied: false,
             });
-            onUnreadCountChange?.(unread_count);
+            notifyUnreadCountIfChanged(unread_count);
         } catch (error) {
             logError('Failed to update notification read state:', error);
             if (mutationListRequestId === latestListRequestRef.current) {
@@ -209,7 +220,7 @@ export function NotificationBell({ unreadCount = 0, onUnreadCountChange, isCurre
                 errorKey,
                 isAccessDenied: false,
             });
-            onUnreadCountChange?.(0);
+            notifyUnreadCountIfChanged(0);
         } catch (error) {
             logError('Failed to mark all as read:', error);
             if (mutationListRequestId === latestListRequestRef.current) {

@@ -1,5 +1,6 @@
 import { useProtectedDetailShell } from './detail/useProtectedDetailShell';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Archive, ArchiveRestore } from 'lucide-react';
 
@@ -13,6 +14,7 @@ import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useFeedback } from '@/hooks/useFeedback';
 import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { threatApi } from '@/services/threatApi';
 import type { Threat } from '@/types/threat';
 
@@ -37,6 +39,7 @@ interface ThreatDetailPageProps {
 
 export function ThreatDetailPage({ mode = 'view' }: ThreatDetailPageProps) {
     const navigate = useNavigate();
+    const queryClient = useContext(QueryClientContext);
     const authz = useAuthz();
     const { t } = useTranslation('threats');
     const { t: tCommon } = useTranslation('common');
@@ -96,6 +99,7 @@ export function ThreatDetailPage({ mode = 'view' }: ThreatDetailPageProps) {
                 {newHeader}
                 <ThreatForm
                     onSaved={(saved: Threat) => {
+                        if (queryClient) void invalidateCommitteeQueries(queryClient);
                         feedback.success({ title: tCommon('success.created'), description: saved.name });
                         void navigate(threatDetailPath(saved.id));
                     }}

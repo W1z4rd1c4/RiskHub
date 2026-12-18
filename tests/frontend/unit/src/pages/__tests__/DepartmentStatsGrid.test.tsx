@@ -77,7 +77,7 @@ describe('DepartmentStatsGrid', () => {
     });
 
     it('exposes every total as an independently named, unfiltered action', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onSelectTab = vi.fn();
         render(<DepartmentStatsGrid department={department} onSelectTab={onSelectTab} />);
 
@@ -107,7 +107,7 @@ describe('DepartmentStatsGrid', () => {
     });
 
     it('exposes every health metric as a sibling action with the canonical register filter', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onSelectTab = vi.fn();
         render(<DepartmentStatsGrid department={department} onSelectTab={onSelectTab} />);
 

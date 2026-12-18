@@ -280,11 +280,89 @@ describe('semantic status tokens — WCAG AA contrast (FR-P1-3, N20)', () => {
     expect(tailwindConfig).toContain('hsl(var(--warning-text))');
   });
 
-  it.each(THEMES)('90% destructive hover fill clears AA against its foreground in $name', ({ selector, name }) => {
+  it.each(THEMES)('90% status button hover fills clear AA against their foreground across surfaces in $name', ({ selector, name }) => {
     const block = themeBlock(selector);
-    const hoverFill = composite(readHsl(block, 'destructive'), readHsl(block, 'background'), 0.9);
-    const ratio = contrastRatioRgb(hoverFill, hslToRgb(readHsl(block, 'destructive-foreground')));
-    expect(ratio, `hover:bg-destructive/90 @ ${name} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+    for (const token of STATUS_TOKENS) {
+      const fg = hslToRgb(readHsl(block, `${token}-foreground`));
+      for (const surface of ['background', 'card', 'popover', 'glass', 'nested'] as const) {
+        const hoverFill = composite(readHsl(block, token), readHsl(block, surface), 0.9);
+        const ratio = contrastRatioRgb(hoverFill, fg);
+        expect(ratio, `hover:bg-${token}/90 over --${surface} @ ${name} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+      }
+    }
+  });
+
+  it.each(THEMES)('matrix-cell 60% hover fills clear AA against --foreground across surfaces in $name', ({ selector, name }) => {
+    const block = themeBlock(selector);
+    const foreground = hslToRgb(readHsl(block, 'foreground'));
+    const matrixSurfaces = ['background', 'card', 'popover', 'glass', 'nested'] as const;
+    const matrixTokens = [...RISK_SCORE_BAND_TOKENS, 'accent'] as const;
+
+    for (const surface of matrixSurfaces) {
+      for (const token of matrixTokens) {
+        const hoverFill = composite(readHsl(block, token), readHsl(block, surface), 0.6);
+        const ratio = contrastRatioRgb(foreground, hoverFill);
+        expect(
+          ratio,
+          `text-foreground on hover:bg-${token}/60 over --${surface} @ ${name} = ${ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+      }
+      const neutralHover = composite(readHsl(block, 'muted-foreground'), readHsl(block, surface), 0.3);
+      const neutralRatio = contrastRatioRgb(foreground, neutralHover);
+      expect(
+        neutralRatio,
+        `text-foreground on hover:bg-muted-foreground/30 over --${surface} @ ${name} = ${neutralRatio.toFixed(2)}:1`,
+      ).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+    }
+  });
+
+  it.each(THEMES)('interactive hover surfaces and tinted action hovers clear AA across surfaces in $name', ({ selector, name }) => {
+    const block = themeBlock(selector);
+    const surfaces = ['background', 'card', 'popover', 'glass', 'nested'] as const;
+
+    for (const textToken of [
+      'foreground',
+      'glass-foreground',
+      'muted-foreground',
+      'accent-text',
+      'destructive',
+      'success-text',
+      'warning-text',
+      'severity-high-text',
+    ] as const) {
+      const ratio = contrastRatio(readHsl(block, textToken), readHsl(block, 'glass-hover'));
+      expect(ratio, `--${textToken} on --glass-hover @ ${name} = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+    }
+
+    for (const surface of surfaces) {
+      const hoverChecks: ReadonlyArray<[string, string, string, number]> = [
+        ['success-text', 'success', 'hover:bg-success/20', 0.2],
+        ['destructive', 'destructive', 'hover:bg-destructive/20', 0.2],
+        ['accent-text', 'accent', 'hover:bg-accent/30', 0.3],
+        ['muted-foreground', 'input', 'hover:bg-input/60', 0.6],
+        ['foreground', 'input', 'hover:bg-input/60', 0.6],
+        ['foreground', 'tint', 'hover:bg-tint/10', 0.1],
+        ['secondary-foreground', 'tint', 'hover:bg-tint/10', 0.1],
+        ['muted-foreground', 'tint', 'hover:bg-tint/10', 0.1],
+        ['accent-text', 'tint', 'hover:bg-tint/10', 0.1],
+        ['destructive', 'tint', 'hover:bg-tint/10', 0.1],
+        ['success-text', 'tint', 'hover:bg-tint/10', 0.1],
+        ['severity-high-text', 'tint', 'hover:bg-tint/10', 0.1],
+      ];
+      for (const [fgToken, bgToken, label, alpha] of hoverChecks) {
+        const hoverBg = composite(readHsl(block, bgToken), readHsl(block, surface), alpha);
+        const ratio = contrastRatioRgb(hslToRgb(readHsl(block, fgToken)), hoverBg);
+        expect(
+          ratio,
+          `--${fgToken} on ${label} over --${surface} @ ${name} = ${ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(WCAG_AA_TEXT);
+      }
+    }
+  });
+
+  it('uses the semantic --muted-foreground token for default input/textarea placeholders', () => {
+    expect(indexCss).toMatch(/input::placeholder,\s*textarea::placeholder\s*\{[^}]*color:\s*hsl\(var\(--muted-foreground\)\);/);
+    expect(indexCss).not.toContain('#9ca3af');
   });
 
   it('wires every semantic status token into Tailwind theme.extend.colors (FR-P1-2)', () => {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import os
 from contextlib import asynccontextmanager
 from typing import cast
 
@@ -23,7 +24,7 @@ from app.core.logging import (
     get_logger,
     reconfigure_log_rotation,
 )
-from app.core.otel import NATIVE_TELEMETRY_DISABLED, configure_opentelemetry
+from app.core.otel import NATIVE_TELEMETRY_DISABLED, configure_opentelemetry, shutdown_opentelemetry
 from app.core.production_contract import (
     KNOWN_WEAK_SECRET_KEYS,
     PRODUCTION_INVARIANTS,
@@ -36,6 +37,8 @@ from app.core.schema_guard import enforce_schema_head
 from app.core.settings.database import DEFAULT_DATABASE_URL
 from app.core.tokens import CSRF_HEADER_NAME
 from app.db.session import init_app_db
+from app.integrations.mcp.protocol import router as plugin_router
+from app.integrations.mcp.web import router as plugin_oauth_router
 
 main_logger = get_logger("main")
 bootstrap_logger = get_logger("bootstrap")
@@ -65,6 +68,24 @@ def validate_settings_for_runtime(settings: Settings) -> None:
             "mock_auth_warning",
             message="MOCK_AUTH_ENABLED=true - Development mode only",
         )
+
+    from app.core import security as security_core
+
+    fast_test_kdf_env = os.environ.get("RISKHUB_FAST_TEST_KDF", "").strip().lower()
+    fast_test_kdf_requested = fast_test_kdf_env not in {"", "0", "false"}
+    if (
+        not settings.debug
+        and not security_core._is_pytest_running()
+        and (fast_test_kdf_requested or security_core._USE_FAST_TEST_KDF)
+    ):
+        bootstrap_logger.critical(
+            "fast_test_kdf_production_error",
+            message=(
+                "FATAL: RISKHUB_FAST_TEST_KDF with DEBUG=false is forbidden. "
+                "Unset RISKHUB_FAST_TEST_KDF for production deployment."
+            ),
+        )
+        raise RuntimeError("RISKHUB_FAST_TEST_KDF cannot be enabled in non-debug mode")
 
     if settings.debug:
         return
@@ -289,6 +310,8 @@ def configure_observability(settings: Settings) -> None:
 
 def register_routes(app: FastAPI, settings: Settings) -> None:
     app.include_router(api_router, prefix="/api/v1")
+    app.include_router(plugin_oauth_router)
+    app.include_router(plugin_router)
 
     @app.get("/")
     async def root():
@@ -303,8 +326,16 @@ async def bootstrap_runtime_services(app: FastAPI) -> None:
 
     from app.core.local_session import native_identity_selected
 
-    if not settings.debug or native_identity_selected(settings):
+    native_selected = native_identity_selected(settings)
+    worker_count = resolve_process_worker_count()
+
+    if not settings.debug or native_selected or worker_count > 1:
         if not settings.redis_url:
+            if settings.debug and not native_selected:
+                raise RuntimeError(
+                    "FATAL: in-memory account lockout is unsafe for multi-worker runtime. "
+                    "Set REDIS_URL or run a single worker for debug/demo mode."
+                )
             raise RuntimeError("FATAL: REDIS_URL is required in production mode or native identity mode.")
         from app.core.redis_client import create_redis_client
 
@@ -319,6 +350,10 @@ async def bootstrap_runtime_services(app: FastAPI) -> None:
         app.state.redis = redis
     else:
         app.state.redis = None
+
+    from app.services._config.lookup import configure_config_cache_redis
+
+    configure_config_cache_redis(app.state.redis)
 
     from app.services.account_lockout_service import (
         AccountLockoutService,
@@ -337,7 +372,6 @@ async def bootstrap_runtime_services(app: FastAPI) -> None:
             app.state.redis, namespace=f"riskhub:{installation_id}:sso:{signing_epoch}:challenge"
         )
     else:
-        worker_count = resolve_process_worker_count()
         if worker_count > 1:
             raise RuntimeError(
                 "FATAL: in-memory account lockout is unsafe for multi-worker runtime. "
@@ -391,6 +425,9 @@ async def lifespan(app: FastAPI):
 
     redis = getattr(app.state, "redis", None)
     if redis is not None:
+        from app.services._config.lookup import configure_config_cache_redis
+
+        configure_config_cache_redis(None)
         try:
             await redis.aclose()
         except Exception as exc:
@@ -398,6 +435,14 @@ async def lifespan(app: FastAPI):
                 "shutdown_redis_close_error",
                 message=f"Failed to close Redis client: {exc}",
             )
+
+    try:
+        shutdown_opentelemetry()
+    except Exception as exc:
+        main_logger.warning(
+            "shutdown_otel_flush_error",
+            message=f"Failed to shut down OpenTelemetry tracer provider: {exc}",
+        )
 
 
 def create_app(settings: Settings) -> FastAPI:

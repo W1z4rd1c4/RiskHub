@@ -1756,23 +1756,40 @@ def test_dq23_is_the_only_production_inert_check():
 
 def test_visible_dq_result_filters_rows_but_keeps_global_counts():
     """Rows survive only when the caller passes the entity kind's permission
-    gates AND every referenced row-scoped Vendor/Risk is visible; counts,
-    statuses, and the finding tally never change."""
+    gates AND every referenced row-scoped Process/Asset/Vendor/Risk is visible;
+    counts, statuses, and the finding tally never change."""
     result = run_dq(
         graph=IctRegisterGraph(
-            processes=(process_row(1, owner=None),),  # DQ-01: process row
-            assets=(asset_row(2),),
-            asset_vendor_links=(avl(2, 7),),  # DQ-41: vendor 7 has links, no contract
+            processes=(
+                process_row(1, owner=None),  # DQ-01: visible process
+                process_row(2, owner=None),  # DQ-01: out-of-scope process
+            ),
+            assets=(
+                asset_row(10, data_classification=None),  # DQ-46: visible asset
+                asset_row(11, data_classification=None),  # DQ-46: out-of-scope asset
+            ),
+            process_asset_links=(
+                pal(1, 10, significance=None),  # DQ-45: both ends visible
+                pal(1, 11, significance=None),  # DQ-45: asset end out of scope
+                pal(2, 10, significance=None),  # DQ-45: process end out of scope
+            ),
+            asset_vendor_links=(avl(10, 7),),  # DQ-41: vendor 7 has links, no contract
             vendors=(vendor_row(7),),
         ),
         risks=(risk_input(31, net_score=80), risk_input(32, net_score=80)),  # DQ-20 x2
     )
-    assert check(result, "DQ-01").count == 1
+    assert check(result, "DQ-01").count == 2
+    assert check(result, "DQ-46").count == 2
+    assert check(result, "DQ-45").count == 3
     assert check(result, "DQ-41").count == 1
     assert check(result, "DQ-20").count == 2
 
     scoped = DqViewerScope(
         readable_resources=frozenset({"processes", "assets", "vendor_contracts"}),
+        processes_unrestricted=False,
+        visible_process_ids=frozenset({1}),  # process 2 out of scope
+        assets_unrestricted=False,
+        visible_asset_ids=frozenset({10}),  # asset 11 out of scope
         vendors_unrestricted=False,
         visible_vendor_ids=frozenset(),  # vendor 7 out of scope
         risks_unrestricted=False,
@@ -1786,14 +1803,21 @@ def test_visible_dq_result_filters_rows_but_keeps_global_counts():
     ]
     assert filtered.finding_count == result.finding_count
 
-    # Unscoped process rows stay; the vendor-scoped and risk-scoped rows hide.
+    # Only rows whose referenced entities are ALL visible survive.
     assert [row.entity_id for row in check(filtered, "DQ-01").violating_rows] == [1]
+    assert [row.entity_id for row in check(filtered, "DQ-46").violating_rows] == [10]
+    assert [
+        (row.route_entity_id, row.entity_id)
+        for row in check(filtered, "DQ-45").violating_rows
+    ] == [(1, 10)]
     assert check(filtered, "DQ-41").violating_rows == ()
     assert [row.entity_id for row in check(filtered, "DQ-20").violating_rows] == [31]
 
     # Permission gates: without processes:read the process rows hide too.
     no_process_read = DqViewerScope(
         readable_resources=frozenset({"assets", "vendor_contracts"}),
+        processes_unrestricted=True,
+        assets_unrestricted=True,
         vendors_unrestricted=True,
         risks_unrestricted=True,
     )
@@ -1802,6 +1826,8 @@ def test_visible_dq_result_filters_rows_but_keeps_global_counts():
     # The unrestricted (privileged) scope keeps every row.
     unrestricted = DqViewerScope(
         readable_resources=frozenset({"processes", "assets", "vendor_contracts"}),
+        processes_unrestricted=True,
+        assets_unrestricted=True,
         vendors_unrestricted=True,
         risks_unrestricted=True,
     )
@@ -1857,8 +1883,8 @@ async def test_dq_endpoint_scopes_rows_per_viewer_but_reports_global_counts(
 ):
     """Oversight semantics at the HTTP seam: a dept-scoped employee sees the
     GLOBAL finding counts, but the listed rows are filtered through each
-    entity's canonical visibility — an out-of-scope Risk's name/id and an
-    unassigned Vendor's row never reach them."""
+    entity's canonical visibility — an out-of-scope Risk's name/id, an
+    unassigned Vendor's row, and an unassigned Process's row never reach them."""
     from app.models import Department, GlobalConfig
 
     other_dept = Department(name="Jiný útvar", code="OTHER", description="Out of the employee's scope")
@@ -1966,6 +1992,8 @@ async def test_dq_endpoint_scopes_rows_per_viewer_but_reports_global_counts(
     assert len(cro_checks["DQ-21"]["violating_rows"]) == 2
     assert cro_checks["DQ-41"]["count"] == 1
     assert len(cro_checks["DQ-41"]["violating_rows"]) == 1
+    assert cro_checks["DQ-01"]["count"] == 1
+    assert [row["entity_id"] for row in cro_checks["DQ-01"]["violating_rows"]] == [process["id"]]
 
     async with client_factory(user=test_user_employee) as client:
         resp = await client.get("/api/v1/ict-register/dq")
@@ -1996,9 +2024,12 @@ async def test_dq_endpoint_scopes_rows_per_viewer_but_reports_global_counts(
     assert checks_by_id["DQ-41"]["violating_rows"] == []
     assert "Demo Vendor" not in resp.text
 
-    # Unscoped entities stay visible: the ownerless process row lists as-is.
+    # The unassigned Process (owning_department_id=None, process_owner_user_id=None)
+    # is outside the dept-scoped employee's canonical visibility: global count 1,
+    # zero rows for the employee.
     assert checks_by_id["DQ-01"]["count"] == 1
-    assert [row["entity_id"] for row in checks_by_id["DQ-01"]["violating_rows"]] == [process["id"]]
+    assert checks_by_id["DQ-01"]["violating_rows"] == []
+    assert "Správa pojistných smluv" not in resp.text
 
     # The production-inert marking rides along at the HTTP seam.
     assert checks_by_id["DQ-23"]["production_inert"] is True
@@ -2098,10 +2129,9 @@ async def test_dq_violations_endpoint_paginates_the_viewers_visible_rows(
 
 @pytest.mark.asyncio
 async def test_dq_evaluation_is_single_flight_cached_and_invalidated_by_mutation(
-    client_factory, db_session, test_user_cro: User
+    client_factory, db_session, async_engine, test_user_cro: User
 ):
-    engine = db_session.bind
-    assert engine is not None
+    engine = async_engine
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def fresh_session():
@@ -2167,7 +2197,7 @@ async def test_dq_cache_ttl_starts_after_graph_evaluation_completes(monkeypatch)
     clock = [100.0]
     loads = 0
     expected = run_dq()
-    key = (1, 1, "test", "catalog")
+    key = (1, 1, 1, "test", "params", "catalog")
 
     async def revision_key(_db):
         return key, parameter_set()
@@ -2197,3 +2227,252 @@ async def test_dq_cache_ttl_starts_after_graph_evaluation_completes(monkeypatch)
     after_full_ttl = await dq_cache.get_cached_global_dq_result(object())
     assert after_full_ttl is expected
     assert loads == 2
+
+
+@pytest.mark.asyncio
+async def test_dq_and_committee_caches_invalidate_on_approval_out_of_order_activity_and_parameter_change(
+    db_session,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from app.models.activity_log import ActivityAction, ActivityEntityType, ActivityLog
+    from app.models.global_config import GlobalConfig
+
+    dq_loads = 0
+    committee_loads = 0
+    dq_expected = run_dq()
+    committee_sentinel = object()
+
+    async def load_dq(_db):
+        nonlocal dq_loads
+        dq_loads += 1
+        return IctRegisterDqGraph()
+
+    async def load_committee(_db):
+        nonlocal committee_loads
+        committee_loads += 1
+        return object()
+
+    monkeypatch.setattr(dq_cache, "load_ict_register_dq_graph", load_dq)
+    monkeypatch.setattr(dq_cache, "derive_ict_register_dq", lambda *_args: dq_expected)
+    monkeypatch.setattr(dq_cache, "load_ict_register_committee_graph", load_committee)
+    monkeypatch.setattr(dq_cache, "derive_ict_register_committee", lambda *_args: committee_sentinel)
+    dq_cache.clear_caches()
+    clear_config_cache()
+
+    # Baseline warm-up with an initial activity log at a high ID so we can test out-of-order inserts.
+    db_session.add(
+        ActivityLog(
+            id=500,
+            entity_type=ActivityEntityType.ASSET,
+            entity_id=1,
+            entity_name="Asset 1",
+            action=ActivityAction.CREATE,
+            actor_name="CRO",
+            description="Initial asset",
+        )
+    )
+    await db_session.commit()
+
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 1
+    assert committee_loads == 1
+
+    # Cache hit before any change.
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 1
+    assert committee_loads == 1
+
+    # (a) Out-of-order lower-ID commit keeps MAX(id)=500 constant while COUNT(id) increments.
+    db_session.add(
+        ActivityLog(
+            id=450,
+            entity_type=ActivityEntityType.ASSET,
+            entity_id=2,
+            entity_name="Asset 2",
+            action=ActivityAction.UPDATE,
+            actor_name="CRO",
+            description="Out-of-order lower-ID commit",
+        )
+    )
+    await db_session.commit()
+
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 2
+    assert committee_loads == 2
+
+    # (b) Governed APPROVAL activity log invalidates both DQ and committee caches immediately.
+    db_session.add(
+        ActivityLog(
+            id=501,
+            entity_type=ActivityEntityType.APPROVAL,
+            entity_id=10,
+            entity_name="Asset approval",
+            action=ActivityAction.APPROVE,
+            actor_name="CRO",
+            description="Approved governed asset mutation",
+        )
+    )
+    await db_session.commit()
+
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 3
+    assert committee_loads == 3
+
+    # (c) Updating a workbook parameter without changing P_Verze or writing an ActivityLog invalidates both caches.
+    db_session.add(
+        GlobalConfig(
+            key="ict_register_gdpr_min_c",
+            value="2",
+            value_type="int",
+            category="ict_register_parameters",
+            display_name="GDPR Min Confidentiality",
+        )
+    )
+    await db_session.commit()
+    clear_config_cache()
+
+    await dq_cache.get_cached_global_dq_result(db_session)
+    await dq_cache.get_cached_global_committee_result(db_session)
+    assert dq_loads == 4
+    assert committee_loads == 4
+
+
+@pytest.mark.asyncio
+async def test_dq_endpoints_hide_out_of_department_processes_and_assets(
+    client_factory,
+    db_session,
+    test_user_cro: User,
+    test_user_employee: User,
+):
+    """Dept-scoped users never receive out-of-department Process/Asset rows in DQ summary or violations."""
+    from app.models import Department
+
+    other_dept = Department(
+        name="Cizí útvar DQ",
+        code="OTHER-DQ",
+        description="Department outside employee scope",
+    )
+    db_session.add(other_dept)
+    await db_session.commit()
+    await db_session.refresh(other_dept)
+    other_dept_id = other_dept.id
+    employee_dept_id = test_user_employee.department_id
+    assert employee_dept_id is not None
+
+    async with client_factory(user=test_user_cro) as client:
+        in_scope_proc = (
+            await client.post(
+                "/api/v1/processes",
+                json={
+                    "l0_area": "Provoz a služby klientům",
+                    "l1_process": "Viditelný proces DQ",
+                    "process_owner_user_id": test_user_cro.id,
+                    "owning_department_id": employee_dept_id,
+                },
+            )
+        ).json()
+        foreign_proc = (
+            await client.post(
+                "/api/v1/processes",
+                json={
+                    "l0_area": "Provoz a služby klientům",
+                    "l1_process": "Skrytý proces jiného útvaru DQ",
+                    "process_owner_user_id": test_user_cro.id,
+                    "owning_department_id": other_dept_id,
+                },
+            )
+        ).json()
+        in_scope_asset = (
+            await client.post(
+                "/api/v1/assets",
+                json={
+                    "name": "Viditelné aktivum DQ",
+                    "business_owner_user_id": test_user_cro.id,
+                    "ict_owner_user_id": test_user_cro.id,
+                    "owning_department_id": employee_dept_id,
+                },
+            )
+        ).json()
+        foreign_asset = (
+            await client.post(
+                "/api/v1/assets",
+                json={
+                    "name": "Skryté aktivum jiného útvaru DQ",
+                    "business_owner_user_id": test_user_cro.id,
+                    "ict_owner_user_id": test_user_cro.id,
+                    "owning_department_id": other_dept_id,
+                },
+            )
+        ).json()
+        # Cross-department Process-Asset link with unassessed significance fires DQ-45.
+        cross_link = await client.post(
+            f"/api/v1/assets/{in_scope_asset['id']}/process-links",
+            json={"process_id": foreign_proc["id"]},
+        )
+        assert cross_link.status_code == 201, cross_link.text
+
+    # Make both processes ownerless (while keeping owning_department_id) so both fire DQ-01.
+    for proc_id in (in_scope_proc["id"], foreign_proc["id"]):
+        stored = await db_session.get(Process, proc_id)
+        assert stored is not None
+        stored.process_owner_user_id = None
+    await db_session.commit()
+    dq_cache._cache.clear()
+
+    async with client_factory(user=test_user_cro) as client:
+        cro_dq = await client.get("/api/v1/ict-register/dq")
+        cro_dq01 = await client.get("/api/v1/ict-register/dq/DQ-01/violations")
+        cro_dq46 = await client.get("/api/v1/ict-register/dq/DQ-46/violations")
+        cro_dq45 = await client.get("/api/v1/ict-register/dq/DQ-45/violations")
+
+    assert cro_dq.status_code == 200
+    assert {item["entity_id"] for item in cro_dq01.json()["items"]} == {
+        in_scope_proc["id"],
+        foreign_proc["id"],
+    }
+    assert {item["entity_id"] for item in cro_dq46.json()["items"]} == {
+        in_scope_asset["id"],
+        foreign_asset["id"],
+    }
+    assert cro_dq45.json()["total"] == 1
+
+    async with client_factory(user=test_user_employee) as client:
+        emp_dq = await client.get("/api/v1/ict-register/dq")
+        emp_dq01 = await client.get("/api/v1/ict-register/dq/DQ-01/violations")
+        emp_dq46 = await client.get("/api/v1/ict-register/dq/DQ-46/violations")
+        emp_dq45 = await client.get("/api/v1/ict-register/dq/DQ-45/violations")
+
+    assert emp_dq.status_code == 200
+    emp_checks = {entry["check_id"]: entry for entry in emp_dq.json()["checks"]}
+
+    # Global counts stay accurate, but rows are strictly department-scoped.
+    assert emp_checks["DQ-01"]["count"] == 2
+    assert emp_checks["DQ-01"]["visible_count"] == 1
+    assert [row["entity_id"] for row in emp_checks["DQ-01"]["violating_rows"]] == [
+        in_scope_proc["id"]
+    ]
+    assert emp_checks["DQ-46"]["count"] == 2
+    assert emp_checks["DQ-46"]["visible_count"] == 1
+    assert [row["entity_id"] for row in emp_checks["DQ-46"]["violating_rows"]] == [
+        in_scope_asset["id"]
+    ]
+    assert emp_checks["DQ-45"]["count"] == 1
+    assert emp_checks["DQ-45"]["visible_count"] == 0
+    assert emp_checks["DQ-45"]["violating_rows"] == []
+
+    # Neither foreign Process nor foreign Asset names appear anywhere in summary or drill-downs.
+    for resp in (emp_dq, emp_dq01, emp_dq46, emp_dq45):
+        assert resp.status_code == 200
+        assert "Skrytý proces jiného útvaru DQ" not in resp.text
+        assert "Skryté aktivum jiného útvaru DQ" not in resp.text
+
+    assert [item["entity_id"] for item in emp_dq01.json()["items"]] == [in_scope_proc["id"]]
+    assert emp_dq01.json()["total"] == 1
+    assert [item["entity_id"] for item in emp_dq46.json()["items"]] == [in_scope_asset["id"]]
+    assert emp_dq46.json()["total"] == 1
+    assert emp_dq45.json()["items"] == []
+    assert emp_dq45.json()["total"] == 0

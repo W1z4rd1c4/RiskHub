@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import logging
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import activity_logger
 from app.core.audit.kri import kri_updated
 from app.core.exceptions import ValidationError
 from app.core.owner_reference_validation import validate_active_owner_reference
+from app.core.permissions import can_read_vendor, has_permission
+from app.core.user_query_options import user_selectinload_options
 from app.models import ApprovalRequest, KeyRiskIndicator, User
 from app.services._kri_history import record_approved_kri_current_value_edit
 from app.services._vendor_links import apply_kri_vendor_assignment_change, normalize_vendor_ids
@@ -17,6 +20,18 @@ from .results import SideEffectResult
 from .staleness import reject_if_stale_pending_change, reject_if_stale_value
 
 logger = logging.getLogger("app.services.approval_execution_service")
+
+
+async def _load_requester_for_vendor_scope(db: AsyncSession, requester_id: int) -> User | None:
+    result = await db.execute(
+        select(User)
+        .options(*user_selectinload_options(include_permissions=True))
+        .where(User.id == requester_id)
+    )
+    requester = result.scalar_one_or_none()
+    if requester is None or not requester.is_active:
+        return None
+    return requester
 
 
 async def _apply_kri_generic_edit(
@@ -32,11 +47,31 @@ async def _apply_kri_generic_edit(
     allowed_fields = EDITABLE_FIELDS.get("kri", set())
     applied_changes: dict = {}
     rejected_fields: list[str] = []
-    current_vendor_ids = sorted(link.vendor_id for link in getattr(kri, "vendor_links", []) or [])
     legacy_field_aliases = {
         "measurement_unit": "unit",
         "reporting_frequency": "frequency",
     }
+    has_vendor_link_change = any(
+        legacy_field_aliases.get(field, field) == "linked_vendor_ids" for field in changes
+    )
+    if has_vendor_link_change:
+        vendor_scope_user = await _load_requester_for_vendor_scope(db, approval.requested_by_id)
+        if vendor_scope_user is None:
+            return SideEffectResult.auto_rejected(
+                "Requester is no longer active to apply vendor link changes."
+            )
+    else:
+        vendor_scope_user = current_user
+    can_read_vendors = has_permission(vendor_scope_user, "vendors", "read") if has_vendor_link_change else False
+    current_vendor_ids = (
+        sorted(
+            link.vendor_id
+            for link in getattr(kri, "vendor_links", []) or []
+            if link.vendor is not None and can_read_vendors and can_read_vendor(link.vendor, vendor_scope_user)
+        )
+        if has_vendor_link_change
+        else []
+    )
 
     for field, vals in changes.items():
         mapped_field = legacy_field_aliases.get(field, field)
@@ -62,6 +97,19 @@ async def _apply_kri_generic_edit(
     if stale_result is not None:
         return stale_result
 
+    candidate_lower: float | None = kri.lower_limit
+    candidate_upper: float | None = kri.upper_limit
+    for field, vals in changes.items():
+        mapped_field = legacy_field_aliases.get(field, field)
+        if mapped_field == "lower_limit" and isinstance(vals, dict) and "new" in vals:
+            candidate_lower = vals.get("new")
+        elif mapped_field == "upper_limit" and isinstance(vals, dict) and "new" in vals:
+            candidate_upper = vals.get("new")
+    if candidate_lower is not None and candidate_upper is not None and candidate_lower >= candidate_upper:
+        return SideEffectResult.auto_rejected(
+            "KRI limits would be inverted (lower_limit must be less than upper_limit)."
+        )
+
     for field, vals in changes.items():
         mapped_field = legacy_field_aliases.get(field, field)
         if mapped_field == "current_value":
@@ -70,7 +118,8 @@ async def _apply_kri_generic_edit(
             requested_vendor_ids, vendor_changes = await apply_kri_vendor_assignment_change(
                 db,
                 kri=kri,
-                current_user=current_user,
+                current_user=vendor_scope_user,
+                audit_actor=current_user,
                 requested_vendor_ids=(vals or {}).get("new"),
                 current_vendor_ids=current_vendor_ids,
             )

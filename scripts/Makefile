@@ -7,7 +7,7 @@ AUTHZ_CONTRACT_BASE_REF ?= HEAD
 export AUTHZ_CONTRACT_BASE_REF IP
 BACKEND_PYTHON ?= $(shell if [ -x backend/venv/bin/python ]; then printf './venv/bin/python'; elif command -v python3 >/dev/null 2>&1; then command -v python3; else command -v python; fi)
 
-.PHONY: help dev dev-full docker docker-lan docker-reset stop clean test test-fast test-db-contracts test-postgres-ci test-benchmarks test-architecture-locks migrate logs shell db db-shell lint lint-frontend lint-backend lint-types quality-suppression-budget quality-repo-contracts readme-coverage docs-tree-audit docs-topology-consistency verify verify-prod-install-scripts verify-startup-scripts security-contract-probe security-redis-resilience security-gap-round5 public-repo-hygiene public-leak-audit prod-readiness-audit-local release-parity-audit release-parity-identity-lanes identity-negative-network
+.PHONY: help dev dev-full docker docker-lan docker-reset stop clean test test-fast test-cov test-db-contracts test-postgres-ci test-benchmarks test-architecture-locks migrate logs shell db db-shell lint lint-frontend lint-backend lint-types quality-suppression-budget quality-repo-contracts readme-coverage docs-tree-audit docs-topology-consistency verify verify-prod-install-scripts verify-startup-scripts security-contract-probe security-redis-resilience security-gap-round5 public-repo-hygiene public-leak-audit prod-readiness-audit-local release-parity-audit release-parity-identity-lanes identity-negative-network
 
 # Default target
 help:
@@ -115,10 +115,10 @@ db-shell:
 
 # Run backend tests
 test:
-	cd backend && $(BACKEND_PYTHON) -m pytest -v -m "not postgres and not benchmark"
+	cd backend && $(BACKEND_PYTHON) -m pytest -v -m "not postgres and not benchmark" --no-cov
 
 test-fast:
-	cd backend && $(BACKEND_PYTHON) -m pytest -q -m "not postgres and not benchmark"
+	cd backend && $(BACKEND_PYTHON) -m pytest -q -m "not postgres and not benchmark" --no-cov
 
 test-db-contracts: test-postgres-ci
 
@@ -131,7 +131,7 @@ test-postgres-ci:
 	count=$$(cd backend && TEST_DATABASE_URL="$$TEST_DATABASE_URL" $$BACKEND_PYTHON -m pytest --collect-only -q -m postgres --strict-markers --no-cov | grep -c "test_"); \
 		if [ "$$count" -lt 1 ]; then echo "Expected at least one postgres-marked test, collected $$count" >&2; exit 1; fi
 	BACKEND_PYTHON="$(BACKEND_PYTHON)"; cd backend && TEST_DATABASE_URL="$$TEST_DATABASE_URL" $$BACKEND_PYTHON -m pytest -m postgres -q --strict-markers --no-cov
-	BACKEND_PYTHON="$(BACKEND_PYTHON)"; cd backend && TEST_DATABASE_URL="$$TEST_DATABASE_URL" $$BACKEND_PYTHON -m pytest -q \
+	BACKEND_PYTHON="$(BACKEND_PYTHON)"; cd backend && TEST_DATABASE_URL="$$TEST_DATABASE_URL" $$BACKEND_PYTHON -m pytest -c pytest.ini -q \
 		--strict-markers \
 		--no-cov \
 		../tests/backend/pytest/test_postgres_schema_contracts.py \
@@ -144,7 +144,7 @@ test-architecture-locks:
 
 # Run backend tests with coverage
 test-cov:
-	cd backend && $(BACKEND_PYTHON) -m pytest --cov=app --cov-report=html:../tests/results/backend/coverage_html -v
+	cd backend && COVERAGE_CORE=sysmon $(BACKEND_PYTHON) -m pytest --cov=app --cov-report=term-missing --cov-report=html:../tests/results/backend/coverage_html --cov-fail-under=69 -v
 
 # Run E2E tests
 test-e2e:

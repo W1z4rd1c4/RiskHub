@@ -209,7 +209,7 @@ describe('KRI create dirty-task protection', () => {
     });
 
     it('locks submitted KRI fields until a deferred create settles', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let resolveCreate: ((response: Response) => void) | undefined;
         server.use(
             http.post('*/api/v1/kris', () => new Promise<Response>((resolve) => {

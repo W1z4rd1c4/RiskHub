@@ -94,7 +94,17 @@ def _cached_resolver(trusted_proxies: tuple[str, ...]) -> ClientIPResolver:
 def resolve_request_client_ip(request: Request, trusted_proxies: Iterable[str] | None = None) -> str:
     """Resolve request client IP using the trusted-proxy chain model."""
     proxy_entries = tuple(trusted_proxies) if trusted_proxies is not None else DEFAULT_TRUSTED_PROXIES
+    scope = getattr(request, "scope", None)
+    if isinstance(scope, dict):
+        state = scope.get("state")
+        if (
+            isinstance(state, dict)
+            and state.get("_resolved_client_ip_proxies") == proxy_entries
+            and isinstance(state.get("resolved_client_ip"), str)
+        ):
+            return state["resolved_client_ip"]
     resolver = _cached_resolver(proxy_entries)
     peer_ip = request.client.host if request.client else "unknown"
-    forwarded = request.headers.get("X-Forwarded-For")
+    forwarded_values = request.headers.getlist("x-forwarded-for")
+    forwarded = ", ".join(forwarded_values) if forwarded_values else None
     return resolver.resolve(peer_ip=peer_ip, forwarded_for=forwarded)

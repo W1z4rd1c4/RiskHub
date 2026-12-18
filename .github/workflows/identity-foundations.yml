@@ -55,11 +55,13 @@ jobs:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
           POSTGRES_DB: riskhub_test
+          POSTGRES_INITDB_ARGS: --nosync
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 5s
           --health-timeout 5s
           --health-retries 5
     steps:
@@ -70,6 +72,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-runtime.txt
+            backend/requirements-db.txt
+            backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
       - name: Install repository test dependencies
         working-directory: backend
         run: |
@@ -80,7 +89,7 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test
         run: |
-          pytest ../tests/backend/pytest/test_identity_authority_loading.py ../tests/backend/pytest/test_users.py ../tests/backend/pytest/test_identity_foundations.py ../tests/backend/pytest/test_identity_foundations_postgres.py ../tests/backend/pytest/test_sso_exchange.py ../tests/backend/pytest/test_auth_refresh.py ../tests/backend/pytest/test_auth_session_lifecycle.py ../tests/backend/pytest/test_admin_sessions.py ../tests/backend/pytest/test_access_management.py ../tests/backend/pytest/test_directory_import.py ../tests/backend/pytest/test_ad_deprovision_service.py ../tests/backend/pytest/test_admin_directory_sync.py -q --no-cov
+          pytest -c pytest.ini ../tests/backend/pytest/test_identity_authority_loading.py ../tests/backend/pytest/test_users.py ../tests/backend/pytest/test_identity_foundations.py ../tests/backend/pytest/test_identity_foundations_postgres.py ../tests/backend/pytest/test_sso_exchange.py ../tests/backend/pytest/test_auth_refresh.py ../tests/backend/pytest/test_auth_session_lifecycle.py ../tests/backend/pytest/test_admin_sessions.py ../tests/backend/pytest/test_access_management.py ../tests/backend/pytest/test_directory_import.py ../tests/backend/pytest/test_ad_deprovision_service.py ../tests/backend/pytest/test_admin_directory_sync.py -q --no-cov
       - name: Validate production and authorization documentation
         run: |
           python3 scripts/security/validate_production_contract_docs.py

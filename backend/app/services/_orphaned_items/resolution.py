@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.activity_logger import build_change_set, log_activity
 from app.core.datetime_utils import utc_now
@@ -18,26 +19,31 @@ from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.orphaned_item import OrphanedItem
 from app.models.process import Process
 from app.models.risk import Risk
+from app.models.risk_questionnaire import RiskQuestionnaire, RiskQuestionnaireStatus
 from app.models.role import Role, RoleType
 from app.models.threat import Threat
 from app.models.user import User
 from app.models.vendor import Vendor
 from app.schemas.asset import AssetUpdate
 from app.schemas.vendor import VendorUpdate
-from app.services._asset_owner_lock import lock_asset_for_owner_mutation
+from app.services._asset_owner_lock import (
+    acquire_asset_owner_identity_locks,
+    lock_asset_for_owner_mutation,
+)
 from app.services._ict_register_lifecycle.asset_apply import AssetOrphanCompletion, apply_asset_edit
 from app.services._ict_register_lifecycle.asset_policy import (
-    assert_active_asset_department,
     assert_active_asset_owner,
 )
 from app.services._ict_register_lifecycle.policy import (
-    assert_active_owning_department,
     assert_active_process_owner,
 )
 from app.services._ict_register_lifecycle.process_apply import ProcessOrphanCompletion, apply_process_edit
 from app.services._ict_register_lifecycle.threat_apply import ThreatOrphanCompletion, apply_threat_edit
 from app.services._ict_register_lifecycle.threat_policy import assert_active_ciso_steward
-from app.services._process_owner_lock import lock_process_for_owner_mutation
+from app.services._process_owner_lock import (
+    acquire_process_owner_identity_locks,
+    lock_process_for_owner_mutation,
+)
 from app.services._threat_stewardship_lock import acquire_threat_steward_identity_locks
 from app.services._vendor_governance import VendorOrphanCompletion, apply_vendor_edit
 from app.services._vendor_owner_lock import lock_vendor_for_owner_mutation
@@ -46,6 +52,25 @@ from app.services.transaction_boundary import commit_service_boundary
 from .governance import orphan_item_definition, orphan_resolution_requirements_projection
 from .logging import logger
 from .workflow import OrphanResolutionConflict, assert_orphan_still_matches_target_state
+
+
+async def _lock_departments_for_update(
+    db: AsyncSession,
+    department_ids: Iterable[int | None],
+) -> dict[int, Department]:
+    """Lock target Departments in canonical ascending ID order before Process/Asset locks."""
+    ordered_ids = sorted({dept_id for dept_id in department_ids if dept_id is not None})
+    if not ordered_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(Department)
+            .where(Department.id.in_(ordered_ids))
+            .order_by(Department.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    return {dept.id: dept for dept in rows}
 
 
 async def _get_fallback_owner_id(db: AsyncSession) -> int | None:
@@ -75,7 +100,7 @@ async def validate_resolution_context(
 ) -> OrphanResolutionContext:
     orphan_stmt = select(OrphanedItem).where(OrphanedItem.id == orphan_id)
     if for_update:
-        orphan_stmt = orphan_stmt.with_for_update()
+        orphan_stmt = orphan_stmt.with_for_update().execution_options(populate_existing=True)
     result = await db.execute(orphan_stmt)
     orphan = result.scalar_one_or_none()
 
@@ -87,7 +112,9 @@ async def validate_resolution_context(
 
     new_owner = None
     if new_owner_id is not None:
-        owner_result = await db.execute(select(User).where(User.id == new_owner_id))
+        owner_result = await db.execute(
+            select(User).options(selectinload(User.role)).where(User.id == new_owner_id)
+        )
         new_owner = owner_result.scalar_one_or_none()
         if not new_owner:
             raise ValueError(f"New owner {new_owner_id} not found")
@@ -106,6 +133,8 @@ async def validate_resolution_context(
     if orphan.item_type == "risk":
         if new_owner is None:
             raise ValueError("new_owner_id is required to resolve orphaned risks")
+        if new_owner.role is not None and new_owner.role.name == RoleType.ADMIN:
+            raise ValueError("Platform admins cannot own business risks")
         if target_risk is not None:
             raise ValueError("target_risk_id is not supported for orphaned risks")
         target_department_id = department_id if department_id is not None else new_owner.department_id
@@ -113,26 +142,50 @@ async def validate_resolution_context(
             raise ValueError("department_id is required when the new owner has no department")
         if new_owner.department_id is not None and target_department_id != new_owner.department_id:
             raise ValueError("Risk reassignment must stay within the new owner's department")
+        department_is_active = await db.scalar(
+            select(Department.is_active).where(Department.id == target_department_id)
+        )
+        if department_is_active is not True:
+            raise ValueError("Target department must be active")
         return OrphanResolutionContext(orphan, new_owner, None, target_department_id)
 
     if orphan.item_type == "control":
         if new_owner is None:
             raise ValueError("new_owner_id is required to resolve orphaned controls")
+        if new_owner.role is not None and new_owner.role.name == RoleType.ADMIN:
+            raise ValueError("Platform admins cannot own business controls")
         target_department_id = department_id if department_id is not None else new_owner.department_id
         if target_department_id is None:
             raise ValueError("department_id is required when the new owner has no department")
         if new_owner.department_id is not None and target_department_id != new_owner.department_id:
             raise ValueError("Control reassignment must stay within the new owner's department")
-        if target_risk is not None and target_risk.department_id != target_department_id:
-            raise ValueError("target_risk_id must belong to the target department")
+        department_is_active = await db.scalar(
+            select(Department.is_active).where(Department.id == target_department_id)
+        )
+        if department_is_active is not True:
+            raise ValueError("Target department must be active")
+        if target_risk is not None:
+            if getattr(target_risk, "is_archived", False) or target_risk.status == "archived":
+                raise ValueError(f"Target risk {target_risk_id} is archived")
+            if target_risk.department_id != target_department_id:
+                raise ValueError("target_risk_id must belong to the target department")
         return OrphanResolutionContext(orphan, new_owner, target_risk, target_department_id)
 
     if orphan.item_type == "kri":
+        if new_owner is not None and new_owner.role is not None and new_owner.role.name == RoleType.ADMIN:
+            raise ValueError("Platform admins cannot own business KRIs")
         if target_risk is None:
             raise ValueError("target_risk_id is required to resolve orphaned KRIs")
+        if getattr(target_risk, "is_archived", False) or target_risk.status == "archived":
+            raise ValueError(f"Target risk {target_risk_id} is archived")
         target_department_id = department_id if department_id is not None else target_risk.department_id
         if target_department_id != target_risk.department_id:
             raise ValueError("KRI reassignment must stay within the target risk department")
+        department_is_active = await db.scalar(
+            select(Department.is_active).where(Department.id == target_department_id)
+        )
+        if department_is_active is not True:
+            raise ValueError("Target department must be active")
         return OrphanResolutionContext(orphan, new_owner, target_risk, target_department_id)
 
     if orphan.item_type == "threat":
@@ -226,6 +279,112 @@ async def validate_resolution_context(
     raise ValueError(f"Unsupported orphaned item type: {requirements.item_type}")
 
 
+async def _resolve_threat_orphan(
+    db: AsyncSession,
+    *,
+    orphan_id: int,
+    resolved_by_id: int,
+    new_owner_id: int | None,
+    department_id: int | None,
+    target_risk_id: int | None,
+    commit: bool = True,
+) -> OrphanedItem:
+    """Resolve Threat stewardship in canonical Threat -> THREAT_STEWARD_NS -> OrphanedItem order."""
+    if new_owner_id is None:
+        raise ValueError("new_owner_id is required to resolve orphaned threats")
+    if department_id is not None or target_risk_id is not None:
+        raise ValueError("Threat reassignment does not accept department_id or target_risk_id")
+
+    preview = (
+        await db.execute(
+            select(
+                OrphanedItem.item_type,
+                OrphanedItem.item_id,
+                OrphanedItem.status,
+            ).where(OrphanedItem.id == orphan_id)
+        )
+    ).one_or_none()
+    if preview is None:
+        raise ValueError(f"Orphaned item {orphan_id} not found")
+    if preview.status != "pending":
+        raise OrphanResolutionConflict(f"Orphaned item {orphan_id} is already resolved")
+    if preview.item_type != "threat":
+        raise ValueError(f"Orphaned item {orphan_id} is not a Threat")
+
+    threat = (
+        await db.execute(
+            select(Threat)
+            .where(Threat.id == preview.item_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if threat is None:
+        raise ValueError(f"Threat {preview.item_id} no longer exists")
+
+    from app.services._governed_mutations import assert_no_pending_threat_mutation
+
+    await assert_no_pending_threat_mutation(db, threat_id=threat.id)
+    await acquire_threat_steward_identity_locks(
+        db,
+        user_ids=(threat.threat_steward_user_id, new_owner_id),
+    )
+    try:
+        new_steward = await assert_active_ciso_steward(
+            db,
+            user_id=int(new_owner_id),
+            acquire_identity_lock=False,
+        )
+    except ValidationError as exc:
+        raise ValueError("Threat steward must be an active CISO") from exc
+
+    orphan = (
+        await db.execute(
+            select(OrphanedItem)
+            .where(OrphanedItem.id == orphan_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if orphan is None:
+        raise ValueError(f"Orphaned item {orphan_id} not found")
+    if orphan.item_type != "threat" or orphan.item_id != threat.id:
+        raise ConflictError("Orphaned Threat target changed concurrently; retry")
+    if orphan.status != "pending":
+        raise OrphanResolutionConflict(f"Orphaned item {orphan_id} is already resolved")
+
+    await assert_orphan_still_matches_target_state(db, orphan=orphan, target_entity=threat)
+    threat_changes = build_change_set(
+        threat,
+        {"threat_steward_user_id": new_owner_id},
+    )
+    apply_threat_edit(
+        threat=threat,
+        updates={"threat_steward_user_id": new_steward.id},
+        steward=new_steward,
+        orphan_completion=ThreatOrphanCompletion(orphan, resolved_by_id),
+        version_rule="steward_changed",
+    )
+    resolving_user = await db.get(User, resolved_by_id)
+    await log_activity(
+        db,
+        entity_type=ActivityEntityType.THREAT,
+        entity_id=threat.id,
+        entity_name=threat.name,
+        action=ActivityAction.UPDATE,
+        actor=resolving_user,
+        department_id=None,
+        changes=threat_changes,
+        description=f"Resolved orphaned threat via governance workflow #{orphan.id}",
+    )
+    logger.info("Reassigned threat %s to CISO user %s", threat.id, new_owner_id)
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
+    return orphan
+
+
 async def resolve_orphan(
     db: AsyncSession,
     orphan_id: int,
@@ -233,6 +392,8 @@ async def resolve_orphan(
     new_owner_id: int | None = None,
     department_id: int | None = None,
     target_risk_id: int | None = None,
+    *,
+    commit: bool = True,
 ) -> OrphanedItem:
     """
     Resolve an orphaned item by assigning a new owner.
@@ -244,6 +405,8 @@ async def resolve_orphan(
         new_owner_id: Optional ID of new owner to assign
         department_id: Optional department to assign
         target_risk_id: Optional risk ID to link item to
+        commit: Whether to commit the service transaction boundary (when False,
+            flushes changes so callers can commit a multi-item batch atomically)
 
     Returns:
         Updated OrphanedItem record
@@ -260,6 +423,7 @@ async def resolve_orphan(
             new_owner_id=new_owner_id,
             department_id=department_id,
             target_risk_id=target_risk_id,
+            commit=commit,
         )
     if orphan_type == "asset":
         return await _resolve_asset_orphan(
@@ -269,6 +433,7 @@ async def resolve_orphan(
             new_owner_id=new_owner_id,
             department_id=department_id,
             target_risk_id=target_risk_id,
+            commit=commit,
         )
     if orphan_type == "vendor":
         return await _resolve_vendor_orphan(
@@ -278,6 +443,17 @@ async def resolve_orphan(
             new_owner_id=new_owner_id,
             department_id=department_id,
             target_risk_id=target_risk_id,
+            commit=commit,
+        )
+    if orphan_type == "threat":
+        return await _resolve_threat_orphan(
+            db,
+            orphan_id=orphan_id,
+            resolved_by_id=resolved_by_id,
+            new_owner_id=new_owner_id,
+            department_id=department_id,
+            target_risk_id=target_risk_id,
+            commit=commit,
         )
 
     context = await validate_resolution_context(
@@ -295,7 +471,7 @@ async def resolve_orphan(
 
     # Update the actual item's owner and department
     if orphan.item_type == "risk":
-        risk_result = await db.execute(select(Risk).where(Risk.id == orphan.item_id).with_for_update())
+        risk_result = await db.execute(select(Risk).where(Risk.id == orphan.item_id).with_for_update(key_share=True))
         risk = risk_result.scalar_one_or_none()
         if not risk:
             raise ValueError(f"Risk {orphan.item_id} no longer exists")
@@ -309,6 +485,22 @@ async def resolve_orphan(
         )
         risk.owner_id = new_owner_id
         risk.department_id = target_dept_id
+        if new_owner_id is not None:
+            open_questionnaires = (
+                await db.execute(
+                    select(RiskQuestionnaire)
+                    .where(
+                        RiskQuestionnaire.risk_id == risk.id,
+                        RiskQuestionnaire.status.in_(
+                            (RiskQuestionnaireStatus.sent, RiskQuestionnaireStatus.in_progress)
+                        ),
+                    )
+                    .order_by(RiskQuestionnaire.id)
+                    .with_for_update()
+                )
+            ).scalars().all()
+            for questionnaire in open_questionnaires:
+                questionnaire.assigned_to_user_id = new_owner_id
         await log_activity(
             db,
             entity_type=ActivityEntityType.RISK,
@@ -381,8 +573,21 @@ async def resolve_orphan(
         await assert_orphan_still_matches_target_state(db, orphan=orphan, target_entity=kri)
         if target_risk is None:
             raise ValueError("target_risk_id is required to resolve orphaned KRIs")
-        kri_changes = build_change_set(kri, {"risk_id": target_risk.id})
+        kri_updates: dict[str, object] = {"risk_id": target_risk.id}
+        next_reporting_owner_id: int | None = None
+        update_reporting_owner = False
+        if new_owner_id is not None:
+            next_reporting_owner_id = new_owner_id
+            update_reporting_owner = True
+            kri_updates["reporting_owner_id"] = new_owner_id
+        elif kri.reporting_owner_id == orphan.previous_owner_id:
+            next_reporting_owner_id = None
+            update_reporting_owner = True
+            kri_updates["reporting_owner_id"] = None
+        kri_changes = build_change_set(kri, kri_updates)
         kri.risk_id = target_risk.id
+        if update_reporting_owner:
+            kri.reporting_owner_id = next_reporting_owner_id
         await log_activity(
             db,
             entity_type=ActivityEntityType.KRI,
@@ -397,68 +602,15 @@ async def resolve_orphan(
         )
         logger.info("Resolved KRI %s by linking to risk %s", kri.id, target_risk.id)
 
-    elif orphan.item_type == "threat":
-        threat = (
-            await db.execute(select(Threat).where(Threat.id == orphan.item_id).with_for_update())
-        ).scalar_one_or_none()
-        if not threat:
-            raise ValueError(f"Threat {orphan.item_id} no longer exists")
+    orphan.status = "resolved"
+    orphan.resolved_at = utc_now()
+    orphan.resolved_by_id = resolved_by_id
+    orphan.new_owner_id = new_owner_id
 
-        from app.services._governed_mutations import (
-            assert_no_pending_threat_mutation,
-        )
-
-        await assert_no_pending_threat_mutation(db, threat_id=threat.id)
-        # Match ordinary Threat reassignment lock order: establish the exact
-        # current steward under the Threat row lock, then acquire the current
-        # and proposed identities once in deterministic order. Revalidate the
-        # proposed CISO after waiting for those locks.
-        await acquire_threat_steward_identity_locks(
-            db,
-            user_ids=(threat.threat_steward_user_id, new_owner_id),
-        )
-        try:
-            new_steward = await assert_active_ciso_steward(
-                db,
-                # cast: validate_resolution_context above raises for threat orphans
-                # unless new_owner_id loaded an active user, so it is non-None here.
-                user_id=int(cast(int, new_owner_id)),
-                acquire_identity_lock=False,
-            )
-        except ValidationError as exc:
-            raise ValueError("Threat steward must be an active CISO") from exc
-        await assert_orphan_still_matches_target_state(db, orphan=orphan, target_entity=threat)
-        threat_changes = build_change_set(
-            threat,
-            {"threat_steward_user_id": new_owner_id},
-        )
-        apply_threat_edit(
-            threat=threat,
-            updates={"threat_steward_user_id": new_steward.id},
-            steward=new_steward,
-            orphan_completion=ThreatOrphanCompletion(orphan, resolved_by_id),
-            version_rule="steward_changed",
-        )
-        await log_activity(
-            db,
-            entity_type=ActivityEntityType.THREAT,
-            entity_id=threat.id,
-            entity_name=threat.name,
-            action=ActivityAction.UPDATE,
-            actor=resolving_user,
-            department_id=None,
-            changes=threat_changes,
-            description=f"Resolved orphaned threat via governance workflow #{orphan.id}",
-        )
-        logger.info("Reassigned threat %s to CISO user %s", threat.id, new_owner_id)
-
-    if orphan.item_type != "threat":
-        orphan.status = "resolved"
-        orphan.resolved_at = utc_now()
-        orphan.resolved_by_id = resolved_by_id
-        orphan.new_owner_id = new_owner_id
-
-    await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
 
     return orphan
 
@@ -567,6 +719,18 @@ async def submit_orphan_reassignment(
     ).one_or_none()
     if process_snapshot is None:
         raise ValueError(f"Process {preview.item_id} no longer exists")
+    target_department_id = department_id or process_snapshot.owning_department_id
+    if target_department_id is None:
+        raise ValueError("department_id is required for orphaned processes")
+    # Canonical lock hierarchy: identity -> Department -> Process -> OrphanedItem.
+    await acquire_process_owner_identity_locks(
+        db,
+        user_ids=(process_snapshot.process_owner_user_id, new_owner_id),
+    )
+    locked_departments = await _lock_departments_for_update(
+        db,
+        (process_snapshot.owning_department_id, target_department_id),
+    )
     process = await lock_process_for_owner_mutation(
         db,
         process_id=preview.item_id,
@@ -575,6 +739,8 @@ async def submit_orphan_reassignment(
     )
     if process is None:
         raise ValueError(f"Process {preview.item_id} no longer exists")
+    if process.owning_department_id != process_snapshot.owning_department_id:
+        raise ConflictError("Process owning department changed concurrently; retry")
 
     from app.services._governed_mutations import (
         assert_no_pending_process_mutation,
@@ -586,13 +752,9 @@ async def submit_orphan_reassignment(
         user_id=new_owner_id,
         acquire_identity_lock=False,
     )
-    target_department_id = department_id or process.owning_department_id
-    if target_department_id is None:
-        raise ValueError("department_id is required for orphaned processes")
-    owning_department = await assert_active_owning_department(
-        db,
-        department_id=target_department_id,
-    )
+    owning_department = locked_departments.get(target_department_id)
+    if owning_department is None or not owning_department.is_active:
+        raise ValidationError("Owning department must be active")
     await assert_no_pending_process_mutation(db, process_id=process.id)
     orphan = (
         await db.execute(
@@ -690,9 +852,21 @@ async def _submit_asset_orphan_reassignment(
     ).one_or_none()
     if snapshot is None:
         raise ValueError(f"Asset {preview.item_id} no longer exists")
+    target_department_id = department_id or snapshot.owning_department_id
+    if target_department_id is None:
+        raise ValueError("department_id is required for orphaned Assets")
     expected_owner_ids = (
         snapshot.business_owner_user_id,
         snapshot.ict_owner_user_id,
+    )
+    # Canonical lock hierarchy: identity locks -> Department FOR UPDATE -> Asset FOR UPDATE -> OrphanedItem FOR UPDATE.
+    await acquire_asset_owner_identity_locks(
+        db,
+        user_ids=(*expected_owner_ids, new_owner_id),
+    )
+    locked_departments = await _lock_departments_for_update(
+        db,
+        (snapshot.owning_department_id, target_department_id),
     )
     asset = await lock_asset_for_owner_mutation(
         db,
@@ -702,21 +876,23 @@ async def _submit_asset_orphan_reassignment(
     )
     if asset is None:
         raise ValueError(f"Asset {preview.item_id} no longer exists")
+    if asset.owning_department_id != snapshot.owning_department_id:
+        raise ConflictError("Asset owning department changed concurrently; retry")
+
+    from app.services._governed_mutations import assert_no_pending_asset_mutation
+
+    await assert_no_pending_asset_mutation(db, asset_id=asset.id)
     try:
         await assert_active_asset_owner(
             db,
             user_id=new_owner_id,
             acquire_identity_lock=False,
         )
-        target_department_id = department_id or asset.owning_department_id
-        if target_department_id is None:
-            raise ValueError("department_id is required for orphaned Assets")
-        await assert_active_asset_department(
-            db,
-            department_id=target_department_id,
-        )
     except ValidationError as exc:
         raise ValueError(str(exc)) from exc
+    owning_department = locked_departments.get(target_department_id)
+    if owning_department is None or not owning_department.is_active:
+        raise ValueError("Owning department must be active")
     orphan = (
         await db.execute(
             select(OrphanedItem)
@@ -999,6 +1175,7 @@ async def _resolve_process_orphan(
     new_owner_id: int | None,
     department_id: int | None,
     target_risk_id: int | None,
+    commit: bool = True,
 ) -> OrphanedItem:
     """Resolve Process ownership using identity -> Process -> orphan locks."""
     if new_owner_id is None:
@@ -1028,6 +1205,19 @@ async def _resolve_process_orphan(
     if process_snapshot is None:
         raise ValueError(f"Process {preview.item_id} no longer exists")
     expected_owner_id = process_snapshot.process_owner_user_id
+    target_dept_id = department_id or process_snapshot.owning_department_id
+    if target_dept_id is None:
+        raise ValueError("department_id is required for orphaned processes")
+
+    # Canonical lock hierarchy: identity -> Department -> Process -> OrphanedItem.
+    await acquire_process_owner_identity_locks(
+        db,
+        user_ids=(expected_owner_id, new_owner_id),
+    )
+    locked_departments = await _lock_departments_for_update(
+        db,
+        (process_snapshot.owning_department_id, target_dept_id),
+    )
 
     process = await lock_process_for_owner_mutation(
         db,
@@ -1037,6 +1227,8 @@ async def _resolve_process_orphan(
     )
     if process is None:
         raise ValueError(f"Process {preview.item_id} no longer exists")
+    if process.owning_department_id != process_snapshot.owning_department_id:
+        raise ConflictError("Process owning department changed concurrently; retry")
 
     from app.services._governed_mutations import assert_no_pending_process_mutation
 
@@ -1062,13 +1254,9 @@ async def _resolve_process_orphan(
         user_id=int(new_owner_id),
         acquire_identity_lock=False,
     )
-    target_dept_id = department_id or process.owning_department_id
-    if target_dept_id is None:
-        raise ValueError("department_id is required for orphaned processes")
-    owning_department = await assert_active_owning_department(
-        db,
-        department_id=int(target_dept_id),
-    )
+    owning_department = locked_departments.get(int(target_dept_id))
+    if owning_department is None or not owning_department.is_active:
+        raise ValidationError("Owning department must be active")
     await assert_orphan_still_matches_target_state(
         db,
         orphan=orphan,
@@ -1103,7 +1291,10 @@ async def _resolve_process_orphan(
         changes=process_changes,
         description=f"Resolved orphaned process via governance workflow #{orphan.id}",
     )
-    await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
     return orphan
 
 
@@ -1115,6 +1306,7 @@ async def _resolve_vendor_orphan(
     new_owner_id: int | None,
     department_id: int | None,
     target_risk_id: int | None,
+    commit: bool = True,
 ) -> OrphanedItem:
     """Resolve Vendor ownership using identity -> Vendor -> orphan locks."""
     if new_owner_id is None:
@@ -1211,7 +1403,10 @@ async def _resolve_vendor_orphan(
         description=f"Resolved orphaned Vendor via governance workflow #{orphan.id}",
     )
 
-    await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
     return orphan
 
 
@@ -1223,8 +1418,9 @@ async def _resolve_asset_orphan(
     new_owner_id: int | None,
     department_id: int | None,
     target_risk_id: int | None,
+    commit: bool = True,
 ) -> OrphanedItem:
-    """Resolve one Asset responsibility using identity -> Asset -> orphan locks."""
+    """Resolve one Asset responsibility using identity -> Department -> Asset -> orphan locks."""
     if new_owner_id is None:
         raise ValueError("new_owner_id is required to resolve orphaned Assets")
     if target_risk_id is not None:
@@ -1258,9 +1454,21 @@ async def _resolve_asset_orphan(
     ).one_or_none()
     if snapshot is None:
         raise ValueError(f"Asset {preview.item_id} no longer exists")
+    target_department_id = department_id or snapshot.owning_department_id
+    if target_department_id is None:
+        raise ValueError("department_id is required for orphaned Assets")
     expected_owner_ids = (
         snapshot.business_owner_user_id,
         snapshot.ict_owner_user_id,
+    )
+    # Canonical lock hierarchy: identity locks -> Department FOR UPDATE -> Asset FOR UPDATE -> OrphanedItem FOR UPDATE.
+    await acquire_asset_owner_identity_locks(
+        db,
+        user_ids=(*expected_owner_ids, new_owner_id),
+    )
+    locked_departments = await _lock_departments_for_update(
+        db,
+        (snapshot.owning_department_id, target_department_id),
     )
     asset = await lock_asset_for_owner_mutation(
         db,
@@ -1270,6 +1478,8 @@ async def _resolve_asset_orphan(
     )
     if asset is None:
         raise ValueError(f"Asset {preview.item_id} no longer exists")
+    if asset.owning_department_id != snapshot.owning_department_id:
+        raise ConflictError("Asset owning department changed concurrently; retry")
 
     active_impact_lock = (
         await db.execute(
@@ -1311,15 +1521,11 @@ async def _resolve_asset_orphan(
             user_id=int(new_owner_id),
             acquire_identity_lock=False,
         )
-        target_department_id = department_id or asset.owning_department_id
-        if target_department_id is None:
-            raise ValueError("department_id is required for orphaned Assets")
-        owning_department = await assert_active_asset_department(
-            db,
-            department_id=int(target_department_id),
-        )
     except ValidationError as exc:
         raise ValueError(str(exc)) from exc
+    owning_department = locked_departments.get(int(target_department_id))
+    if owning_department is None or not owning_department.is_active:
+        raise ValueError("Owning department must be active")
 
     await assert_orphan_still_matches_target_state(
         db,
@@ -1357,5 +1563,8 @@ async def _resolve_asset_orphan(
         changes=changes,
         description=("Resolved orphaned Asset " f"{orphan.responsibility_role} via governance workflow #{orphan.id}"),
     )
-    await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    if commit:
+        await commit_service_boundary(db, boundary="orphaned_items.resolve")
+    else:
+        await db.flush()
     return orphan

@@ -114,7 +114,7 @@ function setup({ collection, record, element }: EditCase, canUpdate = true) {
     render(<QueryClientProvider client={createTestQueryClient()}><AuthProvider><LanguageProvider><FeedbackProvider>
         <RouterProvider router={router} />
     </FeedbackProvider></LanguageProvider></AuthProvider></QueryClientProvider>);
-    return { router, user: userEvent.setup() };
+    return { router, user: userEvent.setup({ delay: null }) };
 }
 
 describe.each(CASES.filter(({ entity }) => entity === 'risk' || entity === 'control'))('$entity pending state', (testCase) => {

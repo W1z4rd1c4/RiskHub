@@ -57,12 +57,14 @@ export function RiskQuestionnaireDetail({
         { totalAssets, t },
     );
 
+    const isBusy = workflow.saving || workflow.submitting;
+
     return (
         <DialogShell
             isOpen={isOpen && Boolean(questionnaireId)}
             onClose={workflow.close}
             titleId={titleId}
-            isBusy={workflow.saving || workflow.submitting}
+            isBusy={isBusy}
             size="workspace"
         >
             <RiskQuestionnaireDetailHeader
@@ -121,6 +123,7 @@ export function RiskQuestionnaireDetail({
             <RiskQuestionnaireActions
                 canSaveDraft={workflow.capabilities.canSaveDraft}
                 canSubmitQuestionnaire={workflow.capabilities.canSubmitQuestionnaire}
+                isBusy={isBusy}
                 isEditable={workflow.capabilities.isEditable}
                 onClose={workflow.close}
                 onSave={workflow.handleSave}

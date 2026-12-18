@@ -788,3 +788,213 @@ async def test_approval_delete_kri_archives_and_sets_archive_metadata(
     assert audit_entry is not None
     assert audit_entry.department_id == test_risk.department_id
     assert audit_entry.changes == {"is_archived": {"old": False, "new": True}}
+
+
+@pytest.mark.asyncio
+async def test_approval_edit_risk_auto_rejects_when_target_archived(
+    db_session,
+    test_department,
+    test_user_cro,
+    test_user_employee,
+):
+    risk = Risk(
+        name="Archived Pending Edit Risk",
+        risk_id_code="TST-ARCH-EDIT-001",
+        process="Test Process",
+        risk_type="operational",
+        description="Original description",
+        department_id=test_department.id,
+        owner_id=test_user_cro.id,
+        gross_probability=3,
+        gross_impact=3,
+        gross_score=9,
+        net_probability=2,
+        net_impact=2,
+        net_score=4,
+        status=RiskStatus.active.value,
+    )
+    db_session.add(risk)
+    await db_session.commit()
+    await db_session.refresh(risk)
+
+    approval = ApprovalRequest(
+        resource_type=ApprovalResourceType.RISK,
+        resource_id=risk.id,
+        resource_name=risk.name,
+        action_type=ApprovalActionType.EDIT,
+        requested_by_id=test_user_employee.id,
+        reason="Pending risk edit before archive",
+        status=ApprovalStatus.PENDING,
+        pending_changes={"description": {"old": "Original description", "new": "Mutated after archive"}},
+    )
+    db_session.add(approval)
+    await db_session.commit()
+    await db_session.refresh(approval)
+
+    risk.is_archived = True
+    await db_session.commit()
+
+    resolved = await approve_request_workflow(db_session, approval.id, test_user_cro, "Approve stale archived edit")
+
+    await db_session.refresh(risk)
+    assert resolved.status == ApprovalStatus.REJECTED
+    assert "archived before approval could be applied" in (resolved.resolution_notes or "").lower()
+    assert risk.description == "Original description"
+
+
+@pytest.mark.asyncio
+async def test_approval_edit_control_auto_rejects_when_target_archived(
+    db_session,
+    test_department,
+    test_user_cro,
+    test_user_risk_manager,
+):
+    control = Control(
+        name="Archived Pending Edit Control",
+        description="Original control description",
+        department_id=test_department.id,
+        control_owner_id=test_user_risk_manager.id,
+        status="active",
+        control_form="manual",
+        frequency="monthly",
+    )
+    db_session.add(control)
+    await db_session.commit()
+    await db_session.refresh(control)
+
+    approval = ApprovalRequest(
+        resource_type=ApprovalResourceType.CONTROL,
+        resource_id=control.id,
+        resource_name=control.name,
+        action_type=ApprovalActionType.EDIT,
+        requested_by_id=test_user_risk_manager.id,
+        reason="Pending control edit before archive",
+        status=ApprovalStatus.PENDING,
+        pending_changes={"description": {"old": "Original control description", "new": "Mutated after archive"}},
+    )
+    db_session.add(approval)
+    await db_session.commit()
+    await db_session.refresh(approval)
+
+    control.is_archived = True
+    await db_session.commit()
+
+    resolved = await approve_request_workflow(db_session, approval.id, test_user_cro, "Approve stale archived control")
+
+    await db_session.refresh(control)
+    assert resolved.status == ApprovalStatus.REJECTED
+    assert "archived before approval could be applied" in (resolved.resolution_notes or "").lower()
+    assert control.description == "Original control description"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("archive_target", ["kri", "parent_risk"])
+@pytest.mark.parametrize("edit_kind", ["generic_edit", "value_submission", "history_correction"])
+async def test_approval_edit_kri_auto_rejects_when_kri_or_parent_risk_archived(
+    db_session,
+    test_department,
+    test_user_cro,
+    test_user_employee,
+    archive_target: str,
+    edit_kind: str,
+):
+    from datetime import UTC, date, datetime
+
+    from app.models.kri_history import KRIValueHistory
+
+    risk = Risk(
+        name=f"KRI Archive Guard Risk {archive_target}-{edit_kind}",
+        risk_id_code=f"TST-KRI-ARCH-{archive_target[:3].upper()}-{edit_kind[:3].upper()}",
+        process="Test Process",
+        risk_type="operational",
+        description="Parent risk for KRI archive guard",
+        department_id=test_department.id,
+        owner_id=test_user_cro.id,
+        gross_probability=2,
+        gross_impact=2,
+        gross_score=4,
+        net_probability=2,
+        net_impact=2,
+        net_score=4,
+        status=RiskStatus.active.value,
+    )
+    db_session.add(risk)
+    await db_session.flush()
+
+    kri = KeyRiskIndicator(
+        risk_id=risk.id,
+        metric_name="Archive Guard KRI",
+        description="Original KRI description",
+        current_value=20.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        frequency="monthly",
+        reporting_owner_id=test_user_cro.id,
+    )
+    db_session.add(kri)
+    await db_session.flush()
+
+    entry = KRIValueHistory(
+        kri_id=kri.id,
+        period_start=date(2026, 2, 1),
+        period_end=date(2026, 2, 28),
+        recorded_at=datetime(2026, 3, 2, 12, 0, tzinfo=UTC),
+        recorded_by_id=test_user_cro.id,
+        value=20.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        unit="%",
+        breach_status="within",
+    )
+    db_session.add(entry)
+    await db_session.commit()
+    await db_session.refresh(kri)
+    await db_session.refresh(entry)
+
+    if edit_kind == "generic_edit":
+        pending_changes = {"description": {"old": "Original KRI description", "new": "Mutated description"}}
+    elif edit_kind == "value_submission":
+        pending_changes = {
+            "current_value": {"old": 20.0, "new": 45.0},
+            "period_end": {"old": "2026-02-28", "new": "2026-03-31"},
+            "recorded_at": {"old": None, "new": "2026-04-05T12:00:00+00:00"},
+        }
+    else:
+        pending_changes = {
+            "history_entry_id": entry.id,
+            "old_value": 20.0,
+            "new_value": 55.0,
+            "reason": "Correction before archive",
+            "period_end": "2026-02-28",
+        }
+
+    approval = ApprovalRequest(
+        resource_type=ApprovalResourceType.KRI,
+        resource_id=kri.id,
+        resource_name=kri.metric_name,
+        action_type=ApprovalActionType.EDIT,
+        requested_by_id=test_user_employee.id,
+        reason=f"Pending {edit_kind} before archive",
+        status=ApprovalStatus.PENDING,
+        pending_changes=pending_changes,
+    )
+    db_session.add(approval)
+    await db_session.commit()
+    await db_session.refresh(approval)
+
+    if archive_target == "kri":
+        kri.is_archived = True
+    else:
+        risk.is_archived = True
+    await db_session.commit()
+
+    resolved = await approve_request_workflow(db_session, approval.id, test_user_cro, "Approve stale KRI edit")
+
+    await db_session.refresh(kri)
+    await db_session.refresh(entry)
+    assert resolved.status == ApprovalStatus.REJECTED
+    assert "archived before approval could be applied" in (resolved.resolution_notes or "").lower()
+    assert kri.description == "Original KRI description"
+    assert kri.current_value == 20.0
+    assert entry.value == 20.0

@@ -311,30 +311,34 @@ async def test_control_linked_risk_payload_includes_archive_state(
 @pytest.mark.asyncio
 async def test_list_controls_normalizes_legacy_semi_annual_frequency(
     auth_client: AsyncClient,
-    db_session,
     test_user: User,
     test_department: Department,
 ):
-    """List endpoint should normalize legacy semi-annual frequency aliases."""
-    legacy_control = Control(
-        name="Legacy Frequency List Control",
-        description="Control with legacy frequency alias",
-        department_id=test_department.id,
-        control_owner_id=test_user.id,
-        control_form="manual",
-        frequency="semi_annually",
-        risk_level=3,
-        status="active",
+    """Create and list endpoints should normalize legacy semi-annual frequency aliases."""
+    from app.schemas.control import ControlFrequencyEnum, normalize_control_frequency
+
+    assert normalize_control_frequency("semi_annually") is ControlFrequencyEnum.semi_annually
+    create_response = await auth_client.post(
+        "/api/v1/controls",
+        json={
+            "name": "Legacy Frequency List Control",
+            "description": "Control with legacy frequency alias",
+            "department_id": test_department.id,
+            "control_owner_id": test_user.id,
+            "control_form": "manual",
+            "frequency": "semi_annually",
+            "risk_level": 3,
+            "status": "active",
+        },
     )
-    db_session.add(legacy_control)
-    await db_session.commit()
-    await db_session.refresh(legacy_control)
+    assert create_response.status_code == 201, create_response.text
+    control_id = create_response.json()["id"]
 
     response = await auth_client.get("/api/v1/controls?include_archived=true")
     assert response.status_code == 200
 
     item = next(
-        (entry for entry in response.json()["items"] if entry["id"] == legacy_control.id),
+        (entry for entry in response.json()["items"] if entry["id"] == control_id),
         None,
     )
     assert item is not None
@@ -378,10 +382,37 @@ async def test_get_control_normalizes_legacy_semi_annual_frequency(
     test_user: User,
     test_department: Department,
 ):
-    """Detail endpoint should normalize legacy semi-annual frequency aliases."""
-    legacy_control = Control(
-        name="Legacy Frequency Detail Control",
-        description="Control with legacy frequency alias",
+    """Detail endpoint normalizes legacy aliases and DB check constraint blocks raw invalid values."""
+    from sqlalchemy.exc import IntegrityError
+
+    from app.schemas.control import ControlFrequencyEnum, normalize_control_frequency
+
+    assert normalize_control_frequency("semiannual") is ControlFrequencyEnum.semi_annually
+    create_response = await auth_client.post(
+        "/api/v1/controls",
+        json={
+            "name": "Legacy Frequency Detail Control",
+            "description": "Control with legacy frequency alias",
+            "department_id": test_department.id,
+            "control_owner_id": test_user.id,
+            "control_form": "manual",
+            "frequency": "semiannual",
+            "risk_level": 3,
+            "status": "active",
+        },
+    )
+    assert create_response.status_code == 201, create_response.text
+    control_id = create_response.json()["id"]
+
+    response = await auth_client.get(f"/api/v1/controls/{control_id}")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == control_id
+    assert data["frequency"] == "semi-annually"
+
+    invalid_control = Control(
+        name="Raw Unnormalized Control",
+        description="Rejected by ck_controls_frequency_allowed_values",
         department_id=test_department.id,
         control_owner_id=test_user.id,
         control_form="manual",
@@ -389,16 +420,10 @@ async def test_get_control_normalizes_legacy_semi_annual_frequency(
         risk_level=3,
         status="active",
     )
-    db_session.add(legacy_control)
-    await db_session.commit()
-    await db_session.refresh(legacy_control)
-
-    response = await auth_client.get(f"/api/v1/controls/{legacy_control.id}")
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["id"] == legacy_control.id
-    assert data["frequency"] == "semi-annually"
+    db_session.add(invalid_control)
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+    await db_session.rollback()
 
 
 @pytest.mark.asyncio

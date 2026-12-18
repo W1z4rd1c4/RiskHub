@@ -31,7 +31,7 @@ describe('RefreshButton', () => {
     });
 
     it('calls onRefresh on click, Enter and Space when idle', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRefresh = vi.fn();
         renderWithoutProviders(<RefreshButton onRefresh={onRefresh} />);
         const button = screen.getByRole('button', { name: 'Refresh' });
@@ -46,7 +46,7 @@ describe('RefreshButton', () => {
     });
 
     it('spins, reports aria-busy and ignores repeat activations while fetching, without losing focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRefresh = vi.fn();
         renderWithoutProviders(<RefreshButton onRefresh={onRefresh} isFetching />);
         const button = screen.getByRole('button', { name: 'Refresh' });

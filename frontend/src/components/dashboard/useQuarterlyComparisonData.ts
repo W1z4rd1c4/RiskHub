@@ -18,7 +18,7 @@ export function useQuarterlyComparisonData() {
     const { t } = useTranslation('dashboard');
     const [data, setData] = useState<QuarterlyData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [errorKey, setErrorKey] = useState<string | null>(null);
     const [availableYears, setAvailableYears] = useState<number[]>([]);
     const [actualCurrentYear, setActualCurrentYear] = useState<number | null>(null);
     const [actualCurrentQuarter, setActualCurrentQuarter] = useState<number | null>(null);
@@ -36,17 +36,17 @@ export function useQuarterlyComparisonData() {
 
     const fetchData = useCallback(async () => {
         setIsLoading(true);
-        setError(null);
+        setErrorKey(null);
         try {
             const result = await dashboardApi.fetchQuarterlyComparison(currentQuarterLabel, compareQuarterLabel);
             setData(result);
         } catch (err) {
             logError('Failed to fetch quarterly comparison:', err);
-            setError(t('errors.load_failed'));
+            setErrorKey('errors.load_failed');
         } finally {
             setIsLoading(false);
         }
-    }, [compareQuarterLabel, currentQuarterLabel, t]);
+    }, [compareQuarterLabel, currentQuarterLabel]);
 
     useEffect(() => {
         async function init() {
@@ -132,7 +132,7 @@ export function useQuarterlyComparisonData() {
         currentQuarter,
         currentYear,
         data,
-        error,
+        error: errorKey ? t(errorKey) : null,
         isLoading,
         setCompareQuarter,
         setCompareYear,

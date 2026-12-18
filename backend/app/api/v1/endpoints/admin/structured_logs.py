@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+import asyncio
+
+from fastapi import APIRouter, Depends, Query
 
 from app.models import User
 from app.schemas.admin import RecentLogEntry, RecentLogsResponse
@@ -90,7 +92,7 @@ def _read_log_file(
 @router.get("/logs/recent", response_model=RecentLogsResponse)
 async def get_recent_logs(
     admin_user: User = Depends(require_platform_admin),
-    lines: int = 100,
+    lines: int = Query(100, ge=1, le=500),
     level: str | None = None,
 ) -> RecentLogsResponse:
     """
@@ -98,12 +100,13 @@ async def get_recent_logs(
     Admin only.
 
     Args:
-        lines: Number of recent lines to return (max 500)
+        lines: Number of recent lines to return (1-500)
         level: Optional filter by log level (DEBUG, INFO, WARNING, ERROR)
     """
-    return _read_log_file(
+    return await asyncio.to_thread(
+        _read_log_file,
         log_filename="app.json.log",
-        max_lines=min(lines, 500),
+        max_lines=lines,
         filter_key="level" if level else None,
         filter_value=level.upper() if level else None,
     )
@@ -112,7 +115,7 @@ async def get_recent_logs(
 @router.get("/logs/audit", response_model=RecentLogsResponse)
 async def get_audit_logs(
     admin_user: User = Depends(require_platform_admin),
-    lines: int = 100,
+    lines: int = Query(100, ge=1, le=1000),
     event_type: str | None = None,
 ) -> RecentLogsResponse:
     """
@@ -120,12 +123,13 @@ async def get_audit_logs(
     Admin only.
 
     Args:
-        lines: Number of recent lines to return (max 1000)
+        lines: Number of recent lines to return (1-1000)
         event_type: Optional filter by event name (action)
     """
-    return _read_log_file(
+    return await asyncio.to_thread(
+        _read_log_file,
         log_filename="audit.json.log",
-        max_lines=min(lines, 1000),
+        max_lines=lines,
         filter_key="event" if event_type else None,
         filter_value=event_type,
     )

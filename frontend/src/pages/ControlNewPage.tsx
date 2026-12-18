@@ -1,11 +1,13 @@
 import { Plus } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { ControlForm } from '@/components/control-form/ControlFormContainer';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { controlApi } from '@/services/controlApi';
 import { logError } from '@/services/logger';
 import { vendorApi } from '@/services/vendorApi';
@@ -23,6 +25,7 @@ import {
 
 export function ControlNewPage() {
     const navigate = useNavigate();
+    const queryClient = useContext(QueryClientContext);
     const [searchParams] = useSearchParams();
     const { t } = useTranslation(['controls', 'common', 'vendors']);
     const { vendorId, returnTo } = coerceVendorContext(
@@ -54,12 +57,14 @@ export function ControlNewPage() {
         acceptNavigation?: () => void,
     ) => {
         if (!vendorId || !returnTo) {
+            if (queryClient) void invalidateCommitteeQueries(queryClient);
             acceptNavigation?.();
             void navigate(`/controls/${controlId}`);
             return;
         }
 
         const finish = (flash: VendorDetailFlash) => {
+            if (queryClient) void invalidateCommitteeQueries(queryClient);
             acceptNavigation?.();
             navigateToVendor(flash);
         };
@@ -118,9 +123,12 @@ export function ControlNewPage() {
                     allowRiskLinking={!isVendorContext}
                     onSuccess={isVendorContext
                         ? handleVendorContextSuccess
-                        : (controlId) => navigate(
-                            appendRegisterReturnTo(`/controls/${controlId}`, controlListReturnTo),
-                        )}
+                        : (controlId) => {
+                            if (queryClient) void invalidateCommitteeQueries(queryClient);
+                            return navigate(
+                                appendRegisterReturnTo(`/controls/${controlId}`, controlListReturnTo),
+                            );
+                        }}
                     onCancel={() => navigate(isVendorContext ? returnTo! : controlListReturnTo)}
                     firstStepBackLabel={isVendorContext ? t('vendors:links.actions.back_to_vendor') : undefined}
                 />

@@ -4,7 +4,8 @@
  * distinct accessible name. Canonical API code options are local and do not
  * depend on the workbook-label endpoint.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { fireEvent, render, screen } from '@testing-library/react';
 import * as axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +27,7 @@ async function expectNoAxeViolations(node: Element): Promise<void> {
 
 function renderSection(formData: VendorFormData = {}) {
     const onChange = vi.fn();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const utils = render(
         <QueryClientProvider client={client}>
             <VendorRegisterSection formData={formData} onChange={onChange} />

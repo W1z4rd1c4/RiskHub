@@ -500,7 +500,17 @@ def test_importer_executes_only_manifest_verified_bytes_when_source_is_replaced(
     }
     manifest_path = runtime_root / "docs" / "dora-ict-register" / "cutover-manifest.json"
     manifest_path.parent.mkdir(parents=True)
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    manifest_bytes = json.dumps(manifest).encode("utf-8")
+    manifest_path.write_bytes(manifest_bytes)
+    synthetic_manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
+    cutover_copy = runtime_scripts / "_ict_register_cutover.py"
+    cutover_copy.write_text(
+        cutover_copy.read_text(encoding="utf-8").replace(
+            importer.SOURCE_MANIFEST_SHA256,
+            synthetic_manifest_sha256,
+        ),
+        encoding="utf-8",
+    )
 
     sentinel = tmp_path / "replacement-seed-executed"
     replacement = tmp_path / "replacement-seed.py"
@@ -537,3 +547,39 @@ def test_importer_executes_only_manifest_verified_bytes_when_source_is_replaced(
     assert process.returncode != 0
     assert "integrity" not in f"{stdout}\n{stderr}".lower()
     assert not sentinel.exists(), "replacement bytes executed after verification"
+
+
+def test_verify_source_integrity_rejects_tampered_manifest_sha256(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tampered = tmp_path / "cutover-manifest.json"
+    tampered.write_text('{"manifest_version": 1, "files": {}}', encoding="utf-8")
+    monkeypatch.setattr(importer, "SOURCE_MANIFEST_PATH", tampered)
+
+    with pytest.raises(SystemExit, match="manifest SHA-256 mismatch"):
+        importer.verify_source_integrity(tmp_path)
+
+
+def test_importer_rejects_parent_directory_path_traversal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    traversal_source = tmp_path / "sub" / ".." / "source"
+    with pytest.raises(SystemExit, match="path traversal"):
+        importer.verify_source_integrity(traversal_source)
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "import_ict_register_workbook.py",
+            "--source",
+            str(tmp_path / "source"),
+            "--accountability-map",
+            str(tmp_path / "a" / ".." / "accountability.json"),
+            "--verify",
+        ],
+    )
+    with pytest.raises(SystemExit, match="path traversal"):
+        importer.main()

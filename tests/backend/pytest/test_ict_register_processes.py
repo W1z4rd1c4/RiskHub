@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextvars import ContextVar
 from unittest.mock import AsyncMock
 
 import pytest
@@ -64,7 +65,7 @@ from app.services._governed_mutations.process_identity import (
 from app.services.outbox.handlers import approvals as approval_handlers
 from app.services.outbox.payloads import ApprovalRequestCreatedPayload
 
-_ACCOUNTABILITY: dict[str, int] = {}
+_ACCOUNTABILITY: ContextVar[dict[str, int]] = ContextVar("_ACCOUNTABILITY", default={})
 
 
 async def _directly_corrupt_proposal(
@@ -81,12 +82,16 @@ async def _directly_corrupt_proposal(
 @pytest_asyncio.fixture(autouse=True)
 async def process_accountability(test_user_cro: User, test_department: Department):
     """Give every Process write a real active owner and Department."""
-    _ACCOUNTABILITY.update(
-        process_owner_user_id=test_user_cro.id,
-        owning_department_id=test_department.id,
+    token = _ACCOUNTABILITY.set(
+        {
+            "process_owner_user_id": test_user_cro.id,
+            "owning_department_id": test_department.id,
+        }
     )
-    yield
-    _ACCOUNTABILITY.clear()
+    try:
+        yield
+    finally:
+        _ACCOUNTABILITY.reset(token)
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -125,12 +130,23 @@ async def test_user_seeded_risk_manager(db_session: AsyncSession) -> User:
     db_session.add(role)
     await db_session.commit()
 
+    existing_permissions = {
+        (perm.resource, perm.action): perm
+        for perm in (await db_session.execute(select(Permission))).scalars().all()
+    }
     permissions = []
+    new_permissions = []
     for key in sorted(expand_permission_keys(RBAC_ROLE_PERMISSIONS["risk_manager"])):
         resource, action = key.split(":", maxsplit=1)
-        permissions.append(Permission(resource=resource, action=action, description=key))
-    db_session.add_all(permissions)
-    await db_session.commit()
+        perm = existing_permissions.get((resource, action))
+        if perm is None:
+            perm = Permission(resource=resource, action=action, description=key)
+            existing_permissions[(resource, action)] = perm
+            new_permissions.append(perm)
+        permissions.append(perm)
+    if new_permissions:
+        db_session.add_all(new_permissions)
+        await db_session.commit()
     db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
     await db_session.commit()
 
@@ -156,7 +172,7 @@ def _minimal_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "l0_area": "Provoz a služby klientům",
         "l1_process": "Správa pojistných smluv",
-        **_ACCOUNTABILITY,
+        **_ACCOUNTABILITY.get(),
     }
     payload.update(overrides)
     return payload
@@ -168,7 +184,7 @@ def _full_payload(**overrides: object) -> dict[str, object]:
         "l0_area": "Provoz a služby klientům",
         "l1_process": "Správa pojistných smluv",
         "l2_subprocess": "Změny smluv",
-        **_ACCOUNTABILITY,
+        **_ACCOUNTABILITY.get(),
         "impact_client": 4,
         "impact_market_operations": 3,
         "impact_regulatory": 2,
@@ -1269,12 +1285,19 @@ async def test_excluded_global_approval_writer_cannot_bypass_governed_process_po
         display_name="Excluded Global Approver",
         description="Global approval authority outside the fixed Process roles",
     )
-    approval_permission = Permission(
-        resource="approvals",
-        action="write",
-        description="Resolve approvals",
-    )
-    db_session.add_all([excluded_role, approval_permission])
+    approval_permission = (
+        await db_session.execute(
+            select(Permission).where(Permission.resource == "approvals", Permission.action == "write")
+        )
+    ).scalar_one_or_none()
+    db_session.add(excluded_role)
+    if approval_permission is None:
+        approval_permission = Permission(
+            resource="approvals",
+            action="write",
+            description="Resolve approvals",
+        )
+        db_session.add(approval_permission)
     await db_session.flush()
     db_session.add(
         RolePermission(
@@ -1515,12 +1538,19 @@ async def test_in_scope_configured_reviewer_can_resolve_governed_process(
         display_name="Excluded History Writer",
         description="Global approval writer outside the snapshotted role",
     )
-    approval_permission = Permission(
-        resource="approvals",
-        action="write",
-        description="Resolve approvals",
-    )
-    db_session.add_all([excluded_role, approval_permission])
+    approval_permission = (
+        await db_session.execute(
+            select(Permission).where(Permission.resource == "approvals", Permission.action == "write")
+        )
+    ).scalar_one_or_none()
+    db_session.add(excluded_role)
+    if approval_permission is None:
+        approval_permission = Permission(
+            resource="approvals",
+            action="write",
+            description="Resolve approvals",
+        )
+        db_session.add(approval_permission)
     await db_session.flush()
     db_session.add(
         RolePermission(

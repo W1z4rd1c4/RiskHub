@@ -1,11 +1,13 @@
 import { executeGovernedMutation, type LinkMutationContinuation } from '@/lib/governedMutationOutcome';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import { approvalIdFromResponse, useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { useFeedback } from '@/hooks/useFeedback';
 import { translateUiMessage, useFormat, useTranslation } from '@/i18n/hooks';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import type { DetailActionMessage } from '@/pages/detail/DetailActionBanner';
 import { useEntityDetailMutationWorkflow } from '@/pages/detail/useEntityDetailMutationWorkflow';
 import { useDetailQuery } from '@/pages/detail/useDetailQuery';
@@ -47,6 +49,7 @@ const protectedSidecarFailureOptions = {
 
 export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { t } = useTranslation('common');
     const format = useFormat();
     const feedback = useFeedback();
@@ -178,13 +181,16 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
         setLinkedVendorsLoading,
     ]);
 
-    const fetchOverdueKris = useCallback(async (ownerId: number) => {
+    const fetchOverdueKris = useCallback(async (ownerId: number, departmentId: number | null) => {
         const queryIdentity = String(ownerId);
         const controller = replaceController('overdue-kris');
         beginOverdueKrisQuery(queryIdentity);
         setOverdueKrisLoading(true);
         try {
-            const items = await kriApi.getOverdue(undefined, { signal: controller.signal });
+            const items = await kriApi.getOverdue(
+                departmentId !== null ? { department_id: departmentId } : undefined,
+                { signal: controller.signal },
+            );
             if (controller.signal.aborted || detailOwnerRef.current !== ownerId) return;
             applyOverdueKrisSuccess(queryIdentity, collectionPayload(items));
         } catch (error) {
@@ -259,9 +265,21 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
         toErrorKey: (error) => apiClient.toUiMessageKey(error),
     });
 
+    const riskLoadedId = risk?.id ?? null;
+    const riskDepartmentId = risk?.department_id ?? risk?.department?.id ?? null;
+    const hasKris = (risk?.kris?.length ?? 0) > 0;
+    const riskKrisRef = useRef(risk?.kris ?? []);
+    useLayoutEffect(() => {
+        riskKrisRef.current = risk?.kris ?? [];
+    }, [risk?.kris]);
+    const kriIdsKey = (risk?.kris ?? []).map((kri) => kri.id).join(',');
+
+    const sidecarsStartedForRef = useRef<number | null>(null);
+
     useEffect(() => {
         Object.values(controllersRef.current).forEach((controller) => controller?.abort());
         controllersRef.current = {};
+        sidecarsStartedForRef.current = null;
         resetLinkedControls();
         resetLinkedVendors();
         resetOverdueKris();
@@ -282,28 +300,71 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
     ]);
 
     useEffect(() => {
-        if (!risk) return;
-        void fetchLinkedControls(risk.id);
-        void fetchLinkedVendors(risk.id);
-        void fetchOverdueKris(risk.id);
-    }, [fetchLinkedControls, fetchLinkedVendors, fetchOverdueKris, risk]);
+        if (loadOutcome === 'unavailable') {
+            Object.values(controllersRef.current).forEach((controller) => controller?.abort());
+            controllersRef.current = {};
+            sidecarsStartedForRef.current = null;
+            resetLinkedControls();
+            resetLinkedVendors();
+            resetOverdueKris();
+            resetKriHistory();
+            return;
+        }
+        if (riskLoadedId === null || riskLoadedId !== resourceId) return;
+        if (sidecarsStartedForRef.current !== riskLoadedId) {
+            sidecarsStartedForRef.current = riskLoadedId;
+            void fetchLinkedControls(riskLoadedId);
+            void fetchLinkedVendors(riskLoadedId);
+            void fetchOverdueKris(riskLoadedId, riskDepartmentId);
+        }
+    }, [
+        fetchLinkedControls,
+        fetchLinkedVendors,
+        fetchOverdueKris,
+        loadOutcome,
+        resetKriHistory,
+        resetLinkedControls,
+        resetLinkedVendors,
+        resetOverdueKris,
+        resourceId,
+        riskDepartmentId,
+        riskLoadedId,
+    ]);
 
     useEffect(() => {
-        if (activeTab === 'history' && risk) {
-            void fetchKriHistory(risk.id, risk.kris ?? []);
+        if (activeTab === 'history' && riskLoadedId !== null && riskLoadedId === resourceId) {
+            void fetchKriHistory(riskLoadedId, riskKrisRef.current);
         }
-    }, [activeTab, fetchKriHistory, risk]);
+    }, [activeTab, fetchKriHistory, kriIdsKey, resourceId, riskLoadedId]);
 
     const refreshData = useCallback(async () => {
         const ownerId = detailOwnerRef.current;
         if (ownerId === null) return;
+        if (loadOutcome === 'unavailable') {
+            await refetch();
+            return;
+        }
         await Promise.all([
             refetch(),
             fetchLinkedControls(ownerId),
             fetchLinkedVendors(ownerId),
-            fetchOverdueKris(ownerId),
+            fetchOverdueKris(ownerId, riskDepartmentId),
+            ...(activeTab === 'history' && riskLoadedId === ownerId && hasKris
+                ? [fetchKriHistory(ownerId, riskKrisRef.current)]
+                : []),
         ]);
-    }, [fetchLinkedControls, fetchLinkedVendors, fetchOverdueKris, refetch]);
+    }, [
+        activeTab,
+        fetchKriHistory,
+        fetchLinkedControls,
+        fetchLinkedVendors,
+        fetchOverdueKris,
+        hasKris,
+        loadOutcome,
+        refetch,
+        riskDepartmentId,
+        riskLoadedId,
+    ]);
 
     const handleArchive = useCallback(async (reason?: string) => {
         if (!risk) return;
@@ -312,6 +373,7 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
             approvalKey: 'risks:messages.archive_submitted_for_approval',
             isCurrent: () => detailOwnerRef.current === risk.id,
             onDirectSuccess: () => {
+                void invalidateCommitteeQueries(queryClient);
                 feedback.success({ title: t('outcome.archived', { name: risk.name }) });
                 void navigate(returnTo);
             },
@@ -322,7 +384,7 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
         ) {
             setIsDeleteDialogOpen(false);
         }
-    }, [feedback, navigate, returnTo, risk, runEntityMutation, t]);
+    }, [feedback, navigate, queryClient, returnTo, risk, runEntityMutation, t]);
 
     const handleRestore = useCallback(async () => {
         if (!risk) return;
@@ -332,10 +394,11 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
             successKey: 'risks:messages.restore_success',
             isCurrent: () => detailOwnerRef.current === ownerId,
             onDirectSuccess: async () => {
+                void invalidateCommitteeQueries(queryClient);
                 if (detailOwnerRef.current === ownerId) await refreshData();
             },
         });
-    }, [refreshData, risk, runEntityMutation]);
+    }, [queryClient, refreshData, risk, runEntityMutation]);
 
     const handleLinkControl = useCallback(async (
         controlId: number,
@@ -410,7 +473,7 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
         retryKriHistory: () => risk && fetchKriHistory(risk.id, risk.kris ?? []),
         retryLinkedControls: () => risk && fetchLinkedControls(risk.id),
         retryLinkedVendors: () => risk && fetchLinkedVendors(risk.id),
-        retryOverdueKris: () => risk && fetchOverdueKris(risk.id),
+        retryOverdueKris: () => risk && fetchOverdueKris(risk.id, riskDepartmentId),
         risk,
         setActiveTab,
         setApprovalMessage,

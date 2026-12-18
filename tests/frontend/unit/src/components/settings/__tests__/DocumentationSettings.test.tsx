@@ -209,7 +209,7 @@ describe('DocumentationSettings', () => {
         await renderDocumentationSettings();
 
         await screen.findByTestId('settings-doc-card-admin_getting-started');
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         // The tag filter is a pressed-state toggle group; "All" starts pressed.
         expect(screen.getByTestId('settings-docs-filter-all')).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByTestId('settings-docs-filter-exports')).toHaveAttribute('aria-pressed', 'false');
@@ -230,7 +230,7 @@ describe('DocumentationSettings', () => {
 
         await renderDocumentationSettings();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByTestId('settings-doc-card-admin_getting-started'));
         await uiUser.click(await screen.findByRole('link', { name: 'User Management' }));
 
@@ -245,7 +245,7 @@ describe('DocumentationSettings', () => {
 
         await renderDocumentationSettings();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByTestId('settings-doc-card-admin_getting-started'));
         await screen.findByTestId('settings-doc-content-scroll');
         scrollToMock.mockClear();
@@ -276,7 +276,7 @@ describe('DocumentationSettings', () => {
 
         await renderDocumentationSettings();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByTestId('settings-doc-card-user_getting-started'));
 
         expect(await screen.findByRole('heading', { level: 2, name: 'Getting Started with RiskHub' })).toBeInTheDocument();
@@ -293,7 +293,7 @@ describe('DocumentationSettings', () => {
 
         await renderDocumentationSettings();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByTestId('settings-doc-card-admin_getting-started'));
 
         expect(await screen.findByText('v2.0')).toBeInTheDocument();
@@ -308,7 +308,7 @@ describe('DocumentationSettings', () => {
 
         await renderDocumentationSettings();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByTestId('settings-doc-card-admin_getting-started'));
         scrollToMock.mockClear();
         scrollIntoViewMock.mockClear();

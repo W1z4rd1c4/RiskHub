@@ -7,7 +7,7 @@ import { KRIDetailHistoryTab } from '@/components/kris/KRIDetailHistoryTab';
 import { ApprovalResolutionDialog } from '@/pages/approvals/ApprovalResolutionDialog';
 import { RiskFormOwnershipStep } from '@/components/risk-form/RiskFormOwnershipStep';
 import { RiskQuestionnaireActions } from '@/components/risks/risk-questionnaire-detail/RiskQuestionnaireActions';
-import i18n from '@/i18n';
+import i18n, { i18nInitPromise, namespaces } from '@/i18n';
 import type { Risk } from '@/types/risk';
 import type { ApprovalRequest } from '@/types/approval';
 import { toSafeT } from '@/i18n/hooks';
@@ -20,7 +20,9 @@ const state = params.get('state') ?? 'normal';
 const locale = params.get('locale') ?? 'en';
 localStorage.setItem('riskhub-theme', params.get('theme') ?? 'light');
 document.documentElement.lang = locale;
+await i18nInitPromise;
 await i18n.changeLanguage(locale);
+await i18n.loadNamespaces([...namespaces]);
 const t = toSafeT(i18n.getFixedT(locale, family === 'approval' ? 'approvals' : 'risks'));
 const users = [{ id: 1, name: 'Alice Novak', email: 'alice@example.test', role_name: 'risk_manager', department_id: 1 }];
 const history = [

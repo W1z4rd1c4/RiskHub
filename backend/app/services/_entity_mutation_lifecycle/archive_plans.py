@@ -20,8 +20,8 @@ from app.core.audit.control import control_archived
 from app.core.audit.kri import kri_archived
 from app.core.audit.risk import risk_archived
 from app.core.datetime_utils import utc_now
-from app.core.exceptions import NotFoundError
-from app.core.permissions import check_department_access
+from app.core.exceptions import NotFoundError, ValidationError
+from app.core.permissions import check_department_access, is_high_risk_for_approval_async
 from app.models import (
     ApprovalActionType,
     ApprovalRequest,
@@ -38,16 +38,41 @@ from app.services._entity_mutation_lifecycle.policy import assert_no_existing_pe
 from app.services._riskhub_config import APPROVER_ROLES
 from app.services.approval_intake import create_approval_request_with_audit
 from app.services.approval_scenario_policy import (
+    ApprovalScenarioPolicy,
     apply_approval_scenario_snapshot,
     approval_privilege_tier,
     load_approval_scenario_policy,
 )
 
 
+def _has_wildcard_superuser_permission(user: User) -> bool:
+    role = getattr(user, "role", None)
+    for rp in getattr(role, "permissions", None) or []:
+        perm = getattr(rp, "permission", None)
+        if perm is not None and perm.resource == "*" and perm.action == "*":
+            return True
+    return False
+
+
+def _can_bypass_scenario_approval(current_user: User, scenario_policy: ApprovalScenarioPolicy) -> bool:
+    if not scenario_policy.requires_approval:
+        return True
+    if not approval_privilege_tier(current_user).is_privileged:
+        return False
+    approver_roles = scenario_policy.approver_roles or []
+    if not approver_roles:
+        return True
+    role_name = getattr(getattr(current_user, "role", None), "name", None)
+    if role_name in approver_roles:
+        return True
+    return _has_wildcard_superuser_permission(current_user) and "cro" in approver_roles
+
+
 @dataclass(frozen=True)
 class _ArchiveDetailDescriptor:
     resource_type: ApprovalResourceType
     scenario_key: str
+    already_archived_detail: str
     load_entity: Callable[[AsyncSession, int, User], Awaitable[Any]]
     archive_entity: Callable[[AsyncSession, Any, User], Awaitable[None]]
     resource_id: Callable[[Any], int]
@@ -63,6 +88,7 @@ async def assert_can_request_delete_risk(
     *,
     risk_id: int,
     current_user: User,
+    allow_archived: bool = False,
 ) -> Risk:
     require_capability(current_user, "risks", "delete")
 
@@ -72,6 +98,8 @@ async def assert_can_request_delete_risk(
 
     if risk.owner_id != current_user.id:
         check_department_access(risk.department_id, current_user)
+    if risk.is_archived and not allow_archived:
+        raise ValidationError("Risk is already archived")
 
     return risk
 
@@ -81,6 +109,7 @@ async def assert_can_request_delete_control(
     *,
     control_id: int,
     current_user: User,
+    allow_archived: bool = False,
 ) -> Control:
     require_capability(current_user, "controls", "delete")
 
@@ -89,6 +118,8 @@ async def assert_can_request_delete_control(
         raise NotFoundError("Control not found")
 
     check_department_access(control.department_id, current_user)
+    if control.is_archived and not allow_archived:
+        raise ValidationError("Control is already archived")
     return control
 
 
@@ -97,6 +128,7 @@ async def assert_can_request_delete_kri(
     *,
     kri_id: int,
     current_user: User,
+    allow_archived: bool = False,
 ) -> KeyRiskIndicator:
     require_capability(current_user, "risks", "delete")
 
@@ -112,6 +144,8 @@ async def assert_can_request_delete_kri(
         raise NotFoundError("KRI not found")
 
     check_department_access(kri.risk.department_id, current_user)
+    if kri.is_archived and not allow_archived:
+        raise ValidationError("KRI is already archived")
     return kri
 
 
@@ -130,14 +164,15 @@ async def archive_risk_no_commit(
     description: str | None = None,
 ) -> None:
     old_is_archived = risk.is_archived
-    risk.mark_archived(current_user)
-    await risk_archived(
-        db,
-        actor=current_user,
-        risk=risk,
-        changes=_archive_state_change(old_is_archived, risk.is_archived) if include_changes else None,
-        description=description,
-    )
+    risk.mark_archived(current_user, when=risk.archived_at if old_is_archived else None)
+    if not old_is_archived:
+        await risk_archived(
+            db,
+            actor=current_user,
+            risk=risk,
+            changes=_archive_state_change(old_is_archived, risk.is_archived) if include_changes else None,
+            description=description,
+        )
 
 
 async def archive_control_no_commit(
@@ -149,15 +184,16 @@ async def archive_control_no_commit(
     description: str | None = None,
 ) -> None:
     old_is_archived = control.is_archived
-    control.mark_archived(current_user)
+    control.mark_archived(current_user, when=control.archived_at if old_is_archived else None)
     control.updated_by_id = current_user.id
-    await control_archived(
-        db,
-        actor=current_user,
-        control=control,
-        changes=_archive_state_change(old_is_archived, control.is_archived) if include_changes else None,
-        description=description,
-    )
+    if not old_is_archived:
+        await control_archived(
+            db,
+            actor=current_user,
+            control=control,
+            changes=_archive_state_change(old_is_archived, control.is_archived) if include_changes else None,
+            description=description,
+        )
 
 
 async def archive_kri_no_commit(
@@ -169,14 +205,15 @@ async def archive_kri_no_commit(
     description: str | None = None,
 ) -> None:
     old_is_archived = kri.is_archived
-    kri.mark_archived(current_user, when=utc_now())
-    await kri_archived(
-        db,
-        actor=current_user,
-        kri=kri,
-        changes=_archive_state_change(old_is_archived, kri.is_archived) if include_changes else None,
-        description=description,
-    )
+    kri.mark_archived(current_user, when=kri.archived_at if old_is_archived else utc_now())
+    if not old_is_archived:
+        await kri_archived(
+            db,
+            actor=current_user,
+            kri=kri,
+            changes=_archive_state_change(old_is_archived, kri.is_archived) if include_changes else None,
+            description=description,
+        )
 
 
 async def _archive_risk_entity(db: AsyncSession, entity: Any, current_user: User) -> None:
@@ -192,15 +229,30 @@ async def _archive_kri_entity(db: AsyncSession, entity: Any, current_user: User)
 
 
 async def _load_risk_for_archive(db: AsyncSession, resource_id: int, current_user: User) -> Risk:
-    return await assert_can_request_delete_risk(db, risk_id=resource_id, current_user=current_user)
+    return await assert_can_request_delete_risk(
+        db,
+        risk_id=resource_id,
+        current_user=current_user,
+        allow_archived=True,
+    )
 
 
 async def _load_control_for_archive(db: AsyncSession, resource_id: int, current_user: User) -> Control:
-    return await assert_can_request_delete_control(db, control_id=resource_id, current_user=current_user)
+    return await assert_can_request_delete_control(
+        db,
+        control_id=resource_id,
+        current_user=current_user,
+        allow_archived=True,
+    )
 
 
 async def _load_kri_for_archive(db: AsyncSession, resource_id: int, current_user: User) -> KeyRiskIndicator:
-    return await assert_can_request_delete_kri(db, kri_id=resource_id, current_user=current_user)
+    return await assert_can_request_delete_kri(
+        db,
+        kri_id=resource_id,
+        current_user=current_user,
+        allow_archived=True,
+    )
 
 
 async def _risk_delete_metadata(db: AsyncSession, entity: Any, requester_id: int) -> tuple[int | None, bool]:
@@ -213,7 +265,11 @@ async def _control_delete_metadata(db: AsyncSession, entity: Any, requester_id: 
 
 async def _kri_delete_metadata(db: AsyncSession, entity: Any, requester_id: int) -> tuple[int | None, bool]:
     primary_approver_id = await get_primary_approver_for_risk(db, entity.risk_id, requester_id=requester_id)
-    return primary_approver_id, False
+    requires_privileged = bool(
+        entity.risk is not None
+        and (entity.risk.is_priority or await is_high_risk_for_approval_async(entity.risk, db))
+    )
+    return primary_approver_id, requires_privileged
 
 
 def _risk_delete_reason(entity: Any, reason: str) -> str:
@@ -232,6 +288,7 @@ def _name_snippet(value: str | None, fallback: str) -> str:
 _RISK_ARCHIVE_DESCRIPTOR = _ArchiveDetailDescriptor(
     resource_type=ApprovalResourceType.RISK,
     scenario_key="risk_delete",
+    already_archived_detail="Risk is already archived",
     load_entity=_load_risk_for_archive,
     archive_entity=_archive_risk_entity,
     resource_id=lambda entity: entity.id,
@@ -244,6 +301,7 @@ _RISK_ARCHIVE_DESCRIPTOR = _ArchiveDetailDescriptor(
 _CONTROL_ARCHIVE_DESCRIPTOR = _ArchiveDetailDescriptor(
     resource_type=ApprovalResourceType.CONTROL,
     scenario_key="control_delete",
+    already_archived_detail="Control is already archived",
     load_entity=_load_control_for_archive,
     archive_entity=_archive_control_entity,
     resource_id=lambda entity: entity.id,
@@ -256,6 +314,7 @@ _CONTROL_ARCHIVE_DESCRIPTOR = _ArchiveDetailDescriptor(
 _KRI_ARCHIVE_DESCRIPTOR = _ArchiveDetailDescriptor(
     resource_type=ApprovalResourceType.KRI,
     scenario_key="kri_delete",
+    already_archived_detail="KRI is already archived",
     load_entity=_load_kri_for_archive,
     archive_entity=_archive_kri_entity,
     resource_id=lambda entity: entity.id,
@@ -283,7 +342,7 @@ async def _archive_detail(
         default_roles=list(APPROVER_ROLES),
     )
 
-    if approval_privilege_tier(current_user).is_privileged or not scenario_policy.requires_approval:
+    if _can_bypass_scenario_approval(current_user, scenario_policy):
         try:
             await descriptor.archive_entity(db, entity, current_user)
             await db.commit()
@@ -292,6 +351,9 @@ async def _archive_detail(
             await db.rollback()
             raise
         return EntityMutationOutcome(kind="applied", response=Response(status_code=status.HTTP_204_NO_CONTENT))
+
+    if entity.is_archived:
+        raise ValidationError(descriptor.already_archived_detail)
 
     entity_id = descriptor.resource_id(entity)
     await assert_no_existing_pending_delete_request(

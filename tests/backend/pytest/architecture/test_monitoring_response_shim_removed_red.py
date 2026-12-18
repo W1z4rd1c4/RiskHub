@@ -27,8 +27,11 @@ def test_endpoint_shim_file_deleted() -> None:
 def _find_endpoint_monitoring_shim_imports(root: Path) -> list[str]:
     offenders: list[str] = []
     for path in _python_files(root):
+        source = path.read_text(encoding="utf-8-sig")
+        if FORBIDDEN_ENDPOINT_SHIM_IMPORT not in source:
+            continue
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+            tree = ast.parse(source, filename=str(path))
         except SyntaxError as exc:
             raise AssertionError(f"Could not parse {path}: {exc}") from exc
 

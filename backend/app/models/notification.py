@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum as PyEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -55,7 +55,7 @@ class Notification(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
     # Recipient
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
 
     # Notification content
     type: Mapped[NotificationType] = mapped_column(
@@ -82,4 +82,19 @@ class Notification(Base):
     __table_args__ = (
         Index("ix_notifications_user_read", "user_id", "is_read"),  # Composite for unread count
         Index("ix_notifications_user_created", "user_id", "created_at"),  # For chronological listing
+        Index(
+            "ix_notifications_user_unread_created",
+            "user_id",
+            "created_at",
+            "id",
+            postgresql_where=text("is_read = false"),
+            sqlite_where=text("is_read = 0"),
+        ),
+        Index(
+            "ix_notifications_resource_type_id_type_created",
+            "resource_type",
+            "resource_id",
+            "type",
+            "created_at",
+        ),
     )

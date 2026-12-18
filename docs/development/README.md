@@ -1,7 +1,7 @@
 # RiskHub Development Startup
 
 > **Version**: 1.5
-> **Last Updated**: 2026-12-14
+> **Last Updated**: 2026-12-17
 > **Audience**: Engineering, QA
 
 Back to tree: [`docs/DOCUMENTATION_TREE.md`](../DOCUMENTATION_TREE.md)
@@ -14,6 +14,10 @@ target boundary, see
 
 For the bounded private-service caller contract and its executable evidence, see
 [Private API boundary pilot](./private-api-boundary-pilot.md).
+
+The [RiskHub plugin design](./riskhub-plugin-design.md) records the agreed
+architecture and workflow comparisons for ChatGPT and Codex. The implementation
+specification is tracked in [issue #355](https://github.com/W1z4rd1c4/RiskHub/issues/355).
 
 ## Canonical Paths
 

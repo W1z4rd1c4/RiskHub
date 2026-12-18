@@ -56,14 +56,29 @@ async def _grant(
     resource: str,
     action: str,
 ) -> None:
-    permission = Permission(
-        resource=resource,
-        action=action,
-        description=f"{resource}:{action}",
-    )
-    db_session.add(permission)
-    await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    permission = (
+        await db_session.execute(
+            select(Permission).where(Permission.resource == resource, Permission.action == action)
+        )
+    ).scalar_one_or_none()
+    if permission is None:
+        permission = Permission(
+            resource=resource,
+            action=action,
+            description=f"{resource}:{action}",
+        )
+        db_session.add(permission)
+        await db_session.flush()
+    existing_link = (
+        await db_session.execute(
+            select(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id == permission.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing_link is None:
+        db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
     await db_session.commit()
     db_session.expire(role, ["permissions"])
 
@@ -1221,3 +1236,63 @@ async def test_postgres_same_user_dual_asset_roles_deactivation_is_serialized(
         assert persisted.business_owner_user_id == owner_id
         assert persisted.ict_owner_user_id == owner_id
         assert roles == {"business_owner", "ict_owner"}
+
+
+@pytest.mark.asyncio
+async def test_dept_scoped_assets_delete_cannot_archive_or_restore_foreign_asset(
+    client_factory,
+    db_session: AsyncSession,
+    test_user_cro: User,
+    test_user_employee: User,
+) -> None:
+    """A non-global user granted assets:delete receives 404 on foreign-department archive/restore."""
+    await _grant(db_session, test_user_employee.role, "assets", "read")
+    await _grant(db_session, test_user_employee.role, "assets", "delete")
+    other_department = Department(name="Foreign Asset Dept", code="FOR-AST")
+    db_session.add(other_department)
+    await db_session.commit()
+
+    async with client_factory(user=test_user_cro) as client:
+        active_foreign = await client.post(
+            "/api/v1/assets",
+            json={
+                **_payload(
+                    business_owner_id=test_user_cro.id,
+                    ict_owner_id=test_user_cro.id,
+                    department_id=other_department.id,
+                ),
+                "name": "Foreign Active Asset",
+            },
+        )
+        archived_foreign = await client.post(
+            "/api/v1/assets",
+            json={
+                **_payload(
+                    business_owner_id=test_user_cro.id,
+                    ict_owner_id=test_user_cro.id,
+                    department_id=other_department.id,
+                ),
+                "name": "Foreign Archived Asset",
+            },
+        )
+        assert active_foreign.status_code == 201, active_foreign.text
+        assert archived_foreign.status_code == 201, archived_foreign.text
+        archived_resp = await client.delete(
+            f"/api/v1/assets/{archived_foreign.json()['id']}"
+        )
+        assert archived_resp.status_code == 204, archived_resp.text
+
+    active_id = active_foreign.json()["id"]
+    archived_id = archived_foreign.json()["id"]
+
+    async with client_factory(user=test_user_employee) as client:
+        archive_attempt = await client.delete(f"/api/v1/assets/{active_id}")
+        restore_attempt = await client.post(f"/api/v1/assets/{archived_id}/restore")
+
+    assert archive_attempt.status_code == 404, archive_attempt.text
+    assert restore_attempt.status_code == 404, restore_attempt.text
+
+    active_row = await db_session.get(Asset, active_id)
+    archived_row = await db_session.get(Asset, archived_id)
+    assert active_row is not None and active_row.is_archived is False
+    assert archived_row is not None and archived_row.is_archived is True

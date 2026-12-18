@@ -1227,3 +1227,193 @@ class TestApprovalWorkflow:
         assert response.status_code == 200
         data = response.json()
         assert data["description"] == "CRO updated this priority risk"
+
+    async def test_disabled_risk_edit_priority_still_requires_approval_for_sensitive_fields(
+        self,
+        client_approval_requester: AsyncClient,
+        client_employee: AsyncClient,
+        client_risk_manager: AsyncClient,
+        db_session: AsyncSession,
+        test_department: Department,
+        test_user_employee: User,
+        seed_risk_types,
+    ):
+        """Disabling risk_edit_priority must not bypass sensitive-field approval on Priority Risks."""
+        await _upsert_approval_scenario(
+            db_session,
+            key="risk_edit_priority",
+            requires_approval=False,
+            approver_roles=[],
+        )
+        priority_risk = await _create_risk_for_delete_workflow(
+            db_session,
+            risk_id_code="PRIO-SENS-OFF",
+            name="Priority Risk Disabled Scenario",
+            department_id=test_department.id,
+            owner_id=test_user_employee.id,
+            net_score=12,
+            is_priority=True,
+        )
+
+        # Non-sensitive edit applies immediately when risk_edit_priority is disabled.
+        direct_resp = await client_approval_requester.patch(
+            f"/api/v1/risks/{priority_risk.id}",
+            json={"description": "Direct description edit allowed"},
+        )
+        assert direct_resp.status_code == 200
+        assert direct_resp.json()["description"] == "Direct description edit allowed"
+
+        # Sensitive-field edit MUST still require approval and escalate for privileged approval.
+        sensitive_resp = await client_approval_requester.patch(
+            f"/api/v1/risks/{priority_risk.id}",
+            json={"category": "Compliance"},
+        )
+        assert sensitive_resp.status_code == 202
+        approval_id = sensitive_resp.json()["approval_id"]
+        approval = await _load_approval(db_session, approval_id)
+        assert approval.scenario_key is None
+        assert approval.scenario_approver_roles is None
+        assert approval.primary_approver_id == test_user_employee.id
+        assert approval.requires_privileged_approval is True
+
+        persisted_before = await _load_risk(db_session, priority_risk.id)
+        assert persisted_before.category == "Workflow"
+
+        primary_resp = await client_employee.post(
+            f"/api/v1/approvals/{approval_id}/approve",
+            json={"resolution_notes": "Primary owner approval for sensitive field"},
+        )
+        assert primary_resp.status_code == 200
+        assert primary_resp.json()["status"] == "pending_privileged"
+
+        final_resp = await client_risk_manager.post(
+            f"/api/v1/approvals/{approval_id}/approve",
+            json={"resolution_notes": "Privileged approval for sensitive field"},
+        )
+        assert final_resp.status_code == 200
+        assert final_resp.json()["status"] == "approved"
+
+        await db_session.refresh(priority_risk)
+        assert priority_risk.category == "Compliance"
+
+    async def test_high_risk_kri_delete_requires_privileged_approval_and_escalates(
+        self,
+        client_approval_requester: AsyncClient,
+        client_employee: AsyncClient,
+        client_risk_manager: AsyncClient,
+        db_session: AsyncSession,
+        test_department: Department,
+        test_user_employee: User,
+    ):
+        """KRI delete requests on priority or high-score parent risks must escalate to PENDING_PRIVILEGED."""
+        await _upsert_approval_scenario(
+            db_session,
+            key="kri_delete",
+            requires_approval=True,
+            approver_roles=["risk_owner"],
+        )
+
+        priority_risk = await _create_risk_for_delete_workflow(
+            db_session,
+            risk_id_code="R-KRI-DEL-PRIO",
+            name="Priority Risk For KRI Delete",
+            department_id=test_department.id,
+            owner_id=test_user_employee.id,
+            net_score=4,
+            is_priority=True,
+        )
+        priority_kri = await create_test_kri(
+            db_session,
+            risk_id=priority_risk.id,
+            metric_name="Priority KRI To Delete",
+        )
+
+        # Path 1: DELETE /api/v1/kris/{id} (archive_plans._kri_delete_metadata)
+        delete_resp = await client_approval_requester.delete(
+            f"/api/v1/kris/{priority_kri.id}?reason=Retiring priority risk KRI",
+        )
+        assert delete_resp.status_code == 202
+        assert delete_resp.json()["requires_privileged_approval"] is True
+        delete_approval_id = delete_resp.json()["approval_id"]
+
+        delete_approval = await _load_approval(db_session, delete_approval_id)
+        assert delete_approval.requires_privileged_approval is True
+        assert delete_approval.primary_approver_id == test_user_employee.id
+
+        owner_approve = await client_employee.post(
+            f"/api/v1/approvals/{delete_approval_id}/approve",
+            json={"resolution_notes": "Risk owner first-stage approval"},
+        )
+        assert owner_approve.status_code == 200
+        assert owner_approve.json()["status"] == "pending_privileged"
+
+        await db_session.refresh(priority_kri)
+        assert priority_kri.is_archived is False
+
+        rm_approve = await client_risk_manager.post(
+            f"/api/v1/approvals/{delete_approval_id}/approve",
+            json={"resolution_notes": "Privileged final approval"},
+        )
+        assert rm_approve.status_code == 200
+        assert rm_approve.json()["status"] == "approved"
+
+        await db_session.refresh(priority_kri)
+        assert priority_kri.is_archived is True
+
+        # Path 2: POST /api/v1/approvals (delete_intake.build_delete_intake_plan) for high net_score risk
+        high_score_risk = await _create_risk_for_delete_workflow(
+            db_session,
+            risk_id_code="R-KRI-DEL-HIGH",
+            name="High Score Risk For KRI Delete",
+            department_id=test_department.id,
+            owner_id=test_user_employee.id,
+            net_score=12,
+            is_priority=False,
+        )
+        high_score_kri = await create_test_kri(
+            db_session,
+            risk_id=high_score_risk.id,
+            metric_name="High Score KRI To Delete",
+        )
+
+        intake_resp = await client_approval_requester.post(
+            "/api/v1/approvals",
+            json={
+                "resource_type": "kri",
+                "resource_id": high_score_kri.id,
+                "reason": "Deleting high-score risk KRI via approval intake",
+            },
+        )
+        assert intake_resp.status_code == 201
+        intake_approval_id = intake_resp.json()["id"]
+        intake_approval = await _load_approval(db_session, intake_approval_id)
+        assert intake_approval.requires_privileged_approval is True
+        assert intake_approval.primary_approver_id == test_user_employee.id
+
+        intake_owner_approve = await client_employee.post(
+            f"/api/v1/approvals/{intake_approval_id}/approve",
+            json={"resolution_notes": "Owner approves high-score KRI delete"},
+        )
+        assert intake_owner_approve.status_code == 200
+        assert intake_owner_approve.json()["status"] == "pending_privileged"
+
+        # Control case: low-score non-priority risk KRI does not require privileged approval
+        low_risk = await _create_risk_for_delete_workflow(
+            db_session,
+            risk_id_code="R-KRI-DEL-LOW",
+            name="Low Score Risk For KRI Delete",
+            department_id=test_department.id,
+            owner_id=test_user_employee.id,
+            net_score=4,
+            is_priority=False,
+        )
+        low_kri = await create_test_kri(
+            db_session,
+            risk_id=low_risk.id,
+            metric_name="Low Score KRI To Delete",
+        )
+        low_resp = await client_approval_requester.delete(
+            f"/api/v1/kris/{low_kri.id}?reason=Deleting low-score risk KRI",
+        )
+        assert low_resp.status_code == 202
+        assert low_resp.json()["requires_privileged_approval"] is False

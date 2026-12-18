@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router-dom';
@@ -44,9 +45,7 @@ vi.mock('@/hooks/useAccountabilityReassignmentScenario', () => ({
 }));
 
 function renderWithQueryClient(ui: ReactElement) {
-    const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-    });
+    const queryClient = createTestQueryClient();
     const router = createMemoryRouter([{ path: '*', element: ui }]);
     return render(
         <QueryClientProvider client={queryClient}>
@@ -450,9 +449,7 @@ describe('VendorForm', () => {
     }
 
     function renderNavigatingVendorEdit() {
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         const router = createMemoryRouter([
             { path: '/vendors/42/edit', element: <NavigatingVendorEdit /> },
             { path: '/vendors/42', element: <p>Vendor detail</p> },
@@ -477,7 +474,7 @@ describe('VendorForm', () => {
     }
 
     function renderNavigatingVendorCreate() {
-        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const queryClient = createTestQueryClient();
         const router = createMemoryRouter([
             { path: '/vendors/new', element: <NavigatingVendorCreate /> },
             { path: '/vendors', element: <p>Vendors</p> },
@@ -492,7 +489,7 @@ describe('VendorForm', () => {
 
     describe('dirty task protection (#158)', () => {
         it('guards a create draft and becomes clean after an exact semantic revert', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const router = renderNavigatingVendorCreate();
             const name = screen.getByTestId('vendor-form-name');
 
@@ -510,7 +507,7 @@ describe('VendorForm', () => {
         });
 
         it('prompts for a semantic edit, keeps the draft on Stay, and clears when the payload is reverted', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const { router } = renderNavigatingVendorEdit();
 
             const name = screen.getByTestId('vendor-form-name');
@@ -532,7 +529,7 @@ describe('VendorForm', () => {
         });
 
         it('locks editable fields and Cancel while the accepted save is pending', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             let resolveUpdate: (vendor: Vendor) => void = () => {};
             updateVendorMock.mockReturnValue(new Promise((resolve) => {
                 resolveUpdate = resolve;
@@ -554,7 +551,7 @@ describe('VendorForm', () => {
         });
 
         it('keeps an invalid edit dirty', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const { router } = renderNavigatingVendorEdit();
 
             await user.clear(screen.getByTestId('vendor-form-name'));
@@ -567,7 +564,7 @@ describe('VendorForm', () => {
         });
 
         it('accepts an approval-queued edit before navigating', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             updateVendorMock.mockResolvedValue(processApprovalQueuedResponseSchema.parse({
                 status: 'approval_required',
                 message: 'Submitted',

@@ -44,8 +44,9 @@ async def list_departments_hub(
 
     result = await db.execute(query)
     departments = result.scalars().all()
+    counts_by_dept = await get_department_dependency_counts(db, [dept.id for dept in departments])
 
-    return [department_to_read(dept, await get_department_dependency_counts(db, dept.id)) for dept in departments]
+    return [department_to_read(dept, counts_by_dept[dept.id]) for dept in departments]
 
 
 @router.post("/departments", response_model=DepartmentHubRead, status_code=201)
@@ -105,6 +106,11 @@ async def update_department(
     """Update a department. CRO only."""
     from app.models.department import Department
 
+    # Acquire the org-chart advisory lock before locking Department rows so
+    # manager updates share the same lock order as user deactivation.
+    if "manager_id" in data.model_fields_set:
+        await acquire_org_chart_lock(db)
+
     dept = await load_department_for_update(db, id)
     if not dept.is_active:
         raise HTTPException(status_code=400, detail="Cannot update inactive department")
@@ -124,7 +130,6 @@ async def update_department(
             raise HTTPException(status_code=400, detail=f"Department code '{data.code}' already exists")
         dept.code = data.code
     if "manager_id" in data.model_fields_set:
-        await acquire_org_chart_lock(db)
         await validate_department_manager(db, data.manager_id, department_id=dept.id)
         dept.manager_id = data.manager_id
 
@@ -165,24 +170,19 @@ async def delete_department(
         raise HTTPException(status_code=400, detail="Department is already deleted")
 
     counts = await get_department_dependency_counts(db, dept.id)
-    if counts.users:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Cannot delete department with {counts.users} active users",
-        )
-    if counts.risks:
-        raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.risks} risks")
-    if counts.controls:
-        raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.controls} controls")
-    if counts.kris:
-        raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.kris} KRIs")
-    if counts.vendors:
-        raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.vendors} vendors")
-    if counts.pending_orphans:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Cannot delete department with {counts.pending_orphans} pending orphans",
-        )
+    for count, label in (
+        (counts.users, "active users"),
+        (counts.risks, "risks"),
+        (counts.controls, "controls"),
+        (counts.kris, "KRIs"),
+        (counts.vendors, "vendors"),
+        (counts.processes, "active processes"),
+        (counts.assets, "active assets"),
+        (counts.issues, "open issues"),
+        (counts.pending_orphans, "pending orphans"),
+    ):
+        if count:
+            raise HTTPException(status_code=400, detail=f"Cannot delete department with {count} {label}")
 
     dept.is_active = False
     await db.flush()

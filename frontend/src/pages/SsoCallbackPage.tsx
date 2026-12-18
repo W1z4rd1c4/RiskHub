@@ -1,38 +1,102 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthFrame } from '@/components/layout/AuthFrame';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/state';
-import { authApi } from '@/services/authApi';
+import { authApi, type TokenResponse } from '@/services/authApi';
 import { entraAuth } from '@/services/entraAuth';
 import { applyAuthenticatedSession, clearExplicitLogoutSuppressed } from '@/services/session';
 import { useTranslation } from '@/i18n/hooks';
 import { logError } from '@/services/logger';
 
+type SsoCallbackFlightOutcome =
+    | { kind: 'cancelled' }
+    | { kind: 'redirect'; to: string }
+    | { kind: 'authenticated'; tokenResponse: TokenResponse };
+
+interface SsoCallbackFlightEntry {
+    key: string;
+    promise: Promise<SsoCallbackFlightOutcome>;
+}
+
+let activeCallbackMounts = 0;
+let inFlightSsoCallback: SsoCallbackFlightEntry | null = null;
+
+function getSsoCallbackFlightKey(routeLocation: { pathname: string; search: string; hash: string }): string {
+    const windowLocation =
+        typeof window !== 'undefined'
+            ? `${window.location.pathname}${window.location.search}${window.location.hash}`
+            : '';
+    const routePart = `${routeLocation.pathname}${routeLocation.search}${routeLocation.hash}`;
+    return `${windowLocation}|${routePart}`;
+}
+
+function runSingleFlightSsoCallback(flightKey: string): Promise<SsoCallbackFlightOutcome> {
+    if (inFlightSsoCallback?.key === flightKey) {
+        return inFlightSsoCallback.promise;
+    }
+
+    const entry: SsoCallbackFlightEntry = {
+        key: flightKey,
+        promise: Promise.resolve({ kind: 'cancelled' }),
+    };
+
+    const flight = (async (): Promise<SsoCallbackFlightOutcome> => {
+        const result = await entraAuth.handleRedirect();
+        // Allow synchronous StrictMode unmount+remount cycles to settle before deciding
+        // whether all mounts have genuinely departed or a newer callback superseded this flight.
+        await Promise.resolve();
+        if (activeCallbackMounts === 0 || inFlightSsoCallback !== entry) {
+            return { kind: 'cancelled' };
+        }
+
+        const idToken = result?.idToken;
+        if (!idToken) {
+            return { kind: 'redirect', to: '/login' };
+        }
+        if (!result?.state) {
+            return { kind: 'redirect', to: '/login?authError=sso_callback_failed' };
+        }
+
+        const tokenResponse = await authApi.ssoExchange(idToken, result.state);
+        if (activeCallbackMounts === 0 || inFlightSsoCallback !== entry) {
+            return { kind: 'cancelled' };
+        }
+        return { kind: 'authenticated', tokenResponse };
+    })().finally(() => {
+        if (inFlightSsoCallback === entry) {
+            inFlightSsoCallback = null;
+        }
+    });
+
+    entry.promise = flight;
+    inFlightSsoCallback = entry;
+    return flight;
+}
+
 export default function SsoCallbackPage() {
     const navigate = useNavigate();
+    const location = useLocation();
     const { t } = useTranslation('auth');
     const [errorKey, setErrorKey] = useState<string | null>(null);
+    const flightKey = getSsoCallbackFlightKey(location);
 
     useEffect(() => {
         let cancelled = false;
+        activeCallbackMounts += 1;
 
         const run = async () => {
             try {
-                const result = await entraAuth.handleRedirect();
-                const idToken = result?.idToken;
-                if (!idToken) {
-                    void navigate('/login', { replace: true });
-                    return;
-                }
-                if (!result?.state) {
-                    void navigate('/login?authError=sso_callback_failed', { replace: true });
+                const outcome = await runSingleFlightSsoCallback(flightKey);
+                if (cancelled || outcome.kind === 'cancelled') return;
+
+                if (outcome.kind === 'redirect') {
+                    void navigate(outcome.to, { replace: true });
                     return;
                 }
 
-                const tokenResponse = await authApi.ssoExchange(idToken, result.state);
                 clearExplicitLogoutSuppressed();
-                const target = applyAuthenticatedSession(tokenResponse);
+                const target = applyAuthenticatedSession(outcome.tokenResponse);
                 void navigate(target, { replace: true });
             } catch (error) {
                 logError('SSO callback exchange failed.', error);
@@ -45,8 +109,9 @@ export default function SsoCallbackPage() {
 
         return () => {
             cancelled = true;
+            activeCallbackMounts = Math.max(0, activeCallbackMounts - 1);
         };
-    }, [navigate]);
+    }, [navigate, flightKey]);
 
     if (errorKey) {
         return (

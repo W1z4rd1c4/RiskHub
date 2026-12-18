@@ -11,6 +11,7 @@ from fastapi.params import Depends as DependsParam
 
 from app.api.deps import get_current_user
 from app.models.role import RoleType
+from app.models.user import AccessScope
 
 pytestmark = pytest.mark.contract
 
@@ -35,9 +36,14 @@ def _local_require_function_defs() -> dict[str, list[str]]:
     return offenders
 
 
-def _user_with_role(role: RoleType | None):
-    role_obj = None if role is None else SimpleNamespace(name=role)
-    return SimpleNamespace(role=role_obj)
+def _user_with_role(
+    role: RoleType | None,
+    *,
+    access_scope: AccessScope = AccessScope.GLOBAL,
+    is_active: bool = True,
+):
+    role_obj = None if role is None else SimpleNamespace(name=role, is_active=is_active)
+    return SimpleNamespace(role=role_obj, access_scope=access_scope)
 
 
 def test_endpoint_packages_do_not_define_local_require_factories() -> None:
@@ -69,6 +75,14 @@ def test_shared_role_dependencies_preserve_riskhub_cro_policy() -> None:
 
     assert exc_info.value.status_code == 403
     assert exc_info.value.detail == "Risk Hub access requires CRO role"
+
+    with pytest.raises(HTTPException) as non_global_exc:
+        require_cro(_user_with_role(RoleType.CRO, access_scope=AccessScope.DEPARTMENT))
+    assert non_global_exc.value.status_code == 403
+
+    with pytest.raises(HTTPException) as inactive_role_exc:
+        get_cro_user(_user_with_role(RoleType.CRO, is_active=False))
+    assert inactive_role_exc.value.status_code == 403
 
 
 @pytest.mark.parametrize("dependency_name", ["require_platform_admin", "get_cro_user"])

@@ -146,10 +146,17 @@ class OutboxService:
         return event_ids
 
     @staticmethod
-    async def mark_succeeded(db: AsyncSession, event_id: str) -> None:
-        event = await db.get(OutboxEvent, event_id)
+    async def mark_succeeded(
+        db: AsyncSession,
+        event_id: str,
+        *,
+        lock_owner: str | None = None,
+    ) -> bool:
+        event = await db.get(OutboxEvent, event_id, populate_existing=True, with_for_update=True)
         if event is None:
-            return
+            return False
+        if lock_owner is not None and (event.status != "processing" or event.locked_by != lock_owner):
+            return False
         event.status = "succeeded"
         event.processed_at = utc_now()
         event.locked_at = None
@@ -157,12 +164,21 @@ class OutboxService:
         event.last_error = None
         db.add(event)
         await db.flush()
+        return True
 
     @staticmethod
-    async def mark_dead_letter(db: AsyncSession, event_id: str, *, error_message: str) -> None:
-        event = await db.get(OutboxEvent, event_id)
+    async def mark_dead_letter(
+        db: AsyncSession,
+        event_id: str,
+        *,
+        error_message: str,
+        lock_owner: str | None = None,
+    ) -> bool:
+        event = await db.get(OutboxEvent, event_id, populate_existing=True, with_for_update=True)
         if event is None:
-            return
+            return False
+        if lock_owner is not None and (event.status != "processing" or event.locked_by != lock_owner):
+            return False
         event.status = "dead_letter"
         event.processed_at = utc_now()
         event.locked_at = None
@@ -170,12 +186,21 @@ class OutboxService:
         event.last_error = error_message
         db.add(event)
         await db.flush()
+        return True
 
     @staticmethod
-    async def mark_retry(db: AsyncSession, event_id: str, *, error_message: str) -> None:
-        event = await db.get(OutboxEvent, event_id)
+    async def mark_retry(
+        db: AsyncSession,
+        event_id: str,
+        *,
+        error_message: str,
+        lock_owner: str | None = None,
+    ) -> bool:
+        event = await db.get(OutboxEvent, event_id, populate_existing=True, with_for_update=True)
         if event is None:
-            return
+            return False
+        if lock_owner is not None and (event.status != "processing" or event.locked_by != lock_owner):
+            return False
 
         if event.attempt_count >= OUTBOX_MAX_ATTEMPTS:
             event.status = "dead_letter"
@@ -190,6 +215,7 @@ class OutboxService:
         event.last_error = error_message
         db.add(event)
         await db.flush()
+        return True
 
 
 def ensure_outbox_runtime_supported(*, dialect_name: str, worker_count: int) -> None:

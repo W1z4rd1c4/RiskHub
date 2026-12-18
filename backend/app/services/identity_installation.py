@@ -9,15 +9,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, text
+from sqlalchemy import exists, func, literal, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.datetime_utils import utc_now
 from app.core.production_contract import IDENTITY_CONTRACT_VERSION, IdentityProfile, resolve_identity_profile
-from app.models import InstallationIdentity, User
+from app.models import InstallationIdentity, LocalAuthFactor, User
 from app.services.directory_provider_service import DirectoryProviderService
 from app.services.transaction_boundary import commit_service_boundary
+
+_UNBOUND_ERROR_MESSAGE = (
+    "Production database is unbound. In maintenance, run python -m scripts.identity_installation "
+    "initialize (fresh database) or adopt-entra (verified existing installation), then verify."
+)
 
 
 class IdentityBindingError(RuntimeError):
@@ -57,20 +62,63 @@ def _validate(binding: InstallationIdentity, profile: IdentityProfile) -> Bindin
 
 async def validate_installation_binding(db: AsyncSession, *, settings: Settings) -> BindingValidation:
     profile = _profile(settings)
-    binding = (await db.execute(select(InstallationIdentity).where(InstallationIdentity.id == 1))).scalar_one_or_none()
-    if binding is None:
-        raise IdentityBindingError(
-            "Production database is unbound. In maintenance, run python -m scripts.identity_installation "
-            "initialize (fresh database) or adopt-entra (verified existing installation), then verify."
-        )
-    outcome = _validate(binding, profile)
     if profile.auth_mode == "password":
-        external = (
-            await db.execute(select(User.id).where(User.external_id.is_not(None)).limit(1))
-        ).scalar_one_or_none()
-        if external is not None:
+        has_external_expr = exists(select(User.id).where(User.external_id.is_not(None))).label("has_external")
+        row = (
+            await db.execute(
+                select(InstallationIdentity, has_external_expr)
+                .where(InstallationIdentity.id == 1)
+                .execution_options(populate_existing=True)
+            )
+        ).one_or_none()
+        if row is None:
+            raise IdentityBindingError(_UNBOUND_ERROR_MESSAGE)
+        binding, has_external = row[0], bool(row[1])
+        outcome = _validate(binding, profile)
+        if has_external:
             raise IdentityBindingError("Local installation contains a directory-bound User; reconciliation required")
-    return outcome
+        return outcome
+
+    existing_binding = (
+        await db.execute(
+            select(InstallationIdentity)
+            .where(InstallationIdentity.id == 1)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if existing_binding is None:
+        raise IdentityBindingError(_UNBOUND_ERROR_MESSAGE)
+    return _validate(existing_binding, profile)
+
+
+async def validate_installation_binding_and_factor(
+    db: AsyncSession,
+    *,
+    settings: Settings,
+    user_id: int,
+) -> tuple[BindingValidation, LocalAuthFactor | None]:
+    """Validate installation binding, local-mode external_id invariant, and load fresh MFA factor in 1 SQL RTT."""
+    profile = _profile(settings)
+    has_external_expr = (
+        exists(select(User.id).where(User.external_id.is_not(None))).label("has_external")
+        if profile.auth_mode == "password"
+        else literal(False).label("has_external")
+    )
+    row = (
+        await db.execute(
+            select(InstallationIdentity, LocalAuthFactor, has_external_expr)
+            .outerjoin(LocalAuthFactor, LocalAuthFactor.user_id == user_id)
+            .where(InstallationIdentity.id == 1)
+            .execution_options(populate_existing=True)
+        )
+    ).one_or_none()
+    if row is None:
+        raise IdentityBindingError(_UNBOUND_ERROR_MESSAGE)
+    binding, factor, has_external = row[0], row[1], bool(row[2])
+    outcome = _validate(binding, profile)
+    if profile.auth_mode == "password" and has_external:
+        raise IdentityBindingError("Local installation contains a directory-bound User; reconciliation required")
+    return outcome, factor
 
 
 async def _user_inventory(db: AsyncSession) -> tuple[tuple[int, str | None, int], ...]:

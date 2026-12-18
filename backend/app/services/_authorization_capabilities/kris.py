@@ -105,20 +105,26 @@ async def kri_capabilities(
             )
         )
     )
+    is_effectively_archived = bool(kri.is_archived or (risk is not None and risk.is_archived))
     pending_edit_blocks_user_actions = bool(has_pending_edit and not is_resolver)
     can_update = bool(
-        can_write and not kri.is_archived and not has_pending_delete and not pending_edit_blocks_user_actions
+        can_write
+        and not is_effectively_archived
+        and not has_pending_delete
+        and not pending_edit_blocks_user_actions
     )
-    can_submit_value = bool(can_submit_scope and not kri.is_archived and not pending_edit_blocks_user_actions)
+    can_submit_value = bool(
+        can_submit_scope and not is_effectively_archived and not pending_edit_blocks_user_actions
+    )
     can_request_history = bool(
-        can_correct_history and not kri.is_archived and (is_resolver or not has_pending_edit)
+        can_correct_history and not is_effectively_archived and (is_resolver or not has_pending_edit)
     )
     return KRICapabilities(
         can_read=can_read,
         can_update=can_update,
-        can_update_sensitive_fields=bool(can_write and is_resolver and not kri.is_archived),
+        can_update_sensitive_fields=bool(can_write and is_resolver and not is_effectively_archived),
         can_request_update_approval=bool(
-            can_write and not is_resolver and not has_pending_edit and not kri.is_archived
+            can_write and not is_resolver and not has_pending_edit and not is_effectively_archived
         ),
         can_archive_immediately=bool(can_delete and is_resolver and not kri.is_archived),
         can_request_archive_approval=bool(
@@ -126,17 +132,25 @@ async def kri_capabilities(
         ),
         can_restore=bool(can_delete and kri.is_archived),
         can_submit_value=can_submit_value,
-        can_submit_backdated_value=bool(can_submit_scope and is_resolver and not kri.is_archived),
+        can_submit_backdated_value=bool(can_submit_scope and is_resolver and not is_effectively_archived),
         can_request_value_submission_approval=bool(
-            can_submit_scope and not is_resolver and not has_pending_edit and not kri.is_archived
+            can_submit_scope and not is_resolver and not has_pending_edit and not is_effectively_archived
         ),
         can_view_history=can_read,
         can_request_history_correction=can_request_history,
-        can_apply_history_correction_immediately=bool(can_correct_history and is_resolver and not kri.is_archived),
+        can_apply_history_correction_immediately=bool(
+            can_correct_history and is_resolver and not is_effectively_archived
+        ),
         can_link_vendors=bool(can_update and has_permission(current_user, "vendors", "read")),
         can_unlink_vendors=bool(can_update and has_permission(current_user, "vendors", "read")),
         can_view_linked_vendors=bool(can_read and has_permission(current_user, "vendors", "read")),
-        can_create_issue=bool(can_read and has_permission(current_user, "issues", "write")),
+        can_create_issue=bool(
+            can_read
+            and has_permission(current_user, "issues", "write")
+            and risk is not None
+            and risk.department_id is not None
+            and (can_access_department_id(current_user, risk.department_id) or risk.owner_id == current_user.id)
+        ),
         has_pending_delete_approval=has_pending_delete,
         has_pending_update_approval=has_pending_update,
         has_pending_value_submission_approval=has_pending_value,

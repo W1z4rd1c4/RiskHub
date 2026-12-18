@@ -1,5 +1,6 @@
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Department, Permission, Role, RolePermission, User, Vendor
@@ -8,12 +9,29 @@ from app.schemas.vendor import VendorRead
 
 
 async def _grant(db_session: AsyncSession, role: Role, resource: str, action: str) -> None:
-    perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
+    perm = (
+        await db_session.execute(
+            select(Permission).where(
+                Permission.resource == resource,
+                Permission.action == action,
+            )
+        )
+    ).scalar_one_or_none()
+    if perm is None:
+        perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
+        db_session.add(perm)
+        await db_session.flush()
 
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
+    existing_link = (
+        await db_session.execute(
+            select(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id == perm.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing_link is None:
+        db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
     await db_session.commit()
     db_session.expire(role, ["permissions"])
 

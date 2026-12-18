@@ -148,10 +148,15 @@ class ApprovalRequest(Base):
             name="ck_approval_requests_process_create_resource_identity",
         ),
         Index("ix_approval_resource", "resource_type", "resource_id"),
-        Index("ix_approval_status", "status"),
         Index("ix_approval_requests_status_created_at", "status", "created_at"),
         Index("ix_approval_requested_by", "requested_by_id"),
         Index("ix_approval_action_type", "action_type"),
+        Index(
+            "ix_approval_requests_primary_approver_pending",
+            "primary_approver_id",
+            postgresql_where=text("status IN ('PENDING', 'PENDING_PRIVILEGED')"),
+            sqlite_where=text("status IN ('PENDING', 'PENDING_PRIVILEGED')"),
+        ),
         # Same columns and predicate as migration n8o9p0q1r2s3. 'pending_privileged' is a
         # legacy Postgres enum label, so the predicate is raw SQL, not an Enum comparison.
         Index(

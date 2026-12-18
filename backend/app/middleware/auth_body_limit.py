@@ -12,7 +12,7 @@ class AuthBodyLimitMiddleware:
         path = scope.get("path", "")
         protected = path.startswith("/api/v1/auth/") or (
             path.startswith("/api/v1/users/")
-            and any(word in path for word in ("invitations", "password-reset", "local-auth"))
+            and any(word in path for word in ("invitations", "password-reset", "local-auth", "recovery"))
         )
         if scope["type"] != "http" or not protected or scope.get("method") not in {"POST", "PATCH", "PUT"}:
             await self.app(scope, receive, send)

@@ -13,8 +13,11 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ESLint } from 'eslint';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
 import {
   evaluateZeroPolicy,
@@ -29,6 +32,59 @@ const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const rulePrefix = 'jsx-a11y/';
 const baselineRelPath = path.join('scripts', 'a11y', 'jsx-a11y-baseline.json');
 const suppressionsRelPath = 'eslint-suppressions.json';
+
+function extractJsxA11yConfigBlocks(eslintConfig) {
+  const blocks = [];
+  for (const block of eslintConfig) {
+    if (!block?.rules) continue;
+    const jsxA11yRules = Object.fromEntries(
+      Object.entries(block.rules).filter(([rule]) => rule.startsWith(rulePrefix)),
+    );
+    if (Object.keys(jsxA11yRules).length === 0) continue;
+    blocks.push({
+      files: block.files ?? ['src/**/*.{tsx,jsx}'],
+      ...(block.ignores ? { ignores: block.ignores } : {}),
+      languageOptions: {
+        ecmaVersion: 2020,
+        globals: globals.browser,
+        parser: tseslint.parser,
+        parserOptions: {
+          ecmaFeatures: { jsx: true },
+        },
+      },
+      plugins: {
+        'jsx-a11y': block.plugins?.['jsx-a11y'] ?? jsxA11y,
+      },
+      rules: jsxA11yRules,
+    });
+  }
+  if (blocks.length === 0) {
+    throw new Error('No jsx-a11y rules found in eslint.config.js');
+  }
+  return blocks;
+}
+
+async function buildSyntaxOnlyJsxA11yConfig(root) {
+  const configModule = await import(pathToFileURL(path.join(root, 'eslint.config.js')).href);
+  const eslintConfig = configModule.default;
+  if (!Array.isArray(eslintConfig)) {
+    throw new Error('Expected eslint.config.js default export to be a flat config array');
+  }
+  return [
+    {
+      // Non-JSX TypeScript modules (.ts/.mts/.cts) never produce JSX AST nodes
+      // under @typescript-eslint/parser, and eslint-plugin-jsx-a11y rules only
+      // visit JSXAttribute/JSXElement/JSXOpeningElement nodes.
+      ignores: ['dist/**', '**/*.ts', '**/*.mts', '**/*.cts'],
+    },
+    {
+      linterOptions: {
+        noInlineConfig: true,
+      },
+    },
+    ...extractJsxA11yConfigBlocks(eslintConfig),
+  ];
+}
 
 function flagValue(name) {
   const index = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
@@ -61,12 +117,27 @@ async function resolveRoot() {
 }
 
 async function collectFindings(root) {
+  const useCache = flagValue('--root') === null;
+  const syntaxOnlyJsxA11yConfig = await buildSyntaxOnlyJsxA11yConfig(root);
   const eslint = new ESLint({
     cwd: root,
+    overrideConfigFile: true,
+    overrideConfig: syntaxOnlyJsxA11yConfig,
     errorOnUnmatchedPattern: false,
     allowInlineConfig: false,
+    cache: useCache,
+    cacheLocation: useCache ? path.join(root, 'node_modules', '.cache', 'eslint', 'a11y') : undefined,
   });
   const results = await eslint.lintFiles(['src']);
+  const fatalErrors = results.flatMap((result) => {
+    const file = path.relative(root, result.filePath).replaceAll(path.sep, '/');
+    return result.messages
+      .filter((message) => message.fatal)
+      .map((message) => `${file}:${message.line ?? 0}:${message.column ?? 0} ${message.message}`);
+  });
+  if (fatalErrors.length > 0) {
+    throw new Error(`jsx-a11y syntax-only parse failure(s): ${fatalErrors.join('; ')}`);
+  }
   return results.flatMap((result) => {
     const file = path.relative(root, result.filePath).replaceAll(path.sep, '/');
     return result.messages

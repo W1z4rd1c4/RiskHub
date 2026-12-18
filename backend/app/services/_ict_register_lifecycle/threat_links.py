@@ -129,6 +129,11 @@ async def require_risk_end_access(
 
     if require_write and not check_permission(current_user, "risks", "write"):
         raise AuthorizationError("Permission denied: risks:write")
+    if require_write and risk.owner_id != current_user.id:
+        from app.core.permissions import can_access_department_id
+
+        if not can_access_department_id(current_user, risk.department_id):
+            raise AuthorizationError("Access denied to this department's resources")
     if require_write and risk.is_archived:
         raise ConflictError("Cannot mutate links for archived risk")
 

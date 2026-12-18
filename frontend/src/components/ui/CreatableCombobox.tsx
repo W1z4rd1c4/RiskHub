@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 
 import type { FieldControlProps } from './field';
@@ -22,6 +22,9 @@ export function CreatableCombobox({
 }: CreatableComboboxProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState<number | null>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const skipNextFocusOpenRef = useRef(false);
     const listboxId = `${field.id}-listbox`;
     const filteredSuggestions = useMemo(() => {
         const query = value.toLocaleLowerCase();
@@ -41,6 +44,29 @@ export function CreatableCombobox({
         activeOption?.scrollIntoView?.({ block: 'nearest' });
     }, [field.id, suggestionListIsVisible, renderedActiveIndex]);
 
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!overlayIsVisible || !container) return undefined;
+
+        const handleNativeKeyDown = (event: globalThis.KeyboardEvent) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            setIsOpen(false);
+            setActiveIndex(null);
+            if (document.activeElement !== inputRef.current && inputRef.current) {
+                skipNextFocusOpenRef.current = true;
+                inputRef.current.focus();
+                if (document.activeElement !== inputRef.current) {
+                    skipNextFocusOpenRef.current = false;
+                }
+            }
+        };
+
+        container.addEventListener('keydown', handleNativeKeyDown);
+        return () => container.removeEventListener('keydown', handleNativeKeyDown);
+    }, [overlayIsVisible]);
+
     function closeList() {
         setIsOpen(false);
         setActiveIndex(null);
@@ -53,7 +79,12 @@ export function CreatableCombobox({
 
     function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
         if (event.key === 'Escape') {
-            closeList();
+            if (overlayIsVisible) {
+                event.preventDefault();
+                event.stopPropagation();
+                event.nativeEvent.stopPropagation();
+                closeList();
+            }
             return;
         }
         if (event.key === 'Tab') {
@@ -87,9 +118,19 @@ export function CreatableCombobox({
     }
 
     return (
-        <div className="relative">
+        <div
+            ref={containerRef}
+            className="relative"
+            data-combobox-open={overlayIsVisible ? 'true' : undefined}
+            onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    closeList();
+                }
+            }}
+        >
             <Input
                 {...field}
+                ref={inputRef}
                 type="text"
                 role="combobox"
                 aria-autocomplete="list"
@@ -104,9 +145,14 @@ export function CreatableCombobox({
                     setIsOpen(true);
                     setActiveIndex(null);
                 }}
-                onFocus={() => setIsOpen(true)}
+                onFocus={() => {
+                    if (skipNextFocusOpenRef.current) {
+                        skipNextFocusOpenRef.current = false;
+                        return;
+                    }
+                    setIsOpen(true);
+                }}
                 onClick={() => setIsOpen(true)}
-                onBlur={closeList}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
             />

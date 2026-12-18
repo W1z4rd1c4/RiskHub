@@ -150,4 +150,25 @@ describe('ControlNewPage vendor context', () => {
 
         expect(mockNavigate).toHaveBeenCalledWith(`/controls/88?return_to=${encodeURIComponent(returnTo)}`);
     });
+
+    it('invalidates both committee queries on direct Control creation when a QueryClientProvider is present', async () => {
+        const { QueryClientProvider } = await import('@tanstack/react-query');
+        const { createTestQueryClient } = await import('@test/queryClient');
+        const queryClient = createTestQueryClient();
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        mockSearchParams = new URLSearchParams();
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <FeedbackProvider>
+                    <ControlNewPage />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'submit' }));
+
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/controls/88?return_to=%2Fcontrols'));
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+    });
 });

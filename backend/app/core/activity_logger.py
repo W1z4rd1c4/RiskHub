@@ -184,6 +184,15 @@ async def log_activity(
     )
     db.add(entry)
 
+    siem_changes = changes
+    if isinstance(changes, dict):
+        siem_redacted_fields = ("relationship_target", "replacement_primary_process")
+        if any(field in changes for field in siem_redacted_fields):
+            siem_changes = {
+                **changes,
+                **{field: "[REDACTED]" for field in siem_redacted_fields if field in changes},
+            }
+
     # Emit structured log for SIEM integration
     audit_payload: dict[str, object] = {
         "feature": "audit",
@@ -193,7 +202,7 @@ async def log_activity(
         "entity_name": siem_metadata.entity_name,
         "actor_id": actor.id if actor else None,
         "department_id": department_id,
-        "changes": changes,
+        "changes": siem_changes,
         "description": siem_metadata.description,
         "metadata_redaction_count": len(siem_metadata.redacted_fields),
     }
@@ -202,7 +211,12 @@ async def log_activity(
     if siem_metadata.actor_name is not None:
         audit_payload["actor_name"] = siem_metadata.actor_name
 
-    audit_logger.info(action.value, **audit_payload)
+    # A reversible review must not announce committed changes to the SIEM.
+    deferred = getattr(db, "info", {}).get("deferred_audits")
+    if isinstance(deferred, list):
+        deferred.append((action.value, audit_payload))
+    else:
+        audit_logger.info(action.value, **audit_payload)
 
     # Note: commit handled by caller's transaction
     return entry

@@ -306,6 +306,17 @@ const protectedDetailDrivers = {
     protectedDetailReady('Vendor', E2E_VENDORS.ACTIVE_PRIMARY.name, true)),
 };
 
+async function loadAdminConsole(page: Page) {
+  await gotoOwnerRoute(page, '/admin');
+  const panel = page.getByRole('tabpanel', { name: 'System Health' });
+  await expect(panel.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled({ timeout: 15_000 });
+}
+
+async function openIntegration(page: Page) {
+  await loadAdminConsole(page);
+  await page.getByRole('tab', { name: 'AI Integration', exact: true }).click();
+}
+
 const drivers: Record<string, RenderSiteDriver> = Object.fromEntries(
   [...DIALOG_CONTRACT_PARENT_SITE_IDS].map((siteId) => [siteId, parentDriver(siteId)]),
 );
@@ -378,6 +389,21 @@ Object.assign(drivers, {
     await gotoOwnerRoute(page, '/admin');
     await page.getByRole('tab', { name: /audit logs/i }).click();
   }, (page) => page.getByRole('button', { name: /^view$/i }).first(), undefined, adminSectionHandoffFailures),
+  'confirm.integration-panel': liveDriver(ADMIN, openIntegration,
+    (page) => page.getByRole('button', { name: 'Disable integration', exact: true }),
+    async (_page, dialog) => { await expect(dialog).toContainText('Disconnect everyone'); }),
+  'confirm.integration-access': liveDriver(ADMIN, async (page) => {
+    await openIntegration(page);
+    await page.getByRole('button', { name: 'Access limits', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Block changes and exports', exact: true }).click();
+  }, (page) => page.getByRole('button', { name: 'Save limits', exact: true }),
+  async (_page, dialog) => { await expect(dialog).toContainText('Apply the selected restrictions (1)'); }),
+  'confirm.connected-applications': liveDriver(ADMIN, async (page) => {
+    await loadAdminConsole(page);
+    await gotoOwnerRoute(page, '/settings');
+    await page.getByRole('tab', { name: 'Connected Applications', exact: true }).click();
+  }, (page) => page.getByRole('button', { name: 'Sign out everywhere', exact: true }),
+  async (_page, dialog) => { await expect(dialog).toContainText('End every browser session'); }),
   'confirm.sessions-panel': liveDriver(ADMIN, async (page) => {
     await gotoOwnerRoute(page, '/admin');
     await page.getByRole('tab', { name: /active sessions/i }).click();

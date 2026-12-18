@@ -85,6 +85,10 @@ function installAdminHandlers() {
         })),
         http.get('*/api/v1/admin/logs', () => HttpResponse.json([])),
         http.get('*/api/v1/admin/sessions', () => HttpResponse.json([])),
+        http.get('*/api/v1/admin/ai-integration', () => HttpResponse.json({
+            enabled: true, revision: 0, state: 'setup', reason: 'missing', version: 'test',
+            workspace: null, candidate: null, checks: {}, can_approve: false, rehearsal: false,
+        })),
         http.get('*/api/v1/admin/capabilities', () => HttpResponse.json({
             can_revoke_sessions: true,
             can_run_directory_check_all: true,
@@ -136,7 +140,7 @@ describe('UX-157 desktop content tabs', () => {
     });
 
     it('gives Approvals one automatically activating, wrapping roving tab stop', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderApprovalsPage();
 
         const tablist = screen.getByRole('tablist', { name: 'Approvals' });
@@ -174,30 +178,39 @@ describe('UX-157 desktop content tabs', () => {
     });
 
     it('gives Admin Console one automatically activating, wrapping roving tab stop', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderAdminConsolePage();
 
         const tablist = await screen.findByRole('tablist', { name: 'Admin Console' });
         const tabs = within(tablist).getAllByRole('tab');
         const health = within(tablist).getByRole('tab', { name: 'System Health' });
         const sessions = within(tablist).getByRole('tab', { name: 'Active Sessions' });
+        const integration = within(tablist).getByRole('tab', { name: 'AI Integration' });
         const healthPanel = screen.getByRole('tabpanel', { name: 'System Health' });
 
-        expect(tabs).toHaveLength(4);
+        expect(tabs).toHaveLength(5);
         expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([health]);
         expectTabRelationship(health, healthPanel, 'admin-console', 'health');
         expectMountedTabPanels(tabs);
 
         health.focus();
         await user.keyboard('{ArrowLeft}');
-        expect(sessions).toHaveFocus();
-        expect(sessions).toHaveAttribute('aria-selected', 'true');
+        expect(integration).toHaveFocus();
+        expect(integration).toHaveAttribute('aria-selected', 'true');
+        const panel = screen.getByRole('tabpanel', { name: 'AI Integration' });
+        expectTabRelationship(integration, panel, 'admin-console', 'integration');
+        expectMountedTabPanels(tabs);
+        await user.keyboard('{ArrowRight}');
+        expect(health).toHaveFocus();
         await user.keyboard('{Home}');
         expect(health).toHaveFocus();
         await user.keyboard('{ArrowRight}');
         expect(within(tablist).getByRole('tab', { name: 'Application Logs' })).toHaveFocus();
         await user.keyboard('{Home}');
         await user.keyboard('{End}');
+        expect(integration).toHaveFocus();
+        expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([integration]);
+        await user.keyboard('{ArrowLeft}');
         expect(sessions).toHaveFocus();
         expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([sessions]);
         expect(tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true')).toEqual([sessions]);
@@ -216,7 +229,7 @@ describe('UX-157 Appearance theme choice', () => {
     });
 
     it('uses one native radio group for pointer and Arrow selection', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <AuthProvider>
                 <ThemeProvider>

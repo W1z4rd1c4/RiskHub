@@ -39,7 +39,10 @@ def test_automated_issue_status_assignments_are_allowlisted() -> None:
         rel_path = path.relative_to(REPO_ROOT).as_posix()
         if "/_issue_workflow/" in rel_path:
             continue
-        tree = ast.parse(path.read_text(), filename=str(path))
+        source = path.read_text()
+        if "issue" not in source or "status" not in source:
+            continue
+        tree = ast.parse(source, filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Assign):
                 continue

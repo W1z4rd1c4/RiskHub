@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Archive,
@@ -16,8 +17,6 @@ import { PendingChangeBadge } from '@/components/approvals/PendingChangeBadge';
 import { canArchive, pendingChangeKind, resolveCapabilityFlag } from '@/lib/capabilities';
 import { RiskDetailOverviewTab } from '@/components/risks/RiskDetailOverviewTab';
 import { RiskPriorityBadge, RiskStatusBadge } from '@/components/risks/RiskStatusBadge';
-import { RiskDetailKriHistoryTab } from '@/components/risks/RiskDetailKriHistoryTab';
-import { RiskDetailQuestionnairesTab } from '@/components/risks/RiskDetailQuestionnairesTab';
 import { translateUiMessage, useTranslation } from '@/i18n/hooks';
 import { DetailActionBanner } from '@/pages/detail/DetailActionBanner';
 import { ContextualIssueAction } from '@/pages/detail/ContextualIssueAction';
@@ -30,6 +29,17 @@ import { useRecordBack } from '@/pages/shared/useRecordBack';
 import { appendRegisterReturnTo, resolveRegisterReturnTo } from '@/pages/shared/registerReturnContext';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { LoadingState } from '@/components/ui/state';
+
+const RiskDetailKriHistoryTab = lazy(() =>
+    import('@/components/risks/RiskDetailKriHistoryTab').then((module) => ({
+        default: module.RiskDetailKriHistoryTab,
+    })),
+);
+const RiskDetailQuestionnairesTab = lazy(() =>
+    import('@/components/risks/RiskDetailQuestionnairesTab').then((module) => ({
+        default: module.RiskDetailQuestionnairesTab,
+    })),
+);
 
 const RISK_TABS_ID_PREFIX = 'risk-detail';
 
@@ -253,17 +263,25 @@ function RiskDetailRoute({ rawId }: { rawId: string | undefined }) {
 
             {/* History Tab */}
             <TabPanel tab="history" activeTab={activeTab} idPrefix={RISK_TABS_ID_PREFIX}>
-                {activeTab === 'history' && <RiskDetailKriHistoryTab
-                    items={kriHistoryItems}
-                    hasKRIs={!!(risk.kris && risk.kris.length > 0)}
-                    outcome={kriHistoryOutcome}
-                    onRetry={() => void retryKriHistory()}
-                />}
+                {activeTab === 'history' && (
+                    <Suspense fallback={<LoadingState layout="section" label={t('loading.generic')} />}>
+                        <RiskDetailKriHistoryTab
+                            items={kriHistoryItems}
+                            hasKRIs={!!(risk.kris && risk.kris.length > 0)}
+                            outcome={kriHistoryOutcome}
+                            onRetry={() => void retryKriHistory()}
+                        />
+                    </Suspense>
+                )}
             </TabPanel>
 
             {/* Risk Assessment Tab */}
             <TabPanel tab="assessment" activeTab={activeTab} idPrefix={RISK_TABS_ID_PREFIX}>
-                {activeTab === 'assessment' && <RiskDetailQuestionnairesTab risk={risk} />}
+                {activeTab === 'assessment' && (
+                    <Suspense fallback={<LoadingState layout="section" label={t('loading.generic')} />}>
+                        <RiskDetailQuestionnairesTab risk={risk} />
+                    </Suspense>
+                )}
             </TabPanel>
 
             {/* Archive confirmation (D10, PM-1): the risk API always takes a

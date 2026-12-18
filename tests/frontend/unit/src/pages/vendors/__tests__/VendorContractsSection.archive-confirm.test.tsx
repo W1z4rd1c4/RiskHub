@@ -4,7 +4,8 @@
  * through approval, and an approval-routed archive keeps the user on the
  * vendor with the pending notice (D12 / PM-2).
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,21 +52,24 @@ const contract = {
 } satisfies VendorContract;
 
 function renderSection(protectedChangeRequiresApproval: boolean) {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    return render(
-        <QueryClientProvider client={queryClient}>
-            <FeedbackProvider>
-                <MemoryRouter>
-                    <ApprovalQueuedNotice />
-                    <VendorContractsSection
-                        vendorId={1}
-                        canManageContracts
-                        protectedChangeRequiresApproval={protectedChangeRequiresApproval}
-                    />
-                </MemoryRouter>
-            </FeedbackProvider>
-        </QueryClientProvider>,
-    );
+    const queryClient = createTestQueryClient();
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <FeedbackProvider>
+                    <MemoryRouter>
+                        <ApprovalQueuedNotice />
+                        <VendorContractsSection
+                            vendorId={1}
+                            canManageContracts
+                            protectedChangeRequiresApproval={protectedChangeRequiresApproval}
+                        />
+                    </MemoryRouter>
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 const archiveLabel = () => i18n.t('vendors:contracts.actions.archive');
@@ -78,7 +82,8 @@ describe('VendorContractsSection archive confirmation (GAP-C-06)', () => {
 
     it('confirms an unprotected archive with an optional reason before archiving', async () => {
         vi.mocked(vendorContractApi.archiveContract).mockResolvedValue(undefined);
-        renderSection(false);
+        const { queryClient } = renderSection(false);
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
         const rowAction = await screen.findByTestId('vendor-contract-archive-5');
         expect(rowAction.querySelector('svg.lucide-archive')).not.toBeNull();
@@ -95,6 +100,8 @@ describe('VendorContractsSection archive confirmation (GAP-C-06)', () => {
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
         // D9: a direct archive is confirmed with a success toast naming the contract.
         expect(await screen.findByText(i18n.t('common:outcome.archived', { name: 'DEMO-D-05' }))).toBeInTheDocument();
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
     });
 
     it('requires the reason when approval applies and surfaces the queued request on the vendor', async () => {
@@ -107,7 +114,8 @@ describe('VendorContractsSection archive confirmation (GAP-C-06)', () => {
             proposal_id: 'proposal-contract-186',
             proposal_version: 1,
         });
-        renderSection(true);
+        const { queryClient } = renderSection(true);
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
         fireEvent.click(await screen.findByTestId('vendor-contract-archive-5'));
         const dialog = await screen.findByRole('alertdialog');
@@ -121,5 +129,7 @@ describe('VendorContractsSection archive confirmation (GAP-C-06)', () => {
         expect(within(notice).getByRole('link')).toHaveAttribute('href', '/approvals?tab=mine&approvalId=186');
         const toast = (await screen.findByText('Submitted for approval')).closest('li');
         expect(toast).toHaveAttribute('data-tone', 'success');
+        expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).not.toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
     });
 });

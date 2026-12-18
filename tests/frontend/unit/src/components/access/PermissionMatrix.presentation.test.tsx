@@ -15,7 +15,7 @@ afterEach(async () => {
 describe('permission access presentation', () => {
     it('uses English task labels and discloses raw tokens only on request', async () => {
         await i18n.changeLanguage('en');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(<PermissionMatrix permissions={['risks:write', 'activity_log:read', 'legacy_permission']} />);
 
@@ -64,7 +64,7 @@ describe('permission access presentation', () => {
 
     it('preserves editable permission changes while presenting task labels', async () => {
         await i18n.changeLanguage('en');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onPermissionsChange = vi.fn();
 
         render(
@@ -84,7 +84,7 @@ describe('permission access presentation', () => {
 
     it('has no structural accessibility violations in the disclosure state', async () => {
         await i18n.changeLanguage('en');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = render(
             <PermissionMatrix permissions={['risks:write', 'legacy_permission']} />,
         );

@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi.responses import StreamingResponse
 
 from app.core.datetime_utils import utc_now
-from app.services._reporting.tabular import generate_tabular_csv
+from app.services._reporting.tabular import csv_export_headers, generate_tabular_csv
 from app.services.report_export_limits import enforce_sync_export_row_limit
 
 ExportFormat = Literal["csv"]
@@ -43,11 +43,9 @@ def _stream_binary(
     return StreamingResponse(
         iter((content_bytes,)),
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": (
-                f'attachment; filename="{_get_filename(filename_base, export_format, as_of_date)}"'
-            )
-        },
+        headers=csv_export_headers(
+            f'attachment; filename="{_get_filename(filename_base, export_format, as_of_date)}"'
+        ),
     )
 
 

@@ -1,6 +1,7 @@
 import { useProtectedDetailShell } from './detail/useProtectedDetailShell';
 import { governedReasonRequirement } from '@/lib/governedReasonRequirement';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from '@/i18n/hooks';
 import { useAuthz } from '@/authz/useAuthz';
@@ -9,6 +10,7 @@ import { IssueQuickCreateModal } from '@/components/issues/IssueQuickCreateModal
 import { PageContainer } from '@/components/layout/PageContainer';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { vendorApi } from '@/services/vendorApi';
 import { EditBlockedState } from './detail/EditBlockedState';
 import { OwnershipGovernanceAlert } from './detail/OwnershipGovernanceAlert';
@@ -65,6 +67,7 @@ function VendorOwnershipPendingMessage({ canViewGovernance, onResolve, testId }:
 
 export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
     const navigate = useNavigate();
+    const queryClient = useContext(QueryClientContext);
     const location = useLocation();
     const { t } = useTranslation('vendors');
     const authz = useAuthz();
@@ -87,6 +90,7 @@ export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
         loadOutcome,
         openIssueModal,
         restoreVendor,
+        setVendor,
         vendor,
         vendorId,
     } = useVendorDetailState({ mode });
@@ -130,7 +134,10 @@ export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
                 mode="new"
                 back={{ label: t('actions.back_to_register'), onClick: () => void navigate(returnTo) }}
                 breadcrumbs={[{ label: t('title'), to: returnTo }, { label: t('actions.new') }]}
-                onSaved={(saved) => navigate(vendorDetailPath(saved.id))}
+                onSaved={(saved) => {
+                    if (queryClient) void invalidateCommitteeQueries(queryClient);
+                    void navigate(vendorDetailPath(saved.id));
+                }}
                 onApprovalQueued={(queued) => announceApprovalQueued({ approvalId: queued.approval_id, to: returnTo })}
                 onCancel={() => navigate(returnTo)}
             />
@@ -211,7 +218,10 @@ export function VendorDetailPage({ mode = 'view' }: VendorDetailPageProps) {
                 notice={staleWarning}
                 back={editBack}
                 breadcrumbs={editBreadcrumbs}
-                onSaved={(saved) => navigate(vendorDetailPath(saved.id))}
+                onSaved={(saved) => {
+                    setVendor(saved);
+                    void navigate(vendorDetailPath(saved.id));
+                }}
                 onApprovalQueued={(queued) => announceApprovalQueued({
                     approvalId: queued.approval_id,
                     to: vendorDetailPath(vendor.id),

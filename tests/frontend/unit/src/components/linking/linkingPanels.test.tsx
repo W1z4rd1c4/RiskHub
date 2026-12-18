@@ -65,7 +65,7 @@ describe('ExistingLinksPanel', () => {
     });
 
     it('names every unlink button after its target and shows a busy state while unlinking', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onUnlink = vi.fn();
         render(
             <ExistingLinksPanel
@@ -128,7 +128,7 @@ describe('LinkSearchFilters', () => {
     });
 
     it('clears every filter with a named button only while a filter is active', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { props, rerender } = renderFilters();
         expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
 
@@ -188,7 +188,7 @@ describe('LinkSearchResults', () => {
     });
 
     it('selects a result through its full-row button and offers a named restore for archived controls', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onSelectTarget = vi.fn();
         const onUnarchive = vi.fn().mockResolvedValue(undefined);
         render(
@@ -223,7 +223,7 @@ describe('LinkSearchResults', () => {
 
 describe('LinkConfirmationPanel', () => {
     it('confirms or changes the selected target through shared buttons', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onLink = vi.fn();
         const onSelectTarget = vi.fn();
         const { container } = render(

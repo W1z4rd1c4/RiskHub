@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Settings2, Save } from 'lucide-react';
 import { riskHubApi } from '@/services/riskHubApi';
 import { apiClient } from '@/services/apiClient';
 import type { GlobalConfig } from '@/services/riskHubApi';
 import { THRESHOLD_KEYS } from '@/hooks/useRiskHubConfig';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { dashboardKeys, riskHubKeys } from '@/lib/queryKeys';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -35,7 +36,7 @@ const CATEGORY_LABELS: Record<string, { labelKey: string; descriptionKey: string
 interface ConfigInputProps {
     config: GlobalConfig;
     canUpdate: boolean;
-    onSave: (key: string, value: string) => Promise<void>;
+    onSave: (key: string, value: string, onPersisted?: () => void) => Promise<GlobalConfig | undefined>;
 }
 
 /**
@@ -48,11 +49,37 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
     const { t } = useTranslation(['admin', 'common']);
     const format = useFormat();
     const [value, setValue] = useState(config.value);
+    const [syncedServerValue, setSyncedServerValue] = useState(config.value);
     const feedback = useFeedback();
     const [saving, setSaving] = useState(false);
     const [errorKey, setErrorKey] = useState<string | null>(null);
-    const isReadOnly = !config.is_editable || !canUpdate;
+    const mountedRef = useRef(true);
+    const latestConfigValueRef = useRef(config.value);
+    const lastSavedValueRef = useRef<string | null>(null);
 
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        latestConfigValueRef.current = config.value;
+    }, [config.value]);
+
+    useEffect(() => {
+        if (config.value === syncedServerValue) return;
+        setSyncedServerValue(config.value);
+        if (value === syncedServerValue || lastSavedValueRef.current === value) {
+            setValue(config.value);
+            setErrorKey(null);
+            lastSavedValueRef.current = null;
+        }
+    }, [config.value, syncedServerValue, value]);
+
+    const isReadOnly = !config.is_editable || !canUpdate;
+    const isIntEmpty = config.value_type === 'int' && value === '';
     const hasChanged = value !== config.value;
     const hasRange = config.min_value !== null && config.max_value !== null;
     const help = config.description || hasRange ? (
@@ -68,18 +95,49 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
         </>
     ) : undefined;
 
+    const handleValueChange = (nextValue: string) => {
+        lastSavedValueRef.current = null;
+        setValue(nextValue);
+        setErrorKey(null);
+    };
+
     const handleSave = async () => {
-        if (!hasChanged || !canUpdate) return;
+        if (!hasChanged || !canUpdate || saving || isIntEmpty) return;
+        const submittedValue = value;
         setErrorKey(null);
         setSaving(true);
         try {
-            await onSave(config.key, value);
+            const saved = await onSave(config.key, submittedValue, () => {
+                // Mark only after updateConfig resolves and BEFORE invalidateQueries so
+                // an in-flight background refetch + failed save never clobbers the draft.
+                if (mountedRef.current) {
+                    lastSavedValueRef.current = submittedValue;
+                }
+            });
+            if (!mountedRef.current) return;
+            // Resync directly from the saved GlobalConfig when the server normalizes
+            // the submitted value back to the prior syncedServerValue (so config.value
+            // does not change on refetch and the effect above does not run).
+            if (typeof saved?.value === 'string' && lastSavedValueRef.current === submittedValue) {
+                setValue(saved.value);
+                setErrorKey(null);
+                if (saved.value === latestConfigValueRef.current) {
+                    setSyncedServerValue(saved.value);
+                    lastSavedValueRef.current = null;
+                } else {
+                    lastSavedValueRef.current = saved.value;
+                }
+            }
             // D9 / GAP-B-10: the save outcome is a toast, not a 2 s inline flash.
             feedback.success({ title: t('common:success.saved'), description: config.display_name });
         } catch (err) {
+            lastSavedValueRef.current = null;
+            if (!mountedRef.current) return;
             setErrorKey(apiClient.toUiMessageKey(err));
         } finally {
-            setSaving(false);
+            if (mountedRef.current) {
+                setSaving(false);
+            }
         }
     };
 
@@ -88,6 +146,7 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
             variant="accent"
             size="compact"
             onClick={() => void handleSave()}
+            disabled={isIntEmpty}
             isLoading={saving}
             aria-label={t('admin:system_settings.save_named', { name: config.display_name })}
         >
@@ -110,8 +169,8 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
                             <Switch
                                 {...field}
                                 checked={checked}
-                                onCheckedChange={(next) => setValue(next ? 'true' : 'false')}
-                                disabled={isReadOnly}
+                                onCheckedChange={(next) => handleValueChange(next ? 'true' : 'false')}
+                                disabled={isReadOnly || saving}
                             />
                         )}
                     </Field>
@@ -121,6 +180,15 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
             </div>
         );
     }
+
+    const trimmedIntValue = value.trim();
+    const formattedIntValue = (() => {
+        if (trimmedIntValue === '' || !/^-?\d+$/.test(trimmedIntValue)) return '';
+        const parsed = Number(trimmedIntValue);
+        return Number.isSafeInteger(parsed)
+            ? format.number(parsed)
+            : trimmedIntValue.replace(/^(-?)0+(?=\d)/, '$1');
+    })();
 
     return (
         <div className="space-y-2 py-3">
@@ -135,10 +203,13 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
                                 inputMode="numeric"
                                 // PG-38: group digits in the UI language ("10,000,000" en /
                                 // "10 000 000" cs); the change handler strips every separator.
-                                value={format.number(parseInt(value) || 0)}
-                                onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, ''))}
+                                value={formattedIntValue}
+                                onChange={(e) => {
+                                    const digits = e.target.value.replace(/[^0-9]/g, '');
+                                    handleValueChange(digits === '' ? '' : digits.replace(/^0+(?=\d)/, ''));
+                                }}
                                 className="w-32 text-right font-mono"
-                                disabled={isReadOnly}
+                                disabled={isReadOnly || saving}
                             />
                         ) : (
                             <Input
@@ -146,9 +217,9 @@ function ConfigInput({ config, canUpdate, onSave }: ConfigInputProps) {
                                 type="text"
                                 size="compact"
                                 value={value}
-                                onChange={(e) => setValue(e.target.value)}
+                                onChange={(e) => handleValueChange(e.target.value)}
                                 className="min-w-0 flex-1"
-                                disabled={isReadOnly}
+                                disabled={isReadOnly || saving}
                             />
                         )}
                         {saveButton}
@@ -172,20 +243,35 @@ export function SystemSettingsPanel() {
     });
 
     const updateMutation = useMutation({
-        mutationFn: ({ key, value }: { key: string; value: string }) => riskHubApi.updateConfig(key, value),
+        mutationFn: async ({
+            key,
+            value,
+            onPersisted,
+        }: {
+            key: string;
+            value: string;
+            onPersisted?: () => void;
+        }) => {
+            const saved = await riskHubApi.updateConfig(key, value);
+            onPersisted?.();
+            return saved;
+        },
         onSuccess: async (_result, { key }) => {
-            const refreshes = [queryClient.invalidateQueries({ queryKey: riskHubKeys.globalConfig() })];
+            const refreshes: Promise<unknown>[] = [queryClient.invalidateQueries({ queryKey: riskHubKeys.globalConfig() })];
             if ((Object.values(THRESHOLD_KEYS) as string[]).includes(key)) {
                 refreshes.push(queryClient.invalidateQueries({ queryKey: riskHubKeys.thresholdsPublic() }));
                 refreshes.push(queryClient.invalidateQueries({ queryKey: dashboardKeys.overviewRoot() }));
+                refreshes.push(invalidateCommitteeQueries(queryClient));
             }
             await Promise.all(refreshes);
         },
     });
 
-    const handleSave = async (key: string, value: string) => {
-        await updateMutation.mutateAsync({ key, value });
-    };
+    const handleSave = async (
+        key: string,
+        value: string,
+        onPersisted?: () => void,
+    ): Promise<GlobalConfig | undefined> => updateMutation.mutateAsync({ key, value, onPersisted });
 
     // DS-17 / GAP-C-11: shared loading and error (with retry) states.
     if (isLoading) {

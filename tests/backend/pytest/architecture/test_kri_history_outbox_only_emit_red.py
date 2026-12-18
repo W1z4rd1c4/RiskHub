@@ -53,8 +53,11 @@ def test_no_inprocess_notification_emit_from_outbox_required_services() -> None:
     for path in SERVICES_ROOT.rglob("*.py"):
         if _direct_notification_path_is_allowed(path):
             continue
+        source = path.read_text()
+        if "NotificationService" not in source:
+            continue
         try:
-            tree = ast.parse(path.read_text())
+            tree = ast.parse(source)
         except SyntaxError:
             continue
         for node in ast.walk(tree):

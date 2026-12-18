@@ -1,4 +1,5 @@
 import type * as MockictRegisterCommitteeApiModule from '@/services/ictRegisterCommitteeApi';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -6,8 +7,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { AuthProviderWithReady } from '@test/authBootstrap';
+import { createTestQueryClient } from '@test/queryClient';
 import { IctCommitteeSection } from '@/components/dashboard/IctCommitteeSection';
 import i18n from '@/i18n';
+import { ApiClientError } from '@/services/apiClient';
 import type { IctCommittee } from '@/types/ictRegisterCommittee';
 
 // FR-P3-4 (#62, N17 / C3 / C4): the Committee screen does not consume
@@ -88,16 +91,21 @@ function makeCommittee(): IctCommittee {
     };
 }
 
-function renderSection() {
-    render(
-        <MemoryRouter>
-            <AuthProviderWithReady>
-                <ThemeProvider>
-                    <IctCommitteeSection />
-                </ThemeProvider>
-            </AuthProviderWithReady>
-        </MemoryRouter>
-    );
+function renderSection(queryClient = createTestQueryClient()) {
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <AuthProviderWithReady>
+                        <ThemeProvider>
+                            <IctCommitteeSection />
+                        </ThemeProvider>
+                    </AuthProviderWithReady>
+                </MemoryRouter>
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 afterEach(async () => {
@@ -130,7 +138,7 @@ describe('IctCommitteeSection loading + error branches (FR-P3-4)', () => {
 
     it('re-invokes the fetch when Retry is clicked', async () => {
         getCommittee.mockRejectedValue(new Error('boom'));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderSection();
 
         await user.click(await screen.findByRole('button', { name: 'Retry' }));
@@ -144,7 +152,7 @@ describe('IctCommitteeSection loading + error branches (FR-P3-4)', () => {
             .mockResolvedValueOnce(committee)
             .mockRejectedValueOnce(new Error('stale refresh failed'))
             .mockResolvedValueOnce(committee);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderSection();
 
         const processTile = await screen.findByTestId('committee-state-process_count');
@@ -169,5 +177,67 @@ describe('IctCommitteeSection loading + error branches (FR-P3-4)', () => {
         renderSection();
 
         expect(await screen.findByTestId('committee-error')).toHaveTextContent(CS_TABLE_ERROR);
+    });
+
+    it.each([403, 404])('fails immediately without retrying on HTTP %i even under production retry defaults', async (status) => {
+        getCommittee.mockRejectedValue(new ApiClientError({
+            status,
+            messageKey: status === 403 ? 'errorKeys.forbidden' : 'errorKeys.not_found',
+        }));
+
+        const productionRetryClient = createTestQueryClient({
+            defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+        });
+        renderSection(productionRetryClient);
+
+        if (status === 403) {
+            expect(await screen.findByRole('heading')).toBeInTheDocument();
+        } else {
+            expect(await screen.findByTestId('committee-error')).toBeInTheDocument();
+        }
+        expect(getCommittee).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries transient HTTP 500 errors once under production retry defaults', async () => {
+        getCommittee.mockRejectedValue(new ApiClientError({
+            status: 500,
+            messageKey: 'errorKeys.server',
+        }));
+
+        const productionRetryClient = createTestQueryClient({
+            defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+        });
+        renderSection(productionRetryClient);
+
+        expect(await screen.findByTestId('committee-error')).toBeInTheDocument();
+        expect(getCommittee).toHaveBeenCalledTimes(2);
+    });
+
+    it('clears cached ICT committee data when a background refresh returns HTTP 403', async () => {
+        const committee = makeCommittee();
+        getCommittee
+            .mockResolvedValueOnce(committee)
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 403,
+                messageKey: 'errorKeys.forbidden',
+            }))
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 500,
+                messageKey: 'errorKeys.server',
+            }));
+        const user = userEvent.setup({ delay: null });
+        const { queryClient } = renderSection();
+
+        expect(await screen.findByTestId('committee-state-process_count')).toHaveTextContent('148');
+
+        await user.click(screen.getByTestId('committee-refresh-button'));
+
+        expect(await screen.findByRole('heading')).toBeInTheDocument();
+        expect(screen.queryByTestId('committee-state-process_count')).not.toBeInTheDocument();
+        expect(queryClient.getQueryData(['ictRegister', 'committee'])).toBeNull();
+
+        await queryClient.refetchQueries({ queryKey: ['ictRegister', 'committee'] });
+        expect(await screen.findByTestId('committee-error')).toBeInTheDocument();
+        expect(screen.queryByTestId('committee-state-process_count')).not.toBeInTheDocument();
     });
 });

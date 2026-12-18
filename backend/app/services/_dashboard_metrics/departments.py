@@ -66,29 +66,32 @@ async def load_department_dashboard_metrics(
             control_conditions.append(Control.status == control_status)
         if control_form:
             control_conditions.append(Control.control_form == control_form)
-        control_counts = _count_map(
-            (
-                await db.execute(
-                    select(Control.department_id, func.count(Control.id).label("item_count"))
-                    .where(and_(*control_conditions))
-                    .group_by(Control.department_id)
+        control_rows = (
+            await db.execute(
+                select(
+                    Control.department_id,
+                    func.count(Control.id).label("control_count"),
+                    func.sum(
+                        case(
+                            (and_(Control.status == ControlStatus.active.value, Control.live()), 1),
+                            else_=0,
+                        )
+                    ).label("active_control_count"),
                 )
-            ).all()
-        )
-
-        active_control_counts = _count_map(
-            (
-                await db.execute(
-                    select(Control.department_id, func.count(Control.id).label("item_count"))
-                    .where(
-                        *control_conditions,
-                        Control.status == ControlStatus.active.value,
-                        Control.live(),
-                    )
-                    .group_by(Control.department_id)
-                )
-            ).all()
-        )
+                .where(and_(*control_conditions))
+                .group_by(Control.department_id)
+            )
+        ).all()
+        control_counts = {
+            row.department_id: int(row.control_count or 0)
+            for row in control_rows
+            if row.department_id is not None
+        }
+        active_control_counts = {
+            row.department_id: int(row.active_control_count or 0)
+            for row in control_rows
+            if row.department_id is not None
+        }
 
     risk_conditions: list[ColumnElement[bool]] = [Risk.department_id.in_(department_ids)]
     if not include_archived:

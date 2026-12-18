@@ -180,3 +180,43 @@ export const directoryBreakGlassResponseSchema: z.ZodType<DirectoryBreakGlassRes
         status: z.literal('success'),
         user_id: z.number(),
     });
+
+export const integrationSchema = z.object({
+    enabled: z.boolean(),
+    revision: z.number().int().nonnegative(),
+    state: z.enum(['disabled', 'setup', 'ready']),
+    reason: z.enum(['missing', 'invalid', 'identity', 'verification', 'qualification', 'approval', 'verified']),
+    version: z.string(),
+    workspace: z.string().nullable(),
+    candidate: z.string().nullable(),
+    checks: z.record(z.string(), z.record(z.string(), z.enum(['pending', 'verified', 'failed', 'transient']))),
+    can_approve: z.boolean(),
+    rehearsal: z.boolean(),
+});
+
+export const integrationLimitsSchema = z.object({
+    revision: z.number().int().nonnegative(),
+    blocked: z.array(z.string()),
+    choices: z.array(z.string()),
+});
+
+export const linkedAccountsSchema = z.array(z.object({
+    connection: z.string().uuid(),
+    reference: z.string(),
+    account: z.string(),
+    email: z.string(),
+    active: z.boolean(),
+    created_at: z.string(),
+    last_used: z.string().nullable(),
+    surface: z.string().nullable(),
+}));
+
+export const integrationActivitySchema = z.array(z.object({
+    reference: z.string().nullable(),
+    correlation: z.string().uuid(),
+    occurred_at: z.string(),
+    actor: z.string().nullable(),
+    surface: z.string(),
+    operation: z.string(),
+    outcome: z.string(),
+}));

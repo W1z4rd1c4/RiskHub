@@ -51,3 +51,11 @@ export function __resetSessionStoreForTests(): void {
     sessionSnapshot = createInitialSessionSnapshot();
     notifyListeners();
 }
+
+type TestGlobalWithSessionStoreReset = typeof globalThis & {
+    __RISKHUB_RESET_SESSION_STORE__?: () => void;
+};
+
+if (import.meta.env.MODE === 'test') {
+    (globalThis as TestGlobalWithSessionStoreReset).__RISKHUB_RESET_SESSION_STORE__ = __resetSessionStoreForTests;
+}

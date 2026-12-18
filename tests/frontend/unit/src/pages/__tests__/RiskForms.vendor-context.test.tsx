@@ -163,4 +163,25 @@ describe('RiskNewPage vendor context', () => {
             `/risks/77?return_to=${encodeURIComponent(returnTo)}`,
         ));
     });
+
+    it('invalidates both committee queries on direct Risk creation when a QueryClientProvider is present', async () => {
+        const { QueryClientProvider } = await import('@tanstack/react-query');
+        const { createTestQueryClient } = await import('@test/queryClient');
+        const queryClient = createTestQueryClient();
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        mockSearchParams = new URLSearchParams();
+
+        render(
+            <QueryClientProvider client={queryClient}>
+                <FeedbackProvider>
+                    <RiskNewPage />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'submit' }));
+
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/risks/77?return_to=%2Frisks'));
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+    });
 });

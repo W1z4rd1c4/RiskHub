@@ -180,7 +180,7 @@ describe('ControlCreateDialog dirty-task exits', () => {
     );
 
     it('keeps every dialog exit locked while creation is pending', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         const onSuccess = vi.fn();
         let resolveCreate: ((response: Response) => void) | undefined;

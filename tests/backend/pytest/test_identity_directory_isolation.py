@@ -47,6 +47,7 @@ def test_native_scheduler_keeps_business_and_outbox_jobs(monkeypatch):
         "questionnaire_deadline_check",
         "issue_deadline_check",
         "orphan_scan",
+        "outbox_retention_cleanup",
         "outbox_dispatch",
     }
     assert {call.kwargs["id"] for call in scheduler.add_job.call_args_list} == set(registered)

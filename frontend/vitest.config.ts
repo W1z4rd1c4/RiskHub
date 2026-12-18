@@ -46,6 +46,44 @@ function externalTestPackageResolver(): Plugin {
   };
 }
 
+// `.test.ts`/`.spec.ts` files that require jsdom, browser storage, RTL renderHook, or MSW.
+// All other `.ts` unit tests run in the lightweight `node` project without jsdom/RTL/MSW.
+const domTsTestFiles = [
+  'src/components/risk-form/useRiskLookups.test.ts',
+  'src/components/risk-form/useRiskOwnerSearch.test.ts',
+  'src/components/tables/tableError/tableErrorContract.test.ts',
+  'src/e2e/approvalsPage.readiness.test.ts',
+  'src/e2e/computedColor.test.ts',
+  'src/i18n/initialLocaleLoading.test.ts',
+  'src/lib/cssTokens.test.ts',
+  'src/lib/severity.test.ts',
+  'src/pages/__tests__/AssetsPage.presentation.test.ts',
+  'src/pages/__tests__/ProcessesPage.presentation.test.ts',
+  'src/pages/__tests__/RisksPage.presentation.test.ts',
+  'src/pages/__tests__/ThreatsPage.presentation.test.ts',
+  'src/pages/__tests__/VendorContractsSection.presentation.test.ts',
+  'src/pages/__tests__/VendorSubOutsourcingSection.presentation.test.ts',
+  'src/pages/shared/collectionPageState.test.ts',
+  'src/services/__tests__/accessTokenStore.test.ts',
+  'src/services/__tests__/api.test.ts',
+  'src/services/__tests__/apiClient.401-recovery.test.ts',
+  'src/services/__tests__/apiClient.requestBuilder.test.ts',
+  'src/services/__tests__/apiClient.sessionOwnership.test.ts',
+  'src/services/__tests__/authApi.logout.test.ts',
+  'src/services/__tests__/authTimeoutFlow.test.ts',
+  'src/services/__tests__/entraAuth.test.ts',
+  'src/services/__tests__/kriIssueRegisterExportApi.test.ts',
+  'src/services/__tests__/notificationsApi.test.ts',
+  'src/services/__tests__/reportApi.test.ts',
+  'src/services/__tests__/riskControlRegisterExportApi.test.ts',
+  'src/services/__tests__/vendorReportApi.test.ts',
+  'src/services/session/__tests__/coordinator.singleFlight.test.ts',
+  'src/services/session/__tests__/sessionStorage.merged.test.ts',
+  'src/test/labelInName.test.ts',
+  'src/test/matchers.test.ts',
+  'src/utils/userSettingsStorage.intent.test.ts',
+];
+
 export default defineConfig({
   root: frontendRoot,
   plugins: [externalTestPackageResolver(), react()],
@@ -55,9 +93,29 @@ export default defineConfig({
       moduleDirectories: ['node_modules'],
     },
     globals: true,
-    environment: 'jsdom',
-    setupFiles: [path.resolve(frontendRoot, 'vitest.setup.ts')],
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          pool: 'threads',
+          setupFiles: [path.resolve(frontendRoot, 'vitest.setup.node.ts')],
+          include: ['src/**/*.{test,spec}.ts'],
+          exclude: domTsTestFiles,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          pool: 'vmThreads',
+          setupFiles: [path.resolve(frontendRoot, 'vitest.setup.ts')],
+          include: ['src/**/*.{test,spec}.tsx', ...domTsTestFiles],
+        },
+      },
+    ],
     coverage: {
       // Count unimported executable source too. Declarations and test support
       // are not shipped behavior; runtime schemas and entrypoints remain in scope.

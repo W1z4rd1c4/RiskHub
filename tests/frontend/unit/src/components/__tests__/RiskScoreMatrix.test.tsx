@@ -90,7 +90,7 @@ describe('RiskScoreMatrix', () => {
     });
 
     it('uses native Tab, Arrow, and pointer interaction to update the controlled selection', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onSelect = vi.fn();
         renderMatrix(<ControlledMatrix onSelect={onSelect} />);
 

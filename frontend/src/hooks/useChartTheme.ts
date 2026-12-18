@@ -14,7 +14,12 @@
  */
 import { useMemo } from 'react';
 
-import { readCssColor, useCssThemeKey, type CssCustomProperty } from '@/lib/cssTokens';
+import {
+    createCssColorReader,
+    registerRootThemeCacheReset,
+    useCssThemeKey,
+    type CssCustomProperty,
+} from '@/lib/cssTokens';
 import { SEVERITY_BANDS, severityChartToken, type SeverityBand } from '@/lib/severity';
 import { TONE_CSS_VAR } from '@/lib/tones';
 
@@ -153,37 +158,73 @@ const CHART_THEME_TOKENS: Readonly<ChartThemeSpec> = {
     },
 };
 
-function readToken(ref: TokenRef): string {
-    return typeof ref === 'string' ? readCssColor(ref) : readCssColor(ref[0], ref[1]);
+type ColorReader = (name: CssCustomProperty, alpha?: number) => string;
+
+function readToken(readColor: ColorReader, ref: TokenRef): string {
+    return typeof ref === 'string' ? readColor(ref) : readColor(ref[0], ref[1]);
 }
 
-function readGroup<T extends Record<string, TokenRef>>(group: T): { [K in keyof T]: string } {
+function readGroup<T extends Record<string, TokenRef>>(
+    readColor: ColorReader,
+    group: T,
+): { [K in keyof T]: string } {
     return Object.fromEntries(
-        Object.entries(group).map(([key, ref]) => [key, readToken(ref as TokenRef)]),
+        Object.entries(group).map(([key, ref]) => [key, readToken(readColor, ref as TokenRef)]),
     ) as { [K in keyof T]: string };
 }
 
 /** Resolve every chart colour against the current theme's tokens. */
 function buildChartTheme(spec: Readonly<ChartThemeSpec> = CHART_THEME_TOKENS): ChartTheme {
+    const readColor = createCssColorReader();
     return {
-        tooltipBackground: readToken(spec.tooltipBackground),
-        tooltipBorder: readToken(spec.tooltipBorder),
-        tooltipTextPrimary: readToken(spec.tooltipTextPrimary),
-        tooltipTextSecondary: readToken(spec.tooltipTextSecondary),
-        legendText: readToken(spec.legendText),
-        gridStroke: readToken(spec.gridStroke),
-        axisTickFill: readToken(spec.axisTickFill),
-        activeDotFill: readToken(spec.activeDotFill),
-        cursorStroke: readToken(spec.cursorStroke),
-        series: readGroup(spec.series),
-        threshold: readGroup(spec.threshold),
-        severity: readGroup(spec.severity),
+        tooltipBackground: readToken(readColor, spec.tooltipBackground),
+        tooltipBorder: readToken(readColor, spec.tooltipBorder),
+        tooltipTextPrimary: readToken(readColor, spec.tooltipTextPrimary),
+        tooltipTextSecondary: readToken(readColor, spec.tooltipTextSecondary),
+        legendText: readToken(readColor, spec.legendText),
+        gridStroke: readToken(readColor, spec.gridStroke),
+        axisTickFill: readToken(readColor, spec.axisTickFill),
+        activeDotFill: readToken(readColor, spec.activeDotFill),
+        cursorStroke: readToken(readColor, spec.cursorStroke),
+        series: readGroup(readColor, spec.series),
+        threshold: readGroup(readColor, spec.threshold),
+        severity: readGroup(readColor, spec.severity),
         breakdown: {
-            status: readGroup(spec.breakdown.status),
-            form: readGroup(spec.breakdown.form),
-            frequency: readGroup(spec.breakdown.frequency),
+            status: readGroup(readColor, spec.breakdown.status),
+            form: readGroup(readColor, spec.breakdown.form),
+            frequency: readGroup(readColor, spec.breakdown.frequency),
         },
     };
+}
+
+let cachedThemeKey: string | null = null;
+let cachedChartTheme: ChartTheme | null = null;
+
+function resetCachedChartTheme(): void {
+    cachedThemeKey = null;
+    cachedChartTheme = null;
+}
+
+registerRootThemeCacheReset(resetCachedChartTheme);
+
+function canCacheRootChartTheme(): boolean {
+    return typeof document !== 'undefined'
+        && document.documentElement !== null
+        && typeof MutationObserver !== 'undefined';
+}
+
+function getCachedChartTheme(themeKey: string): ChartTheme {
+    if (!canCacheRootChartTheme()) {
+        resetCachedChartTheme();
+        return buildChartTheme();
+    }
+    if (cachedChartTheme !== null && cachedThemeKey === themeKey) {
+        return cachedChartTheme;
+    }
+    const next = buildChartTheme();
+    cachedThemeKey = themeKey;
+    cachedChartTheme = next;
+    return next;
 }
 
 /**
@@ -197,9 +238,12 @@ function buildChartTheme(spec: Readonly<ChartThemeSpec> = CHART_THEME_TOKENS): C
  */
 export function useChartTheme(): ChartTheme {
     const themeKey = useCssThemeKey();
-    return useMemo(() => {
-        // `themeKey` is the re-read trigger; reading it keeps the dependency honest.
+    const canCache = canCacheRootChartTheme();
+    const uncachedTheme = useMemo(() => {
+        if (canCache) return null;
+        resetCachedChartTheme();
         void themeKey;
         return buildChartTheme();
-    }, [themeKey]);
+    }, [canCache, themeKey]);
+    return canCache ? getCachedChartTheme(themeKey) : (uncachedTheme ?? buildChartTheme());
 }

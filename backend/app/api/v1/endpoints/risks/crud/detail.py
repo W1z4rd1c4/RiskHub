@@ -38,29 +38,30 @@ async def get_risk(
     if not risk:
         raise HTTPException(status_code=404, detail="Risk not found")
 
-    now = utc_now()
-    monitoring_context = await load_monitoring_response_context(db, now=now, today=now.date())
-
-    # Allow access if user is direct risk owner (cross-department ownership).
-    if risk.owner_id == current_user.id:
-        capabilities = await risk_capabilities(db, current_user=current_user, risk=risk)
-        return serialize_risk_read(risk, monitoring_context, capabilities=capabilities)
-
-    # Allow access if user is reporting owner of any linked KRI (cross-department)
-    if await is_risk_kri_reporting_owner(db, current_user.id, risk_id):
-        capabilities = await risk_capabilities(db, current_user=current_user, risk=risk)
-        return serialize_risk_read(risk, monitoring_context, capabilities=capabilities)
-
-    # Allow access if user is control owner of any linked control (cross-department)
-    if await is_risk_control_owner(db, current_user.id, risk_id):
-        capabilities = await risk_capabilities(db, current_user=current_user, risk=risk)
-        return serialize_risk_read(risk, monitoring_context, capabilities=capabilities)
-
-    # Otherwise verify department access
+    has_department_access = False
     try:
         check_department_access(risk.department_id, current_user)
+        has_department_access = True
     except HTTPException:
-        raise HTTPException(status_code=404, detail="Risk not found")
+        has_department_access = False
 
-    capabilities = await risk_capabilities(db, current_user=current_user, risk=risk)
+    is_kri_owner: bool | None = None
+    is_control_owner: bool | None = None
+    if not has_department_access and risk.owner_id != current_user.id:
+        is_kri_owner = await is_risk_kri_reporting_owner(db, current_user.id, risk_id)
+        if not is_kri_owner:
+            is_control_owner = await is_risk_control_owner(db, current_user.id, risk_id)
+            if not is_control_owner:
+                raise HTTPException(status_code=404, detail="Risk not found")
+
+    now = utc_now()
+    monitoring_context = await load_monitoring_response_context(db, now=now, today=now.date())
+    capabilities = await risk_capabilities(
+        db,
+        current_user=current_user,
+        risk=risk,
+        can_read_override=True,
+        is_kri_reporting_owner_for_risk=is_kri_owner,
+        is_control_owner_for_risk=is_control_owner,
+    )
     return serialize_risk_read(risk, monitoring_context, capabilities=capabilities)

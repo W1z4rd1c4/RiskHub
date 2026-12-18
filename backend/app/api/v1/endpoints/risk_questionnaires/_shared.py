@@ -56,10 +56,19 @@ async def _serialize_list_item_for_user(
     db: AsyncSession,
     current_user: User,
     q: RiskQuestionnaire,
+    *,
+    can_read_risk: bool | None = None,
 ) -> RiskQuestionnaireListItemRead:
     return _serialize_list_item(
         q,
-        capabilities=RiskQuestionnaireCapabilitiesRead(**await questionnaire_capabilities(db, current_user, q)),
+        capabilities=RiskQuestionnaireCapabilitiesRead(
+            **await questionnaire_capabilities(
+                db,
+                current_user,
+                q,
+                can_read_override=can_read_risk,
+            )
+        ),
     )
 
 
@@ -92,8 +101,10 @@ async def _serialize_read_for_user(
     db: AsyncSession,
     current_user: User,
     q: RiskQuestionnaire,
+    *,
+    can_read_risk: bool | None = None,
 ) -> RiskQuestionnaireRead:
-    base = (await _serialize_list_item_for_user(db, current_user, q)).model_dump()
+    base = (await _serialize_list_item_for_user(db, current_user, q, can_read_risk=can_read_risk)).model_dump()
     return RiskQuestionnaireRead(**base, answers=q.answers, previous_submission=None)
 
 

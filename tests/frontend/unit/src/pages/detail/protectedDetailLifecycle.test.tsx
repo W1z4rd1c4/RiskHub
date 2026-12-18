@@ -105,7 +105,7 @@ function setup(testCase: typeof cases[number], archived = false, read?: (id: num
     render(<QueryClientProvider client={client}><AuthProvider><LanguageProvider><FeedbackProvider>
         <RouterProvider router={router} />
     </FeedbackProvider></LanguageProvider></AuthProvider></QueryClientProvider>);
-    return { router, client, user: userEvent.setup() };
+    return { router, client, user: userEvent.setup({ delay: null }) };
 }
 
 describe.each(cases)('$entity protected detail network lifecycle', (testCase) => {

@@ -42,7 +42,7 @@ describe('DocumentationLibrary (shared by the admin page and the Settings tab, S
 
     it.each(['admin', 'settings'])('prefixes its test ids with %s and exposes pressed-state tag filters', async (prefix) => {
         const { onOpenDoc, onSelectTag } = renderLibrary(prefix);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         // #187: the tag filter is the shared segmented control, a named aria-pressed group.
         expect(screen.getByRole('group', { name: 'Filter by tag' })).toContainElement(screen.getByTestId(`${prefix}-docs-filter-all`));

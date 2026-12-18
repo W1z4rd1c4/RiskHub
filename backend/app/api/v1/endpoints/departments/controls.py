@@ -17,6 +17,7 @@ from app.services._monitoring_response import (
     build_control_monitoring_fields,
     load_monitoring_response_context,
 )
+from app.services._monitoring_status import preload_control_execution_summaries
 
 from ._shared import _assert_department_in_scope
 
@@ -60,7 +61,6 @@ async def list_department_controls(
         query.options(
             selectinload(Control.department),
             selectinload(Control.control_owner),
-            selectinload(Control.executions),
         )
         .offset(skip)
         .limit(limit)
@@ -69,8 +69,11 @@ async def list_department_controls(
 
     result = await db.execute(query)
     controls = result.scalars().all()
+    if not controls:
+        return []
     now = utc_now()
     monitoring_context = await load_monitoring_response_context(db, now=now, today=now.date())
+    await preload_control_execution_summaries(db, controls)
 
     # Map to ControlSummary with populated fields
     return [

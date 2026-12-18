@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import suppress
 
 import pyotp
 import pytest
@@ -395,22 +396,20 @@ async def test_interrupted_rotation_resumes_committed_users(
         )
 
         async def interrupted_worker():
-            async with maker() as session:
-                # Session-scoped name survives each per-user commit.
-                await session.execute(
-                    text(
-                        "SELECT set_config('application_name', 'interrupted-rotation', false)"
+            async with async_engine.connect() as conn:
+                # Session-scoped name survives each per-user commit on this dedicated connection.
+                await conn.execute(text("SET application_name = 'interrupted-rotation'"))
+                await conn.commit()
+                async with AsyncSession(bind=conn, expire_on_commit=False) as session:
+                    ctx = await build_context(
+                        session,
+                        settings=native_context,
+                        redis=app.state.redis,
+                        source="interrupted-rotation",
                     )
-                )
-                ctx = await build_context(
-                    session,
-                    settings=native_context,
-                    redis=app.state.redis,
-                    source="interrupted-rotation",
-                )
-                await reencrypt_batch(
-                    session, ctx, after_user_id=users[0][0] - 1, limit=2
-                )
+                    await reencrypt_batch(
+                        session, ctx, after_user_id=users[0][0] - 1, limit=2
+                    )
 
         task = asyncio.create_task(interrupted_worker())
         try:
@@ -419,6 +418,10 @@ async def test_interrupted_rotation_resumes_committed_users(
             with pytest.raises(asyncio.CancelledError):
                 await task
         finally:
+            if not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
             await gate.rollback()
     async with maker() as observer:
         first_factor = await observer.get(LocalAuthFactor, users[0][0])

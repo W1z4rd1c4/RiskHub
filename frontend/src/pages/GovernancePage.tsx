@@ -1,37 +1,30 @@
 import { useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
 import { useFormat, useTranslation } from '@/i18n/hooks';
 import { CheckCircle2 } from 'lucide-react';
 import { useAdaptivePollingQuery } from '@/hooks/useAdaptivePollingQuery';
 import { orphanedItemsApi } from '@/services/orphanedItemsApi';
+import { getSessionSnapshot } from '@/services/session';
 import type { OrphanedItem } from '@/types/orphanedItem';
 import type { ApprovalCreatedResponse } from '@/types/approval';
 import { OrphanedItemsTable, ResolveOrphanModal, OrphanQuickViewModal } from '@/components/governance';
 import { GOVERNANCE_POLL_MS } from '@/config/constants';
-import { governanceKeys } from '@/lib/queryKeys';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
+import { dashboardKeys, governanceKeys } from '@/lib/queryKeys';
+import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { ErrorState, LoadingState } from '@/components/ui/state';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardTitle, MotionCard } from '@/components/ui/card';
+import { Card, CardTitle } from '@/components/ui/card';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ENTITY_ICONS } from '@/constants/entityIcons';
 import { translateCode } from '@/lib/humanizeCode';
 import { cn } from '@/lib/utils';
-
-// #191: the stat cards enter together; no per-card stagger.
-const container = {
-    hidden: { opacity: 1 },
-    show: { opacity: 1 },
-};
-
-const item = {
-    hidden: { opacity: 1, y: 20 },
-    show: { opacity: 1, y: 0 }
-};
 
 type GovernanceItemType = 'risk' | 'control' | 'kri' | 'threat' | 'process' | 'asset' | 'vendor';
 const GOVERNANCE_ITEM_TYPES: readonly GovernanceItemType[] = [
@@ -58,6 +51,7 @@ const SECTION_TITLE_KEYS: Readonly<Record<GovernanceItemType, string>> = {
 function GovernancePageInner() {
     const { t } = useTranslation('admin');
     const format = useFormat();
+    const queryClient = useQueryClient();
     const announceApprovalQueued = useApprovalQueued();
     const [searchParams, setSearchParams] = useSearchParams();
     const [selectedOrphan, setSelectedOrphan] = useState<OrphanedItem | null>(null);
@@ -85,12 +79,24 @@ function GovernancePageInner() {
     const lastScanAt = overviewQuery.data?.last_scan_at ?? null;
     const scanStatus = overviewQuery.data?.scan_status ?? null;
 
+    const invalidateAfterOrphanAction = (orphan: OrphanedItem | null) => {
+        void queryClient.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
+        void queryClient.invalidateQueries({ queryKey: dashboardKeys.overviewRoot() });
+        void invalidateCommitteeQueries(queryClient);
+        if (orphan) {
+            void queryClient.invalidateQueries({
+                queryKey: entityDetailQueryKey(orphan.item_type, getSessionSnapshot().user?.id, orphan.item_id),
+            });
+        }
+    };
+
     const handleResolve = (orphan: OrphanedItem) => {
         setSelectedOrphan(orphan);
         setIsModalOpen(true);
     };
 
     const handleResolved = () => {
+        invalidateAfterOrphanAction(selectedOrphan);
         void overviewQuery.refresh();
     };
 
@@ -100,6 +106,7 @@ function GovernancePageInner() {
     const handleApprovalQueued = (response: ApprovalCreatedResponse) => {
         setIsModalOpen(false);
         announceApprovalQueued({ approvalId: response.approval_id });
+        invalidateAfterOrphanAction(selectedOrphan);
         void overviewQuery.refresh();
     };
 
@@ -313,10 +320,7 @@ function GovernancePageInner() {
                 />
             ) : null}
 
-            <motion.div
-                variants={container}
-                initial={false}
-                animate="show"
+            <div
                 // RS-01: auto-fit columns instead of a fixed six at `lg` (92px cards at 1024px).
                 className="grid grid-cols-2 gap-4 xl:grid-cols-4"
             >
@@ -340,25 +344,19 @@ function GovernancePageInner() {
                             {statCardContents(bar, isActive)}
                         </Card>
                     ) : (
-                        <MotionCard
+                        <Card
                             key={bar.id}
                             padding="compact"
-                            variants={item}
                             data-testid={`governance-filter-card-${bar.id}`}
-                            className="group flex flex-col justify-between relative overflow-hidden cursor-default"
+                            className="group relative flex flex-col justify-between overflow-hidden cursor-default"
                         >
                             {statCardContents(bar, false)}
-                        </MotionCard>
+                        </Card>
                     );
                 })}
-            </motion.div>
+            </div>
 
-            <motion.div
-                // Keep text fully opaque from the first frame and after tab changes.
-                initial={false}
-                animate={{ opacity: 1, y: 0 }}
-                key={activeTab}
-            >
+            <div key={activeTab}>
                 <div className="flex items-center gap-3 mb-6">
                     <div className="h-px flex-1 bg-gradient-to-r from-transparent via-tint/10 to-transparent" />
                     <CardTitle as="h2" className="shrink-0">{t(SECTION_TITLE_KEYS[activeTab])}</CardTitle>
@@ -369,7 +367,7 @@ function GovernancePageInner() {
                     onResolve={handleResolve}
                     onView={setViewingOrphan}
                 />
-            </motion.div>
+            </div>
 
             <ResolveOrphanModal
                 isOpen={isModalOpen}

@@ -76,6 +76,7 @@ async def _exchange_sso_user(
     response = await client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -253,6 +254,7 @@ async def test_sso_start_and_exchange_strict_mode_returns_server_redirect(
     exchange = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": start_payload["state"]},
+        headers={"Origin": "http://test"},
     )
     assert exchange.status_code == 200, exchange.text
     assert exchange.json()["post_login_redirect_to"] == "/risks"
@@ -302,6 +304,7 @@ async def test_sso_exchange_strict_mode_rejects_stale_tab_challenge(
     exchange = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": first_payload["state"]},
+        headers={"Origin": "http://test"},
     )
     assert exchange.status_code == 401, exchange.text
     assert exchange.json()["code"] == "SSO_STATE_MISMATCH"
@@ -349,6 +352,7 @@ async def test_sso_exchange_strict_mode_sanitizes_backslash_return_to(
     exchange = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": start_payload["state"]},
+        headers={"Origin": "http://test"},
     )
     assert exchange.status_code == 200, exchange.text
     assert exchange.json()["post_login_redirect_to"] == "/"
@@ -377,7 +381,11 @@ async def test_sso_exchange_requires_state_field(
 
     monkeypatch.setattr("app.api.v1.endpoints.auth.verify_entra_id_token", stub_verify_entra_id_token)
 
-    response = await sso_client.post("/api/v1/auth/sso/exchange", json={"id_token": "fake"})
+    response = await sso_client.post(
+        "/api/v1/auth/sso/exchange",
+        json={"id_token": "fake"},
+        headers={"Origin": "http://test"},
+    )
     assert response.status_code == 422
 
 
@@ -408,6 +416,7 @@ async def test_sso_exchange_rejects_missing_challenge_cookie(
     response = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert response.status_code == 401
     assert response.json()["code"] == "SSO_CHALLENGE_MISSING"
@@ -420,7 +429,11 @@ async def test_sso_exchange_disabled_in_password_mode(sso_client: AsyncClient):
 
     app.dependency_overrides[get_settings] = override_settings_password_mode
 
-    res = await sso_client.post("/api/v1/auth/sso/exchange", json={"id_token": "fake", "state": "server-state"})
+    res = await sso_client.post(
+        "/api/v1/auth/sso/exchange",
+        json={"id_token": "fake", "state": "server-state"},
+        headers={"Origin": "http://test"},
+    )
     assert res.status_code == 403
     assert res.json()["code"] == "SSO_DISABLED"
 
@@ -446,6 +459,7 @@ async def test_sso_exchange_links_user_by_email_when_external_id_null(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200
 
@@ -482,6 +496,7 @@ async def test_sso_exchange_requires_explicit_link_when_email_linking_disabled(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 403, res.text
     assert res.json()["code"] == "SSO_LINK_REQUIRED"
@@ -510,6 +525,7 @@ async def test_sso_exchange_rejects_email_conflict(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 409, res.text
     assert res.json()["code"] == "SSO_IDENTITY_COLLISION"
@@ -542,6 +558,7 @@ async def test_sso_exchange_jit_creates_unknown_user(sso_client: AsyncClient, db
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200
 
@@ -583,6 +600,7 @@ async def test_sso_exchange_syncs_linked_user_profile_fields(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200, res.text
 
@@ -623,6 +641,7 @@ async def test_sso_exchange_updates_entra_business_role_from_token_when_present(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200, res.text
     assert res.json()["user"]["entra_business_role"] == "Regional Director"
@@ -665,6 +684,7 @@ async def test_sso_exchange_does_not_clear_entra_business_role_when_token_claim_
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200, res.text
     assert res.json()["user"]["entra_business_role"] == "Existing Role"
@@ -705,6 +725,7 @@ async def test_auth_me_includes_entra_business_role_after_sso_login(
     login = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert login.status_code == 200, login.text
     access_token = login.json()["access_token"]
@@ -738,6 +759,7 @@ async def test_sso_exchange_blocks_unknown_user_when_jit_disabled(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 403
     assert res.json()["code"] == "SSO_USER_NOT_PROVISIONED"
@@ -770,6 +792,7 @@ async def test_sso_exchange_blocks_inactive_user(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 403
     assert res.json()["code"] == "USER_INACTIVE"
@@ -821,3 +844,161 @@ async def test_demo_login_by_email_returns_404_for_unknown_user(sso_client: Asyn
 
     res = await sso_client.post("/api/v1/auth/demo-login", json={"email": "missing@test.com"})
     assert res.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_sso_exchange_rejects_missing_or_disallowed_origin(sso_client: AsyncClient):
+    missing = await sso_client.post("/api/v1/auth/sso/exchange", json={"id_token": "fake", "state": "s"})
+    assert missing.status_code == 403
+
+    disallowed = await sso_client.post(
+        "/api/v1/auth/sso/exchange",
+        json={"id_token": "fake", "state": "s"},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert disallowed.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_sso_exchange_validates_challenge_cookie_before_verifying_id_token(
+    sso_client: AsyncClient,
+    monkeypatch,
+):
+    verifier_called = False
+
+    async def fail_if_called(*, id_token: str, settings: Settings):
+        nonlocal verifier_called
+        verifier_called = True
+        raise AssertionError("JWKS/token verifier must not run without a valid challenge cookie")
+
+    monkeypatch.setattr("app.api.v1.endpoints.auth.verify_entra_id_token", fail_if_called)
+    sso_client.cookies.clear()
+
+    res = await sso_client.post(
+        "/api/v1/auth/sso/exchange",
+        json={"id_token": "fake", "state": "bogus"},
+        headers={"Origin": "http://test"},
+    )
+    assert res.status_code == 401
+    assert res.json()["code"] == "SSO_CHALLENGE_MISSING"
+    assert verifier_called is False
+
+
+@pytest.mark.asyncio
+async def test_sso_challenge_store_error_returns_503(sso_client: AsyncClient):
+    class FailingStore:
+        async def store(self, challenge):
+            raise OSError("redis down")
+
+        async def delete(self, challenge_id: str):
+            raise OSError("redis down")
+
+        async def consume(self, challenge_id: str):
+            raise OSError("redis down")
+
+    previous_store = getattr(app.state, "sso_challenge_store", None)
+    app.state.sso_challenge_store = FailingStore()
+    try:
+        start_res = await sso_client.post(
+            "/api/v1/auth/sso/start",
+            json={"return_to": "/"},
+            headers={"Origin": "http://test"},
+        )
+        assert start_res.status_code == 503
+        assert start_res.json()["code"] == "SSO_CHALLENGE_UNAVAILABLE"
+
+        sso_client.cookies.set(get_sso_challenge_cookie_name(), "some-challenge")
+        exch_res = await sso_client.post(
+            "/api/v1/auth/sso/exchange",
+            json={"id_token": "fake", "state": "state"},
+            headers={"Origin": "http://test"},
+        )
+        assert exch_res.status_code == 503
+        assert exch_res.json()["code"] == "SSO_CHALLENGE_UNAVAILABLE"
+    finally:
+        app.state.sso_challenge_store = previous_store
+
+
+@pytest.mark.asyncio
+async def test_sso_exchange_rolls_back_partial_profile_mutation_on_email_collision(
+    sso_client: AsyncClient,
+    db_session: AsyncSession,
+    test_user: User,
+    test_user_employee: User,
+    monkeypatch,
+):
+    user_id = test_user.id
+    test_user.external_id = "oid-partial-rollback"
+    test_user.name = "Original Name"
+    db_session.add(test_user)
+    await db_session.commit()
+    challenge = await _start_sso_challenge(sso_client)
+
+    async def stub_verify_entra_id_token(*, id_token: str, settings: Settings):
+        return VerifiedIdentity(
+            external_id="oid-partial-rollback",
+            tenant_id=settings.entra_tenant_id or "",
+            email=test_user_employee.email,
+            name="Should Not Persist",
+            nonce=str(challenge["nonce"]),
+        )
+
+    monkeypatch.setattr("app.api.v1.endpoints.auth.verify_entra_id_token", stub_verify_entra_id_token)
+    res = await sso_client.post(
+        "/api/v1/auth/sso/exchange",
+        json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
+    )
+    assert res.status_code == 409
+    assert res.json()["code"] == "SSO_IDENTITY_COLLISION"
+
+    refreshed = (
+        await db_session.execute(select(User).where(User.id == user_id).execution_options(populate_existing=True))
+    ).scalar_one()
+    assert refreshed.name == "Original Name"
+
+
+@pytest.mark.asyncio
+async def test_sso_exchange_sanitizes_tab_return_to_and_invalidates_prior_sessions_on_email_change(
+    sso_client: AsyncClient,
+    db_session: AsyncSession,
+    test_user: User,
+    monkeypatch,
+):
+    test_user.external_id = "oid-tab-and-email-change"
+    test_user.email = "before.sso@example.com"
+    initial_version = test_user.token_version
+    db_session.add(test_user)
+    await db_session.commit()
+
+    challenge = await _start_sso_challenge(sso_client, return_to="/\t/evil.com")
+
+    async def stub_verify_entra_id_token(*, id_token: str, settings: Settings):
+        return VerifiedIdentity(
+            external_id="oid-tab-and-email-change",
+            tenant_id=settings.entra_tenant_id or "",
+            email="after.sso@example.com",
+            name=test_user.name,
+            nonce=str(challenge["nonce"]),
+        )
+
+    monkeypatch.setattr("app.api.v1.endpoints.auth.verify_entra_id_token", stub_verify_entra_id_token)
+    res = await sso_client.post(
+        "/api/v1/auth/sso/exchange",
+        json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["post_login_redirect_to"] == "/"
+
+    refreshed = (
+        await db_session.execute(select(User).where(User.id == test_user.id).execution_options(populate_existing=True))
+    ).scalar_one()
+    assert refreshed.email == "after.sso@example.com"
+    assert refreshed.token_version > initial_version
+    # New access token must work with the incremented token_version.
+    me = await sso_client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {res.json()['access_token']}"},
+    )
+    assert me.status_code == 200, me.text

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import ValidationError
-from app.core.permissions import visible_risk_ids, visible_vendor_ids
+from app.core.permissions import can_read_vendor, risk_visibility_clause, vendor_visibility_clause
 from app.core.security import check_permission
 from app.models import (
     Asset,
@@ -24,6 +24,7 @@ from app.models import (
     User,
     Vendor,
 )
+from app.models.role import RoleType
 from app.schemas.asset import AssetFacetOption, AssetLookupOption, AssetRead
 from app.schemas.collection import CollectionGroupRead
 from app.services._authorization_capabilities.governed_reasons import asset_reason_requirements
@@ -31,14 +32,19 @@ from app.services._collection_filters import (
     coerce_optional_bool,
     coerce_optional_string,
 )
-from app.services._ict_register_lifecycle.asset_policy import asset_visibility_clause
+from app.services._ict_register_lifecycle.asset_policy import asset_visibility_clause, can_read_asset_record
 from app.services._ict_register_lifecycle.asset_projection import (
     build_asset_collection_capabilities,
     load_asset_derived_blocks,
     pending_asset_responsibility_roles,
     serialize_asset_detail,
 )
-from app.services._ict_register_lifecycle.policy import process_visibility_clause
+from app.services._ict_register_lifecycle.derivation import derive_ict_register
+from app.services._ict_register_lifecycle.derivation_inputs import (
+    LoadedIctRegisterGraph,
+    load_ict_register_graph_with_rows,
+)
+from app.services._ict_register_lifecycle.policy import can_read_process_record, process_visibility_clause
 from app.services._ict_register_reference.asset_values import (
     ASSET_DATA_CLASSIFICATION_CODES,
     ASSET_DEPLOYMENT_MODEL_CODES,
@@ -49,6 +55,7 @@ from app.services._ict_register_reference.asset_values import (
     ASSET_RELEVANCE_CODES,
     ASSET_TYPE_CODES,
 )
+from app.services._ict_register_reference.parameters import load_ict_workbook_parameter_set
 
 _VALID_VIEWS = frozenset(("all", "department", "business_owner", "type", "criticality", "process", "vendor"))
 _VALID_GROUPS = _VALID_VIEWS - {"all"}
@@ -234,83 +241,165 @@ async def _load_visible_link_context(
     *,
     current_user: User,
     asset_ids: set[int],
+    loaded_graph: LoadedIctRegisterGraph | None = None,
+    kinds: set[str] | None = None,
+    all_assets_loaded: bool = False,
 ) -> AssetLinkContext:
     processes: dict[int, set[int]] = defaultdict(set)
     assets: dict[int, set[int]] = defaultdict(set)
     vendors: dict[int, set[int]] = defaultdict(set)
     risks: dict[int, set[int]] = defaultdict(set)
+    process_labels: dict[int, str] = {}
+    asset_labels: dict[int, str] = {}
+    vendor_labels: dict[int, str] = {}
+    risk_labels: dict[int, str] = {}
     if not asset_ids:
-        return AssetLinkContext(processes, assets, vendors, risks, {}, {}, {}, {})
+        return AssetLinkContext(
+            processes,
+            assets,
+            vendors,
+            risks,
+            process_labels,
+            asset_labels,
+            vendor_labels,
+            risk_labels,
+        )
 
-    process_query = (
-        select(ProcessAssetLink.asset_id, Process.id, Process.f_code)
-        .join(Process, Process.id == ProcessAssetLink.process_id)
-        .where(ProcessAssetLink.asset_id.in_(asset_ids))
-    )
-    process_clause = process_visibility_clause(current_user)
-    if process_clause is not None:
-        process_query = process_query.where(process_clause)
-    process_rows = (await db.execute(process_query)).all()
-    process_labels = {process_id: label for _, process_id, label in process_rows}
-    for asset_id, process_id, _ in process_rows:
-        processes[asset_id].add(process_id)
+    include_processes = kinds is None or "processes" in kinds
+    include_assets = kinds is None or "assets" in kinds
+    include_vendors = kinds is None or "vendors" in kinds
+    include_risks = kinds is None or "risks" in kinds
 
-    asset_link_rows = (
-        await db.execute(
-            select(AssetAssetLink.dependent_asset_id, AssetAssetLink.supporting_asset_id).where(
-                or_(
-                    AssetAssetLink.dependent_asset_id.in_(asset_ids),
-                    AssetAssetLink.supporting_asset_id.in_(asset_ids),
-                )
+    if include_processes:
+        if loaded_graph is not None:
+            for link in loaded_graph.graph.process_asset_links:
+                if link.asset_id not in asset_ids:
+                    continue
+                process = loaded_graph.processes_by_id.get(link.process_id)
+                if process is not None and can_read_process_record(current_user, process):
+                    processes[link.asset_id].add(process.id)
+                    process_labels[process.id] = process.f_code
+        else:
+            process_query = (
+                select(ProcessAssetLink.asset_id, Process.id, Process.f_code)
+                .join(Process, Process.id == ProcessAssetLink.process_id)
+                .where(ProcessAssetLink.asset_id.in_(asset_ids))
             )
-        )
-    ).all()
-    candidate_asset_ids = {
-        counterpart_id
-        for dependent_id, supporting_id in asset_link_rows
-        for counterpart_id in (dependent_id, supporting_id)
-    }
-    asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(candidate_asset_ids))
-    asset_clause = asset_visibility_clause(current_user)
-    if asset_clause is not None:
-        asset_query = asset_query.where(asset_clause)
-    asset_labels: dict[int, str] = (
-        dict((await db.execute(asset_query)).all()) if candidate_asset_ids else {}
-    )
-    readable_asset_ids = set(asset_labels)
-    for dependent_id, supporting_id in asset_link_rows:
-        if dependent_id in asset_ids and supporting_id in readable_asset_ids:
-            assets[dependent_id].add(supporting_id)
-        if supporting_id in asset_ids and dependent_id in readable_asset_ids:
-            assets[supporting_id].add(dependent_id)
+            process_clause = process_visibility_clause(current_user)
+            if process_clause is not None:
+                process_query = process_query.where(process_clause)
+            process_rows = (await db.execute(process_query)).all()
+            process_labels = {process_id: label for _, process_id, label in process_rows}
+            for asset_id, process_id, _ in process_rows:
+                processes[asset_id].add(process_id)
 
-    vendor_rows = (
-        await db.execute(
-            select(AssetVendorLink.asset_id, AssetVendorLink.vendor_id).where(AssetVendorLink.asset_id.in_(asset_ids))
-        )
-    ).all()
-    candidate_vendor_ids = {vendor_id for _, vendor_id in vendor_rows}
-    readable_vendor_ids = await visible_vendor_ids(db, current_user, candidate_vendor_ids)
-    vendor_labels = dict(
-        (await db.execute(select(Vendor.id, Vendor.name).where(Vendor.id.in_(readable_vendor_ids)))).all()
-    )
-    for asset_id, vendor_id in vendor_rows:
-        if vendor_id in readable_vendor_ids:
-            vendors[asset_id].add(vendor_id)
+    if include_assets:
+        if loaded_graph is not None:
+            forward_links = [
+                (link.dependent_asset_id, link.supporting_asset_id)
+                for link in loaded_graph.graph.asset_asset_links
+                if link.dependent_asset_id in asset_ids
+            ]
+            if all_assets_loaded:
+                asset_link_rows = forward_links
+            else:
+                reverse_rows = (
+                    await db.execute(
+                        select(AssetAssetLink.dependent_asset_id, AssetAssetLink.supporting_asset_id).where(
+                            AssetAssetLink.supporting_asset_id.in_(asset_ids),
+                            ~AssetAssetLink.dependent_asset_id.in_(asset_ids),
+                        )
+                    )
+                ).all()
+                asset_link_rows = [*forward_links, *((row[0], row[1]) for row in reverse_rows)]
+        else:
+            asset_link_rows = [
+                (row[0], row[1])
+                for row in (
+                    await db.execute(
+                        select(AssetAssetLink.dependent_asset_id, AssetAssetLink.supporting_asset_id).where(
+                            or_(
+                                AssetAssetLink.dependent_asset_id.in_(asset_ids),
+                                AssetAssetLink.supporting_asset_id.in_(asset_ids),
+                            )
+                        )
+                    )
+                ).all()
+            ]
+        candidate_asset_ids = {
+            counterpart_id
+            for dependent_id, supporting_id in asset_link_rows
+            for counterpart_id in (dependent_id, supporting_id)
+        }
+        if candidate_asset_ids:
+            if loaded_graph is not None:
+                known_target_ids = candidate_asset_ids & asset_ids
+                for known_id in known_target_ids:
+                    known_asset = loaded_graph.assets_by_id.get(known_id)
+                    if known_asset is not None:
+                        asset_labels[known_id] = known_asset.name
+                extra_asset_ids = candidate_asset_ids - set(asset_labels)
+                if extra_asset_ids:
+                    asset_clause = asset_visibility_clause(current_user)
+                    role_name = getattr(getattr(current_user, "role", None), "name", None)
+                    all_extra_loaded = all(eid in loaded_graph.assets_by_id for eid in extra_asset_ids)
+                    if all_extra_loaded and (asset_clause is None or role_name != RoleType.DEPARTMENT_HEAD):
+                        for extra_id in extra_asset_ids:
+                            extra_asset = loaded_graph.assets_by_id[extra_id]
+                            if asset_clause is None or can_read_asset_record(current_user, extra_asset):
+                                asset_labels[extra_id] = extra_asset.name
+                    else:
+                        asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(extra_asset_ids))
+                        if asset_clause is not None:
+                            asset_query = asset_query.where(asset_clause)
+                        asset_labels.update(dict((await db.execute(asset_query)).all()))
+            else:
+                asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(candidate_asset_ids))
+                asset_clause = asset_visibility_clause(current_user)
+                if asset_clause is not None:
+                    asset_query = asset_query.where(asset_clause)
+                asset_labels = dict((await db.execute(asset_query)).all())
+        readable_asset_ids = set(asset_labels)
+        for dependent_id, supporting_id in asset_link_rows:
+            if dependent_id in asset_ids and supporting_id in readable_asset_ids:
+                assets[dependent_id].add(supporting_id)
+            if supporting_id in asset_ids and dependent_id in readable_asset_ids:
+                assets[supporting_id].add(dependent_id)
 
-    risk_rows = (
-        await db.execute(
-            select(RiskAssetLink.asset_id, RiskAssetLink.risk_id).where(RiskAssetLink.asset_id.in_(asset_ids))
+    if include_vendors and check_permission(current_user, "vendors", "read"):
+        if loaded_graph is not None:
+            for av_link in loaded_graph.graph.asset_vendor_links:
+                if av_link.asset_id not in asset_ids:
+                    continue
+                vendor_info = loaded_graph.vendors_by_id.get(av_link.vendor_id)
+                if vendor_info is not None and can_read_vendor(vendor_info, current_user):
+                    vendors[av_link.asset_id].add(vendor_info.id)
+                    vendor_labels[vendor_info.id] = vendor_info.name
+        else:
+            vendor_query = (
+                select(AssetVendorLink.asset_id, Vendor.id, Vendor.name)
+                .join(Vendor, Vendor.id == AssetVendorLink.vendor_id)
+                .where(AssetVendorLink.asset_id.in_(asset_ids))
+            )
+            vendor_clause = vendor_visibility_clause(current_user)
+            if vendor_clause is not None:
+                vendor_query = vendor_query.where(vendor_clause)
+            for asset_id, vendor_id, name in (await db.execute(vendor_query)).all():
+                vendors[asset_id].add(vendor_id)
+                vendor_labels[vendor_id] = name
+
+    if include_risks and check_permission(current_user, "risks", "read"):
+        risk_query = (
+            select(RiskAssetLink.asset_id, Risk.id, Risk.risk_id_code)
+            .join(Risk, Risk.id == RiskAssetLink.risk_id)
+            .where(RiskAssetLink.asset_id.in_(asset_ids))
         )
-    ).all()
-    candidate_risk_ids = {risk_id for _, risk_id in risk_rows}
-    readable_risk_ids = await visible_risk_ids(db, current_user, candidate_risk_ids)
-    risk_labels = dict(
-        (await db.execute(select(Risk.id, Risk.risk_id_code).where(Risk.id.in_(readable_risk_ids)))).all()
-    )
-    for asset_id, risk_id in risk_rows:
-        if risk_id in readable_risk_ids:
+        risk_clause = await risk_visibility_clause(db, current_user)
+        if risk_clause is not None:
+            risk_query = risk_query.where(risk_clause)
+        for asset_id, risk_id, code in (await db.execute(risk_query)).all():
             risks[asset_id].add(risk_id)
+            risk_labels[risk_id] = code
 
     return AssetLinkContext(
         dict(processes),
@@ -343,9 +432,36 @@ async def build_asset_listing(
         query = query.where(visibility)
     asset_rows = list((await db.execute(query.order_by(Asset.id))).scalars().unique().all())
     asset_ids = {asset.id for asset in asset_rows}
-    links = await _load_visible_link_context(db, current_user=current_user, asset_ids=asset_ids)
-    blocks = await load_asset_derived_blocks(db, asset_rows, current_user=current_user)
-    reasons = await asset_reason_requirements(db, asset_rows)
+    if not asset_rows:
+        empty_links = AssetLinkContext({}, {}, {}, {}, {}, {}, {}, {})
+        facets = _build_facets([], criteria, empty_links)
+        return AssetListingResult([], [], [], [], facets, empty_links)
+
+    parameters = await load_ict_workbook_parameter_set(db)
+    loaded_graph = await load_ict_register_graph_with_rows(db, assets=asset_rows)
+    canonical_derivation = derive_ict_register(loaded_graph.graph, parameters)
+    links = await _load_visible_link_context(
+        db,
+        current_user=current_user,
+        asset_ids=asset_ids,
+        loaded_graph=loaded_graph,
+        all_assets_loaded=visibility is None,
+    )
+    blocks = await load_asset_derived_blocks(
+        db,
+        asset_rows,
+        current_user=current_user,
+        parameters=parameters,
+        loaded_graph=loaded_graph,
+        canonical_derivation=canonical_derivation,
+    )
+    reasons = await asset_reason_requirements(
+        db,
+        asset_rows,
+        parameters=parameters,
+        graph=loaded_graph.graph,
+        derivation=canonical_derivation,
+    )
     pending_roles = await pending_asset_responsibility_roles(db, asset_ids=list(asset_ids))
     all_items = [
         serialize_asset_detail(
@@ -711,21 +827,20 @@ async def asset_filter_lookups(
     selected_ids: tuple[int, ...],
     limit: int,
 ) -> list[AssetLookupOption]:
-    query = select(Asset).options(
-        selectinload(Asset.business_owner).selectinload(User.department),
-        selectinload(Asset.ict_owner).selectinload(User.department),
-        selectinload(Asset.owning_department),
-    )
+    link_kinds = {"processes", "assets", "vendors", "risks"}
+    if kind not in {"business-owners", "ict-owners", "departments", *link_kinds}:
+        raise ValidationError("Invalid Asset lookup kind")
+
     visibility = asset_visibility_clause(current_user)
-    if visibility is not None:
-        query = query.where(visibility)
-    asset_rows = list((await db.execute(query)).scalars().unique().all())
-    asset_ids = {asset.id for asset in asset_rows}
-    links = await _load_visible_link_context(db, current_user=current_user, asset_ids=asset_ids)
     rows: list[tuple[int, str, str | None, int]] = []
     if kind in {"business-owners", "ict-owners"}:
         id_attribute = "business_owner_user_id" if kind == "business-owners" else "ict_owner_user_id"
         owner_attribute = "business_owner" if kind == "business-owners" else "ict_owner"
+        owner_rel = Asset.business_owner if kind == "business-owners" else Asset.ict_owner
+        query = select(Asset).options(selectinload(owner_rel))
+        if visibility is not None:
+            query = query.where(visibility)
+        asset_rows = list((await db.execute(query)).scalars().unique().all())
         counts = Counter(getattr(asset, id_attribute) for asset in asset_rows if getattr(asset, id_attribute))
         rows = [
             (
@@ -738,6 +853,10 @@ async def asset_filter_lookups(
             if getattr(asset, id_attribute) and getattr(asset, owner_attribute)
         ]
     elif kind == "departments":
+        query = select(Asset).options(selectinload(Asset.owning_department))
+        if visibility is not None:
+            query = query.where(visibility)
+        asset_rows = list((await db.execute(query)).scalars().unique().all())
         counts = Counter(asset.owning_department_id for asset in asset_rows if asset.owning_department_id)
         rows = [
             (
@@ -750,14 +869,22 @@ async def asset_filter_lookups(
             if asset.owning_department_id and asset.owning_department
         ]
     else:
+        id_query = select(Asset.id)
+        if visibility is not None:
+            id_query = id_query.where(visibility)
+        asset_ids = set((await db.execute(id_query)).scalars().all())
+        links = await _load_visible_link_context(
+            db,
+            current_user=current_user,
+            asset_ids=asset_ids,
+            kinds={kind},
+        )
         context_values = {
             "processes": (links.processes, links.process_labels),
             "assets": (links.assets, links.asset_labels),
             "vendors": (links.vendors, links.vendor_labels),
             "risks": (links.risks, links.risk_labels),
         }
-        if kind not in context_values:
-            raise ValidationError("Invalid Asset lookup kind")
         memberships, labels = context_values[kind]
         counts = Counter(entity_id for asset_id in asset_ids for entity_id in memberships.get(asset_id, set()))
         rows = [(entity_id, label, None, counts[entity_id]) for entity_id, label in labels.items()]

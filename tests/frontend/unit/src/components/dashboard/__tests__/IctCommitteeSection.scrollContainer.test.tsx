@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +8,7 @@ import { ThemeProvider } from '@/contexts/ThemeContext';
 import i18n from '@/i18n';
 import type { IctCommittee } from '@/types/ictRegisterCommittee';
 import { AuthProviderWithReady } from '@test/authBootstrap';
+import { createTestQueryClient } from '@test/queryClient';
 
 const getCommittee = vi.hoisted(() => vi.fn());
 
@@ -102,13 +104,15 @@ describe('IctCommitteeSection — matrix scroll containers (FR-P5-3)', () => {
         getCommittee.mockResolvedValue(makeCommittee());
 
         render(
-            <MemoryRouter>
-                <AuthProviderWithReady>
-                    <ThemeProvider>
-                        <IctCommitteeSection />
-                    </ThemeProvider>
-                </AuthProviderWithReady>
-            </MemoryRouter>,
+            <QueryClientProvider client={createTestQueryClient()}>
+                <MemoryRouter>
+                    <AuthProviderWithReady>
+                        <ThemeProvider>
+                            <IctCommitteeSection />
+                        </ThemeProvider>
+                    </AuthProviderWithReady>
+                </MemoryRouter>
+            </QueryClientProvider>,
         );
 
         const heatmap = await screen.findByTestId('committee-heatmap');

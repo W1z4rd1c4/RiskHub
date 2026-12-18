@@ -1,8 +1,25 @@
 from __future__ import annotations
 
-from app.core.permissions import can_read_vendor, has_permission, is_vendor_owner
+from sqlalchemy import inspect as sa_inspect
+
+from app.core.permissions import can_access_department_id, can_read_vendor, has_permission, is_vendor_owner
 from app.models import User, Vendor
 from app.schemas.vendor import VendorCapabilities
+
+
+def _resolve_vendor_issue_department_id(vendor: Vendor) -> int | None:
+    if vendor.department_id is not None:
+        return vendor.department_id
+    state = sa_inspect(vendor, raiseerr=False)
+    if state is not None and "outsourcing_owner" in state.unloaded:
+        return None
+    owner = getattr(vendor, "outsourcing_owner", None)
+    if owner is None:
+        return None
+    owner_state = sa_inspect(owner, raiseerr=False)
+    if owner_state is not None and "department_id" in owner_state.unloaded:
+        return None
+    return getattr(owner, "department_id", None)
 
 
 def vendor_capabilities(
@@ -31,6 +48,7 @@ def vendor_capabilities(
     can_mutate_links = bool(
         has_vendor_read and is_active and can_update and not ownership_pending
     )
+    resolved_dept = _resolve_vendor_issue_department_id(vendor)
     return VendorCapabilities(
         can_read=bool(is_visible),
         can_update=bool(
@@ -55,6 +73,8 @@ def vendor_capabilities(
             and is_active
             and not ownership_pending
             and has_permission(current_user, "issues", "write")
+            and resolved_dept is not None
+            and can_access_department_id(current_user, resolved_dept)
         ),
         # ICT Register Contracts section (issue #44): reads follow
         # vendor_contracts:read, maintenance follows vendor_contracts:write

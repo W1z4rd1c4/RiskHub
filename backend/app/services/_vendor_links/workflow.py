@@ -18,7 +18,14 @@ from app.core.audit.types import AuditLogActivity
 from app.core.audit.vendor import vendor_link_created, vendor_link_deleted
 from app.core.datetime_utils import utc_now
 from app.core.exceptions import ConflictError
-from app.core.permissions import can_read_control_id, can_read_kri_id, can_read_risk_id
+from app.core.permissions import (
+    can_read_control_id,
+    can_read_kri_id,
+    can_read_risk_id,
+    visible_control_ids,
+    visible_kri_ids,
+    visible_risk_ids,
+)
 from app.models import (
     Control,
     KeyRiskIndicator,
@@ -36,6 +43,7 @@ from app.services._monitoring_response import (
     serialize_control_brief_for_link,
     serialize_kri_response,
 )
+from app.services._monitoring_status import preload_control_execution_summaries
 from app.services._vendor_governance import (
     VendorLinkField,
     VendorLinkModel,
@@ -195,10 +203,15 @@ async def list_vendor_linked_risks(
         .where(VendorRiskLink.vendor_id == vendor_id)
     )
     links = result.scalars().all()
+    readable_risk_ids = await visible_risk_ids(
+        db,
+        current_user,
+        (link.risk.id for link in links if link.risk is not None),
+    )
 
     visible: list[LinkedRiskRead] = []
     for link in links:
-        if link.risk and await _can_read_risk(db, current_user, link.risk.id):
+        if link.risk and link.risk.id in readable_risk_ids:
             risk = link.risk
             visible.append(
                 LinkedRiskRead(
@@ -232,37 +245,47 @@ async def list_vendor_linked_controls(
         select(VendorControlLink)
         .options(
             selectinload(VendorControlLink.control).selectinload(Control.department),
-            selectinload(VendorControlLink.control).selectinload(Control.executions),
         )
         .where(VendorControlLink.vendor_id == vendor_id)
     )
     links = result.scalars().all()
+    readable_control_ids = await visible_control_ids(
+        db,
+        current_user,
+        (link.control.id for link in links if link.control is not None),
+    )
+    visible_controls = [
+        link.control
+        for link in links
+        if link.control is not None and link.control.id in readable_control_ids
+    ]
+    if not visible_controls:
+        return []
+    await preload_control_execution_summaries(db, visible_controls)
     now = utc_now()
     context = await load_monitoring_response_context(db, now=now, today=now.astimezone(UTC).date())
 
     visible: list[LinkedControlRead] = []
-    for link in links:
-        if link.control and await _can_read_control(db, current_user, link.control):
-            control = link.control
-            control_brief = serialize_control_brief_for_link(control, context)
-            visible.append(
-                LinkedControlRead(
-                    id=control_brief.id,
-                    name=control_brief.name,
-                    frequency=control_brief.frequency,
-                    risk_level=control_brief.risk_level,
-                    department_id=control.department_id,
-                    department_name=control.department.name if getattr(control, "department", None) else None,
-                    status=ControlReadStatusEnum(control_brief.status.value),
-                    is_archived=bool(control.is_archived),
-                    monitoring_status=control_brief.monitoring_status,
-                    monitoring_status_reason=control_brief.monitoring_status_reason,
-                    latest_execution_result=control_brief.latest_execution_result,
-                    latest_executed_at=control_brief.latest_executed_at,
-                    days_since_last_execution=control_brief.days_since_last_execution,
-                    execution_log_count=control_brief.execution_log_count,
-                )
+    for control in visible_controls:
+        control_brief = serialize_control_brief_for_link(control, context)
+        visible.append(
+            LinkedControlRead(
+                id=control_brief.id,
+                name=control_brief.name,
+                frequency=control_brief.frequency,
+                risk_level=control_brief.risk_level,
+                department_id=control.department_id,
+                department_name=control.department.name if getattr(control, "department", None) else None,
+                status=ControlReadStatusEnum(control_brief.status.value),
+                is_archived=bool(control.is_archived),
+                monitoring_status=control_brief.monitoring_status,
+                monitoring_status_reason=control_brief.monitoring_status_reason,
+                latest_execution_result=control_brief.latest_execution_result,
+                latest_executed_at=control_brief.latest_executed_at,
+                days_since_last_execution=control_brief.days_since_last_execution,
+                execution_log_count=control_brief.execution_log_count,
             )
+        )
     return visible
 
 
@@ -283,14 +306,23 @@ async def list_vendor_linked_kris(
         .where(VendorKRILink.vendor_id == vendor_id)
     )
     links = result.scalars().all()
+    readable_kri_ids = await visible_kri_ids(
+        db,
+        current_user,
+        (link.kri.id for link in links if link.kri is not None),
+    )
+    visible_kris = [
+        link.kri
+        for link in links
+        if link.kri is not None and link.kri.id in readable_kri_ids
+    ]
+    if not visible_kris:
+        return []
     now = utc_now()
     context = await load_monitoring_response_context(db, now=now, today=now.astimezone(UTC).date())
 
     visible: list[LinkedKRIRead] = []
-    for link in links:
-        kri = link.kri
-        if kri is None or not await _can_read_kri(db, current_user, kri.id):
-            continue
+    for kri in visible_kris:
         brief = serialize_kri_response(kri, context)
         visible.append(
             LinkedKRIRead(
@@ -402,6 +434,9 @@ async def link_vendor_target_no_commit(
         entity_id=entity_id,
         require_live_target=True,
     )
+    from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+    await assert_no_pending_vendor_mutation(db, vendor_id=vendor.id)
     return await _link_vendor_target_prepared_no_commit(
         db,
         vendor_id=vendor_id,
@@ -513,6 +548,9 @@ async def unlink_vendor_target_no_commit(
         kind=kind,
         entity_id=entity_id,
     )
+    from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+    await assert_no_pending_vendor_mutation(db, vendor_id=vendor.id)
     await _unlink_vendor_target_prepared_no_commit(
         db,
         vendor_id=vendor_id,

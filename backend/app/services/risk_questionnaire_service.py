@@ -104,5 +104,8 @@ from app.services._risk_questionnaires import (
     submit_questionnaire_for_user as submit_questionnaire_for_user,
 )
 from app.services._risk_questionnaires import (
+    sync_open_questionnaire_owner as sync_open_questionnaire_owner,
+)
+from app.services._risk_questionnaires import (
     validate_submit_answers as validate_submit_answers,
 )

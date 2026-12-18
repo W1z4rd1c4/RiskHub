@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import i18n from '@/i18n';
 import type { IctCommittee, IctRoiTemplateReadiness } from '@/types/ictRegisterCommittee';
 import type { VendorReportCapabilities } from '@/types/vendorReport';
 import { AuthProviderWithReady } from '@test/authBootstrap';
+import { createTestQueryClient } from '@test/queryClient';
 
 const getCommittee = vi.hoisted(() => vi.fn());
 const getCapabilities = vi.hoisted(() => vi.fn());
@@ -129,13 +131,15 @@ function makeCommittee(): IctCommittee {
 
 function renderSection() {
     return render(
-        <MemoryRouter>
-            <AuthProviderWithReady>
-                <ThemeProvider>
-                    <IctCommitteeSection />
-                </ThemeProvider>
-            </AuthProviderWithReady>
-        </MemoryRouter>,
+        <QueryClientProvider client={createTestQueryClient()}>
+            <MemoryRouter>
+                <AuthProviderWithReady>
+                    <ThemeProvider>
+                        <IctCommitteeSection />
+                    </ThemeProvider>
+                </AuthProviderWithReady>
+            </MemoryRouter>
+        </QueryClientProvider>,
     );
 }
 

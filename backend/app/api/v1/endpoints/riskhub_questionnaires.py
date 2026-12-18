@@ -39,12 +39,12 @@ async def batch_send_questionnaires(
         else:
             query = query.where(Risk.live())
 
-        result = await db.execute(query)
+        result = await db.execute(query.order_by(Risk.id))
         target_risk_ids = [r.id for r in result.scalars().all()]
     else:
         if not payload.risk_ids:
             raise HTTPException(status_code=400, detail="risk_ids is required when select_all=false")
-        target_risk_ids = payload.risk_ids
+        target_risk_ids = sorted(set(payload.risk_ids))
 
     skipped_no_owner: list[int] = []
     skipped_open_exists: list[int] = []

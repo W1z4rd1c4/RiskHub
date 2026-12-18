@@ -22,6 +22,15 @@ from app.services._graph_directory.errors import (
 _GRAPH_SCOPE = "https://graph.microsoft.com/.default"
 
 
+def _is_requests_exception(exc: Exception) -> bool:
+    try:
+        requests = importlib.import_module("requests")
+    except ModuleNotFoundError:
+        return False
+    request_exc = getattr(requests, "RequestException", None)
+    return isinstance(request_exc, type) and isinstance(exc, request_exc)
+
+
 @dataclass
 class _GraphTokenCacheEntry:
     token: str | None = None
@@ -128,21 +137,27 @@ class GraphAccessTokenProvider:
                 raise GraphCredentialError("Graph client secret credential is missing")
             client_credential = credential.client_secret
 
-        try:
+        def _acquire_sync() -> Any:
             confidential_client_application = getattr(msal, "ConfidentialClientApplication")
-            app = confidential_client_application(
-                client_id=client_id,
-                authority=authority,
-                client_credential=client_credential,
-            )
-        except (TypeError, ValueError) as exc:
-            raise GraphCredentialError(f"Failed to configure Graph credentials: {exc}") from exc
+            try:
+                app = confidential_client_application(
+                    client_id=client_id,
+                    authority=authority,
+                    client_credential=client_credential,
+                )
+            except (TypeError, ValueError) as exc:
+                raise GraphCredentialError(f"Failed to configure Graph credentials: {exc}") from exc
+            return app.acquire_token_for_client(scopes=[_GRAPH_SCOPE])
 
         try:
-            result = await self._run_in_thread(app.acquire_token_for_client, scopes=[_GRAPH_SCOPE])
+            result = await self._run_in_thread(_acquire_sync)
+        except GraphCredentialError:
+            raise
         except OSError as exc:
             raise GraphTransientError(f"Transient Graph token acquisition failure: {exc}") from exc
         except Exception as exc:  # pragma: no cover - explicit third-party dependency boundary
+            if _is_requests_exception(exc):
+                raise GraphTransientError(f"Transient Graph token acquisition failure: {exc}") from exc
             raise GraphTokenAcquisitionError(f"Failed to acquire Graph token: {exc}") from exc
 
         if not isinstance(result, dict):

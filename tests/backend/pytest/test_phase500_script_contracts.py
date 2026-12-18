@@ -460,6 +460,8 @@ def test_prod_install_and_release_gates_assert_minimal_backend_artifact_contract
         assert "bootstrap_sso_user.py" in text
         assert "bootstrap_local_users.py" in text
         assert "identity_installation.py" in text
+        assert "identity_preflight.py" in text
+        assert "identity_restore.py" in text
         assert "local_recovery.py" in text
         assert "local_auth_keys.py" in text
         assert "revoke_refresh_sessions.py" in text
@@ -978,7 +980,7 @@ def test_runtime_verifier_does_not_stringify_unknown_payload_types(
 @pytest.mark.postgres
 @pytest.mark.asyncio
 async def test_runtime_verifier_reads_committed_postgres_job_history(
-    tmp_path, db_session
+    tmp_path, db_session, async_engine
 ):
     from uuid import uuid4
 
@@ -986,7 +988,7 @@ async def test_runtime_verifier_reads_committed_postgres_job_history(
 
     from app.models.scheduler_job_run import SchedulerJobRun
 
-    if db_session.bind.dialect.name != "postgresql":
+    if async_engine.dialect.name != "postgresql":
         pytest.skip("requires the isolated PostgreSQL test database")
     instant = datetime(
         2026, 10, 11, 3, 2, 3, 456789, tzinfo=timezone(timedelta(hours=2))
@@ -1013,7 +1015,7 @@ async def test_runtime_verifier_reads_committed_postgres_job_history(
     script.write_text(_runtime_verifier_python(), encoding="utf-8")
     database_file = tmp_path / "test_database_url"
     database_file.write_text(
-        db_session.bind.url.render_as_string(hide_password=False), encoding="utf-8"
+        async_engine.url.render_as_string(hide_password=False), encoding="utf-8"
     )
     database_file.chmod(0o600)
     process = None
@@ -2155,3 +2157,24 @@ def test_bootstrap_external_id_operator_contract_is_documented() -> None:
     ).lower()
     assert "bootstrap admin/cro external ids are distinct" in checklist_text
     assert "correspondence to the configured email/upn is verified" in checklist_text
+
+
+def test_rollback_and_prod_installers_preserve_workers_and_hardening_flags() -> None:
+    rollback_text = _script_text("rollback.sh")
+    assert 'api_workers="$(envfile_get "$BACKEND_ENV" "API_WORKERS" || true)"' in rollback_text
+    assert '--workers "$api_workers"' in rollback_text
+
+    backend_text = _script_text("install_backend.sh")
+    assert "--cap-drop ALL" in backend_text
+    assert "--pids-limit" in backend_text
+    assert "--stop-timeout 35" in backend_text
+    assert 'WEB_CONCURRENCY=${workers}' in backend_text
+
+    redis_text = _script_text("install_redis.sh")
+    assert "--cap-drop ALL" in redis_text
+    assert "--pids-limit" in redis_text
+    assert "--stop-timeout 35" in redis_text
+
+    redis_entrypoint = _read(REPO_ROOT / "docker" / "redis" / "entrypoint.sh")
+    assert '--maxmemory "${REDIS_MAXMEMORY:-256mb}"' in redis_entrypoint
+    assert '--maxmemory-policy "${REDIS_MAXMEMORY_POLICY:-volatile-ttl}"' in redis_entrypoint

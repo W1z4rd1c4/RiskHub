@@ -18,10 +18,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   sqlite-tests:
     name: Backend SQLite Regression
     runs-on: ubuntu-latest
+    timeout-minutes: 95
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,6 +43,7 @@ jobs:
             backend/requirements-runtime.txt
             backend/requirements-db.txt
             backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
 
       - name: Install backend dependencies
         working-directory: backend
@@ -47,11 +53,14 @@ jobs:
 
       - name: Run SQLite regression suite
         working-directory: backend
-        run: pytest -m "not postgres and not benchmark" -q
+        env:
+          COVERAGE_CORE: sysmon
+        run: pytest -m "not postgres and not benchmark" -q --cov=app --cov-report=term-missing --cov-fail-under=69
 
   postgres-tests:
     name: Backend Postgres Regression
     runs-on: ubuntu-latest
+    timeout-minutes: 35
 
     services:
       postgres:
@@ -60,11 +69,13 @@ jobs:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
           POSTGRES_DB: riskhub_test
+          POSTGRES_INITDB_ARGS: --nosync
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd pg_isready
-          --health-interval 10s
+          --health-interval 5s
           --health-timeout 5s
           --health-retries 5
 
@@ -83,6 +94,7 @@ jobs:
             backend/requirements-runtime.txt
             backend/requirements-db.txt
             backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
 
       - name: Install backend dependencies
         id: backend-install
@@ -126,7 +138,7 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test
         run: >-
-          pytest -q --strict-markers --no-cov
+          pytest -c pytest.ini -q --strict-markers --no-cov
           ../tests/backend/pytest/test_canonical_uuid4_sql.py
           ../tests/backend/pytest/test_governed_process_identity.py
 
@@ -135,7 +147,7 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test
         run: >-
-          pytest -q --strict-markers --no-cov
+          pytest -c pytest.ini -q --strict-markers --no-cov
           ../tests/backend/pytest/test_vendor_edit_apply.py
           ../tests/backend/pytest/test_asset_apply.py
           ../tests/backend/pytest/test_process_apply.py

@@ -2,6 +2,7 @@ import type { DashboardFilters } from '@/types/dashboard';
 
 export const dashboardKeys = {
     overviewRoot: () => ['dashboardOverview'] as const,
+    shellSummaryRoot: () => ['shellSummary'] as const,
     shellSummary: (
         userId: number | undefined,
         departmentId: number | null,
@@ -14,4 +15,5 @@ export const dashboardKeys = {
         filters.controlStatus,
         filters.controlForm,
     ] as const,
+    committeeSummary: () => ['dashboardCommitteeSummary'] as const,
 };

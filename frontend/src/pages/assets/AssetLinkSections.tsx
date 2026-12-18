@@ -19,6 +19,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
 import { useTranslation } from '@/i18n/hooks';
 import { closedListLabel, closedListOptions } from '@/lib/closedListLabels';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { assetApi } from '@/services/assetApi';
 import { logError } from '@/services/logger';
@@ -236,6 +237,7 @@ function AssetLinkSectionsContent({ access, asset, canManageLinks, onLinksChange
             queryClient.invalidateQueries({ queryKey: ictRegisterKeys.assetProcessLinks(asset.id) }),
             queryClient.invalidateQueries({ queryKey: ictRegisterKeys.assetAssetLinks(asset.id) }),
             queryClient.invalidateQueries({ queryKey: ictRegisterKeys.assetVendorLinks(asset.id) }),
+            invalidateCommitteeQueries(queryClient),
         ]);
         if (isCurrent()) await onLinksChanged?.();
     };

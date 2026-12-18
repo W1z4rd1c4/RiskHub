@@ -10,8 +10,12 @@ AGGREGATE_RATE_LIMIT_BUCKET = "aggregate"
 DEFAULT_RATE_LIMIT_BUCKET = "default"
 
 DEFAULT_RATE_LIMIT_RULES: dict[str, RateLimitRule] = {
+    "/api/oauth/authorize": (20, 60),
+    "/api/oauth/token": (60, 60),
+    "/api/v1/auth/connections/consent": (10, 60),
     "/api/v1/auth/config": (60, 60),
     "/api/v1/auth/login": (5, 60),
+    "/api/v1/auth/local": (30, 60),
     "/api/v1/auth/sso": (10, 60),
     "/api/v1/auth/demo-login": (10, 60),
     "/api/v1/auth/refresh": (10, 60),
@@ -67,9 +71,5 @@ def get_limit_for_path(limits: Mapping[str, RateLimitRule], path: str) -> RateLi
 
 def get_bucket_for_path(limits: Mapping[str, RateLimitRule], path: str) -> str:
     """Return a bounded endpoint-family bucket for any request path."""
-    patterns = [
-        pattern
-        for pattern in limits
-        if pattern != "default" and path.startswith(pattern)
-    ]
+    patterns = [pattern for pattern in limits if pattern != "default" and path.startswith(pattern)]
     return max(patterns, key=len) if patterns else DEFAULT_RATE_LIMIT_BUCKET

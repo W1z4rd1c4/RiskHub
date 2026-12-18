@@ -19,6 +19,7 @@ async def has_recent_deadline_notification(
     now: datetime,
     not_before: datetime | None = None,
     message_contains: str | None = None,
+    user_id: int | None = None,
 ) -> bool:
     now_utc = coerce_utc(now)
     if now_utc is None:
@@ -40,6 +41,8 @@ async def has_recent_deadline_notification(
         )
         .limit(1)
     )
+    if user_id is not None:
+        stmt = stmt.where(Notification.user_id == user_id)
     if message_contains is not None:
         stmt = stmt.where(Notification.message.contains(message_contains))
     existing = (await db.execute(stmt)).scalar_one_or_none()

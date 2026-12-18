@@ -39,7 +39,7 @@ describe('ExecutionLogModal result choice', () => {
 
     it('submits the chosen result and keeps the group a single selection', async () => {
         const onSuccess = vi.fn();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderInDataRouter(<ExecutionLogModal isOpen onClose={() => {}} controlId={9} controlName="Access review" onSuccess={onSuccess} />);
 
         await user.click(screen.getByRole('radio', { name: 'Failed' }));

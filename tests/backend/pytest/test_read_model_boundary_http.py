@@ -342,14 +342,14 @@ async def test_issue_population_mutants_fail_existing_dashboard_destination_orac
     if mutation == "department":
         original = implementation._load_scoped_issues
 
-        async def ignore_selection(db, current_user, *, department_id):
-            return await original(db, current_user, department_id=None)
+        async def ignore_selection(db, current_user, *, department_id, now=None):
+            return await original(db, current_user, department_id=None, now=now)
 
         monkeypatch.setattr(implementation, "_load_scoped_issues", ignore_selection)
     elif mutation == "active_exception":
-        monkeypatch.setattr(
-            implementation, "issue_has_active_approved_exception", lambda *args: False
-        )
+        from sqlalchemy import true
+
+        monkeypatch.setattr(implementation, "unsuppressed_issue_clause", lambda *args: true())
     else:
         original = implementation._build_issue_metrics_bundle
 

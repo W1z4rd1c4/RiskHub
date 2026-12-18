@@ -136,7 +136,7 @@ describe('ProdLoginPreviewPage', () => {
     it('renders the same SSO view as production and switches its copy locally', async () => {
         render(<ProdLoginPreviewPage />);
 
-        await userEvent.setup().click(screen.getByRole('button', { name: 'EN' }));
+        await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'EN' }));
 
         const copy = englishResources.auth.login_sso_prod;
         expect(screen.getByRole('heading', { level: 1, name: copy.title })).toBeInTheDocument();

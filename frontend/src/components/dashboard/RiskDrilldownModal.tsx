@@ -41,27 +41,29 @@ export function RiskDrilldownModal({ isOpen, onClose, probability, impact, riskT
     const { thresholds } = useRiskThresholds();
     const [risks, setRisks] = useState<RiskInCell[]>([]);
     const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [errorKey, setErrorKey] = useState<string | null>(null);
     const fetchRisks = useCallback(async () => {
         if (!isOpen) return;
 
         setIsLoading(true);
-        setError(null);
+        setErrorKey(null);
 
         try {
             const data = await dashboardApi.fetchRisksByCell(probability, impact, filters, riskType);
             setRisks(data);
         } catch (err) {
             logError('Error fetching risks:', err);
-            setError(t('errors.load_failed'));
+            setErrorKey('errors.load_failed');
         } finally {
             setIsLoading(false);
         }
-    }, [filters, impact, isOpen, probability, riskType, t]);
+    }, [filters, impact, isOpen, probability, riskType]);
 
     useEffect(() => {
         void fetchRisks();
     }, [fetchRisks]);
+
+    const error = errorKey ? t(errorKey) : null;
 
     const score = probability * impact;
     const getSeverityColor = () => {

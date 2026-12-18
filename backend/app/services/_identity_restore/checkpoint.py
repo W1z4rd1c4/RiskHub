@@ -164,13 +164,24 @@ async def capture_checkpoint(
         users=states,
         audit_references=[
             {
-                "id": row.id,
-                "created_at": instant(row.created_at),
-                "entity_type": str(row.entity_type),
-                "entity_id": row.entity_id,
-                "action": str(row.action),
-                "actor_id": row.actor_id,
+                "id": row_id,
+                "created_at": instant(created_at),
+                "entity_type": str(entity_type),
+                "entity_id": entity_id,
+                "action": str(action),
+                "actor_id": actor_id,
             }
-            for row in await db.scalars(select(ActivityLog).order_by(ActivityLog.id))
+            for row_id, created_at, entity_type, entity_id, action, actor_id in (
+                await db.execute(
+                    select(
+                        ActivityLog.id,
+                        ActivityLog.created_at,
+                        ActivityLog.entity_type,
+                        ActivityLog.entity_id,
+                        ActivityLog.action,
+                        ActivityLog.actor_id,
+                    ).order_by(ActivityLog.id)
+                )
+            ).all()
         ],
     )

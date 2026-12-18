@@ -14,7 +14,12 @@ from app.core.tokens import (
 )
 from app.db.session import get_db
 from app.schemas.auth import SsoExchangeRequest, SsoStartRequest, SsoStartResponse, TokenResponse
-from app.services._auth_session import resolve_sso_exchange, resolve_sso_start
+from app.services._auth_session import (
+    SessionCookiePlan,
+    apply_session_cookie_plan,
+    resolve_sso_exchange,
+    resolve_sso_start,
+)
 from app.services._auth_session_workflow import commit_sso_exchange
 
 from ._request_protection import validate_request_origin
@@ -28,11 +33,19 @@ router = APIRouter()
 logger = get_logger("auth.sso")
 
 
-def _sso_failure_response(failure, *, settings: Settings, clear_challenge_cookie: bool = False) -> JSONResponse:
+def _sso_failure_response(
+    failure,
+    *,
+    settings: Settings,
+    clear_challenge_cookie: bool = False,
+    cookie_plan: SessionCookiePlan | None = None,
+) -> JSONResponse:
     response = JSONResponse(
         status_code=int(failure.status_code),
         content={"detail": failure.detail, "code": failure.code},
     )
+    if cookie_plan is not None:
+        apply_session_cookie_plan(response=response, settings=settings, plan=cookie_plan)
     if clear_challenge_cookie:
         clear_sso_challenge_cookie(response, settings)
     return response
@@ -91,6 +104,9 @@ async def sso_exchange(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    if forbidden_response := validate_request_origin(request, settings):
+        return forbidden_response
+
     from app.api.v1.endpoints import auth as auth_pkg
 
     exchange = await resolve_sso_exchange(
@@ -106,6 +122,7 @@ async def sso_exchange(
             exchange.failure,
             settings=settings,
             clear_challenge_cookie=exchange.clear_challenge_cookie or exchange.failure.clear_challenge_cookie,
+            cookie_plan=exchange.outcome.cookie_plan,
         )
     user = exchange.user
     identity = exchange.identity
@@ -133,6 +150,7 @@ async def sso_exchange(
         settings=settings,
         session_expires_at=session_outcome.session_expires_at,
         post_login_redirect_to=exchange.post_login_redirect_to,
+        verified_entra=True,
     )
     await _issue_refresh_session(
         db=db,

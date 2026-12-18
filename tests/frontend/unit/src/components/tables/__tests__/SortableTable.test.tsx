@@ -87,7 +87,7 @@ describe('SortableTable — keyboard access (FR-P3-1, N18)', () => {
     it('sorts via keyboard activation of the header button (controlled)', async () => {
         const onSort = vi.fn();
         renderTable({ sortKey: null, sortDirection: null, onSort });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         const nameButton = screen.getByRole('button', { name: /name/i });
         nameButton.focus();
@@ -99,7 +99,7 @@ describe('SortableTable — keyboard access (FR-P3-1, N18)', () => {
 
     it('sorts data internally on header click when uncontrolled', async () => {
         renderTable();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         await user.click(screen.getByRole('button', { name: /score/i }));
 
@@ -123,7 +123,7 @@ describe('SortableTable — keyboard access (FR-P3-1, N18)', () => {
     it('retains row onClick as a mouse convenience', async () => {
         const onRowClick = vi.fn();
         renderTable({ onRowClick });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         await user.click(screen.getByText('Alpha'));
 
@@ -133,7 +133,7 @@ describe('SortableTable — keyboard access (FR-P3-1, N18)', () => {
     it('does not bubble the View-link click to the row onClick', async () => {
         const onRowClick = vi.fn();
         renderTable({ onRowClick, rowHref: (row) => `/rows/${row.id}`, rowLabel: (row) => row.name });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         await user.click(screen.getByRole('link', { name: 'View Alpha' }));
 
@@ -162,7 +162,7 @@ describe('SortableTable — keyboard access (FR-P3-1, N18)', () => {
                 <SortableTable data={rows} columns={withNestedButton} keyExtractor={(row) => row.id} onRowClick={onRowClick} />
             </MemoryRouter>,
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         await user.click(screen.getByText('Restore Bravo'));
         expect(onRestore).toHaveBeenCalledWith(2);
@@ -197,7 +197,7 @@ describe('SortableTable — error contract (FR-P3-3, N17, consumes #70)', () => 
     it('replaces the table with an alert block when a fetch fails with no data', async () => {
         const onRetry = vi.fn();
         renderTable({ data: [], isError: true, onRetry, emptyMessage: 'Nothing here' });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         expect(screen.getByRole('alert')).toBeInTheDocument();
         // A failed fetch MUST NOT render as "empty".
@@ -210,7 +210,7 @@ describe('SortableTable — error contract (FR-P3-3, N17, consumes #70)', () => 
     it('keeps stale rows and surfaces a retry banner when a refetch fails', async () => {
         const onRetry = vi.fn();
         renderTable({ data: rows, isError: true, onRetry });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         expect(screen.getByRole('alert')).toBeInTheDocument(); // banner
         expect(screen.getByText('Alpha')).toBeInTheDocument(); // last-good rows retained
@@ -255,7 +255,7 @@ describe('SortableTable — row activation (D14, AX-02)', () => {
     it('activates with Enter and Space from the keyboard', async () => {
         const onRowActivate = vi.fn();
         renderTable({ onRowActivate });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         const alpha = screen.getByRole('button', { name: 'Alpha' });
         alpha.focus();
@@ -276,7 +276,7 @@ describe('SortableTable — row activation (D14, AX-02)', () => {
             onRowActivate,
             getRowActions: (row) => <RowActionButton icon={Pencil} label={`Edit ${row.name}`} onClick={() => { onEdit(row); }} />,
         });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         await user.click(screen.getAllByText('note')[0]);
         expect(onRowActivate).toHaveBeenCalledTimes(1);

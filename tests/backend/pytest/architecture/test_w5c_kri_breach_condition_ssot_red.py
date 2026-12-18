@@ -61,17 +61,23 @@ def _has_raw_breach_or(tree: ast.Module) -> bool:
 
 
 def test_breach_condition_helper_is_defined_once() -> None:
-    definitions = [
-        path.resolve()
-        for path in (REPO_ROOT / "backend/app").rglob("*.py")
-        for node in ast.walk(ast.parse(path.read_text()))
-        if isinstance(node, ast.FunctionDef) and node.name == HELPER_NAME
-    ]
+    definitions = []
+    for path in (REPO_ROOT / "backend/app").rglob("*.py"):
+        source = path.read_text()
+        if HELPER_NAME not in source:
+            continue
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.FunctionDef) and node.name == HELPER_NAME:
+                definitions.append(path.resolve())
     assert definitions == [HELPER_MODULE], f"Expected one canonical breach function, found {definitions}"
 
 
 def _offenders(sources: dict[str, str]) -> list[str]:
-    return [name for name, source in sources.items() if _has_raw_breach_or(ast.parse(source))]
+    return [
+        name
+        for name, source in sources.items()
+        if "KeyRiskIndicator" in source and "lower_limit" in source and _has_raw_breach_or(ast.parse(source))
+    ]
 
 
 def test_only_population_module_composes_breach_predicate() -> None:

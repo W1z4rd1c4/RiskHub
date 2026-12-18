@@ -10,7 +10,7 @@ from app.services._ict_register_reference.asset_values import (
     ASSET_REGULATORY_EN_VALUES_BY_FIELD,
     WORKBOOK_ASSET_VALUE_TO_CODE_BY_FIELD,
 )
-from app.services._reporting.tabular import generate_tabular_csv
+from app.services._reporting.tabular import csv_export_headers, generate_tabular_csv
 
 AssetExportLocale = Literal["en", "cs"]
 
@@ -123,5 +123,5 @@ def render_asset_register_csv(rows: list[AssetRead], *, locale: AssetExportLocal
     return StreamingResponse(
         iter((content,)),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": "attachment; filename=assets.csv"},
+        headers=csv_export_headers("attachment; filename=assets.csv"),
     )

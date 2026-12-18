@@ -5,6 +5,7 @@ import { RouterProvider, createMemoryRouter, useLocation } from 'react-router-do
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
+import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import { RiskEditPage } from '@/pages/RiskEditPage';
 import { lookupApi } from '@/services/lookupApi';
 import { riskApi } from '@/services/riskApi';
@@ -35,21 +36,27 @@ function LocationProbe() {
     return <output data-testid="location">{`${location.pathname}${location.search}${location.hash}`}</output>;
 }
 
-function renderRiskEdit(returnTo: string) {
+function renderRiskEdit(returnTo: string, preloadedRisk?: Risk) {
     const queryClient = createTestQueryClient();
+    if (preloadedRisk) {
+        queryClient.setQueryData(entityDetailQueryKey('risk', undefined, preloadedRisk.id), preloadedRisk);
+    }
     const router = createMemoryRouter([
         { path: '/risks/:id/edit', element: <><RiskEditPage /><LocationProbe /></> },
         { path: '/risks/:id', element: <><ApprovalQueuedNotice /><LocationProbe /></> },
     ], { initialEntries: [`/risks/10/edit?return_to=${encodeURIComponent(returnTo)}`] });
-    return render(
-        <QueryClientProvider client={queryClient}>
-            <RouterProvider router={router} />
-        </QueryClientProvider>,
-    );
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <RouterProvider router={router} />
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 async function submitEdit() {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByTestId('risk-form-next-button'));
     await user.click(screen.getByTestId('risk-form-next-button'));
     await user.click(screen.getByTestId('risk-form-submit-button'));
@@ -57,6 +64,7 @@ async function submitEdit() {
 
 describe('RiskEditPage workflow navigation', () => {
     beforeEach(() => {
+        vi.clearAllMocks();
         vi.spyOn(riskApi, 'getRisk').mockResolvedValue(risk);
         vi.spyOn(riskApi, 'getRisks').mockResolvedValue({
             items: [], total: 0, offset: 0, limit: 100,
@@ -96,6 +104,31 @@ describe('RiskEditPage workflow navigation', () => {
                 `/risks/10?return_to=${encodeURIComponent(returnTo)}`,
             );
         });
+    });
+
+    it('reuses the shared risk detail cache on edit and updates and invalidates it on direct save', async () => {
+        const returnTo = '/risks';
+        const updatedRisk: Risk = {
+            ...risk,
+            name: 'Updated resilience risk',
+        };
+        vi.mocked(riskApi).updateRisk.mockResolvedValueOnce(updatedRisk);
+
+        const { queryClient } = renderRiskEdit(returnTo, risk);
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        await screen.findByTestId('risk-form-next-button');
+        expect(vi.spyOn(riskApi, 'getRisk')).not.toHaveBeenCalled();
+
+        await submitEdit();
+
+        await waitFor(() => {
+            expect(screen.getByTestId('location')).toHaveTextContent('/risks/10');
+        });
+        const detailKey = entityDetailQueryKey('risk', undefined, 10);
+        expect(queryClient.getQueryData<Risk>(detailKey)?.name).toBe('Updated resilience risk');
+        expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
     });
 
     it('returns an approval-queued edit to the risk with the pending notice and the validated list working set (D12)', async () => {

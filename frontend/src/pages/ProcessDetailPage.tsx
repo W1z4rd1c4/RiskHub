@@ -1,5 +1,6 @@
 import { governedReasonRequirement } from '@/lib/governedReasonRequirement';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Archive, ArchiveRestore } from 'lucide-react';
 
@@ -16,6 +17,7 @@ import { useAuthz } from '@/authz/useAuthz';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useFeedback } from '@/hooks/useFeedback';
 import { useTranslation, useFormat } from '@/i18n/hooks';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { processApi } from '@/services/processApi';
 import type { Process } from '@/types/process';
 
@@ -77,6 +79,7 @@ function DerivedCheckField({
 
 export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
     const navigate = useNavigate();
+    const queryClient = useContext(QueryClientContext);
     const authz = useAuthz();
     const { t } = useTranslation('processes');
     const { t: tCommon } = useTranslation('common');
@@ -136,6 +139,7 @@ export function ProcessDetailPage({ mode = 'view' }: ProcessDetailPageProps) {
                 {newHeader}
                 <ProcessForm
                     onSaved={(saved: Process) => {
+                        if (queryClient) void invalidateCommitteeQueries(queryClient);
                         feedback.success({ title: tCommon('success.created'), description: saved.l1_process });
                         void navigate(processDetailPath(saved.id));
                     }}

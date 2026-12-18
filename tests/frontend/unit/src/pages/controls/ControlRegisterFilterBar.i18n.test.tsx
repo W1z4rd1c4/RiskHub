@@ -33,7 +33,7 @@ describe('ControlRegisterFilterBar domain-status localization', () => {
         draftOption,
     ) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <ControlRegisterFilterBar

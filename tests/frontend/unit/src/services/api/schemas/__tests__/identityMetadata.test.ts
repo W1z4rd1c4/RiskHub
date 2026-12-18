@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { authConfigResponseSchema } from '@/services/api/schemas/auth';
+import {
+    authConfigResponseSchema,
+    authUserSchema,
+    logoutSuccessSchema,
+    ssoStartResponseSchema,
+} from '@/services/api/schemas/auth';
 import { accessUserCapabilitiesSchema } from '@/services/api/schemas/entities/identity';
 
 describe('identity metadata wire validation', () => {
@@ -28,6 +33,25 @@ describe('identity metadata wire validation', () => {
         };
         expect(accessUserCapabilitiesSchema.parse(actions)).toEqual(actions);
         expect(accessUserCapabilitiesSchema.safeParse({ ...actions, can_initiate_recovery: 'true' }).success).toBe(false);
+    });
+
+    it.each([Infinity, -Infinity, Number.NaN])('rejects non-finite numeric value %s in auth schemas', (nonFinite) => {
+        const validUser = {
+            id: 1,
+            email: 'user@example.test',
+            name: 'Test User',
+            role: 'employee',
+            role_display_name: 'Employee',
+            department_id: 2,
+            permissions: [],
+            effective_permissions: [],
+            access_scope: 'department',
+            scope_label: 'Department',
+        };
+        expect(authUserSchema.safeParse({ ...validUser, id: nonFinite }).success).toBe(false);
+        expect(authUserSchema.safeParse({ ...validUser, department_id: nonFinite }).success).toBe(false);
+        expect(ssoStartResponseSchema.safeParse({ nonce: 'n', state: 's', expires_in: nonFinite }).success).toBe(false);
+        expect(logoutSuccessSchema.safeParse({ message: 'ok', revoked_sessions: nonFinite }).success).toBe(false);
     });
 });
 

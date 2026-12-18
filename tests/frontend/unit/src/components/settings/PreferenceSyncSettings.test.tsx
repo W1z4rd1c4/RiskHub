@@ -68,7 +68,7 @@ describe('account preference synchronization', () => {
         const first = deferred();
         const second = deferred();
         saveThemeMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <ThemeProvider>
@@ -95,7 +95,7 @@ describe('account preference synchronization', () => {
 
     it('announces a failed theme write as Unsynced and supports Retry and Revert', async () => {
         saveThemeMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <ThemeProvider>
@@ -121,7 +121,7 @@ describe('account preference synchronization', () => {
 
     it('exposes the language choice as a named radio group with the selection and a hidden flag (GAP-C-15)', async () => {
         saveLanguageMock.mockResolvedValue(undefined);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <LanguageProvider>
@@ -147,7 +147,7 @@ describe('account preference synchronization', () => {
 
     it('uses the same truthful latest-intent states for language in Czech', async () => {
         saveLanguageMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <LanguageProvider>
@@ -186,7 +186,7 @@ describe('account preference synchronization', () => {
                 react: { useSuspense: false },
             });
         saveLanguageMock.mockResolvedValue(undefined);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <I18nextProvider i18n={instance}>
                 <LanguageProvider><LocalizationSettings /></LanguageProvider>
@@ -259,7 +259,7 @@ describe('account preference synchronization', () => {
                 resources: { en: englishResources },
                 react: { useSuspense: false },
             });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <I18nextProvider i18n={instance}>
@@ -291,7 +291,7 @@ describe('account preference synchronization', () => {
         const first = deferred();
         const second = deferred();
         saveLanguageMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const view = render(
             <LanguageProvider>
                 <LocalizationSettings />

@@ -74,7 +74,7 @@ describe('TabList / TabPanel', () => {
     });
 
     it('keeps exactly one tab in the Tab order (roving tabindex)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<Harness />);
         const tabs = screen.getAllByRole('tab');
         expect(tabs.map((tab) => tab.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
@@ -87,7 +87,7 @@ describe('TabList / TabPanel', () => {
     });
 
     it('moves and activates with arrows, Home and End, skipping disabled tabs', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onChange = vi.fn<(tab: string) => void>();
         renderWithoutProviders(<Harness onChange={onChange} />);
 
@@ -117,7 +117,7 @@ describe('TabList / TabPanel', () => {
     });
 
     it('activates on click', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<Harness />);
         await user.click(screen.getByRole('tab', { name: /History/ }));
         expect(screen.getByRole('tabpanel', { name: /History/ })).toHaveTextContent('history content');

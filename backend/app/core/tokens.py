@@ -202,11 +202,17 @@ def clear_refresh_cookie(response: Response, settings: Settings) -> None:
     session_settings = settings.session
     response.delete_cookie(
         key=get_refresh_cookie_name(settings),
+        httponly=True,
+        secure=not settings.debug,
+        samesite=session_settings.refresh_cookie_samesite,
         domain=session_settings.refresh_cookie_domain,
         path="/api/v1/auth",
     )
     response.delete_cookie(
         key=get_refresh_session_hint_cookie_name(),
+        httponly=False,
+        secure=not settings.debug,
+        samesite=session_settings.refresh_cookie_samesite,
         domain=session_settings.refresh_cookie_domain,
         path="/",
     )
@@ -217,6 +223,9 @@ def clear_sso_challenge_cookie(response: Response, settings: Settings) -> None:
     session_settings = settings.session
     response.delete_cookie(
         key=get_sso_challenge_cookie_name(),
+        httponly=True,
+        secure=not settings.debug,
+        samesite=session_settings.refresh_cookie_samesite,
         domain=session_settings.refresh_cookie_domain,
         path="/api/v1/auth",
     )

@@ -1397,3 +1397,135 @@ async def test_postgres_threat_resolution_serializes_requester_permission_remova
     assert approval_response.json()["status"] == "expired"
     await db_session.refresh(threat)
     assert threat.threat_steward_user_id == current_steward.id
+
+
+@pytest.mark.asyncio
+async def test_combined_threat_patch_queues_and_applies_full_delta_atomically(
+    client_factory,
+    db_session: AsyncSession,
+    test_department,
+    test_user_cro: User,
+    test_user_risk_manager: User,
+) -> None:
+    """Simultaneous name/description/notes + steward PATCH queues and applies the full delta atomically."""
+    await _seed_accountability_scenario(db_session)
+    current_steward = await _create_ciso(
+        db_session,
+        role=None,
+        name="Current Combined Steward",
+        email="current-combined-steward@test.local",
+        department_id=test_department.id,
+    )
+    proposed_steward = await _create_ciso(
+        db_session,
+        role=current_steward.role,
+        name="Proposed Combined Steward",
+        email="proposed-combined-steward@test.local",
+        department_id=test_department.id,
+    )
+    threat = Threat(
+        name="Original Threat Name",
+        category="availability",
+        description="Original Threat Description",
+        notes="Original Threat Notes",
+        threat_steward_user_id=current_steward.id,
+    )
+    db_session.add(threat)
+    await db_session.commit()
+
+    async with client_factory(user=test_user_cro) as requester:
+        submitted = await requester.patch(
+            f"/api/v1/threats/{threat.id}",
+            json={
+                "name": "Renamed Threat Name",
+                "description": "Updated Threat Description",
+                "notes": None,
+                "threat_steward_user_id": proposed_steward.id,
+                "request_reason": "Combined threat metadata and stewardship update",
+            },
+        )
+        detail = await requester.get(f"/api/v1/threats/{threat.id}")
+
+    assert submitted.status_code == 202, submitted.text
+    body = submitted.json()
+    assert body["pending_fields"] == ["description", "name", "notes", "threat_steward"]
+    assert body["pending_changes"] == {
+        "description": {
+            "old": "Original Threat Description",
+            "new": "Updated Threat Description",
+        },
+        "name": {"old": "Original Threat Name", "new": "Renamed Threat Name"},
+        "notes": {"old": "Original Threat Notes", "new": None},
+        "threat_steward": {
+            "old": "Current Combined Steward",
+            "new": "Proposed Combined Steward",
+        },
+    }
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["name"] == "Original Threat Name"
+    assert detail.json()["description"] == "Original Threat Description"
+    assert detail.json()["notes"] == "Original Threat Notes"
+    assert detail.json()["pending_change"]["before"] == {
+        "description": "Original Threat Description",
+        "name": "Original Threat Name",
+        "notes": "Original Threat Notes",
+        "threat_steward": "Current Combined Steward",
+    }
+    assert detail.json()["pending_change"]["after"] == {
+        "description": "Updated Threat Description",
+        "name": "Renamed Threat Name",
+        "notes": None,
+        "threat_steward": "Proposed Combined Steward",
+    }
+
+    await db_session.refresh(threat)
+    assert threat.name == "Original Threat Name"
+    assert threat.description == "Original Threat Description"
+    assert threat.notes == "Original Threat Notes"
+    assert threat.threat_steward_user_id == current_steward.id
+    assert threat.governance_version == 1
+
+    async with client_factory(user=test_user_risk_manager) as approver:
+        queue = await approver.get("/api/v1/approvals?status=pending")
+        assert queue.status_code == 200, queue.text
+        assert any(
+            row["id"] == body["approval_id"] for row in queue.json()["items"]
+        )
+        approved = await approver.post(
+            f"/api/v1/approvals/{body['approval_id']}/approve",
+            json={"resolution_notes": "Approve combined Threat delta"},
+        )
+
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+    await db_session.refresh(threat)
+    assert threat.name == "Renamed Threat Name"
+    assert threat.description == "Updated Threat Description"
+    assert threat.notes is None
+    assert threat.threat_steward_user_id == proposed_steward.id
+    assert threat.governance_version == 2
+
+    # Rejection preserves every field in a combined PATCH.
+    async with client_factory(user=test_user_cro) as requester:
+        second = await requester.patch(
+            f"/api/v1/threats/{threat.id}",
+            json={
+                "name": "Rejected Threat Name",
+                "description": "Rejected Description",
+                "threat_steward_user_id": current_steward.id,
+                "request_reason": "Verify rejection keeps all fields unchanged",
+            },
+        )
+    assert second.status_code == 202, second.text
+    async with client_factory(user=test_user_risk_manager) as approver:
+        rejected = await approver.post(
+            f"/api/v1/approvals/{second.json()['approval_id']}/reject",
+            json={"resolution_notes": "Reject combined Threat delta"},
+        )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["status"] == "rejected"
+    await db_session.refresh(threat)
+    assert threat.name == "Renamed Threat Name"
+    assert threat.description == "Updated Threat Description"
+    assert threat.threat_steward_user_id == proposed_steward.id
+    assert threat.governance_version == 2

@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useTranslation } from '@/i18n/hooks';
 import { closedListOptions } from '@/lib/closedListLabels';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { ictRegisterKeys } from '@/lib/queryKeys';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useFeedback } from '@/hooks/useFeedback';
@@ -185,7 +186,10 @@ export function VendorSubOutsourcingSection({
     );
 
     const refreshEntries = async () => {
-        await queryClient.invalidateQueries({ queryKey: ictRegisterKeys.vendorSubOutsourcing(vendorId) });
+        await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ictRegisterKeys.vendorSubOutsourcing(vendorId) }),
+            invalidateCommitteeQueries(queryClient),
+        ]);
     };
 
     const handleMutationError = (mutationError: unknown) => {

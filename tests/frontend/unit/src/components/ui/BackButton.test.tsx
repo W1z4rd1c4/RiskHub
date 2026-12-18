@@ -35,7 +35,7 @@ describe('BackButton (to)', () => {
     });
 
     it('navigates to the destination with the keyboard (Enter)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderAtDetail(<BackButton to="/risks" label="Back to risks" />);
         await user.tab();
         expect(screen.getByRole('link', { name: 'Back to risks' })).toHaveFocus();
@@ -59,7 +59,7 @@ describe('BackButton (onClick)', () => {
     });
 
     it('activates with Enter and Space', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         renderWithoutProviders(<BackButton onClick={onClick} label="Back to Vendor A" />);
         await user.tab();

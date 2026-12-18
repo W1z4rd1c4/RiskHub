@@ -1,5 +1,4 @@
 import type { MouseEvent } from 'react';
-import { motion } from 'framer-motion';
 import { BarChart3, BookOpen, Building2, Calendar, ShieldAlert, User } from 'lucide-react';
 
 import { UserAvatar } from '@/components/access/UserAvatar';
@@ -7,7 +6,7 @@ import { LinkManagementDialog } from '@/components/LinkManagementDialog';
 import { RiskQuickViewModal } from '@/components/RiskQuickViewModal';
 import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, MotionCard } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { InlineMessage } from '@/components/ui/inline-message';
 import { RelatedRecordSummary, type RelatedRecordMetadataItem } from '@/components/ui/related-record-summary';
 import { AccessDeniedState, EmptyState, ErrorState, LoadingState } from '@/components/ui/state';
@@ -91,17 +90,6 @@ function LinkedRiskCard({
     );
 }
 
-// #191: the summary cards enter together; no per-card stagger.
-const container = {
-    hidden: { opacity: 1 },
-    show: { opacity: 1 },
-};
-
-const item = {
-    hidden: { opacity: 1, y: 20 },
-    show: { opacity: 1, y: 0 },
-};
-
 export function ControlDetailOverviewTab({
     control,
     t,
@@ -126,13 +114,8 @@ export function ControlDetailOverviewTab({
 }: ControlDetailOverviewTabProps) {
     return (
         <DetailSectionStack testId="control-overview-sections">
-            <motion.div
-                variants={container}
-                initial={false}
-                animate="show"
-                className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
-            >
-                <MotionCard variants={item} className="flex flex-col">
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                <Card className="flex flex-col">
                     <CardHeader icon={BarChart3} title={t('controls:detail.standard_configuration')} divider />
 
                     <div className="space-y-4">
@@ -156,9 +139,9 @@ export function ControlDetailOverviewTab({
                             <span className="text-foreground font-bold text-sm">{formatControlForm(control.control_form, (key, fallback) => t(key, { defaultValue: fallback }))}</span>
                         </div>
                     </div>
-                </MotionCard>
+                </Card>
 
-                <MotionCard variants={item} className="flex flex-col">
+                <Card className="flex flex-col">
                     <CardHeader icon={User} title={t('controls:detail.ownership_responsibility')} divider />
 
                     <div className="space-y-5">
@@ -184,9 +167,9 @@ export function ControlDetailOverviewTab({
                             </div>
                         </div>
                     </div>
-                </MotionCard>
+                </Card>
 
-                <MotionCard variants={item} className="flex flex-col">
+                <Card className="flex flex-col">
                     <CardHeader icon={BookOpen} title={t('controls:detail.methodology_source')} divider />
 
                     <div className="space-y-4">
@@ -203,8 +186,8 @@ export function ControlDetailOverviewTab({
                             </p>
                         </div>
                     </div>
-                </MotionCard>
-            </motion.div>
+                </Card>
+            </div>
 
             <Card>
                 <CardHeader

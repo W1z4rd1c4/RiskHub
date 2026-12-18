@@ -46,7 +46,7 @@ describe('RegisterListToolbar public contract', () => {
     });
 
     it('shows the visible Add filter control focus when keyboard focus reaches its native selector', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderToolbar();
         const lifecycle = screen.getByRole('button', { name: 'Lifecycle' });
         const addFilter = screen.getByRole('combobox', { name: 'Add filter' });
@@ -61,7 +61,7 @@ describe('RegisterListToolbar public contract', () => {
     });
 
     it('keeps active chips visible when fields are hidden and expands on adding a filter', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderToolbar();
         const toggle = screen.getByRole('button', { name: 'Hide filter fields' });
         await user.click(toggle);

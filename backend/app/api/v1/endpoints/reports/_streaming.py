@@ -63,5 +63,9 @@ def _stream_binary(
     return StreamingResponse(
         iter((content_bytes,)),
         media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{_get_filename(filename_base, ext, as_of_date)}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{_get_filename(filename_base, ext, as_of_date)}"',
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+        },
     )

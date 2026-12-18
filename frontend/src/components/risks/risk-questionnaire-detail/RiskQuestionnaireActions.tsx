@@ -8,6 +8,7 @@ import type { TranslateFn } from './questionnairePresentation';
 interface RiskQuestionnaireActionsProps {
     canSaveDraft: boolean;
     canSubmitQuestionnaire: boolean;
+    isBusy?: boolean;
     isEditable: boolean;
     onClose: () => void;
     onSave: () => void;
@@ -20,6 +21,7 @@ interface RiskQuestionnaireActionsProps {
 export function RiskQuestionnaireActions({
     canSaveDraft,
     canSubmitQuestionnaire,
+    isBusy = false,
     isEditable,
     onClose,
     onSave,
@@ -28,6 +30,8 @@ export function RiskQuestionnaireActions({
     submitting,
     t,
 }: RiskQuestionnaireActionsProps) {
+    const actionsDisabled = isBusy || saving || submitting;
+
     return (
         <DialogFooter
             className="flex-wrap"
@@ -35,7 +39,7 @@ export function RiskQuestionnaireActions({
                 <span className="text-xs text-muted-foreground">{t('risks:questionnaire.readonly_hint')}</span>
             ) : undefined}
         >
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isBusy}>
                 {t('common:actions.close')}
             </Button>
             {isEditable && canSaveDraft && (
@@ -43,7 +47,7 @@ export function RiskQuestionnaireActions({
                     type="button"
                     variant="outline"
                     onClick={onSave}
-                    disabled={saving || submitting}
+                    disabled={actionsDisabled}
                     isLoading={saving}
                 >
                     {saving ? null : <Save aria-hidden="true" />}
@@ -55,7 +59,7 @@ export function RiskQuestionnaireActions({
                     type="button"
                     variant="accent"
                     onClick={onSubmit}
-                    disabled={saving || submitting}
+                    disabled={actionsDisabled}
                     isLoading={submitting}
                 >
                     {submitting ? null : <Send aria-hidden="true" />}

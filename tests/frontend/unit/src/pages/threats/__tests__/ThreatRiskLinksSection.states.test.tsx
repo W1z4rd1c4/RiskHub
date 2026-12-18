@@ -1,6 +1,7 @@
 import type { threatApi as actualThreatApi } from '@/services/threatApi';
 import type { riskApi as actualRiskApi } from '@/services/riskApi';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -44,7 +45,7 @@ const threat: Threat = {
 };
 
 function renderSection() {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={queryClient}>
             <MemoryRouter>

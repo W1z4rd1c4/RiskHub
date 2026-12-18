@@ -26,7 +26,7 @@ describe('LinkedItemList', () => {
 
 describe('LinkRemoveButton', () => {
     it('is named after the removed record, never "button" or a bare title (AX-01, GAP-C-04)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         render(<LinkRemoveButton name="Payroll" onClick={onClick} testId="remove-payroll" />);
 
@@ -37,7 +37,7 @@ describe('LinkRemoveButton', () => {
     });
 
     it('stays focusable but inert and explains why when a reason is given', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         render(<LinkRemoveButton name="Payroll" onClick={onClick} disabledReason="A governed change is pending." />);
 

@@ -113,7 +113,7 @@ describe('dashboard widget error states', () => {
         ['breach', () => getBreachesMock, () => <KRIBreachWidget />],
         ['status', () => getOverdueMock, () => <KRIStatusWidget />],
     ] as const)('retries the %s widget in place: Retry keeps focus, stays busy, then shows the data (#191)', async (_name, failing, widget) => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let settle: (value: unknown[]) => void = () => undefined;
         failing().mockRejectedValueOnce(new Error('unavailable'));
         failing().mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
@@ -140,7 +140,7 @@ describe('dashboard widget error states', () => {
         ['breach', 'kri.breaches_load_failed', () => [getBreachesMock], () => [getOverdueMock, getDueSoonMock]],
         ['status', 'kri.status_load_failed', () => [getOverdueMock, getDueSoonMock], () => [getBreachesMock]],
     ] as const)('scopes the %s widget Retry to its own requests: the sibling widget is not refetched (#191, C2-P3)', async (_name, failedTitle, own, sibling) => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         own()[0].mockRejectedValueOnce(new Error('unavailable'));
 
         render(

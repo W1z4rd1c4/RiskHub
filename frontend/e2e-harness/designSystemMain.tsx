@@ -15,7 +15,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { Archive, FileText, Pencil, Shield, Trash2 } from 'lucide-react';
 
 import '@/index.css';
-import i18n, { normalizeSupportedLanguage } from '@/i18n';
+import i18n, { i18nInitPromise, namespaces, normalizeSupportedLanguage } from '@/i18n';
 
 import { ConfirmDialog, type ConfirmIntent } from '@/components/ConfirmDialog';
 import { AuthFrame } from '@/components/layout/AuthFrame';
@@ -63,7 +63,9 @@ document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark
 document.documentElement.lang = locale;
 // The public, signed-out context has no stored app theme, so AuthFrame follows the OS scheme.
 if (view === 'auth-frame') localStorage.removeItem(THEME_KEY);
+await i18nInitPromise;
 await i18n.changeLanguage(locale);
+await i18n.loadNamespaces([...namespaces]);
 
 const noop = () => undefined;
 const BUTTON_VARIANTS: readonly ButtonVariant[] = [

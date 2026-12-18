@@ -39,6 +39,14 @@ ROUTES = {
     "/api/v1/readyz": 200,
     "/favicon.svg": 200,
     "/nginx-health": 200,
+    "/api/v1/auth/connections": 401,
+    "/api/v1/admin/ai-integration": 401,
+    "/api/oauth/authorize": 400,
+    "/api/oauth/token": 405,
+    "/.well-known/oauth-authorization-server": 404,
+    "/.well-known/oauth-protected-resource": 404,
+    "/.well-known/oauth-protected-resource/mcp": 404,
+    "/mcp": 404,
 }
 LEVELS = ("Informational", "Low", "Medium", "High")
 
@@ -47,10 +55,10 @@ def check_headers(path: str, headers: HTTPMessage) -> list[str]:
     """Keep repeated fields separate. A dict would silently discard duplicates."""
     errors = []
     expected = dict(EXPECTED_HEADERS)
-    if path.startswith("/api/"):
+    if path.startswith(("/api/", "/.well-known/oauth-")):
         expected["content-security-policy"] = API_CSP
         expected["cross-origin-resource-policy"] = "same-origin"
-    if path.startswith("/api/v1/auth/"):
+    if path.startswith(("/api/v1/auth/", "/api/v1/admin/ai-integration", "/api/oauth/", "/.well-known/oauth-")):
         expected.update({"referrer-policy": "no-referrer", "cache-control": "no-store"})
     elif path == "/favicon.svg":
         expected["cache-control"] = "public, immutable, max-age=31536000"
@@ -80,6 +88,8 @@ def check_headers(path: str, headers: HTTPMessage) -> list[str]:
             errors.append("expected a Secure HttpOnly SameSite cookie and matching CSRF response header")
     elif "x-csrf-token" in headers:
         errors.append("unexpected CSRF value outside the seed endpoint")
+    if path != CSRF_PATH and ("set-cookie" in headers or "location" in headers):
+        errors.append("unexpected cookie or redirect from anonymous check")
     return errors
 
 

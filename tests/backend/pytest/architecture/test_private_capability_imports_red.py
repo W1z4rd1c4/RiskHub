@@ -51,7 +51,10 @@ def test_private_capability_imports_do_not_bypass_public_facade() -> None:
     offenders: list[str] = []
 
     for path in _scanned_files():
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        source = path.read_text(encoding="utf-8")
+        if "_authorization_capabilities" not in source:
+            continue
+        tree = ast.parse(source, filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.ImportFrom):
                 continue

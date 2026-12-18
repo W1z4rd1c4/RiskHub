@@ -59,7 +59,7 @@ export function useRisksPageState(
     language: SupportedLanguage = 'en',
 ) {
     const departmentScope = useDepartmentRegisterScope();
-    const { thresholds } = useRiskThresholds();
+    const { thresholds, isLoading: isThresholdsLoading } = useRiskThresholds();
     const { t } = useTranslation('risks');
     const workingSet = useRegisterUrlWorkingSet(riskUrlOptions);
     const { currentPage, debouncedSearch, filters, selectedGroupValue: groupValue, sort, viewMode, writeUrl } = workingSet;
@@ -81,7 +81,6 @@ export function useRisksPageState(
             : filters;
         return {
             ...buildRiskRegisterListParams({
-                criticalMinNetScore: thresholds.critical,
                 currentPage,
                 filters: effectiveFilters,
                 groupValue,
@@ -93,10 +92,25 @@ export function useRisksPageState(
             ...apiSemanticFilters,
             department_id: departmentScope?.departmentId,
         };
-    }, [currentPage, debouncedSearch, departmentScope?.departmentId, filters, groupValue, semanticFilters, sort, thresholds.critical, viewMode]);
+    }, [currentPage, debouncedSearch, departmentScope?.departmentId, filters, groupValue, semanticFilters, sort, viewMode]);
     const listParams = useStableRegisterRequestParams(requestParams);
+    const loadedThresholdsKey = isThresholdsLoading
+        ? null
+        : `${thresholds.medium}|${thresholds.high}|${thresholds.critical}`;
+    const [thresholdTracker, setThresholdTracker] = useState(() => ({
+        key: loadedThresholdsKey,
+        revision: 0,
+    }));
+    let thresholdRevision = thresholdTracker.revision;
+    if (loadedThresholdsKey !== null && loadedThresholdsKey !== thresholdTracker.key) {
+        const nextRevision = thresholdTracker.key === null
+            ? thresholdTracker.revision
+            : thresholdTracker.revision + 1;
+        thresholdRevision = nextRevision;
+        setThresholdTracker({ key: loadedThresholdsKey, revision: nextRevision });
+    }
     const configuredRangeIdentity = filters.risk_level || filters.critical
-        ? [thresholds.medium, thresholds.high, thresholds.critical]
+        ? thresholdRevision
         : null;
     const { queryIdentity, getExportParams } = useCommittedRegisterQuery(listParams, commitQueryIdentity, configuredRangeIdentity);
     const runRowRestore = useRestoreWithFeedback(queryIdentity);

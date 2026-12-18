@@ -182,6 +182,13 @@ async def authorize_access_update_fields(
     if lifecycle_update and not is_platform_admin(current_user):
         raise AuthorizationError("Only Admin can change user active status")
 
+    if (manager_id := update_data.get("manager_id")) is not None:
+        manager = await db.scalar(
+            build_access_users_query(current_user).with_only_columns(User.id).where(User.id == manager_id)
+        )
+        if manager is None:
+            raise ValidationError("Invalid manager")
+
     if "role_id" not in update_data or update_data["role_id"] == target_user.role_id:
         return None
 

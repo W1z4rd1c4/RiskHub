@@ -65,7 +65,7 @@ describe('InlineMessage', () => {
 
     it('renders a named, keyboard-operable dismiss button', async () => {
         const onDismiss = vi.fn();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(
             <InlineMessage tone="success" onDismiss={onDismiss}>
                 Saved

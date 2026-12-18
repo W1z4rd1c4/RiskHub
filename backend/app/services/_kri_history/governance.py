@@ -7,7 +7,7 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError, ValidationError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.models import KeyRiskIndicator, User
 from app.models.kri_history import KRIValueHistory
 from app.schemas.approval_request import ApprovalQueuedResponse
@@ -182,6 +182,29 @@ async def _create_kri_history_correction_approval(
     )
 
 
+def _has_wildcard_superuser_permission(user: User) -> bool:
+    role = getattr(user, "role", None)
+    for rp in getattr(role, "permissions", None) or []:
+        perm = getattr(rp, "permission", None)
+        if perm is not None and perm.resource == "*" and perm.action == "*":
+            return True
+    return False
+
+
+def _can_bypass_history_correction_approval(current_user: User, scenario_policy) -> bool:
+    if not scenario_policy.requires_approval:
+        return True
+    if not approval_privilege_tier(current_user).is_privileged:
+        return False
+    approver_roles = scenario_policy.approver_roles or []
+    if not approver_roles:
+        return True
+    role_name = getattr(getattr(current_user, "role", None), "name", None)
+    if role_name in approver_roles:
+        return True
+    return _has_wildcard_superuser_permission(current_user) and "cro" in approver_roles
+
+
 async def correct_kri_history_governance(
     *,
     db: AsyncSession,
@@ -190,14 +213,27 @@ async def correct_kri_history_governance(
     data: KRIHistoryEdit,
     current_user: User,
 ) -> KRIHistoryEntry | ApprovalQueuedResponse:
+    from uuid import uuid4
+
+    from app.core import activity_logger
+    from app.core.audit.kri import kri_updated
     from app.services._kri_history.service import KRIHistoryService
     from app.services.approval_scenario_policy import load_approval_scenario_policy
+    from app.services.outbox.payloads import KriBreachDetectedPayload
+    from app.services.outbox.store import OutboxService
 
+    from .direct_application import _kri_breach_transition
     from .loading import _load_kri_with_risk_or_404
-    from .workflow import ensure_can_request_history_correction
+    from .workflow import ensure_can_request_history_correction, is_kri_or_parent_risk_archived
 
     kri = await _load_kri_with_risk_or_404(db, kri_id, for_update=True)
     await ensure_can_request_history_correction(db, current_user, kri)
+    if is_kri_or_parent_risk_archived(kri):
+        raise ConflictError(
+            "Cannot correct history for archived KRI"
+            if kri.is_archived
+            else "Cannot correct history for KRI of archived risk"
+        )
 
     entry = (
         await db.execute(
@@ -212,19 +248,96 @@ async def correct_kri_history_governance(
         "kri_history_correction",
         default_roles=["cro"],
     )
-    if approval_privilege_tier(current_user).is_privileged or not scenario_policy.requires_approval:
+    if _can_bypass_history_correction_approval(current_user, scenario_policy):
         try:
+            mutation_snapshot = capture_kri_value_mutation_snapshot(kri)
+            previous_transition = (
+                _kri_breach_transition(
+                    value=mutation_snapshot.current_value,
+                    lower_limit=kri.lower_limit,
+                    upper_limit=kri.upper_limit,
+                )
+                if mutation_snapshot.current_value is not None
+                else None
+            )
             updated_entry = await KRIHistoryService.apply_history_correction(
                 db=db,
                 entry_id=entry_id,
                 new_value=data.value,
                 corrected_by_id=current_user.id,
             )
+            kri_changes = build_kri_value_mutation_changes(kri, mutation_snapshot)
+            if kri_changes:
+                await kri_updated(
+                    db,
+                    actor=current_user,
+                    kri=kri,
+                    changes=kri_changes,
+                    description="Updated via direct history correction",
+                    log_activity_func=activity_logger.log_activity,
+                )
+            if "current_value" in kri_changes and kri.current_value is not None:
+                breach_msg = describe_kri_limit_breach(
+                    value=kri.current_value,
+                    lower_limit=kri.lower_limit,
+                    upper_limit=kri.upper_limit,
+                )
+                new_transition = _kri_breach_transition(
+                    value=kri.current_value,
+                    lower_limit=kri.lower_limit,
+                    upper_limit=kri.upper_limit,
+                )
+                if breach_msg is not None and new_transition is not None and new_transition != previous_transition:
+                    period_context = f"for period ending {updated_entry.period_end.isoformat()}"
+                    recipients: list[tuple[int, str, str]] = []
+                    if kri.reporting_owner_id:
+                        recipients.append(
+                            (
+                                kri.reporting_owner_id,
+                                "KRI Breach Detected",
+                                f"KRI '{kri.metric_name}' breached limits {period_context}! {breach_msg}",
+                            )
+                        )
+                    if kri.risk and kri.risk.owner_id and kri.risk.owner_id != kri.reporting_owner_id:
+                        recipients.append(
+                            (
+                                kri.risk.owner_id,
+                                "Risk KRI Breach",
+                                (
+                                    f"KRI for your risk '{kri.risk.risk_id_code}' breached limits "
+                                    f"{period_context}! {breach_msg}"
+                                ),
+                            )
+                        )
+                    correction_nonce = uuid4().hex
+                    for recipient_user_id, title, message in recipients:
+                        await OutboxService.enqueue(
+                            db,
+                            event_type="kri.breach_detected",
+                            aggregate_type="kri",
+                            aggregate_id=kri.id,
+                            idempotency_key=(
+                                f"kri.breach.correction:{kri.id}:{updated_entry.period_end.isoformat()}:"
+                                f"{recipient_user_id}:{new_transition}:{correction_nonce}"
+                            ),
+                            payload=KriBreachDetectedPayload(
+                                kri_id=kri.id,
+                                recipient_user_id=recipient_user_id,
+                                period_end=updated_entry.period_end,
+                                breach_transition=new_transition,
+                                title=title,
+                                message=message,
+                            ),
+                        )
             await db.commit()
             await db.refresh(updated_entry)
             return KRIHistoryEntry.model_validate(updated_entry)
         except ValueError as exc:
+            await db.rollback()
             raise ValidationError(str(exc)) from exc
+        except Exception:
+            await db.rollback()
+            raise
 
     return await _create_kri_history_correction_approval(
         db,

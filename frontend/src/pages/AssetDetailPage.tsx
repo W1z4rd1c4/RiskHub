@@ -1,5 +1,6 @@
 import { governedReasonRequirement } from '@/lib/governedReasonRequirement';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Archive, ArchiveRestore } from 'lucide-react';
 
@@ -15,6 +16,7 @@ import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { useFeedback } from '@/hooks/useFeedback';
 import { useTranslation, useFormat } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { assetApi } from '@/services/assetApi';
 import type { Asset } from '@/types/asset';
 import { DetailEditButton } from '@/pages/detail/DetailEditButton';
@@ -53,6 +55,7 @@ interface AssetDetailPageProps {
 
 export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
     const navigate = useNavigate();
+    const queryClient = useContext(QueryClientContext);
     const { t } = useTranslation('assets');
     const { t: tCommon } = useTranslation('common');
     const format = useFormat();
@@ -112,6 +115,7 @@ export function AssetDetailPage({ mode = 'view' }: AssetDetailPageProps) {
                 {newHeader}
                 <AssetForm
                     onSaved={(saved: Asset) => {
+                        if (queryClient) void invalidateCommitteeQueries(queryClient);
                         feedback.success({ title: tCommon('success.created'), description: saved.name });
                         void navigate(assetDetailPath(saved.id));
                     }}

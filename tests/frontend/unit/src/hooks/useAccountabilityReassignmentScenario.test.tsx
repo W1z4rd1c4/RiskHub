@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,9 +15,7 @@ vi.mock('@/services/riskHubApi', () => ({
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
 
 function wrapper({ children }: { children: ReactNode }) {
-    const client = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-    });
+    const client = createTestQueryClient();
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 

@@ -147,7 +147,7 @@ describe('AccessEditModal', () => {
         render(<AccessEditModal isOpen nativeLifecycle user={makeAccessUser({ capabilities: {
             ...makeAccessUser().capabilities, can_request_password_reset: true,
         } })} onSaved={onSaved} onClose={onClose} />);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const reset = await screen.findByRole('button', { name: /send password reset link/i });
         await waitFor(() => expect(reset).toBeEnabled());
         await user.click(reset);
@@ -190,7 +190,7 @@ describe('AccessEditModal', () => {
             />
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const [nameInput, emailInput] = await screen.findAllByRole('textbox');
 
         expect(accessApiMocks.listAccessRoles).toHaveBeenCalledTimes(1);
@@ -243,7 +243,7 @@ describe('AccessEditModal', () => {
             />
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const [nameInput, emailInput] = await screen.findAllByRole('textbox');
 
         await user.clear(nameInput);
@@ -286,7 +286,7 @@ describe('AccessEditModal', () => {
             />
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const [, emailInput] = await screen.findAllByRole('textbox');
         await user.clear(emailInput);
         await user.type(emailInput, 'duplicate@riskhub.test');
@@ -346,7 +346,7 @@ describe('AccessEditModal', () => {
             />
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await screen.findByText('Employee');
         expect(screen.queryByDisplayValue('Original User')).not.toBeInTheDocument();
         expect(screen.queryByDisplayValue('user@riskhub.test')).not.toBeInTheDocument();
@@ -394,7 +394,7 @@ describe('AccessEditModal', () => {
             />
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const roleGroup = await screen.findByRole('radiogroup', { name: /role/i });
         const employee = within(roleGroup).getByRole('radio', { name: 'Employee' });
         const head = within(roleGroup).getByRole('radio', { name: 'Department Head' });
@@ -471,7 +471,7 @@ describe('AccessEditModal', () => {
         const name = await screen.findByLabelText(/full name/i);
         expect(screen.getByLabelText(/email address/i)).toBeDisabled();
         expect(screen.getByText(/Users change their recovery email in Account security/)).toBeInTheDocument();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.clear(name);
         await user.type(name, 'Verified native user');
         await user.click(screen.getByRole('button', { name: /save/i }));

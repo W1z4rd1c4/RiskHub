@@ -27,6 +27,10 @@ def create_redis_client(settings: Settings) -> Redis:
         section.redis_url,
         max_connections=section.max_connections,
         timeout=section.pool_timeout_seconds,
+        socket_connect_timeout=section.pool_timeout_seconds,
+        socket_timeout=section.pool_timeout_seconds,
+        health_check_interval=30,
+        retry_on_timeout=False,
         decode_responses=True,
     )
     return Redis.from_pool(pool)

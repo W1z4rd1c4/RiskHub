@@ -1,7 +1,8 @@
 import { anything } from '@test/matchers';
 import type * as MockprocessApiModule from '@/services/processApi';
 import type * as MocklookupApiModule from '@/services/lookupApi';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router-dom';
@@ -129,7 +130,7 @@ const protectedProcess: Process = {
 function renderForm(process: Process = protectedProcess) {
     const onSaved = vi.fn();
     const onApprovalQueued = vi.fn();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([{
         path: '*',
         element: (
@@ -178,7 +179,7 @@ function NavigatingProcessEdit() {
 }
 
 function renderNavigatingProcessEdit() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([
         { path: '/processes/89/edit', element: <NavigatingProcessEdit /> },
         { path: '/processes/89', element: <p>Process detail</p> },
@@ -203,7 +204,7 @@ function NavigatingProcessCreate() {
 }
 
 function renderNavigatingProcessCreate() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([
         { path: '/processes/new', element: <NavigatingProcessCreate /> },
         { path: '/processes', element: <p>Processes</p> },
@@ -235,7 +236,7 @@ describe('ProcessForm governed edit workflow', () => {
 
     describe('dirty task protection (#158)', () => {
         it('guards a create draft and becomes clean after an exact semantic revert', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const router = renderNavigatingProcessCreate();
             const name = screen.getByTestId('process-form-l1-process');
 
@@ -253,7 +254,7 @@ describe('ProcessForm governed edit workflow', () => {
         });
 
         it('prompts for a normalized edit and becomes clean after a semantic revert', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const router = renderNavigatingProcessEdit();
             const name = screen.getByTestId('process-form-l1-process');
 
@@ -272,7 +273,7 @@ describe('ProcessForm governed edit workflow', () => {
         });
 
         it('keeps a rejected edit dirty', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             mockUpdateProcess.mockRejectedValue(new Error('unavailable'));
             const router = renderNavigatingProcessEdit();
 
@@ -286,7 +287,7 @@ describe('ProcessForm governed edit workflow', () => {
         });
 
         it('locks edits while pending and accepts a queued response before navigation', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const queued = processApprovalQueuedResponseSchema.parse({
                 status: 'approval_required',
                 message: 'Submitted',

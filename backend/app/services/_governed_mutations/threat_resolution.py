@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -22,6 +23,7 @@ from app.models import (
     Threat,
     User,
 )
+from app.schemas.threat import ThreatUpdate
 from app.services._ict_register_lifecycle.threat_apply import ThreatOrphanCompletion, apply_threat_edit
 from app.services._ict_register_lifecycle.threat_policy import (
     assert_active_ciso_steward,
@@ -44,7 +46,7 @@ from .fixed_accountability_policy import (
 from .resolution_envelope import load_resolution_envelope, reload_resolution_approval
 from .resolution_guards import require_pending_resolution, require_rejection_reason, resolution_envelope_is_valid
 from .terminal_transitions import finalize_governed_terminal_transition
-from .threat_identity import valid_threat_governed_envelope
+from .threat_identity import THREAT_ALLOWED_RAW_FIELDS, valid_threat_governed_envelope
 
 
 async def _load_envelope(
@@ -173,15 +175,6 @@ async def _live_policy(
     envelope_valid: bool,
     locks: list[GovernedMutationImpactLock],
 ) -> tuple[User, User, Threat | None, User | None, str | None]:
-    actors = await _lock_resolution_actors(
-        db,
-        requester_id=proposal.requested_by_id,
-        resolver_id=current_user.id,
-    )
-    resolver = actors.get(current_user.id)
-    requester = actors.get(proposal.requested_by_id)
-    if resolver is None or requester is None:
-        raise AuthorizationError("Governed Threat actor is unavailable")
     changes = proposal.proposed_changes if isinstance(proposal.proposed_changes, dict) else {}
     raw_before = changes.get("before")
     raw_after = changes.get("after")
@@ -195,25 +188,48 @@ async def _live_policy(
         if isinstance(raw_after, dict)
         else None
     )
-    threat = (
-        await db.execute(
-            select(Threat)
-            .options(
-                selectinload(Threat.threat_steward)
-                .selectinload(User.role)
-                .selectinload(Role.permissions)
-                .selectinload(RolePermission.permission),
-                selectinload(Threat.threat_steward).selectinload(User.department),
+    threat = None
+    if type(proposal.primary_resource_id) is int:
+        threat = (
+            await db.execute(
+                select(Threat)
+                .options(
+                    selectinload(Threat.threat_steward)
+                    .selectinload(User.role)
+                    .selectinload(Role.permissions)
+                    .selectinload(RolePermission.permission),
+                    selectinload(Threat.threat_steward).selectinload(User.department),
+                )
+                .where(Threat.id == proposal.primary_resource_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
-            .where(Threat.id == proposal.primary_resource_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+    # Acquire THREAT_STEWARD_NS before locking User rows to eliminate the AB-BA
+    # inversion against _identity_authority_lock.py (THREAT_STEWARD_NS -> User),
+    # while keeping Threat -> THREAT_STEWARD_NS aligned with threat_lifecycle.py.
+    steward_lock_ids = [
+        uid
+        for uid in (
+            threat.threat_steward_user_id if threat is not None else None,
+            current_id,
+            proposed_id,
         )
-    ).scalar_one_or_none()
+        if type(uid) is int and uid > 0
+    ]
     await acquire_threat_steward_identity_locks(
         db,
-        user_ids=(current_id, proposed_id),
+        user_ids=steward_lock_ids,
     )
+    actors = await _lock_resolution_actors(
+        db,
+        requester_id=proposal.requested_by_id,
+        resolver_id=current_user.id,
+    )
+    resolver = actors.get(current_user.id)
+    requester = actors.get(proposal.requested_by_id)
+    if resolver is None or requester is None:
+        raise AuthorizationError("Governed Threat actor is unavailable")
     proposed_steward = None
     if type(proposed_id) is int:
         try:
@@ -300,6 +316,41 @@ async def _live_policy(
         )
     threat_locks = [lock for lock in locks if lock.resource_type == "threat"]
     lock = threat_locks[0] if len(threat_locks) == 1 else None
+    raw_before_matches = False
+    expected_before_snapshot: dict[str, object] = {}
+    expected_after_snapshot: dict[str, object] = {}
+    if (
+        threat is not None
+        and proposed_steward is not None
+        and isinstance(raw_before, dict)
+        and isinstance(raw_after, dict)
+        and set(raw_before).issubset(THREAT_ALLOWED_RAW_FIELDS)
+        and set(raw_after) == set(raw_before)
+    ):
+        raw_before_matches = all(
+            jsonable_encoder(getattr(threat, field)) == expected_value
+            for field, expected_value in raw_before.items()
+        )
+        expected_before_snapshot = {
+            "threat_steward": (
+                threat.threat_steward.name
+                if threat.threat_steward is not None
+                else "Unknown user"
+            ),
+            **{
+                field: jsonable_encoder(getattr(threat, field))
+                for field in raw_before
+                if field != "threat_steward_user_id"
+            },
+        }
+        expected_after_snapshot = {
+            "threat_steward": proposed_steward.name,
+            **{
+                field: value
+                for field, value in raw_after.items()
+                if field != "threat_steward_user_id"
+            },
+        }
     stale = bool(
         threat is None
         or proposed_steward is None
@@ -309,16 +360,9 @@ async def _live_policy(
         or lock.base_governance_version != threat.governance_version
         or proposal.base_versions != {"threat": threat.governance_version}
         or threat.threat_steward_user_id != current_id
-        or proposal.before_snapshot
-        != {
-            "threat_steward": (
-                threat.threat_steward.name
-                if threat is not None and threat.threat_steward is not None
-                else "Unknown user"
-            )
-        }
-        or proposal.after_snapshot
-        != {"threat_steward": proposed_steward.name}
+        or not raw_before_matches
+        or proposal.before_snapshot != expected_before_snapshot
+        or proposal.after_snapshot != expected_after_snapshot
     )
     return (
         resolver,
@@ -445,13 +489,51 @@ async def approve_threat_mutation(
                     .execution_options(populate_existing=True)
                 )
             ).scalars().first()
+    raw_after = proposal.proposed_changes.get("after")
+    if not isinstance(raw_after, dict):
+        return await _expire(
+            db,
+            approval=approval,
+            proposal=proposal,
+            locks=locks,
+            actor=resolver,
+            reason="Governed Threat approval envelope is malformed",
+        )
+    try:
+        replay = ThreatUpdate.model_validate(raw_after)
+        applied_updates = replay.model_dump(
+            exclude_unset=True,
+            exclude={"request_reason"},
+        )
+    except (TypeError, ValueError):
+        return await _expire(
+            db,
+            approval=approval,
+            proposal=proposal,
+            locks=locks,
+            actor=resolver,
+            reason="Governed Threat approval envelope is malformed",
+        )
+    if (
+        "request_reason" in raw_after
+        or set(applied_updates) != set(raw_after)
+        or applied_updates.get("threat_steward_user_id") != proposed_steward.id
+    ):
+        return await _expire(
+            db,
+            approval=approval,
+            proposal=proposal,
+            locks=locks,
+            actor=resolver,
+            reason="Governed Threat approval envelope is malformed",
+        )
     changes = audit_threat.threat_update_changes(
         threat,
-        {"threat_steward_user_id": proposed_steward.id},
+        applied_updates,
     )
     apply_threat_edit(
         threat=threat,
-        updates={"threat_steward_user_id": proposed_steward.id},
+        updates=applied_updates,
         steward=proposed_steward,
         orphan_completion=(
             ThreatOrphanCompletion(governed_orphan, resolver.id) if governed_orphan is not None else None

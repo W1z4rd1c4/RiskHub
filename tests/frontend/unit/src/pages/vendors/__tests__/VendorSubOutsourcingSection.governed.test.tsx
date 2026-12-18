@@ -112,19 +112,22 @@ function LocationProbe() {
 
 function renderSection(protectedChangeRequiresApproval: boolean) {
     const client = createTestQueryClient();
-    return render(
-        <QueryClientProvider client={client}>
-            <MemoryRouter>
-                <ApprovalQueuedNotice />
-                <VendorSubOutsourcingSection
-                    vendorId={1}
-                    canManageSubOutsourcing
-                    protectedChangeRequiresApproval={protectedChangeRequiresApproval}
-                />
-                <LocationProbe />
-            </MemoryRouter>
-        </QueryClientProvider>,
-    );
+    return {
+        client,
+        ...render(
+            <QueryClientProvider client={client}>
+                <MemoryRouter>
+                    <ApprovalQueuedNotice />
+                    <VendorSubOutsourcingSection
+                        vendorId={1}
+                        canManageSubOutsourcing
+                        protectedChangeRequiresApproval={protectedChangeRequiresApproval}
+                    />
+                    <LocationProbe />
+                </MemoryRouter>
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 async function openCreateFormWithContract() {
@@ -309,7 +312,8 @@ describe('protected Vendor sub-outsourcing governed UX (#101)', () => {
     it('skips the reason UI entirely and mutates directly when the Vendor is not protected', async () => {
         subOutsourcingApiMocks.createEntry.mockResolvedValue({ ...ACTIVE_ENTRY, id: 9 });
 
-        renderSection(false);
+        const { client } = renderSection(false);
+        const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
         await openCreateFormWithContract();
         expect(screen.queryByTestId('vendor-sub-outsourcing-request-reason')).not.toBeInTheDocument();
         fireEvent.click(screen.getByTestId('vendor-sub-outsourcing-form-save'));
@@ -319,6 +323,10 @@ describe('protected Vendor sub-outsourcing governed UX (#101)', () => {
         });
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
+        await waitFor(() => {
+            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+        });
     });
 
     it('confirms an unprotected archive first with an optional reason (GAP-C-06, PM-1)', async () => {
@@ -343,7 +351,8 @@ describe('protected Vendor sub-outsourcing governed UX (#101)', () => {
     it('restore stays DIRECT on a protected Vendor: no reason, no dialog, no queue', async () => {
         subOutsourcingApiMocks.restoreEntry.mockResolvedValue({ ...ARCHIVED_ENTRY, is_archived: false });
 
-        renderSection(true);
+        const { client } = renderSection(true);
+        const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
         fireEvent.click(await screen.findByTestId(`vendor-sub-outsourcing-restore-${ARCHIVED_ENTRY.id}`));
 
         await waitFor(() => {
@@ -352,5 +361,9 @@ describe('protected Vendor sub-outsourcing governed UX (#101)', () => {
         expect(subOutsourcingApiMocks.restoreEntry.mock.calls[0]).toHaveLength(2);
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
+        await waitFor(() => {
+            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+            expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+        });
     });
 });

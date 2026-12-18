@@ -196,7 +196,9 @@ async def test_batch_send_select_all_archived_status_targets_archived_risks(
     )
 
     assert response.status_code == 200
-    assert response.json()["created_count"] == 1
+    body = response.json()
+    assert body["created_count"] == 0
+    assert body["errors"] == [f"risk_id={archived_risk.id}: Cannot send questionnaire for archived risk"]
     questionnaire_risk_ids = {
         row[0]
         for row in (
@@ -207,7 +209,7 @@ async def test_batch_send_select_all_archived_status_targets_archived_risks(
             )
         ).all()
     }
-    assert questionnaire_risk_ids == {archived_risk.id}
+    assert questionnaire_risk_ids == set()
 
 
 @pytest.mark.asyncio

@@ -269,23 +269,33 @@ async def lock_process_relationship_targets(
     current_user: User,
     readable_process_id: int,
     allow_archived: bool = False,
+    expected_owner_ids: Mapping[int, int | None] | None = None,
 ) -> dict[int, Process]:
     """Lock every impacted Process in canonical identity/id order.
 
     Relationship entrypoints can be managed from Risk or Asset, so they do
     not require Process write authority. They still require canonical Process
     visibility and serialize with owner deactivation and ordinary Process
-    mutations before proposal intake or direct application.
+    mutations before proposal intake or direct application. When a caller
+    already acquired ``PROCESS_OWNER_NS`` locks (e.g. before taking
+    ``ASSET_OWNER_NS``), pass ``expected_owner_ids`` so this helper locks only
+    the ``Process`` rows and raises ``ConflictError`` on concurrent owner drift
+    instead of acquiring new ``PROCESS_OWNER_NS`` locks out of order.
     """
     if readable_process_id not in process_ids or not process_ids:
         raise ValidationError("Invalid governed relationship impact set")
-    optimistic = dict(
-        (await db.execute(select(Process.id, Process.process_owner_user_id).where(Process.id.in_(process_ids))))
-        .all()
-    )
-    if set(optimistic) != process_ids:
-        raise NotFoundError("Process not found")
-    await acquire_process_owner_identity_locks(db, user_ids=optimistic.values())
+    if expected_owner_ids is None:
+        optimistic: Mapping[int, int | None] = dict(
+            (await db.execute(select(Process.id, Process.process_owner_user_id).where(Process.id.in_(process_ids))))
+            .all()
+        )
+        if set(optimistic) != process_ids:
+            raise NotFoundError("Process not found")
+        await acquire_process_owner_identity_locks(db, user_ids=optimistic.values())
+    else:
+        if set(expected_owner_ids) != process_ids:
+            raise ValidationError("Invalid governed relationship impact set")
+        optimistic = expected_owner_ids
     locked = list(
         (
             await db.execute(
@@ -300,6 +310,8 @@ async def lock_process_relationship_targets(
         .all()
     )
     by_id = {process.id: process for process in locked}
+    if set(by_id) != process_ids:
+        raise NotFoundError("Process not found")
     if any(by_id[process_id].process_owner_user_id != owner_id for process_id, owner_id in optimistic.items()):
         raise ConflictError("Process ownership changed concurrently; retry")
     requested = by_id[readable_process_id]

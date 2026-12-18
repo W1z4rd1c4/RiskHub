@@ -5,6 +5,8 @@
 
 Back to tree: [`../DOCUMENTATION_TREE.md`](../DOCUMENTATION_TREE.md)
 
+See [private ChatGPT and Codex installation](riskhub-plugin.md) for the optional connection, evidence and recovery procedures.
+
 Development Docker startup is documented separately in [`docs/development/README.md`](../development/README.md). This document remains production-only.
 
 ## Production Model

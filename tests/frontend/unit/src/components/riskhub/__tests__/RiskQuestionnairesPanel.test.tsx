@@ -1,5 +1,6 @@
 import type * as TestModule0 from '@/i18n/hooks';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -63,12 +64,7 @@ vi.mock('@/services/riskHubApi', () => ({
 }));
 
 function renderWithQueryClient(ui: ReactElement) {
-    const queryClient = new QueryClient({
-        defaultOptions: {
-            queries: { retry: false },
-            mutations: { retry: false },
-        },
-    });
+    const queryClient = createTestQueryClient();
     return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 

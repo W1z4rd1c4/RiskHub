@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.activity_logger import log_activity
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.user import User
-from app.services._config.lookup import clear_config_cache
+from app.services._config.lookup import invalidate_config_cache
 from app.services.transaction_boundary import commit_service_boundary
 
 ConfigLifecycleStatus = Literal["created", "updated", "deleted", "restored", "blocked"]
@@ -79,6 +79,14 @@ def build_config_audit_plan(
     )
 
 
+async def _invalidate_or_defer_config_cache(db: AsyncSession) -> None:
+    info = getattr(db, "info", None)
+    if isinstance(info, dict) and info.get("isolated_config") is True:
+        info.setdefault("deferred_invalidations", []).append(("config_cache", None))
+        return
+    await invalidate_config_cache()
+
+
 async def _run_config_lifecycle(
     *,
     db: AsyncSession,
@@ -96,7 +104,7 @@ async def _run_config_lifecycle(
         **audit_plan.as_log_kwargs(),
     )
     await commit_service_boundary(db, boundary="riskhub_config_lifecycle")
-    clear_config_cache()
+    await _invalidate_or_defer_config_cache(db)
     if refresh_entity and entity is not None:
         await db.refresh(entity)
     return ConfigLifecycleOutcome(
@@ -154,7 +162,7 @@ async def run_config_noop_update(
     refresh_entity: bool = False,
 ) -> ConfigLifecycleOutcome:
     await commit_service_boundary(db, boundary="riskhub_config_noop_update")
-    clear_config_cache()
+    await _invalidate_or_defer_config_cache(db)
     if refresh_entity and entity is not None:
         await db.refresh(entity)
     return ConfigLifecycleOutcome(status="updated", entity=entity)

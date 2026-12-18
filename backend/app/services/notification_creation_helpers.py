@@ -25,7 +25,8 @@ async def find_existing_notification(
     resource_id: int | None,
 ) -> Notification | None:
     result = await db.execute(
-        select(Notification).where(
+        select(Notification)
+        .where(
             and_(
                 Notification.user_id == user_id,
                 Notification.type == notification_type,
@@ -33,5 +34,7 @@ async def find_existing_notification(
                 Notification.resource_id == resource_id,
             )
         )
+        .order_by(Notification.id.desc())
+        .limit(1)
     )
     return result.scalar_one_or_none()

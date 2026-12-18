@@ -1264,19 +1264,21 @@ _TEMPLATE_UNSAFE_CHARACTERS = (
 def _template_render_argv(tmp: Path, option: str, value: str) -> list[str]:
     config = str(tmp / "riskhub.env")
     defaults = {"--current-link": "/opt/riskhub/current", "--runtime-dir": "/etc/riskhub/runtime",
-                "--redis-service": "riskhub-redis", "--release-root": "/opt/riskhub/current",
-                "--secret-dir": "/etc/riskhub/secrets"}
+                "--redis-service": "riskhub-redis", "--log-dir": "/var/log/riskhub",
+                "--release-root": "/opt/riskhub/current", "--secret-dir": "/etc/riskhub/secrets"}
     values = {**defaults, option: value}
     commands = {
         "--secret-dir": ["render-linux-redis-unit", "--secret-dir", values["--secret-dir"]],
         "--release-root": ["render-linux-site", "--config", config, "--release-root", values["--release-root"]],
     }
-    unit_options = [opt for key in ("--current-link", "--runtime-dir", "--redis-service")
+    unit_options = [opt for key in ("--current-link", "--runtime-dir", "--redis-service", "--log-dir")
                     for opt in (key, values[key])]
     return commands.get(option) or ["render-linux-backend-unit", "--config", config, *unit_options]
 
 
-_TEMPLATE_OPTIONS = ("--secret-dir", "--current-link", "--runtime-dir", "--redis-service", "--release-root")
+_TEMPLATE_OPTIONS = (
+    "--secret-dir", "--current-link", "--runtime-dir", "--redis-service", "--log-dir", "--release-root",
+)
 
 
 @pytest.mark.parametrize("character", _TEMPLATE_UNSAFE_CHARACTERS, ids=lambda c: f"U+{ord(c):04X}")
@@ -1314,3 +1316,127 @@ def test_linux_templates_accept_an_ordinary_path(tmp_path, capsys, option: str) 
     rc, out, err = _render_in_process(render, _template_render_argv(tmp_path, option, value), capsys)
     assert rc == 0, err
     assert value in out
+
+
+def test_linux_templates_include_hardening_log_dir_redis_maxmemory_and_nginx_keepalive(tmp_path: Path) -> None:
+    render = _render_module()
+    config = tmp_path / "riskhub.env"
+    secret_dir = tmp_path / "secrets"
+    _write_config(config, API_WORKERS="6")
+    _write_secrets(secret_dir)
+
+    backend_unit = render._render_backend_unit(config, "/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis")
+    scheduler_unit = render._render_scheduler_unit("/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis")
+    custom_backend_unit = render._render_backend_unit(
+        config, "/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis", "/srv/logs/riskhub"
+    )
+    custom_scheduler_unit = render._render_scheduler_unit(
+        "/opt/riskhub/current", tmp_path / "runtime", "riskhub-redis", "/srv/logs/riskhub"
+    )
+    redis_unit = render._render_redis_unit(secret_dir)
+    nginx_site = render._render_linux_site(config, "/opt/riskhub/current")
+    frontend_nginx = (REPO_ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+
+    for unit_text in (backend_unit, scheduler_unit, redis_unit):
+        assert "NoNewPrivileges=yes" in unit_text
+        assert "PrivateTmp=yes" in unit_text
+        assert "TimeoutStopSec=35" in unit_text
+
+    for unit_text in (backend_unit, scheduler_unit):
+        assert "Environment=RISKHUB_LOG_DIR=/var/log/riskhub" in unit_text
+        assert "LogsDirectory=riskhub" in unit_text
+
+    for unit_text in (custom_backend_unit, custom_scheduler_unit):
+        assert "Environment=RISKHUB_LOG_DIR=/srv/logs/riskhub" in unit_text
+
+    assert "Environment=WEB_CONCURRENCY=6" in backend_unit
+    assert "Environment=API_WORKERS=1" in scheduler_unit
+    assert "Environment=WEB_CONCURRENCY=1" in scheduler_unit
+    assert "--maxmemory ${REDIS_MAXMEMORY}" in redis_unit
+    assert "--maxmemory-policy ${REDIS_MAXMEMORY_POLICY}" in redis_unit
+    assert "Environment=REDIS_MAXMEMORY=256mb" in redis_unit
+    assert "Environment=REDIS_MAXMEMORY_POLICY=volatile-ttl" in redis_unit
+
+    for nginx_text in (nginx_site, frontend_nginx):
+        assert "upstream riskhub_backend" in nginx_text
+        assert "keepalive 32;" in nginx_text
+        assert "keepalive_timeout 4s;" in nginx_text
+        assert "location ^~ /api/ {" in nginx_text
+        assert "proxy_pass http://riskhub_backend;" in nginx_text
+        assert 'proxy_set_header Connection "";' in nginx_text
+        assert "gzip on;" in nginx_text
+    assert "expires 1y;" in nginx_site
+    assert "public, immutable, max-age=31536000" in frontend_nginx
+
+
+@pytest.mark.parametrize(
+    ("target_line", "mutated_line", "expected_error"),
+    [
+        ("DEBUG=false", "DEBUG=false ", "Expected DEBUG=false"),
+        ("DEBUG=false", "DEBUG= false", "Expected DEBUG=false"),
+        (
+            "ACCESS_TOKEN_EXPIRE_MINUTES=30",
+            "ACCESS_TOKEN_EXPIRE_MINUTES=30 ",
+            "Expected ACCESS_TOKEN_EXPIRE_MINUTES=30",
+        ),
+    ],
+)
+def test_preflight_env_rejects_unstripped_value_spaces_while_accepting_crlf(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    target_line: str,
+    mutated_line: str,
+    expected_error: str,
+) -> None:
+    render = _render_module()
+    config = tmp_path / "riskhub.env"
+    secret_dir = tmp_path / "secrets"
+    runtime_dir = tmp_path / "runtime"
+    out_dir = tmp_path / "out"
+    _write_config(config)
+    _write_secrets(secret_dir)
+
+    rc, _, err = _render_in_process(
+        render,
+        [
+            "write-runtime",
+            "--config",
+            str(config),
+            "--target",
+            "docker",
+            "--secret-dir",
+            str(secret_dir),
+            "--runtime-dir",
+            str(runtime_dir),
+            "--out-dir",
+            str(out_dir),
+        ],
+        capsys,
+    )
+    assert rc == 0, err
+
+    backend_env = out_dir / "backend.env"
+    base_text = backend_env.read_text(encoding="utf-8")
+    assert f"{target_line}\n" in base_text
+
+    # CRLF line endings are accepted (only trailing \r is stripped, matching docker --env-file).
+    backend_env.write_bytes(base_text.replace("\n", "\r\n").encode("utf-8"))
+    rc, _, err = _render_in_process(
+        render,
+        ["preflight-env", "--config", str(backend_env), "--secret-dir", str(secret_dir)],
+        capsys,
+    )
+    assert rc == 0, err
+
+    # Leading/trailing spaces on values must fail fast in preflight instead of at container start.
+    backend_env.write_text(
+        base_text.replace(f"{target_line}\n", f"{mutated_line}\n", 1),
+        encoding="utf-8",
+    )
+    rc, _, err = _render_in_process(
+        render,
+        ["preflight-env", "--config", str(backend_env), "--secret-dir", str(secret_dir)],
+        capsys,
+    )
+    assert rc == 1
+    assert expected_error in err

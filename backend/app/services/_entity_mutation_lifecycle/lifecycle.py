@@ -60,6 +60,7 @@ from app.services._monitoring_response import (
     serialize_kri_response,
     serialize_risk_read,
 )
+from app.services._monitoring_status import preload_control_execution_summaries
 from app.services._vendor_links import assign_vendors_to_kri, validate_assignable_vendors
 from app.services.authorization_capabilities import control_capabilities, kri_capabilities, risk_capabilities
 from app.services.transaction_boundary import commit_service_boundary
@@ -218,6 +219,8 @@ async def create_kri_detail(
         raise NotFoundError("Risk not found")
 
     _ensure_department_access(risk.department_id, current_user)
+    if risk.is_archived:
+        raise ConflictError("Cannot create KRI for archived risk")
     if data.lower_limit >= data.upper_limit:
         raise ValidationError("lower_limit must be less than upper_limit")
     await validate_active_owner_reference(db, user_id=data.reporting_owner_id, label="Reporting owner")
@@ -408,7 +411,6 @@ async def restore_control_detail(
         .options(
             selectinload(Control.department),
             selectinload(Control.control_owner),
-            selectinload(Control.executions),
         )
         .where(Control.id == control_id)
     )
@@ -444,11 +446,11 @@ async def restore_control_detail(
         .options(
             selectinload(Control.department),
             selectinload(Control.control_owner),
-            selectinload(Control.executions),
         )
         .where(Control.id == control.id)
     )
     reloaded_control = result.scalar_one()
+    await preload_control_execution_summaries(db, [reloaded_control])
     now = utc_now()
     monitoring_context = await load_monitoring_response_context(db, now=now, today=now.date())
     capabilities = await control_capabilities(db, current_user=current_user, control=reloaded_control)
@@ -479,6 +481,8 @@ async def restore_kri_detail(
     _ensure_department_access(kri.risk.department_id, current_user)
     if not kri.is_archived:
         raise ValidationError("KRI is not archived")
+    if kri.risk is not None and kri.risk.is_archived:
+        raise ConflictError("Cannot restore KRI of archived risk")
 
     before_data = {
         "is_archived": kri.is_archived,

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useContext, useEffect, useMemo } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 
 import { useFeedback } from '@/hooks/useFeedback';
 import { useSessionMutationOwner } from '@/hooks/useMutationOwner';
 import { useTranslation } from '@/i18n/hooks';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { apiClient } from '@/services/apiClient';
 
 interface RestoreWithFeedbackOptions {
@@ -22,6 +24,7 @@ interface RestoreAttempt { busy: boolean; errorToastId: string | null }
 
 /** A restore failure remains an action error; Retry repeats that captured restore. */
 export function useRestoreWithFeedback(queryIdentity?: string) {
+    const queryClient = useContext(QueryClientContext);
     const feedback = useFeedback();
     const { t } = useTranslation('common');
     const location = useLocation();
@@ -72,6 +75,9 @@ export function useRestoreWithFeedback(queryIdentity?: string) {
                     return false;
                 }
                 if (!ownsAction()) return false;
+                if (queryClient) {
+                    void invalidateCommitteeQueries(queryClient);
+                }
                 feedback.success({ title: successTitle ?? (name ? t('outcome.restored', { name }) : t('outcome.restored_generic')) });
                 await refresh();
                 return true;
@@ -81,5 +87,5 @@ export function useRestoreWithFeedback(queryIdentity?: string) {
             }
         };
         return run();
-    }, [attempts, feedback, owner, t]);
+    }, [attempts, feedback, owner, queryClient, t]);
 }

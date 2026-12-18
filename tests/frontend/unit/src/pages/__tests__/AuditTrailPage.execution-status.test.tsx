@@ -553,7 +553,7 @@ describe('AuditTrailPage execution status rendering', () => {
         getExecutionsMock
             .mockRejectedValueOnce(new Error('network'))
             .mockReturnValueOnce(retryRequest.promise);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <MemoryRouter>
@@ -597,7 +597,7 @@ describe('AuditTrailPage execution status rendering', () => {
 
     it('opens the control from the named row link with the keyboard (AX-01/AX-02)', async () => {
         getExecutionsMock.mockResolvedValue(executionResponse());
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <MemoryRouter initialEntries={['/audit-trail']}>

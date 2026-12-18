@@ -181,6 +181,9 @@ async def restore_vendor_detail(
     current_user: User,
 ) -> VendorRead:
     vendor = await assert_vendor_restore_allowed(db, vendor_id=vendor_id, current_user=current_user)
+    from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+    await assert_no_pending_vendor_mutation(db, vendor_id=vendor.id)
     changes = audit_vendor.vendor_restore_changes(vendor)
     apply_vendor_archive(vendor=vendor, actor=current_user, restore=True)
     await audit_vendor.vendor_restored(

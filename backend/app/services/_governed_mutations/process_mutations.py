@@ -19,7 +19,12 @@ from sqlalchemy.orm import selectinload
 from app.core.approval_helpers import build_approval_queued_response
 from app.core.audit import governed_mutation as audit_governed
 from app.core.datetime_utils import coerce_utc
-from app.core.exceptions import AuthorizationError, ConflictError, ValidationError
+from app.core.exceptions import (
+    AuthorizationError,
+    ConflictError,
+    NotFoundError,
+    ValidationError,
+)
 from app.models import (
     ApprovalActionType,
     ApprovalRequest,
@@ -128,13 +133,15 @@ def _bounded_process_json_topology(*values: object) -> bool:
     return True
 
 
-async def _derived_blocks(db: AsyncSession, process: Process):
+async def _derived_blocks(db: AsyncSession, process: Process, *, parameters=None):
     # Lazy boundary avoids projection -> proposal-identity import cycles.
     from app.services._ict_register_lifecycle.projection import (
         load_governed_process_derived_blocks,
     )
 
-    return await load_governed_process_derived_blocks(db, process, updates={})
+    return await load_governed_process_derived_blocks(
+        db, process, updates={}, parameters=parameters
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1090,22 +1097,80 @@ async def submit_process_creation_if_required(
 async def submit_process_archive_if_required(
     *, db: AsyncSession, process: Process, request_reason: str | None, current_user: User
 ) -> JSONResponse | None:
+    from app.models import Asset, AssetVendorLink, ProcessAssetLink, ProcessVendorLink, Vendor
+    from app.services._ict_register_reference.parameters import (
+        load_ict_workbook_parameter_set_for_update,
+    )
+
     from .asset_mutations import process_point_asset_impacts
     from .vendor_impact import process_point_vendor_impacts, vendor_impact_is_protected
 
+    locked_assets = list(
+        (
+            await db.execute(
+                select(Asset)
+                .join(ProcessAssetLink, ProcessAssetLink.asset_id == Asset.id)
+                .where(ProcessAssetLink.process_id == process.id)
+                .order_by(Asset.id)
+                .with_for_update()
+            )
+        ).scalars()
+    )
+    direct_vendor_ids = set(
+        (
+            await db.execute(
+                select(ProcessVendorLink.vendor_id).where(
+                    ProcessVendorLink.process_id == process.id,
+                )
+            )
+        ).scalars()
+    )
+    transitive_vendor_ids = (
+        set(
+            (
+                await db.execute(
+                    select(AssetVendorLink.vendor_id).where(
+                        AssetVendorLink.asset_id.in_([asset.id for asset in locked_assets])
+                    )
+                )
+            ).scalars()
+        )
+        if locked_assets
+        else set()
+    )
+    vendor_ids = sorted(direct_vendor_ids | transitive_vendor_ids)
+    locked_vendors = (
+        list(
+            (
+                await db.execute(
+                    select(Vendor)
+                    .where(Vendor.id.in_(vendor_ids))
+                    .order_by(Vendor.id)
+                    .with_for_update()
+                )
+            ).scalars()
+        )
+        if vendor_ids
+        else []
+    )
+    parameters = await load_ict_workbook_parameter_set_for_update(db)
     impacted_assets, asset_derived_rows = await process_point_asset_impacts(
         db,
         process=process,
         updates={},
         archive=True,
+        assets=locked_assets,
+        parameters=parameters,
     )
     impacted_vendors, vendor_derived_rows = await process_point_vendor_impacts(
         db,
         process=process,
         updates={},
         archive=True,
+        vendors=locked_vendors,
+        parameters=parameters,
     )
-    current, _ = await _derived_blocks(db, process)
+    current, _ = await _derived_blocks(db, process, parameters=parameters)
     process_protected = current.cif == "yes"
     asset_protected = any(
         block["cif"] == "yes" or block["resulting_criticality"] == "critical"
@@ -1119,26 +1184,35 @@ async def submit_process_archive_if_required(
         # Invariant: derived impact rows always carry dict before/after blocks.
         for block in cast("tuple[dict[str, object], dict[str, object]]", (row["before"], row["after"]))
     )
+    candidate_scenario_order = [
+        key
+        for key, active in (
+            (SCENARIO_KEY, process_protected),
+            (ASSET_SCENARIO_KEY, asset_protected),
+            (VENDOR_SCENARIO_KEY, vendor_protected),
+        )
+        if active
+    ]
+    scenario_specs = {
+        SCENARIO_KEY: (load_fixed_process_scenario_for_update, validated_fixed_process_roles),
+        ASSET_SCENARIO_KEY: (load_fixed_asset_scenario_for_update, validated_fixed_asset_roles),
+        VENDOR_SCENARIO_KEY: (load_fixed_vendor_scenario_for_update, validated_fixed_vendor_roles),
+    }
+    # Acquire ApprovalScenario row locks in alphabetical key order to prevent AB-BA deadlocks.
+    locked_scenarios = {}
+    for scenario_key in sorted(set(candidate_scenario_order)):
+        loader, _ = scenario_specs[scenario_key]
+        locked_scenarios[scenario_key] = await loader(db)
     triggered_scenarios: list[str] = []
     triggered_policies: list[dict[str, Any]] = []
-    if process_protected:
-        process_scenario = await load_fixed_process_scenario_for_update(db)
-        if process_scenario.requires_approval:
-            triggered_scenarios.append(SCENARIO_KEY)
-            process_roles = validated_fixed_process_roles(process_scenario)
-            triggered_policies.append(triggered_policy_snapshot(SCENARIO_KEY, process_roles))
-    if asset_protected:
-        asset_scenario = await load_fixed_asset_scenario_for_update(db)
-        if asset_scenario.requires_approval:
-            triggered_scenarios.append(ASSET_SCENARIO_KEY)
-            asset_roles = validated_fixed_asset_roles(asset_scenario)
-            triggered_policies.append(triggered_policy_snapshot(ASSET_SCENARIO_KEY, asset_roles))
-    if vendor_protected:
-        vendor_scenario = await load_fixed_vendor_scenario_for_update(db)
-        if vendor_scenario.requires_approval:
-            triggered_scenarios.append(VENDOR_SCENARIO_KEY)
-            vendor_roles = validated_fixed_vendor_roles(vendor_scenario)
-            triggered_policies.append(triggered_policy_snapshot(VENDOR_SCENARIO_KEY, vendor_roles))
+    for scenario_key in candidate_scenario_order:
+        _, role_validator = scenario_specs[scenario_key]
+        scenario = locked_scenarios[scenario_key]
+        if scenario.requires_approval:
+            triggered_scenarios.append(scenario_key)
+            triggered_policies.append(
+                triggered_policy_snapshot(scenario_key, role_validator(scenario))
+            )
     if not triggered_scenarios:
         return None
     roles = effective_triggered_policy_roles(triggered_policies)
@@ -1292,34 +1366,63 @@ async def submit_process_relationship_mutation(
     ]
     if any(not item["resource_name"] or item["resource_name"].isdigit() for item in canonical_impacts):
         raise ValidationError("Invalid impacted Process display identity")
+    from app.models import Asset, AssetVendorLink, Vendor
+    from app.services._ict_register_reference.parameters import (
+        load_ict_workbook_parameter_set_for_update,
+    )
+
+    locked_asset: Asset | None = None
+    if operation["relationship_type"] == "asset":
+        related_asset_id = int(operation["related_resource_id"])
+        locked_asset = (
+            await db.execute(select(Asset).where(Asset.id == related_asset_id).with_for_update())
+        ).scalar_one_or_none()
+        if locked_asset is None:
+            raise NotFoundError("Asset not found")
+
+    locked_vendors: list[Vendor] = []
+    if operation["relationship_type"] in {"asset", "vendor"} and type(operation.get("related_resource_id")) is int:
+        related_id = int(operation["related_resource_id"])
+        if operation["relationship_type"] == "vendor":
+            vendor_ids = [related_id]
+        else:
+            vendor_ids = sorted(
+                set(
+                    (
+                        await db.execute(
+                            select(AssetVendorLink.vendor_id).where(
+                                AssetVendorLink.asset_id == related_id,
+                            )
+                        )
+                    ).scalars()
+                )
+            )
+        if vendor_ids:
+            locked_vendors = list(
+                (
+                    await db.execute(
+                        select(Vendor)
+                        .where(Vendor.id.in_(vendor_ids))
+                        .order_by(Vendor.id)
+                        .with_for_update()
+                    )
+                ).scalars()
+            )
+    parameters = await load_ict_workbook_parameter_set_for_update(db)
+
     asset_derived_rows: list[dict[str, Any]] = []
     asset_protected = False
-    asset_roles: list[str] = []
+    asset_for_impact: Asset | None = None
+    asset_impact_row: dict[str, object] | None = None
     if operation["relationship_type"] == "asset":
         from .asset_mutations import process_asset_composite_impact
 
-        asset, asset_impact, asset_protected = await process_asset_composite_impact(
+        asset_for_impact, asset_impact_row, asset_protected = await process_asset_composite_impact(
             db,
             operation=operation,
+            asset=locked_asset,
+            parameters=parameters,
         )
-        if asset_protected:
-            from .fixed_asset_policy import load_fixed_asset_scenario_for_update
-
-            asset_scenario = await load_fixed_asset_scenario_for_update(db)
-            asset_protected = bool(asset_scenario is not None and asset_scenario.requires_approval)
-            if asset_protected:
-                asset_roles = validated_fixed_asset_roles(asset_scenario)
-        if asset_protected:
-            canonical_impacts.append(
-                {
-                    "resource_type": "asset",
-                    "resource_id": asset.id,
-                    "resource_name": asset.name,
-                    "base_governance_version": asset.governance_version,
-                }
-            )
-            canonical_impacts.sort(key=lambda item: (item["resource_type"], item["resource_id"]))
-            asset_derived_rows.append(asset_impact)
 
     from .vendor_impact import (
         process_relationship_vendor_impacts,
@@ -1330,6 +1433,8 @@ async def submit_process_relationship_mutation(
         db,
         process=process,
         operation=operation,
+        vendors=locked_vendors,
+        parameters=parameters,
     )
     vendor_protected = any(
         vendor_impact_is_protected(block)
@@ -1337,9 +1442,69 @@ async def submit_process_relationship_mutation(
         # Invariant: derived impact rows always carry dict before/after blocks.
         for block in cast("tuple[dict[str, object], dict[str, object]]", (row["before"], row["after"]))
     )
+
+    derived_rows = []
+    process_protected = False
+    for impacted_id in impact_ids:
+        current, _ = await _derived_blocks(db, impacted_processes[impacted_id], parameters=parameters)
+        block = _derived_snapshot(current)
+        process_protected = process_protected or current.cif == "yes"
+        derived_rows.append(
+            {
+                "resource_id": impacted_id,
+                "before": block,
+                "after": block,
+            }
+        )
+
+    # Lock ApprovalScenario rows in alphabetical key order before evaluating them.
+    candidate_scenario_keys = [
+        key
+        for key, active in (
+            (SCENARIO_KEY, process_protected),
+            (ASSET_SCENARIO_KEY, asset_protected),
+            (VENDOR_SCENARIO_KEY, vendor_protected),
+        )
+        if active
+    ]
+    scenario_specs = {
+        SCENARIO_KEY: (load_fixed_process_scenario_for_update, validated_fixed_process_roles),
+        ASSET_SCENARIO_KEY: (load_fixed_asset_scenario_for_update, validated_fixed_asset_roles),
+        VENDOR_SCENARIO_KEY: (load_fixed_vendor_scenario_for_update, validated_fixed_vendor_roles),
+    }
+    locked_scenarios = {}
+    for scenario_key in sorted(set(candidate_scenario_keys)):
+        loader, _ = scenario_specs[scenario_key]
+        locked_scenarios[scenario_key] = await loader(db)
+
+    process_roles: list[str] = []
+    if process_protected:
+        process_scenario = locked_scenarios[SCENARIO_KEY]
+        process_protected = bool(process_scenario.requires_approval)
+        if process_protected:
+            process_roles = validated_fixed_process_roles(process_scenario)
+
+    asset_roles: list[str] = []
+    if asset_protected:
+        asset_scenario = locked_scenarios[ASSET_SCENARIO_KEY]
+        asset_protected = bool(asset_scenario is not None and asset_scenario.requires_approval)
+        if asset_protected:
+            asset_roles = validated_fixed_asset_roles(asset_scenario)
+            if asset_for_impact is not None and asset_impact_row is not None:
+                canonical_impacts.append(
+                    {
+                        "resource_type": "asset",
+                        "resource_id": asset_for_impact.id,
+                        "resource_name": asset_for_impact.name,
+                        "base_governance_version": asset_for_impact.governance_version,
+                    }
+                )
+                canonical_impacts.sort(key=lambda item: (item["resource_type"], item["resource_id"]))
+                asset_derived_rows.append(asset_impact_row)
+
     vendor_roles: list[str] = []
     if vendor_protected:
-        vendor_scenario = await load_fixed_vendor_scenario_for_update(db)
+        vendor_scenario = locked_scenarios[VENDOR_SCENARIO_KEY]
         vendor_protected = bool(vendor_scenario.requires_approval)
         if vendor_protected:
             vendor_roles = validated_fixed_vendor_roles(vendor_scenario)
@@ -1359,26 +1524,6 @@ async def submit_process_relationship_mutation(
                     item["resource_id"],
                 )
             )
-
-    derived_rows = []
-    process_protected = False
-    for impacted_id in impact_ids:
-        current, _ = await _derived_blocks(db, impacted_processes[impacted_id])
-        block = _derived_snapshot(current)
-        process_protected = process_protected or current.cif == "yes"
-        derived_rows.append(
-            {
-                "resource_id": impacted_id,
-                "before": block,
-                "after": block,
-            }
-        )
-    process_roles: list[str] = []
-    if process_protected:
-        process_scenario = await load_fixed_process_scenario_for_update(db)
-        process_protected = bool(process_scenario.requires_approval)
-        if process_protected:
-            process_roles = validated_fixed_process_roles(process_scenario)
     triggered_scenarios = [
         key
         for key, enabled in (

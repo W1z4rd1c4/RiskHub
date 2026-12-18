@@ -51,7 +51,7 @@ describe('QuestionnaireHistoryTable keyboard activation', () => {
     });
 
     it('reaches the row by Tab and opens it with Enter and Space', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onSelect = renderTable();
 
         await user.tab();
@@ -68,7 +68,7 @@ describe('QuestionnaireHistoryTable keyboard activation', () => {
     });
 
     it('keeps the row click for mouse users without double-firing from the button', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onSelect = renderTable();
 
         const [firstRowSender] = screen.getAllByText('Anna', { selector: 'td' });

@@ -24,7 +24,7 @@ import { Card } from '@/components/ui/card';
 interface RiskFormProps {
     initialData?: Risk;
     isEdit?: boolean;
-    onSuccess?: (riskId: number, acceptNavigation?: () => void) => void | Promise<void>;
+    onSuccess?: (riskId: number, acceptNavigation?: () => void, savedRisk?: Risk) => void | Promise<void>;
     /** Page shown after an approval-routed submit (D12 / PM-2). */
     approvalReturnTo?: string;
     onCancel?: () => void;

@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,7 +74,7 @@ describe.each(lanes)('$family link mutation owner', (lane) => {
         const response = new Promise<never>((res, rej) => { resolve = res; reject = rej; });
         lane.api().mockReturnValueOnce(response);
         const changed = vi.fn();
-        const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const client = createTestQueryClient();
         const tree = (id: number) => <QueryClientProvider client={client}><MemoryRouter>{lane.render(id, changed)}<LocationProbe /></MemoryRouter></QueryClientProvider>;
         const view = render(tree(1));
         fireEvent.click(await screen.findByTestId(lane.target));
@@ -111,7 +112,7 @@ describe.each(lanes)('$family link mutation owner', (lane) => {
         lane.api().mockReturnValueOnce(new Promise((resolve) => { finishA = resolve; }))
             .mockReturnValueOnce(new Promise((resolve) => { finishB = resolve; }));
         const changed = vi.fn();
-        const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const client = createTestQueryClient();
         const tree = (id: number) => <QueryClientProvider client={client}><MemoryRouter>{lane.render(id, changed)}<LocationProbe /></MemoryRouter></QueryClientProvider>;
         const view = render(tree(1));
         fireEvent.click(await screen.findByTestId(lane.target));

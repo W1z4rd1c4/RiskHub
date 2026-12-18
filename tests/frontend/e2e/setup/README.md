@@ -15,6 +15,7 @@ identity harness.
   (`--kind invitation|reset`) into a 0600 handoff
 - `native_acceptance.py` — run every native spec for one `LOCAL_MFA_POLICY` with a
   fresh fixture per spec (used by `identity-local.yml`)
+- `native_plugin_trial.py` runs the [isolated plugin rehearsal](../../../../docs/TESTING.md#private-plugin-browser-rehearsal) against a verified Linux bundle with disposable infrastructure.
 - `native_browser_helpers.ts` — enrollment/login/TOTP helpers, browser egress log and
   `native-browser-<policy>.json` evidence, spec-owned API restart
 

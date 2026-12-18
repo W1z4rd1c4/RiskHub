@@ -88,7 +88,7 @@ describe('PageHeader', () => {
     });
 
     it('renders a destination-labelled back link that navigates', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderInRouter(<PageHeader title="New risk" back={{ label: 'Back to risks', to: '/risks' }} />, '/risks/new');
         const back = screen.getByRole('link', { name: 'Back to risks' });
         expect(back).toHaveAttribute('href', '/risks');
@@ -101,7 +101,7 @@ describe('PageHeader', () => {
     });
 
     it('renders an onClick back control as a non-submitting button', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         renderInRouter(<PageHeader title="Edit risk" back={{ label: 'Back to Risk A', onClick }} />);
         const back = screen.getByRole('button', { name: 'Back to Risk A' });

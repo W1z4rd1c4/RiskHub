@@ -158,6 +158,31 @@ _Avoid_: owner replacement, ownership transfer, reassignment without qualificati
 One approval request that captures a primary mutation and every protected downstream impact produced by the Process-to-Asset-to-Vendor Criticality cascade, applied or rejected as one unit.
 _Avoid_: bulk approval, chained approvals, partial approval
 
+### RiskHub plugin
+
+**RiskHub plugin** — The integration through which a person uses their own RiskHub account in ChatGPT or Codex.
+
+**Plugin connection** — A revocable link between a User's RiskHub account and an approved client. A valid link resumes automatically after ordinary sign-out, while signing out everywhere revokes it.
+_Avoid_: browser session, service account
+
+**Connected Applications** — The personal settings page where a User can inspect and revoke individual **Plugin connections**.
+
+**AI Integration** — The Platform Admin page for managing the **RiskHub plugin** across an installation, including its workspace, access restrictions, activity and connections.
+
+**Delegated action** — An operation an agent performs through the **RiskHub plugin** on behalf of a specific User. The User's current permissions, record access and approval eligibility determine what the agent can do.
+
+**Action preview** — A description of a proposed **Delegated action** and its expected effects, shown before execution. The preview itself creates no **Pending mutation** and records no approval decision.
+
+**Execution plan** — The ordered set of **Delegated actions** proposed for one assignment, including their targets, effects and dependencies. Each step retains its own authorization and workflow requirements.
+_Avoid_: action plan, composite approval
+
+**Action confirmation** — The User's explicit instruction to carry out the **Delegated action** or **Execution plan** shown in the **Action preview**. Confirming submission of a change leaves any required independent approval in place.
+_Avoid_: approval, pre-approval
+
+**Consequential action** — A **Delegated action** that requires **Action confirmation** because of its effects, such as a change to a risk score, accountability, criticality or permissions, an approval decision, a bulk edit, a deletion or external sharing.
+
+**Agent recommendation** — A proposed assessment or course of action based on the RiskHub evidence available to the User. It leaves official assessments, scores and workflow decisions unchanged.
+
 ---
 
 _Decisions, open questions, and reference material for this effort are captured in

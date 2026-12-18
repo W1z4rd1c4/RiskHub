@@ -60,7 +60,7 @@ describe('ProfileSettings', () => {
     });
 
     it('uses task language and keeps raw tokens inside the technical disclosure', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<ProfileSettings user={makeUser({
             effective_permissions: [
                 'risks:write',

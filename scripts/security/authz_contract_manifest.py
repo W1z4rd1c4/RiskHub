@@ -41,6 +41,7 @@ FRONTEND_LOCAL_GATE_CLASSIFICATIONS: dict[str, FrontendLocalGateClassification] 
         "reason": "Compatibility shim exposes the session provider's permission helper through useAuth.",
         "allowed_patterns": (
             r"hasPermission: session\.hasPermission,",
+            r"session\.hasPermission,",
         ),
     },
     "frontend/src/contexts/SessionContext.tsx": {

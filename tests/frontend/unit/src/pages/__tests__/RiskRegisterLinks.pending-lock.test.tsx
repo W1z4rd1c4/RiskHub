@@ -1,5 +1,6 @@
 import type { Mock } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -85,9 +86,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
         installAbortableRead(vi.spyOn(riskRegisterLinksApi, 'getThreatLinks'), replacements.threats.promise);
         installAbortableRead(vi.spyOn(riskRegisterLinksApi, 'getProcessLinks'), replacements.processes.promise);
         installAbortableRead(vi.spyOn(riskRegisterLinksApi, 'getAssetLinks'), replacements.assets.promise);
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
 
         render(
             <StrictMode>
@@ -137,9 +136,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
     });
 
     it('keeps the relationship readable but disables the row-authorized unlink', async () => {
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -172,9 +169,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             proposal_id: 'proposal-risk-asset-187',
             proposal_version: 1,
         });
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -216,9 +211,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             created_at: '2026-07-17T08:00:00Z',
         }]);
         vi.spyOn(riskRegisterLinksApi, 'removeAssetLink').mockRejectedValueOnce(new Error('rejected'));
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -263,9 +256,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             capabilities: { can_delete: true },
             created_at: '2026-07-17T08:00:00Z',
         }]);
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
 
         render(
             <QueryClientProvider client={queryClient}>
@@ -301,9 +292,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             capabilities: { can_delete: true },
             created_at: '2026-07-17T08:00:00Z',
         }]);
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -350,9 +339,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             capabilities: { can_delete: true },
             created_at: '2026-07-17T08:00:00Z',
         }]);
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -380,9 +367,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             status,
             messageKey: status === 403 ? 'errorKeys.forbidden' : 'errorKeys.not_found',
         }));
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: 2, retryDelay: 1 }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient({ defaultOptions: { queries: { retry: 2, retryDelay: 1 } } });
         render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -407,9 +392,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             capabilities: { can_delete: true },
             created_at: '2026-07-17T08:00:00Z',
         }]);
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -453,9 +436,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             created_at: '2026-07-17T08:00:00Z',
         }]));
         vi.spyOn(riskRegisterLinksApi, 'removeAssetLink').mockReturnValueOnce(approval.promise);
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         const view = render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>
@@ -511,9 +492,7 @@ describe('RiskRegisterLinksSection Process impact lock', () => {
             created_at: '2026-07-17T08:00:00Z',
         }]));
         vi.spyOn(riskRegisterLinksApi, 'removeAssetLink').mockReturnValueOnce(failure.promise);
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-        });
+        const queryClient = createTestQueryClient();
         const view = render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>

@@ -10,6 +10,7 @@ RiskHub frontend is a React 19 + TypeScript SPA built with Vite. It owns the aut
   - Bootstraps React and mounts the SPA.
 - `src/App.tsx`
   - Owns the provider stack and renders the protected/public route tree from `src/routing/`.
+- `playwright.plugin.config.ts` runs the [private plugin rehearsal](../docs/TESTING.md#private-plugin-browser-rehearsal) without demo setup or recordings.
 - `playwright.config.ts`
   - Canonical Playwright config for browser E2E execution.
 - `vitest.config.ts`

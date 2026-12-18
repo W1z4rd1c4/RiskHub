@@ -77,7 +77,7 @@ describe('SegmentedControl', () => {
     });
 
     it('selects on click and reports every activation, including the pressed option', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onValueChange = vi.fn<(value: View) => void>();
         renderWithoutProviders(<Harness onValueChange={onValueChange} />);
 
@@ -93,7 +93,7 @@ describe('SegmentedControl', () => {
     });
 
     it('keeps every enabled option in the Tab order and activates with Enter and Space', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<Harness />);
 
         await user.tab();
@@ -111,7 +111,7 @@ describe('SegmentedControl', () => {
     });
 
     it('moves focus (without selecting) with ArrowLeft / ArrowRight / Home / End, skipping disabled options', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onValueChange = vi.fn<(value: View) => void>();
         renderWithoutProviders(<Harness onValueChange={onValueChange} />);
 
@@ -176,7 +176,7 @@ describe('SegmentedControl', () => {
         // accent fill. The indicator exists only in the aria-pressed state, so it follows the
         // selection; jsdom cannot render ::after, so the browser geometry is asserted in
         // ui-control-alignment.spec.ts and the attribute-driven recipe here.
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<Harness />);
         const indicator = (button: HTMLElement) =>
             button.className.split(/\s+/).filter((c) => c.startsWith('aria-pressed:after:'));

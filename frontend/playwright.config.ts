@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'path';
 import Module from 'module';
 import { fileURLToPath } from 'url';
@@ -17,7 +18,52 @@ process.env.NODE_PATH = process.env.NODE_PATH
 // project must use Playwright's bundled Chromium so a missing system browser
 // never changes projects or silently drops the ci-only accessibility suites.
 const ciChromiumChannel = process.env.PLAYWRIGHT_CHROMIUM_CHANNEL || undefined;
-const frontendBaseUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+const DEFAULT_FRONTEND_PORT = '5173';
+const frontendBaseUrl = process.env.FRONTEND_URL || `http://localhost:${DEFAULT_FRONTEND_PORT}`;
+const frontendPort = (() => {
+  try {
+    const parsed = new URL(frontendBaseUrl);
+    const portNum = Number(parsed.port);
+    if (
+      parsed.port
+      && Number.isInteger(portNum)
+      && portNum > 0
+      && portNum <= 65535
+      && portNum !== 80
+      && portNum !== 443
+    ) {
+      return parsed.port;
+    }
+    return DEFAULT_FRONTEND_PORT;
+  } catch {
+    return DEFAULT_FRONTEND_PORT;
+  }
+})();
+const frontendDistDir = path.join(frontendRoot, 'dist');
+// The `ci` and default suites include standalone `e2e-harness` HTML pages
+// (`dialog-contract.html`, `design-system.html`, `workflow-contrast.html`,
+// `access-check.html`) which are intentionally excluded from production
+// `vite.config.ts` Rolldown inputs. Auto-switch to `vite preview` in CI only
+// when all harness entrypoints are present in `dist/`; otherwise allow explicit
+// opt-in via `PLAYWRIGHT_USE_PREVIEW=1` when `dist/index.html` is built.
+// Vite 8 preview inherits `server.proxy` (`/api` -> backend) automatically.
+const REQUIRED_PREVIEW_E2E_HTML = [
+  'index.html',
+  'dialog-contract.html',
+  'design-system.html',
+  'workflow-contrast.html',
+  'access-check.html',
+] as const;
+const hasBuiltDistIndex = fs.existsSync(path.join(frontendDistDir, 'index.html'));
+const hasCompleteE2eDist = REQUIRED_PREVIEW_E2E_HTML.every((file) =>
+  fs.existsSync(path.join(frontendDistDir, file)),
+);
+const usePreviewServer =
+  (process.env.PLAYWRIGHT_USE_PREVIEW === '1' && hasBuiltDistIndex)
+  || (Boolean(process.env.CI) && hasCompleteE2eDist);
+const webServerCommand = usePreviewServer
+  ? `npx vite preview --port ${frontendPort} --strictPort`
+  : 'npm run dev';
 const resultsRoot = path.resolve(frontendRoot, '../tests/results/frontend/playwright');
 const reportDir = path.join(resultsRoot, 'playwright-report');
 const testResultsDir = path.join(resultsRoot, 'test-results');
@@ -92,7 +138,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run dev',
+    command: webServerCommand,
     cwd: frontendRoot,
     url: frontendBaseUrl,
     reuseExistingServer: !process.env.CI,

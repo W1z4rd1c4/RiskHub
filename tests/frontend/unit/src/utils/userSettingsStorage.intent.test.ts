@@ -42,4 +42,42 @@ describe('preference hydration intent ordering', () => {
         expect(localStorage.getItem(LANGUAGE_KEY)).toBe('cs');
         expect(i18n.language).toBe('cs');
     });
+
+    it('waits for i18nInitPromise before applying server language preferences on cold boot', async () => {
+        const initGate = deferred<void>();
+        const changeLanguageMock = vi.fn().mockResolvedValue(undefined);
+        const fakeI18n = {
+            language: 'en',
+            changeLanguage: changeLanguageMock,
+        };
+
+        vi.resetModules();
+        vi.doMock('@/i18n', () => ({
+            default: fakeI18n,
+            activateLanguage: vi.fn(),
+            i18nInitPromise: initGate.promise,
+        }));
+
+        try {
+            const { preferencesApi: freshPreferencesApi } = await import('@/services/preferencesApi');
+            const { syncPreferencesFromServer: freshSync } = await import('@/utils/userSettingsStorage');
+            vi.spyOn(freshPreferencesApi, 'get').mockResolvedValueOnce({ theme: 'dark', language: 'cs' });
+
+            const syncPromise = freshSync();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            // Must NOT invoke changeLanguage before cold-boot i18nInitPromise settles.
+            expect(changeLanguageMock).not.toHaveBeenCalled();
+
+            initGate.resolve();
+            await syncPromise;
+
+            expect(changeLanguageMock).toHaveBeenCalledExactlyOnceWith('cs');
+            expect(localStorage.getItem(LANGUAGE_KEY)).toBe('cs');
+        } finally {
+            vi.doUnmock('@/i18n');
+            vi.resetModules();
+        }
+    });
 });

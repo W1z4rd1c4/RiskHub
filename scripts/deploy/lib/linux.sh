@@ -86,10 +86,18 @@ linux_install_venvs() {
   run_privileged chown -R "${LINUX_USER}:${LINUX_GROUP}" "${release_dir}/db-venv"
 }
 
+linux_ensure_log_dir() {
+  ensure_dir "$LINUX_LOG_DIR"
+  ensure_linux_user
+  run_privileged chown "${LINUX_USER}:${LINUX_GROUP}" "$LINUX_LOG_DIR"
+  run_privileged chmod 750 "$LINUX_LOG_DIR"
+}
+
 linux_render_runtime_files() (
   set -e
   local config_path="$1"
   local runtime_dir="$2"
+  local redis_changed_marker="${3:-}"
   tmp_runtime="$(make_temp_dir_in_parent_dir "$(dirname "$runtime_dir")" "riskhub-linux-runtime")"
   trap 'cleanup_temp_dir "$tmp_runtime"' EXIT
 
@@ -112,9 +120,17 @@ linux_render_runtime_files() (
 
   run nginx -t -c "$nginx_full_tmp" -p "$tmp_runtime"
 
+  local redis_unit_dest="/etc/systemd/system/${LINUX_REDIS_SERVICE}.service"
+  if [[ -n "$redis_changed_marker" ]]; then
+    if [[ ! -f "$redis_unit_dest" ]] || ! cmp -s "$redis_unit_tmp" "$redis_unit_dest"; then
+      printf 'true\n' >"$redis_changed_marker"
+    fi
+  fi
+
+  linux_ensure_log_dir
   copy_file "$backend_unit_tmp" "/etc/systemd/system/${LINUX_BACKEND_SERVICE}.service" 644
   copy_file "$scheduler_unit_tmp" "/etc/systemd/system/${LINUX_SCHEDULER_SERVICE}.service" 644
-  copy_file "$redis_unit_tmp" "/etc/systemd/system/${LINUX_REDIS_SERVICE}.service" 644
+  copy_file "$redis_unit_tmp" "$redis_unit_dest" 644
   copy_file "$nginx_site_tmp" "$LINUX_NGINX_SITE" 644
 )
 
@@ -204,14 +220,33 @@ linux_identity_preflight() {
   return "$rc"
 }
 
+linux_enable_and_start_or_restart() {
+  local unit="$1"
+  local restart_if_active="${2:-true}"
+  run_privileged systemctl enable "$unit"
+  if [[ "$DRY_RUN" == "true" ]]; then
+    if [[ "$restart_if_active" == "true" ]]; then
+      run_privileged systemctl restart "$unit"
+    else
+      run_privileged systemctl start "$unit"
+    fi
+    return 0
+  fi
+  if systemctl is-active --quiet "$unit" 2>/dev/null; then
+    if [[ "$restart_if_active" == "true" ]]; then
+      run_privileged systemctl restart "$unit"
+    fi
+  else
+    run_privileged systemctl start "$unit"
+  fi
+}
+
 linux_reload_services() {
+  local restart_redis="${1:-false}"
   run_privileged systemctl daemon-reload
-  run_privileged systemctl enable --now "$LINUX_REDIS_SERVICE"
-  run_privileged systemctl enable --now "$LINUX_BACKEND_SERVICE"
-  run_privileged systemctl enable --now "$LINUX_SCHEDULER_SERVICE"
-  run_privileged systemctl restart "$LINUX_REDIS_SERVICE"
-  run_privileged systemctl restart "$LINUX_BACKEND_SERVICE"
-  run_privileged systemctl restart "$LINUX_SCHEDULER_SERVICE"
+  linux_enable_and_start_or_restart "$LINUX_REDIS_SERVICE" "$restart_redis"
+  linux_enable_and_start_or_restart "$LINUX_BACKEND_SERVICE" "true"
+  linux_enable_and_start_or_restart "$LINUX_SCHEDULER_SERVICE" "true"
   run_privileged systemctl restart nginx
 }
 
@@ -274,11 +309,21 @@ linux_deploy_or_upgrade() (
     log "Stopping API and scheduler writers before schema and identity changes..."
     run_privileged systemctl stop "$LINUX_BACKEND_SERVICE" "$LINUX_SCHEDULER_SERVICE"
   fi
-  linux_render_runtime_files "$config_path" "$RUNTIME_DIR"
+  local redis_was_active="false"
+  if [[ "$DRY_RUN" != "true" ]] && systemctl is-active --quiet "$LINUX_REDIS_SERVICE" 2>/dev/null; then
+    redis_was_active="true"
+  fi
+  local redis_changed_marker="${verified_root}/redis-unit-changed"
+  linux_render_runtime_files "$config_path" "$RUNTIME_DIR" "$redis_changed_marker"
+  local redis_restart_needed="false"
+  if [[ "$redis_was_active" == "true" && -f "$redis_changed_marker" ]]; then
+    redis_restart_needed="true"
+  fi
   if [[ "$(python3 "$RENDERER" identity-choice --config "$config_path")" == "custom" ]]; then
     prepare_native_handoff_directory
     run_privileged systemctl daemon-reload
-    run_privileged systemctl enable --now "$LINUX_REDIS_SERVICE"
+    linux_enable_and_start_or_restart "$LINUX_REDIS_SERVICE" "$redis_restart_needed"
+    redis_restart_needed="false"
   fi
   linux_run_db_tasks "$release_dir" "$config_path"
 
@@ -286,7 +331,7 @@ linux_deploy_or_upgrade() (
     run_privileged ln -sfn "$previous_target" "$LINUX_PREVIOUS_LINK"
   fi
   run_privileged ln -sfn "$release_dir" "$LINUX_CURRENT_LINK"
-  linux_reload_services
+  linux_reload_services "$redis_restart_needed"
   linux_smoke "$config_path"
 )
 
@@ -332,25 +377,64 @@ linux_logs() {
   esac
 }
 
+linux_body_excerpt() {
+  local raw="$1"
+  local compact
+  compact="$(printf '%s' "$raw" | tr '\r\n' ' ' | sed -E 's/[[:space:]]+/ /g')"
+  printf '%.200s' "$compact"
+}
+
 linux_smoke() {
   local config_path="$1"
+  local retries="${RISKHUB_SMOKE_RETRIES:-30}"
+  local sleep_seconds="${RISKHUB_SMOKE_SLEEP_SECONDS:-2}"
   local runtime_dir=""
   runtime_dir="$(make_runtime_dir "$config_path" "linux")" || exit $?
   local rc=0
-  {
-    source_metadata_env "$runtime_dir"
+  (
+    set -e
+    source_metadata_env "$runtime_dir" || exit $?
 
     local frontend_url="http://127.0.0.1:${FRONTEND_BIND_PORT}"
     local backend_url="http://127.0.0.1:8000"
 
     if [[ "$DRY_RUN" == "true" ]]; then
-      run curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/"
-      run curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/api/v1/readyz"
-      run curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/docs"
-      run curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/openapi.json"
+      run curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/" || exit $?
+      run curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/api/v1/readyz" || exit $?
+      run curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/docs" || exit $?
+      run curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/openapi.json" || exit $?
     else
-      curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/" >/dev/null
-      curl -fsS -H "Host: ${SERVER_NAME}" "${frontend_url}/api/v1/readyz" >/dev/null
+      local attempt=1
+      local last_frontend_status=""
+      local last_frontend_body=""
+      local last_readyz_status=""
+      local last_readyz_body=""
+      local frontend_probe=""
+      local readyz_probe=""
+      while [[ "$attempt" -le "$retries" ]]; do
+        frontend_probe="$(curl -sS -H "Host: ${SERVER_NAME}" -w $'\n%{http_code}' "${frontend_url}/" 2>/dev/null || true)"
+        last_frontend_status="$(printf '%s' "$frontend_probe" | tail -n 1 | tr -d '\r')"
+        last_frontend_body="$(printf '%s' "$frontend_probe" | sed '$d')"
+
+        readyz_probe="$(curl -sS -H "Host: ${SERVER_NAME}" -w $'\n%{http_code}' "${frontend_url}/api/v1/readyz" 2>/dev/null || true)"
+        last_readyz_status="$(printf '%s' "$readyz_probe" | tail -n 1 | tr -d '\r')"
+        last_readyz_body="$(printf '%s' "$readyz_probe" | sed '$d')"
+
+        if [[ "$last_frontend_status" =~ ^[23][0-9][0-9]$ ]] && [[ "$last_readyz_status" == "200" ]]; then
+          if [[ "$last_readyz_body" == *"\"ready\":true"* ]] && [[ "$last_readyz_body" == *"\"database\":\"connected\""* ]]; then
+            break
+          fi
+        fi
+
+        attempt=$((attempt + 1))
+        if [[ "$attempt" -le "$retries" ]]; then
+          sleep "$sleep_seconds"
+        fi
+      done
+
+      if [[ "$attempt" -gt "$retries" ]]; then
+        die "Smoke failed: frontend or /api/v1/readyz did not become ready (host=${SERVER_NAME} root_status=${last_frontend_status:-n/a} root_body='$(linux_body_excerpt "$last_frontend_body")' readyz_status=${last_readyz_status:-n/a} readyz_body='$(linux_body_excerpt "$last_readyz_body")')"
+      fi
 
       local docs_code
       docs_code="$(curl -sS -H "Host: ${SERVER_NAME}" -o /dev/null -w "%{http_code}" "${backend_url}/docs" 2>/dev/null || true)"
@@ -361,14 +445,10 @@ linux_smoke() {
 
       [[ -L "$LINUX_CURRENT_LINK" ]] || die "Current linux deployment not found for reliability check"
       local release_dir
-      release_dir="$(readlink "$LINUX_CURRENT_LINK")"
+      release_dir="$(readlink "$LINUX_CURRENT_LINK")" || exit $?
       local python_bin="${release_dir}/venv/bin/python"
-      local reliability_report
-      reliability_report="$(
-        linux_run_release_command \
-          "${release_dir}/backend" \
-          "cd ${release_dir}/backend && ${python_bin} reliability runtime check" \
-          "$(cat <<EOF
+      local reliability_cmd
+      reliability_cmd="$(cat <<EOF
 $(printf '%q' "$python_bin") - <<'PY'
 import asyncio
 import json
@@ -426,19 +506,48 @@ async def main() -> None:
         "scheduler_runtime_rows": scheduler_runtime_rows,
         "dead_letter_count": dead_letter_count,
     }
-    if missing_tables or scheduler_runtime_rows != 1 or dead_letter_count != 0:
-        raise SystemExit(json.dumps(payload, sort_keys=True))
     print(json.dumps(payload, sort_keys=True))
+    if missing_tables or dead_letter_count != 0:
+        raise SystemExit(1)
+    if scheduler_runtime_rows == 0:
+        raise SystemExit(75)  # EX_TEMPFAIL: scheduler may still be starting.
+    if scheduler_runtime_rows != 1:
+        raise SystemExit(1)
 
 
 asyncio.run(main())
 PY
 EOF
 )"
-      )"
+      local reliability_attempt=1
+      local reliability_report=""
+      local reliability_status=0
+      while [[ "$reliability_attempt" -le "$retries" ]]; do
+        if reliability_report="$(
+          linux_run_release_command \
+            "${release_dir}/backend" \
+            "cd ${release_dir}/backend && ${python_bin} reliability runtime check" \
+            "$reliability_cmd"
+        )"; then
+          break
+        else
+          reliability_status=$?
+        fi
+        if [[ "$reliability_status" -ne 75 ]]; then
+          die "Reliability runtime check failed: ${reliability_report:-no output}"
+        fi
+        reliability_attempt=$((reliability_attempt + 1))
+        if [[ "$reliability_attempt" -le "$retries" ]]; then
+          sleep "$sleep_seconds"
+        fi
+      done
+
+      if [[ "$reliability_attempt" -gt "$retries" ]]; then
+        die "Reliability runtime check failed: scheduler runtime evidence did not become ready (${reliability_report:-no output})"
+      fi
       log "Smoke: reliability runtime OK ${reliability_report}"
     fi
-  } || rc=$?
+  ) || rc=$?
 
   cleanup_runtime_dir "$runtime_dir"
   return "$rc"
@@ -457,6 +566,6 @@ linux_rollback() {
   linux_identity_preflight "$previous_target" "$config_path"
   run_privileged ln -sfn "$previous_target" "$LINUX_CURRENT_LINK"
   run_privileged ln -sfn "$current_target" "$LINUX_PREVIOUS_LINK"
-  linux_reload_services
+  linux_reload_services "false"
   linux_smoke "$config_path"
 }

@@ -163,10 +163,12 @@ async def export_vendors(
 ):
     del format
     assert_vendor_export_allowed(current_user=current_user)
+    from app.services.report_export_limits import MAX_SYNC_EXPORT_ROWS, enforce_sync_export_row_limit
+
     export_criteria = replace(
         criteria,
         offset=0,
-        limit=1_000_000,
+        limit=MAX_SYNC_EXPORT_ROWS + 1,
     )
     response = await list_vendor_governance(
         db=db,
@@ -181,6 +183,7 @@ async def export_vendors(
         check_permission_fn=check_permission,
         visible_risk_ids_loader=_get_visible_risk_ids,
     )
+    enforce_sync_export_row_limit(len(response.items))
     return render_vendor_register_csv(response.items, locale=locale)
 
 

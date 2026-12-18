@@ -63,7 +63,7 @@ describe('Textarea', () => {
     });
 
     it('accepts typing (multi-line) and grows with autoResize', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<Textarea aria-label="Notes" autoResize />);
         const textarea = screen.getByRole('textbox', { name: 'Notes' });
         await user.type(textarea, 'first{Enter}second');
@@ -75,7 +75,7 @@ describe('Textarea', () => {
 
 describe('Checkbox', () => {
     it('is named by an inline Field, toggles with Space and reports the next state', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onCheckedChange = vi.fn<(checked: boolean) => void>();
         function Harness() {
             const [checked, setChecked] = useState(false);
@@ -118,7 +118,7 @@ describe('Checkbox', () => {
 
 describe('Switch', () => {
     it('is a named, stateful switch that Space and Enter toggle', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         function Harness() {
             const [checked, setChecked] = useState(false);
             return (
@@ -147,7 +147,7 @@ describe('Switch', () => {
     });
 
     it('works inside Field and stays put while disabled', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onCheckedChange = vi.fn<(checked: boolean) => void>();
         renderWithoutProviders(
             <Field layout="inline" label="Require approval" help="Applies to new changes">
@@ -193,7 +193,7 @@ describe('RadioGroup', () => {
     });
 
     it('moves the selection with arrow keys and on label click', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<Harness variant="card" />);
         const csv = screen.getByRole('radio', { name: 'CSV' });
         csv.focus();
@@ -222,7 +222,7 @@ describe('RadioGroup', () => {
 
 describe('NativeSelect', () => {
     it('keeps native select semantics and keyboard while sharing the Input recipe', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(
             <Field label="Method" required error="Choose a method">
                 {(field) => (

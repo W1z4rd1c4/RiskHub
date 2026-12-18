@@ -130,6 +130,23 @@ async def update_vendor_sub_outsourcing_detail(
     new_predecessor_id = updates.get("predecessor_id", entry.predecessor_id)
     if "contract_id" in updates:
         await assert_chain_contract(db, vendor_id=vendor.id, contract_id=new_contract_id)
+        if new_contract_id != entry.contract_id:
+            child_on_other_contract = await db.scalar(
+                select(VendorSubOutsourcing.id)
+                .where(
+                    VendorSubOutsourcing.predecessor_id == entry.id,
+                    VendorSubOutsourcing.contract_id != new_contract_id,
+                )
+                .limit(1)
+            )
+            if child_on_other_contract is not None:
+                from app.core.exceptions import ValidationError
+
+                raise ValidationError(
+                    "Cannot change contract_id while downstream sub-outsourcing entries "
+                    "reference this entry as predecessor",
+                    status_code=422,
+                )
     if new_predecessor_id is not None and ("contract_id" in updates or "predecessor_id" in updates):
         await assert_chain_predecessor(
             db,
@@ -227,6 +244,9 @@ async def restore_vendor_sub_outsourcing_detail(
     vendor = await assert_sub_outsourcing_vendor_readable(
         db, vendor_id=vendor_id, current_user=current_user
     )
+    from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+    await assert_no_pending_vendor_mutation(db, vendor_id=vendor.id)
     changes = audit_vendor_sub_outsourcing.vendor_sub_outsourcing_restore_changes(entry)
     apply_vendor_child_archive(vendor=vendor, child=entry, actor=current_user, restore=True)
 

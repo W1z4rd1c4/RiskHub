@@ -7,7 +7,8 @@ import type * as MockassetApiModule from '@/services/assetApi';
  * retryable notice instead of silently-empty dropdowns. The #61 SortableTable
  * error contract lives in VendorContractsSection.error-contract.test.tsx.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -49,9 +50,7 @@ async function expectNoAxeViolations(node: Element): Promise<void> {
 }
 
 function renderSection() {
-    const client = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const client = createTestQueryClient();
     return render(
         <QueryClientProvider client={client}>
             <MemoryRouter>
@@ -84,7 +83,7 @@ afterEach(async () => {
 
 describe('VendorContractsSection form — Field migration (#59)', () => {
     it('opens a noValidate form whose controls are label-associated', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderSection();
 
         const form = (await openForm(user)) as HTMLFormElement;
@@ -99,7 +98,7 @@ describe('VendorContractsSection form — Field migration (#59)', () => {
     });
 
     it('reads .isError on the closed-lists fetch with a refresh affordance inside the form', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockGetClosedLists.mockRejectedValue(new Error('network down'));
         renderSection();
 
@@ -110,7 +109,7 @@ describe('VendorContractsSection form — Field migration (#59)', () => {
     });
 
     it('renders the closed-lists notice as a warning InlineMessage whose refresh refetches (AX-05)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockGetClosedLists.mockRejectedValueOnce(new Error('network down')).mockResolvedValue({});
         renderSection();
 
@@ -130,7 +129,7 @@ describe('VendorContractsSection form — Field migration (#59)', () => {
     });
 
     it('has no axe violations with the contract form open', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderSection();
 
         await openForm(user);
@@ -139,7 +138,7 @@ describe('VendorContractsSection form — Field migration (#59)', () => {
     });
 
     it('rejects a blank governed create reason locally with an accessible field error', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderSection();
         const form = await openForm(user);
 
@@ -179,7 +178,7 @@ describe('VendorContractsSection form — Field migration (#59)', () => {
                 updated_at: '2026-01-01T00:00:00Z',
             },
         ]);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderSection();
 
         await user.click(await screen.findByTestId('vendor-contract-archive-7'));
@@ -224,7 +223,7 @@ describe('VendorContractsSection form — Field migration (#59)', () => {
         mockArchiveContract
             .mockRejectedValueOnce(Object.assign(new Error('reason rejected'), { status: 422 }))
             .mockResolvedValueOnce(undefined);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderSection();
 
         await user.click(await screen.findByTestId('vendor-contract-archive-7'));

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.activity_logger import log_activity
 from app.core.config import Settings
 from app.core.datetime_utils import utc_now
+from app.core.exceptions import NotFoundError
 from app.core.external_identity_policy import require_external_directory
 from app.core.identity_policy import projected_account_active
 from app.core.permissions import is_platform_admin
@@ -25,6 +26,19 @@ from app.services.directory_provider_service import (
     DirectoryUserNotFoundError,
 )
 from app.services.transaction_boundary import commit_service_boundary
+
+
+async def _release_clean_read_transaction(db: AsyncSession) -> None:
+    sync_session = getattr(db, "sync_session", None)
+    if (
+        getattr(sync_session, "join_transaction_mode", None) != "create_savepoint"
+        and db.in_transaction()
+        and not db.in_nested_transaction()
+        and not db.new
+        and not db.dirty
+        and not db.deleted
+    ):
+        await commit_service_boundary(db, boundary="identity_access.directory_check_read")
 
 
 class ADDeprovisionService:
@@ -52,19 +66,25 @@ class ADDeprovisionService:
         trigger: str = "manual_check_user",
     ) -> dict[str, Any]:
         require_external_directory(settings)
-        user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-        if user is None:
+        snapshot = (
+            await db.execute(select(User.id, User.email, User.external_id).where(User.id == user_id))
+        ).one_or_none()
+        if snapshot is None:
             raise ValueError("User not found")
+        target_id, target_email, target_external_id = snapshot
+        await _release_clean_read_transaction(db)
 
-        provider = DirectoryProviderService(settings)
-        result = await cls._check_user(
-            db,
-            user=user,
-            provider=provider,
-            settings=settings,
-            actor=actor,
-            trigger=trigger,
-        )
+        async with DirectoryProviderService(settings) as provider:
+            result = await cls._check_user_snapshot(
+                db,
+                user_id=target_id,
+                user_email=target_email,
+                expected_external_id=target_external_id,
+                provider=provider,
+                settings=settings,
+                actor=actor,
+                trigger=trigger,
+            )
         await commit_service_boundary(db, boundary="identity_access.directory_check")
         return result
 
@@ -78,26 +98,33 @@ class ADDeprovisionService:
         trigger: str = "manual_check_all",
     ) -> dict[str, Any]:
         require_external_directory(settings)
-        provider = DirectoryProviderService(settings)
-        users = (
-            (await db.execute(select(User).where(User.external_id.is_not(None)).order_by(User.id.asc())))
-            .scalars()
-            .all()
+        user_snapshots = list(
+            (
+                await db.execute(
+                    select(User.id, User.email, User.external_id)
+                    .where(User.external_id.is_not(None))
+                    .order_by(User.id.asc())
+                )
+            ).all()
         )
+        await _release_clean_read_transaction(db)
 
         results: list[dict[str, Any]] = []
-        for user in users:
-            outcome = await cls._check_user(
-                db,
-                user=user,
-                provider=provider,
-                settings=settings,
-                actor=actor,
-                trigger=trigger,
-            )
-            results.append(outcome)
-            # Release identity/User locks before the next external directory call.
-            await commit_service_boundary(db, boundary="identity_access.directory_check")
+        async with DirectoryProviderService(settings) as provider:
+            for target_id, target_email, target_external_id in user_snapshots:
+                outcome = await cls._check_user_snapshot(
+                    db,
+                    user_id=target_id,
+                    user_email=target_email,
+                    expected_external_id=target_external_id,
+                    provider=provider,
+                    settings=settings,
+                    actor=actor,
+                    trigger=trigger,
+                )
+                results.append(outcome)
+                # Release identity/User locks before the next external directory call.
+                await commit_service_boundary(db, boundary="identity_access.directory_check")
         return {
             "checked": len(results),
             "deprovisioned": sum(1 for item in results if item["status"] == "deprovisioned"),
@@ -120,6 +147,7 @@ class ADDeprovisionService:
         sync_status: str,
         deprovision_reason: str,
         settings: Settings,
+        expected_external_id: str | None = None,
     ) -> dict[str, Any]:
         require_external_directory(settings)
         return await cls._deprovision_user(
@@ -130,6 +158,7 @@ class ADDeprovisionService:
             trigger=trigger,
             sync_status=sync_status,
             deprovision_reason=deprovision_reason,
+            expected_external_id=expected_external_id,
         )
 
     @classmethod
@@ -143,10 +172,50 @@ class ADDeprovisionService:
         actor: User | None,
         trigger: str,
     ) -> dict[str, Any]:
+        target_id = user.id
+        target_email = user.email
+        target_external_id = user.external_id
+        await _release_clean_read_transaction(db)
+        return await cls._check_user_snapshot(
+            db,
+            user_id=target_id,
+            user_email=target_email,
+            expected_external_id=target_external_id,
+            provider=provider,
+            settings=settings,
+            actor=actor,
+            trigger=trigger,
+        )
+
+    @classmethod
+    async def _check_user_snapshot(
+        cls,
+        db: AsyncSession,
+        *,
+        user_id: int,
+        user_email: str,
+        expected_external_id: str | None,
+        provider: DirectoryProviderService,
+        settings: Settings,
+        actor: User | None,
+        trigger: str,
+    ) -> dict[str, Any]:
         require_external_directory(settings)
         now = utc_now()
-        if not user.external_id:
+        if not expected_external_id:
+            try:
+                user = await lock_identity_transition(db, user_id=user_id, actor=actor, settings=settings)
+            except NotFoundError:
+                return {
+                    "user_id": user_id,
+                    "email": user_email,
+                    "status": "skipped",
+                    "reason": "user_not_found",
+                    "revoked_sessions": 0,
+                    "orphaned_items_flagged": 0,
+                }
             user.directory_sync_status = "skipped"
+            db.add(user)
             return {
                 "user_id": user.id,
                 "email": user.email,
@@ -156,71 +225,34 @@ class ADDeprovisionService:
                 "orphaned_items_flagged": 0,
             }
 
-        expected_external_id = user.external_id
         try:
             remote_user = await provider.get_user(expected_external_id)
         except DirectoryUserNotFoundError:
-            return await cls._deprovision_user(
-                db,
-                settings=settings,
-                user=user,
-                actor=actor,
-                trigger=trigger,
-                sync_status="missing",
-                deprovision_reason=cls.DEPROVISION_REASON_MISSING,
-            )
-        except DirectoryProviderUnavailableError as exc:
-            user = await lock_identity_transition(db, user_id=user.id, actor=actor, settings=settings)
-            user.directory_last_checked_at = now
-            user.directory_sync_status = "provider_unavailable"
-            db.add(user)
-            return {
-                "user_id": user.id,
-                "email": user.email,
-                "status": "error",
-                "reason": f"provider_unavailable:{exc}",
-                "revoked_sessions": 0,
-                "orphaned_items_flagged": 0,
-            }
-        except DirectoryProviderError as exc:
-            user = await lock_identity_transition(db, user_id=user.id, actor=actor, settings=settings)
-            user.directory_last_checked_at = now
-            user.directory_sync_status = "provider_error"
-            db.add(user)
-            return {
-                "user_id": user.id,
-                "email": user.email,
-                "status": "error",
-                "reason": f"provider_error:{exc}",
-                "revoked_sessions": 0,
-                "orphaned_items_flagged": 0,
-            }
-
-        user = await lock_identity_transition(db, user_id=user.id, actor=actor, settings=settings)
-        if user.external_id != expected_external_id or remote_user.external_id != expected_external_id:
-            return {
-                "user_id": user.id,
-                "status": "error",
-                "reason": "identity_changed",
-                "revoked_sessions": 0,
-                "orphaned_items_flagged": 0,
-            }
-        user.directory_last_checked_at = now
-        user.directory_last_seen_at = now
-        if not remote_user.account_enabled:
             try:
-                await apply_directory_profile(
-                    db,
-                    user=user,
-                    directory_user=remote_user,
-                    sync_business_role=settings.entra_business_role_enabled,
-                )
-            except DirectoryIdentityConflictError:
-                user.directory_sync_status = "directory_disabled"
-                db.add(user)
-            if not user.local_suspended and user.has_active_break_glass(now=now):
+                user = await lock_identity_transition(db, user_id=user_id, actor=actor, settings=settings)
+            except NotFoundError:
+                return {
+                    "user_id": user_id,
+                    "email": user_email,
+                    "status": "skipped",
+                    "reason": "user_not_found",
+                    "revoked_sessions": 0,
+                    "orphaned_items_flagged": 0,
+                }
+            if user.external_id != expected_external_id:
+                return {
+                    "user_id": user.id,
+                    "email": user.email,
+                    "status": "error",
+                    "reason": "identity_changed",
+                    "revoked_sessions": 0,
+                    "orphaned_items_flagged": 0,
+                }
+            if not user.local_suspended and not user.restore_quarantined and user.has_active_break_glass(now=now):
+                user.directory_last_checked_at = now
+                user.directory_sync_status = "missing"
                 user.deprovisioned_at = user.deprovisioned_at or now
-                user.deprovision_reason = cls.DEPROVISION_REASON_DIRECTORY_DISABLED
+                user.deprovision_reason = cls.DEPROVISION_REASON_MISSING
                 db.add(user)
                 return {
                     "user_id": user.id,
@@ -236,8 +268,120 @@ class ADDeprovisionService:
                 user=user,
                 actor=actor,
                 trigger=trigger,
+                sync_status="missing",
+                deprovision_reason=cls.DEPROVISION_REASON_MISSING,
+                expected_external_id=expected_external_id,
+            )
+        except DirectoryProviderUnavailableError as exc:
+            try:
+                user = await lock_identity_transition(db, user_id=user_id, actor=actor, settings=settings)
+            except NotFoundError:
+                return {
+                    "user_id": user_id,
+                    "email": user_email,
+                    "status": "skipped",
+                    "reason": "user_not_found",
+                    "revoked_sessions": 0,
+                    "orphaned_items_flagged": 0,
+                }
+            user.directory_last_checked_at = now
+            user.directory_sync_status = "provider_unavailable"
+            db.add(user)
+            return {
+                "user_id": user.id,
+                "email": user.email,
+                "status": "error",
+                "reason": f"provider_unavailable:{exc}",
+                "revoked_sessions": 0,
+                "orphaned_items_flagged": 0,
+            }
+        except DirectoryProviderError as exc:
+            try:
+                user = await lock_identity_transition(db, user_id=user_id, actor=actor, settings=settings)
+            except NotFoundError:
+                return {
+                    "user_id": user_id,
+                    "email": user_email,
+                    "status": "skipped",
+                    "reason": "user_not_found",
+                    "revoked_sessions": 0,
+                    "orphaned_items_flagged": 0,
+                }
+            user.directory_last_checked_at = now
+            user.directory_sync_status = "provider_error"
+            db.add(user)
+            return {
+                "user_id": user.id,
+                "email": user.email,
+                "status": "error",
+                "reason": f"provider_error:{exc}",
+                "revoked_sessions": 0,
+                "orphaned_items_flagged": 0,
+            }
+
+        try:
+            user = await lock_identity_transition(db, user_id=user_id, actor=actor, settings=settings)
+        except NotFoundError:
+            return {
+                "user_id": user_id,
+                "email": user_email,
+                "status": "skipped",
+                "reason": "user_not_found",
+                "revoked_sessions": 0,
+                "orphaned_items_flagged": 0,
+            }
+        if user.external_id != expected_external_id or remote_user.external_id != expected_external_id:
+            return {
+                "user_id": user.id,
+                "email": user.email,
+                "status": "error",
+                "reason": "identity_changed",
+                "revoked_sessions": 0,
+                "orphaned_items_flagged": 0,
+            }
+        previous_email = user.email
+        user.directory_last_checked_at = now
+        user.directory_last_seen_at = now
+        if not remote_user.account_enabled:
+            try:
+                await apply_directory_profile(
+                    db,
+                    user=user,
+                    directory_user=remote_user,
+                    sync_business_role=settings.entra_business_role_enabled,
+                )
+            except DirectoryIdentityConflictError:
+                user.directory_sync_status = "directory_disabled"
+                db.add(user)
+            if not user.local_suspended and not user.restore_quarantined and user.has_active_break_glass(now=now):
+                revoked_sessions = 0
+                if user.email != previous_email:
+                    revoked_sessions = await invalidate_user_sessions(
+                        db=db,
+                        user=user,
+                        reason="directory_email_changed",
+                        now=now,
+                    )
+                user.deprovisioned_at = user.deprovisioned_at or now
+                user.deprovision_reason = cls.DEPROVISION_REASON_DIRECTORY_DISABLED
+                db.add(user)
+                return {
+                    "user_id": user.id,
+                    "email": user.email,
+                    "status": "active",
+                    "reason": "break_glass_override",
+                    "revoked_sessions": revoked_sessions,
+                    "orphaned_items_flagged": 0,
+                }
+            return await cls._deprovision_user(
+                db,
+                settings=settings,
+                user=user,
+                actor=actor,
+                trigger=trigger,
                 sync_status="directory_disabled",
                 deprovision_reason=cls.DEPROVISION_REASON_DIRECTORY_DISABLED,
+                expected_external_id=expected_external_id,
             )
 
         try:
@@ -259,6 +403,7 @@ class ADDeprovisionService:
                 "orphaned_items_flagged": 0,
             }
         was_active = user.is_active
+        email_changed = user.email != previous_email
         if user.deprovision_reason in cls.AUTO_DEPROVISION_REASONS:
             user.deprovisioned_at = None
             user.deprovision_reason = None
@@ -266,8 +411,11 @@ class ADDeprovisionService:
         elif user.local_suspended:
             user.is_active = False
         revoked_sessions = 0
-        if was_active != user.is_active:
-            revoked_sessions = await invalidate_user_sessions(db=db, user=user, reason="directory_eligibility_changed")
+        if was_active != user.is_active or email_changed:
+            invalidation_reason = (
+                "directory_eligibility_changed" if was_active != user.is_active else "directory_email_changed"
+            )
+            revoked_sessions = await invalidate_user_sessions(db=db, user=user, reason=invalidation_reason, now=now)
             await log_activity(
                 db=db,
                 actor=actor,
@@ -275,8 +423,8 @@ class ADDeprovisionService:
                 entity_type=ActivityEntityType.USER,
                 entity_id=user.id,
                 entity_name=user.name,
-                description=f"Directory eligibility changed (revoked_sessions={revoked_sessions})",
-                changes={"event_type": "directory_eligibility_changed", "revoke_count": revoked_sessions},
+                description=f"Directory identity/eligibility changed (revoked_sessions={revoked_sessions})",
+                changes={"event_type": invalidation_reason, "revoke_count": revoked_sessions},
             )
         user.break_glass_expires_at = None
         user.break_glass_reason = None
@@ -302,8 +450,28 @@ class ADDeprovisionService:
         sync_status: str,
         deprovision_reason: str,
         settings: Settings,
+        expected_external_id: str | None = None,
     ) -> dict[str, Any]:
-        user = await lock_identity_transition(db, user_id=user.id, actor=actor, settings=settings)
+        try:
+            user = await lock_identity_transition(db, user_id=user.id, actor=actor, settings=settings)
+        except NotFoundError:
+            return {
+                "user_id": user.id,
+                "email": user.email,
+                "status": "skipped",
+                "reason": "user_not_found",
+                "revoked_sessions": 0,
+                "orphaned_items_flagged": 0,
+            }
+        if expected_external_id is not None and user.external_id != expected_external_id:
+            return {
+                "user_id": user.id,
+                "email": user.email,
+                "status": "error",
+                "reason": "identity_changed",
+                "revoked_sessions": 0,
+                "orphaned_items_flagged": 0,
+            }
         authority_changed = bool(user.is_active or user.deprovision_reason != deprovision_reason)
         now = utc_now()
         user.directory_sync_status = sync_status
@@ -311,6 +479,9 @@ class ADDeprovisionService:
         user.deprovision_reason = deprovision_reason
 
         user.is_active = False
+        user.break_glass_expires_at = None
+        user.break_glass_reason = None
+        user.break_glass_granted_by_user_id = None
         user.directory_last_checked_at = now
         await acquire_org_chart_lock(db)
         await clear_manager_references_for_inactive_user(db, user_id=user.id, actor=actor)

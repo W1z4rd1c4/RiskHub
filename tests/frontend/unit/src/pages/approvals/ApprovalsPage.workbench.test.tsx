@@ -1,4 +1,5 @@
 import { Profiler } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -9,6 +10,7 @@ import i18n from '@/i18n';
 import ApprovalsPage from '@/pages/ApprovalsPage';
 import type { ApprovalRequest } from '@/types/approval';
 import { server } from '@test/mocks/server';
+import { createTestQueryClient } from '@test/queryClient';
 
 vi.mock('@/services/logger', () => ({ logError: vi.fn() }));
 
@@ -57,6 +59,7 @@ function ProfiledApprovalsPage({ onCommit }: { onCommit?: (location: string) => 
 }
 
 function renderPage(initialEntry: string | string[], onPageCommit?: (location: string) => void) {
+    const queryClient = createTestQueryClient();
     const initialEntries = typeof initialEntry === 'string' ? [initialEntry] : initialEntry;
     const router = createMemoryRouter([{
         path: '*',
@@ -72,7 +75,14 @@ function renderPage(initialEntry: string | string[], onPageCommit?: (location: s
             <HistoryControls />
         </>,
     }], { initialEntries, initialIndex: initialEntries.length - 1 });
-    return render(<RouterProvider router={router} />);
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <RouterProvider router={router} />
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 async function findLinkedRequestWithText(text: string) {
@@ -252,7 +262,7 @@ describe('ApprovalsPage workbench continuity', () => {
     });
 
     it('normalizes invalid owned values with replace while preserving unrelated context', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage([
             '/before',
             '/approvals?tab=unknown&q=%20vendor%20&page=0&approvalId=hidden&source=governance',
@@ -284,7 +294,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&source=governance');
         await screen.findByText('F-0007 · Payments');
 
@@ -377,7 +387,7 @@ describe('ApprovalsPage workbench continuity', () => {
                     status: action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'cancelled',
                 })),
             );
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             renderPage('/approvals?tab=all&q=Vendor&page=2&approvalId=84&source=governance');
             await findLinkedRequestWithText('F-0007 · Payments');
 
@@ -443,7 +453,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 skipped_corrupt_payloads: 0,
             })),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
         await screen.findByText('F-0007 · Payments');
 
@@ -480,7 +490,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 skipped_corrupt_payloads: 0,
             })),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
         await screen.findByText('R-0042 · Legacy risk');
 
@@ -496,7 +506,7 @@ describe('ApprovalsPage workbench continuity', () => {
             const items = new URL(request.url).searchParams.has('q') ? [] : [approval];
             return HttpResponse.json({ items, total: items.length, skip: 0, limit: 100, skipped_corrupt_payloads: 0 });
         }));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&q=absent');
         expect(await screen.findByText('No matching requests')).toBeInTheDocument();
         expect(screen.queryByText('All Caught Up')).not.toBeInTheDocument();
@@ -510,7 +520,7 @@ describe('ApprovalsPage workbench continuity', () => {
         server.use(http.get('*/api/v1/approvals', () => HttpResponse.json({
             items: [actionableApproval], total: 1, skip: 0, limit: 100, skipped_corrupt_payloads: 0,
         })));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(['/other', '/approvals?tab=pending']);
         await user.click(await screen.findByRole('button', { name: action }));
         const dialog = await screen.findByRole('dialog');
@@ -550,7 +560,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json({ detail: 'resolution failed' }, { status: 500 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
         await screen.findByText('F-0007 · Payments');
 
@@ -605,7 +615,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(actionableApproval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
         await screen.findByText('F-0007 · Payments');
 
@@ -654,7 +664,7 @@ describe('ApprovalsPage workbench continuity', () => {
                         : HttpResponse.json({ ...actionableApproval, status: 'approved' });
                 }),
             );
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             renderPage('/approvals?tab=pending');
             await screen.findByText('F-0007 · Payments');
 
@@ -700,7 +710,7 @@ describe('ApprovalsPage workbench continuity', () => {
                     : HttpResponse.json({ ...actionableApproval, status: 'cancelled' });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&approvalId=84&source=governance');
         await screen.findByText('F-0007 · Payments');
 
@@ -778,7 +788,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage([
             '/before',
             '/approvals?tab=pending&page=4&approvalId=84&source=governance',
@@ -812,7 +822,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=all&page=3&source=governance');
         const search = await screen.findByRole('searchbox', { name: 'Search approvals' });
 
@@ -848,7 +858,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&approvalId=84&source=governance');
         await screen.findByText('Showing 1–100 of 250 requests');
 
@@ -886,7 +896,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=all');
         await screen.findByText('Showing 1–100 of 250 requests');
         const nextPage = screen.getByRole('button', { name: 'Next page' });
@@ -1030,7 +1040,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage([
             '/approvals?tab=pending',
             '/approvals?tab=pending&approvalId=84',
@@ -1065,7 +1075,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&approvalId=84');
         await findLinkedRequestWithText('F-0007 · Payments');
 
@@ -1073,7 +1083,7 @@ describe('ApprovalsPage workbench continuity', () => {
             target: { value: 'vendor' },
         });
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('q=vendor'));
-        await user.click(screen.getByRole('button', { name: 'Next page' }));
+        await user.click(await screen.findByRole('button', { name: 'Next page' }));
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('page=2'));
         await user.click(screen.getByRole('tab', { name: 'My Requests' }));
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('tab=mine'));
@@ -1097,7 +1107,7 @@ describe('ApprovalsPage workbench continuity', () => {
                     });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
 
         expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -1106,5 +1116,187 @@ describe('ApprovalsPage workbench continuity', () => {
         await user.click(screen.getByRole('button', { name: 'Retry' }));
         expect(await screen.findByText('Showing 0–0 of 0 requests')).toBeInTheDocument();
         expect(requests).toBe(2);
+    });
+
+    it('debounces rapid search typing and aborts superseded in-flight approval list requests', async () => {
+        const requestedQueries: Array<string | null> = [];
+        const observedSignals: AbortSignal[] = [];
+        let releaseInitial!: () => void;
+        const initialGate = new Promise<void>((resolve) => { releaseInitial = resolve; });
+        server.use(
+            http.get('*/api/v1/approvals', async ({ request }) => {
+                requestedQueries.push(new URL(request.url).searchParams.get('q'));
+                observedSignals.push(request.signal);
+                if (requestedQueries.length === 1) {
+                    await initialGate;
+                }
+                return HttpResponse.json({
+                    items: [], total: 0, skip: 0, limit: 100, skipped_corrupt_payloads: 0,
+                });
+            }),
+        );
+        const user = userEvent.setup({ delay: null });
+        renderPage('/approvals?tab=all');
+        const search = await screen.findByRole('searchbox', { name: 'Search approvals' });
+        await waitFor(() => expect(requestedQueries).toHaveLength(1));
+
+        await user.type(search, 'Payments');
+        await waitFor(() => expect(requestedQueries).toContain('Payments'));
+
+        expect(requestedQueries).toEqual([null, 'Payments']);
+        expect(observedSignals[0]?.aborted).toBe(true);
+        releaseInitial();
+    });
+
+    it('invalidates sidebar shell summary, dashboard overview, governance, and affected detail query after approval decision', async () => {
+        server.use(
+            http.get('*/api/v1/approvals', () => HttpResponse.json({
+                items: [actionableApproval],
+                total: 1,
+                skip: 0,
+                limit: 100,
+                skipped_corrupt_payloads: 0,
+            })),
+            http.post('*/api/v1/approvals/84/approve', () => HttpResponse.json({
+                ...actionableApproval,
+                status: 'approved',
+            })),
+        );
+        const user = userEvent.setup({ delay: null });
+        const { queryClient } = renderPage('/approvals?tab=pending');
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        await screen.findByText('F-0007 · Payments');
+
+        await user.click(screen.getByRole('button', { name: 'Approve' }));
+        const dialog = await screen.findByRole('dialog');
+        await user.type(within(dialog).getByRole('textbox', { name: /provide a reason/i }), 'Approved');
+        await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['shellSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardOverview'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['governanceOverview'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['process', 'anonymous', 7] });
+    });
+
+    it('resynchronizes the search input to the committed query when tab or page navigation cancels a pending debounced search', async () => {
+        server.use(
+            http.get('*/api/v1/approvals', ({ request }) => {
+                const skip = Number(new URL(request.url).searchParams.get('skip') ?? 0);
+                return HttpResponse.json({
+                    items: [approval],
+                    total: 250,
+                    skip,
+                    limit: 100,
+                    skipped_corrupt_payloads: 0,
+                });
+            }),
+        );
+        const user = userEvent.setup({ delay: null });
+        renderPage('/approvals?tab=all&q=alpha');
+        const search = await screen.findByRole('searchbox', { name: 'Search approvals' });
+        await screen.findByText('Showing 1–100 of 250 requests');
+        expect(search).toHaveValue('alpha');
+
+        // Start a debounced search edit and cancel it via page navigation before the 250ms debounce fires.
+        fireEvent.change(search, { target: { value: 'uncommitted-page-search' } });
+        expect(search).toHaveValue('uncommitted-page-search');
+        fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('page=2'));
+        expect(search).toHaveValue('alpha');
+        expect(screen.getByTestId('location')).toHaveTextContent('q=alpha');
+
+        // Start another debounced search edit and cancel it via tab switch before the 250ms debounce fires.
+        fireEvent.change(search, { target: { value: 'uncommitted-tab-search' } });
+        expect(search).toHaveValue('uncommitted-tab-search');
+        fireEvent.click(screen.getByRole('tab', { name: 'My Requests' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('tab=mine'));
+        expect(search).toHaveValue('alpha');
+        expect(screen.getByTestId('location')).toHaveTextContent('q=alpha');
+
+        // Ensure neither cancelled debounce timer later commits to the URL.
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(search).toHaveValue('alpha');
+        expect(screen.getByTestId('location')).toHaveTextContent('q=alpha');
+        expect(screen.getByTestId('location')).not.toHaveTextContent('uncommitted');
+        void user;
+    });
+
+    it('cancels a pending search debounce on browser Back across tabs and pages with identical q', async () => {
+        server.use(
+            http.get('*/api/v1/approvals', ({ request }) => {
+                const skip = Number(new URL(request.url).searchParams.get('skip') ?? 0);
+                return HttpResponse.json({
+                    items: [approval],
+                    total: 250,
+                    skip,
+                    limit: 100,
+                    skipped_corrupt_payloads: 0,
+                });
+            }),
+        );
+        renderPage([
+            '/approvals?tab=pending',
+            '/approvals?tab=all',
+            '/approvals?tab=all&q=alpha',
+            '/approvals?tab=all&q=alpha&page=2',
+        ]);
+        const getSearch = () => screen.getByRole('searchbox', { name: 'Search approvals' });
+        await screen.findByText('Showing 101–200 of 250 requests');
+        expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all&q=alpha&page=2');
+        expect(getSearch()).toHaveValue('alpha');
+
+        // Type within the 250ms debounce window, then navigate Back to page 1 with the same q ('alpha').
+        fireEvent.change(getSearch(), { target: { value: 'uncommitted-page-back' } });
+        expect(getSearch()).toHaveValue('uncommitted-page-back');
+        fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all&q=alpha'));
+        expect(getSearch()).toHaveValue('alpha');
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all&q=alpha');
+        expect(getSearch()).toHaveValue('alpha');
+
+        // Navigate Back to /approvals?tab=all (q=''), type within 250ms, then Back to /approvals?tab=pending (also q='').
+        fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all'));
+        expect(getSearch()).toHaveValue('');
+
+        fireEvent.change(getSearch(), { target: { value: 'uncommitted-back-draft' } });
+        expect(getSearch()).toHaveValue('uncommitted-back-draft');
+        fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=pending'));
+        expect(getSearch()).toHaveValue('');
+
+        // Confirm the cancelled debounce timer does NOT fire and rewrite the destination URL.
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=pending');
+        expect(screen.getByTestId('location')).not.toHaveTextContent('q=');
+        expect(getSearch()).toHaveValue('');
+
+        // Also test Forward back to tab=all, type within 250ms, then Back again to verify repeated history hops.
+        fireEvent.click(screen.getByRole('button', { name: 'Browser forward' }));
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=all'));
+        fireEvent.change(getSearch(), { target: { value: 'second-draft' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+
+        await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=pending'));
+        expect(getSearch()).toHaveValue('');
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+        });
+        expect(screen.getByTestId('location')).toHaveTextContent('/approvals?tab=pending');
+        expect(screen.getByTestId('location')).not.toHaveTextContent('second-draft');
     });
 });

@@ -6,7 +6,8 @@ import type * as MocklookupApiModule from '@/services/lookupApi';
  * The two previously-collapsed identity errors (l0_area, l1_process) are now
  * per-field, and focus moves to the first invalid control in DOM order.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
@@ -65,9 +66,7 @@ async function expectNoAxeViolations(node: Element): Promise<void> {
 function renderForm() {
     const onSaved = vi.fn();
     const onApprovalQueued = vi.fn();
-    const client = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([{
         path: '*',
         element: <ProcessForm onSaved={onSaved} onApprovalQueued={onApprovalQueued} />,
@@ -108,7 +107,7 @@ describe('ProcessForm — Field migration + per-field validation (#59)', () => {
     });
 
     it('on empty submit: both fields are aria-invalid with per-field errors, focus on the first (l0)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderForm();
 
         await user.click(screen.getByTestId('process-form-submit'));
@@ -124,7 +123,7 @@ describe('ProcessForm — Field migration + per-field validation (#59)', () => {
     });
 
     it('clears only corrected field errors, including the Department filled from Process Owner', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderForm();
         await user.click(screen.getByTestId('process-form-submit'));
 
@@ -149,7 +148,7 @@ describe('ProcessForm — Field migration + per-field validation (#59)', () => {
     });
 
     it('moves focus to l1 when only l0 is filled', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderForm();
 
         await user.type(screen.getByRole('textbox', { name: l0Label() }), 'Payments');
@@ -162,7 +161,7 @@ describe('ProcessForm — Field migration + per-field validation (#59)', () => {
     });
 
     it('submits successfully when both identity fields are filled', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockCreateProcess.mockResolvedValue({ id: 3, f_code: 'P3', l0_area: 'Operations', l1_process: 'Process', owner_orphaned: false, ownership_status: 'assigned', is_archived: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
         const { onSaved } = renderForm();
 
@@ -244,7 +243,7 @@ describe('ProcessForm — Field migration + per-field validation (#59)', () => {
     });
 
     it('surfaces the save-failed banner when the request rejects', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockCreateProcess.mockRejectedValue(new Error('boom'));
         renderForm();
 
@@ -266,7 +265,7 @@ describe('ProcessForm — Field migration + per-field validation (#59)', () => {
     });
 
     it('has no axe violations in the validation-error state (N10)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderForm();
 
         await user.click(screen.getByTestId('process-form-submit'));

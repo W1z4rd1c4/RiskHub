@@ -165,3 +165,60 @@ async def test_questionnaire_clarification_request_and_single_response(
         json={"response_message": "Second response should fail"},
     )
     assert respond_again.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_owning_department_head_can_respond_to_questionnaire_clarification(
+    client_cro: AsyncClient,
+    client_employee: AsyncClient,
+    client_department_head: AsyncClient,
+    client_risk_manager: AsyncClient,
+    risk_owned_by_employee: Risk,
+    test_user_department_head: User,
+):
+    send = await client_cro.post(f"/api/v1/risks/{risk_owned_by_employee.id}/questionnaires/send")
+    assert send.status_code == 201
+    q_id = send.json()["id"]
+
+    submit = await client_employee.post(
+        f"/api/v1/questionnaires/{q_id}/submit",
+        json={"answers": _valid_v2_answers()},
+    )
+    assert submit.status_code == 200
+
+    create = await client_cro.post(
+        f"/api/v1/questionnaires/{q_id}/clarifications",
+        json={
+            "section_key": "questionnaire.sections.outlook",
+            "request_message": "Department head please confirm outlook rationale.",
+            "question_keys": ["risk_assessment.q8_outlook_trend"],
+        },
+    )
+    assert create.status_code == 201
+    clarification_id = create.json()["id"]
+
+    # Non-acting reviewer (Risk Manager) cannot respond and sees can_respond_to_clarifications=False
+    rm_detail = await client_risk_manager.get(f"/api/v1/questionnaires/{q_id}")
+    assert rm_detail.status_code == 200
+    assert rm_detail.json()["capabilities"]["can_respond_to_clarifications"] is False
+
+    rm_respond = await client_risk_manager.post(
+        f"/api/v1/questionnaires/{q_id}/clarifications/{clarification_id}/respond",
+        json={"response_message": "Risk manager should not be able to respond"},
+    )
+    assert rm_respond.status_code == 403
+
+    # Owning Department Head sees can_respond_to_clarifications=True and can respond
+    dept_head_detail = await client_department_head.get(f"/api/v1/questionnaires/{q_id}")
+    assert dept_head_detail.status_code == 200
+    assert dept_head_detail.json()["capabilities"]["can_respond_to_clarifications"] is True
+
+    dept_head_respond = await client_department_head.post(
+        f"/api/v1/questionnaires/{q_id}/clarifications/{clarification_id}/respond",
+        json={"response_message": "Confirmed by owning department head."},
+    )
+    assert dept_head_respond.status_code == 200
+    payload = dept_head_respond.json()
+    assert payload["response_message"] == "Confirmed by owning department head."
+    assert payload["responded_by_user_id"] == test_user_department_head.id
+    assert payload["responded_at"] is not None

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import and_, false, or_, select, true
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import (
@@ -19,6 +20,7 @@ from app.core.permissions import (
     has_permission,
     is_platform_admin,
 )
+from app.core.user_query_options import user_selectinload_options
 from app.models import (
     ApprovalRequest,
     ApprovalResourceType,
@@ -29,6 +31,7 @@ from app.models import (
     User,
 )
 from app.models.approval_scenario import ApprovalScenario
+from app.models.user import AccessScope
 from app.services._governed_mutations import (
     GovernedProcessIdentity,
     InvalidGovernedProcessIdentity,
@@ -603,12 +606,50 @@ def process_approval_resolver_clause(
     return or_(exact, extended_existing, extended_create)
 
 
+def _is_attr_unloaded(obj: object, attr: str) -> bool:
+    state = sa_inspect(obj, raiseerr=False)
+    return state is not None and attr in state.unloaded
+
+
+def _user_needs_permission_load(user: User) -> bool:
+    if not isinstance(user, User) or getattr(user, "id", None) is None:
+        return False
+    if _is_attr_unloaded(user, "role"):
+        return True
+    if (
+        getattr(user, "access_scope", None) == AccessScope.MANAGER
+        and not getattr(user, "department_id", None)
+        and _is_attr_unloaded(user, "manager")
+    ):
+        return True
+    role = user.role
+    if role is None:
+        return False
+    if _is_attr_unloaded(role, "permissions"):
+        return True
+    return any(_is_attr_unloaded(rp, "permission") for rp in role.permissions)
+
+
+async def ensure_user_permissions_loaded(db: AsyncSession, user: User) -> User:
+    """Eager-load role permissions when an ORM User lacks them (e.g., direct service callers)."""
+    if not isinstance(db, AsyncSession) or not _user_needs_permission_load(user):
+        return user
+    result = await db.execute(
+        select(User)
+        .options(*user_selectinload_options(include_permissions=True))
+        .where(User.id == user.id)
+    )
+    loaded = result.scalar_one_or_none()
+    return loaded if loaded is not None else user
+
+
 async def can_resolve_scenario_approval(
     db: AsyncSession,
     user: User,
     approval: ApprovalRequest,
 ) -> bool:
     """Apply scenario role and resource scope through one resolver policy."""
+    user = await ensure_user_permissions_loaded(db, user)
     proposal = (
         await db.execute(
             select(GovernedMutationProposal).where(
@@ -628,7 +669,16 @@ async def can_resolve_scenario_approval(
         except (InvalidGovernedProcessIdentity, ValueError):
             return False
         return bool(evaluation is not None and evaluation.can_resolve)
-    asset_proposal = approval.governed_mutation_proposal
+    if _is_attr_unloaded(approval, "governed_mutation_proposal"):
+        asset_proposal = (
+            await db.execute(
+                select(GovernedMutationProposal).where(
+                    GovernedMutationProposal.approval_request_id == approval.id,
+                )
+            )
+        ).scalar_one_or_none()
+    else:
+        asset_proposal = approval.governed_mutation_proposal
     if asset_proposal is not None:
         if asset_proposal.mutation_kind == "threat.edit":
             from app.services._governed_mutations import (
@@ -682,6 +732,7 @@ async def can_resolve_scenario_approval(
 
 async def can_view_approval_resource(db: AsyncSession, user: User, approval: ApprovalRequest) -> bool:
     """Return whether a user can read the approval's underlying business resource."""
+    user = await ensure_user_permissions_loaded(db, user)
     # cast: ck_approval_requests_process_create_resource_identity permits NULL resource_id
     # only for PROCESS/ASSET/VENDOR CREATE rows, so RISK/CONTROL/KRI rows carry an int.
     if approval.resource_type == ApprovalResourceType.RISK:
@@ -739,5 +790,5 @@ async def resolve_approval_privilege_tier(
     approval: ApprovalRequest | None = None,
 ) -> ApprovalPrivilegeTier:
     """Single source of truth for approval-resolution authorization tier."""
-    _ = db
+    user = await ensure_user_permissions_loaded(db, user)
     return approval_privilege_tier(user, approval)

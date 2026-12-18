@@ -1,4 +1,3 @@
-import { AnimatePresence } from 'framer-motion';
 import {
     Activity,
     Archive,
@@ -21,8 +20,7 @@ import { translateCode } from '@/lib/humanizeCode';
 import type { CollectionOutcome } from '@/pages/shared/collectionPageState';
 
 import { getDiffPair, titleCaseCode } from './activityLogPresentation';
-import { MotionCard } from '@/components/ui/card';
-import { useMotionTransition } from '@/lib/motion';
+import { Card } from '@/components/ui/card';
 
 interface ActivityLogEntriesProps {
     entries: ActivityLogEntry[];
@@ -60,8 +58,6 @@ const normalizeActivityLabel = (value: string) => value.trim().replace(/\s+/g, '
 
 export function ActivityLogEntries({ entries, outcome, needsRiskSelection = false, onRetry }: ActivityLogEntriesProps) {
     const { t } = useTranslation('common');
-    // An entry leaving the list (and the others closing the gap) is a disclosure.
-    const disclosureTransition = useMotionTransition('disclosure');
     const format = useFormat();
 
     if (outcome.kind === 'initial-loading') {
@@ -123,91 +119,84 @@ export function ActivityLogEntries({ entries, outcome, needsRiskSelection = fals
     return (
         <div className="flex flex-col gap-3">
             {errorState}
-            <AnimatePresence mode="popLayout">
-                {entries.map((entry) => (
-                    <MotionCard
-                        key={entry.id}
-                        data-testid="activity-entry"
-                        data-entity-type={entry.entity_type}
-                        data-action={entry.action}
-                        layout
-                        initial={false}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.95 }}
-                        transition={disclosureTransition}
-                        padding="compact"
-                        className="relative overflow-hidden"
-                    >
-                        {(() => {
-                            const entityTypeLabel = t(`activity_log.entity_types.${entry.entity_type}`, {
-                                defaultValue: titleCaseCode(entry.entity_type),
-                            });
-                            const showEntityName = normalizeActivityLabel(entry.entity_name) !== normalizeActivityLabel(entityTypeLabel);
+            {entries.map((entry) => (
+                <Card
+                    key={entry.id}
+                    data-testid="activity-entry"
+                    data-entity-type={entry.entity_type}
+                    data-action={entry.action}
+                    padding="compact"
+                    className="relative overflow-hidden transition-colors duration-base"
+                >
+                    {(() => {
+                        const entityTypeLabel = t(`activity_log.entity_types.${entry.entity_type}`, {
+                            defaultValue: titleCaseCode(entry.entity_type),
+                        });
+                        const showEntityName = normalizeActivityLabel(entry.entity_name) !== normalizeActivityLabel(entityTypeLabel);
 
-                            return (
-                        <div className="flex items-start gap-4">
-                            <div className={`shrink-0 rounded-xl p-2 ${ACTION_COLORS[entry.action] || 'bg-tint/10 text-muted-foreground'}`}>
-                                {getActionIcon(entry.action)}
-                            </div>
+                        return (
+                    <div className="flex items-start gap-4">
+                        <div className={`shrink-0 rounded-xl p-2 ${ACTION_COLORS[entry.action] || 'bg-tint/10 text-muted-foreground'}`}>
+                            {getActionIcon(entry.action)}
+                        </div>
 
-                            <div className="min-w-0 flex-1">
-                                <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                                        <span className="font-semibold text-foreground">{entry.actor_name}</span>
-                                        <span className="text-muted-foreground">{translateCode(t, 'admin:audit.events', entry.action)}</span>
-                                        <span className="font-medium text-accent-text">{entityTypeLabel}</span>
-                                        {showEntityName ? (
-                                            <span className="truncate font-medium text-foreground">{entry.entity_name}</span>
-                                        ) : null}
-                                    </div>
-                                    <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                                        <div
-                                            className="flex items-center gap-1.5"
-                                            title={format.dateTime(entry.created_at)}
-                                        >
-                                            <Clock aria-hidden="true" className="h-3 w-3" />
-                                            {format.relative(entry.created_at)}
-                                        </div>
+                        <div className="min-w-0 flex-1">
+                            <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                                    <span className="font-semibold text-foreground">{entry.actor_name}</span>
+                                    <span className="text-muted-foreground">{translateCode(t, 'admin:audit.events', entry.action)}</span>
+                                    <span className="font-medium text-accent-text">{entityTypeLabel}</span>
+                                    {showEntityName ? (
+                                        <span className="truncate font-medium text-foreground">{entry.entity_name}</span>
+                                    ) : null}
+                                </div>
+                                <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                                    <div
+                                        className="flex items-center gap-1.5"
+                                        title={format.dateTime(entry.created_at)}
+                                    >
+                                        <Clock aria-hidden="true" className="h-3 w-3" />
+                                        {format.relative(entry.created_at)}
                                     </div>
                                 </div>
-                                <p className="line-clamp-1 text-sm text-muted-foreground">{entry.description}</p>
-
-                                {entry.changes && Object.keys(entry.changes).length > 0 && (
-                                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                        {Object.entries(entry.changes).map(([field, delta]) => {
-                                            const { old: oldValue, new: newValue } = getDiffPair(delta, t('activity_log.empty_value'));
-                                            return (
-                                                <div
-                                                    key={field}
-                                                    className="rounded-lg border border-border bg-muted p-2 text-xs"
-                                                >
-                                                    <div className="mb-1 font-bold uppercase tracking-wider text-muted-foreground">
-                                                        {translateCode(t, 'activity_log.fields', field)}
-                                                    </div>
-                                                    <div className="flex items-center gap-1.5 overflow-hidden">
-                                                        <span
-                                                            className="max-w-[80px] truncate line-through text-destructive"
-                                                            title={oldValue}
-                                                        >
-                                                            {oldValue}
-                                                        </span>
-                                                        <ArrowRight aria-hidden="true" className="h-2.5 w-2.5 shrink-0 text-muted-foreground" />
-                                                        <span className="truncate text-success-text" title={newValue}>
-                                                            {newValue}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
                             </div>
+                            <p className="line-clamp-1 text-sm text-muted-foreground">{entry.description}</p>
+
+                            {entry.changes && Object.keys(entry.changes).length > 0 && (
+                                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                    {Object.entries(entry.changes).map(([field, delta]) => {
+                                        const { old: oldValue, new: newValue } = getDiffPair(delta, t('activity_log.empty_value'));
+                                        return (
+                                            <div
+                                                key={field}
+                                                className="rounded-lg border border-border bg-muted p-2 text-xs"
+                                            >
+                                                <div className="mb-1 font-bold uppercase tracking-wider text-muted-foreground">
+                                                    {translateCode(t, 'activity_log.fields', field)}
+                                                </div>
+                                                <div className="flex items-center gap-1.5 overflow-hidden">
+                                                    <span
+                                                        className="max-w-[80px] truncate line-through text-destructive"
+                                                        title={oldValue}
+                                                    >
+                                                        {oldValue}
+                                                    </span>
+                                                    <ArrowRight aria-hidden="true" className="h-2.5 w-2.5 shrink-0 text-muted-foreground" />
+                                                    <span className="truncate text-success-text" title={newValue}>
+                                                        {newValue}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
-                            );
-                        })()}
-                    </MotionCard>
-                ))}
-            </AnimatePresence>
+                    </div>
+                        );
+                    })()}
+                </Card>
+            ))}
         </div>
     );
 }

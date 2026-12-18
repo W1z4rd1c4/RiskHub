@@ -2,12 +2,21 @@ from __future__ import annotations
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.datetime_utils import utc_now
 from app.models.control import Control
 from app.models.department import Department
+from app.models.issue import (
+    Issue,
+    IssueRemediationPlan,
+    IssueRemediationStatus,
+    IssueStatus,
+)
+from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.orphaned_item import OrphanedItem
 from app.models.risk import Risk
+from app.models.risk_questionnaire import RiskQuestionnaire, RiskQuestionnaireStatus
 from app.models.threat import Threat
 from app.services._asset_owner_lock import (
     acquire_asset_owner_identity_lock,
@@ -28,6 +37,22 @@ from .logging import logger
 from .resolution import _get_fallback_owner_id
 
 
+async def _load_existing_pending_orphan_keys(
+    db: AsyncSession,
+    *,
+    item_type: str | None = None,
+) -> set[tuple[str, int, str | None]]:
+    stmt = select(
+        OrphanedItem.item_type,
+        OrphanedItem.item_id,
+        OrphanedItem.responsibility_role,
+    ).where(OrphanedItem.status == "pending")
+    if item_type is not None:
+        stmt = stmt.where(OrphanedItem.item_type == item_type)
+    rows = (await db.execute(stmt)).all()
+    return {(row.item_type, row.item_id, row.responsibility_role) for row in rows}
+
+
 async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedItem]:
     """
     Flag all items owned by a user as orphaned.
@@ -46,6 +71,7 @@ async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedIt
     await acquire_process_owner_identity_lock(db, user_id=user_id)
     await acquire_asset_owner_identity_lock(db, user_id=user_id)
     await acquire_vendor_owner_identity_lock(db, user_id=user_id)
+    existing_pending_keys = await _load_existing_pending_orphan_keys(db)
     created_records = []
 
     # Find risks owned by this user
@@ -53,9 +79,11 @@ async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedIt
     risks = risks_result.scalars().all()
 
     for risk in risks:
-        if await _already_flagged(db, "risk", risk.id):
+        key = ("risk", risk.id, None)
+        if key in existing_pending_keys:
             continue
         orphan = await _create_orphan(db, "risk", risk.id, user_id)
+        existing_pending_keys.add(key)
         created_records.append(orphan)
 
     # Find controls owned by this user
@@ -63,30 +91,127 @@ async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedIt
     controls = controls_result.scalars().all()
 
     for control in controls:
-        if await _already_flagged(db, "control", control.id):
+        key = ("control", control.id, None)
+        if key in existing_pending_keys:
             continue
         orphan = await _create_orphan(db, "control", control.id, user_id)
+        existing_pending_keys.add(key)
         created_records.append(orphan)
 
-    threat_records, threat_count = await _flag_orphaned_threats(db, user_id=user_id)
+    # Find KRIs where this user is the reporting owner
+    kris_result = await db.execute(
+        select(KeyRiskIndicator).where(KeyRiskIndicator.reporting_owner_id == user_id)
+    )
+    kris = kris_result.scalars().all()
+
+    for kri in kris:
+        key = ("kri", kri.id, None)
+        if key in existing_pending_keys:
+            continue
+        orphan = await _create_orphan(db, "kri", kri.id, user_id)
+        existing_pending_keys.add(key)
+        created_records.append(orphan)
+
+    # Unassign deactivated user from open Issues and non-completed Remediation Plans
+    open_issues = (
+        await db.execute(
+            select(Issue)
+            .where(Issue.owner_user_id == user_id, Issue.status != IssueStatus.closed)
+            .order_by(Issue.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    for issue in open_issues:
+        issue.owner_user_id = None
+
+    open_plans = (
+        await db.execute(
+            select(IssueRemediationPlan)
+            .where(
+                IssueRemediationPlan.owner_user_id == user_id,
+                IssueRemediationPlan.status != IssueRemediationStatus.completed,
+            )
+            .order_by(IssueRemediationPlan.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    for plan in open_plans:
+        plan.owner_user_id = None
+
+    # Reassign open RiskQuestionnaires to an active parent Risk owner when available
+    open_questionnaires = (
+        await db.execute(
+            select(RiskQuestionnaire)
+            .options(selectinload(RiskQuestionnaire.risk).selectinload(Risk.owner))
+            .where(
+                RiskQuestionnaire.assigned_to_user_id == user_id,
+                RiskQuestionnaire.status.in_(
+                    (RiskQuestionnaireStatus.sent, RiskQuestionnaireStatus.in_progress)
+                ),
+            )
+            .order_by(RiskQuestionnaire.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    reassigned_questionnaires = 0
+    unreassigned_questionnaires = 0
+    for questionnaire in open_questionnaires:
+        parent_risk = questionnaire.risk
+        if (
+            parent_risk is not None
+            and parent_risk.owner_id is not None
+            and parent_risk.owner_id != user_id
+            and parent_risk.owner is not None
+            and parent_risk.owner.is_active
+        ):
+            questionnaire.assigned_to_user_id = parent_risk.owner_id
+            reassigned_questionnaires += 1
+        else:
+            unreassigned_questionnaires += 1
+    if unreassigned_questionnaires:
+        logger.warning(
+            "User %s deactivation left %s open risk questionnaire(s) awaiting parent risk reassignment",
+            user_id,
+            unreassigned_questionnaires,
+        )
+
+    threat_records, threat_count = await _flag_orphaned_threats(
+        db,
+        user_id=user_id,
+        existing_pending_keys=existing_pending_keys,
+    )
     created_records.extend(threat_records)
 
-    process_records, process_count = await _flag_orphaned_processes(db, user_id=user_id)
+    process_records, process_count = await _flag_orphaned_processes(
+        db,
+        user_id=user_id,
+        existing_pending_keys=existing_pending_keys,
+    )
     created_records.extend(process_records)
 
-    asset_records, asset_count = await _flag_orphaned_assets(db, user_id=user_id)
+    asset_records, asset_count = await _flag_orphaned_assets(
+        db,
+        user_id=user_id,
+        existing_pending_keys=existing_pending_keys,
+    )
     created_records.extend(asset_records)
 
-    vendor_records, vendor_count = await _flag_orphaned_vendors(db, user_id=user_id)
+    vendor_records, vendor_count = await _flag_orphaned_vendors(
+        db,
+        user_id=user_id,
+        existing_pending_keys=existing_pending_keys,
+    )
     created_records.extend(vendor_records)
 
     await db.flush()
 
     logger.info(
         f"Flagged {len(created_records)} orphaned items for user {user_id}: "
-        f"{len(risks)} risks, {len(controls)} controls, {threat_count} threats, "
-        f"{process_count} processes, {asset_count} asset responsibilities, "
-        f"{vendor_count} vendors"
+        f"{len(risks)} risks, {len(controls)} controls, {len(kris)} kris, "
+        f"{threat_count} threats, {process_count} processes, "
+        f"{asset_count} asset responsibilities, {vendor_count} vendors "
+        f"(unassigned {len(open_issues)} issues, {len(open_plans)} remediation plans; "
+        f"reassigned {reassigned_questionnaires} open questionnaires)"
     )
 
     return created_records
@@ -96,11 +221,16 @@ async def _flag_orphaned_vendors(
     db: AsyncSession,
     *,
     user_id: int,
+    existing_pending_keys: set[tuple[str, int, str | None]] | None = None,
 ) -> tuple[list[OrphanedItem], int]:
     vendors = await lock_vendors_for_owner_deactivation(db, user_id=user_id)
     created_records: list[OrphanedItem] = []
     for vendor in vendors:
-        if await _already_flagged(
+        key: tuple[str, int, str | None] = ("vendor", vendor.id, "outsourcing_owner")
+        if existing_pending_keys is not None:
+            if key in existing_pending_keys:
+                continue
+        elif await _already_flagged(
             db,
             "vendor",
             vendor.id,
@@ -116,6 +246,8 @@ async def _flag_orphaned_vendors(
                 responsibility_role="outsourcing_owner",
             )
         )
+        if existing_pending_keys is not None:
+            existing_pending_keys.add(key)
     return created_records, len(vendors)
 
 
@@ -123,6 +255,7 @@ async def _flag_orphaned_assets(
     db: AsyncSession,
     *,
     user_id: int,
+    existing_pending_keys: set[tuple[str, int, str | None]] | None = None,
 ) -> tuple[list[OrphanedItem], int]:
     assets = await lock_assets_for_owner_deactivation(db, user_id=user_id)
     created_records: list[OrphanedItem] = []
@@ -133,7 +266,11 @@ async def _flag_orphaned_assets(
         if asset.ict_owner_user_id == user_id:
             roles.append("ict_owner")
         for responsibility_role in roles:
-            if await _already_flagged(
+            key: tuple[str, int, str | None] = ("asset", asset.id, responsibility_role)
+            if existing_pending_keys is not None:
+                if key in existing_pending_keys:
+                    continue
+            elif await _already_flagged(
                 db,
                 "asset",
                 asset.id,
@@ -149,6 +286,8 @@ async def _flag_orphaned_assets(
                     responsibility_role=responsibility_role,
                 )
             )
+            if existing_pending_keys is not None:
+                existing_pending_keys.add(key)
     return created_records, len(created_records)
 
 
@@ -156,13 +295,20 @@ async def _flag_orphaned_processes(
     db: AsyncSession,
     *,
     user_id: int,
+    existing_pending_keys: set[tuple[str, int, str | None]] | None = None,
 ) -> tuple[list[OrphanedItem], int]:
     processes = await lock_processes_for_owner_deactivation(db, user_id=user_id)
     created_records = []
     for process in processes:
-        if await _already_flagged(db, "process", process.id):
+        key: tuple[str, int, str | None] = ("process", process.id, None)
+        if existing_pending_keys is not None:
+            if key in existing_pending_keys:
+                continue
+        elif await _already_flagged(db, "process", process.id):
             continue
         created_records.append(await _create_orphan(db, "process", process.id, user_id))
+        if existing_pending_keys is not None:
+            existing_pending_keys.add(key)
     return created_records, len(processes)
 
 
@@ -170,6 +316,7 @@ async def _flag_orphaned_threats(
     db: AsyncSession,
     *,
     user_id: int,
+    existing_pending_keys: set[tuple[str, int, str | None]] | None = None,
 ) -> tuple[list[OrphanedItem], int]:
     threats_result = await db.execute(
         select(Threat).where(Threat.threat_steward_user_id == user_id)
@@ -177,9 +324,15 @@ async def _flag_orphaned_threats(
     threats = threats_result.scalars().all()
     created_records = []
     for threat in threats:
-        if await _already_flagged(db, "threat", threat.id):
+        key: tuple[str, int, str | None] = ("threat", threat.id, None)
+        if existing_pending_keys is not None:
+            if key in existing_pending_keys:
+                continue
+        elif await _already_flagged(db, "threat", threat.id):
             continue
         created_records.append(await _create_orphan(db, "threat", threat.id, user_id))
+        if existing_pending_keys is not None:
+            existing_pending_keys.add(key)
     return created_records, len(threats)
 
 
@@ -188,7 +341,12 @@ async def flag_orphaned_threats(
     user_id: int,
 ) -> list[OrphanedItem]:
     """Flag only Threat stewardship lost by an active CISO role transition."""
-    created_records, threat_count = await _flag_orphaned_threats(db, user_id=user_id)
+    existing_pending_keys = await _load_existing_pending_orphan_keys(db, item_type="threat")
+    created_records, threat_count = await _flag_orphaned_threats(
+        db,
+        user_id=user_id,
+        existing_pending_keys=existing_pending_keys,
+    )
     await db.flush()
     logger.info(
         "Flagged %s orphaned threats for former CISO user %s from %s stewarded threats",
@@ -364,6 +522,7 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
 
     if new_orphans_count > 0:
         await commit_service_boundary(db, boundary="orphaned_items.flag")
-        logger.info(f"Uncategorised/Orphan Sweep: Flagged {new_orphans_count} new orphaned items")
+        if db.info.get("preview_job") is not True:
+            logger.info(f"Uncategorised/Orphan Sweep: Flagged {new_orphans_count} new orphaned items")
 
     return new_orphans_count

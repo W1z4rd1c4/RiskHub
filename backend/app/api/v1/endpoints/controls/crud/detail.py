@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.models import Control, User
 from app.schemas.control import ControlRead
 from app.services._monitoring_response import load_monitoring_response_context, serialize_control_read
+from app.services._monitoring_status import preload_control_execution_summaries
 from app.services.authorization_capabilities import control_capabilities
 
 router = APIRouter()
@@ -29,7 +30,6 @@ async def get_control(
         .options(
             selectinload(Control.department),
             selectinload(Control.control_owner),
-            selectinload(Control.executions),
         )
         .where(Control.id == control_id)
     )
@@ -38,19 +38,16 @@ async def get_control(
     if not control:
         raise HTTPException(status_code=404, detail="Control not found")
 
+    # Allow access if user is control owner (cross-department)
+    if not await is_control_owner(db, current_user.id, control_id):
+        # Otherwise verify department access
+        try:
+            check_department_access(control.department_id, current_user)
+        except HTTPException:
+            raise HTTPException(status_code=404, detail="Control not found")
+
     now = utc_now()
     monitoring_context = await load_monitoring_response_context(db, now=now, today=now.date())
-
-    # Allow access if user is control owner (cross-department)
-    if await is_control_owner(db, current_user.id, control_id):
-        capabilities = await control_capabilities(db, current_user=current_user, control=control)
-        return serialize_control_read(control, monitoring_context, capabilities=capabilities)
-
-    # Otherwise verify department access
-    try:
-        check_department_access(control.department_id, current_user)
-    except HTTPException:
-        raise HTTPException(status_code=404, detail="Control not found")
-
+    await preload_control_execution_summaries(db, [control])
     capabilities = await control_capabilities(db, current_user=current_user, control=control)
     return serialize_control_read(control, monitoring_context, capabilities=capabilities)

@@ -13,6 +13,7 @@ class LoginAttemptState:
     failed_attempts: int = 0
     locked_until: float = 0.0
     last_attempt: float = 0.0
+    window_started_at: float = 0.0
 
 
 class AccountLockoutBackend(Protocol):
@@ -74,7 +75,7 @@ class InMemoryAccountLockoutBackend(AccountLockoutBackend):
 
         now = time.time()
         if state.locked_until > now:
-            return True, int(state.locked_until - now)
+            return True, max(1, int(state.locked_until - now))
         return False, 0
 
     async def record_failed_attempt(self, identifier: str) -> Tuple[bool, int]:
@@ -83,8 +84,20 @@ class InMemoryAccountLockoutBackend(AccountLockoutBackend):
         self.accounts[key] = state
 
         now = time.time()
-        if state.last_attempt and (now - state.last_attempt) > self.attempt_window_seconds:
+        # Match Redis Lua: if already locked, do not extend the lock or increment fail count.
+        if state.locked_until > now:
+            return True, max(1, int(state.locked_until - now))
+
+        if state.locked_until > 0:
+            state.locked_until = 0.0
             state.failed_attempts = 0
+            state.window_started_at = 0.0
+
+        # Match Redis fixed-window semantics (EXPIRE set on count == 1).
+        window_anchor = state.window_started_at or state.last_attempt
+        if state.failed_attempts == 0 or (window_anchor and (now - window_anchor) >= self.attempt_window_seconds):
+            state.failed_attempts = 0
+            state.window_started_at = now
 
         state.failed_attempts += 1
         state.last_attempt = now
@@ -102,6 +115,31 @@ class InMemoryAccountLockoutBackend(AccountLockoutBackend):
 
 
 class RedisAccountLockoutBackend(AccountLockoutBackend):
+    _RECORD_FAILED_ATTEMPT_LUA = """
+    local fail_key = KEYS[1]
+    local lock_key = KEYS[2]
+    local window = tonumber(ARGV[1])
+    local max_failed = tonumber(ARGV[2])
+    local lockout = tonumber(ARGV[3])
+
+    local lock_ttl = redis.call('TTL', lock_key)
+    if lock_ttl and lock_ttl > 0 then
+      return {1, lock_ttl}
+    end
+
+    local count = redis.call('INCR', fail_key)
+    if count == 1 then
+      redis.call('EXPIRE', fail_key, window)
+    end
+
+    if count >= max_failed then
+      redis.call('SET', lock_key, '1', 'EX', lockout)
+      return {1, lockout}
+    end
+
+    return {0, max_failed - count}
+    """
+
     def __init__(
         self,
         redis,
@@ -116,6 +154,10 @@ class RedisAccountLockoutBackend(AccountLockoutBackend):
         self.max_failed_attempts = max_failed_attempts
         self.lockout_duration_seconds = lockout_duration_seconds
         self.attempt_window_seconds = attempt_window_seconds
+        register_script = getattr(redis, "register_script", None)
+        self._record_failed_script = (
+            register_script(self._RECORD_FAILED_ATTEMPT_LUA) if callable(register_script) else None
+        )
 
     def _lock_key(self, identifier: str) -> str:
         return f"{self.key_prefix}:lock:{_hash_identifier(identifier)}"
@@ -137,44 +179,26 @@ class RedisAccountLockoutBackend(AccountLockoutBackend):
         lock_key = self._lock_key(identifier)
         fail_key = self._fail_key(identifier)
 
-        # If already locked, keep returning remaining TTL.
         try:
-            ttl = await self.redis.ttl(lock_key)
-        except (RedisError, TimeoutError, OSError) as exc:
-            raise AccountLockoutBackendError("redis lockout backend unavailable") from exc
-        if ttl and ttl > 0:
-            return True, int(ttl)
-
-        # Atomic increment + set expiry on first failure in window.
-        lua = """
-        local fail_key = KEYS[1]
-        local lock_key = KEYS[2]
-        local window = tonumber(ARGV[1])
-        local max_failed = tonumber(ARGV[2])
-        local lockout = tonumber(ARGV[3])
-
-        local count = redis.call('INCR', fail_key)
-        if count == 1 then
-          redis.call('EXPIRE', fail_key, window)
-        end
-
-        if count >= max_failed then
-          redis.call('SET', lock_key, '1', 'EX', lockout)
-          return {1, lockout}
-        end
-
-        return {0, max_failed - count}
-        """
-        try:
-            locked, info = await self.redis.eval(
-                lua,
-                2,
-                fail_key,
-                lock_key,
-                self.attempt_window_seconds,
-                self.max_failed_attempts,
-                self.lockout_duration_seconds,
-            )
+            if self._record_failed_script is not None:
+                locked, info = await self._record_failed_script(
+                    keys=[fail_key, lock_key],
+                    args=[
+                        self.attempt_window_seconds,
+                        self.max_failed_attempts,
+                        self.lockout_duration_seconds,
+                    ],
+                )
+            else:
+                locked, info = await self.redis.eval(
+                    self._RECORD_FAILED_ATTEMPT_LUA,
+                    2,
+                    fail_key,
+                    lock_key,
+                    self.attempt_window_seconds,
+                    self.max_failed_attempts,
+                    self.lockout_duration_seconds,
+                )
         except (RedisError, TimeoutError, OSError) as exc:
             raise AccountLockoutBackendError("redis lockout backend unavailable") from exc
 

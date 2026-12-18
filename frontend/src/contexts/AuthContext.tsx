@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 import { AuthActionsProvider, useAuthActionsContext } from '@/contexts/AuthActionsContext';
 import { PreferencesProvider, usePreferenceActions, usePreferenceState } from '@/contexts/PreferencesContext';
@@ -49,7 +49,7 @@ export function useAuth() {
     const actions = useAuthActionsContext();
     const bootstrapPhase = useContext(AuthBootstrapPhaseContext);
 
-    return {
+    return useMemo(() => ({
         user: session.user,
         isLoading: session.isLoading || bootstrapPhase === 'pending',
         bootstrapStatus: session.bootstrapStatus,
@@ -61,5 +61,18 @@ export function useAuth() {
         isAuthenticated: bootstrapPhase === 'ready' && session.isAuthenticated,
         login: actions.login,
         logout: actions.logout,
-    };
+    }), [
+        actions.login,
+        actions.logout,
+        bootstrapPhase,
+        preferences.isPreferencesHydrated,
+        session.bootstrapError,
+        session.bootstrapStatus,
+        session.hasPermission,
+        session.isAuthenticated,
+        session.isLoading,
+        session.logoutErrorKey,
+        session.logoutPending,
+        session.user,
+    ]);
 }

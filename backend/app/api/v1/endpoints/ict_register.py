@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import require_permission
@@ -54,13 +54,12 @@ from app.schemas.ict_register import (
     IctWorkbookParameterRead,
     IctWorkbookParameterSetRead,
 )
-from app.services._ict_register_lifecycle.committee import derive_ict_register_committee
 from app.services._ict_register_lifecycle.derivation_inputs import (
     load_dq_viewer_scope,
-    load_ict_register_committee_graph,
 )
 from app.services._ict_register_lifecycle.dq import visible_dq_result
 from app.services._ict_register_lifecycle.dq_cache import (
+    get_cached_global_committee_result,
     get_cached_global_dq_result,
 )
 from app.services._ict_register_reference.closed_lists import CLOSED_LISTS, closed_list_values
@@ -77,13 +76,16 @@ from app.services._ict_register_reference.parameters import (
 from app.services._ict_register_reference.roi_maps import ROI_CZ_EN_MAPS, roi_map_entries
 
 router = APIRouter()
+_STATIC_REFERENCE_CACHE_CONTROL = "private, max-age=300"
 
 
 @router.get("/reference/closed-lists", response_model=IctClosedListCollectionRead)
 async def list_closed_lists(
+    response: Response,
     current_user: User = Depends(require_permission("vendors", "read")),
 ) -> IctClosedListCollectionRead:
     """Return all 45 workbook closed lists, verbatim and in workbook order."""
+    response.headers["Cache-Control"] = _STATIC_REFERENCE_CACHE_CONTROL
     return IctClosedListCollectionRead(
         lists=[IctClosedListRead(name=name, values=list(values)) for name, values in CLOSED_LISTS.items()]
     )
@@ -92,17 +94,22 @@ async def list_closed_lists(
 @router.get("/reference/closed-lists/{list_name}", response_model=IctClosedListRead)
 async def get_closed_list(
     list_name: str,
+    response: Response,
     current_user: User = Depends(require_permission("vendors", "read")),
 ) -> IctClosedListRead:
     """Return one workbook closed list; unknown names are rejected with 404."""
-    return IctClosedListRead(name=list_name, values=list(closed_list_values(list_name)))
+    values = list(closed_list_values(list_name))
+    response.headers["Cache-Control"] = _STATIC_REFERENCE_CACHE_CONTROL
+    return IctClosedListRead(name=list_name, values=values)
 
 
 @router.get("/reference/ict-service-taxonomy", response_model=IctServiceTaxonomyRead)
 async def get_ict_service_taxonomy(
+    response: Response,
     current_user: User = Depends(require_permission("vendors", "read")),
 ) -> IctServiceTaxonomyRead:
     """Return the S01-S19 ICT service taxonomy with the S17-S19 cloud trigger codes."""
+    response.headers["Cache-Control"] = _STATIC_REFERENCE_CACHE_CONTROL
     return IctServiceTaxonomyRead(
         services=[IctServiceTypeRead(code=code, label=label) for code, label in ICT_SERVICE_TAXONOMY.items()],
         cloud_service_codes=list(CLOUD_SERVICE_S_CODES),
@@ -111,9 +118,11 @@ async def get_ict_service_taxonomy(
 
 @router.get("/reference/country-categories", response_model=IctCountryCategoryCollectionRead)
 async def list_country_categories(
+    response: Response,
     current_user: User = Depends(require_permission("vendors", "read")),
 ) -> IctCountryCategoryCollectionRead:
     """Return the workbook country categories paired 1:1 with ZemeList order."""
+    response.headers["Cache-Control"] = _STATIC_REFERENCE_CACHE_CONTROL
     return IctCountryCategoryCollectionRead(
         countries=[
             IctCountryCategoryRead(country=country, category=category)
@@ -124,9 +133,11 @@ async def list_country_categories(
 
 @router.get("/reference/roi-maps", response_model=IctRoiMapCollectionRead)
 async def list_roi_maps(
+    response: Response,
     current_user: User = Depends(require_permission("vendors", "read")),
 ) -> IctRoiMapCollectionRead:
     """Return all 10 CZ->EN RoI closed-list conversion maps, verbatim."""
+    response.headers["Cache-Control"] = _STATIC_REFERENCE_CACHE_CONTROL
     return IctRoiMapCollectionRead(
         maps=[IctRoiMapRead(name=name, entries=dict(entries)) for name, entries in ROI_CZ_EN_MAPS.items()]
     )
@@ -135,15 +146,19 @@ async def list_roi_maps(
 @router.get("/reference/roi-maps/{map_name}", response_model=IctRoiMapRead)
 async def get_roi_map(
     map_name: str,
+    response: Response,
     current_user: User = Depends(require_permission("vendors", "read")),
 ) -> IctRoiMapRead:
     """Return one CZ->EN RoI map; unknown names are rejected with 404."""
-    return IctRoiMapRead(name=map_name, entries=dict(roi_map_entries(map_name)))
+    entries = dict(roi_map_entries(map_name))
+    response.headers["Cache-Control"] = _STATIC_REFERENCE_CACHE_CONTROL
+    return IctRoiMapRead(name=map_name, entries=entries)
 
 
 @router.get("/reference/roi-maps/{map_name}/translation", response_model=IctRoiTranslationRead)
 async def get_roi_translation(
     map_name: str,
+    response: Response,
     value: str = Query(..., description="CZ closed-list value to translate"),
     current_user: User = Depends(require_permission("vendors", "read")),
 ) -> IctRoiTranslationRead:
@@ -153,6 +168,7 @@ async def get_roi_translation(
     back to the source value (never blank).
     """
     entries = roi_map_entries(map_name)
+    response.headers["Cache-Control"] = _STATIC_REFERENCE_CACHE_CONTROL
     return IctRoiTranslationRead(
         map=map_name,
         source=value,
@@ -305,9 +321,7 @@ async def get_committee_overview(
     register-global aggregate — the workbook sheets the committee saw — so no
     per-row scoping applies here; drill-downs land on row-scoped surfaces.
     """
-    committee_graph = await load_ict_register_committee_graph(db)
-    parameter_set = await load_ict_workbook_parameter_set(db)
-    committee = derive_ict_register_committee(committee_graph, parameter_set)
+    committee = await get_cached_global_committee_result(db)
     return IctCommitteeRead(
         dashboard=IctCommitteeDashboardRead(
             register_state=IctCommitteeRegisterStateRead(

@@ -9,10 +9,15 @@ User=riskhub
 Group=riskhub
 RuntimeDirectory=riskhub
 StateDirectory=riskhub-redis
+Environment=REDIS_MAXMEMORY=256mb
+Environment=REDIS_MAXMEMORY_POLICY=volatile-ttl
 ExecStartPre=/bin/sh -c 'umask 0077 && test -n "$(tr -d \'\\r\\n\' < __REDIS_PASSWORD_FILE__)" && cat > /run/riskhub/redis.conf <<EOF\nbind 127.0.0.1\nport 6379\nappendonly yes\ndir /var/lib/riskhub-redis\nrequirepass "$(tr -d \'\\r\\n\' < __REDIS_PASSWORD_FILE__ | sed \'s/[\\\\"]/\\\\&/g\')"\nEOF'
-ExecStart=redis-server /run/riskhub/redis.conf
+ExecStart=redis-server /run/riskhub/redis.conf --maxmemory ${REDIS_MAXMEMORY} --maxmemory-policy ${REDIS_MAXMEMORY_POLICY}
 Restart=always
 RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+TimeoutStopSec=35
 
 [Install]
 WantedBy=multi-user.target

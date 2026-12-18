@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useRecordBack } from '@/pages/shared/useRecordBack';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -12,6 +13,7 @@ import { useSessionMutationOwner } from '@/hooks/useMutationOwner';
 import { useTranslation, type SafeTFunction } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { executeGovernedMutation, governedMutationRejection } from '@/lib/governedMutationOutcome';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { approvalsApi } from '@/services/approvalsApi';
 
 import { resolveRegisterReturnTo } from '../shared/registerReturnContext';
@@ -97,6 +99,7 @@ export function useProtectedDetailShell({
 }: ProtectedDetailShellOptions) {
     const { t } = useTranslation(namespace);
     const { t: tCommon } = useTranslation('common');
+    const queryClient = useContext(QueryClientContext);
     const navigate = useNavigate();
     const location = useLocation();
     const returnTo = resolveRegisterReturnTo(new URLSearchParams(location.search).get('return_to'), `/${namespace}`);
@@ -139,6 +142,9 @@ export function useProtectedDetailShell({
                 announceApprovalQueued({ approvalId: outcome.approvalId });
                 void refresh();
             } else {
+                if (queryClient) {
+                    void invalidateCommitteeQueries(queryClient);
+                }
                 feedback.success({ title: tCommon('outcome.archived', { name: target.name }) });
                 void navigate(returnTo);
             }
@@ -165,6 +171,9 @@ export function useProtectedDetailShell({
             await approvalsApi.cancel(target.id);
             if (!isCurrent()) return;
             update({ cancellation: null });
+            if (queryClient) {
+                void invalidateCommitteeQueries(queryClient);
+            }
             void refresh();
         } catch {
             if (isCurrent()) update({ cancellationError: messages.cancellationFailed });

@@ -50,9 +50,16 @@ function renderFlow(path: string, security = false) {
             <Route path="/login" element={<div>Normal login</div>} /></Routes>
     </RouteScope></MemoryRouter></AuthProvider></I18nextProvider></StrictMode>);
 }
+async function waitForFieldReady(label: RegExp) {
+    const input = await screen.findByLabelText(label);
+    // AuthFrame focuses its h1 in a passive useEffect on title change; wait for that
+    // mount effect to settle before delay:null typing so heading.focus() cannot steal focus mid-input.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+    return input;
+}
 async function fillLogin() {
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText(/^email/i), 'user@example.test');
+    const user = userEvent.setup({ delay: null });
+    await user.type(await waitForFieldReady(/^email/i), 'user@example.test');
     await user.type(screen.getByLabelText(/^password/i), 'correct horse battery staple');
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
     return user;
@@ -95,11 +102,11 @@ describe('Native login authority', () => {
             }),
         );
         renderNative();
-        const user = userEvent.setup();
-        await user.type(await screen.findByLabelText(/^email/i), 'user@example.test');
+        const user = userEvent.setup({ delay: null });
+        await user.type(await waitForFieldReady(/^email/i), 'user@example.test');
         await user.type(screen.getByLabelText(/^password/i), 'correct horse battery staple');
         await user.click(screen.getByRole('button', { name: /^sign in$/i }));
-        await user.type(await screen.findByLabelText(/authentication code/i), '123456');
+        await user.type(await waitForFieldReady(/authentication code/i), '123456');
         expect(getSessionSnapshot().user).toBeNull();
         expect(getSessionSnapshot().token).toBeNull();
         expect(screen.queryByText('Protected workspace')).not.toBeInTheDocument();
@@ -152,7 +159,7 @@ describe('Native login authority', () => {
             http.post('*/api/v1/auth/local/mfa/verify', async () => { requested = true; await pending; return HttpResponse.json(finalSession); }),
         );
         renderNative(); const user = await fillLogin();
-        await user.type(await screen.findByLabelText(/authentication code/i), '123456');
+        await user.type(await waitForFieldReady(/authentication code/i), '123456');
         await user.click(screen.getByRole('button', { name: /^verify$/i }));
         await waitFor(() => expect(requested).toBe(true));
         await user.click(screen.getByRole('button', { name: /^cancel$/i }));
@@ -170,10 +177,10 @@ describe('Native login authority', () => {
             http.post('*/api/v1/auth/local/enrollment/start', async ({ request }) => { requests.push(await request.json()); return HttpResponse.json({ status: 'completed' }, { status: 202 }); }),
         );
         renderFlow(path);
-        const password = await screen.findByLabelText(/new password/i);
+        const password = await waitForFieldReady(/new password/i);
         expect(window.location.hash).toBe('');
         expect(requests).toEqual([]);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.type(password, 'An invitation passphrase 123');
         await user.click(screen.getByRole('button', { name: /^continue$/i }));
         await screen.findByText(/Your password is set/);
@@ -189,8 +196,8 @@ describe('Native login authority', () => {
             http.post('*/api/v1/auth/local/password/reset/request', () => HttpResponse.json({ status: 'accepted' }, { status: 202 })),
         );
         renderFlow('/auth/local/reset-password');
-        const user = userEvent.setup();
-        await user.type(await screen.findByLabelText(/^email/i), 'unknown@example.test');
+        const user = userEvent.setup({ delay: null });
+        await user.type(await waitForFieldReady(/^email/i), 'unknown@example.test');
         await user.click(screen.getByRole('button', { name: /send reset email/i }));
         await screen.findByText(/If this address is eligible/);
         expect(getSessionSnapshot().token).toBeNull();
@@ -225,8 +232,8 @@ describe('Native login authority', () => {
         expect(screen.getByRole('status')).toHaveTextContent('Please wait…');
         expect(screen.getByRole('link', { name: /return to sign in/i }).closest('[aria-busy="true"]')).not.toBeNull();
         await act(() => Promise.resolve(releaseConfig()));
-        const user = userEvent.setup();
-        await user.type(await screen.findByLabelText(field), value);
+        const user = userEvent.setup({ delay: null });
+        await user.type(await waitForFieldReady(field), value);
         expect(screen.getByRole('link', { name: /return to sign in/i }).closest('[aria-busy="true"]')).toBeNull();
         await user.click(screen.getByRole('button', { name: submit }));
         await done();
@@ -242,8 +249,8 @@ describe('Native login authority', () => {
             http.post('*/api/v1/auth/local/password/reset/complete', () => { calls += 1; return HttpResponse.error(); }),
         );
         renderFlow('/auth/local/reset-password');
-        const user = userEvent.setup();
-        await user.type(await screen.findByLabelText(/new password/i), 'A new reset passphrase 456');
+        const user = userEvent.setup({ delay: null });
+        await user.type(await waitForFieldReady(/new password/i), 'A new reset passphrase 456');
         await user.click(screen.getByRole('button', { name: /^continue$/i }));
         await screen.findByText(/The response was lost/);
         expect(screen.queryByRole('button', { name: /^continue$/i })).not.toBeInTheDocument();
@@ -261,8 +268,8 @@ describe('Native login authority', () => {
             http.post('*/api/v1/auth/local/password/change', async ({ request }) => { bodies.push(await request.json() as Record<string, unknown>); return HttpResponse.json({ status: 'completed' }); }),
         );
         renderFlow('/auth/local/security', true);
-        const user = userEvent.setup();
-        await user.type(await screen.findByLabelText(/new password/i), 'A new unique passphrase 654');
+        const user = userEvent.setup({ delay: null });
+        await user.type(await waitForFieldReady(/new password/i), 'A new unique passphrase 654');
         await user.type(screen.getByLabelText(/^password/i), 'old passphrase 321');
         expect(screen.queryByLabelText(/authentication code/i)).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: /confirm change/i }));
@@ -283,8 +290,8 @@ describe('Native login authority', () => {
             http.post('*/api/v1/auth/local/recovery-codes/regenerate', () => HttpResponse.json({ status: 'enrolled', recovery_codes: ['private-code-one', 'private-code-two'] })),
         );
         renderFlow(path, true);
-        const user = userEvent.setup();
-        await user.selectOptions(await screen.findByLabelText(/what would you like/i), 'recovery_codes');
+        const user = userEvent.setup({ delay: null });
+        await user.selectOptions(await waitForFieldReady(/what would you like/i), 'recovery_codes');
         await user.type(screen.getByLabelText(/^password/i), 'current password 123');
         await user.type(screen.getByLabelText(/authentication code/i), '123456');
         await user.click(screen.getByRole('button', { name: /confirm change/i }));
@@ -304,8 +311,8 @@ describe('Native login authority', () => {
             http.post('*/api/v1/auth/local/password/change', () => HttpResponse.json({ status: 'completed', reauthentication_required: false })),
         );
         renderFlow('/auth/local/security', true);
-        const user = userEvent.setup();
-        await user.type(await screen.findByLabelText(/new password/i), 'same password 123');
+        const user = userEvent.setup({ delay: null });
+        await user.type(await waitForFieldReady(/new password/i), 'same password 123');
         await user.type(screen.getByLabelText(/^password/i), 'same password 123');
         await user.click(screen.getByRole('button', { name: /confirm change/i }));
         await screen.findByText(/This is your current password/);
@@ -319,7 +326,7 @@ describe('Native login authority', () => {
         vi.spyOn(preferencesApi, 'get').mockReturnValueOnce(deferred);
         const hydration = syncPreferencesFromServer();
         render(<I18nextProvider i18n={i18n}><NativeFrame title="Account"><p>Account</p></NativeFrame></I18nextProvider>);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const languages = screen.getByRole('group', { name: 'Language' });
         expect(within(languages).getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
         await user.click(within(languages).getByRole('button', { name: 'CS' }));
@@ -336,8 +343,8 @@ describe('Native login authority', () => {
             http.get('*/api/v1/auth/local/account', () => HttpResponse.json({ mfa_enabled: true, factor_required: true, mfa_policy: 'required' })),
         );
         renderFlow('/auth/local/security', true);
-        const user = userEvent.setup();
-        await user.type(await screen.findByLabelText(/new password/i), 'secret entered before logout');
+        const user = userEvent.setup({ delay: null });
+        await user.type(await waitForFieldReady(/new password/i), 'secret entered before logout');
         act(() => clearAuthenticatedSession());
         expect(screen.queryByDisplayValue('secret entered before logout')).not.toBeInTheDocument();
     });
@@ -349,7 +356,7 @@ describe('Native login authority', () => {
             http.post('*/api/v1/auth/local/mfa/verify', () => HttpResponse.json(finalSession, { status: 202 })),
         );
         renderNative(); const user = await fillLogin();
-        await user.type(await screen.findByLabelText(/authentication code/i), '123456');
+        await user.type(await waitForFieldReady(/authentication code/i), '123456');
         await user.click(screen.getByRole('button', { name: /^verify$/i }));
         await screen.findByText(/The response was lost/);
         expect(getSessionSnapshot().token).toBeNull();
@@ -371,6 +378,84 @@ describe('Native login authority', () => {
             expect(screen.getByText('expired')).toBeInTheDocument();
             expect(screen.queryByLabelText(/authenticator setup key/i)).not.toBeInTheDocument();
         } finally { vi.useRealTimers(); }
+    });
+
+    it('preserves a URL-fragment email verification grant across in-place sign-in on NativeSecurityPage', async () => {
+        const grant = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+        const confirmBodies: unknown[] = [];
+        window.history.replaceState(null, '', `/auth/local/verify-email#${grant}`);
+        server.use(
+            http.get('*/api/v1/auth/config', () => HttpResponse.json({ ...nativeConfig, local_mfa_policy: 'optional' })),
+            http.post('*/api/v1/auth/login', () => HttpResponse.json({
+                ...finalSession,
+                user: {
+                    ...finalSession.user,
+                    me_capabilities: {
+                        identity: {
+                            can_manage_own_credentials: true,
+                            can_invite_users: false,
+                            can_check_directory_users: false,
+                            can_import_directory_users: false,
+                        },
+                        can_view_user_directory: false,
+                        can_view_access_users: false,
+                        can_view_department_access_users: false,
+                        can_view_users_route: false,
+                        can_view_approvals: false,
+                        can_manage_access: false,
+                        can_view_department_access: false,
+                        can_view_admin_console: false,
+                        can_view_riskhub: true,
+                        can_view_governance: false,
+                        can_view_activity_log: false,
+                        can_view_committee: false,
+                        can_view_users_page: false,
+                        is_second_line: false,
+                        can_read_risks: true,
+                        can_read_controls: true,
+                        can_read_vendors: true,
+                        can_read_departments: true,
+                        resource_permissions: {},
+                    },
+                },
+            })),
+            http.get('*/api/v1/auth/local/account', () => HttpResponse.json({ mfa_enabled: false, factor_required: false, mfa_policy: 'optional' })),
+            http.post('*/api/v1/auth/local/recent-auth', () => HttpResponse.json({ proof: 'verify-email-proof', expires_in: 300 })),
+            http.post('*/api/v1/auth/local/email/confirm', async ({ request }) => {
+                confirmBodies.push(await request.json());
+                return HttpResponse.json({ status: 'completed' });
+            }),
+        );
+        renderFlow('/auth/local/verify-email', true);
+        expect(window.location.hash).toBe('');
+        const user = await fillLogin();
+        await user.type(await waitForFieldReady(/new email/i), 'updated@example.test');
+        await user.type(screen.getByLabelText(/^password/i), 'correct horse battery staple');
+        await user.click(screen.getByRole('button', { name: /confirm change/i }));
+        await screen.findByText(/Your security change is complete/);
+        expect(confirmBodies).toEqual([{ recent_auth_proof: 'verify-email-proof', grant }]);
+    });
+
+    it('preserves a URL-fragment enrollment grant when background session bootstrap restores a session', async () => {
+        const grant = 'cccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddd';
+        const requests: unknown[] = [];
+        window.history.replaceState(null, '', `/auth/local/enroll#${grant}`);
+        server.use(
+            http.get('*/api/v1/auth/config', () => HttpResponse.json({ ...nativeConfig, local_mfa_policy: 'optional' })),
+            http.post('*/api/v1/auth/local/enrollment/start', async ({ request }) => {
+                requests.push(await request.json());
+                return HttpResponse.json({ status: 'completed' }, { status: 202 });
+            }),
+        );
+        renderFlow('/auth/local/enroll');
+        const password = await waitForFieldReady(/new password/i);
+        // Simulate background silent refresh transitioning null -> authenticated user.
+        act(() => signedIn());
+        const user = userEvent.setup({ delay: null });
+        await user.type(password, 'A preserved enrollment passphrase 789');
+        await user.click(screen.getByRole('button', { name: /^continue$/i }));
+        await screen.findByText(/Your password is set/);
+        expect(requests).toEqual([{ grant, password: 'A preserved enrollment passphrase 789' }]);
     });
 
 });

@@ -55,7 +55,7 @@ describe('LanguageSwitch (GAP-C-22)', () => {
         expect(english).toHaveAttribute('aria-pressed', 'true');
         expect(czech).toHaveAttribute('aria-pressed', 'false');
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.click(czech);
         expect(onChange).toHaveBeenCalledWith('cs');
         // Choosing the pressed language again is still reported (it supersedes a pending switch).
@@ -178,7 +178,7 @@ describe('AuthFrame (DS-24, AX-15, RS-02, D14)', () => {
             return <AuthFrame title={t('native.login_title')}><p>Form</p></AuthFrame>;
         }
         render(<Localised />);
-        await userEvent.setup().click(screen.getByRole('button', { name: 'CS' }));
+        await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: 'CS' }));
         // `selectLocalLanguage` persists the choice only after the language has activated.
         await vi.waitFor(() => {
             expect(i18n.language).toBe('cs');
@@ -232,7 +232,7 @@ describe('AuthFrame (DS-24, AX-15, RS-02, D14)', () => {
         const group = screen.getByRole('group', { name: 'Jazyk' });
         expect(within(group).getByRole('button', { name: 'CS' })).toHaveAttribute('aria-pressed', 'true');
 
-        await userEvent.setup().click(within(group).getByRole('button', { name: 'EN' }));
+        await userEvent.setup({ delay: null }).click(within(group).getByRole('button', { name: 'EN' }));
         expect(onChange).toHaveBeenCalledWith('en');
         expect(i18n.language).toBe('en');
         expect(localStorage.getItem('riskhub-language')).not.toBe('en');

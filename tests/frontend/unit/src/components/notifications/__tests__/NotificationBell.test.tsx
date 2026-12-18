@@ -2,7 +2,7 @@ import { act, useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 import { NotificationBell } from '@/components/notifications/NotificationBell';
@@ -72,7 +72,7 @@ function bellName() {
 }
 
 async function openBell() {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole('button', { name: bellName() }));
     await screen.findByText(linkedUnread.title);
     return user;
@@ -106,6 +106,15 @@ describe('NotificationBell read-state controls', () => {
 
         await user.click(screen.getByRole('button', { name: 'Close' }));
         expect(bell).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('does not invoke onUnreadCountChange when opening the bell returns the same unread count', async () => {
+        const onUnreadCountChange = vi.fn();
+        render(<MemoryRouter><NotificationBell unreadCount={1} onUnreadCountChange={onUnreadCountChange} /></MemoryRouter>);
+
+        await openBell();
+
+        expect(onUnreadCountChange).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -191,7 +200,7 @@ describe('NotificationBell read-state controls', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter><BellHarness /></MemoryRouter>);
         await user.click(screen.getByRole('button', { name: bellName() }));
 
@@ -291,7 +300,7 @@ describe('NotificationBell read-state controls', () => {
                 return HttpResponse.json({ detail: 'forbidden' }, { status: 403 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter><BellHarness /></MemoryRouter>);
         await user.click(screen.getByRole('button', { name: bellName() }));
         await waitFor(() => expect(listRequests).toBe(1));
@@ -333,7 +342,7 @@ describe('NotificationBell read-state controls', () => {
                 return HttpResponse.json({ unread_count: 4 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter><BellHarness /></MemoryRouter>);
         await openBell();
         await user.click(screen.getByRole('button', { name: 'Mark as read' }));

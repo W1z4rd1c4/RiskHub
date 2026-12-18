@@ -70,7 +70,7 @@ interface Ux157JourneyConfig {
         acceptanceJustification: string;
         activityFrom: string;
         activityTo: string;
-        adminTabs: [string, string, string, string];
+        adminTabs: [string, string, string, string, string];
         appearanceTab: string;
         approvalsTabs: [string, string, string, string];
         approvalQueuedToast: string;
@@ -123,7 +123,7 @@ const UX157_EN_LABELS: Ux157JourneyConfig['labels'] = {
     acceptanceJustification: 'Acceptance justification',
     activityFrom: 'From date',
     activityTo: 'To date',
-    adminTabs: ['System Health', 'Application Logs', 'Audit Logs', 'Active Sessions'],
+    adminTabs: ['System Health', 'Application Logs', 'Audit Logs', 'Active Sessions', 'AI Integration'],
     appearanceTab: 'Appearance',
     approvalsTabs: ['Pending Queue', 'My Requests', 'Risk Assessment', 'History'],
     approvalQueuedToast: 'Submitted for approval',
@@ -186,7 +186,7 @@ const UX157_JOURNEYS: Ux157JourneyConfig[] = [
             acceptanceJustification: 'Akceptace: odůvodnění',
             activityFrom: 'Datum od',
             activityTo: 'Datum do',
-            adminTabs: ['Stav systému', 'Aplikační logy', 'Auditní logy', 'Aktivní relace'],
+            adminTabs: ['Stav systému', 'Aplikační logy', 'Auditní logy', 'Aktivní relace', 'Integrace AI'],
             appearanceTab: 'Vzhled',
             approvalsTabs: ['Fronta čekajících', 'Moje žádosti', 'Hodnocení rizik', 'Historie'],
             approvalQueuedToast: 'Odesláno ke schválení',

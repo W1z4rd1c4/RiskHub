@@ -8,10 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.email import email_equals
-from app.core.exceptions import ConflictError, ServiceFailure, ValidationError
+from app.core.exceptions import AuthorizationError, ConflictError, ServiceFailure, ValidationError
 from app.core.external_identity_policy import require_external_directory
 from app.core.identity_policy import projected_account_active
 from app.models import Role, User
+from app.models.role import RoleType
+from app.models.user import AccessScope
 from app.schemas.directory import DirectoryImportRequest, DirectoryUserRead
 from app.services._auth_session_workflow.authority import invalidate_user_sessions
 from app.services._directory_identity import (
@@ -34,10 +36,34 @@ from .execution import commit_directory_import, load_directory_import_user
 from .policy import ensure_platform_admin_survives, ensure_role_change_keeps_privileged_access
 from .projection import build_directory_import_response
 
+_DIRECTORY_IMPORT_ASSIGNABLE_ROLES = frozenset(
+    {
+        RoleType.ADMIN,
+        RoleType.EMPLOYEE,
+        RoleType.VIEWER,
+    }
+)
+
 
 def _is_external_id_integrity_error(exc: IntegrityError) -> bool:
     message = str(exc).lower()
     return "external_id" in message or "ix_users_external_id" in message
+
+
+def _ensure_directory_import_role_allowed(role: Role) -> None:
+    if role.name not in _DIRECTORY_IMPORT_ASSIGNABLE_ROLES:
+        raise AuthorizationError("Directory import cannot assign business roles")
+
+
+def _ensure_directory_role_override_actor(current_user: User) -> None:
+    actor_role = getattr(current_user, "role", None)
+    if (
+        actor_role is None
+        or getattr(actor_role, "is_active", True) is False
+        or getattr(actor_role, "name", None) != RoleType.ADMIN
+        or getattr(current_user, "access_scope", None) != AccessScope.GLOBAL
+    ):
+        raise AuthorizationError("Only global platform Admin can override roles during directory import")
 
 
 async def resolve_safe_default_role(db: AsyncSession) -> Role:
@@ -54,6 +80,7 @@ async def resolve_role_for_directory_import(
         role = result.scalar_one_or_none()
         if role is None:
             raise ValidationError("Invalid role_id override")
+        _ensure_directory_import_role_allowed(role)
         return role
     return await resolve_safe_default_role(db)
 
@@ -88,6 +115,8 @@ async def import_directory_identity(
         if existing_email_user is not None:
             user = existing_email_user
         else:
+            if payload.role_id is not None:
+                _ensure_directory_role_override_actor(current_user)
             role = await resolve_role_for_directory_import(db, override_role_id=payload.role_id)
             user = User(
                 email=normalized_email,
@@ -95,6 +124,7 @@ async def import_directory_identity(
                 external_id=directory_user.external_id,
                 hashed_password=None,
                 role_id=role.id,
+                access_scope=AccessScope.GLOBAL if role.name == RoleType.ADMIN else AccessScope.DEPARTMENT,
                 is_active=True,
             )
             db.add(user)
@@ -106,12 +136,19 @@ async def import_directory_identity(
         if user.external_id not in (None, directory_user.external_id):
             raise ConflictError("Directory identity binding changed; retry the import")
     previous_version = user.token_version or 0
-    previous_authority = (user.role_id, user.is_active, user.external_id)
+    previous_authority = (user.role_id, user.access_scope, user.is_active, user.external_id, user.email)
 
-    if payload.role_id is not None and import_status == "updated":
+    if payload.role_id is not None and import_status == "updated" and payload.role_id != user.role_id:
+        _ensure_directory_role_override_actor(current_user)
         role = await resolve_role_for_directory_import(db, override_role_id=payload.role_id)
         await ensure_platform_admin_survives(db, user=user, update_data={"role_id": role.id}, settings=settings)
-        await ensure_role_change_keeps_privileged_access(db, current_user=current_user, user=user, new_role=role)
+        await ensure_role_change_keeps_privileged_access(
+            db,
+            current_user=current_user,
+            user=user,
+            new_role=role,
+            settings=settings,
+        )
         if directory_user.account_enabled and await role_change_removes_ciso_stewardship(
             db,
             user=user,
@@ -119,6 +156,8 @@ async def import_directory_identity(
         ):
             await flag_orphaned_threats_for_ciso_role_loss(db, user=user)
         user.role_id = role.id
+        user.role = role
+        user.access_scope = AccessScope.GLOBAL if role.name == RoleType.ADMIN else AccessScope.DEPARTMENT
 
     try:
         try:
@@ -154,7 +193,7 @@ async def import_directory_identity(
         if (
             import_status == "updated"
             and user.token_version == previous_version
-            and previous_authority != (user.role_id, user.is_active, user.external_id)
+            and previous_authority != (user.role_id, user.access_scope, user.is_active, user.external_id, user.email)
         ):
             revoked_count = await invalidate_user_sessions(db=db, user=user, reason="directory_import_identity_changed")
         db.add(user)

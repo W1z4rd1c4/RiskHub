@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.util import identity_key
 
 from app.core.datetime_utils import utc_now
 from app.core.permissions import check_department_access, is_control_owner, visible_risk_ids
@@ -14,6 +15,7 @@ from app.models.control import ControlStatus
 from app.models.risk import ControlRiskLink
 from app.schemas.control import ControlFrequencyEnum, normalize_control_frequency
 from app.schemas.execution import ControlExecutionWriteBase
+from app.services._monitoring_status import clear_precomputed_control_monitoring_facts
 from app.services.transaction_boundary import commit_service_boundary
 
 
@@ -102,6 +104,12 @@ async def create_execution_record(
     )
     db.add(execution)
     await commit_service_boundary(db, boundary="control_execution.create")
+    clear_precomputed_control_monitoring_facts(control)
+    sync_session = getattr(db, "sync_session", None)
+    if sync_session is not None:
+        cached_control = sync_session.identity_map.get(identity_key(Control, (control.id,)))
+        if isinstance(cached_control, Control):
+            clear_precomputed_control_monitoring_facts(cached_control)
     await db.refresh(execution)
     return await load_execution_with_context(db, execution.id)
 

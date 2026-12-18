@@ -1,10 +1,14 @@
 import type * as FormattersModule from '@/i18n/formatters';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RiskCommitteeSection } from '@/components/dashboard/RiskCommitteeSection';
+import { dashboardKeys } from '@/lib/queryKeys/dashboard';
+import { ApiClientError } from '@/services/apiClient';
 import { dashboardApi, type DashboardCommitteeSummary } from '@/services/dashboardApi';
+import { createTestQueryClient } from '@test/queryClient';
 
 vi.mock('@/i18n/hooks', async () => {
     const { formatRelativeDateValue } = await vi.importActual<typeof FormattersModule>('@/i18n/formatters');
@@ -25,9 +29,19 @@ vi.mock('@/i18n/hooks', async () => {
     };
 });
 
-vi.mock('@/components/dashboard/QuarterlyComparisonWidget', () => ({
-    QuarterlyComparisonWidget: () => <div>quarterly comparison</div>,
-}));
+const quarterlyMountCount = vi.hoisted(() => ({ current: 0 }));
+
+vi.mock('@/components/dashboard/QuarterlyComparisonWidget', async () => {
+    const { useEffect } = await import('react');
+    return {
+        QuarterlyComparisonWidget: () => {
+            useEffect(() => {
+                quarterlyMountCount.current += 1;
+            }, []);
+            return <div>quarterly comparison</div>;
+        },
+    };
+});
 
 vi.mock('@/hooks/useRiskHubConfig', () => ({
     useRiskThresholds: () => ({
@@ -50,13 +64,18 @@ function LocationProbe() {
     return <output data-testid="location">{location.pathname}{location.search}</output>;
 }
 
-function renderSection() {
-    return render(
-        <MemoryRouter>
-            <RiskCommitteeSection />
-            <LocationProbe />
-        </MemoryRouter>,
-    );
+function renderSection(queryClient = createTestQueryClient()) {
+    return {
+        queryClient,
+        ...render(
+            <QueryClientProvider client={queryClient}>
+                <MemoryRouter>
+                    <RiskCommitteeSection />
+                    <LocationProbe />
+                </MemoryRouter>
+            </QueryClientProvider>,
+        ),
+    };
 }
 
 const emptySummary: DashboardCommitteeSummary = {
@@ -120,6 +139,7 @@ describe('RiskCommitteeSection', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.useRealTimers();
+        quarterlyMountCount.current = 0;
     });
 
     it('shows the quarterly widget while committee summary is loading', () => {
@@ -129,6 +149,26 @@ describe('RiskCommitteeSection', () => {
 
         expect(screen.getByText('quarterly comparison')).toBeInTheDocument();
         expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps QuarterlyComparisonWidget mounted once across loading to summary transitions', async () => {
+        let resolveSummary!: (value: DashboardCommitteeSummary) => void;
+        fetchCommitteeSummaryMock.mockReturnValueOnce(new Promise((resolve) => {
+            resolveSummary = resolve;
+        }));
+
+        renderSection();
+        expect(screen.getByText('quarterly comparison')).toBeInTheDocument();
+        expect(quarterlyMountCount.current).toBe(1);
+
+        await act(async () => {
+            resolveSummary(populatedSummary());
+            await Promise.resolve();
+        });
+
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+        expect(screen.getByText('quarterly comparison')).toBeInTheDocument();
+        expect(quarterlyMountCount.current).toBe(1);
     });
 
     it('uses configured critical and Vendor score criteria rather than workbook or ignored legacy parameters', async () => {
@@ -236,5 +276,142 @@ describe('RiskCommitteeSection', () => {
 
         expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
         expect(screen.getByText('15')).toBeInTheDocument();
+    });
+
+    it('preserves already-loaded summary cards when a background refetch fails and recovers on Retry', async () => {
+        fetchCommitteeSummaryMock
+            .mockResolvedValueOnce(populatedSummary())
+            .mockRejectedValueOnce(new Error('background refetch failed'))
+            .mockResolvedValueOnce(populatedSummary());
+
+        const { queryClient } = renderSection();
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: dashboardKeys.committeeSummary() });
+        });
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('errors.load_failed');
+        expect(screen.getByText('Solvency Stress')).toBeInTheDocument();
+        expect(screen.getByText('Claims Cloud')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'actions.retry' }));
+
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        expect(screen.getByText('Solvency Stress')).toBeInTheDocument();
+    });
+
+    it.each([403, 404])('fails immediately without retrying on HTTP %i even under production retry defaults', async (status) => {
+        fetchCommitteeSummaryMock.mockRejectedValue(new ApiClientError({
+            status,
+            messageKey: status === 403 ? 'errorKeys.forbidden' : 'errorKeys.not_found',
+        }));
+
+        const productionRetryClient = createTestQueryClient({
+            defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+        });
+        renderSection(productionRetryClient);
+
+        if (status === 403) {
+            expect(await screen.findByRole('heading', { name: 'access.denied' })).toBeInTheDocument();
+            expect(screen.getByText('errors.forbidden')).toBeInTheDocument();
+            expect(screen.queryByText('quarterly comparison')).not.toBeInTheDocument();
+        } else {
+            expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        }
+        expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('hides and clears previously loaded sensitive cards when a background refetch returns HTTP 403', async () => {
+        fetchCommitteeSummaryMock
+            .mockResolvedValueOnce(populatedSummary())
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 403,
+                messageKey: 'errorKeys.forbidden',
+            }))
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 500,
+                messageKey: 'errorKeys.server',
+            }));
+
+        const { queryClient } = renderSection();
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+        expect(screen.getByText('Claims Cloud')).toBeInTheDocument();
+
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: dashboardKeys.committeeSummary() });
+        });
+
+        expect(await screen.findByRole('heading', { name: 'access.denied' })).toBeInTheDocument();
+        expect(screen.getByText('errors.forbidden')).toBeInTheDocument();
+        expect(screen.queryByText('Solvency Stress')).not.toBeInTheDocument();
+        expect(screen.queryByText('Claims Cloud')).not.toBeInTheDocument();
+        expect(screen.queryByText('quarterly comparison')).not.toBeInTheDocument();
+        expect(queryClient.getQueryData(dashboardKeys.committeeSummary())).toBeNull();
+
+        // A later transient HTTP 500 must not resurface cleared sensitive summary cards.
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: dashboardKeys.committeeSummary() });
+        });
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        expect(screen.queryByText('Solvency Stress')).not.toBeInTheDocument();
+        expect(screen.queryByText('Claims Cloud')).not.toBeInTheDocument();
+    });
+
+    it('clears previously loaded sensitive cards when a background refetch returns HTTP 404', async () => {
+        fetchCommitteeSummaryMock
+            .mockResolvedValueOnce(populatedSummary())
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 404,
+                messageKey: 'errorKeys.not_found',
+            }));
+
+        const { queryClient } = renderSection();
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+
+        await act(async () => {
+            await queryClient.refetchQueries({ queryKey: dashboardKeys.committeeSummary() });
+        });
+
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        expect(screen.queryByText('Solvency Stress')).not.toBeInTheDocument();
+        expect(screen.queryByText('Claims Cloud')).not.toBeInTheDocument();
+        expect(queryClient.getQueryData(dashboardKeys.committeeSummary())).toBeNull();
+    });
+
+    it('renders a working Retry button on initial HTTP 500 error and recovers to populated cards', async () => {
+        fetchCommitteeSummaryMock
+            .mockRejectedValueOnce(new ApiClientError({
+                status: 500,
+                messageKey: 'errorKeys.server',
+            }))
+            .mockResolvedValueOnce(populatedSummary());
+
+        renderSection();
+
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        const retryButton = screen.getByRole('button', { name: 'actions.retry' });
+        expect(retryButton).toBeInTheDocument();
+
+        fireEvent.click(retryButton);
+
+        expect(await screen.findByText('Solvency Stress')).toBeInTheDocument();
+        expect(screen.getByText('Claims Cloud')).toBeInTheDocument();
+        expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries transient HTTP 500 errors once under production retry defaults', async () => {
+        fetchCommitteeSummaryMock.mockRejectedValue(new ApiClientError({
+            status: 500,
+            messageKey: 'errorKeys.server',
+        }));
+
+        const productionRetryClient = createTestQueryClient({
+            defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+        });
+        renderSection(productionRetryClient);
+
+        expect(await screen.findByText('errors.load_failed')).toBeInTheDocument();
+        expect(fetchCommitteeSummaryMock).toHaveBeenCalledTimes(2);
     });
 });

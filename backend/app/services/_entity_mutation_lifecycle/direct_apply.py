@@ -19,28 +19,11 @@ from app.services._entity_mutation_lifecycle.projection import (
     serialize_risk_mutation_response,
 )
 from app.services._kri_history import visible_linked_vendors
+from app.services._monitoring_status import preload_control_execution_summaries
 from app.services._vendor_links import assign_vendors_to_kri
 from app.services.authorization_capabilities import control_capabilities, kri_capabilities, risk_capabilities
+from app.services.risk_levels import risk_score_change_set
 from app.services.transaction_boundary import commit_service_boundary, rollback_service_boundary_after_failure
-
-
-def risk_score_change_set(risk: Risk, update_data: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    new_gross_probability = update_data.get("gross_probability", risk.gross_probability)
-    new_gross_impact = update_data.get("gross_impact", risk.gross_impact)
-    new_net_probability = update_data.get("net_probability", risk.net_probability)
-    new_net_impact = update_data.get("net_impact", risk.net_impact)
-    extra_changes = {}
-    if "gross_probability" in update_data or "gross_impact" in update_data:
-        extra_changes["gross_score"] = {
-            "old": risk.gross_score,
-            "new": new_gross_probability * new_gross_impact,
-        }
-    if "net_probability" in update_data or "net_impact" in update_data:
-        extra_changes["net_score"] = {
-            "old": risk.net_score,
-            "new": new_net_probability * new_net_impact,
-        }
-    return extra_changes
 
 
 async def reload_risk_with_relationships(db: AsyncSession, risk_id: int) -> Risk:
@@ -62,11 +45,12 @@ async def reload_control_with_relationships(db: AsyncSession, control_id: int) -
         .options(
             selectinload(Control.department),
             selectinload(Control.control_owner),
-            selectinload(Control.executions),
         )
         .where(Control.id == control_id)
     )
-    return result.scalar_one()
+    control = result.scalar_one()
+    await preload_control_execution_summaries(db, [control])
+    return control
 
 
 async def reload_kri_with_relationships(db: AsyncSession, kri_id: int) -> KeyRiskIndicator:
@@ -92,6 +76,7 @@ async def apply_risk_update_directly(
     current_user: User,
 ) -> EntityMutationOutcome:
     try:
+        previous_owner_id = getattr(risk, "owner_id", None)
         extra_changes = risk_score_change_set(risk, update_data)
         changes = risk_update_changes(risk, update_data, extra_changes=extra_changes)
 
@@ -102,6 +87,19 @@ async def apply_risk_update_directly(
 
         risk.gross_score = risk.gross_probability * risk.gross_impact
         risk.net_score = risk.net_probability * risk.net_impact
+
+        new_owner_id = getattr(risk, "owner_id", None)
+        risk_id = getattr(risk, "id", None)
+        if (
+            "owner_id" in update_data
+            and new_owner_id != previous_owner_id
+            and new_owner_id is not None
+            and risk_id is not None
+            and isinstance(db, AsyncSession)
+        ):
+            from app.services._risk_questionnaires import sync_open_questionnaire_owner
+
+            await sync_open_questionnaire_owner(db, risk_id=risk_id, new_owner_id=new_owner_id)
 
         await risk_updated(
             db,

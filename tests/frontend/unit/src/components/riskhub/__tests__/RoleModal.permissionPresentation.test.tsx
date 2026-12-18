@@ -38,7 +38,7 @@ afterEach(async () => {
 describe('RoleModal permission presentation', () => {
     it('uses English task labels, hides raw tokens, and preserves submitted ids', async () => {
         await i18n.changeLanguage('en');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { onSave } = renderRoleModal();
 
         expect(screen.getByText('Risks')).toBeVisible();
@@ -71,7 +71,7 @@ describe('RoleModal permission presentation', () => {
 
     it('uses Czech task labels and the canonical Záznam aktivit term', async () => {
         await i18n.changeLanguage('cs');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderRoleModal();
 
         expect(screen.getByText('Záznam aktivit')).toBeVisible();

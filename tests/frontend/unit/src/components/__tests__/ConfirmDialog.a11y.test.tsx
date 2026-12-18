@@ -61,7 +61,7 @@ function ControlledConfirmDialog({ onClose }: { onClose: () => void }) {
 
 describe('ConfirmDialog accessibility', () => {
     it('retains the exact rationale through pending and failure, then clears after the owner closes', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onConfirm = vi.fn();
         const { rerender } = render(
             <ConfirmDialog
@@ -145,7 +145,7 @@ describe('ConfirmDialog accessibility', () => {
     });
 
     it('renders through a portal as a labelled modal dialog with a described body, accessible close button, and backdrop close', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container, props } = renderConfirmDialog();
 
         expect(container.firstChild).toBeNull();
@@ -162,7 +162,7 @@ describe('ConfirmDialog accessibility', () => {
     });
 
     it('moves initial focus into the dialog, traps Tab and Shift+Tab, closes with Escape, and restores opener focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         render(<ControlledConfirmDialog onClose={onClose} />);
 
@@ -189,7 +189,7 @@ describe('ConfirmDialog accessibility', () => {
     });
 
     it('keeps every close path disabled while loading', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { props } = renderConfirmDialog({ isLoading: true });
 
         const dialog = screen.getByRole('alertdialog', { name: 'Delete control evidence' });

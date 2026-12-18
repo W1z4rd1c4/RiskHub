@@ -125,3 +125,114 @@ async def test_debug_runtime_can_disable_statement_echo_without_disabling_mock_a
         assert default_app.state.db_engine.echo is True
     finally:
         await default_app.state.db_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_load_auth_user_uses_two_queries_and_preserves_manager_scope_fallback(
+    async_engine,
+    db_session,
+    test_user,
+    test_user_employee,
+    test_department,
+) -> None:
+    from sqlalchemy import event
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.core.permissions import get_effective_permissions, get_user_department_ids
+    from app.models.user import AccessScope
+
+    test_user_employee.manager_id = test_user.id
+    await db_session.commit()
+
+    session_maker = async_sessionmaker(async_engine, expire_on_commit=False)
+    queries: list[str] = []
+
+    def _capture(_conn, clauseelement, _multiparams, _params, _execution_options):
+        queries.append(str(clauseelement))
+
+    async with session_maker() as fresh_db:
+        event.listen(async_engine.sync_engine, "before_execute", _capture)
+        try:
+            loaded = await deps._load_auth_user(fresh_db, test_user_employee.id)
+        finally:
+            event.remove(async_engine.sync_engine, "before_execute", _capture)
+
+    assert loaded is not None
+    assert len(queries) == 2
+    assert loaded.role is not None
+    assert loaded.department is not None
+    assert get_effective_permissions(loaded)
+
+    # Rare AccessScope.MANAGER without direct department_id still hydrates manager safely.
+    test_user_employee.access_scope = AccessScope.MANAGER
+    test_user_employee.department_id = None
+    await db_session.commit()
+
+    async with session_maker() as fresh_db:
+        loaded_manager_scoped = await deps._load_auth_user(fresh_db, test_user_employee.id)
+        assert loaded_manager_scoped is not None
+        assert get_user_department_ids(loaded_manager_scoped) == [test_department.id]
+
+
+@pytest.mark.asyncio
+async def test_validate_native_session_uses_single_live_sql_query(
+    native_context,
+    async_engine,
+    db_session,
+    test_user_employee,
+) -> None:
+    from sqlalchemy import event
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.core.local_session import LocalSessionContext
+    from app.models import InstallationIdentity, LocalAuthFactor
+    from app.services._local_auth.sessions import validate_native_session
+
+    now = utc_now()
+    test_user_employee.local_enrollment_state = "enrolled"
+    test_user_employee.local_email_verified_at = now
+    test_user_employee.hashed_password = "stub-password-hash"
+    binding = await db_session.get(InstallationIdentity, 1)
+    assert binding is not None
+    generation = "a" * 32
+    factor = LocalAuthFactor(
+        user_id=test_user_employee.id,
+        generation=generation,
+        key_id="v1",
+        encrypted_seed="enc-seed",
+        confirmed_at=now,
+    )
+    db_session.add(factor)
+    await db_session.commit()
+
+    payload = {
+        **LocalSessionContext.completed(
+            factor_generation=generation,
+            installation_id=binding.installation_id,
+        ).claims(),
+        "exp": int((now + timedelta(minutes=15)).timestamp()),
+    }
+
+    session_maker = async_sessionmaker(async_engine, expire_on_commit=False)
+    queries: list[str] = []
+
+    def _capture(_conn, clauseelement, _multiparams, _params, _execution_options):
+        queries.append(str(clauseelement))
+
+    async with session_maker() as fresh_db:
+        loaded_user = await deps._load_auth_user(fresh_db, test_user_employee.id)
+        assert loaded_user is not None
+        queries.clear()
+        event.listen(async_engine.sync_engine, "before_execute", _capture)
+        try:
+            ctx = await validate_native_session(
+                fresh_db,
+                settings=native_context,
+                user=loaded_user,
+                payload=payload,
+            )
+        finally:
+            event.remove(async_engine.sync_engine, "before_execute", _capture)
+
+    assert ctx.installation_id == binding.installation_id
+    assert len(queries) == 1

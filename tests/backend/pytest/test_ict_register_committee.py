@@ -847,12 +847,23 @@ async def _seed_contract_user(db_session: AsyncSession, role_name: str) -> User:
     db_session.add(role)
     await db_session.commit()
 
+    existing_permissions = {
+        (perm.resource, perm.action): perm
+        for perm in (await db_session.execute(select(Permission))).scalars().all()
+    }
     permissions = []
+    new_permissions = []
     for key in sorted(expand_permission_keys(RBAC_ROLE_PERMISSIONS[role_name])):
         resource, action = key.split(":", maxsplit=1)
-        permissions.append(Permission(resource=resource, action=action, description=key))
-    db_session.add_all(permissions)
-    await db_session.commit()
+        perm = existing_permissions.get((resource, action))
+        if perm is None:
+            perm = Permission(resource=resource, action=action, description=key)
+            existing_permissions[(resource, action)] = perm
+            new_permissions.append(perm)
+        permissions.append(perm)
+    if new_permissions:
+        db_session.add_all(new_permissions)
+        await db_session.commit()
     db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
     await db_session.commit()
 

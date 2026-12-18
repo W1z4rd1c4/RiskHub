@@ -256,6 +256,7 @@ async def _login_via_sso_exchange(
     response = await refresh_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": TEST_ORIGIN},
     )
     assert response.status_code == 200, response.text
     return response
@@ -570,6 +571,7 @@ async def test_refresh_rejects_sessions_with_less_than_minimum_remaining_lifetim
 @pytest.mark.asyncio
 async def test_refresh_endpoint_revokes_rotated_child_on_stale_replay(
     refresh_client: AsyncClient,
+    async_engine: AsyncEngine,
     db_session: AsyncSession,
     test_user: User,
     monkeypatch,

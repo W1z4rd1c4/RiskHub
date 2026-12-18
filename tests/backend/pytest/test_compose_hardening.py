@@ -114,6 +114,8 @@ def test_rendered_demo_compose_bind_requires_explicit_opt_in(bind_host):
     for service in ("db", "redis", "backend"):
         assert all(port["host_ip"] == "127.0.0.1" for port in services[service]["ports"])
     assert not services["scheduler"].get("ports")
+    assert services["scheduler"]["environment"]["API_WORKERS"] == "1"
+    assert services["scheduler"]["environment"]["WEB_CONCURRENCY"] == "1"
     for service in ("bootstrap", "backend", "scheduler"):
         assert services[service]["platform"] == "linux/amd64"
     for service in ("db", "redis", "frontend"):
@@ -147,6 +149,8 @@ def test_base_compose_runs_outbox_scheduler_for_demo_e2e_parity():
     assert 'container_name: riskhub-backend-scheduler-dev' in scheduler_block
     assert 'ENABLE_SCHEDULER: "true"' in scheduler_block
     assert "SCHEDULER_JOB_PROFILE: outbox_only" in scheduler_block
+    assert 'API_WORKERS: "1"' in scheduler_block
+    assert 'WEB_CONCURRENCY: "1"' in scheduler_block
     assert '"--workers", "1"' in scheduler_block
     assert "ports:" not in scheduler_block
 
@@ -177,3 +181,81 @@ def test_frontend_nginx_does_not_upgrade_docker_demo_http_assets():
 def test_prod_compose_artifact_is_absent():
     compose_path = REPO_ROOT / "docker-compose.prod.yml"
     assert not compose_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("env_overrides", "expected_host"),
+    [
+        ({"ALLOWED_HOSTS": '["riskhub.example.com"]'}, "riskhub.example.com"),
+        ({"ALLOWED_HOSTS": '["2001:db8::1"]'}, "[2001:db8::1]"),
+        ({"ALLOWED_HOSTS": "riskhub.example.com,other.example.com"}, "riskhub.example.com"),
+        ({"ALLOWED_HOSTS": "[]", "PUBLIC_URL": "https://public.example.com:8443"}, "public.example.com"),
+        ({"ALLOWED_HOSTS": "[]", "PUBLIC_URL": ""}, "localhost"),
+        ({"ALLOWED_HOSTS": '["malformed', "PUBLIC_URL": "https://public.example.com:8443"}, "public.example.com"),
+        ({"ALLOWED_HOSTS": "[malformed", "PUBLIC_URL": ""}, "localhost"),
+        ({"ALLOWED_HOSTS": "", "PUBLIC_URL": "https://public.example.com:8443"}, "public.example.com"),
+        ({"ALLOWED_HOSTS": "", "PUBLIC_URL": ""}, "localhost"),
+    ],
+)
+def test_backend_dockerfile_healthcheck_sends_configured_host_header_and_sets_web_concurrency(
+    env_overrides: dict[str, str],
+    expected_host: str,
+) -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    dockerfile = (REPO_ROOT / "backend/Dockerfile").read_text(encoding="utf-8")
+    assert "WEB_CONCURRENCY=4" in dockerfile
+
+    match = re.search(r"HEALTHCHECK[^\n]*\\\n\s*CMD\s+(\[.+?\])$", dockerfile, re.MULTILINE)
+    assert match is not None
+    cmd = json.loads(match.group(1))
+    assert cmd[:2] == ["python", "-c"] and len(cmd) == 3
+    probe_code = cmd[2]
+
+    received_hosts: list[str] = []
+
+    class _ProbeHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            received_hosts.append(self.headers.get("Host", ""))
+            self.send_response(200 if self.path == "/api/v1/livez" else 404)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), _ProbeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        retargeted = probe_code.replace(
+            "http://localhost:8000/api/v1/livez",
+            f"http://127.0.0.1:{server.server_port}/api/v1/livez",
+        )
+        saved_env = {k: os.environ.get(k) for k in ("ALLOWED_HOSTS", "PUBLIC_URL")}
+        try:
+            for k in ("ALLOWED_HOSTS", "PUBLIC_URL"):
+                os.environ.pop(k, None)
+            os.environ.update(env_overrides)
+            exit_code: int | str | None = 0
+            try:
+                exec(compile(retargeted, "<dockerfile-healthcheck>", "exec"), {})
+            except SystemExit as exc:
+                exit_code = exc.code
+        finally:
+            for k, v in saved_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert exit_code in (0, None), f"HEALTHCHECK exited with {exit_code}"
+    assert len(received_hosts) == 1
+    if expected_host == "localhost":
+        assert received_hosts[0] == f"127.0.0.1:{server.server_port}"
+    else:
+        assert received_hosts[0] == expected_host

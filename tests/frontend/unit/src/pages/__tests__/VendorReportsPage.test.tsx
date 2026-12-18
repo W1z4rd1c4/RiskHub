@@ -137,7 +137,7 @@ describe('VendorReportsPage', () => {
                 can_use_department_filter: false,
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(<VendorReportsPage />);
 
@@ -179,7 +179,7 @@ describe('VendorReportsPage', () => {
 
     it('uses backend-enabled department filters for downloads', async () => {
         getCapabilitiesMock.mockResolvedValue(allowReports());
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(<VendorReportsPage />);
 
@@ -198,7 +198,7 @@ describe('VendorReportsPage', () => {
         downloadAnnualMock
             .mockReturnValueOnce(firstDownload.promise)
             .mockResolvedValueOnce(undefined);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <MemoryRouter initialEntries={['/vendor-reports?source=audit#annual']}>
@@ -266,7 +266,7 @@ describe('VendorReportsPage', () => {
         downloadDoraRegisterMock
             .mockReturnValueOnce(firstDownload.promise)
             .mockResolvedValueOnce(undefined);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(
             <MemoryRouter initialEntries={['/vendor-reports?source=audit#dora']}>

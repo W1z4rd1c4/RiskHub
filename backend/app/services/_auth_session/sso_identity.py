@@ -23,6 +23,8 @@ async def log_failed_sso(
     entity_name: str,
     description: str,
 ) -> None:
+    if db.in_transaction():
+        await db.rollback()
     await log_activity(
         db=db,
         actor=None,

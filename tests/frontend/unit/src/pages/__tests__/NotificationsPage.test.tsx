@@ -111,7 +111,7 @@ describe('NotificationsPage read-state controls', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
 
         const alert = await screen.findByRole('alert');
@@ -157,7 +157,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 1 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(await screen.findByRole('tab', { name: 'Unread' }));
         await screen.findByText(secondUnread.title);
@@ -185,7 +185,7 @@ describe('NotificationsPage read-state controls', () => {
                     });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await screen.findByText(linkedUnread.title);
 
@@ -271,7 +271,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 1 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(await screen.findByRole('tab', { name: 'Unread' }));
         await screen.findByText(secondUnread.title);
@@ -298,7 +298,7 @@ describe('NotificationsPage read-state controls', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(['/notifications?tab=unread&page=2&return_to=%2Frisks%3Fpage%3D3&source=audit']);
 
         expect(await screen.findByText('Item at 20')).toBeInTheDocument();
@@ -335,7 +335,7 @@ describe('NotificationsPage read-state controls', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(['/before', '/notifications?tab=invalid&page=5&keep=1']);
 
         expect(await screen.findByText(linkedUnread.title)).toBeInTheDocument();
@@ -362,7 +362,7 @@ describe('NotificationsPage read-state controls', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(['/before', '/notifications?tab=all&page=999999999999999999999&keep=1']);
 
         expect(await screen.findByText(linkedUnread.title)).toBeInTheDocument();
@@ -406,7 +406,7 @@ describe('NotificationsPage read-state controls', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
 
         expect(await screen.findByText('Initial all result')).toBeInTheDocument();
@@ -454,7 +454,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 0 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(['/notifications', '/notifications?tab=unread&page=2']);
 
         expect(await screen.findByText('Unread mutation source')).toBeInTheDocument();
@@ -516,7 +516,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 0 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(['/notifications', '/notifications?tab=unread'], 0);
 
         expect(await screen.findByText('Initial mutation source')).toBeInTheDocument();
@@ -542,7 +542,7 @@ describe('NotificationsPage read-state controls', () => {
     });
 
     it('keeps hover, focus, and resource navigation free of read-state mutations', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         const link = await screen.findByRole('link', { name: /Issue due soon/ });
 
@@ -578,7 +578,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 0 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         const readAction = await screen.findByRole('button', { name: 'Mark as read' });
 
@@ -609,7 +609,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ detail: 'failed' }, { status: 500 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         const action = await screen.findByRole('button', { name: 'Mark as read' });
 
@@ -630,7 +630,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ detail: 'failed' }, { status: 500 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         const markAll = await screen.findByRole('button', { name: 'Mark all as read' });
 
@@ -669,7 +669,7 @@ describe('NotificationsPage read-state controls', () => {
                 HttpResponse.json({ detail: 'failed' }, { status: 500 })
             )),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await screen.findByText(linkedUnread.title);
 
@@ -700,7 +700,7 @@ describe('NotificationsPage read-state controls', () => {
                 HttpResponse.json({ detail: 'failed' }, { status: 500 })
             )),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await screen.findByText(linkedUnread.title);
 
@@ -723,7 +723,7 @@ describe('NotificationsPage read-state controls', () => {
                 return new HttpResponse(null, { status: 204 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         const markAll = await screen.findByRole('button', { name: 'Mark all as read' });
 
@@ -763,7 +763,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 0 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
 
         await user.click(await screen.findByRole('tab', { name: 'Unread' }));
@@ -827,7 +827,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 20 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(await screen.findByRole('tab', { name: 'Unread' }));
         await waitFor(() => expect(unreadListRequests).toBe(1));
@@ -884,7 +884,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 20 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(await screen.findByRole('tab', { name: 'Unread' }));
         await user.click(screen.getByRole('button', { name: 'Mark as read' }));
@@ -920,7 +920,7 @@ describe('NotificationsPage read-state controls', () => {
                 return HttpResponse.json({ unread_count: 1 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(await screen.findByRole('tab', { name: 'Unread' }));
         await waitFor(() => expect(observedSkips).toContain('0'));
@@ -964,7 +964,7 @@ describe('NotificationsPage read-state controls', () => {
                 return new HttpResponse(null, { status: 204 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(await screen.findByRole('tab', { name: 'Unread' }));
         const pagination = await screen.findByRole('navigation', { name: 'Pagination' });
@@ -989,7 +989,7 @@ describe('NotificationsPage read-state controls', () => {
     it('localizes read, unread, and mark-all actions and failures in Czech', async () => {
         await i18n.changeLanguage('cs');
         server.use(http.post('*/api/v1/notifications/601/read', () => HttpResponse.json({}, { status: 500 })));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
 
         await user.click(await screen.findByRole('button', { name: 'Označit jako přečtené' }));

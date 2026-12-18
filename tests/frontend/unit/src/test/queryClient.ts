@@ -13,6 +13,7 @@ export function createTestQueryClient(config: QueryClientConfig = {}): QueryClie
             },
             mutations: {
                 retry: false,
+                gcTime: Infinity,
                 ...(config.defaultOptions?.mutations ?? {}),
             },
         },
@@ -37,3 +38,9 @@ export async function cleanupTestQueryClients(): Promise<void> {
     );
     trackedClients.clear();
 }
+
+type TestGlobalWithQueryClientCleanup = typeof globalThis & {
+    __RISKHUB_CLEANUP_QUERY_CLIENTS__?: () => Promise<void>;
+};
+
+(globalThis as TestGlobalWithQueryClientCleanup).__RISKHUB_CLEANUP_QUERY_CLIENTS__ = cleanupTestQueryClients;

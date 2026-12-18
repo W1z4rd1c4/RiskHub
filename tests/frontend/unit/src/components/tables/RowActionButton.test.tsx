@@ -40,7 +40,7 @@ describe('RowActionButton', () => {
     });
 
     it('runs the action on click, Enter and Space without activating the row', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         const onRowClick = vi.fn();
         const onRowKeyDown = vi.fn();
@@ -61,7 +61,7 @@ describe('RowActionButton', () => {
     });
 
     it('stays focusable but inert with a disabledReason, exposed as tooltip and description', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         const onRowClick = vi.fn();
         renderInRow(

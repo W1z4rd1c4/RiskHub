@@ -52,7 +52,7 @@ const t = (key: string) => key;
 
 describe('ControlFormRiskLinkStep link notes (PG-37)', () => {
     it('labels the notes textarea "(optional)" and forwards typed text', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const setLinkNotes = vi.fn();
         renderWithoutProviders(
             <ControlRiskLinkStepProvider value={contextValue({ setLinkNotes })}>

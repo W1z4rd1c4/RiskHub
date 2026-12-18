@@ -10,7 +10,8 @@
     "health": "System Health",
     "application_logs": "Application Logs",
     "audit_logs": "Audit Logs",
-    "sessions": "Active Sessions"
+    "sessions": "Active Sessions",
+    "integration": "AI Integration"
   },
   "console": {
     "title": "Admin Console",
@@ -990,5 +991,132 @@
       "cancelled": "Link cancelled",
       "none": "No delivery recorded"
     }
+  },
+  "integration": {
+    "access": {
+      "title": "Access and activity",
+      "accounts": "Linked accounts",
+      "activity": "Plugin activity",
+      "limits": "Access limits",
+      "help": "Review linked accounts and recent requests. Business content and chat messages stay out of this log.",
+      "empty": "No entries on this page.",
+      "error": "Could not load this section.",
+      "saved": "Changes saved.",
+      "update_error": "The change could not be saved. Check the latest settings and try again.",
+      "active": "Connected",
+      "inactive": "Inactive",
+      "last_used": "Last used {{when}}",
+      "linked": "Linked {{when}}",
+      "previous": "Previous page",
+      "next": "Next page",
+      "revoke": "Disconnect",
+      "confirm_revoke": "Disconnect {{account}} from this application? Other links and browser sessions will stay active.",
+      "save": "Save limits",
+      "confirm_save": "Apply the selected restrictions ({{count}}) to all links? Existing accounts will need a fresh sign-in to regain removed access.",
+      "notice": "These limits apply only to linked applications. Checking a module or action blocks its tools. For account information only, block access to all business and admin records.",
+      "search": "Find a module or action",
+      "selected_one": "{{count}} restriction selected",
+      "selected_few": "{{count}} restrictions selected",
+      "selected_other": "{{count}} restrictions selected",
+      "reset": "Discard edits",
+      "empty_filter": "No matching restrictions.",
+      "read_only": "Block changes and exports",
+      "identity_only": "Allow account information only",
+      "module": "Block module · {{name}}",
+      "action": "Block action · {{name}}",
+      "unknown": "Unverified request",
+      "request": "Tool request",
+      "access": "Account link",
+      "setup": "Installation settings",
+      "result": {
+        "read": "Read",
+        "approved": "Approved",
+        "cancelled": "Cancelled",
+        "denied": "Denied",
+        "replay": "Reuse detected",
+        "linked": "Connected",
+        "renewed": "Renewed",
+        "revoked": "Revoked",
+        "applied": "Applied",
+        "failed": "Failed",
+        "prepared": "Download prepared",
+        "downloaded": "Downloaded",
+        "reserved": "Request counted",
+        "presented": "Preview shown",
+        "confirm": "Confirmed",
+        "cancel": "Cancelled",
+        "waiting": "Awaiting review",
+        "reviewed": "Reviewed",
+        "running": "In progress",
+        "complete": "Plan complete",
+        "blocked": "Blocked",
+        "stale": "New preview required",
+        "stopped": "Stopped",
+        "pending": "Pending approval",
+        "escalated": "Pending privileged approval",
+        "rejected": "Rejected",
+        "expired": "Expired",
+        "other": "Other activity"
+      },
+      "adding": "Restrictions to add",
+      "removing": "Restrictions to remove"
+    },
+    "title": "AI Integration",
+    "status": {
+      "disabled": "Disabled",
+      "setup": "Enabled · Setup required",
+      "ready": "Enabled · Ready"
+    },
+    "rehearsal": "Rehearsal only. Use synthetic data. This temporary approval cannot activate a production workspace.",
+    "reason": {
+      "qualification": "This build or client version has no matching release approval. Ask your operator to verify the installed build and the signed registration.",
+      "missing": "Ask your installation operator to register the private connection and check both clients. No RiskHub data is available through the plugin yet.",
+      "invalid": "The private registration is missing required values or cannot be read. Ask the operator to repair it, then refresh.",
+      "identity": "The registration does not match this installation or its sign-in method. Verify the installation and the RiskHub address.",
+      "verification": "Review the checks below with your operator. Retry temporary failures. Complete both client checks before approving access.",
+      "approval": "Both clients have been checked. Verify the workspace before approving it.",
+      "verified": "Each person can now link their own RiskHub account. They keep their existing permissions."
+    },
+    "off": "The plugin cannot access RiskHub. After re-enabling, everyone must link their account again.",
+    "disclosure": "The private connection limits network exposure. Information returned in ChatGPT or Codex reaches OpenAI.",
+    "package": "Private package version {{version}}",
+    "workspace": "Managed workspace · {{workspace}}",
+    "actions": {
+      "enable": "Enable integration",
+      "disable": "Disable integration",
+      "approve": "Approve workspace"
+    },
+    "confirm": {
+      "enable": "Enable this installation? People in an approved workspace can create new links.",
+      "disable": "Disconnect everyone and cancel unused confirmations? Existing web sessions will stay active.",
+      "approve": "Allow members of {{workspace}} to link their own RiskHub accounts through this private plugin?"
+    },
+    "clients": {
+      "chatgpt": "ChatGPT",
+      "codex": "Codex",
+      "web": "RiskHub",
+      "oauth": "OAuth",
+      "unknown": "Unknown application"
+    },
+    "stages": {
+      "transport": "Private connection",
+      "discovery": "Server discovery",
+      "sign_in": "Browser sign-in",
+      "callback": "Sign-in redirect",
+      "token": "Token service",
+      "account": "Account and permissions",
+      "workspace": "Workspace restriction",
+      "interaction": "Interactive use only",
+      "presentation": "Visible preview",
+      "review": "Confirmation and cancellation"
+    },
+    "checks": {
+      "pending": "Pending",
+      "verified": "Verified",
+      "failed": "Needs attention",
+      "transient": "Retry connection"
+    },
+    "load_error": "Could not load AI Integration",
+    "change_error": "The settings could not be saved. Refresh and check the current registration."
   }
 }

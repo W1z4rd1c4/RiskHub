@@ -31,6 +31,8 @@ LINUX_REDIS_SERVICE="${RISKHUB_LINUX_REDIS_SERVICE:-riskhub-redis}"
 LINUX_NGINX_SITE="${RISKHUB_LINUX_NGINX_SITE:-/etc/nginx/conf.d/riskhub.conf}"
 # shellcheck disable=SC2034 # Shared sourced library constant.
 LINUX_BACKEND_ENV="${RISKHUB_LINUX_BACKEND_ENV:-${RUNTIME_DIR}/backend.env}"
+# shellcheck disable=SC2034 # Shared sourced library constant.
+LINUX_LOG_DIR="${RISKHUB_LINUX_LOG_DIR:-/var/log/riskhub}"
 
 DRY_RUN=false
 YES=false
@@ -612,7 +614,8 @@ render_linux_backend_unit() {
     --config "$config_path" \
     --current-link "$LINUX_CURRENT_LINK" \
     --runtime-dir "$RUNTIME_DIR" \
-    --redis-service "$LINUX_REDIS_SERVICE" >"$out_path"
+    --redis-service "$LINUX_REDIS_SERVICE" \
+    --log-dir "$LINUX_LOG_DIR" >"$out_path"
 }
 
 render_linux_scheduler_unit() {
@@ -622,7 +625,8 @@ render_linux_scheduler_unit() {
     render-linux-scheduler-unit \
     --current-link "$LINUX_CURRENT_LINK" \
     --runtime-dir "$RUNTIME_DIR" \
-    --redis-service "$LINUX_REDIS_SERVICE" >"$out_path"
+    --redis-service "$LINUX_REDIS_SERVICE" \
+    --log-dir "$LINUX_LOG_DIR" >"$out_path"
 }
 
 render_linux_redis_unit() {

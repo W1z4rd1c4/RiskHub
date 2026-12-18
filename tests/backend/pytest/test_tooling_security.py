@@ -246,6 +246,94 @@ async def test_browser_database_setup_and_cleanup_share_loopback_checks(monkeypa
             await action(url)
 
 
+@pytest.mark.parametrize(
+    "server",
+    [
+        "postgresql+asyncpg://example.invalid/postgres",
+        "postgresql+asyncpg://127.0.0.1/existing",
+        "postgresql+asyncpg://127.0.0.1/postgres?host=example.invalid",
+        "postgresql+asyncpg://test@example.invalid@127.0.0.1/postgres",
+        "postgresql+asyncpg://127.0.0.1:0/postgres",
+        "postgresql+asyncpg://127.0.0.1/postgres#other",
+        "postgresql+asyncpg://127.0.0.1/postgres\n",
+    ],
+)
+def test_plugin_browser_trial_rejects_unscoped_database_urls(monkeypatch, server):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/frontend/e2e/setup"))
+    import native_plugin_trial
+
+    with pytest.raises(ValueError):
+        native_plugin_trial.database_url(server)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("created", [False, True])
+async def test_plugin_trial_cleans_only_its_own_database_even_when_initialization_fails(
+    tmp_path, monkeypatch, created,
+):
+    import argparse
+    import asyncio
+    from contextlib import ExitStack
+
+    monkeypatch.syspath_prepend(str(ROOT / "tests/frontend/e2e/setup"))
+    import native_fixture
+    import native_plugin_trial
+
+    server = "postgresql+asyncpg://trial@127.0.0.1:5432/postgres"
+    url = native_plugin_trial.database_url(server)
+    assert native_fixture.browser_database(url)[1].startswith("riskhub_native_e2e_plugin_")
+    assert url != native_plugin_trial.database_url(server)
+    removed = []
+
+    async def create(target):
+        assert target == url
+        if not created:
+            raise ValueError("Database already exists")
+
+    async def drop(target):
+        removed.append(target)
+
+    def fail_before_manifest(*args):
+        raise OSError("Fixture setup interrupted")
+
+    monkeypatch.setattr(native_fixture, "fresh_database", create)
+    monkeypatch.setattr(native_fixture, "drop_browser_database", drop)
+    monkeypatch.setattr(native_fixture, "private_json", fail_before_manifest)
+    options = argparse.Namespace(root=tmp_path / "trial", database_url=url, redis_url="redis://127.0.0.1/1",
+                                 public_url="http://127.0.0.1:19455", mfa_policy="required")
+
+    def initialize():
+        with ExitStack() as cleanup:
+            native_fixture.prepare(options, database_cleanup=cleanup)
+
+    with pytest.raises(OSError if created else ValueError):
+        await asyncio.to_thread(initialize)
+    assert removed == ([url] if created else [])
+
+
+def test_plugin_trial_reports_only_source_locations_on_browser_failure(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/frontend/e2e/setup"))
+    import native_plugin_trial
+
+    def browser_error(args, **options):
+        assert options["stdout"] == subprocess.PIPE
+        assert options["stderr"] == subprocess.STDOUT
+        assert options["env"]["RISKHUB_PLUGIN_LOGS"] == str(tmp_path / "release/backend/logs")
+        return subprocess.CompletedProcess(
+            args, 1, "Sensitive page snapshot at native-plugin.trial.ts:124:42\n"
+            "Another sensitive line at native_browser_helpers.ts:15:2\n"
+            "Repeat at native-plugin.trial.ts:124:42",
+        )
+
+    monkeypatch.setattr(native_plugin_trial.subprocess, "run", browser_error)
+    with pytest.raises(RuntimeError) as failure:
+        native_plugin_trial.run_browser(tmp_path, tmp_path / "release")
+    assert str(failure.value) == (
+        "Browser assertions failed at native-plugin.trial.ts:124:42, native_browser_helpers.ts:15:2"
+    )
+    assert capsys.readouterr() == ("", "")
+
+
 def test_native_fixture_uses_only_private_application_settings(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "tests/frontend/e2e/setup"))
     import native_fixture

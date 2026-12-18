@@ -76,7 +76,7 @@ describe('LoginPage returnTo navigation ownership', () => {
             ...session, post_login_redirect_to: serverTarget,
         })));
         const router = renderLogin('%2Frisks%3Fq%3Dfallback');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.type(await screen.findByLabelText(/^email/i), 'user@example.test');
         await user.type(screen.getByLabelText(/^password/i), 'return-to-test-password');
         await user.click(screen.getByRole('button', { name: /^sign in$/i }));

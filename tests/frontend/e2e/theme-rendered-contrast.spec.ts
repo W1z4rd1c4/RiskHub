@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request, type TestInfo } from '@playwright/test';
 
 import {
   arrangeDialogContractSite,
@@ -106,6 +106,62 @@ async function enforceZero(
   }
 }
 
+interface ApiActivityTracker {
+  hasInflight: () => boolean;
+  completedCount: () => number;
+  waitForIdle: (timeoutMs?: number) => Promise<void>;
+}
+
+function createApiActivityTracker(page: Page): ApiActivityTracker {
+  const inflight = new Set<Request>();
+  const waiters = new Set<() => void>();
+  let completed = 0;
+
+  const isApiRequest = (request: Request): boolean => {
+    try {
+      return new URL(request.url()).pathname.startsWith('/api/v1/');
+    } catch {
+      return false;
+    }
+  };
+
+  const finishRequest = (request: Request): void => {
+    if (!inflight.delete(request)) return;
+    completed += 1;
+    if (inflight.size === 0) {
+      for (const resolve of waiters) resolve();
+      waiters.clear();
+    }
+  };
+
+  page.on('request', (request) => {
+    if (isApiRequest(request)) inflight.add(request);
+  });
+  page.on('requestfinished', finishRequest);
+  page.on('requestfailed', finishRequest);
+
+  const waitForIdle = async (timeoutMs = 5_000): Promise<void> => {
+    if (inflight.size === 0) return;
+    await new Promise<void>((resolve, reject) => {
+      const onIdle = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        waiters.delete(onIdle);
+        reject(new Error(`Timed out waiting for ${inflight.size} mocked API request(s) to settle`));
+      }, timeoutMs);
+      waiters.add(onIdle);
+    });
+  };
+
+  return {
+    hasInflight: () => inflight.size > 0,
+    completedCount: () => completed,
+    waitForIdle,
+  };
+}
+
 async function settle(page: Page, scope: Locator): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -115,6 +171,34 @@ async function settle(page: Page, scope: Locator): Promise<void> {
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
     await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)));
   });
+}
+
+async function settleMockedSurface(
+  page: Page,
+  scope: Locator,
+  apiTracker: ApiActivityTracker,
+): Promise<void> {
+  const busyIndicators = scope.locator('[aria-busy="true"], [data-loading="true"]');
+  for (let pass = 0; pass < 6; pass += 1) {
+    await apiTracker.waitForIdle();
+    if ((await busyIndicators.count()) > 0) {
+      await expect(busyIndicators).toHaveCount(0, { timeout: 10_000 });
+    }
+    const completedBeforeFrame = apiTracker.completedCount();
+    await page.evaluate(
+      () => new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+    );
+    if (
+      !apiTracker.hasInflight()
+      && apiTracker.completedCount() === completedBeforeFrame
+      && (await busyIndicators.count()) === 0
+    ) {
+      break;
+    }
+  }
+  await settle(page, scope);
 }
 
 async function seedHarness(page: Page, theme: AuditTheme): Promise<void> {
@@ -162,6 +246,7 @@ test.describe('G-RENDER rendered contrast (hard zero)', () => {
       test(`${theme}: dialog-contract ${owner} closed and opened`, async ({ page }, testInfo) => {
         test.setTimeout(120_000);
         const unexpectedNetwork: string[] = [];
+        const apiTracker = createApiActivityTracker(page);
         await seedHarness(page, theme);
         await installDialogContractApi(page, unexpectedNetwork, { theme, language: 'en' });
         const measured = new Map<string, RenderedContrastAudit>();
@@ -170,8 +255,7 @@ test.describe('G-RENDER rendered contrast (hard zero)', () => {
           await expectTheme(page, theme);
           const opener = dialogContractOpeners[site](page);
           await opener.waitFor({ state: 'visible', timeout: 15_000 });
-          await page.waitForLoadState('networkidle');
-          await settle(page, page.locator('body'));
+          await settleMockedSurface(page, page.locator('body'), apiTracker);
           if (index === 0) {
             measured.set(`dialog/${owner}/closed`, await auditRenderedContrast(page.locator('body')));
           }
@@ -188,8 +272,7 @@ test.describe('G-RENDER rendered contrast (hard zero)', () => {
           await expect(surfaces).toHaveCount(before + 1);
           const surface = surfaces.last();
           await expect(surface).toBeVisible();
-          await page.waitForLoadState('networkidle');
-          await settle(page, surface);
+          await settleMockedSurface(page, surface, apiTracker);
           measured.set(`dialog/${site}/open`, await auditRenderedContrast(surface));
 
           if (site === 'issue.contextual-action') {

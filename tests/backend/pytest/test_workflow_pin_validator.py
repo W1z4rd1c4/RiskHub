@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -60,7 +61,7 @@ MAKEFILE = REPO_ROOT / "scripts" / "Makefile"
 
 # Review the corresponding history before changing this digest. The rationale for
 # each group of exact, commit-specific entries lives alongside it in .gitleaksignore.
-GITLEAKS_HISTORY_SHA256 = "630059fa03dc00aae8e6d1c35fdbb18c19bbe33d2806e625d6bc28a758aa3a01"
+GITLEAKS_HISTORY_SHA256 = "78c8d96f49a60e2bcc3e56454d8daba84b78dd11ff82c2e02220f3199fc2a629"
 
 
 def _load_validator_module():
@@ -678,12 +679,22 @@ def test_scanner_docker_run_refs_are_digest_pinned_in_security_adapters() -> Non
 
 def test_lint_workflow_runs_blocking_frontend_vitest_job() -> None:
     text = LINT_WORKFLOW.read_text(encoding="utf-8")
+    workflow = _load_workflow_yaml(LINT_WORKFLOW)
 
     assert "frontend-unit-tests:" in text
     assert "Run frontend Vitest coverage gate" in text
     assert "npm run test:coverage" in text
     assert "needs: [frontend-unit-tests]" in text
     assert "docs-topology-consistency" not in text
+
+    lint_job = workflow["jobs"]["lint"]
+    assert lint_job.get("needs") == ["frontend-unit-tests"]
+    assert lint_job.get("if") == "${{ !cancelled() || needs.frontend-unit-tests.result != 'success' }}"
+    first_step = lint_job["steps"][0]
+    assert first_step.get("name") == "Require Frontend Unit Tests"
+    assert first_step.get("if") == "${{ always() && needs.frontend-unit-tests.result != 'success' }}"
+    assert "exit 1" in str(first_step.get("run", ""))
+    assert "needs" not in workflow["jobs"]["pr-merge-result-build"]
 
 
 def test_pr_workflow_keeps_exact_head_checks_and_a_merge_result_build() -> None:
@@ -770,6 +781,21 @@ EVENT_GATED_JOBS = {
     ("security.yml", "security-headers"): (
         "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'"
     ),
+}
+# Required aggregator jobs that run on every event and still execute when a `needs:`
+# dependency fails or is cancelled, so the required check fails instead of concluding
+# skipped on protected main.
+NON_SKIPPING_GATE_JOBS = {
+    ("lint.yml", "lint"): (
+        "${{ !cancelled() || needs.frontend-unit-tests.result != 'success' }}"
+    ),
+}
+NON_SKIPPING_GATE_STEPS = {
+    (
+        "lint.yml",
+        "lint",
+        "Require Frontend Unit Tests",
+    ): "${{ always() && needs.frontend-unit-tests.result != 'success' }}",
 }
 # Contexts whose values a dispatcher or pull-request author controls (review S6).
 # Steps of the hosted workflows whose `if:` depends on the event, with their exact
@@ -895,21 +921,51 @@ def _dispatch_gate_violations(name: str, workflow: dict) -> list[str]:
     """Jobs and steps whose `if:` departs from the reviewed event gates (review S7)."""
     violations = []
     for job_id, job in workflow["jobs"].items():
-        if job.get("if") != EVENT_GATED_JOBS.get((name, job_id)):
+        expected_job_if = EVENT_GATED_JOBS.get(
+            (name, job_id), NON_SKIPPING_GATE_JOBS.get((name, job_id))
+        )
+        if job.get("if") != expected_job_if:
             violations.append(f"{name}:{job_id}: if: {job.get('if')!r}")
+        seen_step_names: set[object] = set()
         for index, step in enumerate(job.get("steps", [])):
-            reviewed = EVENT_GATED_STEPS.get((name, job_id, step.get("name", index)))
+            step_name = step.get("name", index)
+            seen_step_names.add(step_name)
+            step_key = (name, job_id, step_name)
+            reviewed = EVENT_GATED_STEPS.get(
+                step_key, NON_SKIPPING_GATE_STEPS.get(step_key)
+            )
             condition = step.get("if")
             if condition != reviewed and (
                 reviewed is not None or _is_event_dependent_condition(condition)
             ):
                 violations.append(f"{name}:{job_id}[{index}]: if: {condition!r}")
+        for gate_workflow, gate_job, gate_step in NON_SKIPPING_GATE_STEPS:
+            if (gate_workflow, gate_job) == (name, job_id) and gate_step not in seen_step_names:
+                violations.append(f"{name}:{job_id}: missing gate step {gate_step!r}")
     return violations
 
 
 def test_hosted_workflow_jobs_run_on_dispatch_unless_reviewed_event_gated() -> None:
     for path in HOSTED_DISPATCH_WORKFLOWS:
         assert _dispatch_gate_violations(path.name, _load_workflow_yaml(path)) == []
+
+
+def test_dispatch_gate_check_rejects_plain_not_cancelled_and_missing_always_on_lint_gate() -> (
+    None
+):
+    plain_not_cancelled = _load_workflow_yaml(LINT_WORKFLOW)
+    plain_not_cancelled["jobs"]["lint"]["if"] = "${{ !cancelled() }}"
+    assert _dispatch_gate_violations("lint.yml", plain_not_cancelled) == [
+        "lint.yml:lint: if: '${{ !cancelled() }}'"
+    ]
+
+    missing_always = _load_workflow_yaml(LINT_WORKFLOW)
+    missing_always["jobs"]["lint"]["steps"][0]["if"] = (
+        "needs.frontend-unit-tests.result != 'success'"
+    )
+    assert _dispatch_gate_violations("lint.yml", missing_always) == [
+        "lint.yml:lint[0]: if: \"needs.frontend-unit-tests.result != 'success'\""
+    ]
 
 
 def _lint_workflow_with_typecheck_condition(condition: str) -> dict:
@@ -1346,7 +1402,7 @@ def _run_make_target(
     record = tmp_path / "argv.jsonl"
     recorder = bin_dir / "record-argv"
     recorder.write_text(
-        f"#!{shutil.which('python3')}\n"
+        f"#!{sys.executable}\n"
         "import json, os, sys\n"
         f"with open({str(record)!r}, 'a', encoding='utf-8') as handle:\n"
         "    handle.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + '\\n')\n",
@@ -1369,6 +1425,7 @@ def _run_make_target(
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     )
     calls = [
         json.loads(line)

@@ -95,7 +95,7 @@ describe('IssueNewPage unsaved changes', () => {
     });
 
     it('keeps the route and draft when the user stays, then stops blocking after an exact revert', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { router } = renderIssueNewPage();
         const title = await screen.findByPlaceholderText('Issue title');
 
@@ -120,7 +120,7 @@ describe('IssueNewPage unsaved changes', () => {
     });
 
     it('guards sidebar and browser-back transitions with the same single dialog', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { router } = renderIssueNewPage();
         const title = await screen.findByPlaceholderText('Issue title');
 
@@ -141,7 +141,7 @@ describe('IssueNewPage unsaved changes', () => {
     });
 
     it('uses only the native beforeunload contract for a dirty draft', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderIssueNewPage();
         const title = await screen.findByPlaceholderText('Issue title');
 
@@ -159,7 +159,7 @@ describe('IssueNewPage unsaved changes', () => {
     });
 
     it('keeps a rejected direct save dirty', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         issueApiMocks.create.mockRejectedValue(new Error('save unavailable'));
         const { router } = renderIssueNewPage();
 
@@ -174,7 +174,7 @@ describe('IssueNewPage unsaved changes', () => {
     });
 
     it('accepts a direct save before navigating exactly once', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         issueApiMocks.create.mockResolvedValue({ id: 17 });
         const { router, visitedLocations } = renderIssueNewPage();
 
@@ -189,7 +189,7 @@ describe('IssueNewPage unsaved changes', () => {
     });
 
     it('locks the direct-save draft and cancels user navigation while the request is pending', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let resolveCreate: (value: { id: number }) => void = () => {};
         issueApiMocks.create.mockReturnValue(new Promise((resolve) => {
             resolveCreate = resolve;

@@ -3,10 +3,9 @@
  * Backend authorization splits platform identity/Admin-role changes from
  * CRO-owned business access changes.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 
-import { NativeUserLifecyclePanel } from '@/pages/users/NativeUserLifecyclePanel';
 import { getSessionOwnershipSnapshot, isSessionOwnershipCurrent } from '@/services/session';
 import { DialogBody, DialogHeader, DialogShell } from '@/components/ui/dialog';
 import { InlineMessage } from '@/components/ui/inline-message';
@@ -15,6 +14,12 @@ import { apiClient, ApiClientError } from '@/services/apiClient';
 import { accessApi } from '@/services/accessApi';
 import { logError } from '@/services/logger';
 import type { AccessUserRead } from '@/types/access';
+
+const NativeUserLifecyclePanel = lazy(() =>
+    import('@/pages/users/NativeUserLifecyclePanel').then((module) => ({
+        default: module.NativeUserLifecyclePanel,
+    })),
+);
 
 import {
     accessEditHasChanges,
@@ -152,7 +157,20 @@ export function AccessEditModal({ isOpen, onClose, user, onSaved, nativeLifecycl
 
                     </motion.div>
                 )}
-                {isOpen && nativeLifecycle && <NativeUserLifecyclePanel key={user.id} user={user} onBusy={setLifecycleBusy} blocked={isSubmitting} unresolved={unknownOutcome || lifecycleUnknown} onUnknown={setLifecycleUnknown} onCommitted={onSaved} onRefresh={onRefresh} />}
+                {isOpen && nativeLifecycle && (
+                    <Suspense fallback={<AccessEditLoading label={t('loading.generic')} />}>
+                        <NativeUserLifecyclePanel
+                            key={user.id}
+                            user={user}
+                            onBusy={setLifecycleBusy}
+                            blocked={isSubmitting}
+                            unresolved={unknownOutcome || lifecycleUnknown}
+                            onUnknown={setLifecycleUnknown}
+                            onCommitted={onSaved}
+                            onRefresh={onRefresh}
+                        />
+                    </Suspense>
+                )}
             </DialogBody>
 
             {unknownOutcome && (

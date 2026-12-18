@@ -7,8 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.datetime_utils import coerce_utc
 from app.core.local_session import LocalSessionContext
-from app.models import LocalAuthFactor, RefreshToken, User
-from app.services.identity_installation import IdentityBindingError, validate_installation_binding
+from app.models import RefreshToken, User
+from app.services.identity_installation import (
+    IdentityBindingError,
+    validate_installation_binding_and_factor,
+)
 
 from .common import local_user_ready
 from .factor_policy import evaluate_factor_policy
@@ -19,10 +22,11 @@ async def validate_native_session(
 ) -> LocalSessionContext:
     context = LocalSessionContext.from_claims(payload)
     try:
-        binding = await validate_installation_binding(db, settings=settings)
+        binding, factor = await validate_installation_binding_and_factor(
+            db, settings=settings, user_id=user.id
+        )
     except IdentityBindingError as exc:
         raise ValueError("Installation binding mismatch") from exc
-    factor = await db.get(LocalAuthFactor, user.id, populate_existing=True)
     if (
         not local_user_ready(user)
         or user.role is None

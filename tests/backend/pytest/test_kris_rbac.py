@@ -2068,3 +2068,139 @@ async def test_kri_list_excludes_live_kris_of_archived_parent_risk(
     assert include_resp.status_code == 200
     include_ids = {item["id"] for item in include_resp.json()["items"]}
     assert orphaned_live_kri.id in include_ids
+
+
+@pytest.mark.asyncio
+async def test_create_kri_rejects_archived_parent_risk(
+    auth_client: AsyncClient,
+    db_session,
+    test_department: Department,
+    test_user,
+):
+    archived_risk = await create_test_risk(
+        db_session,
+        risk_id_code="R-KRI-ARCH-CREATE",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+        name="Archived Risk Blocks KRI Creation",
+        overrides={"is_archived": True},
+    )
+
+    response = await auth_client.post(
+        "/api/v1/kris",
+        json={
+            "risk_id": archived_risk.id,
+            "metric_name": "Should Not Be Created",
+            "description": "Creating a KRI on an archived risk must fail with 409",
+            "unit": "%",
+            "current_value": 10.0,
+            "lower_limit": 0.0,
+            "upper_limit": 100.0,
+        },
+    )
+
+    assert response.status_code == 409
+    assert "archived risk" in response.json()["detail"].lower()
+    persisted = (
+        await db_session.execute(
+            select(KeyRiskIndicator).where(KeyRiskIndicator.risk_id == archived_risk.id)
+        )
+    ).scalars().all()
+    assert persisted == []
+
+
+@pytest.mark.asyncio
+async def test_kri_update_and_capabilities_blocked_when_parent_risk_archived(
+    auth_client: AsyncClient,
+    client_factory,
+    db_session,
+    test_department: Department,
+    test_user,
+    test_user_department_head,
+):
+    archived_risk = await create_test_risk(
+        db_session,
+        risk_id_code="R-KRI-ARCH-UPDATE",
+        department_id=test_department.id,
+        owner_id=test_user.id,
+        name="Archived Risk Blocks KRI Update",
+        overrides={"is_archived": True},
+    )
+    live_kri = KeyRiskIndicator(
+        risk_id=archived_risk.id,
+        metric_name="Live KRI under archived parent",
+        description="Cannot be updated while parent risk is archived",
+        unit="%",
+        current_value=25.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        reporting_owner_id=test_user_department_head.id,
+    )
+    archived_kri = KeyRiskIndicator(
+        risk_id=archived_risk.id,
+        metric_name="Archived KRI under archived parent",
+        description="KRI itself is archived",
+        unit="%",
+        current_value=25.0,
+        lower_limit=0.0,
+        upper_limit=100.0,
+        is_archived=True,
+    )
+    db_session.add_all([live_kri, archived_kri])
+    await db_session.commit()
+    await db_session.refresh(live_kri)
+    await db_session.refresh(archived_kri)
+
+    patch_resp = await auth_client.patch(
+        f"/api/v1/kris/{live_kri.id}",
+        json={"metric_name": "Should Not Mutate"},
+    )
+    assert patch_resp.status_code == 409, patch_resp.text
+    assert "archived risk" in patch_resp.json()["detail"].lower()
+
+    put_resp = await auth_client.put(
+        f"/api/v1/kris/{live_kri.id}",
+        json={"metric_name": "Should Not Mutate Via PUT"},
+    )
+    assert put_resp.status_code == 409, put_resp.text
+    assert "archived risk" in put_resp.json()["detail"].lower()
+
+    archived_patch_resp = await auth_client.patch(
+        f"/api/v1/kris/{archived_kri.id}",
+        json={"metric_name": "Should Not Mutate Archived KRI"},
+    )
+    assert archived_patch_resp.status_code == 409, archived_patch_resp.text
+    assert "archived kri" in archived_patch_resp.json()["detail"].lower()
+
+    await db_session.refresh(live_kri)
+    assert live_kri.metric_name == "Live KRI under archived parent"
+
+    detail_resp = await auth_client.get(f"/api/v1/kris/{live_kri.id}")
+    assert detail_resp.status_code == 200, detail_resp.text
+    caps = detail_resp.json()["capabilities"]
+    assert caps["can_update"] is False
+    assert caps["can_update_sensitive_fields"] is False
+    assert caps["can_request_update_approval"] is False
+    assert caps["can_submit_value"] is False
+    assert caps["can_submit_backdated_value"] is False
+    assert caps["can_request_value_submission_approval"] is False
+    assert caps["can_link_vendors"] is False
+    assert caps["can_unlink_vendors"] is False
+    assert caps["can_restore"] is False
+
+    archived_detail_resp = await auth_client.get(f"/api/v1/kris/{archived_kri.id}?include_archived=true")
+    assert archived_detail_resp.status_code == 200, archived_detail_resp.text
+    archived_caps = archived_detail_resp.json()["capabilities"]
+    assert archived_caps["can_update"] is False
+    assert archived_caps["can_submit_value"] is False
+    assert archived_caps["can_restore"] is True
+
+    async with client_factory(user=test_user_department_head) as dept_head_client:
+        non_resolver_detail = await dept_head_client.get(f"/api/v1/kris/{live_kri.id}")
+        assert non_resolver_detail.status_code == 200, non_resolver_detail.text
+        non_resolver_caps = non_resolver_detail.json()["capabilities"]
+        assert non_resolver_caps["can_update"] is False
+        assert non_resolver_caps["can_request_update_approval"] is False
+        assert non_resolver_caps["can_submit_value"] is False
+        assert non_resolver_caps["can_request_value_submission_approval"] is False
+

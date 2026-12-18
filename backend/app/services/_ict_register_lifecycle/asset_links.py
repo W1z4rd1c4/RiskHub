@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.audit import asset as audit_asset
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
@@ -27,6 +28,7 @@ from app.schemas.asset import (
     ProcessAssetLinkRead,
     ProcessAssetLinkUpdate,
 )
+from app.services._asset_owner_lock import acquire_asset_owner_identity_locks
 from app.services._governed_mutations import (
     active_governed_process_mutation_ids,
     apply_process_relationship_state,
@@ -35,6 +37,7 @@ from app.services._governed_mutations import (
     process_impact_resource,
     submit_process_relationship_mutation,
 )
+from app.services._process_owner_lock import acquire_process_owner_identity_locks
 from app.services.transaction_boundary import commit_service_boundary
 
 from .asset_apply import apply_asset_relationship
@@ -43,11 +46,11 @@ from .asset_policy import (
     assert_asset_readable,
     assert_asset_update_allowed,
     assert_locked_asset_ordinary_mutation_allowed,
+    asset_visibility_clause,
     can_read_asset_record,
-    load_asset,
 )
 from .derivation import process_display_name
-from .policy import assert_process_readable, can_read_process_record, load_process
+from .policy import assert_process_readable, can_read_process_record, process_visibility_clause
 
 
 async def _process_names_by_id(db: AsyncSession, process_ids: set[int]) -> dict[int, str]:
@@ -151,6 +154,7 @@ async def _lock_asset_link_targets(
         (
             await db.execute(
                 select(Asset)
+                .options(selectinload(Asset.owning_department))
                 .where(Asset.id.in_(ordered_ids))
                 .order_by(Asset.id)
                 .with_for_update()
@@ -161,6 +165,51 @@ async def _lock_asset_link_targets(
     if [asset.id for asset in locked] != ordered_ids:
         raise ConflictError("An Asset link target changed concurrently; retry")
     return {asset.id: asset for asset in locked}
+
+
+async def _lock_process_and_asset_link_targets(
+    db: AsyncSession,
+    *,
+    process_ids: set[int],
+    readable_process_id: int,
+    asset: Asset,
+    current_user: User,
+    allow_archived_process: bool = False,
+) -> tuple[dict[int, Process], Asset]:
+    """Lock PROCESS_OWNER_NS -> ASSET_OWNER_NS -> Process -> Asset cleanly."""
+    optimistic_process_owners = dict(
+        (
+            await db.execute(
+                select(Process.id, Process.process_owner_user_id).where(Process.id.in_(process_ids))
+            )
+        ).all()
+    )
+    if set(optimistic_process_owners) != process_ids:
+        raise NotFoundError("Process not found")
+    expected_asset_owners = (asset.business_owner_user_id, asset.ict_owner_user_id)
+    await acquire_process_owner_identity_locks(db, user_ids=optimistic_process_owners.values())
+    await acquire_asset_owner_identity_locks(db, user_ids=expected_asset_owners)
+    impacted = await lock_process_relationship_targets(
+        db,
+        process_ids=process_ids,
+        current_user=current_user,
+        readable_process_id=readable_process_id,
+        allow_archived=allow_archived_process,
+        expected_owner_ids=optimistic_process_owners,
+    )
+    locked_assets = await _lock_asset_link_targets(db, asset_ids={asset.id})
+    locked_asset = locked_assets[asset.id]
+    if (
+        locked_asset.business_owner_user_id,
+        locked_asset.ict_owner_user_id,
+    ) != expected_asset_owners:
+        raise ConflictError("Asset ownership changed concurrently; retry")
+    await assert_locked_asset_ordinary_mutation_allowed(
+        db,
+        asset=locked_asset,
+        current_user=current_user,
+    )
+    return impacted, locked_asset
 
 
 async def _load_process_asset_link(db: AsyncSession, *, asset_id: int, process_id: int) -> ProcessAssetLink | None:
@@ -184,16 +233,20 @@ async def list_asset_process_links(
         select(ProcessAssetLink).where(ProcessAssetLink.asset_id == asset_id).order_by(ProcessAssetLink.id)
     )
     links = list(result.scalars().all())
-    processes = [
-        process
-        for link in links
-        if (process := await load_process(db, link.process_id)) is not None
-        and can_read_process_record(current_user, process)
-    ]
-    readable_process_ids = {process.id for process in processes}
-    process_names = {
-        process.id: process_display_name(process.l1_process, process.l2_subprocess) for process in processes
-    }
+    process_ids = {link.process_id for link in links}
+    process_names: dict[int, str] = {}
+    if process_ids:
+        process_query = select(Process.id, Process.l1_process, Process.l2_subprocess).where(
+            Process.id.in_(process_ids)
+        )
+        process_clause = process_visibility_clause(current_user)
+        if process_clause is not None:
+            process_query = process_query.where(process_clause)
+        process_names = {
+            process_id: process_display_name(l1, l2)
+            for process_id, l1, l2 in (await db.execute(process_query)).all()
+        }
+    readable_process_ids = set(process_names)
     blocked_process_ids = await active_governed_process_mutation_ids(db, process_ids=readable_process_ids)
     return [
         _serialize_process_asset_link(
@@ -224,13 +277,15 @@ async def list_process_asset_links(
         select(ProcessAssetLink).where(ProcessAssetLink.process_id == process_id).order_by(ProcessAssetLink.id)
     )
     links = list(result.scalars().all())
-    assets = [
-        asset
-        for link in links
-        if (asset := await load_asset(db, link.asset_id)) is not None and can_read_asset_record(current_user, asset)
-    ]
-    readable_asset_ids = {asset.id for asset in assets}
-    asset_names = {asset.id: asset.name for asset in assets}
+    asset_ids = {link.asset_id for link in links}
+    asset_names: dict[int, str] = {}
+    if asset_ids:
+        asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(asset_ids))
+        asset_clause = asset_visibility_clause(current_user)
+        if asset_clause is not None:
+            asset_query = asset_query.where(asset_clause)
+        asset_names = {row_id: name for row_id, name in (await db.execute(asset_query)).all()}
+    readable_asset_ids = set(asset_names)
     process_name = process_display_name(process.l1_process, process.l2_subprocess)
     blocked_process_ids = await active_governed_process_mutation_ids(db, process_ids={process.id} if links else set())
     return [
@@ -274,14 +329,14 @@ async def add_asset_process_link(
     impacted_ids = {process.id}
     if demoted_process_id is not None:
         impacted_ids.add(demoted_process_id)
-    impacted = await lock_process_relationship_targets(
+    impacted, asset = await _lock_process_and_asset_link_targets(
         db,
         process_ids=impacted_ids,
-        current_user=current_user,
         readable_process_id=process.id,
+        asset=asset,
+        current_user=current_user,
     )
     process = impacted[process.id]
-    asset = await assert_asset_ordinary_mutation_allowed(db, asset_id=asset_id, current_user=current_user)
     locked_primary = (
         await db.execute(
             select(ProcessAssetLink)
@@ -415,14 +470,14 @@ async def update_asset_process_link(
     impacted_ids = {process_id}
     if demoted_process_id is not None:
         impacted_ids.add(demoted_process_id)
-    impacted = await lock_process_relationship_targets(
+    impacted, asset = await _lock_process_and_asset_link_targets(
         db,
         process_ids=impacted_ids,
-        current_user=current_user,
         readable_process_id=process_id,
+        asset=asset,
+        current_user=current_user,
     )
     process = impacted[process_id]
-    asset = await assert_asset_ordinary_mutation_allowed(db, asset_id=asset_id, current_user=current_user)
     link = await _load_process_asset_link(db, asset_id=asset_id, process_id=process_id)
     if link is None:
         raise ConflictError("Process-Asset link changed concurrently; retry")
@@ -525,15 +580,15 @@ async def remove_asset_process_link(
         process_id=process_id,
         current_user=current_user,
     )
-    impacted = await lock_process_relationship_targets(
+    impacted, asset = await _lock_process_and_asset_link_targets(
         db,
         process_ids={process.id},
-        current_user=current_user,
         readable_process_id=process.id,
-        allow_archived=True,
+        asset=asset,
+        current_user=current_user,
+        allow_archived_process=True,
     )
     process = impacted[process.id]
-    asset = await assert_asset_ordinary_mutation_allowed(db, asset_id=asset_id, current_user=current_user)
     await assert_no_pending_process_mutation(db, process_id=process.id)
     link = await _load_process_asset_link(db, asset_id=asset_id, process_id=process_id)
     if link is None:
@@ -596,16 +651,17 @@ async def list_asset_asset_links(
     )
     links = list(result.scalars().all())
     candidate_ids = {link.dependent_asset_id for link in links} | {link.supporting_asset_id for link in links}
-    candidates = [asset for candidate_id in candidate_ids if (asset := await load_asset(db, candidate_id)) is not None]
-    readable_ids = {
-        candidate.id
-        for candidate in candidates
-        if candidate.id == asset_id or can_read_asset_record(current_user, candidate)
-    }
+    asset_names: dict[int, str] = {}
+    if candidate_ids:
+        asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(candidate_ids))
+        asset_clause = asset_visibility_clause(current_user)
+        if asset_clause is not None:
+            asset_query = asset_query.where((Asset.id == asset_id) | asset_clause)
+        asset_names = {row_id: name for row_id, name in (await db.execute(asset_query)).all()}
+    readable_ids = set(asset_names)
     visible_links = [
         link for link in links if link.dependent_asset_id in readable_ids and link.supporting_asset_id in readable_ids
     ]
-    asset_names = {candidate.id: candidate.name for candidate in candidates if candidate.id in readable_ids}
     return [_serialize_asset_asset_link(link, asset_names) for link in visible_links]
 
 
@@ -634,12 +690,23 @@ async def add_asset_asset_link(
     if other.is_archived:
         raise ConflictError("Cannot link archived asset")
 
+    expected_asset_owners = (asset.business_owner_user_id, asset.ict_owner_user_id)
+    expected_other_owners = (other.business_owner_user_id, other.ict_owner_user_id)
+    await acquire_asset_owner_identity_locks(
+        db,
+        user_ids=(*expected_asset_owners, *expected_other_owners),
+    )
     locked_assets = await _lock_asset_link_targets(
         db,
         asset_ids={asset.id, other.id},
     )
     asset = locked_assets[asset.id]
     other = locked_assets[other.id]
+    if (
+        (asset.business_owner_user_id, asset.ict_owner_user_id) != expected_asset_owners
+        or (other.business_owner_user_id, other.ict_owner_user_id) != expected_other_owners
+    ):
+        raise ConflictError("Asset ownership changed concurrently; retry")
     await assert_locked_asset_ordinary_mutation_allowed(
         db,
         asset=asset,
@@ -718,12 +785,33 @@ async def remove_asset_asset_link(
         raise NotFoundError("Link not found")
 
     other_id = link.supporting_asset_id if link.dependent_asset_id == asset_id else link.dependent_asset_id
+    other_owners_row = (
+        await db.execute(
+            select(Asset.business_owner_user_id, Asset.ict_owner_user_id).where(Asset.id == other_id)
+        )
+    ).one_or_none()
+    if other_owners_row is None:
+        raise ConflictError("An Asset link target changed concurrently; retry")
+    expected_asset_owners = (asset.business_owner_user_id, asset.ict_owner_user_id)
+    expected_other_owners = (
+        other_owners_row.business_owner_user_id,
+        other_owners_row.ict_owner_user_id,
+    )
+    await acquire_asset_owner_identity_locks(
+        db,
+        user_ids=(*expected_asset_owners, *expected_other_owners),
+    )
     locked_assets = await _lock_asset_link_targets(
         db,
         asset_ids={asset.id, other_id},
     )
     asset = locked_assets[asset.id]
     other = locked_assets[other_id]
+    if (
+        (asset.business_owner_user_id, asset.ict_owner_user_id) != expected_asset_owners
+        or (other.business_owner_user_id, other.ict_owner_user_id) != expected_other_owners
+    ):
+        raise ConflictError("Asset ownership changed concurrently; retry")
     await assert_locked_asset_ordinary_mutation_allowed(
         db,
         asset=asset,

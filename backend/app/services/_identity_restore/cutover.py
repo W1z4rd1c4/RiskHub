@@ -209,7 +209,7 @@ async def reconcile_restored_security(
         update(OutboxEvent)
         .where(OutboxEvent.event_type == "local_auth.deliver")
         .values(
-            status="processed",
+            status="succeeded",
             processed_at=now,
             locked_at=None,
             locked_by=None,

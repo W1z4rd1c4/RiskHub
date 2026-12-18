@@ -4,6 +4,8 @@ import { LayoutDashboard, Settings, Users as UsersIcon } from 'lucide-react';
 
 import { UsersRouteGuard, UserLifecycleRouteGuard } from '@/authz/BusinessRouteGuards';
 import { useAuthz } from '@/authz/useAuthz';
+import { RouteNamespaces } from '@/i18n/RouteNamespaces';
+import { INDEX_DASHBOARD_NAMESPACES } from '@/i18n/routeNamespaces';
 import type { AppRouteDef } from './types';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
@@ -12,14 +14,18 @@ const UsersPage = lazy(() => import('@/pages/UsersPage'));
 const UserNewPage = lazy(() => import('@/pages/UserNewPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
-function RoleBasedIndex() {
+export function RoleBasedIndex() {
   const authz = useAuthz();
 
   if (authz.canViewAdminConsole) {
     return <Navigate to="/admin" replace />;
   }
 
-  return <DashboardPage />;
+  return (
+    <RouteNamespaces namespaces={INDEX_DASHBOARD_NAMESPACES}>
+      <DashboardPage />
+    </RouteNamespaces>
+  );
 }
 
 export const coreProtectedRoutes: AppRouteDef[] = [

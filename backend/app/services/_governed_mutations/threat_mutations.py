@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from uuid import uuid4
 
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,7 +34,7 @@ from .fixed_accountability_policy import (
     load_fixed_accountability_scenario_for_update,
     validated_fixed_accountability_roles,
 )
-from .threat_identity import THREAT_EDIT_KIND
+from .threat_identity import THREAT_ALLOWED_RAW_FIELDS, THREAT_EDIT_KIND
 
 
 def _required_reason(value: str | None) -> str:
@@ -100,6 +102,7 @@ async def submit_threat_steward_edit_if_required(
     current_user: User,
     new_steward: User,
     request_reason: str | None,
+    updates: Mapping[str, object] | None = None,
     orphan_resolution: tuple[int, int] | None = None,
 ) -> object | None:
     await assert_no_pending_threat_mutation(db, threat_id=threat.id)
@@ -119,13 +122,39 @@ async def submit_threat_steward_edit_if_required(
             "No independent configured Risk Manager or CRO is available",
             code="governed_mutation_independent_approver_required",
         )
+    effective_updates: dict[str, object] = dict(updates) if updates is not None else {}
+    effective_updates["threat_steward_user_id"] = new_steward.id
+    if not set(effective_updates).issubset(THREAT_ALLOWED_RAW_FIELDS):
+        raise ValidationError("Unsupported Threat field in governed edit")
+    effective_updates = {
+        field: value
+        for field, value in effective_updates.items()
+        if field == "threat_steward_user_id" or getattr(threat, field) != value
+    }
+
     current_steward = threat.threat_steward
     old_label = current_steward.name if current_steward else "Unknown user"
+    raw_before: dict[str, object] = {}
+    raw_after: dict[str, object] = {}
+    before_snapshot: dict[str, object] = {}
+    after_snapshot: dict[str, object] = {}
+    for field in sorted(effective_updates):
+        old_val = jsonable_encoder(getattr(threat, field))
+        new_val = jsonable_encoder(effective_updates[field])
+        raw_before[field] = old_val
+        raw_after[field] = new_val
+        if field == "threat_steward_user_id":
+            before_snapshot["threat_steward"] = old_label
+            after_snapshot["threat_steward"] = new_steward.name
+        else:
+            before_snapshot[field] = old_val
+            after_snapshot[field] = new_val
     pending = {
-        "threat_steward": {
-            "old": old_label,
-            "new": new_steward.name,
+        safe_field: {
+            "old": before_snapshot[safe_field],
+            "new": after_snapshot[safe_field],
         }
+        for safe_field in sorted(before_snapshot)
     }
     approval = ApprovalRequest(
         resource_type=ApprovalResourceType.THREAT,
@@ -163,14 +192,12 @@ async def submit_threat_steward_edit_if_required(
             "approver_roles": roles,
         },
         base_versions={"threat": threat.governance_version},
-        before_snapshot={"threat_steward": old_label},
-        after_snapshot={"threat_steward": new_steward.name},
+        before_snapshot=before_snapshot,
+        after_snapshot=after_snapshot,
         derived_impact_snapshot={"before": {}, "after": {}},
         proposed_changes={
-            "before": {
-                "threat_steward_user_id": threat.threat_steward_user_id,
-            },
-            "after": {"threat_steward_user_id": new_steward.id},
+            "before": raw_before,
+            "after": raw_after,
         },
         impacted_resources_snapshot=[impact],
         requested_by_id=current_user.id,
@@ -220,7 +247,7 @@ async def submit_threat_steward_edit_if_required(
         message="Threat Steward reassignment submitted for independent approval",
         approval_id=approval.id,
         action_type=ApprovalActionType.EDIT.value,
-        pending_fields=["threat_steward"],
+        pending_fields=list(pending),
         pending_changes=pending,
         proposal_id=proposal.proposal_id,
         proposal_version=proposal.proposal_version,

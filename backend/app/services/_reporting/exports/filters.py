@@ -1,14 +1,21 @@
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.permissions import get_user_department_ids, risk_cross_ownership_clause
-from app.models import Risk, User
+from app.models import Control, KeyRiskIndicator, Risk, User
+from app.models.activity_log import ActivityAction, ActivityEntityType, ActivityLog
+from app.models.risk import ControlRiskLink
+from app.services.export_snapshot_service import ExportSnapshotService
 from app.services.kri_populations import is_due_soon, is_live, is_overdue
-from app.services.report_export_limits import execute_bounded_export_query
+from app.services.report_export_limits import (
+    MAX_SYNC_EXPORT_RELATED_ROWS,
+    enforce_sync_export_row_limit,
+    execute_bounded_export_query,
+)
 
 from .kri_population import population_state
 from .shared import ControlMonitoringExportStatus, KRIExportStatus, KRIMonitoringExportStatus, _contains, _safe_int
@@ -18,6 +25,71 @@ def _prefilter_department_id_for_as_of(as_of_date: date, department_id: int | No
     if department_id is not None and as_of_date < utc_now().date():
         return None
     return department_id
+
+
+async def _historical_department_candidate_ids(
+    db: AsyncSession,
+    *,
+    entity_type: ActivityEntityType,
+    department_id: int | None,
+    as_of_date: date,
+) -> set[int]:
+    """Return entity IDs that left ``department_id`` after ``as_of_date``.
+
+    Keeping SQL department pre-filtering active and unioning only historically
+    moved entity IDs avoids loading unrelated departments (which would hit the
+    1,000-row synchronous export cap) while still reconstructing historical
+    department membership accurately.
+    """
+    if department_id is None or as_of_date >= utc_now().date():
+        return set()
+
+    cutoff = ExportSnapshotService.as_of_cutoff(as_of_date)
+    candidate_ids = await execute_bounded_export_query(
+        db,
+        select(ActivityLog.entity_id)
+        .where(
+            ActivityLog.entity_type == entity_type.value,
+            ActivityLog.action == ActivityAction.UPDATE.value,
+            ActivityLog.created_at > cutoff,
+            ActivityLog.changes.is_not(None),
+            ActivityLog.changes[("department_id", "old")].as_string() == str(department_id),
+        )
+        .distinct()
+        .order_by(ActivityLog.entity_id.asc()),
+        maximum=MAX_SYNC_EXPORT_RELATED_ROWS,
+    )
+    return {int(entity_id) for entity_id in candidate_ids}
+
+
+async def _historical_reassigned_kri_ids(
+    db: AsyncSession,
+    *,
+    as_of_date: date,
+) -> set[int]:
+    """Return KRI IDs whose parent ``risk_id`` changed after ``as_of_date``."""
+    if as_of_date >= utc_now().date():
+        return set()
+
+    cutoff = ExportSnapshotService.as_of_cutoff(as_of_date)
+    candidate_ids = await execute_bounded_export_query(
+        db,
+        select(ActivityLog.entity_id)
+        .where(
+            ActivityLog.entity_type == ActivityEntityType.KRI.value,
+            ActivityLog.action == ActivityAction.UPDATE.value,
+            ActivityLog.created_at > cutoff,
+            ActivityLog.changes.is_not(None),
+            or_(
+                ActivityLog.changes[("risk_id", "old")].as_string().is_not(None),
+                ActivityLog.changes[("risk_id", "new")].as_string().is_not(None),
+            ),
+        )
+        .distinct()
+        .order_by(ActivityLog.entity_id.asc()),
+        maximum=MAX_SYNC_EXPORT_RELATED_ROWS,
+    )
+    return {int(entity_id) for entity_id in candidate_ids}
 
 
 def _filter_rows_by_final_scope(
@@ -64,6 +136,7 @@ async def _get_cross_owned_candidate_risk_ids(
     *,
     current_user: User,
     risk_id_field: str,
+    as_of_date: date | None = None,
 ) -> set[int]:
     candidate_ids = {
         candidate_id
@@ -76,7 +149,106 @@ async def _get_cross_owned_candidate_risk_ids(
         Risk.id.in_(candidate_ids),
         risk_cross_ownership_clause(current_user.id, Risk.id),
     )
-    return set(await execute_bounded_export_query(db, query))
+    current_cross_owned_ids = set(await execute_bounded_export_query(db, query))
+    if not current_cross_owned_ids or as_of_date is None or as_of_date >= utc_now().date():
+        return current_cross_owned_ids
+
+    # Current cross-ownership remains a hard upper bound (preserving the 3e
+    # scope-exit contract so currently forbidden risks are never resurrected).
+    # For historical exports, additionally require that cross-ownership also
+    # existed as of ``as_of_date`` so post-cutoff ownership gains do not leak
+    # historically foreign rows.
+    cutoff = ExportSnapshotService.as_of_cutoff(as_of_date)
+    historical_ids: set[int] = set()
+
+    kri_result = await db.execute(
+        select(
+            KeyRiskIndicator.id,
+            KeyRiskIndicator.risk_id,
+            KeyRiskIndicator.reporting_owner_id,
+            KeyRiskIndicator.is_archived,
+            KeyRiskIndicator.created_at,
+        )
+        .where(KeyRiskIndicator.risk_id.in_(current_cross_owned_ids))
+        .limit(MAX_SYNC_EXPORT_RELATED_ROWS + 1)
+    )
+    kri_records = kri_result.all()
+    enforce_sync_export_row_limit(len(kri_records), maximum=MAX_SYNC_EXPORT_RELATED_ROWS)
+    if kri_records:
+        kri_rows = [
+            {
+                "id": int(kri_id),
+                "risk_id": int(risk_id),
+                "reporting_owner_id": reporting_owner_id,
+                "is_archived": bool(is_archived),
+                "created_at": created_at,
+            }
+            for kri_id, risk_id, reporting_owner_id, is_archived, created_at in kri_records
+        ]
+        replayed_kris = await ExportSnapshotService.apply_as_of_snapshot(
+            db,
+            rows=kri_rows,
+            entity_type=ActivityEntityType.KRI,
+            as_of_date=as_of_date,
+        )
+        for item in replayed_kris:
+            replayed_risk_id = _safe_int(item.get("risk_id"))
+            if (
+                replayed_risk_id in current_cross_owned_ids
+                and _safe_int(item.get("reporting_owner_id")) == current_user.id
+                and item.get("is_archived") is False
+            ):
+                historical_ids.add(replayed_risk_id)
+
+    remaining_ids = current_cross_owned_ids - historical_ids
+    if remaining_ids:
+        link_result = await db.execute(
+            select(
+                ControlRiskLink.risk_id,
+                ControlRiskLink.created_at,
+                Control.id,
+                Control.control_owner_id,
+                Control.created_at,
+            )
+            .join(Control, Control.id == ControlRiskLink.control_id)
+            .where(ControlRiskLink.risk_id.in_(remaining_ids))
+            .limit(MAX_SYNC_EXPORT_RELATED_ROWS + 1)
+        )
+        link_records = link_result.all()
+        enforce_sync_export_row_limit(len(link_records), maximum=MAX_SYNC_EXPORT_RELATED_ROWS)
+
+        pre_cutoff_links: list[tuple[int, int]] = []
+        controls_by_id: dict[int, dict[str, Any]] = {}
+        for risk_id, link_created_at, control_id, control_owner_id, control_created_at in link_records:
+            link_dt = coerce_utc(link_created_at)
+            if link_dt is not None and link_dt > cutoff:
+                continue
+            cid = int(control_id)
+            pre_cutoff_links.append((int(risk_id), cid))
+            if cid not in controls_by_id:
+                controls_by_id[cid] = {
+                    "id": cid,
+                    "control_owner_id": control_owner_id,
+                    "created_at": control_created_at,
+                }
+
+        if controls_by_id:
+            replayed_controls = await ExportSnapshotService.apply_as_of_snapshot(
+                db,
+                rows=list(controls_by_id.values()),
+                entity_type=ActivityEntityType.CONTROL,
+                as_of_date=as_of_date,
+            )
+            owned_control_ids = {
+                int(item["id"])
+                for item in replayed_controls
+                if _safe_int(item.get("control_owner_id")) == current_user.id
+            }
+            for risk_id, cid in pre_cutoff_links:
+                if cid in owned_control_ids:
+                    historical_ids.add(risk_id)
+
+    return historical_ids
 
 
 def _normalize_kri_status(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

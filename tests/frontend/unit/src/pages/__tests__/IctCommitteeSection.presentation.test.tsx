@@ -1,11 +1,13 @@
 import type * as MockictRegisterCommitteeApiModule from '@/services/ictRegisterCommitteeApi';
 import type * as Actualreact from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { AuthProviderWithReady } from '@test/authBootstrap';
+import { createTestQueryClient } from '@test/queryClient';
 import { IctCommitteeSection } from '@/components/dashboard/IctCommitteeSection';
 import i18n from '@/i18n';
 import type { IctCommittee, IctRoiTemplateReadiness } from '@/types/ictRegisterCommittee';
@@ -251,14 +253,16 @@ describe('IctCommitteeSection', () => {
 
     function renderSection() {
         render(
-            <MemoryRouter>
-                <AuthProviderWithReady>
-                    <ThemeProvider>
-                        <IctCommitteeSection />
-                        <LocationProbe />
-                    </ThemeProvider>
-                </AuthProviderWithReady>
-            </MemoryRouter>,
+            <QueryClientProvider client={createTestQueryClient()}>
+                <MemoryRouter>
+                    <AuthProviderWithReady>
+                        <ThemeProvider>
+                            <IctCommitteeSection />
+                            <LocationProbe />
+                        </ThemeProvider>
+                    </AuthProviderWithReady>
+                </MemoryRouter>
+            </QueryClientProvider>,
         );
     }
 

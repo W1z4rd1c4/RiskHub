@@ -36,18 +36,20 @@ jobs:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
           POSTGRES_DB: riskhub_test
+          POSTGRES_INITDB_ARGS: --nosync
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd "pg_isready -U riskhub -d riskhub_test"
-          --health-interval 10s --health-timeout 5s --health-retries 5
+          --health-interval 5s --health-timeout 5s --health-retries 5
       redis:
         image: redis:7@sha256:a5995dfdf108997f8a7c9587f54fad5e94ed5848de5236a6b28119e99efd67e0
         ports:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 10s --health-timeout 5s --health-retries 5
+          --health-interval 5s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +58,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-runtime.txt
+            backend/requirements-db.txt
+            backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
       - name: Install exact repository dependencies
         run: python -m pip install -r backend/requirements-dev.txt
       - name: Select PostgreSQL 16 backup client for the PostgreSQL 15 drill
@@ -70,21 +79,21 @@ jobs:
           TEST_REDIS_URL: redis://localhost:6379/15
         run: |
           set -euo pipefail
-          pytest ../tests/backend/pytest/test_local_credentials.py ../tests/backend/pytest/test_identity_audit_projection.py ../tests/backend/pytest/test_identity_restore.py ../tests/backend/pytest/test_identity_restore_cli.py ../tests/backend/pytest/test_local_account_security.py ../tests/backend/pytest/test_local_identity.py ../tests/backend/pytest/test_local_identity_delivery.py ../tests/backend/pytest/test_local_identity_postgres.py ../tests/backend/pytest/test_local_identity_redis.py ../tests/backend/pytest/test_local_recovery.py ../tests/backend/pytest/test_local_recovery_postgres.py ../tests/backend/pytest/test_identity_directory_isolation.py ../tests/backend/pytest/test_local_bootstrap.py ../tests/backend/pytest/test_identity_preflight.py ../tests/backend/pytest/test_invitation_acceptance.py ../tests/backend/pytest/test_local_factor_policy.py ../tests/backend/pytest/test_native_factor_failure_boundaries.py ../tests/backend/pytest/test_native_recent_proof_acceptance.py ../tests/backend/pytest/test_native_session_acceptance.py ../tests/backend/pytest/test_native_credential_closeout_gaps.py ../tests/backend/pytest/test_native_negative_network.py -q --no-cov | tee ../native-regression.log
+          pytest -c pytest.ini ../tests/backend/pytest/test_local_credentials.py ../tests/backend/pytest/test_identity_audit_projection.py ../tests/backend/pytest/test_identity_restore.py ../tests/backend/pytest/test_identity_restore_cli.py ../tests/backend/pytest/test_local_account_security.py ../tests/backend/pytest/test_local_identity.py ../tests/backend/pytest/test_local_identity_delivery.py ../tests/backend/pytest/test_local_identity_postgres.py ../tests/backend/pytest/test_local_identity_redis.py ../tests/backend/pytest/test_local_recovery.py ../tests/backend/pytest/test_local_recovery_postgres.py ../tests/backend/pytest/test_identity_directory_isolation.py ../tests/backend/pytest/test_local_bootstrap.py ../tests/backend/pytest/test_identity_preflight.py ../tests/backend/pytest/test_invitation_acceptance.py ../tests/backend/pytest/test_local_factor_policy.py ../tests/backend/pytest/test_native_factor_failure_boundaries.py ../tests/backend/pytest/test_native_recent_proof_acceptance.py ../tests/backend/pytest/test_native_session_acceptance.py ../tests/backend/pytest/test_native_credential_closeout_gaps.py ../tests/backend/pytest/test_native_negative_network.py -q --no-cov | tee ../native-regression.log
       - name: Existing identity, access, session and outbox contracts
         working-directory: backend
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test
         run: |
           set -euo pipefail
-          pytest ../tests/backend/pytest/test_identity_foundations.py ../tests/backend/pytest/test_identity_foundations_postgres.py ../tests/backend/pytest/test_auth_refresh.py ../tests/backend/pytest/test_auth_session_lifecycle.py ../tests/backend/pytest/test_access_management.py ../tests/backend/pytest/test_users.py ../tests/backend/pytest/test_ict_register_ciso_stewardship.py ../tests/backend/pytest/test_directory_import.py ../tests/backend/pytest/test_ad_deprovision_service.py ../tests/backend/pytest/test_admin_directory_sync.py ../tests/backend/pytest/test_sso_exchange.py ../tests/backend/pytest/test_outbox_approval_flow.py ../tests/backend/pytest/test_governed_mutation_outbox.py ../tests/backend/pytest/test_production_contract_docs.py ../tests/backend/pytest/test_native_deploy_contracts.py ../tests/backend/pytest/test_identity_binding_acceptance.py ../tests/backend/pytest/test_identity_lifecycle_acceptance.py ../tests/backend/pytest/test_identity_revocation_acceptance.py ../tests/backend/pytest/test_identity_recovery_cli_settings.py ../tests/backend/pytest/test_identity_new_secret_contract.py ../tests/backend/pytest/test_identity_status_audit_contracts.py ../tests/backend/pytest/test_identity_transition_evidence.py ../tests/backend/pytest/test_identity_field_ownership.py -q --no-cov | tee ../identity-regression.log
+          pytest -c pytest.ini ../tests/backend/pytest/test_identity_foundations.py ../tests/backend/pytest/test_identity_foundations_postgres.py ../tests/backend/pytest/test_auth_refresh.py ../tests/backend/pytest/test_auth_session_lifecycle.py ../tests/backend/pytest/test_access_management.py ../tests/backend/pytest/test_users.py ../tests/backend/pytest/test_ict_register_ciso_stewardship.py ../tests/backend/pytest/test_directory_import.py ../tests/backend/pytest/test_ad_deprovision_service.py ../tests/backend/pytest/test_admin_directory_sync.py ../tests/backend/pytest/test_sso_exchange.py ../tests/backend/pytest/test_outbox_approval_flow.py ../tests/backend/pytest/test_governed_mutation_outbox.py ../tests/backend/pytest/test_production_contract_docs.py ../tests/backend/pytest/test_native_deploy_contracts.py ../tests/backend/pytest/test_identity_binding_acceptance.py ../tests/backend/pytest/test_identity_lifecycle_acceptance.py ../tests/backend/pytest/test_identity_revocation_acceptance.py ../tests/backend/pytest/test_identity_recovery_cli_settings.py ../tests/backend/pytest/test_identity_new_secret_contract.py ../tests/backend/pytest/test_identity_status_audit_contracts.py ../tests/backend/pytest/test_identity_transition_evidence.py ../tests/backend/pytest/test_identity_field_ownership.py -q --no-cov | tee ../identity-regression.log
       - name: Type, lint, architecture and contract checks
         run: |
           set -euo pipefail
           cd backend
           ruff check app ../tests/backend/pytest scripts
           mypy app
-          pytest ../tests/backend/pytest/architecture -q --no-cov
+          pytest -c pytest.ini ../tests/backend/pytest/architecture -q --no-cov
           python -m scripts.export_local_auth_contract --check
           cd ..
           python scripts/security/validate_production_contract_docs.py
@@ -125,6 +134,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
       - run: npm run build
@@ -145,18 +156,20 @@ jobs:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
           POSTGRES_DB: riskhub_test
+          POSTGRES_INITDB_ARGS: --nosync
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw
           --health-cmd "pg_isready -U riskhub -d riskhub_test"
-          --health-interval 10s --health-timeout 5s --health-retries 5
+          --health-interval 5s --health-timeout 5s --health-retries 5
       redis:
         image: redis:7@sha256:a5995dfdf108997f8a7c9587f54fad5e94ed5848de5236a6b28119e99efd67e0
         ports:
           - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 10s --health-timeout 5s --health-retries 5
+          --health-interval 5s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -165,13 +178,27 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-runtime.txt
+            backend/requirements-db.txt
+            backend/requirements-dev.txt
+            backend/requirements-dev-constraints.txt
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
       - name: Install exact repository dependencies
         run: python -m pip install -r backend/requirements-dev.txt
       - run: npm ci
         working-directory: frontend
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
       - name: Install Playwright Chromium
         timeout-minutes: 8
         working-directory: frontend

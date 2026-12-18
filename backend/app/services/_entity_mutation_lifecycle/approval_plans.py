@@ -26,6 +26,7 @@ from app.models import (
     Risk,
     User,
 )
+from app.services._entity_mutation_lifecycle.archive_plans import _can_bypass_scenario_approval
 from app.services._entity_mutation_lifecycle.contracts import EntityMutationOutcome
 from app.services._riskhub_config import APPROVER_ROLES
 from app.services.approval_intake import create_approval_request_with_audit
@@ -69,9 +70,6 @@ async def create_risk_edit_approval_if_required(
     update_data: dict[str, Any],
     current_user: User,
 ) -> EntityMutationOutcome | None:
-    if approval_privilege_tier(current_user).is_privileged:
-        return None
-
     old_data: dict[str, object] = {
         "owner_id": risk.owner_id,
         "department_id": risk.department_id,
@@ -86,13 +84,20 @@ async def create_risk_edit_approval_if_required(
 
     scenario_policy = None
     if is_priority_risk_edit:
-        scenario_policy = await load_approval_scenario_policy(
+        loaded_policy = await load_approval_scenario_policy(
             db,
             "risk_edit_priority",
             default_roles=list(APPROVER_ROLES),
         )
-        if not scenario_policy.requires_approval:
+        if _can_bypass_scenario_approval(current_user, loaded_policy):
+            if approval_privilege_tier(current_user).is_privileged or not has_sensitive:
+                return None
+        elif loaded_policy.requires_approval:
+            scenario_policy = loaded_policy
+        elif not has_sensitive:
             return None
+    elif approval_privilege_tier(current_user).is_privileged:
+        return None
 
     existing = await db.execute(
         select(ApprovalRequest).where(
@@ -143,7 +148,7 @@ async def create_risk_edit_approval_if_required(
     )
 
     response = build_approval_queued_response(
-        message="Change requires approval" + (" (priority risk)" if is_priority_risk_edit else ""),
+        message="Change requires approval" + (" (priority risk)" if scenario_policy is not None else ""),
         approval_id=approval.id,
         action_type="edit",
         pending_fields=list(pending_changes.keys()),
@@ -162,9 +167,6 @@ async def create_control_edit_approval_if_required(
     update_data: dict[str, Any],
     is_owner: bool,
 ) -> EntityMutationOutcome | None:
-    if approval_privilege_tier(current_user).is_privileged:
-        return None
-
     requires_approval = False
     approval_reason = ""
     pending_changes = {}
@@ -201,7 +203,7 @@ async def create_control_edit_approval_if_required(
         "control_edit",
         default_roles=list(APPROVER_ROLES),
     )
-    if not scenario_policy.requires_approval:
+    if _can_bypass_scenario_approval(current_user, scenario_policy):
         return None
 
     existing = await db.execute(
@@ -267,7 +269,7 @@ async def create_kri_edit_approval_if_required(
         "kri_edit",
         default_roles=list(APPROVER_ROLES),
     )
-    if approval_privilege_tier(current_user).is_privileged or not scenario_policy.requires_approval:
+    if _can_bypass_scenario_approval(current_user, scenario_policy):
         return None
 
     existing = await db.execute(

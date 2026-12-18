@@ -5,6 +5,7 @@
 import type { Page, Locator} from '@playwright/test';
 import { expect } from '@playwright/test';
 import { waitForDataLoad } from '../helpers/wait';
+import { clearDemoTokenCache } from '../helpers/api-auth';
 
 export class DashboardPage {
     readonly page: Page;
@@ -123,8 +124,12 @@ export class DashboardPage {
     }
 
     async logout(): Promise<void> {
-        await this.logoutButton.click();
-        await this.page.waitForURL(/.*login/);
+        try {
+            await this.logoutButton.click();
+            await this.page.waitForURL(/.*login/);
+        } finally {
+            clearDemoTokenCache();
+        }
     }
 
     // Assertions

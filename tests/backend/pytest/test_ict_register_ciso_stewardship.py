@@ -63,8 +63,17 @@ async def ciso_user(db_session: AsyncSession, test_department) -> User:
     permissions = []
     for key in sorted(EXPECTED_CISO_PERMISSIONS):
         resource, action = key.split(":", maxsplit=1)
-        permission = Permission(resource=resource, action=action, description=key)
-        db_session.add(permission)
+        permission = (
+            await db_session.execute(
+                select(Permission).where(
+                    Permission.resource == resource,
+                    Permission.action == action,
+                )
+            )
+        ).scalar_one_or_none()
+        if permission is None:
+            permission = Permission(resource=resource, action=action, description=key)
+            db_session.add(permission)
         permissions.append(permission)
     await db_session.flush()
     db_session.add_all(

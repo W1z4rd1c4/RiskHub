@@ -74,7 +74,7 @@ describe('KRI overview linked-Risk section states (#191)', () => {
     });
 
     it('shows a failed read as a section alert with a keyboard Retry, keeping siblings and focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { onRetry, section } = renderOverview({ kind: 'fatal-error', errorKey: 'errorKeys.unexpected', isRetrying: false });
         const alert = within(section).getByRole('alert');
         expect(alert).toHaveTextContent('Failed to load data.');

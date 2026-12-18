@@ -215,13 +215,16 @@ function DialogShellRoot({
         if (!isTopmostModal(dialog)) return;
 
         if (event.key === 'Escape') {
+            if (event.defaultPrevented) return;
+
             const eventTarget = event.target;
-            // Radix Select renders its active listbox outside the dialog DOM.
+            // Radix Select renders its active listbox outside the dialog DOM,
+            // and an open combobox owns the first Escape inside the dialog.
             // That top interaction layer owns the first Escape; closing the
             // parent here would collapse both layers in a single keystroke.
             if (
                 eventTarget instanceof HTMLElement
-                && eventTarget.closest('.themed-select-content')
+                && eventTarget.closest('.themed-select-content, [data-combobox-open="true"]')
             ) return;
 
             // Only the topmost modal owns keyboard handling. This makes Escape

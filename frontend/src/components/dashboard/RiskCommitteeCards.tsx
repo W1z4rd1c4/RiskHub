@@ -14,7 +14,6 @@ import { Badge, SeverityBadge } from '@/components/ui/badge';
 import { Card, cardClassName, CardHeader } from '@/components/ui/card';
 import { EmptyState, ErrorState, LoadingState, Skeleton } from '@/components/ui/state';
 import { translateCode } from '@/lib/humanizeCode';
-import { QuarterlyComparisonWidget } from './QuarterlyComparisonWidget';
 
 /** Activity actions → status tones (lib/tones.ts); unknown actions stay neutral. */
 const ACTION_TONES: Readonly<Record<string, StatusTone>> = {
@@ -41,38 +40,46 @@ function ScoreWithBand({ score, band, t }: { score: string | number; band: Sever
 
 export function RiskCommitteeLoadingState() {
     return (
-        <div className="space-y-6">
-            <QuarterlyComparisonWidget />
-            <LoadingState
-                skeleton={(
-                    <div className="grid gap-6 lg:grid-cols-3">
-                        {Array(3).fill(0).map((_, i) => (
-                            <Card key={i}>
-                                <Skeleton className="mb-4 h-8 w-1/3" />
-                                <div className="space-y-3">
-                                    {Array(3).fill(0).map((_, j) => (
-                                        <Skeleton key={j} className="h-16" />
-                                    ))}
-                                </div>
-                            </Card>
-                        ))}
-                    </div>
-                )}
-            />
-        </div>
+        <LoadingState
+            skeleton={(
+                <div className="grid gap-6 lg:grid-cols-3">
+                    {Array(3).fill(0).map((_, i) => (
+                        <Card key={i}>
+                            <Skeleton className="mb-4 h-8 w-1/3" />
+                            <div className="space-y-3">
+                                {Array(3).fill(0).map((_, j) => (
+                                    <Skeleton key={j} className="h-16" />
+                                ))}
+                            </div>
+                        </Card>
+                    ))}
+                </div>
+            )}
+        />
     );
 }
 
-export function RiskCommitteeErrorState({ message, t }: { message: string | null; t: SafeTFunction }) {
-    return (
-        <div className="space-y-6">
-            <QuarterlyComparisonWidget />
-            {message ? (
-                <ErrorState layout="section" message={message} className={cardClassName()} />
-            ) : (
-                <EmptyState layout="section" title={t('risk_committee.no_summary_data')} className={cardClassName()} />
-            )}
-        </div>
+export function RiskCommitteeErrorState({
+    isRetrying,
+    message,
+    onRetry,
+    t,
+}: {
+    isRetrying?: boolean;
+    message: string | null;
+    onRetry?: () => void;
+    t: SafeTFunction;
+}) {
+    return message ? (
+        <ErrorState
+            layout="section"
+            message={message}
+            onRetry={onRetry}
+            isRetrying={isRetrying}
+            className={cardClassName()}
+        />
+    ) : (
+        <EmptyState layout="section" title={t('risk_committee.no_summary_data')} className={cardClassName()} />
     );
 }
 
@@ -331,8 +338,6 @@ export function RiskCommitteeSummaryContent({
         <div
             className="space-y-6"
         >
-            <QuarterlyComparisonWidget />
-
             <div className="grid gap-6 lg:grid-cols-2">
                 <CriticalRisksCard summary={summary} t={t} />
                 <CriticalVendorsCard summary={summary} t={t} />

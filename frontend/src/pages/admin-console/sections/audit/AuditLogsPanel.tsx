@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileDown, RefreshCw } from 'lucide-react';
 
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
@@ -26,6 +26,7 @@ const AUDIT_USER_LOOKUP_CHUNK_SIZE = 200;
 export function AuditLogsPanel() {
     const { t } = useTranslation('admin');
     const format = useFormat();
+    const queryClient = useQueryClient();
     const [lines, setLines] = useState<number>(100);
     const [eventFilter, setEventFilter] = useState<string>('');
     const [autoRefresh, setAutoRefresh] = useState(false);
@@ -35,40 +36,66 @@ export function AuditLogsPanel() {
     }>({ lines, eventTypes: [] });
     const [selectedLogExtra, setSelectedLogExtra] = useState<Record<string, unknown> | null>(null);
 
+    const isFiltered = eventFilter !== '';
     const {
         data: eventVocabulary,
         isError: isEventVocabularyError,
+        isFetching: isFetchingVocabulary,
         refetch: refetchEventVocabulary,
     } = useQuery({
         queryKey: adminKeys.auditLogEventTypes(lines),
-        queryFn: () => adminApi.getAuditLogs({ lines, event_type: undefined }),
-        refetchInterval: autoRefresh ? 5000 : false,
+        queryFn: async () => {
+            const response = await adminApi.getAuditLogs({ lines, event_type: undefined });
+            queryClient.setQueryData(adminKeys.auditLogs(lines, ''), response);
+            return response;
+        },
+        enabled: isFiltered,
+        refetchInterval: autoRefresh && isFiltered ? 5000 : false,
     });
 
     const { data, isError, isFetching, isLoading, refetch: refetchLogs } = useQuery({
         queryKey: adminKeys.auditLogs(lines, eventFilter),
-        queryFn: () => adminApi.getAuditLogs({ lines, event_type: eventFilter || undefined }),
+        queryFn: async () => {
+            const response = await adminApi.getAuditLogs({ lines, event_type: eventFilter || undefined });
+            if (!eventFilter) {
+                queryClient.setQueryData(adminKeys.auditLogEventTypes(lines), response);
+            }
+            return response;
+        },
         refetchInterval: autoRefresh ? 5000 : false,
     });
+    const isRefreshing = isFetching || isFetchingVocabulary;
     const logs = useMemo(() => data?.entries || [], [data?.entries]);
-    const eventTypes = eventVocabularyState.lines === lines
-        ? eventVocabularyState.eventTypes
-        : [];
-    useEffect(() => {
-        if (eventVocabulary) {
-            setEventVocabularyState({
-                lines,
-                eventTypes: getAuditEventTypes(eventVocabulary.entries),
-            });
-            return;
+    const eventTypes = useMemo(() => {
+        if (!isFiltered && data) {
+            return getAuditEventTypes(data.entries);
         }
-        if (isEventVocabularyError && !eventFilter && data) {
+        if (isFiltered && eventVocabulary) {
+            return getAuditEventTypes(eventVocabulary.entries);
+        }
+        if (eventVocabularyState.lines === lines && eventVocabularyState.eventTypes.length > 0) {
+            return eventVocabularyState.eventTypes;
+        }
+        if (isFiltered && isEventVocabularyError && data) {
+            return getAuditEventTypes(data.entries);
+        }
+        return [];
+    }, [data, eventVocabulary, eventVocabularyState, isEventVocabularyError, isFiltered, lines]);
+    useEffect(() => {
+        if (!isFiltered && data) {
             setEventVocabularyState({
                 lines,
                 eventTypes: getAuditEventTypes(data.entries),
             });
+            return;
         }
-    }, [data, eventFilter, eventVocabulary, isEventVocabularyError, lines]);
+        if (isFiltered && eventVocabulary) {
+            setEventVocabularyState({
+                lines,
+                eventTypes: getAuditEventTypes(eventVocabulary.entries),
+            });
+        }
+    }, [data, eventVocabulary, isFiltered, lines]);
     const auditUserIds = useMemo(
         () => [...new Set(logs.map((log) => log.user_id).filter((userId): userId is number => userId !== null))]
             .sort((a, b) => a - b),
@@ -175,12 +202,14 @@ export function AuditLogsPanel() {
                         type="button"
                         variant="secondary"
                         size="icon"
-                        onClick={() => void Promise.all([refetchLogs(), refetchEventVocabulary()])}
-                        isLoading={isFetching}
+                        onClick={() => void Promise.all(
+                            isFiltered ? [refetchLogs(), refetchEventVocabulary()] : [refetchLogs()],
+                        )}
+                        isLoading={isRefreshing}
                         title={t('console.manual_refresh')}
                         aria-label={t('console.manual_refresh')}
                     >
-                        {!isFetching ? <RefreshCw className="h-4 w-4" aria-hidden="true" /> : null}
+                        {!isRefreshing ? <RefreshCw className="h-4 w-4" aria-hidden="true" /> : null}
                     </Button>
                 </div>
             </div>

@@ -179,6 +179,9 @@ async def restore_vendor_contract_detail(
         db, vendor_id=vendor_id, contract_id=contract_id, current_user=current_user
     )
     vendor = await assert_contract_vendor_readable(db, vendor_id=vendor_id, current_user=current_user)
+    from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+    await assert_no_pending_vendor_mutation(db, vendor_id=vendor.id)
     changes = audit_vendor_contract.vendor_contract_restore_changes(contract)
     apply_vendor_child_archive(vendor=vendor, child=contract, actor=current_user, restore=True)
 

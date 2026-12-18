@@ -1,11 +1,13 @@
 import { Plus } from 'lucide-react';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { RiskForm } from '@/components/RiskForm';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 import { logError } from '@/services/logger';
 import { riskApi } from '@/services/riskApi';
 import { vendorApi } from '@/services/vendorApi';
@@ -23,6 +25,7 @@ import {
 
 export function RiskNewPage() {
     const navigate = useNavigate();
+    const queryClient = useContext(QueryClientContext);
     const [searchParams] = useSearchParams();
     const { t } = useTranslation(['risks', 'common', 'vendors']);
     const { vendorId, returnTo } = coerceVendorContext(
@@ -51,12 +54,14 @@ export function RiskNewPage() {
 
     const handleVendorContextSuccess = async (riskId: number, acceptNavigation?: () => void) => {
         if (!vendorId || !returnTo) {
+            if (queryClient) void invalidateCommitteeQueries(queryClient);
             acceptNavigation?.();
             void navigate(`/risks/${riskId}`);
             return;
         }
 
         const finish = (flash: VendorDetailFlash) => {
+            if (queryClient) void invalidateCommitteeQueries(queryClient);
             acceptNavigation?.();
             navigateToVendor(flash);
         };
@@ -113,7 +118,10 @@ export function RiskNewPage() {
                 <RiskForm
                     onSuccess={isVendorContext
                         ? handleVendorContextSuccess
-                        : (riskId) => navigate(appendRegisterReturnTo(`/risks/${riskId}`, riskListReturnTo))}
+                        : (riskId) => {
+                            if (queryClient) void invalidateCommitteeQueries(queryClient);
+                            return navigate(appendRegisterReturnTo(`/risks/${riskId}`, riskListReturnTo));
+                        }}
                     approvalReturnTo={isVendorContext ? returnTo! : riskListReturnTo}
                     onCancel={() => {
                         void navigate(isVendorContext ? returnTo! : riskListReturnTo);

@@ -94,7 +94,7 @@ describe('UX-157 pinned control names', () => {
         ['cs', 'Rok'],
     ] as const)('names the Vendor Report year and preserves its request contract in %s', async (language, yearName) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<VendorReportsPage />);
 
         const year = await screen.findByRole('spinbutton', { name: yearName });
@@ -120,7 +120,7 @@ describe('UX-157 pinned control names', () => {
         ['cs', 'Zpět na oddělení', 'Obnovit'],
     ] as const)('names both Department detail actions in %s', async (language, backName, refreshName) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRefresh = vi.fn();
         render(
             <MemoryRouter initialEntries={['/departments/3']}>

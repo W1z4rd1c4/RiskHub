@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # shellcheck source=scripts/prod/lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
+# shellcheck source=scripts/prod/lib/preflight.sh
+source "${SCRIPT_DIR}/lib/preflight.sh"
 
 ack=false
 service="all" # all|backend|frontend
@@ -68,7 +70,11 @@ if [[ "$DRY_RUN" == "true" ]]; then child_flags+=(--dry-run); fi
 if [[ "$VERBOSE" == "true" ]]; then child_flags+=(--verbose); fi
 
 rollback_backend() {
-  local curr prev
+  local curr prev api_workers
+  api_workers="$(envfile_get "$BACKEND_ENV" "API_WORKERS" || true)"
+  if [[ -z "$api_workers" ]]; then
+    api_workers="4"
+  fi
 
   if container_exists "$BACKEND_CONTAINER"; then
     curr="$(container_image "$BACKEND_CONTAINER")"
@@ -76,7 +82,7 @@ rollback_backend() {
     if [[ -z "$prev" ]]; then
       die "No previous image recorded for $BACKEND_CONTAINER"
     fi
-    run "${SCRIPT_DIR}/install_backend.sh" --backend-env "$BACKEND_ENV" --backend-image "$prev" --instance api --previous-image "$curr" "${child_flags[@]}"
+    run "${SCRIPT_DIR}/install_backend.sh" --backend-env "$BACKEND_ENV" --backend-image "$prev" --instance api --workers "$api_workers" --previous-image "$curr" "${child_flags[@]}"
   fi
 
   if container_exists "$SCHEDULER_CONTAINER"; then

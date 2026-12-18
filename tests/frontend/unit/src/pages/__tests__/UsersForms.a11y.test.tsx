@@ -67,7 +67,7 @@ describe('local user creation form (AX-04, DS-10)', () => {
     it('updates the form through the shared controls', async () => {
         const setFormData = vi.fn();
         renderLocalForm({ setFormData });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         await user.type(screen.getByLabelText(/full name/i), 'A');
         expect(setFormData).toHaveBeenCalledWith(expect.objectContaining({ name: 'A' }));

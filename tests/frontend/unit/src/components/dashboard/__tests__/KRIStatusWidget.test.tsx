@@ -80,7 +80,7 @@ describe('KRIStatusWidget drilldown', () => {
         dashboardScope.departmentId = 17;
         render(<MemoryRouter><KRIStatusWidget /></MemoryRouter>);
         await screen.findByText('Due Soon KRI');
-        if (tab === 'overdue') await userEvent.setup().click(screen.getByRole('tab', { name: 'kri.overdue' }));
+        if (tab === 'overdue') await userEvent.setup({ delay: null }).click(screen.getByRole('tab', { name: 'kri.overdue' }));
         await screen.findByText(tab === 'overdue' ? 'Overdue KRI' : 'Due Soon KRI');
         expect(getDueSoonMock).toHaveBeenCalledWith({ department_id: 17 });
         expect(getOverdueMock).toHaveBeenCalledWith({ department_id: 17 });
@@ -94,7 +94,7 @@ describe('KRIStatusWidget drilldown', () => {
 
     it('opens overdue when upcoming is empty and respects a manual tab choice within that scope', async () => {
         getDueSoonMock.mockResolvedValue([]);
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         const { rerender } = render(<MemoryRouter><KRIStatusWidget /></MemoryRouter>);
         expect(await screen.findByText('Overdue KRI')).toBeInTheDocument();
         await ui.click(screen.getByRole('tab', { name: 'kri.upcoming' }));
@@ -123,7 +123,7 @@ describe('KRIStatusWidget drilldown', () => {
         );
 
         await screen.findByText('Due Soon KRI');
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         await ui.click(screen.getByText('kri.view_upcoming'));
 
         await waitFor(() => {
@@ -150,7 +150,7 @@ describe('KRIStatusWidget drilldown', () => {
         );
 
         await screen.findByText('Due Soon KRI');
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         await ui.click(screen.getByText('kri.overdue'));
         await screen.findByText('Overdue KRI');
         await ui.click(screen.getByText('kri.view_all_overdue'));
@@ -175,7 +175,7 @@ describe('KRIStatusWidget drilldown', () => {
         expect(overdueTab).toHaveAttribute('aria-selected', 'false');
         expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', upcomingTab.id);
 
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         await ui.click(overdueTab);
 
         expect(overdueTab).toHaveAttribute('aria-selected', 'true');

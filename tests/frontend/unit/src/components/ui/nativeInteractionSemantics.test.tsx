@@ -14,7 +14,7 @@ const TestIcon = ({ className }: { className?: string }) => <span aria-hidden="t
 
 describe('shared native interaction semantics', () => {
   it('uses native step buttons with current and disabled semantics', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onStepClick = vi.fn();
     render(
       <StepIndicator
@@ -39,7 +39,7 @@ describe('shared native interaction semantics', () => {
   });
 
   it('renders select and unarchive as sibling native buttons', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onSelect = vi.fn();
     const onUnarchive = vi.fn().mockResolvedValue(undefined);
     const { container } = render(
@@ -74,7 +74,7 @@ describe('shared native interaction semantics', () => {
   });
 
   it('uses a native button for an actionable risk-matrix cell', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onCellClick = vi.fn();
     const { container } = render(
       <RiskDistributionMatrix

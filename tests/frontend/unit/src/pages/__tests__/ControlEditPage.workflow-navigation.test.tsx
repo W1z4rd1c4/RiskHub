@@ -5,6 +5,7 @@ import { RouterProvider, createMemoryRouter, useLocation } from 'react-router-do
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FeedbackProvider } from '@/contexts/FeedbackContext';
+import { entityDetailQueryKey } from '@/lib/queryKeys/detail';
 import { ControlEditPage } from '@/pages/ControlEditPage';
 import { ApiClientError } from '@/services/apiClient';
 import { controlApi } from '@/services/controlApi';
@@ -88,7 +89,7 @@ describe('ControlEditPage workflow navigation', () => {
             </QueryClientProvider>,
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await screen.findByTestId('control-form-lookups-ready');
         await user.click(screen.getByRole('button', { name: /link.*risk/i }));
         await user.click(await screen.findByRole('button', { name: /payment interruption/i }));
@@ -100,6 +101,39 @@ describe('ControlEditPage workflow navigation', () => {
         // D9 / FB-01: the partial outcome is a warning toast, not a router-state flash.
         const toast = screen.getByText('Control updated, but linking the selected risk failed.').closest('li');
         expect(toast).toHaveAttribute('data-tone', 'warning');
+    });
+
+    it('updates and invalidates the cached control detail on direct save before navigating back', async () => {
+        const updatedControl: Control = {
+            ...control,
+            name: 'Updated payment reconciliation',
+        };
+        vi.spyOn(controlApi, 'updateControl').mockResolvedValueOnce(updatedControl);
+        const queryClient = createTestQueryClient();
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        const router = createMemoryRouter([
+            { path: '/controls/:id/edit', element: <ControlEditPage /> },
+            { path: '/controls/:id', element: <DetailProbe /> },
+        ], { initialEntries: ['/controls/10/edit'] });
+        render(
+            <QueryClientProvider client={queryClient}>
+                <FeedbackProvider>
+                    <RouterProvider router={router} />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+
+        const user = userEvent.setup({ delay: null });
+        await screen.findByTestId('control-form-lookups-ready');
+        await user.click(screen.getByRole('button', { name: /link.*risk/i }));
+        await user.click(screen.getByRole('button', { name: /edit control/i }));
+
+        expect(await screen.findByTestId('location')).toHaveTextContent('/controls/10');
+        const detailKey = entityDetailQueryKey('control', undefined, 10);
+        expect(queryClient.getQueryData<Control>(detailKey)?.name).toBe('Updated payment reconciliation');
+        expect(queryClient.getQueryState(detailKey)?.isInvalidated).toBe(true);
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboardCommitteeSummary'] });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['ictRegister', 'committee'] });
     });
 
     it('keeps a failed edit load on its exact URL and retries only that record', async () => {

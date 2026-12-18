@@ -54,7 +54,7 @@ describe('native user lifecycle', () => {
     it('announces a successful operation as a success message and a failure as an alert (GAP-D-18)', async () => {
         server.use(http.post('*/api/v1/users/42/password-reset', () => HttpResponse.json({ status: 'accepted' }, { status: 202 })));
         const { unmount } = view();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.click(await screen.findByRole('button', { name: /send password reset link/i }));
         await user.type(screen.getByLabelText(/^reason/i), 'INC-206 reset request');
         await user.click(screen.getByRole('button', { name: /confirm account action/i }));
@@ -83,7 +83,7 @@ describe('native user lifecycle', () => {
             return HttpResponse.json({ status: 'accepted' }, { status: 202 });
         }));
         view();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.click(await screen.findByRole('button', { name: /send password reset link/i }));
         await user.type(screen.getByLabelText(/^reason/i), 'INC-206 reset request');
         await user.click(screen.getByRole('button', { name: /confirm account action/i }));
@@ -107,7 +107,7 @@ describe('native user lifecycle', () => {
             }),
         );
         view();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.click(await screen.findByRole('button', { name: /start assisted recovery/i }));
         await waitFor(() => expect(screen.getByLabelText(/^reason/i)).toHaveFocus());
         await user.type(screen.getByLabelText(/^reason/i), 'Address lost');
@@ -136,7 +136,7 @@ describe('native user lifecycle', () => {
     it('keeps the last-admin conflict and reason available for correction', async () => {
         server.use(http.patch('*/api/v1/access/users/42', () => HttpResponse.json({ detail: 'last admin' }, { status: 409 })));
         const { rerender, callbacks } = view();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.click(await screen.findByRole('button', { name: /suspend account/i }));
         await user.type(screen.getByLabelText(/^reason/i), 'INC-206 departure');
         await user.click(screen.getByRole('button', { name: /confirm account action/i }));
@@ -157,7 +157,7 @@ describe('native user lifecycle', () => {
             http.post('*/api/v1/users/42/recovery', () => { requests += 1; return HttpResponse.json({ status: 'accepted' }, { status: 202 }); }),
         );
         const { callbacks } = view();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.click(await screen.findByRole('button', { name: /start assisted recovery/i }));
         await user.type(screen.getByLabelText(/^reason/i), 'Lost factor');
         await user.type(screen.getByLabelText(/incident reference/i), 'INC-206');

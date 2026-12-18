@@ -34,6 +34,7 @@ paths stay golden-covered via direct input (see the engine module docstring).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sqlalchemy import or_, select
@@ -66,6 +67,7 @@ from app.models import (
 from app.models._archivable import archived_clause
 from app.services._ict_register_reference.vendor_values import vendor_workbook_value
 
+from .asset_policy import asset_visibility_clause
 from .committee import IctCommitteeGraph
 from .derivation import (
     AssetAssetLinkInput,
@@ -91,6 +93,7 @@ from .dq import (
     RiskProcessLinkDqInput,
     RiskVendorLinkDqInput,
 )
+from .policy import process_visibility_clause
 from .roi_readiness import (
     RoiContractSupplement,
     RoiProcessSupplement,
@@ -236,14 +239,35 @@ def sub_outsourcing_derivation_input(entry: VendorSubOutsourcing) -> SubOutsourc
     )
 
 
-async def load_ict_register_graph(
+@dataclass(frozen=True)
+class VendorScopeInfo:
+    """Minimal Vendor visibility + display columns loaded alongside graph edges."""
+
+    id: int
+    name: str
+    department_id: int | None
+    outsourcing_owner_user_id: int | None
+
+
+@dataclass(frozen=True)
+class LoadedIctRegisterGraph:
+    """Canonical derivation graph paired with the persistence rows already loaded to build it."""
+
+    graph: IctRegisterGraph
+    processes_by_id: dict[int, Process]
+    assets_by_id: dict[int, Asset]
+    vendors_by_id: dict[int, VendorScopeInfo]
+    live_roi_vendor_ids: frozenset[int]
+
+
+async def load_ict_register_graph_with_rows(
     db: "AsyncSession",
     *,
     processes: Sequence[Process] = (),
     assets: Sequence[Asset] = (),
     vendors: Sequence[Vendor] = (),
-) -> IctRegisterGraph:
-    """Load the graph slice whose derivations are authoritative for the targets."""
+) -> LoadedIctRegisterGraph:
+    """Load the graph slice once and return both the pure graph and loaded row metadata."""
     process_rows = list(processes)
     asset_rows = list(assets)
     vendor_rows = list(vendors)
@@ -357,17 +381,35 @@ async def load_ict_register_graph(
             (await db.execute(select(Asset).where(Asset.id.in_(missing_supporting_ids)))).scalars()
         )
 
-    # Vendor name lookups for the loaded sheet-10 links (dod_seznam and the
-    # §2 vendor-name column) — resolved here, the engine stays pure.
-    vendor_names_by_id: dict[int, str] = {vendor.id: vendor.name for vendor in vendor_rows}
-    linked_vendor_ids = {link.vendor_id for link in asset_vendor_links} - set(vendor_names_by_id)
+    # Vendor name + visibility lookups for the loaded sheet-10 links (dod_seznam
+    # and the §2 vendor-name column) — resolved here, the engine stays pure.
+    vendors_by_id: dict[int, VendorScopeInfo] = {
+        vendor.id: VendorScopeInfo(
+            id=vendor.id,
+            name=vendor.name,
+            department_id=vendor.department_id,
+            outsourcing_owner_user_id=vendor.outsourcing_owner_user_id,
+        )
+        for vendor in vendor_rows
+    }
+    linked_vendor_ids = {link.vendor_id for link in asset_vendor_links} - set(vendors_by_id)
     if linked_vendor_ids:
-        vendor_name_rows = await db.execute(
-            select(Vendor.id, Vendor.name).where(Vendor.id.in_(linked_vendor_ids))
+        vendor_scope_rows = await db.execute(
+            select(
+                Vendor.id,
+                Vendor.name,
+                Vendor.department_id,
+                Vendor.outsourcing_owner_user_id,
+            ).where(Vendor.id.in_(linked_vendor_ids))
         )
-        vendor_names_by_id.update(
-            {vendor_id: name for vendor_id, name in vendor_name_rows.all()}
-        )
+        for vendor_id, name, department_id, outsourcing_owner_user_id in vendor_scope_rows.all():
+            vendors_by_id[vendor_id] = VendorScopeInfo(
+                id=vendor_id,
+                name=name,
+                department_id=department_id,
+                outsourcing_owner_user_id=outsourcing_owner_user_id,
+            )
+    vendor_names_by_id: dict[int, str] = {vendor_id: info.name for vendor_id, info in vendors_by_id.items()}
 
     # Contracts + Sub-outsourcing (vendor targets only): whole-register loads —
     # the duplicate check (08!U) and the chain scans (09!E/F) are global.
@@ -378,9 +420,15 @@ async def load_ict_register_graph(
     # count as an active DUPLICITA — sub_outsourcing_policy.py:120-121.
     contracts: list[VendorContract] = []
     sub_outsourcing: list[VendorSubOutsourcing] = []
+    live_roi_vendor_ids: frozenset[int] = frozenset()
     if vendor_ids:
         contracts = list(
             (await db.execute(select(VendorContract).order_by(VendorContract.id))).scalars()
+        )
+        live_roi_vendor_ids = frozenset(
+            contract.vendor_id
+            for contract in contracts
+            if not contract.is_archived and contract.roi_scope == "Ano"
         )
         sub_outsourcing = list(
             (
@@ -392,7 +440,7 @@ async def load_ict_register_graph(
             ).scalars()
         )
 
-    return IctRegisterGraph(
+    graph = IctRegisterGraph(
         processes=tuple(process_derivation_input(process) for process in process_rows),
         assets=tuple(asset_derivation_input(asset) for asset in asset_rows),
         process_asset_links=tuple(
@@ -431,6 +479,30 @@ async def load_ict_register_graph(
         contracts=tuple(contract_derivation_input(contract) for contract in contracts),
         sub_outsourcing=tuple(sub_outsourcing_derivation_input(entry) for entry in sub_outsourcing),
     )
+    return LoadedIctRegisterGraph(
+        graph=graph,
+        processes_by_id={process.id: process for process in process_rows},
+        assets_by_id={asset.id: asset for asset in asset_rows},
+        vendors_by_id=vendors_by_id,
+        live_roi_vendor_ids=live_roi_vendor_ids,
+    )
+
+
+async def load_ict_register_graph(
+    db: "AsyncSession",
+    *,
+    processes: Sequence[Process] = (),
+    assets: Sequence[Asset] = (),
+    vendors: Sequence[Vendor] = (),
+) -> IctRegisterGraph:
+    """Load the graph slice whose derivations are authoritative for the targets."""
+    loaded = await load_ict_register_graph_with_rows(
+        db,
+        processes=processes,
+        assets=assets,
+        vendors=vendors,
+    )
+    return loaded.graph
 
 
 def risk_dq_input(risk: Risk) -> RiskDqInput:
@@ -474,16 +546,16 @@ def risk_dq_input(risk: Risk) -> RiskDqInput:
     )
 
 
-async def load_ict_register_dq_graph(db: "AsyncSession") -> IctRegisterDqGraph:
-    """Load the WHOLE register for the 52 DQ checks (issue #50).
-
-    The DQ sheet's COUNTIFs are register-wide by construction, and register
-    scale is hundreds of rows (parent spec #38: compute-on-read), so this is
-    a plain full load: every register row and Link relation, plus the
-    ICT-linked Risk slice (rows joined through Risk<->Process, Risk<->Asset,
-    or Vendor<->Risk links). Archived rows keep feeding the graph, matching
-    the row-loader's stance above.
-    """
+async def _load_ict_register_dq_graph_with_rows(
+    db: "AsyncSession",
+) -> tuple[
+    IctRegisterDqGraph,
+    list[Process],
+    list[Vendor],
+    list[VendorContract],
+    list[VendorSubOutsourcing],
+]:
+    """Load the WHOLE register once and return both the DQ graph and raw rows for supplements."""
     processes = list((await db.execute(select(Process).order_by(Process.id))).scalars())
     assets = list((await db.execute(select(Asset).order_by(Asset.id))).scalars())
     vendors = list((await db.execute(select(Vendor).order_by(Vendor.id))).scalars())
@@ -579,7 +651,7 @@ async def load_ict_register_dq_graph(db: "AsyncSession") -> IctRegisterDqGraph:
         contracts=tuple(contract_derivation_input(contract) for contract in contracts),
         sub_outsourcing=tuple(sub_outsourcing_derivation_input(entry) for entry in sub_outsourcing),
     )
-    return IctRegisterDqGraph(
+    dq_graph = IctRegisterDqGraph(
         graph=graph,
         risks=tuple(risk_dq_input(risk) for risk in risks),
         risk_process_links=tuple(
@@ -595,6 +667,23 @@ async def load_ict_register_dq_graph(db: "AsyncSession") -> IctRegisterDqGraph:
             for link in risk_vendor_links
         ),
     )
+    return dq_graph, processes, vendors, contracts, sub_outsourcing
+
+
+async def load_ict_register_dq_graph(db: "AsyncSession") -> IctRegisterDqGraph:
+    """Load the WHOLE register for the 52 DQ checks (issue #50).
+
+    The DQ sheet's COUNTIFs are register-wide by construction, and register
+    scale is hundreds of rows (parent spec #38: compute-on-read), so this is
+    a plain full load: every register row and Link relation, plus the
+    ICT-linked Risk slice (rows joined through Risk<->Process, Risk<->Asset,
+    or Vendor<->Risk links). Archived rows keep feeding the graph, matching
+    the row-loader's stance above.
+    """
+    dq_graph, _processes, _vendors, _contracts, _sub_outsourcing = (
+        await _load_ict_register_dq_graph_with_rows(db)
+    )
+    return dq_graph
 
 
 async def load_dq_viewer_scope(
@@ -602,12 +691,24 @@ async def load_dq_viewer_scope(
 ) -> DqViewerScope:
     """Resolve the caller's DQ row visibility from the CANONICAL predicates.
 
-    Permission-only gates use ``check_permission`` — the same checks the
-    gated entities' own endpoints depend on; Vendor/Risk row scope reuses
-    the register-wide visibility clauses (``None`` = unrestricted) and the
-    shared visible-id helpers, evaluated over just the ids the DQ result
-    references. Feed the result to :func:`~.dq.visible_dq_result`.
+    Permission gates use ``check_permission`` — the same checks the gated
+    entities' own endpoints depend on; Process/Asset/Vendor/Risk row scope
+    reuses the register-wide visibility clauses (``None`` = unrestricted),
+    evaluated over just the ids the DQ result references. Feed the result to
+    :func:`~.dq.visible_dq_result`.
     """
+    candidate_process_ids = {
+        process_id
+        for check in result.checks
+        for row in check.violating_rows
+        for process_id in row.process_scope_ids
+    }
+    candidate_asset_ids = {
+        asset_id
+        for check in result.checks
+        for row in check.violating_rows
+        for asset_id in row.asset_scope_ids
+    }
     candidate_vendor_ids = {
         vendor_id
         for check in result.checks
@@ -626,10 +727,48 @@ async def load_dq_viewer_scope(
         for resource in ("processes", "assets", "vendor_contracts")
         if check_permission(current_user, resource, "read")
     )
+    process_clause = process_visibility_clause(current_user)
+    processes_unrestricted = process_clause is None
+    visible_process_ids: frozenset[int] = frozenset()
+    if not processes_unrestricted and candidate_process_ids:
+        visible_process_ids = frozenset(
+            (
+                await db.execute(
+                    select(Process.id).where(
+                        Process.id.in_(candidate_process_ids),
+                        process_clause,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    asset_clause = asset_visibility_clause(current_user)
+    assets_unrestricted = asset_clause is None
+    visible_asset_ids: frozenset[int] = frozenset()
+    if not assets_unrestricted and candidate_asset_ids:
+        visible_asset_ids = frozenset(
+            (
+                await db.execute(
+                    select(Asset.id).where(
+                        Asset.id.in_(candidate_asset_ids),
+                        asset_clause,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+
     vendors_unrestricted = vendor_visibility_clause(current_user) is None
     risks_unrestricted = (await risk_visibility_clause(db, current_user)) is None
     return DqViewerScope(
         readable_resources=readable_resources,
+        processes_unrestricted=processes_unrestricted,
+        visible_process_ids=visible_process_ids,
+        assets_unrestricted=assets_unrestricted,
+        visible_asset_ids=visible_asset_ids,
         vendors_unrestricted=vendors_unrestricted,
         visible_vendor_ids=(
             frozenset()
@@ -659,7 +798,9 @@ async def load_ict_register_committee_graph(db: "AsyncSession") -> IctCommitteeG
     assessment columns, the Contract monetary/notice/law columns (B_02.01),
     and the Sub-outsourcing S-code and identifier (B_05.02).
     """
-    dq_graph = await load_ict_register_dq_graph(db)
+    dq_graph, processes, vendors, contracts, sub_outsourcing = (
+        await _load_ict_register_dq_graph_with_rows(db)
+    )
     threat_label_rows = await db.execute(
         select(ThreatRiskLink.risk_id, Threat.name)
         .join(Threat, Threat.id == ThreatRiskLink.threat_id)
@@ -670,87 +811,48 @@ async def load_ict_register_committee_graph(db: "AsyncSession") -> IctCommitteeG
         risk_threat_labels.setdefault(risk_id, threat_name)
 
     process_supplements = {
-        process_id: RoiProcessSupplement(f_code=f_code, licensed_activity=licensed_activity)
-        for process_id, f_code, licensed_activity in (
-            await db.execute(select(Process.id, Process.f_code, Process.licensed_activity))
-        ).all()
+        process.id: RoiProcessSupplement(
+            f_code=process.f_code,
+            licensed_activity=process.licensed_activity,
+        )
+        for process in processes
     }
     vendor_supplements = {
-        row.id: RoiVendorSupplement(
-            latin_name=row.latin_name,
-            substitutability_reason=row.substitutability_reason,
-            last_audit_date=row.last_audit_date,
-            reintegration=row.reintegration,
-            service_disruption_impact=row.service_disruption_impact,
-            alternative_providers=row.alternative_providers,
-            alternative_providers_names=row.alternative_providers_names,
-            service_country=row.service_country,
-            data_storage=row.data_storage,
-            data_location=row.data_location,
-            data_sensitivity=row.data_sensitivity,
+        vendor.id: RoiVendorSupplement(
+            latin_name=vendor.latin_name,
+            substitutability_reason=vendor.substitutability_reason,
+            last_audit_date=vendor.last_audit_date,
+            reintegration=vendor.reintegration,
+            service_disruption_impact=vendor.service_disruption_impact,
+            alternative_providers=vendor.alternative_providers,
+            alternative_providers_names=vendor.alternative_providers_names,
+            service_country=vendor.service_country,
+            data_storage=vendor.data_storage,
+            data_location=vendor.data_location,
+            data_sensitivity=vendor.data_sensitivity,
         )
-        for row in (
-            await db.execute(
-                select(
-                    Vendor.id,
-                    Vendor.latin_name,
-                    Vendor.substitutability_reason,
-                    Vendor.last_audit_date,
-                    Vendor.reintegration,
-                    Vendor.service_disruption_impact,
-                    Vendor.alternative_providers,
-                    Vendor.alternative_providers_names,
-                    Vendor.service_country,
-                    Vendor.data_storage,
-                    Vendor.data_location,
-                    Vendor.data_sensitivity,
-                )
-            )
-        ).all()
+        for vendor in vendors
     }
     contract_supplements = {
-        row.id: RoiContractSupplement(
-            overarching_reference=row.overarching_arrangement_reference,
-            notice_period_entity_days=row.notice_period_entity_days,
-            notice_period_provider_days=row.notice_period_provider_days,
-            governing_law_country=row.governing_law_country,
-            annual_cost=row.annual_cost,
-            currency=row.currency,
+        contract.id: RoiContractSupplement(
+            overarching_reference=contract.overarching_arrangement_reference,
+            notice_period_entity_days=contract.notice_period_entity_days,
+            notice_period_provider_days=contract.notice_period_provider_days,
+            governing_law_country=contract.governing_law_country,
+            annual_cost=contract.annual_cost,
+            currency=contract.currency,
         )
-        for row in (
-            await db.execute(
-                select(
-                    VendorContract.id,
-                    VendorContract.overarching_arrangement_reference,
-                    VendorContract.notice_period_entity_days,
-                    VendorContract.notice_period_provider_days,
-                    VendorContract.governing_law_country,
-                    VendorContract.annual_cost,
-                    VendorContract.currency,
-                )
-            )
-        ).all()
+        for contract in contracts
     }
     sub_supplements = {
-        sub_id: RoiSubOutsourcingSupplement(
-            ict_service_code=ict_service_code,
-            person_type=person_type,
-            identifier_type=identifier_type,
-            identifier_value=identifier_value,
-            country=country,
+        entry.id: RoiSubOutsourcingSupplement(
+            ict_service_code=entry.ict_service_code,
+            person_type=entry.person_type,
+            identifier_type=entry.identifier_type,
+            identifier_value=entry.identifier_value,
+            country=entry.country,
         )
-        for sub_id, ict_service_code, person_type, identifier_type, identifier_value, country in (
-            await db.execute(
-                select(
-                    VendorSubOutsourcing.id,
-                    VendorSubOutsourcing.ict_service_code,
-                    VendorSubOutsourcing.person_type,
-                    VendorSubOutsourcing.identifier_type,
-                    VendorSubOutsourcing.identifier_value,
-                    VendorSubOutsourcing.country,
-                )
-            )
-        ).all()
+        for entry in sub_outsourcing
     }
     return IctCommitteeGraph(
         dq_graph=dq_graph,

@@ -190,8 +190,9 @@ export const dashboardApi = {
         });
     },
 
-    async fetchCommitteeSummary(): Promise<DashboardCommitteeSummary> {
+    async fetchCommitteeSummary(options?: { signal?: AbortSignal }): Promise<DashboardCommitteeSummary> {
         return apiClient.get('/dashboard/committee-summary', {
+            ...options,
             schema: dashboardCommitteeSummarySchema,
         });
     },

@@ -740,7 +740,7 @@ describe('RBAC UI gating', () => {
         await renderWithRoute('/controls/1');
 
         await screen.findByRole('heading', { level: 1, name: 'Mock Control' });
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('tab', { name: /execution history/i }));
 
         expect(await screen.findByText(/execution audit trail/i)).toBeInTheDocument();
@@ -779,7 +779,7 @@ describe('RBAC UI gating', () => {
         await renderWithRoute('/controls/1');
 
         await screen.findByRole('heading', { level: 1, name: 'Mock Control' });
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('tab', { name: /execution history/i }));
 
         expect(await screen.findByText(/execution audit trail/i)).toBeInTheDocument();
@@ -825,7 +825,7 @@ describe('RBAC UI gating', () => {
         await renderWithRoute('/risks');
 
         await screen.findByText('Archived Risk');
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-trigger'));
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-option-archived'));
         expect(await screen.findByTestId('risk-unarchive-1')).toBeInTheDocument();
@@ -870,7 +870,7 @@ describe('RBAC UI gating', () => {
         await renderWithRoute('/risks');
 
         await screen.findByText('Archived Risk');
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-trigger'));
         await uiUser.click(screen.getByTestId('risks-lifecycle-filter-option-archived'));
         expect(screen.queryByTestId('risk-unarchive-1')).not.toBeInTheDocument();
@@ -1052,7 +1052,7 @@ describe('RBAC UI gating', () => {
         await renderWithRoute('/controls');
 
         await screen.findByText('Archived Control');
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByTestId('controls-lifecycle-filter-trigger'));
         await uiUser.click(screen.getByTestId('controls-lifecycle-filter-option-archived'));
         expect(await screen.findByTestId('control-unarchive-1')).toBeInTheDocument();
@@ -1091,7 +1091,7 @@ describe('RBAC UI gating', () => {
         await renderWithRoute('/controls');
 
         await screen.findByText('Archived Control');
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByTestId('controls-lifecycle-filter-trigger'));
         await uiUser.click(screen.getByTestId('controls-lifecycle-filter-option-archived'));
         expect(screen.queryByTestId('control-unarchive-1')).not.toBeInTheDocument();

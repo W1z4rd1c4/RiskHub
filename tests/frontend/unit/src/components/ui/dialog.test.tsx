@@ -56,7 +56,7 @@ function V2Dialog({
 }
 
 async function openDialog(ui: ReactNode) {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderWithoutProviders(<>{ui}</>);
     const launch = screen.getByRole('button', { name: 'launch' });
     launch.focus();
@@ -234,7 +234,7 @@ describe('DialogShell v2 — close guards (PG-22)', () => {
                 </>
             );
         }
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<InitialFocusDialog />);
         await user.click(screen.getByRole('button', { name: 'launch' }));
         const dialog = await screen.findByRole('alertdialog', { name: 'Confirm' });

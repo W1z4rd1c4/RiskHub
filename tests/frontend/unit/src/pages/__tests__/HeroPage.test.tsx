@@ -39,7 +39,7 @@ describe('HeroPage (DS-24, AX-15, D14)', () => {
 
         const access = screen.getByRole('button', { name: 'Access Platform' });
         expect(access).toHaveClass('bg-accent');
-        await userEvent.setup().click(access);
+        await userEvent.setup({ delay: null }).click(access);
 
         expect(await screen.findByText('Dashboard home')).toBeInTheDocument();
     });

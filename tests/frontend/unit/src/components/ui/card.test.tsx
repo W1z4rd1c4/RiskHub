@@ -9,7 +9,6 @@ import {
     CardFooter,
     CardHeader,
     CardTitle,
-    MotionCard,
     SECTION_TITLE_CLASS,
     cardClassName,
 } from '@/components/ui/card';
@@ -93,32 +92,18 @@ describe('Card', () => {
         expect(cardClassName().split(/\s+/)).not.toContain('glass-card');
     });
 
-    it('renders MotionCard as the Card element itself, consuming the motion props', () => {
-        renderWithoutProviders(
-            <MotionCard as="section" aria-label="Animated section" padding="compact" initial={{ opacity: 1, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-                Body
-            </MotionCard>,
-        );
-        const section = screen.getByRole('region', { name: 'Animated section' });
-        expect(section).toHaveTextContent('Body');
-        expect(section).toHaveClass('glass', 'p-4');
-        expect(section).not.toHaveAttribute('initial');
-        expect(section).not.toHaveAttribute('animate');
-        expect(section.parentElement?.tagName).not.toBe('SECTION');
-    });
-
-    it('marks every card surface with data-slot="card" and names MotionCard for DevTools (#188 C1-g1, C1-S4)', () => {
+    it('marks every card surface with data-slot="card" and names Card for DevTools (#188 C1-g1, C1-S4)', () => {
         renderWithoutProviders(
             <>
                 <Card data-testid="plain">Plain</Card>
                 <Card as="button" data-testid="action">Action</Card>
-                <MotionCard data-testid="motion" initial={false}>Motion</MotionCard>
+                <Card as="section" aria-label="Section card" data-testid="section" padding="compact">Section</Card>
             </>,
         );
-        for (const testId of ['plain', 'action', 'motion']) {
+        for (const testId of ['plain', 'action', 'section']) {
             expect(screen.getByTestId(testId)).toHaveAttribute('data-slot', 'card');
         }
-        expect(MotionCard.displayName).toBe('MotionCard');
+        expect(Card.displayName).toBe('Card');
     });
 });
 

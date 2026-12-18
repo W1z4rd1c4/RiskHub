@@ -9,6 +9,7 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "playwright.notifications.config.ts",
+    "playwright.plugin.config.ts",
     "../tests/frontend/unit/vitest.config.ts",
     "../tests/frontend/e2e/playwright.config.ts"
   ]

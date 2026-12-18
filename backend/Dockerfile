@@ -92,6 +92,11 @@ COPY --chown=riskhub:riskhub app ./app
 COPY --chown=riskhub:riskhub alembic ./alembic
 COPY --chown=riskhub:riskhub alembic.ini ./alembic.ini
 
+# The release build stamps the source commit. An unstamped development
+# image remains a working core install without a production plugin.
+ARG RISKHUB_CANDIDATE=""
+RUN printf '%s\n' "$RISKHUB_CANDIDATE" > /app/app/integrations/mcp/candidate.txt
+
 # Docker initializes an empty named volume from this directory.
 RUN find /app -name '.DS_Store' -delete && mkdir -p /app/logs && \
     chown riskhub:riskhub /app/logs && chmod 0750 /app/logs
@@ -105,11 +110,12 @@ ENV PATH=/home/riskhub/.local/bin:$PATH
 # Environment variables
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    APP_ENV=production
+    APP_ENV=production \
+    WEB_CONCURRENCY=4
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD python -c "import sys; from urllib.request import urlopen; sys.exit(0 if urlopen('http://localhost:8000/api/v1/livez', timeout=5).status == 200 else 1)"
+    CMD ["python", "-c", "import json, os, sys\nfrom urllib.parse import urlparse\nfrom urllib.request import Request, urlopen\nr = os.getenv('ALLOWED_HOSTS', '').strip()\ntry:\n    hs = json.loads(r) if r.startswith('[') else ([p.strip() for p in r.split(',')] if r else [])\nexcept ValueError:\n    hs = []\nh = next((str(x).strip() for x in (hs if isinstance(hs, list) else [hs]) if str(x).strip() and '*' not in str(x)), '') or (urlparse(os.getenv('PUBLIC_URL', '').strip()).hostname or '')\nh = f'[{h}]' if h.count(':') > 1 and not h.startswith('[') else h\nsys.exit(0 if (urlopen(Request('http://localhost:8000/api/v1/livez', headers={'Host': h}), timeout=5).status == 200 if h else urlopen('http://localhost:8000/api/v1/livez', timeout=5).status == 200) else 1)"]
 
 # Expose port
 EXPOSE 8000

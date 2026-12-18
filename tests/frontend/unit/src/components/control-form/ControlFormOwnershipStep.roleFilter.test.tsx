@@ -49,7 +49,7 @@ function Harness({ handleInputChange }: { handleInputChange: (field: keyof Contr
 
 describe('ControlFormOwnershipStep role filter', () => {
     it('is a named segmented group that keeps the one-match / many-match owner behaviour', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const handleInputChange = vi.fn<(field: keyof Control, value: unknown) => void>();
         renderWithoutProviders(<Harness handleInputChange={handleInputChange} />);
 

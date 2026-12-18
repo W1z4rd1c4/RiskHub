@@ -4,7 +4,7 @@ import hashlib
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 from starlette.responses import Response
@@ -102,6 +102,30 @@ async def refresh_session(
     if locked_user is None:
         return _refresh_unauthorized_response("Session revoked", settings)
     user = locked_user
+    locked_refresh_row = (
+        await db.execute(
+            select(RefreshToken)
+            .where(RefreshToken.id == refresh_row.id)
+            .where(RefreshToken.user_id == user_id)
+            .where(RefreshToken.jti == jti)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if locked_refresh_row is None:
+        return _refresh_unauthorized_response("Refresh session not found", settings)
+    if locked_refresh_row.revoked_at is not None:
+        if locked_refresh_row.revoked_reason == "rotated" and locked_refresh_row.replaced_by_jti is not None:
+            logger.info(
+                "refresh_concurrent_rotation_lost",
+                user_id=user.id,
+                refresh_token_id=locked_refresh_row.id,
+            )
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Refresh session not found"},
+            )
+        return _refresh_unauthorized_response("Refresh session not found", settings)
+    refresh_row = locked_refresh_row
     local_context = None
     if native_identity_selected(settings):
         from app.services._local_auth.sessions import validate_native_session
@@ -169,6 +193,19 @@ async def refresh_session(
         )
     )
     if int(getattr(rotate_result, "rowcount", 0) or 0) != 1:
+        reread = (
+            await db.execute(
+                select(RefreshToken)
+                .where(RefreshToken.id == refresh_row.id)
+                .where(RefreshToken.user_id == user_id)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        if reread is not None and reread.revoked_reason == "rotated" and reread.replaced_by_jti is not None:
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"detail": "Refresh session not found"},
+            )
         return _refresh_unauthorized_response("Refresh session not found", settings)
 
     await _issue_refresh_session(

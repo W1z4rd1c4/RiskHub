@@ -11,6 +11,7 @@ from app.core.email import email_equals
 from app.core.identity_policy import can_authenticate_user
 from app.core.local_session import native_identity_selected
 from app.core.logging import get_logger
+from app.core.password_policy import run_password_work
 from app.core.security import verify_password_or_dummy
 from app.core.user_query_options import user_selectinload_options
 from app.db.session import get_db
@@ -19,6 +20,7 @@ from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.local_auth import LocalAuthChallenge
 from app.services._auth_session_workflow import commit_failed_password_login, commit_successful_password_login
 from app.services._auth_session_workflow.authority import lock_session_user
+from app.services._auth_session_workflow.transactions import release_clean_read_transaction
 from app.services._local_auth.common import atomic_local_work, commit_local
 from app.services._local_auth.factors import CompletedLocalAuthentication, begin_password_login
 from app.services.account_lockout_service import AccountLockoutBackendError
@@ -130,11 +132,14 @@ async def login(
         .where(email_equals(User.email, credentials.email))
     )
     user = result.scalar_one_or_none()
+    user_id = user.id if user else None
     verified_version = user.token_version if user else None
     verified_hash = user.hashed_password if user else None
-    password_valid = verify_password_or_dummy(credentials.password, user.hashed_password if user else None)
+    can_auth = can_authenticate_user(user, settings=settings) if user else False
+    await release_clean_read_transaction(db, boundary="password_login_read")
+    password_valid = await run_password_work(lambda: verify_password_or_dummy(credentials.password, verified_hash))
 
-    if not user or not password_valid:
+    if user_id is None or not password_valid:
         # Track failed attempt
         is_now_locked = (
             await _run_lockout_operation(
@@ -162,7 +167,7 @@ async def login(
         await commit_failed_password_login(db)
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    if not can_authenticate_user(user, settings=settings):
+    if not can_auth:
         raise HTTPException(status_code=403, detail="User account is inactive")
 
     # Clear lockout tracking on successful login before issuing tokens.
@@ -173,7 +178,7 @@ async def login(
         fallback=None,
     )
 
-    user = await lock_session_user(db, user_id=user.id)
+    user = await lock_session_user(db, user_id=user_id)
     if (
         user is None
         or not can_authenticate_user(user, settings=settings)

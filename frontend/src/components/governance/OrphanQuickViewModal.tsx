@@ -95,11 +95,13 @@ export function OrphanQuickViewModal({ isOpen, onClose, orphan }: OrphanQuickVie
                         category: asset.derived?.resulting_criticality ?? undefined,
                     });
                 }
+                if (cancelled) return;
                 // Small delay for smooth entry
                 initTimeout = setTimeout(() => {
                     if (!cancelled) setIsInitialized(true);
                 }, 150);
             } catch (err) {
+                if (cancelled) return;
                 logError('Failed to fetch item details:', err);
                 initTimeout = setTimeout(() => {
                     if (!cancelled) setIsInitialized(true);

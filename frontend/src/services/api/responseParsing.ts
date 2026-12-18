@@ -1,8 +1,7 @@
 import { getErrorMessageKey } from '@/i18n/errorMessageKey';
 
 import { ApiClientError, parseErrorMessage } from './apiErrors';
-import type { ApiClientErrorPayload } from './apiTypes';
-import type { z } from './schemas/common';
+import type { ApiClientErrorPayload, SchemaLike, SchemaOutput } from './apiTypes';
 
 const MAX_RAW_MESSAGE_LENGTH = 500;
 
@@ -57,11 +56,11 @@ export async function readResponseBody(response: Response): Promise<ParsedRespon
     }
 }
 
-export function parseBodyWithSchema<S extends z.ZodTypeAny>(
+export function parseBodyWithSchema<S extends SchemaLike>(
     body: ParsedResponseBody,
     schema: S,
     status?: number,
-): z.infer<S> {
+): SchemaOutput<S> {
     if (body.hasBody && !body.isJson) {
         throw invalidResponseError(
             `Expected JSON response body but received non-JSON content: ${body.text}`,
@@ -77,7 +76,7 @@ export function parseBodyWithSchema<S extends z.ZodTypeAny>(
             status,
         );
     }
-    return parsed.data;
+    return parsed.data as SchemaOutput<S>;
 }
 
 export function extractErrorCode(errorData: unknown): string | undefined {

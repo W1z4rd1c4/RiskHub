@@ -20,6 +20,7 @@ from __future__ import annotations
 import ast
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from tests.backend.pytest._app_targets import app_module
 from ._registry_policy import load_architecture_registry
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
+_REPO_ROOT_RESOLVED = _REPO_ROOT.resolve()
 _DECLARATIONS = frozenset({"CALLER_EXPORTS", "CALLER_ROLES", "CALLER_FACADES"})
 REQUIRED_PACKAGES = Path(__file__).with_name("_private_api_required_packages.toml")
 PENDING_DECLARATIONS = Path(__file__).with_name("_private_api_pending_declarations.toml")
@@ -113,18 +115,11 @@ def _declaration_bindings(tree: ast.Module) -> list[ast.AST]:
     return found
 
 
-def declared_packages(root: Path) -> tuple[str, ...]:
-    """Every top-level private service package whose initializer declares its caller names.
-
-    Discovery replaces a hand-maintained package list. Every module under
-    `backend/app` is read, and discovery fails closed: a declaration anywhere else
-    than a top-level `app/services/_*` package initializer, or one that is not a
-    plain top-level literal assignment, is an error.
-    """
+def _compute_declared_packages(root: Path) -> tuple[str, ...]:
     services = root / "backend" / "app" / "services"
     assert services.is_dir(), f"private API services root missing: {services}"
     found = []
-    for path in sorted(services.parent.rglob("*.py")):
+    for path in sorted(services.parent.rglob("*.py", recurse_symlinks=True)):
         if "__pycache__" in path.parts:
             continue
         source = path.read_text(encoding="utf-8")
@@ -151,6 +146,24 @@ def declared_packages(root: Path) -> tuple[str, ...]:
         )
         found.append("app.services." + path.parent.name)
     return tuple(found)
+
+
+@lru_cache(maxsize=1)
+def _cached_repo_declared_packages() -> tuple[str, ...]:
+    return _compute_declared_packages(_REPO_ROOT)
+
+
+def declared_packages(root: Path) -> tuple[str, ...]:
+    """Every top-level private service package whose initializer declares its caller names.
+
+    Discovery replaces a hand-maintained package list. Every module under
+    `backend/app` is read, and discovery fails closed: a declaration anywhere else
+    than a top-level `app/services/_*` package initializer, or one that is not a
+    plain top-level literal assignment, is an error.
+    """
+    if root.resolve() == _REPO_ROOT_RESOLVED:
+        return _cached_repo_declared_packages()
+    return _compute_declared_packages(root)
 
 
 def _package_names(values: object, label: str) -> tuple[str, ...]:
@@ -250,7 +263,7 @@ def declaration_registry_drift(
     return {kind: entries for kind, entries in drift.items() if entries}
 
 
-def load_surfaces(root: Path) -> tuple[Surface, ...]:
+def _compute_load_surfaces(root: Path) -> tuple[Surface, ...]:
     result = []
     for package in declared_packages(root):
         path = root / "backend" / Path(*package.split(".")) / "__init__.py"
@@ -295,6 +308,17 @@ def load_surfaces(root: Path) -> tuple[Surface, ...]:
     return tuple(result)
 
 
+@lru_cache(maxsize=1)
+def _cached_repo_surfaces() -> tuple[Surface, ...]:
+    return _compute_load_surfaces(_REPO_ROOT)
+
+
+def load_surfaces(root: Path) -> tuple[Surface, ...]:
+    if root.resolve() == _REPO_ROOT_RESOLVED:
+        return _cached_repo_surfaces()
+    return _compute_load_surfaces(root)
+
+
 def _stable_literal_maps(tree: ast.Module, parents: dict[ast.AST, ast.AST]) -> dict[str, dict]:
     """Infer only literal maps whose references stay within supported read-only forms.
 
@@ -312,38 +336,51 @@ def _stable_literal_maps(tree: ast.Module, parents: dict[ast.AST, ast.AST]) -> d
         for target in statement.targets:
             if isinstance(target, ast.Name):
                 candidates[target.id] = (target, value)
-    list_is_shadowed = any(
-        (isinstance(node, ast.Name) and node.id == "list" and isinstance(node.ctx, ast.Store))
-        or (isinstance(node, ast.arg) and node.arg == "list")
-        or (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == "list")
-        or (isinstance(node, ast.alias) and (node.asname or node.name.split(".")[0]) == "list")
-        for node in ast.walk(tree)
-    )
-    result = {}
-    for name, (declaration, value) in candidates.items():
-        stable = True
-        for node in ast.walk(tree):
-            if isinstance(node, ast.arg) and node.arg == name:
-                stable = False
-            if not isinstance(node, ast.Name) or node.id != name or node is declaration:
-                continue
-            owner = parents.get(node)
-            if not isinstance(node.ctx, ast.Load):
-                stable = False
-            elif isinstance(owner, ast.Subscript) and owner.value is node:
-                stable = stable and isinstance(owner.ctx, ast.Load)
-            elif isinstance(owner, ast.Compare) and node in owner.comparators:
-                stable = stable and all(isinstance(op, (ast.In, ast.NotIn)) for op in owner.ops)
-            elif isinstance(owner, ast.Call) and isinstance(owner.func, ast.Name) and owner.func.id == "list":
-                # __all__ = list(_EXPORTS) is the supported metadata projection.
-                stable = stable and len(owner.args) == 1 and not owner.keywords and not list_is_shadowed
+    if not candidates:
+        return {}
+    list_is_shadowed = False
+    stable_flags = {name: True for name in candidates}
+    uses_list_projection: set[str] = set()
+    for node in ast.walk(tree):
+        if (
+            (isinstance(node, ast.Name) and node.id == "list" and isinstance(node.ctx, ast.Store))
+            or (isinstance(node, ast.arg) and node.arg == "list")
+            or (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == "list")
+            or (isinstance(node, ast.alias) and (node.asname or node.name.split(".")[0]) == "list")
+        ):
+            list_is_shadowed = True
+        if isinstance(node, ast.arg) and node.arg in candidates:
+            stable_flags[node.arg] = False
+        if not isinstance(node, ast.Name) or node.id not in candidates:
+            continue
+        name = node.id
+        declaration, _ = candidates[name]
+        if node is declaration or not stable_flags[name]:
+            continue
+        owner = parents.get(node)
+        if not isinstance(node.ctx, ast.Load):
+            stable_flags[name] = False
+        elif isinstance(owner, ast.Subscript) and owner.value is node:
+            if not isinstance(owner.ctx, ast.Load):
+                stable_flags[name] = False
+        elif isinstance(owner, ast.Compare) and node in owner.comparators:
+            if not all(isinstance(op, (ast.In, ast.NotIn)) for op in owner.ops):
+                stable_flags[name] = False
+        elif isinstance(owner, ast.Call) and isinstance(owner.func, ast.Name) and owner.func.id == "list":
+            # __all__ = list(_EXPORTS) is the supported metadata projection.
+            if len(owner.args) == 1 and not owner.keywords:
+                uses_list_projection.add(name)
             else:
-                # Namespace aliasing, methods, argument escape, and unsupported
-                # access cannot supply a trusted finite dynamic-import target set.
-                stable = False
-        if stable:
-            result[name] = value
-    return result
+                stable_flags[name] = False
+        else:
+            # Namespace aliasing, methods, argument escape, and unsupported
+            # access cannot supply a trusted finite dynamic-import target set.
+            stable_flags[name] = False
+    return {
+        name: value
+        for name, (_, value) in candidates.items()
+        if stable_flags[name] and not (list_is_shadowed and name in uses_list_projection)
+    }
 
 
 def _single_unconditional_targets(tree: ast.Module, parents: dict[ast.AST, ast.AST]) -> set[ast.Name]:
@@ -433,7 +470,13 @@ def violations(
     found: list[str] = []
     parent = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     literal_maps = _stable_literal_maps(tree, parent)
-    inferable_targets = _single_unconditional_targets(tree, parent)
+    inferable_targets = _single_unconditional_targets(tree, parent) if literal_maps else set()
+    active_prefixes = tuple(
+        (prefix, prefix + ".", surface)
+        for surface in surfaces
+        if not surface.internal(caller)
+        for prefix in (surface.package, *surface.facades)
+    )
 
     class Visitor(ast.NodeVisitor):
         def __init__(self) -> None:
@@ -443,13 +486,9 @@ def violations(
             }
 
         def controlled(self, name: str | None) -> bool:
-            return bool(name) and any(
-                not surface.internal(caller)
-                and any(
-                    name == prefix or name.startswith(prefix + ".") for prefix in (surface.package, *surface.facades)
-                )
-                for surface in surfaces
-            )
+            if not name or not name.startswith("app.services."):
+                return False
+            return any(name == prefix or name.startswith(prefix_dot) for prefix, prefix_dot, _ in active_prefixes)
 
         def bind(self, local: str, target: str | None) -> None:
             self.string_targets.pop(local, None)
@@ -474,21 +513,18 @@ def violations(
             return None
 
         def check(self, name: str, node: ast.AST, *, namespace_ok: bool = False) -> None:
-            if (caller, name) in exceptions:
+            if not name.startswith("app.services.") or (caller, name) in exceptions:
                 return
-            for surface in surfaces:
-                if surface.internal(caller):
-                    continue
-                for prefix in (surface.package, *surface.facades):
-                    if name == prefix:
-                        if not namespace_ok:
-                            found.append(f"private API {caller}:{node.lineno}: escaped namespace {name}")
-                    elif name.startswith(prefix + "."):
-                        member = name[len(prefix) + 1 :]
-                        # An exported value may have attributes; implementation submodules are not exports.
-                        public_name = member.split(".")[0]
-                        if surface.role(caller) not in surface.exports.get(public_name, ()):
-                            found.append(f"private API {caller}:{node.lineno}: forbidden {name}")
+            for prefix, prefix_dot, surface in active_prefixes:
+                if name == prefix:
+                    if not namespace_ok:
+                        found.append(f"private API {caller}:{node.lineno}: escaped namespace {name}")
+                elif name.startswith(prefix_dot):
+                    member = name[len(prefix_dot) :]
+                    # An exported value may have attributes; implementation submodules are not exports.
+                    public_name = member.split(".")[0]
+                    if surface.role(caller) not in surface.exports.get(public_name, ()):
+                        found.append(f"private API {caller}:{node.lineno}: forbidden {name}")
 
         def visit_Import(self, node: ast.Import) -> None:
             for alias in node.names:
@@ -735,23 +771,37 @@ def violations(
 SCANNED_FOLDERS = ("backend/app", "backend/scripts", "scripts")
 
 
+def _compute_production_modules(root: Path) -> tuple[tuple[str, Path], ...]:
+    modules: list[tuple[str, Path]] = []
+    for relative in SCANNED_FOLDERS:
+        folder = root / relative
+        assert folder.is_dir(), f"private API scan folder missing: {folder}"
+        for path in sorted(folder.rglob("*.py", recurse_symlinks=True)):
+            if "__pycache__" in path.parts:
+                continue
+            base = root / "backend" if path.is_relative_to(root / "backend") else root
+            parts = path.relative_to(base).with_suffix("").parts
+            modules.append((".".join(parts[:-1] if path.name == "__init__.py" else parts), path))
+    return tuple(modules)
+
+
+@lru_cache(maxsize=1)
+def _cached_repo_production_modules() -> tuple[tuple[str, Path], ...]:
+    return _compute_production_modules(_REPO_ROOT)
+
+
 def production_modules(root: Path) -> list[tuple[str, Path]]:
     """(dotted module name, path) for every production module under the scanned folders of `root`.
 
     Sandboxed move proofs pass their copied tree as `root`; it must contain every
     scanned folder, so a missing copy cannot shrink the scan.
     """
-    modules = []
-    for relative in SCANNED_FOLDERS:
-        folder = root / relative
-        assert folder.is_dir(), f"private API scan folder missing: {folder}"
-        for path in sorted(folder.rglob("*.py")):
-            if "__pycache__" in path.parts:
-                continue
-            base = root / "backend" if path.is_relative_to(root / "backend") else root
-            parts = path.relative_to(base).with_suffix("").parts
-            modules.append((".".join(parts[:-1] if path.name == "__init__.py" else parts), path))
-    return modules
+    if root.resolve() == _REPO_ROOT_RESOLVED:
+        return list(_cached_repo_production_modules())
+    return list(_compute_production_modules(root))
+
+
+_REPO_FILE_VIOLATIONS_CACHE: dict[tuple[str, bool, frozenset[tuple[str, str]], Path], tuple[str, ...]] = {}
 
 
 def caller_violations(
@@ -762,13 +812,95 @@ def caller_violations(
 ) -> list[str]:
     """The repository-wide caller scan: every production module under `root` against the declarations."""
     surfaces = load_surfaces(root) if surfaces is None else surfaces
-    return [
-        error
-        for caller, path in production_modules(root)
-        for error in violations(
-            path.read_text(), caller, surfaces, is_package=path.name == "__init__.py", exceptions=exceptions
-        )
-    ]
+    matches_repo_surfaces = surfaces == _cached_repo_surfaces()
+    errors: list[str] = []
+    for caller, path in production_modules(root):
+        is_pkg = path.name == "__init__.py"
+        if matches_repo_surfaces:
+            resolved = path.resolve()
+            if resolved.is_relative_to(_REPO_ROOT_RESOLVED):
+                key = (caller, is_pkg, exceptions, resolved)
+                cached = _REPO_FILE_VIOLATIONS_CACHE.get(key)
+                if cached is None:
+                    cached = tuple(
+                        violations(path.read_text(), caller, surfaces, is_package=is_pkg, exceptions=exceptions)
+                    )
+                    _REPO_FILE_VIOLATIONS_CACHE[key] = cached
+                errors.extend(cached)
+                continue
+        errors.extend(violations(path.read_text(), caller, surfaces, is_package=is_pkg, exceptions=exceptions))
+    return errors
+
+
+_OVERLAY_SKIP_NAMES = frozenset({"__pycache__", "results", "node_modules", ".venv"})
+
+
+def overlay_move_sandbox(
+    root: Path,
+    sandbox: Path,
+    package: str,
+    *,
+    include_scanned_folders: bool = False,
+    include_tests: bool = False,
+    copy_files: tuple[str, ...] = (),
+) -> None:
+    """Build a symlink-overlay sandbox copying only ``package`` and ``copy_files``.
+
+    Unchanged directories and files are symlinked to ``root`` so move proofs do not
+    recursively duplicate ``tests/`` or unrelated ``backend/app/`` packages while
+    keeping all mutations inside ``sandbox``.
+    """
+    import shutil
+
+    package_rel = Path("backend", *package.split("."))
+    copied_files = {Path(rel) for rel in copy_files}
+    if include_tests:
+        copied_files.add(Path("tests/backend/pytest/conftest.py"))
+
+    real_dirs: set[Path] = set()
+    for target in (package_rel, *copied_files):
+        parent = target.parent
+        while parent != Path("."):
+            real_dirs.add(parent)
+            parent = parent.parent
+
+    def _populate_dir(rel_dir: Path) -> None:
+        source_dir = root / rel_dir
+        dest_dir = sandbox / rel_dir
+        if rel_dir == package_rel:
+            shutil.copytree(source_dir, dest_dir, ignore=shutil.ignore_patterns("__pycache__"))
+            return
+        if rel_dir not in real_dirs:
+            dest_dir.parent.mkdir(parents=True, exist_ok=True)
+            dest_dir.symlink_to(source_dir)
+            return
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        for entry in sorted(source_dir.iterdir()):
+            if entry.name in _OVERLAY_SKIP_NAMES:
+                continue
+            child_rel = rel_dir / entry.name
+            if child_rel == package_rel:
+                shutil.copytree(entry, sandbox / child_rel, ignore=shutil.ignore_patterns("__pycache__"))
+            elif child_rel in copied_files:
+                shutil.copy2(entry, sandbox / child_rel)
+            elif child_rel in real_dirs:
+                _populate_dir(child_rel)
+            else:
+                (sandbox / child_rel).symlink_to(entry)
+
+    roots: list[Path] = [Path("backend/app")]
+    if include_scanned_folders:
+        roots.extend(Path(rel) for rel in SCANNED_FOLDERS if rel != "backend/app")
+    if include_tests:
+        roots.append(Path("tests"))
+        (sandbox / "backend").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / "backend/pytest.ini", sandbox / "backend/pytest.ini")
+        alembic_ini = root / "backend/alembic.ini"
+        if alembic_ini.is_file():
+            (sandbox / "backend/alembic.ini").symlink_to(alembic_ini)
+
+    for top in roots:
+        _populate_dir(top)
 
 
 def copy_scanned_folders(root: Path, sandbox: Path) -> None:

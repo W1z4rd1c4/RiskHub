@@ -73,7 +73,7 @@ describe('ControlDetailOverviewTab linked-risk controls', () => {
     });
 
     it('renders active and archived risks as native buttons and forwards their ids', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRiskClick = vi.fn();
 
         renderOverview(onRiskClick);

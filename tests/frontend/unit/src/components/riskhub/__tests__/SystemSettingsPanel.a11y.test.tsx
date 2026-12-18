@@ -88,7 +88,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('renders the boolean setting as a named switch with on/off state', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPanel();
 
         const toggle = await screen.findByRole('switch', { name: 'Require dual approval' });
@@ -105,7 +105,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('renders a settings load failure as an error with retry (DS-17, GAP-C-11)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
         vi.mocked(riskHubApi.getAllConfig)
             .mockRejectedValueOnce(new Error('offline'))
@@ -135,7 +135,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('groups integer digits in the UI language and saves the raw number (PG-38)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.updateConfig).mockResolvedValue({} as never);
         renderPanel();
 
@@ -151,7 +151,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('names each Save button after its setting and saves that setting', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.updateConfig).mockResolvedValue({} as never);
         renderPanel();
 
@@ -192,7 +192,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('announces a failed save next to the setting and keeps the edit (AX-05)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.updateConfig).mockRejectedValue(new Error('offline'));
         renderPanel();
 
@@ -230,6 +230,8 @@ it.each(['medium_risk_min_net_score', 'high_risk_min_net_score', 'critical_risk_
     await userEvent.clear(input); await userEvent.type(input,'13');
     await userEvent.click(screen.getByRole('button',{name:'admin:system_settings.save_named:Configured threshold'}));
     await waitFor(()=>expect(invalidate).toHaveBeenCalledWith({queryKey:['dashboardOverview']}));
+    expect(invalidate).toHaveBeenCalledWith({queryKey: ['dashboardCommitteeSummary']});
+    expect(invalidate).toHaveBeenCalledWith({queryKey: ['ictRegister', 'committee']});
     expect(invalidate).toHaveBeenCalledWith({queryKey: ['riskHub','thresholds','public']});
 });
 
@@ -248,7 +250,268 @@ it.each([false,true])('does not invalidate capability populations for failed thr
     if(failure) await screen.findByRole('alert');
     else await waitFor(()=>expect(invalidate).toHaveBeenCalled());
     expect(invalidate).not.toHaveBeenCalledWith({queryKey:['dashboardOverview']});
+    expect(invalidate).not.toHaveBeenCalledWith({queryKey:['dashboardCommitteeSummary']});
+    expect(invalidate).not.toHaveBeenCalledWith({queryKey:['ictRegister','committee']});
     expect(invalidate).not.toHaveBeenCalledWith({queryKey:['riskHub','thresholds','public']});
     if(failure) expect(invalidate).not.toHaveBeenCalled();
     expect(input).toHaveValue('13');
+});
+
+describe('SystemSettingsPanel state and save hygiene', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('syncs untouched local inputs when refetched server config updates without showing a stale Save button', async () => {
+        vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
+        vi.mocked(riskHubApi.getAllConfig)
+            .mockResolvedValueOnce({
+                approvals: [config({ id: 2, key: 'approval_sla_days', value: '5', value_type: 'int', display_name: 'Approval SLA days' })],
+            })
+            .mockResolvedValueOnce({
+                approvals: [config({ id: 2, key: 'approval_sla_days', value: '12', value_type: 'int', display_name: 'Approval SLA days' })],
+            });
+        const queryClient = createTestQueryClient();
+        render(
+            <QueryClientProvider client={queryClient}>
+                <FeedbackProvider>
+                    <SystemSettingsPanel />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+
+        const { riskHubKeys } = await import('@/lib/queryKeys');
+        const input = await screen.findByRole('textbox', { name: 'Approval SLA days' });
+        expect(input).toHaveValue('5');
+
+        await queryClient.invalidateQueries({ queryKey: riskHubKeys.globalConfig() });
+
+        await waitFor(() => expect(input).toHaveValue('12'));
+        expect(screen.queryByRole('button', { name: 'admin:system_settings.save_named:Approval SLA days' })).not.toBeInTheDocument();
+    });
+
+    it('renders cleared integer inputs as empty and disables Save until digits are entered', async () => {
+        const user = userEvent.setup({ delay: null });
+        renderPanel();
+
+        const slaInput = await screen.findByRole('textbox', { name: 'Approval SLA days' });
+        await user.clear(slaInput);
+
+        expect(slaInput).toHaveValue('');
+        const saveButton = screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval SLA days' });
+        expect(saveButton).toBeDisabled();
+        expect(riskHubApi.updateConfig).not.toHaveBeenCalled();
+
+        await user.type(slaInput, '9');
+        expect(slaInput).toHaveValue('9');
+        expect(saveButton).toBeEnabled();
+    });
+
+    it('clears a stale save error alert once the user edits the setting', async () => {
+        const user = userEvent.setup({ delay: null });
+        vi.mocked(riskHubApi.updateConfig).mockRejectedValueOnce(new Error('invalid'));
+        renderPanel();
+
+        const mailbox = await screen.findByRole('textbox', { name: 'Approval mailbox' });
+        await user.clear(mailbox);
+        await user.type(mailbox, 'bad@example.test');
+        await user.click(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('unknown');
+
+        await user.type(mailbox, '.cz');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('disables the input while saving is in flight and handles unmount before settlement safely', async () => {
+        const user = userEvent.setup({ delay: null });
+        let rejectSave!: (reason?: unknown) => void;
+        vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
+        vi.mocked(riskHubApi.getAllConfig).mockResolvedValue({
+            approvals: [config({ id: 3, key: 'approval_mailbox', value: 'risk@example.test', display_name: 'Approval mailbox' })],
+        });
+        vi.mocked(riskHubApi.updateConfig).mockImplementation(
+            () => new Promise((_, reject) => { rejectSave = reject; }),
+        );
+
+        const view = render(
+            <QueryClientProvider client={createTestQueryClient()}>
+                <FeedbackProvider>
+                    <SystemSettingsPanel />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+
+        const mailbox = await screen.findByRole('textbox', { name: 'Approval mailbox' });
+        await user.clear(mailbox);
+        await user.type(mailbox, 'ops@example.test');
+        await user.click(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' }));
+
+        expect(mailbox).toBeDisabled();
+        view.unmount();
+        rejectSave(new Error('unmounted'));
+        await Promise.resolve();
+    });
+
+    it('resyncs the input to a server-normalized value when refetch runs inside onSave', async () => {
+        const user = userEvent.setup({ delay: null });
+        vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
+        vi.mocked(riskHubApi.getAllConfig)
+            .mockResolvedValueOnce({
+                approvals: [config({ id: 3, key: 'approval_mailbox', value: 'risk@example.test', display_name: 'Approval mailbox' })],
+            })
+            .mockResolvedValueOnce({
+                approvals: [config({ id: 3, key: 'approval_mailbox', value: 'ops@example.test', display_name: 'Approval mailbox' })],
+            });
+        vi.mocked(riskHubApi.updateConfig).mockResolvedValueOnce({} as never);
+
+        render(
+            <QueryClientProvider client={createTestQueryClient()}>
+                <FeedbackProvider>
+                    <SystemSettingsPanel />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+
+        const mailbox = await screen.findByRole('textbox', { name: 'Approval mailbox' });
+        await user.clear(mailbox);
+        await user.type(mailbox, '  OPS@example.test  ');
+        await user.click(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' }));
+
+        await waitFor(() => {
+            expect(riskHubApi.updateConfig).toHaveBeenCalledWith('approval_mailbox', '  OPS@example.test  ');
+        });
+        await waitFor(() => expect(mailbox).toHaveValue('ops@example.test'));
+        expect(screen.queryByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' })).not.toBeInTheDocument();
+    });
+
+    it('resets lastSavedValueRef on failed save so a later refetch does not clobber the user draft', async () => {
+        const user = userEvent.setup({ delay: null });
+        vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
+        vi.mocked(riskHubApi.getAllConfig)
+            .mockResolvedValueOnce({
+                approvals: [config({ id: 3, key: 'approval_mailbox', value: 'risk@example.test', display_name: 'Approval mailbox' })],
+            })
+            .mockResolvedValueOnce({
+                approvals: [config({ id: 3, key: 'approval_mailbox', value: 'other@example.test', display_name: 'Approval mailbox' })],
+            });
+        vi.mocked(riskHubApi.updateConfig).mockRejectedValueOnce(new Error('invalid'));
+
+        const queryClient = createTestQueryClient();
+        render(
+            <QueryClientProvider client={queryClient}>
+                <FeedbackProvider>
+                    <SystemSettingsPanel />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+
+        const mailbox = await screen.findByRole('textbox', { name: 'Approval mailbox' });
+        await user.clear(mailbox);
+        await user.type(mailbox, 'draft@example.test');
+        await user.click(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('unknown');
+
+        const { riskHubKeys } = await import('@/lib/queryKeys');
+        await queryClient.invalidateQueries({ queryKey: riskHubKeys.globalConfig() });
+        await waitFor(() => expect(riskHubApi.getAllConfig).toHaveBeenCalledTimes(2));
+
+        expect(mailbox).toHaveValue('draft@example.test');
+        expect(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' })).toBeEnabled();
+    });
+
+    it('preserves 22+ digit pasted integer strings without scientific-notation corruption', async () => {
+        const user = userEvent.setup({ delay: null });
+        vi.mocked(riskHubApi.updateConfig).mockResolvedValueOnce({} as never);
+        renderPanel();
+
+        const limit = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Approval amount limit' });
+        await user.clear(limit);
+        await user.click(limit);
+        await user.paste('001234567890123456789012');
+
+        expect(limit).toHaveValue('1234567890123456789012');
+        expect(limit.value).not.toMatch(/e\+/i);
+
+        await user.click(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval amount limit' }));
+        await waitFor(() => {
+            expect(riskHubApi.updateConfig).toHaveBeenCalledWith('approval_amount_limit', '1234567890123456789012');
+        });
+    });
+
+    it('preserves user draft when a background refetch lands while a failing save is in flight', async () => {
+        const user = userEvent.setup({ delay: null });
+        let rejectSave!: (reason?: unknown) => void;
+        vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
+        vi.mocked(riskHubApi.getAllConfig)
+            .mockResolvedValueOnce({
+                approvals: [config({ id: 3, key: 'approval_mailbox', value: 'A', display_name: 'Approval mailbox' })],
+            })
+            .mockResolvedValueOnce({
+                approvals: [config({ id: 3, key: 'approval_mailbox', value: 'C', display_name: 'Approval mailbox' })],
+            });
+        vi.mocked(riskHubApi.updateConfig).mockImplementationOnce(
+            () => new Promise((_, reject) => { rejectSave = reject; }),
+        );
+
+        const queryClient = createTestQueryClient();
+        render(
+            <QueryClientProvider client={queryClient}>
+                <FeedbackProvider>
+                    <SystemSettingsPanel />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+
+        const mailbox = await screen.findByRole('textbox', { name: 'Approval mailbox' });
+        await user.clear(mailbox);
+        await user.type(mailbox, 'B');
+        await user.click(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' }));
+        expect(mailbox).toBeDisabled();
+
+        // Background refetch resolves with 'C' while updateConfig('approval_mailbox', 'B') is still in flight.
+        const { riskHubKeys } = await import('@/lib/queryKeys');
+        await queryClient.invalidateQueries({ queryKey: riskHubKeys.globalConfig() });
+        await waitFor(() => expect(riskHubApi.getAllConfig).toHaveBeenCalledTimes(2));
+        expect(mailbox).toHaveValue('B');
+
+        // Now the in-flight save rejects: draft 'B' must remain intact with Save enabled.
+        rejectSave(new Error('validation failed'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('unknown');
+        expect(mailbox).toHaveValue('B');
+        expect(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' })).toBeEnabled();
+    });
+
+    it('resyncs the input and hides Save when server normalization returns the prior syncedServerValue', async () => {
+        const user = userEvent.setup({ delay: null });
+        const canonical = config({
+            id: 3,
+            key: 'approval_mailbox',
+            value: 'ops@example.test',
+            display_name: 'Approval mailbox',
+        });
+        vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
+        vi.mocked(riskHubApi.getAllConfig).mockResolvedValue({ approvals: [canonical] });
+        vi.mocked(riskHubApi.updateConfig).mockResolvedValueOnce(canonical);
+
+        render(
+            <QueryClientProvider client={createTestQueryClient()}>
+                <FeedbackProvider>
+                    <SystemSettingsPanel />
+                </FeedbackProvider>
+            </QueryClientProvider>,
+        );
+
+        const mailbox = await screen.findByRole('textbox', { name: 'Approval mailbox' });
+        expect(mailbox).toHaveValue('ops@example.test');
+        await user.clear(mailbox);
+        await user.type(mailbox, '  OPS@example.test  ');
+        await user.click(screen.getByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' }));
+
+        await waitFor(() => {
+            expect(riskHubApi.updateConfig).toHaveBeenCalledWith('approval_mailbox', '  OPS@example.test  ');
+        });
+        await waitFor(() => expect(mailbox).toHaveValue('ops@example.test'));
+        expect(screen.queryByRole('button', { name: 'admin:system_settings.save_named:Approval mailbox' })).not.toBeInTheDocument();
+    });
 });

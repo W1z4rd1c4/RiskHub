@@ -1,5 +1,6 @@
 import type * as MockprocessApiModule from '@/services/processApi';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -70,7 +71,7 @@ describe('useProcessDetailState edit cache', () => {
     });
 
     it('replaces the pre-edit detail snapshot with the saved Process', async () => {
-        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const client = createTestQueryClient();
         const { result } = renderHook(
             () => useProcessDetailState({ mode: 'edit' }),
             { wrapper: createWrapper(client) },

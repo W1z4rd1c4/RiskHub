@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
 from app.core.config import Settings, get_settings
 from app.core.external_identity_policy import require_external_directory
+from app.core.logging import get_logger
 from app.db.session import get_db
 from app.models import User
 from app.models.role import RoleType
+from app.models.user import AccessScope
 from app.schemas.directory import (
     DirectoryImportRequest,
     DirectoryImportResponse,
@@ -23,11 +27,29 @@ from app.services.directory_provider_service import (
 )
 
 router = APIRouter(prefix="/directory")
+logger = get_logger("api.directory")
+
+_SAFE_DIRECTORY_OID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._:@-]{0,254}$")
+
+
+def _validate_directory_oid(oid: str) -> str:
+    if not oid or ".." in oid or not _SAFE_DIRECTORY_OID_RE.fullmatch(oid):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid directory object identifier",
+        )
+    return oid
 
 
 def _require_directory_admin(current_user: User = Depends(deps.get_current_user)) -> User:
-    role_name = getattr(getattr(current_user, "role", None), "name", None)
-    if role_name != RoleType.ADMIN:
+    role = getattr(current_user, "role", None)
+    role_name = getattr(role, "name", None)
+    if (
+        role is None
+        or getattr(role, "is_active", True) is False
+        or role_name != RoleType.ADMIN
+        or getattr(current_user, "access_scope", None) != AccessScope.GLOBAL
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Directory access requires Admin")
     return current_user
 
@@ -44,7 +66,7 @@ def _provider_or_503(settings: Settings) -> DirectoryProviderService:
 async def search_directory_users(
     q: str = Query(..., min_length=1, max_length=200),
     limit: int = Query(25, ge=1, le=100),
-    skip: int = Query(0, ge=0),
+    skip: int = Query(0, ge=0, le=1000),
     current_user: User = Depends(_require_directory_admin),
     settings: Settings = Depends(get_settings),
 ) -> list[DirectoryUserRead]:
@@ -55,7 +77,11 @@ async def search_directory_users(
     except DirectoryProviderUnavailableError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     except DirectoryProviderError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        logger.warning("directory_search_provider_error", error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Directory provider request failed",
+        ) from exc
 
 
 @router.get("/users/{oid}", response_model=DirectoryUserRead)
@@ -65,15 +91,20 @@ async def get_directory_user(
     settings: Settings = Depends(get_settings),
 ) -> DirectoryUserRead:
     del current_user
+    validated_oid = _validate_directory_oid(oid)
     provider = _provider_or_503(settings)
     try:
-        return await provider.get_user(oid)
+        return await provider.get_user(validated_oid)
     except DirectoryUserNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except DirectoryProviderUnavailableError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     except DirectoryProviderError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        logger.warning("directory_lookup_provider_error", error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Directory provider request failed",
+        ) from exc
 
 
 @router.post("/users/{oid}/import", response_model=DirectoryImportResponse)
@@ -84,15 +115,20 @@ async def import_directory_user(
     current_user: User = Depends(_require_directory_admin),
     settings: Settings = Depends(get_settings),
 ) -> DirectoryImportResponse:
+    validated_oid = _validate_directory_oid(oid)
     provider = _provider_or_503(settings)
     try:
-        directory_user = await provider.get_user(oid)
+        directory_user = await provider.get_user(validated_oid)
     except DirectoryUserNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except DirectoryProviderUnavailableError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     except DirectoryProviderError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        logger.warning("directory_import_provider_error", error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Directory provider request failed",
+        ) from exc
 
     outcome = await import_directory_identity(
         db=db,

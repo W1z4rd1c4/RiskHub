@@ -238,4 +238,32 @@ describe('KRIValueModal', () => {
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
+
+    it('clears the 1500ms success auto-close timer when unmounted before it fires', async () => {
+        vi.useFakeTimers();
+        try {
+            recordValueMock.mockResolvedValueOnce(makeKri(makeCapabilities()));
+            const onClose = vi.fn();
+            const onSuccess = vi.fn();
+            const view = renderModal(
+                <KRIValueModal
+                    kri={makeKri(makeCapabilities())}
+                    isOpen
+                    onClose={onClose}
+                    onSuccess={onSuccess}
+                />
+            );
+
+            fireEvent.click(screen.getAllByRole('button', { name: 'value_modal.title' })[0]);
+            await vi.waitFor(() => expect(screen.getByText('value_modal.success_recorded')).toBeInTheDocument());
+
+            view.unmount();
+            vi.advanceTimersByTime(2000);
+
+            expect(onSuccess).not.toHaveBeenCalled();
+            expect(onClose).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

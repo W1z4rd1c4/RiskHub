@@ -99,6 +99,7 @@ async def test_export_controls_historical_date_replays_snapshot_with_evidence_sc
         frequency="monthly",
         risk_level=3,
         status="active",
+        created_at=datetime.now(UTC) - timedelta(days=5),
     )
     db_session.add(control)
     await db_session.flush()

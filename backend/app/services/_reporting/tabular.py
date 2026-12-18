@@ -21,13 +21,32 @@ def _format_export_value(value: object) -> str:
     return str(value)
 
 
+_CSV_LEADING_CONTROL_CHARS = ("\t", "\r", "\n")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@")
+CSV_NO_STORE_HEADERS: dict[str, str] = {
+    "Cache-Control": "no-cache, no-store, must-revalidate",
+    "Pragma": "no-cache",
+}
+
+
+def csv_export_headers(content_disposition: str) -> dict[str, str]:
+    return {
+        "Content-Disposition": content_disposition,
+        **CSV_NO_STORE_HEADERS,
+    }
+
+
 def _sanitize_csv_cell(value: str) -> str:
     """
-    Prevent CSV formula injection by prefixing risky leading characters.
+    Prevent CSV formula injection by prefixing risky leading characters,
+    including leading control characters and formulas preceded by whitespace.
     """
     if not value:
         return value
-    if value[0] in ("=", "+", "-", "@", "\t", "\r"):
+    if value[0] in _CSV_LEADING_CONTROL_CHARS:
+        return f"'{value}"
+    stripped = value.lstrip(" \t\r\n")
+    if stripped and stripped[0] in _CSV_FORMULA_PREFIXES:
         return f"'{value}"
     return value
 
@@ -44,7 +63,7 @@ def generate_tabular_csv(headers: list[str], rows: list[list[object]]) -> bytes:
             return len(chunk)
 
     writer = csv.writer(_Writer())
-    writer.writerow(headers)
+    writer.writerow([_sanitize_csv_cell(_format_export_value(header)) for header in headers])
     for row in rows:
         writer.writerow([_sanitize_csv_cell(_format_export_value(cell)) for cell in row])
 

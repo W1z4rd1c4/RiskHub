@@ -3,11 +3,13 @@
  * Provides reusable login utilities for the demo account picker
  */
 import type { Page } from '@playwright/test';
+import { clearDemoTokenCache } from './api-auth';
 import { waitForPreferencesHydration } from './waitForPreferencesHydration';
 
 export interface LoginOptions {
     retries?: number;
     timeout?: number;
+    baseURL?: string;
 }
 
 /**
@@ -21,12 +23,13 @@ export async function loginAsDemoUser(
     accountName: string,
     options: LoginOptions = {}
 ): Promise<void> {
-    const { retries = 3, timeout = 15000 } = options;
+    const { retries = 3, timeout = 15000, baseURL } = options;
+    const loginUrl = baseURL ? new URL('/login', baseURL).toString() : '/login';
     const allowedPostLoginPaths = new Set(['/', '/dashboard', '/admin', '/risks', '/controls', '/kris', '/settings']);
 
     for (let attempt = 1; attempt <= retries; attempt++) {
         try {
-            await page.goto('/login');
+            await page.goto(loginUrl);
 
             // Wait for the demo account buttons to load
             await page.waitForSelector(`button:has-text("${accountName}")`, { timeout });
@@ -54,11 +57,17 @@ export async function loginAsDemoUser(
  * @param page - Playwright page object
  */
 export async function logout(page: Page): Promise<void> {
-    // Click logout button (has data-testid)
-    await page.click('[data-testid="logout-button"]');
+    try {
+        // Click logout button (has data-testid)
+        await page.click('[data-testid="logout-button"]');
 
-    // Wait for redirect to login page
-    await page.waitForURL(/.*login/, { timeout: 10000 });
+        // Wait for redirect to login page
+        await page.waitForURL(/.*login/, { timeout: 10000 });
+    } finally {
+        // POST /api/v1/auth/logout increments user.token_version in Postgres,
+        // revoking previously minted access tokens for that account.
+        clearDemoTokenCache();
+    }
 }
 
 /**

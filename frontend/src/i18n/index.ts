@@ -1,5 +1,5 @@
-import i18n from 'i18next';
-import type { i18n as I18nInstance } from 'i18next';
+import i18next from 'i18next';
+import type { i18n as I18nInstance, Resource } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
@@ -34,12 +34,82 @@ export const namespaces = [
 
 export type Namespace = typeof namespaces[number];
 
-const localeLoaders = {
-    en: () => import('./locales/en'),
-    cs: () => import('./locales/cs'),
-};
+export const INITIAL_NAMESPACES = ['common', 'auth', 'errorKeys'] as const satisfies readonly Namespace[];
 
-type LocaleModule = Awaited<ReturnType<(typeof localeLoaders)['en']>>;
+export const SHELL_NAMESPACES = ['navigation', 'layout', 'notifications'] as const satisfies readonly Namespace[];
+
+export const PROTECTED_NAMESPACES = [
+    'navigation',
+    'dashboard',
+    'risks',
+    'controls',
+    'kris',
+    'approvals',
+    'settings',
+    'admin',
+    'vendors',
+    'processes',
+    'assets',
+    'threats',
+    'ictRegisterDq',
+    'ictRegisterCommittee',
+    'issues',
+    'notifications',
+    'layout',
+    'evidence',
+] as const satisfies readonly Namespace[];
+
+type NamespaceJsonModule = { default: Record<string, unknown> };
+type NamespaceLoader = () => Promise<NamespaceJsonModule>;
+
+const namespaceLoaders: Record<SupportedLanguage, Record<Namespace, NamespaceLoader>> = {
+    en: {
+        common: () => import('./locales/en/common.json'),
+        navigation: () => import('./locales/en/navigation.json'),
+        dashboard: () => import('./locales/en/dashboard.json'),
+        risks: () => import('./locales/en/risks.json'),
+        controls: () => import('./locales/en/controls.json'),
+        kris: () => import('./locales/en/kris.json'),
+        approvals: () => import('./locales/en/approvals.json'),
+        settings: () => import('./locales/en/settings.json'),
+        admin: () => import('./locales/en/admin.json'),
+        auth: () => import('./locales/en/auth.json'),
+        vendors: () => import('./locales/en/vendors.json'),
+        processes: () => import('./locales/en/processes.json'),
+        assets: () => import('./locales/en/assets.json'),
+        threats: () => import('./locales/en/threats.json'),
+        ictRegisterDq: () => import('./locales/en/ictRegisterDq.json'),
+        ictRegisterCommittee: () => import('./locales/en/ictRegisterCommittee.json'),
+        issues: () => import('./locales/en/issues.json'),
+        errorKeys: () => import('./locales/en/errorKeys.json'),
+        notifications: () => import('./locales/en/notifications.json'),
+        layout: () => import('./locales/en/layout.json'),
+        evidence: () => import('./locales/en/evidence.json'),
+    },
+    cs: {
+        common: () => import('./locales/cs/common.json'),
+        navigation: () => import('./locales/cs/navigation.json'),
+        dashboard: () => import('./locales/cs/dashboard.json'),
+        risks: () => import('./locales/cs/risks.json'),
+        controls: () => import('./locales/cs/controls.json'),
+        kris: () => import('./locales/cs/kris.json'),
+        approvals: () => import('./locales/cs/approvals.json'),
+        settings: () => import('./locales/cs/settings.json'),
+        admin: () => import('./locales/cs/admin.json'),
+        auth: () => import('./locales/cs/auth.json'),
+        vendors: () => import('./locales/cs/vendors.json'),
+        processes: () => import('./locales/cs/processes.json'),
+        assets: () => import('./locales/cs/assets.json'),
+        threats: () => import('./locales/cs/threats.json'),
+        ictRegisterDq: () => import('./locales/cs/ictRegisterDq.json'),
+        ictRegisterCommittee: () => import('./locales/cs/ictRegisterCommittee.json'),
+        issues: () => import('./locales/cs/issues.json'),
+        errorKeys: () => import('./locales/cs/errorKeys.json'),
+        notifications: () => import('./locales/cs/notifications.json'),
+        layout: () => import('./locales/cs/layout.json'),
+        evidence: () => import('./locales/cs/evidence.json'),
+    },
+};
 
 export function normalizeSupportedLanguage(language?: string | null): SupportedLanguage {
     const baseLanguage = language?.toLowerCase().split(/[-_]/)[0];
@@ -48,7 +118,7 @@ export function normalizeSupportedLanguage(language?: string | null): SupportedL
 
 function fallbackLanguages(language?: string): SupportedLanguage[] {
     if (!language) return ['en'];
-    const baseLanguage = language.toLowerCase().split('-')[0];
+    const baseLanguage = language.toLowerCase().split(/[-_]/)[0];
     return SUPPORTED_LANGUAGES.includes(baseLanguage as SupportedLanguage) ? [] : ['en'];
 }
 
@@ -73,8 +143,6 @@ export function createRetryableLocaleLoader<T>(
     };
 }
 
-const loadLocale = createRetryableLocaleLoader<LocaleModule>(localeLoaders);
-
 export function createDynamicLocaleBackend<T extends { resources: Record<string, unknown> }>(
     localeLoader: (language: string) => Promise<T>,
 ) {
@@ -92,6 +160,58 @@ export function createDynamicLocaleBackend<T extends { resources: Record<string,
             void localeLoader(language)
                 .then(({ resources }) => {
                     callback(null, resources[namespace] as Record<string, unknown>);
+                })
+                .catch((error: unknown) => {
+                    callback(error instanceof Error ? error : new Error('Locale loading failed'));
+                });
+        },
+    };
+}
+
+function isKnownNamespace(value: string): value is Namespace {
+    return (namespaces as readonly string[]).includes(value);
+}
+
+function createRetryableNamespaceLoader(
+    loaders: Record<SupportedLanguage, Record<Namespace, NamespaceLoader>>,
+) {
+    const promises = new Map<string, Promise<Record<string, unknown>>>();
+
+    return (language: string, namespace: string): Promise<Record<string, unknown>> => {
+        const supportedLanguage = normalizeSupportedLanguage(language);
+        if (!isKnownNamespace(namespace)) {
+            return Promise.reject(new Error(`Unknown i18n namespace: ${namespace}`));
+        }
+        const cacheKey = `${supportedLanguage}|${namespace}`;
+        const existing = promises.get(cacheKey);
+        if (existing) return existing;
+
+        const promise = loaders[supportedLanguage][namespace]().then((mod) => mod.default);
+        promises.set(cacheKey, promise);
+        void promise.catch(() => {
+            if (promises.get(cacheKey) === promise) {
+                promises.delete(cacheKey);
+            }
+        });
+        return promise;
+    };
+}
+
+function createDynamicNamespaceBackend(
+    namespaceLoader: (language: string, namespace: string) => Promise<Record<string, unknown>>,
+) {
+    return {
+        type: 'backend' as const,
+        callbackApi: true,
+        init: () => undefined,
+        read: (
+            language: string,
+            namespace: string,
+            callback: (error: Error | null, data?: Record<string, unknown>) => void,
+        ) => {
+            void namespaceLoader(language, namespace)
+                .then((data) => {
+                    callback(null, data);
                 })
                 .catch((error: unknown) => {
                     callback(error instanceof Error ? error : new Error('Locale loading failed'));
@@ -162,14 +282,20 @@ export async function activateLanguage(
     signal?.throwIfAborted();
 }
 
-const dynamicLocaleBackend = createDynamicLocaleBackend(loadLocale);
-const testResources = import.meta.env.MODE === 'test'
-    ? (await import('./allResources')).resources
-    : undefined;
+type TestGlobalWithI18nResources = typeof globalThis & {
+    __RISKHUB_TEST_I18N_RESOURCES__?: Resource;
+};
 
-await i18n
+const loadNamespace = createRetryableNamespaceLoader(namespaceLoaders);
+const dynamicNamespaceBackend = createDynamicNamespaceBackend(loadNamespace);
+const testResources: Resource | undefined = import.meta.env.MODE === 'test'
+    ? (globalThis as TestGlobalWithI18nResources).__RISKHUB_TEST_I18N_RESOURCES__
+    : undefined;
+const i18n = i18next.createInstance();
+
+export const i18nInitPromise: Promise<unknown> = i18n
     .use(LanguageDetector)
-    .use(dynamicLocaleBackend)
+    .use(dynamicNamespaceBackend)
     .use(initReactI18next)
     .init({
         fallbackLng: fallbackLanguages,
@@ -177,8 +303,9 @@ await i18n
         nonExplicitSupportedLngs: true,
         resources: testResources,
         partialBundledLanguages: testResources !== undefined,
+        initAsync: false,
         defaultNS: 'common',
-        ns: namespaces,
+        ns: testResources !== undefined ? [...namespaces] : [...INITIAL_NAMESPACES],
         detection: {
             order: ['localStorage', 'navigator', 'htmlTag'],
             lookupLocalStorage: STORAGE_KEY,

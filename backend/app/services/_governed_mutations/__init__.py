@@ -17,12 +17,16 @@ if TYPE_CHECKING:
         live_asset_resolver_approval_ids as live_asset_resolver_approval_ids,
     )
     from app.services._governed_mutations.asset_identity import valid_asset_approval_ids as valid_asset_approval_ids
+    from app.services._governed_mutations.asset_identity import valid_asset_approvals as valid_asset_approvals
     from app.services._governed_mutations.asset_identity import (
         valid_asset_governed_envelope as valid_asset_governed_envelope,
     )
     from app.services._governed_mutations.asset_impact import asset_impact_from_derived as asset_impact_from_derived
     from app.services._governed_mutations.asset_impact import asset_impact_is_protected as asset_impact_is_protected
     from app.services._governed_mutations.asset_mutations import acquire_asset_name_lock as acquire_asset_name_lock
+    from app.services._governed_mutations.asset_mutations import (
+        assert_no_pending_asset_mutation as assert_no_pending_asset_mutation,
+    )
     from app.services._governed_mutations.asset_mutations import (
         duplicate_asset_display_name_exists as duplicate_asset_display_name_exists,
     )
@@ -318,6 +322,7 @@ CALLER_EXPORTS = {
     "approve_governed_mutation": ("service",),
     "approve_threat_mutation": ("service",),
     "approve_vendor_mutation": ("service",),
+    "assert_no_pending_asset_mutation": ("service",),
     "assert_no_pending_process_mutation": ("service",),
     "assert_no_pending_threat_mutation": ("service",),
     "assert_no_pending_vendor_mutation": ("service",),
@@ -382,6 +387,7 @@ CALLER_EXPORTS = {
     "submit_vendor_edit_if_required": ("service",),
     "submit_vendor_relationship_mutation_if_required": ("service",),
     "valid_asset_approval_ids": ("service",),
+    "valid_asset_approvals": ("service",),
     "valid_asset_governed_envelope": ("service",),
     "valid_extended_process_approval_ids": ("service",),
     "valid_governed_process_proposal_exists_clause": ("service",),
@@ -513,6 +519,9 @@ _BINDINGS = {
     "approve_vendor_mutation": lambda: import_module(
         "app.services._governed_mutations.vendor_resolution"
     ).approve_vendor_mutation,
+    "assert_no_pending_asset_mutation": lambda: import_module(
+        "app.services._governed_mutations.asset_mutations"
+    ).assert_no_pending_asset_mutation,
     "assert_no_pending_process_mutation": lambda: import_module(
         "app.services._governed_mutations.process_updates"
     ).assert_no_pending_process_mutation,
@@ -705,6 +714,9 @@ _BINDINGS = {
     "valid_asset_approval_ids": lambda: import_module(
         "app.services._governed_mutations.asset_identity"
     ).valid_asset_approval_ids,
+    "valid_asset_approvals": lambda: import_module(
+        "app.services._governed_mutations.asset_identity"
+    ).valid_asset_approvals,
     "valid_asset_governed_envelope": lambda: import_module(
         "app.services._governed_mutations.asset_identity"
     ).valid_asset_governed_envelope,

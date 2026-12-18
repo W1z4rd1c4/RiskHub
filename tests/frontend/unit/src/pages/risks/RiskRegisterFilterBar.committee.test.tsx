@@ -36,7 +36,7 @@ describe('RiskRegisterFilterBar Committee population', () => {
         visibleLabel,
     ) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClearAll = vi.fn();
         const onFilterChange = vi.fn();
         render(<RiskRegisterFilterBar

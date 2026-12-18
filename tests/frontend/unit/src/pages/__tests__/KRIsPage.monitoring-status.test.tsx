@@ -441,7 +441,7 @@ describe('KRIsPage monitoring status filters', () => {
 
         await screen.findByText('All KRI');
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         const chooseMonitoring = async (value: string) => {
             await uiUser.click(screen.getByTestId('kris-monitoring-filter-trigger'));
             await uiUser.click(await screen.findByTestId(`kris-monitoring-filter-option-${value}`));
@@ -483,7 +483,7 @@ describe('KRIsPage monitoring status filters', () => {
         await renderKriPage(`/kris?${query.toString()}`);
         await screen.findByText('Archived KRI');
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.selectOptions(screen.getByTestId('kris-add-filter'), 'breach_only');
         const breachOnly = screen.getByRole('checkbox', { name: /Breached only/i });
         await uiUser.click(breachOnly);
@@ -522,7 +522,7 @@ describe('KRIsPage monitoring status filters', () => {
 
         await screen.findByText('Warning KRI');
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('button', { name: 'By Category' }));
 
         await screen.findByText('Finance');
@@ -545,7 +545,7 @@ describe('KRIsPage monitoring status filters', () => {
 
         await screen.findByText('All KRI');
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('button', { name: 'By Vendor' }));
 
         await screen.findByRole('button', { name: /Primary Vendor/i });
@@ -566,7 +566,7 @@ describe('KRIsPage monitoring status filters', () => {
 
         await screen.findByText('All KRI');
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('button', { name: 'By Category' }));
         await screen.findByRole('button', { name: /Finance/i });
         await uiUser.click(screen.getByRole('button', { name: /Finance/i }));
@@ -601,7 +601,7 @@ describe('KRIsPage monitoring status filters', () => {
 
         expect(metricOrder()).toEqual(['All KRI', 'Unlinked Vendor KRI']);
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('button', { name: /Metric/i }));
         await uiUser.click(screen.getByRole('button', { name: /Metric/i }));
 
@@ -647,7 +647,7 @@ describe('KRIsPage monitoring status filters', () => {
 
         await screen.findByText('Archived KRI');
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('button', { name: 'By Category' }));
 
         await screen.findByRole('button', { name: /Finance/i });

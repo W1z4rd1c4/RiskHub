@@ -37,7 +37,7 @@ describe('DepartmentsPage cards', () => {
     });
 
     it('opens the department from its card and shows the status counts as badges', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(
             <MemoryRouter initialEntries={['/departments']}>
                 <Routes>

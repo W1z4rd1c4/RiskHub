@@ -7,7 +7,7 @@ from datetime import date, datetime
 from enum import Enum as PyEnum
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, String, Text, func
+from sqlalchemy import CheckConstraint, Date, DateTime, Float, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -40,6 +40,9 @@ class KeyRiskIndicator(ArchivableMixin, Base):
     """
 
     __tablename__ = "key_risk_indicators"
+    __table_args__ = (
+        CheckConstraint("lower_limit <= upper_limit", name="ck_kris_lower_le_upper"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 

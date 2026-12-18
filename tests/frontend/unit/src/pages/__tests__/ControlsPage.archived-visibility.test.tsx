@@ -170,7 +170,7 @@ describe('ControlsPage archived visibility', () => {
         await screen.findByText('Active Control');
         expect(screen.queryByText('Archived Control')).not.toBeInTheDocument();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByTestId('controls-lifecycle-filter-trigger'));
         await uiUser.click(screen.getByTestId('controls-lifecycle-filter-option-archived'));
 
@@ -219,7 +219,7 @@ describe('ControlsPage archived visibility', () => {
 
         await screen.findByText('Failed Control');
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByTestId('controls-status-filter-trigger'));
         await uiUser.click(screen.getByTestId('controls-status-filter-option-passed'));
 
@@ -239,7 +239,7 @@ describe('ControlsPage archived visibility', () => {
         expect(criteria.at(-1)).toMatchObject({control_form:'automatic',status:'inactive',...(department?{department_id:17}:{})});
         expect(screen.getByTestId('location')).toHaveTextContent('control_form');
         if(department)expect(screen.getByTestId('location')).toHaveTextContent('tab=controls');
-        const user=userEvent.setup();
+        const user=userEvent.setup({ delay: null });
         await user.click(await screen.findByRole('button',{name:/export/i}));
         await user.click(screen.getByTestId('export-purpose-point-in-time'));
         expect(screen.getByText(/Snapshot export cannot apply the Control form: Automatic/)).toBeVisible();

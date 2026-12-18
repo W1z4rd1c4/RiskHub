@@ -88,7 +88,10 @@ def get_log_settings() -> tuple[int, int, int, int]:
 
 
 def get_active_logging_config() -> dict[str, int | str | bool]:
-    return dict(_active_logging_config)
+    return logging_runtime.get_active_logging_config_runtime(
+        active_config=_active_logging_config,
+        log_directory=get_log_directory(),
+    )
 
 
 def configure_logging_from_snapshot(snapshot: dict[str, int | str | bool]) -> structlog.BoundLogger:
@@ -162,8 +165,11 @@ def get_log_directory() -> Path:
 
     This is the single source of truth for log file locations.
     Returns:
-        Path to the logs directory (backend/logs/)
+        Path to the logs directory (RISKHUB_LOG_DIR when set, otherwise backend/logs/)
     """
+    configured = os.getenv("RISKHUB_LOG_DIR", "").strip()
+    if configured:
+        return Path(configured)
     return Path(__file__).parent.parent.parent / "logs"
 
 

@@ -17,7 +17,7 @@ describe('OwnershipGovernanceAlert (SM-05)', () => {
     });
 
     it('offers the governance action only when a handler is supplied', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onAction = vi.fn();
         render(
             <OwnershipGovernanceAlert

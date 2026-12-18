@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.datetime_utils import utc_now
@@ -60,6 +60,14 @@ class LocalAuthRecoveryCode(Base):
 
 class LocalAuthDelivery(Base):
     __tablename__ = "local_auth_deliveries"
+    __table_args__ = (
+        Index(
+            "ix_local_auth_deliveries_ciphertext_expires",
+            "expires_at",
+            postgresql_where=text("ciphertext IS NOT NULL"),
+            sqlite_where=text("ciphertext IS NOT NULL"),
+        ),
+    )
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     installation_id: Mapped[str] = mapped_column(ForeignKey("installation_identity.installation_id"), nullable=False)

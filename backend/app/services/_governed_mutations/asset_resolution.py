@@ -11,9 +11,12 @@ from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AuthorizationError, ValidationError
 from app.core.permissions import (
+    can_access_department_id,
+    can_manage_users,
     can_read_risk_id,
     can_read_vendor,
     has_permission,
+    is_platform_admin,
 )
 from app.models import (
     ApprovalRequest,
@@ -234,7 +237,12 @@ async def approve_asset_mutation(
                 risk = (await db.execute(select(Risk).where(Risk.id == risk_id).with_for_update())).scalar_one_or_none()
                 stale = bool(
                     risk is None
+                    or risk.is_archived
                     or not has_permission(requester, "risks", "write")
+                    or not (
+                        risk.owner_id == requester.id
+                        or can_access_department_id(requester, risk.department_id)
+                    )
                     or not await can_read_risk_id(db, requester, risk_id)
                     or not can_read_asset_record(requester, assets[proposal.primary_resource_id])
                 )
@@ -328,7 +336,12 @@ async def approve_asset_mutation(
         if proposal.primary_resource_id is None or len(asset_locks) != 1:
             raise ValidationError("Governed Asset edit identity is stale")
         asset = (
-            await db.execute(select(Asset).where(Asset.id == proposal.primary_resource_id).with_for_update())
+            await db.execute(
+                select(Asset)
+                .options(selectinload(Asset.owning_department))
+                .where(Asset.id == proposal.primary_resource_id)
+                .with_for_update()
+            )
         ).scalar_one_or_none()
         lock = asset_locks[0]
         vendor_ids = sorted(lock.resource_id for lock in vendor_locks)
@@ -351,9 +364,16 @@ async def approve_asset_mutation(
                 for vendor in vendors.values()
             },
         }
+        is_orphan_resolution = bool(orphan_locks)
+        can_ordinary_edit = asset is not None and can_update_asset_record(requester, asset)
+        can_orphan_operator_edit = bool(
+            is_orphan_resolution
+            and not is_platform_admin(requester)
+            and can_manage_users(requester)
+        )
         if (
             asset is None
-            or not can_update_asset_record(requester, asset)
+            or not (can_ordinary_edit or can_orphan_operator_edit)
             or lock.resource_type != "asset"
             or lock.resource_id != asset.id
             or lock.base_governance_version != asset.governance_version
@@ -432,6 +452,12 @@ async def approve_asset_mutation(
                     or expected_before.get(orphan_owner_field)
                     != orphan_locks[0].base_governance_version
                     or orphan_owner_field not in proposed_updates
+                    or (
+                        not can_ordinary_edit
+                        and not set(proposed_updates).issubset(
+                            {orphan_owner_field, "owning_department_id"}
+                        )
+                    )
                 )
                 if not malformed and governed_orphan is not None:
                     governed_orphans.append(governed_orphan)
@@ -598,7 +624,12 @@ async def approve_asset_mutation(
         if proposal.primary_resource_id is None or len(asset_locks) != 1:
             raise ValidationError("Governed Asset archive identity is stale")
         asset = (
-            await db.execute(select(Asset).where(Asset.id == proposal.primary_resource_id).with_for_update())
+            await db.execute(
+                select(Asset)
+                .options(selectinload(Asset.owning_department))
+                .where(Asset.id == proposal.primary_resource_id)
+                .with_for_update()
+            )
         ).scalar_one_or_none()
         lock = asset_locks[0]
         vendor_ids = sorted(item.resource_id for item in vendor_locks)

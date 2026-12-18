@@ -330,7 +330,7 @@ describe('VendorLinkedEntitiesTab', () => {
     });
 
     it('retries an initial linked-region failure without showing a false empty state', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let releaseRetry!: (items: FakeItem[]) => void;
         const retry = new Promise<FakeItem[]>((resolve) => {
             releaseRetry = resolve;

@@ -890,3 +890,178 @@ async def test_asset_vendor_link_is_one_atomic_composite(
     assert link is not None
     assert asset.governance_version == 2
     assert vendor.governance_version == 2
+
+
+async def test_non_protected_asset_archive_triggers_protected_vendor_edit(
+    db_session,
+    test_user_cro,
+    test_user_risk_manager,
+) -> None:
+    db_session.add_all(
+        [
+            ApprovalScenario(
+                key="protected_asset_edit",
+                display_name="Protected Asset mutation",
+                description="Independent Asset approval",
+                requires_approval=True,
+                approver_roles=["risk_manager", "cro"],
+            ),
+            ApprovalScenario(
+                key="protected_vendor_edit",
+                display_name="Protected Vendor mutation",
+                description="Independent Vendor approval",
+                requires_approval=True,
+                approver_roles=["risk_manager", "cro"],
+            ),
+        ]
+    )
+    asset = Asset(
+        name="Low Asset Linked To Protected Vendor",
+        business_owner_user_id=test_user_cro.id,
+        ict_owner_user_id=test_user_cro.id,
+        owning_department_id=test_user_cro.department_id,
+        preliminary_criticality="low",
+    )
+    vendor = _vendor(
+        owner_id=test_user_cro.id,
+        department_id=test_user_cro.department_id,
+        name="Non-substitutable Protected Vendor",
+    )
+    vendor.replaceability = "not_substitutable"
+    db_session.add_all([asset, vendor])
+    await db_session.flush()
+    db_session.add(
+        AssetVendorLink(
+            asset_id=asset.id,
+            vendor_id=vendor.id,
+            ict_service_code="S01",
+        )
+    )
+    await db_session.commit()
+
+    response = await submit_asset_archive_if_required(
+        db=db_session,
+        asset=asset,
+        current_user=test_user_cro,
+        request_reason="Archive ordinary asset linked to protected vendor",
+    )
+
+    assert response is not None and response.status_code == 202
+    approval_id = json.loads(response.body)["approval_id"]
+    proposal = (
+        await db_session.execute(
+            select(GovernedMutationProposal).where(
+                GovernedMutationProposal.approval_request_id == approval_id,
+            )
+        )
+    ).scalar_one()
+    assert proposal.proposed_changes["triggered_scenarios"] == ["protected_vendor_edit"]
+    assert proposal.scenario_snapshot["key"] == "protected_vendor_edit"
+    assert proposal.derived_impact_snapshot["vendors"] == [
+        {
+            "resource_id": vendor.id,
+            "before": {"tier": "significant"},
+            "after": {"tier": "significant"},
+        }
+    ]
+
+    resolved = await approve_asset_mutation(
+        db_session,
+        approval_id=approval_id,
+        current_user=test_user_risk_manager,
+        resolution_notes="Approve vendor-protected asset archive",
+    )
+
+    await db_session.refresh(asset)
+    await db_session.refresh(vendor)
+    assert resolved.status.value == "APPROVED", resolved.resolution_notes
+    assert asset.is_archived is True
+    assert asset.governance_version == 2
+    assert vendor.governance_version == 2
+
+
+async def test_protected_asset_archive_triggers_vendor_policy_when_asset_policy_disabled(
+    db_session,
+    test_user_cro,
+    test_user_risk_manager,
+) -> None:
+    db_session.add_all(
+        [
+            ApprovalScenario(
+                key="protected_asset_edit",
+                display_name="Protected Asset mutation",
+                description="Independent Asset approval",
+                requires_approval=False,
+                approver_roles=["risk_manager", "cro"],
+            ),
+            ApprovalScenario(
+                key="protected_vendor_edit",
+                display_name="Protected Vendor mutation",
+                description="Independent Vendor approval",
+                requires_approval=True,
+                approver_roles=["risk_manager", "cro"],
+            ),
+        ]
+    )
+    asset = Asset(
+        name="Critical Asset With Disabled Asset Policy",
+        business_owner_user_id=test_user_cro.id,
+        ict_owner_user_id=test_user_cro.id,
+        owning_department_id=test_user_cro.department_id,
+        preliminary_criticality="critical",
+    )
+    vendor = _vendor(
+        owner_id=test_user_cro.id,
+        department_id=test_user_cro.department_id,
+        name="Cascade Protected Vendor On Disabled Asset Policy",
+    )
+    db_session.add_all([asset, vendor])
+    await db_session.flush()
+    db_session.add(
+        AssetVendorLink(
+            asset_id=asset.id,
+            vendor_id=vendor.id,
+            ict_service_code="S01",
+        )
+    )
+    await db_session.commit()
+
+    response = await submit_asset_archive_if_required(
+        db=db_session,
+        asset=asset,
+        current_user=test_user_cro,
+        request_reason="Archive critical asset while only vendor policy is active",
+    )
+
+    assert response is not None and response.status_code == 202
+    approval_id = json.loads(response.body)["approval_id"]
+    proposal = (
+        await db_session.execute(
+            select(GovernedMutationProposal).where(
+                GovernedMutationProposal.approval_request_id == approval_id,
+            )
+        )
+    ).scalar_one()
+    assert proposal.proposed_changes["triggered_scenarios"] == ["protected_vendor_edit"]
+    assert proposal.scenario_snapshot["key"] == "protected_vendor_edit"
+    assert proposal.derived_impact_snapshot["vendors"] == [
+        {
+            "resource_id": vendor.id,
+            "before": {"tier": "significant"},
+            "after": {"tier": "standard"},
+        }
+    ]
+
+    resolved = await approve_asset_mutation(
+        db_session,
+        approval_id=approval_id,
+        current_user=test_user_risk_manager,
+        resolution_notes="Approve vendor-only asset archive",
+    )
+
+    await db_session.refresh(asset)
+    await db_session.refresh(vendor)
+    assert resolved.status.value == "APPROVED", resolved.resolution_notes
+    assert asset.is_archived is True
+    assert asset.governance_version == 2
+    assert vendor.governance_version == 2

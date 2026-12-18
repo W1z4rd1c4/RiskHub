@@ -25,8 +25,11 @@ def test_canonical_period_helpers_defined_only_in_periods_py() -> None:
         rel = str(path.relative_to(REPO_ROOT))
         if rel == "backend/app/services/_kri_history/periods.py":
             continue
+        source = path.read_text()
+        if not any(name in source for name in CANONICAL_FUNCTIONS):
+            continue
         try:
-            tree = ast.parse(path.read_text())
+            tree = ast.parse(source)
         except SyntaxError:
             continue
         for node in tree.body:

@@ -97,7 +97,7 @@ describe('useRiskLookups', () => {
 
     it('keeps the rendered Risk form editable when its single scoped suggestion lookup fails', async () => {
         getRiskFiltersMock.mockRejectedValueOnce(new Error('suggestions unavailable'));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         render(createElement(LookupBackedIdentityStep));
         await waitFor(() => expect(getRiskFiltersMock).toHaveBeenCalledTimes(1));

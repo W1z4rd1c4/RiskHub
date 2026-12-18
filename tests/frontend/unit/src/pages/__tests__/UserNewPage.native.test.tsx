@@ -56,7 +56,7 @@ describe('native account creation', () => {
             return HttpResponse.json({ user_id: 42, enrollment_state: 'invited', delivery_status: 'failed' }, { status: 202 });
         }));
         renderCreate(true);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.type(await screen.findByLabelText(/full name/i), 'Invited colleague');
         await user.type(screen.getByLabelText(/^email/i), 'colleague@example.test');
         expect(document.querySelector('input[type="password"]')).toBeNull();
@@ -90,7 +90,7 @@ describe('native account creation', () => {
             return HttpResponse.json(query === 'b' ? [{ id: 71, name: 'Current manager B', email: 'b@example.test' }] : []);
         }));
         renderCreate(true);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const search = await screen.findByLabelText(/search managers/i);
         await user.type(search, 'a');
         await waitFor(() => expect(signalA).toBeDefined());

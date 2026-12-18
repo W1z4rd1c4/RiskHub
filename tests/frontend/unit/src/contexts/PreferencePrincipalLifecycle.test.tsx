@@ -48,7 +48,7 @@ describe('principal-owned preference synchronization', () => {
             activeSignal = options?.signal;
             return activeWrite.promise;
         });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const view = render(<PreferencesView principalId={1} />);
 
         await user.click(screen.getByTestId('theme-dark'));
@@ -73,7 +73,7 @@ describe('principal-owned preference synchronization', () => {
         const updateSpy = vi.spyOn(preferencesApi, 'update')
             .mockReturnValueOnce(writeA.promise)
             .mockReturnValueOnce(writeB.promise);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<PreferencesView principalId={1} />);
 
         await user.click(screen.getByTestId('theme-dark'));

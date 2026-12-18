@@ -152,6 +152,7 @@ async def test_password_login_rejects_unallowed_origin_before_issuing_cookies(cl
     _assert_no_session_cookies(response)
 
 
+@pytest.mark.prod_kdf
 def test_legacy_bcrypt_verifies_and_new_hashes_use_argon2id():
     """Generate an independent bcrypt vector with the former passlib prefix and work factor."""
     password = "regression-password-123"

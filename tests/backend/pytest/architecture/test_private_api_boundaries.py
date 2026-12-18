@@ -23,6 +23,7 @@ from tests.backend.pytest.architecture._private_api_boundary import (
     load_required_packages,
     load_surfaces,
     move_implementation,
+    overlay_move_sandbox,
     violations,
 )
 
@@ -188,19 +189,20 @@ def test_relative_dynamic_import_uses_supplied_package(argument: str) -> None:
 def test_internal_module_move_preserves_real_http_journey(tmp_path: Path) -> None:
     """Move implementation only; execute the existing authorized/denied HTTP callers unchanged."""
     import os
-    import shutil
     import subprocess
     import sys
 
     sandbox = tmp_path / "repo"
-    shutil.copytree(ROOT / "backend/app", sandbox / "backend/app", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(
-        ROOT / "tests", sandbox / "tests", ignore=shutil.ignore_patterns("__pycache__", "results", "node_modules")
+    journey = "tests/backend/pytest/api/v1/test_risk_questionnaires.py"
+    overlay_move_sandbox(
+        ROOT,
+        sandbox,
+        "app.services._risk_questionnaires",
+        include_tests=True,
+        copy_files=(journey,),
     )
-    shutil.copy2(ROOT / "backend/pytest.ini", sandbox / "backend/pytest.ini")
     move_implementation(sandbox, "app.services._risk_questionnaires", "open_questionnaire_detail")
     assert load_surfaces(sandbox) == load_surfaces(ROOT)
-    journey = "tests/backend/pytest/api/v1/test_risk_questionnaires.py"
     assert (sandbox / journey).read_bytes() == (ROOT / journey).read_bytes()
     environment = os.environ.copy()
     environment.update(
@@ -208,6 +210,7 @@ def test_internal_module_move_preserves_real_http_journey(tmp_path: Path) -> Non
             "PYTHONPATH": str(sandbox / "backend") + os.pathsep + str(sandbox),
             "TEST_DATABASE_URL": "sqlite+aiosqlite:///:memory:",
             "DATABASE_URL": "sqlite+aiosqlite:///:memory:",
+            "PYTHONDONTWRITEBYTECODE": "1",
         }
     )
     result = subprocess.run(

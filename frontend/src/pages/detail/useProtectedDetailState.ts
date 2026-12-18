@@ -1,8 +1,10 @@
 import { useCallback, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useParams } from 'react-router-dom';
 
 import { useSessionMutationOwner } from '@/hooks/useMutationOwner';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
+import { invalidateCommitteeQueries } from '@/lib/queryClient';
 
 import { useRestoreWithFeedback } from '../shared/useRestoreWithFeedback';
 import { useDetailQuery } from './useDetailQuery';
@@ -24,6 +26,7 @@ interface ProtectedDetailOptions<T> {
 export function useProtectedDetailState<T extends RestorableRecord>({ mode, entity, load, restore, name }: ProtectedDetailOptions<T>) {
     const { id } = useParams<{ id: string }>();
     const location = useLocation();
+    const queryClient = useQueryClient();
     const detail = useDetailQuery({ enabled: mode !== 'new', entity, rawId: id, load });
     const owner = useSessionMutationOwner(JSON.stringify([location.pathname, location.search, location.hash, detail.resourceId]));
     // Synchronous double-submit lock per owner epoch; a ref because the handler
@@ -31,7 +34,11 @@ export function useProtectedDetailState<T extends RestorableRecord>({ mode, enti
     // touches its own epoch's lock and a new epoch starts unlocked.
     const pendingByEpochRef = useRef(new WeakMap<typeof owner.epoch, { value: boolean }>());
     const restoreWithFeedback = useRestoreWithFeedback();
-    const { resource, refetch } = detail;
+    const { resource, refetch, setResource: setDetailResource } = detail;
+    const setResource = useCallback((next: T | null) => {
+        setDetailResource(next);
+        void invalidateCommitteeQueries(queryClient);
+    }, [queryClient, setDetailResource]);
     const restoreRecord = useCallback(async () => {
         let pending = pendingByEpochRef.current.get(owner.epoch);
         if (!pending) {
@@ -50,7 +57,7 @@ export function useProtectedDetailState<T extends RestorableRecord>({ mode, enti
         }
     }, [name, owner, refetch, resource, restore, restoreWithFeedback]);
     return {
-        ...detail, restoreRecord,
+        ...detail, setResource, restoreRecord,
         canArchive: resolveCapabilityFlag(resource?.capabilities, 'can_archive'),
         canEdit: resolveCapabilityFlag(resource?.capabilities, 'can_update'),
         canRestore: resolveCapabilityFlag(resource?.capabilities, 'can_restore'),

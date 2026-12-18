@@ -75,7 +75,7 @@ describe('RelatedRecordSummary', () => {
     });
 
     it('makes the title the one keyboard action of a compact summary and forwards activation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onActivate = vi.fn();
         renderWithoutProviders(
             <RelatedRecordSummary identifier="C-7" title="Access review" action={{ onActivate }} />,
@@ -117,7 +117,7 @@ describe('RelatedRecordSummary', () => {
     });
 
     it('states an archived record with an explicit neutral status and keeps the action enabled', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onActivate = vi.fn();
         renderWithoutProviders(
             <RelatedRecordSummary

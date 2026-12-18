@@ -13,6 +13,7 @@ import {
     setBootstrapSession,
 } from '@/services/session/coordinator';
 import {
+    __resetExplicitLogoutSuppressionForTests,
     __setRefreshSessionHintForTests,
     clearRefreshSessionHint,
 } from '@/services/session/sessionStorage';
@@ -21,7 +22,7 @@ import { __resetSessionStoreForTests, getSessionSnapshot } from '@/services/sess
 
 const { getAuthConfigMock, syncPreferencesFromServerMock } = vi.hoisted(() => ({
     getAuthConfigMock: vi.fn(),
-    syncPreferencesFromServerMock: vi.fn(() => Promise.resolve(undefined)),
+    syncPreferencesFromServerMock: vi.fn<(signal?: AbortSignal) => Promise<undefined>>(() => Promise.resolve(undefined)),
 }));
 
 vi.mock('@/services/authConfig', () => ({
@@ -94,14 +95,17 @@ describe('AuthProvider config bootstrap', () => {
         __resetSessionStoreForTests();
         clearBootstrapSession();
         clearRefreshSessionHint();
+        __resetExplicitLogoutSuppressionForTests();
     });
 
     afterEach(() => {
+        vi.restoreAllMocks();
         vi.clearAllMocks();
         __resetAuthSessionCoordinatorForTests();
         __resetSessionStoreForTests();
         clearBootstrapSession();
         clearRefreshSessionHint();
+        __resetExplicitLogoutSuppressionForTests();
     });
 
     it('loads auth config during initial session bootstrap', async () => {
@@ -209,5 +213,168 @@ describe('AuthProvider config bootstrap', () => {
         await waitFor(() => expect(getAuthConfigMock).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(screen.getByText('Login page')).toBeInTheDocument());
         expect(screen.queryByText('Protected content')).not.toBeInTheDocument();
+    });
+
+    it('hydrates preferences once without aborting on interactive login and skips re-hydration on mid-session token rotation', async () => {
+        getAuthConfigMock.mockResolvedValue(authConfig);
+        vi.spyOn(authApi, 'login').mockResolvedValue({
+            access_token: 'interactive-token-1',
+            token_type: 'bearer',
+            user,
+        });
+        vi.spyOn(authApi, 'refresh').mockResolvedValue({
+            access_token: 'rotated-token-2',
+            token_type: 'bearer',
+            user,
+        });
+        vi.spyOn(authApi, 'logout').mockResolvedValue(undefined);
+
+        const observedSignals: Array<AbortSignal | undefined> = [];
+        let resolveFirstPreferences!: (value: undefined) => void;
+        const firstPreferencesPending = new Promise<undefined>((resolve) => {
+            resolveFirstPreferences = resolve;
+        });
+        syncPreferencesFromServerMock.mockImplementation((signal?: AbortSignal) => {
+            observedSignals.push(signal);
+            return observedSignals.length === 1 ? firstPreferencesPending : Promise.resolve(undefined);
+        });
+
+        let authControls!: ReturnType<typeof useAuth>;
+        function LoginHarness() {
+            const auth = useAuth();
+            authControls = auth;
+            return (
+                <div>
+                    <div data-testid="authenticated">{auth.isAuthenticated ? 'yes' : 'no'}</div>
+                    <div data-testid="prefs-hydrated">{auth.isPreferencesHydrated ? 'yes' : 'no'}</div>
+                </div>
+            );
+        }
+
+        render(
+            <AuthProvider>
+                <LoginHarness />
+            </AuthProvider>,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('no'));
+        expect(syncPreferencesFromServerMock).not.toHaveBeenCalled();
+
+        await act(async () => {
+            await authControls.login('test.user@riskhub.test', 'secret');
+        });
+        await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('yes'));
+        expect(syncPreferencesFromServerMock).toHaveBeenCalledTimes(1);
+        expect(observedSignals[0]?.aborted).toBe(false);
+
+        await act(async () => {
+            resolveFirstPreferences(undefined);
+            await firstPreferencesPending;
+        });
+        await waitFor(() => expect(screen.getByTestId('prefs-hydrated')).toHaveTextContent('yes'));
+
+        // Mid-session silent access-token rotation for the same session must not re-hydrate preferences.
+        const { trySilentSessionRefresh } = await import('@/services/session/coordinator');
+        await act(async () => {
+            await trySilentSessionRefresh();
+        });
+        await waitFor(() => expect(getSessionSnapshot().token).toBe('rotated-token-2'));
+        expect(syncPreferencesFromServerMock).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('prefs-hydrated')).toHaveTextContent('yes');
+
+        // Logging out and logging in again starts a new session and hydrates preferences once more.
+        await act(async () => {
+            await authControls.logout();
+        });
+        await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('no'));
+        await act(async () => {
+            await authControls.login('test.user@riskhub.test', 'secret');
+        });
+        await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('yes'));
+        expect(syncPreferencesFromServerMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('hydrates preferences once without aborting during a cold reload refresh session bootstrap', async () => {
+        getAuthConfigMock.mockResolvedValue(authConfig);
+        __setRefreshSessionHintForTests();
+        act(() => {
+            __resetSessionStoreForTests();
+        });
+        vi.spyOn(authApi, 'refresh').mockResolvedValue({
+            access_token: 'cold-refreshed-token',
+            token_type: 'bearer',
+            user,
+        });
+        const observedSignals: Array<AbortSignal | undefined> = [];
+        syncPreferencesFromServerMock.mockImplementation((signal?: AbortSignal) => {
+            observedSignals.push(signal);
+            return Promise.resolve(undefined);
+        });
+
+        render(
+            <AuthProvider>
+                <AuthProbe />
+            </AuthProvider>,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('yes'));
+        await waitFor(() => expect(syncPreferencesFromServerMock).toHaveBeenCalledTimes(1));
+        expect(observedSignals[0]?.aborted).toBe(false);
+    });
+
+    it('does not overwrite a completed login when an earlier anonymous bootstrap settles late', async () => {
+        let resolveConfig: (config: AuthConfigResponse) => void = () => undefined;
+        getAuthConfigMock.mockImplementation(
+            () => new Promise<AuthConfigResponse>((resolve) => {
+                resolveConfig = resolve;
+            }),
+        );
+
+        render(
+            <AuthProvider>
+                <AuthProbe />
+            </AuthProvider>,
+        );
+
+        await waitFor(() => expect(getAuthConfigMock).toHaveBeenCalledTimes(1));
+
+        // Login finishes while the initial anonymous bootstrap config request is still pending.
+        act(() => {
+            setBootstrapSession({ token: 'completed-login-token', user });
+        });
+
+        await act(async () => {
+            resolveConfig(authConfig);
+            await Promise.resolve();
+        });
+
+        await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('yes'));
+        expect(getSessionSnapshot().token).toBe('completed-login-token');
+        expect(getSessionSnapshot().user?.id).toBe(user.id);
+    });
+
+    it('skips silent /auth/refresh probing while mounted on /auth/sso/callback', async () => {
+        window.history.replaceState(null, '', '/auth/sso/callback');
+        __setRefreshSessionHintForTests();
+        getAuthConfigMock.mockResolvedValue(authConfig);
+        const refreshSpy = vi.spyOn(authApi, 'refresh').mockResolvedValue({
+            access_token: 'should-not-refresh',
+            token_type: 'bearer',
+            user,
+        });
+
+        try {
+            render(
+                <AuthProvider>
+                    <AuthProbe />
+                </AuthProvider>,
+            );
+
+            await waitFor(() => expect(getAuthConfigMock).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('ready'));
+            expect(refreshSpy).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, '', '/');
+        }
     });
 });

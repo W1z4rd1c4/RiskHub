@@ -6,6 +6,11 @@ from app.models.role import RoleType
 from .scoping import is_privileged_user
 
 
+def _has_active_role(user: User) -> bool:
+    role = getattr(user, "role", None)
+    return bool(role is not None and getattr(role, "is_active", True) is not False)
+
+
 def has_permission(user: User, resource: str, action: str) -> bool:
     """
     Check if user has specific permission.
@@ -18,7 +23,7 @@ def has_permission(user: User, resource: str, action: str) -> bool:
     Returns:
         True if user has permission, False otherwise
     """
-    if not user.role or not user.role.permissions:
+    if not _has_active_role(user) or not user.role.permissions:
         return False
     for rp in user.role.permissions:
         perm = rp.permission
@@ -31,7 +36,7 @@ def has_permission(user: User, resource: str, action: str) -> bool:
 
 def get_effective_permissions(user: User) -> list[str]:
     """Return sorted list of effective permissions (resource:action)."""
-    if not user.role or not user.role.permissions:
+    if not _has_active_role(user) or not user.role.permissions:
         return []
     perms = {f"{rp.permission.resource}:{rp.permission.action}" for rp in user.role.permissions}
     return sorted(perms)
@@ -44,7 +49,7 @@ def can_manage_users(user: User) -> bool:
 
 def is_platform_admin(user: User) -> bool:
     """Return True when the user is a platform-only admin."""
-    return is_role(user, RoleType.ADMIN)
+    return bool(getattr(getattr(user, "role", None), "name", None) == RoleType.ADMIN)
 
 
 def ensure_business_view_access(user: User, detail: str = "Platform admins cannot access business data") -> None:
@@ -54,7 +59,7 @@ def ensure_business_view_access(user: User, detail: str = "Platform admins canno
 
 
 def is_role(user: User, role: RoleType) -> bool:
-    return bool(getattr(getattr(user, "role", None), "name", None) == role)
+    return bool(_has_active_role(user) and getattr(user.role, "name", None) == role)
 
 
 def can_resolve_approvals(user: User) -> bool:
@@ -74,7 +79,9 @@ def can_view_risk_committee(user: User) -> bool:
     - Privileged users (global scope) can view the committee dashboard with global data.
     - Department Heads can view the committee dashboard, scoped to their department(s).
     """
-    role_name = getattr(getattr(user, "role", None), "name", None)
+    if not _has_active_role(user):
+        return False
+    role_name = getattr(user.role, "name", None)
     if is_platform_admin(user):
         return False
     if is_privileged_user(user):

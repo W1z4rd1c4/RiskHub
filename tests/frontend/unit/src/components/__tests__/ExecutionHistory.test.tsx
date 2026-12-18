@@ -238,7 +238,7 @@ describe('ExecutionHistory', () => {
     });
 
     it('pushes disclosure choices while preserving unrelated query state across history and reload', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         getExecutionsMock.mockResolvedValue([{
             id: 31,
             control_id: 1,
@@ -280,7 +280,7 @@ describe('ExecutionHistory', () => {
     });
 
     it('canonicalizes a positive execution identifier with history replace', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         getExecutionsMock.mockResolvedValue([{
             id: 31,
             control_id: 1,
@@ -305,7 +305,7 @@ describe('ExecutionHistory', () => {
     });
 
     it('removes an execution identifier absent from a successful collection with history replace', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         getExecutionsMock.mockResolvedValue([{
             id: 31,
             control_id: 1,
@@ -333,7 +333,7 @@ describe('ExecutionHistory', () => {
         'execution=0',
         'execution=not-an-id',
     ])('rejects invalid execution query state with history replace: %s', async (executionQuery) => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         getExecutionsMock.mockResolvedValue([{
             id: 31,
             control_id: 1,
@@ -476,7 +476,7 @@ describe('ExecutionHistory', () => {
     });
 
     it('uses sibling native controls for disclosure and issue creation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         getExecutionsMock.mockResolvedValue([
             {
                 id: 31,
@@ -541,7 +541,7 @@ describe('ExecutionHistory', () => {
     });
 
     it('renders a retryable error state instead of empty history when loading fails', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let releaseRetry!: (value: never[]) => void;
         const retry = new Promise<never[]>((resolve) => {
             releaseRetry = resolve;

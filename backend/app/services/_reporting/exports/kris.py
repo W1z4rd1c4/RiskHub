@@ -13,8 +13,9 @@ from .filters import (
     _filter_rows_by_final_scope,
     _filter_rows_by_kri_criteria,
     _get_cross_owned_candidate_risk_ids,
+    _historical_department_candidate_ids,
+    _historical_reassigned_kri_ids,
     _normalize_kri_status,
-    _prefilter_department_id_for_as_of,
 )
 from .kri_population import apply_kri_parent_snapshot
 from .lifecycle import ExportRow, ReportExportDefinition, render_report_export_definition
@@ -35,8 +36,22 @@ async def _export_kris(
     timeliness_status_filter: str | None,
     search: str | None,
 ) -> StreamingResponse:
-    fetch_department_id = _prefilter_department_id_for_as_of(as_of_date, department_id)
-    models = await _fetch_kris_for_export(db, current_user=current_user, department_id=fetch_department_id)
+    extra_risk_ids = await _historical_department_candidate_ids(
+        db,
+        entity_type=ActivityEntityType.RISK,
+        department_id=department_id,
+        as_of_date=as_of_date,
+    )
+    extra_kri_ids = (
+        await _historical_reassigned_kri_ids(db, as_of_date=as_of_date) if department_id is not None else set()
+    )
+    models = await _fetch_kris_for_export(
+        db,
+        current_user=current_user,
+        department_id=department_id,
+        extra_risk_ids=extra_risk_ids,
+        extra_kri_ids=extra_kri_ids,
+    )
     rows = [_kri_to_row(kri) for kri in models]
 
     async def apply_monitoring(current_rows: list[ExportRow]) -> list[ExportRow]:
@@ -50,6 +65,7 @@ async def _export_kris(
                 current_rows,
                 current_user=current_user,
                 risk_id_field="risk_id",
+                as_of_date=as_of_date,
             )
             if department_id is None
             else set()
@@ -92,6 +108,11 @@ async def _export_kris(
                 entity_type=ActivityEntityType.KRI,
                 as_of_date=as_of_date,
             ),
+            # Replay authoritative KRIValueHistory before parent/population
+            # validation so redacted ActivityLog last_period_end entries recover
+            # from KRIValueHistory <= as_of_date while still failing closed when
+            # no historical value exists.
+            lambda current_rows: _apply_kri_history_as_of(db, current_rows, as_of_date),
             lambda current_rows: apply_kri_parent_snapshot(
                 db, current_rows, current_user=current_user, as_of_date=as_of_date
             ),
@@ -108,7 +129,6 @@ async def _export_kris(
                 department_id_field="department_id",
                 department_name_field="department_name",
             ),
-            lambda current_rows: _apply_kri_history_as_of(db, current_rows, as_of_date),
             apply_monitoring,
             apply_final_scope,
             lambda current_rows: _filter_rows_by_kri_criteria(

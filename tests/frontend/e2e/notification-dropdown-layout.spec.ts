@@ -30,7 +30,9 @@ async function installNotifications(page: Page, count: number, pending = false) 
         if (url.pathname === '/api/v1/users/me/shell-summary') return json({ unread_notifications_count: count,
             pending_approvals_count: 0, questionnaire_inbox_count: 0, orphan_total_count: 0,
             can_view_governance: false, generated_at: '2026-10-12T13:00:00Z' });
-        if (url.pathname === '/api/v1/kris/180') return json({ detail: 'Not found' }, 404);
+        if (url.pathname === '/api/v1/kris/180' || url.pathname === '/api/v1/kris/180/history') {
+            return json({ detail: 'Not found' }, 404);
+        }
         if (url.pathname === '/api/v1/notifications') {
             const limit = Number(url.searchParams.get('limit'));
             if (pending && limit === 10) await delayed;

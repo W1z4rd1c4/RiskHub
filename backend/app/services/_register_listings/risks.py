@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.mappers.risk import risk_summary_load_options, risk_to_summary
 from app.core.exceptions import ValidationError
-from app.core.permissions import can_read_vendor, risk_visibility_clause
+from app.core.permissions import can_read_vendor, get_user_department_ids, risk_visibility_clause
 from app.core.security import check_permission
 from app.models import (
     ApprovalResourceType,
@@ -658,8 +658,12 @@ async def plan_risk_listing(
         "can_view_vendor_contexts": can_read_vendors,
     }
 
+    dept_ids = get_user_department_ids(current_user)
+
     async def serialize_risks(risks: list[Risk]):
         risk_ids = {risk.id for risk in risks}
+        if not risk_ids:
+            return []
         approvals_by_risk = await pending_approvals_for_resources(
             db,
             resource_type=ApprovalResourceType.RISK,
@@ -670,8 +674,13 @@ async def plan_risk_listing(
             "high_risk_min_net_score",
             ConfigDefaults.HIGH_RISK_MIN_NET_SCORE,
         )
-        kri_reporting_owner_risk_ids = set(await get_risk_ids_where_kri_reporting_owner(db, current_user.id))
-        control_owner_risk_ids = set(await get_risk_ids_where_control_owner(db, current_user.id))
+        kri_reporting_owner_risk_ids: set[int] = set()
+        control_owner_risk_ids: set[int] = set()
+        if dept_ids is not None and any(
+            risk.department_id is None or risk.department_id not in dept_ids for risk in risks
+        ):
+            kri_reporting_owner_risk_ids = set(await get_risk_ids_where_kri_reporting_owner(db, current_user.id))
+            control_owner_risk_ids = set(await get_risk_ids_where_control_owner(db, current_user.id))
         items = []
         for risk in risks:
             linked_vendors: list[LinkedVendorRead] = []

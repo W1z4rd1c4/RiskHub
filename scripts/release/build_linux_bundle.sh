@@ -114,6 +114,7 @@ find "${STAGE_ROOT}" -type d \( -name "__pycache__" -o -name ".pytest_cache" \) 
 find "${STAGE_ROOT}" -name ".DS_Store" -delete
 
 cp -R "${REPO_ROOT}/frontend/dist" "${FRONTEND_STAGE}/dist"
+rm -rf "${FRONTEND_STAGE}/dist/.vite"
 cp "${REPO_ROOT}/scripts/deploy/lib/render.py" "${DEPLOY_STAGE}/lib/render.py"
 cp -R "${REPO_ROOT}/scripts/deploy/templates/linux" "${DEPLOY_STAGE}/templates/linux"
 cp "${REPO_ROOT}/scripts/deploy/templates/riskhub.env.example" "${DEPLOY_STAGE}/templates/riskhub.env.example"
@@ -135,6 +136,9 @@ stage_root = Path(sys.argv[4])
 def git_value(*args: str) -> str:
     return subprocess.check_output(["git", "-C", str(repo_root), *args], text=True).strip()
 
+revision = git_value("rev-parse", "HEAD")
+(stage_root / "backend/app/integrations/mcp/candidate.txt").write_text(revision + "\n", encoding="ascii")
+
 files = {}
 for path in sorted(stage_root.rglob("*")):
     if path.is_symlink() or not (path.is_dir() or path.is_file()):
@@ -152,7 +156,7 @@ payload = {
     "schema_version": 1,
     "version": version,
     "created_utc": datetime.now(timezone.utc).isoformat(),
-    "git_commit": git_value("rev-parse", "HEAD"),
+    "git_commit": revision,
     "git_ref": git_value("rev-parse", "--abbrev-ref", "HEAD"),
     "bundle_root": f"riskhub-linux-{version}",
     "files": files,

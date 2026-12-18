@@ -180,7 +180,8 @@ def validate_archive(bundle_path: Path, expected_sha256: str) -> ValidatedBundle
                     )
                 if member.mode & 0o7000:
                     raise BundleError(f"Bundle member uses privileged mode bits: {name}")
-                if PurePosixPath(name).name == "manifest.json":
+                member_path = PurePosixPath(name)
+                if member_path.name == "manifest.json" and len(member_path.parts) == 2:
                     manifest_members.append(member)
 
             if len(manifest_members) != 1 or not manifest_members[0].isfile():
@@ -195,6 +196,22 @@ def validate_archive(bundle_path: Path, expected_sha256: str) -> ValidatedBundle
                 raise BundleError("Bundle manifest is not at the declared root")
 
             inventory = _manifest_inventory(payload, schema_version)
+            # Vite and the password data service ship their own data manifests.
+            # Only the release manifest at the archive root determines identity.
+            data_manifests = {
+                "frontend/dist/.vite/manifest.json",
+                "backend/app/core/password_data/manifest.json",
+            }
+            for name, member in names.items():
+                relative = name.removeprefix(f"{root}/")
+                if relative.endswith("/manifest.json") and (
+                    relative not in data_manifests
+                    or not member.isfile()
+                    or schema_version != 1
+                    or inventory is None
+                    or relative not in inventory
+                ):
+                    raise BundleError("Bundle must contain exactly one regular manifest.json")
             actual_files = {
                 name.removeprefix(f"{root}/"): member
                 for name, member in names.items()

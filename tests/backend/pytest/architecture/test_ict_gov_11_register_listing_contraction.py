@@ -165,3 +165,59 @@ def test_permission_scope_regressions_cover_all_eight_registers() -> None:
     for path, markers in regression_markers.items():
         source = _read(path)
         assert all(marker in source for marker in markers), f"missing scoped-facet regression in {path}"
+
+
+@pytest.mark.asyncio
+async def test_preloaded_register_listing_plan_rejects_unsupported_group_by_and_supports_exports() -> None:
+    from app.services._collection_contracts import CollectionQuery
+    from app.services._register_listings.lifecycle import (
+        build_register_listing_plan,
+        execute_register_listing_export,
+        execute_register_listing_plan,
+        load_register_listing_export_models,
+    )
+
+    class _NoDbSession:
+        async def execute(self, *_args: object, **_kwargs: object) -> object:
+            raise AssertionError("preloaded plan should not execute SQL when ordered_query is None")
+
+    async def _serialize(models: list[str]) -> list[str]:
+        return [item.upper() for item in models]
+
+    plan = build_register_listing_plan(
+        ordered_query=None,
+        capabilities={"can_create": True},
+        serialize_items=_serialize,
+        sql_group_keys=frozenset({"type"}),
+        preloaded_models=["alpha", "beta"],
+    )
+
+    with pytest.raises(ValueError, match="Unsupported group_by 'unknown'"):
+        await execute_register_listing_plan(
+            db=_NoDbSession(),
+            response_model=_Response,
+            query=CollectionQuery(group_by="unknown"),
+            plan=plan,
+        )
+
+    exported_items = await execute_register_listing_export(
+        db=_NoDbSession(),
+        query=CollectionQuery(),
+        plan=plan,
+    )
+    assert exported_items == ["ALPHA", "BETA"]
+
+    exported_models = await load_register_listing_export_models(
+        db=_NoDbSession(),
+        query=CollectionQuery(),
+        plan=plan,
+    )
+    assert exported_models == ["alpha", "beta"]
+
+    unsupported_group_models = await load_register_listing_export_models(
+        db=_NoDbSession(),
+        query=CollectionQuery(group_by="unknown", group_value="x"),
+        plan=plan,
+    )
+    assert unsupported_group_models == []
+
