@@ -41,6 +41,23 @@ async def load_role_for_update(db: AsyncSession, role_id: int) -> Role:
     return role
 
 
+_RESTRICTED_ROLE_PERMISSION_PAIRS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("*", "*"),
+        ("users", "write"),
+        ("users", "*"),
+    }
+)
+
+
+def _is_restricted_role_permission(permission: Permission) -> bool:
+    return (
+        (permission.resource, permission.action) in _RESTRICTED_ROLE_PERMISSION_PAIRS
+        or permission.resource == "*"
+        or permission.resource == "admin"
+    )
+
+
 async def validate_permission_ids(db: AsyncSession, permission_ids: list[int]) -> list[Permission]:
     if not permission_ids:
         return []
@@ -50,4 +67,13 @@ async def validate_permission_ids(db: AsyncSession, permission_ids: list[int]) -
     missing_ids = set(permission_ids) - found_ids
     if missing_ids:
         raise ValidationError(f"Unknown permission IDs: {sorted(missing_ids)}")
+    restricted = sorted(
+        f"{permission.resource}:{permission.action}"
+        for permission in permissions
+        if _is_restricted_role_permission(permission)
+    )
+    if restricted:
+        raise ValidationError(
+            f"Restricted platform permissions cannot be assigned to mutable roles: {', '.join(restricted)}"
+        )
     return permissions

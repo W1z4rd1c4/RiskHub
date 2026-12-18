@@ -198,7 +198,8 @@ async def update_risk_type(
         log_activity_func=log_activity,
     )
 
-    return _risk_type_read(risk_type)
+    active_risk_count = await _active_risk_count_for_type(db, risk_type.code)
+    return _risk_type_read(risk_type, active_risk_count)
 
 
 @router.delete("/risk-types/{id}")
@@ -297,4 +298,5 @@ async def restore_risk_type(
         log_activity_func=log_activity,
     )
 
-    return _risk_type_read(risk_type)
+    active_risk_count = await _active_risk_count_for_type(db, risk_type.code)
+    return _risk_type_read(risk_type, active_risk_count)

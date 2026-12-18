@@ -30,6 +30,7 @@ from app.services._governed_mutations import (
     valid_extended_process_approval_ids,
 )
 from app.services.approval_scenario_policy import (
+    PRIVILEGED_APPROVER_ROLES,
     approval_privilege_tier,
     approval_resource_type_filter_clause,
     governed_process_approval_exists_clause,
@@ -168,6 +169,8 @@ async def build_visible_pending_approvals_query(
     )
     governed_process = governed_process_approval_exists_clause(valid_extended_ids)
     any_proposal = any_governed_mutation_proposal_exists_clause()
+    is_privileged = approval_privilege_tier(current_user).is_privileged
+    role_name = getattr(getattr(current_user, "role", None), "name", None)
     legacy_candidate_clauses = [
         and_(
             ApprovalRequest.primary_approver_id == current_user.id,
@@ -182,9 +185,32 @@ async def build_visible_pending_approvals_query(
             await _approval_resource_visibility_clause(db, current_user),
         ),
     ]
+    if is_privileged:
+        legacy_candidate_clauses.append(
+            and_(
+                ApprovalRequest.status == ApprovalStatus.PENDING,
+                ApprovalRequest.requested_by_id != current_user.id,
+                ApprovalRequest.scenario_approver_roles.is_(None),
+            )
+        )
+        privileged_scenario_clause = (
+            or_(
+                ApprovalRequest.scenario_approver_roles.is_(None),
+                _json_role_contains(str(role_name)),
+            )
+            if role_name in PRIVILEGED_APPROVER_ROLES
+            else ApprovalRequest.scenario_approver_roles.is_(None)
+        )
+        legacy_candidate_clauses.append(
+            and_(
+                ApprovalRequest.status == ApprovalStatus.PENDING_PRIVILEGED,
+                ApprovalRequest.requested_by_id != current_user.id,
+                privileged_scenario_clause,
+            )
+        )
     legacy_visibility = (
         true()
-        if include_requester and approval_privilege_tier(current_user).is_privileged
+        if include_requester and is_privileged
         else or_(*legacy_candidate_clauses)
     )
     candidate_clauses = [

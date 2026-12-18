@@ -1,5 +1,27 @@
 # Authorization Capability Contract
 
+On 2026-12-18, Wave 1 security and authorization remediation tightened authentication,
+session, RBAC, row-level visibility, separation-of-duties, and middleware controls:
+native invitation endpoints authorize enrolled Platform Administrators before target
+lookup, rate-limit accounting, or identity locks; non-native authentication, RBAC
+evaluation, and reactivation enforce `role.is_active`; SSO exchange validates request
+Origin and challenge-cookie presence before JWKS/token verification, rolls back dirty
+sessions before failed-SSO logging, and translates Redis failures to 503; directory
+break-glass honors `"missing"` accounts; refresh rotation preserves winning cookies on
+concurrent conflicts and aligns integer `session_exp` truncation; CSRF seeding reuses
+valid tokens with frontend single-flight serialization; ICT DQ, Risk-Process links,
+and Process projections enforce row-level Process and Asset visibility; contextual
+issue creation enforces department scope and rejects archived sources; Platform Admin
+separation-of-duties excludes Platform Admins from owner lookups, owner assignments,
+and owner-bypass read/write paths; Vendor KRI filters check `risks:read`;
+`/approvals/my-approvals` surfaces eligible `PENDING_PRIVILEGED` requests to privileged
+resolvers; `internal_audit` is immutable and custom roles cannot be granted `*:*` or
+`users:write`; committee `recent_activity` requires `activity_log:read`; dashboard
+department and issue queries enforce B1 strict department filtering; archived KRI,
+parent Risk, and Control-Risk link mutations fail closed with 409; and native fragment
+grant handling preserves initial anonymous-to-authenticated sign-in while clearing on
+logout or principal switch.
+
 Asset, Process and Vendor detail pages link a related record when the
 relationship includes a resolved name and the user has read access to
 that register. An unresolved link stays descriptive and never exposes a

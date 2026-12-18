@@ -67,3 +67,11 @@ class NativeRateLimiter:
             await self.redis.delete(self.key("password-fail", account))
         except Exception:
             raise unavailable() from None
+
+    async def clear_password_lockout(self, account: str) -> None:
+        if not account:
+            return
+        try:
+            await self.redis.delete(self.key("password-fail", account), self.key("password-lock", account))
+        except Exception:
+            raise unavailable() from None

@@ -5,7 +5,13 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
+from redis.exceptions import RedisError
+
 from app.core.datetime_utils import coerce_utc, utc_now
+
+
+class SsoChallengeStoreUnavailableError(RuntimeError):
+    """Raised when the backing SSO challenge store is unavailable."""
 
 
 @dataclass(frozen=True)
@@ -81,16 +87,29 @@ return value
     async def store(self, challenge: SsoChallenge) -> None:
         expires_at = _coerce_required_utc(challenge.expires_at)
         ttl_seconds = max(int((expires_at - utc_now()).total_seconds()), 1)
-        await self._redis.set(self._key(challenge.challenge_id), self._serialize(challenge), ex=ttl_seconds)
+        try:
+            await self._redis.set(self._key(challenge.challenge_id), self._serialize(challenge), ex=ttl_seconds)
+        except (RedisError, OSError, TimeoutError) as exc:
+            raise SsoChallengeStoreUnavailableError("SSO challenge store unavailable.") from exc
 
     async def delete(self, challenge_id: str) -> None:
-        await self._redis.delete(self._key(challenge_id))
+        try:
+            await self._redis.delete(self._key(challenge_id))
+        except (RedisError, OSError, TimeoutError) as exc:
+            raise SsoChallengeStoreUnavailableError("SSO challenge store unavailable.") from exc
 
     async def consume(self, challenge_id: str) -> SsoChallenge | None:
-        payload = await self._redis.eval(self.CONSUME_SCRIPT, 1, self._key(challenge_id))
+        try:
+            payload = await self._redis.eval(self.CONSUME_SCRIPT, 1, self._key(challenge_id))
+        except (RedisError, OSError, TimeoutError) as exc:
+            raise SsoChallengeStoreUnavailableError("SSO challenge store unavailable.") from exc
         if not payload:
             return None
-        challenge = self._deserialize(str(payload))
+        try:
+            raw_payload = payload.decode("utf-8") if isinstance(payload, (bytes, bytearray)) else str(payload)
+            challenge = self._deserialize(raw_payload)
+        except (UnicodeDecodeError, ValueError, KeyError, TypeError):
+            return None
         if _coerce_required_utc(challenge.expires_at) <= utc_now():
             return None
         return challenge

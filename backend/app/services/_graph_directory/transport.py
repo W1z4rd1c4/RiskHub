@@ -37,6 +37,14 @@ class GraphApiTransport:
         params: dict[str, str] | None = None,
         not_found_is_error: bool = False,
     ) -> dict[str, Any]:
+        if (
+            not path.startswith("/")
+            or ".." in path
+            or any(segment in {".", ".."} for segment in path.split("/"))
+            or any(ch in path for ch in ("?", "#", "\\", "%"))
+            or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path)
+        ):
+            raise GraphDirectoryProviderError("Invalid Graph API path")
         token = await self._token_provider.get_access_token()
         headers = {"Authorization": f"Bearer {token}"}
         url = f"{_GRAPH_BASE_URL}{path}"
@@ -71,7 +79,10 @@ class GraphApiTransport:
             detail = response.text[:200]
             raise GraphDirectoryProviderError(f"Graph request failed ({response.status_code}): {detail}")
 
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise GraphDirectoryProviderError("Graph response payload is not valid JSON") from exc
         if not isinstance(payload, dict):
             raise GraphDirectoryProviderError("Graph response payload is invalid")
         return payload

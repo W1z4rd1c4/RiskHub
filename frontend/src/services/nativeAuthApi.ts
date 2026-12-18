@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { extractErrorCode, readResponseBody } from '@/services/api/responseParsing';
 import { authApi, type LoginRequest } from '@/services/authApi';
 import { AuthRequestError, fetchAuthResponse } from '@/services/authRequest';
 import { tokenResponseSchema } from '@/services/api/schemas/auth';
@@ -23,7 +24,9 @@ export class NativeAuthError extends Error {
 }
 
 // Do not retain server bodies, validation inputs or network exceptions in errors.
-// Mutations deliberately have no automatic retry: a lost response can follow a commit.
+// Mutations never auto-retry lost responses or handler failures (a lost response
+// can follow a commit); only an explicit pre-handler 403 csrf_validation_failed
+// refreshes CSRF once and retries once.
 function sanitizedError(error: unknown): NativeAuthError {
     if (error instanceof NativeAuthError) return error;
     if (error instanceof AuthRequestError && error.status) {
@@ -36,24 +39,40 @@ function sanitizedError(error: unknown): NativeAuthError {
     return new NativeAuthError('uncertain');
 }
 
+async function isCsrfValidationFailure(response: Response): Promise<boolean> {
+    if (response.status !== 403) return false;
+    const body = await readResponseBody(response);
+    return body.isJson && extractErrorCode(body.json) === 'csrf_validation_failed';
+}
+
 interface RequestOptions { token?: string; signal?: AbortSignal }
 export async function nativeIdentityPost<S extends z.ZodType>(
     path: string, body: unknown, schema: S, options: RequestOptions = {}, expectedStatus = 200, method: 'POST' | 'PATCH' = 'POST',
 ): Promise<z.output<S>> {
     try {
-        const csrfToken = await authApi.ensureCsrf(options.signal);
-        if (options.signal?.aborted) throw new NativeAuthError('uncertain');
-        const headers = new Headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken });
-        if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
-        const response = await fetchAuthResponse(`/api/v1${path}`, {
-            method, headers, body: JSON.stringify(body), credentials: 'include',
-            cache: 'no-store', signal: options.signal,
-        });
-        if (!response.ok) throw new AuthRequestError({ code: 'AUTH_REQUEST_FAILED', message: 'Native request failed', status: response.status });
-        if (response.status !== expectedStatus) throw new NativeAuthError('uncertain');
-        const parsed = schema.safeParse(await response.json());
-        if (!parsed.success) throw new NativeAuthError('uncertain');
-        return parsed.data;
+        const perform = async (allowCsrfRetry: boolean): Promise<z.output<S>> => {
+            const csrfToken = allowCsrfRetry
+                ? await authApi.ensureCsrf(options.signal)
+                : await authApi.ensureCsrf(true, options.signal);
+            if (options.signal?.aborted) throw new NativeAuthError('uncertain');
+            const headers = new Headers({ 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken });
+            if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
+            const response = await fetchAuthResponse(`/api/v1${path}`, {
+                method, headers, body: JSON.stringify(body), credentials: 'include',
+                cache: 'no-store', signal: options.signal,
+            });
+            if (!response.ok) {
+                if (allowCsrfRetry && !options.signal?.aborted && await isCsrfValidationFailure(response)) {
+                    return perform(false);
+                }
+                throw new AuthRequestError({ code: 'AUTH_REQUEST_FAILED', message: 'Native request failed', status: response.status });
+            }
+            if (response.status !== expectedStatus) throw new NativeAuthError('uncertain');
+            const parsed = schema.safeParse(await response.json());
+            if (!parsed.success) throw new NativeAuthError('uncertain');
+            return parsed.data;
+        };
+        return await perform(true);
     } catch (error) {
         throw sanitizedError(error);
     }

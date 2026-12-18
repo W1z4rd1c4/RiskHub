@@ -1,6 +1,13 @@
 from __future__ import annotations
 
-from app.core.permissions import can_read_vendor, has_permission, is_vendor_owner
+from app.core._permissions.entity_scope_clauses import is_platform_only_admin
+from app.core.permissions import (
+    can_access_department_id,
+    can_read_vendor,
+    has_permission,
+    is_privileged_user,
+    is_vendor_owner,
+)
 from app.models import User, Vendor
 from app.schemas.vendor import VendorCapabilities
 
@@ -13,11 +20,17 @@ def vendor_capabilities(
     can_manage_process_links: bool = False,
     ownership_pending: bool = False,
 ) -> VendorCapabilities:
-    can_write = has_permission(current_user, "vendors", "write")
-    can_delete = has_permission(current_user, "vendors", "delete")
-    is_owner = is_vendor_owner(vendor, current_user)
+    platform_only_admin = is_platform_only_admin(current_user)
+    can_write = not platform_only_admin and has_permission(current_user, "vendors", "write")
+    can_delete = not platform_only_admin and has_permission(current_user, "vendors", "delete")
+    is_owner = bool(
+        not platform_only_admin
+        and is_vendor_owner(vendor, current_user)
+        and (vendor.department_id is not None or is_privileged_user(current_user))
+    )
     has_vendor_read = bool(
-        has_permission(current_user, "vendors", "read")
+        not platform_only_admin
+        and has_permission(current_user, "vendors", "read")
         and can_read_vendor(vendor, current_user)
     )
     is_visible = bool(is_owner or has_vendor_read)
@@ -31,6 +44,10 @@ def vendor_capabilities(
     can_mutate_links = bool(
         has_vendor_read and is_active and can_update and not ownership_pending
     )
+    issue_department_id = vendor.department_id
+    if issue_department_id is None:
+        loaded_owner = vendor.__dict__.get("outsourcing_owner")
+        issue_department_id = getattr(loaded_owner, "department_id", None)
     return VendorCapabilities(
         can_read=bool(is_visible),
         can_update=bool(
@@ -55,6 +72,8 @@ def vendor_capabilities(
             and is_active
             and not ownership_pending
             and has_permission(current_user, "issues", "write")
+            and issue_department_id is not None
+            and can_access_department_id(current_user, issue_department_id)
         ),
         # ICT Register Contracts section (issue #44): reads follow
         # vendor_contracts:read, maintenance follows vendor_contracts:write

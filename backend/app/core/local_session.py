@@ -59,7 +59,7 @@ class LocalSessionContext:
 
     @classmethod
     def completed(cls, *, factor_generation: str | None, installation_id: str) -> "LocalSessionContext":
-        now = utc_now()
+        now = utc_now().replace(microsecond=0)
         return cls(now, now + timedelta(seconds=LOCAL_FULL_AUTH_MAX_SECONDS), factor_generation, installation_id)
 
 

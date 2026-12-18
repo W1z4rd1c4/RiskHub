@@ -95,7 +95,7 @@ async def test_scoped_vendor_creator_can_assign_any_active_cross_department_user
     client_factory,
     db_session: AsyncSession,
     test_department: Department,
-    test_user_platform_admin: User,
+    test_user_employee: User,
     access_scope: AccessScope,
 ):
     creator_role = Role(
@@ -122,9 +122,9 @@ async def test_scoped_vendor_creator_can_assign_any_active_cross_department_user
     cross_department_owner = User(
         name="Cross-department Vendor Owner",
         email=f"cross-vendor-owner-{access_scope.value}@example.test",
-        role_id=test_user_platform_admin.role_id,
+        role_id=test_user_employee.role_id,
         department_id=other_department.id,
-        access_scope=AccessScope.GLOBAL,
+        access_scope=AccessScope.DEPARTMENT,
         is_active=True,
     )
     db_session.add_all([creator, cross_department_owner])
@@ -153,7 +153,7 @@ async def test_scoped_vendor_creator_can_assign_any_active_cross_department_user
             "id": cross_department_owner.id,
             "name": cross_department_owner.name,
             "email": cross_department_owner.email,
-            "role_name": test_user_platform_admin.role.name,
+            "role_name": test_user_employee.role.name,
             "department_id": other_department.id,
             "department_name": other_department.name,
         }
@@ -170,7 +170,7 @@ async def test_scoped_vendor_creator_can_assign_any_active_cross_department_user
     assert created.json()["outsourcing_owner"] == {
         "name": cross_department_owner.name,
         "email": cross_department_owner.email,
-        "role_name": test_user_platform_admin.role.name,
+        "role_name": test_user_employee.role.name,
         "department_name": other_department.name,
     }
     assert created.json()["owner_orphaned"] is False
@@ -230,21 +230,11 @@ async def test_platform_admin_owner_access_is_record_specific_and_does_not_expan
             params={"q": test_department.code},
         )
 
-    assert listing.status_code == 200, listing.text
-    assert [row["id"] for row in listing.json()["items"]] == [owned.id]
-    assert listing.json()["capabilities"]["can_create"] is False
-    assert detail.status_code == 200, detail.text
-    assert detail.json()["derived"] is None
-    assert detail.json()["capabilities"]["can_read"] is True
-    assert detail.json()["capabilities"]["can_update"] is True
-    assert detail.json()["capabilities"]["can_archive"] is False
-    assert detail.json()["capabilities"]["can_restore"] is False
-    assert detail.json()["capabilities"]["can_view_linked_risks"] is False
-    assert detail.json()["capabilities"]["can_view_contracts"] is False
-    assert detail.json()["capabilities"]["can_view_asset_links"] is False
+    assert listing.status_code == 403, listing.text
+    assert detail.status_code == 404, detail.text
     assert hidden.status_code == 404
-    assert updated.status_code == 200, updated.text
-    assert governance_update.status_code == 403
+    assert updated.status_code == 404, updated.text
+    assert governance_update.status_code == 404
     assert archived.status_code == 403
     assert created.status_code == 403
     assert linked_risks.status_code == 403
@@ -458,6 +448,7 @@ async def test_vendor_owner_deactivation_surfaces_orphan_locks_mutation_and_reso
     test_department: Department,
     test_user_cro: User,
     test_user_employee: User,
+    test_user_risk_manager: User,
     test_user_platform_admin: User,
 ):
     vendor = _vendor(
@@ -494,8 +485,9 @@ async def test_vendor_owner_deactivation_surfaces_orphan_locks_mutation_and_reso
     vendor_name = vendor.name
     risk_id = risk.id
     former_owner_name = test_user_employee.name
-    replacement_owner_id = test_user_platform_admin.id
-    replacement_owner_name = test_user_platform_admin.name
+    platform_admin_id = test_user_platform_admin.id
+    replacement_owner_id = test_user_risk_manager.id
+    replacement_owner_name = test_user_risk_manager.name
     resolver_id = test_user_cro.id
 
     async with client_factory(user=test_user_platform_admin) as client:
@@ -550,6 +542,10 @@ async def test_vendor_owner_deactivation_surfaces_orphan_locks_mutation_and_reso
     async with client_factory(
         headers={"X-Mock-User-Id": str(resolver_id)}
     ) as client:
+        rejected_admin = await client.post(
+            f"/api/v1/orphaned-items/{orphan['id']}/resolve",
+            json={"new_owner_id": platform_admin_id},
+        )
         resolved = await client.post(
             f"/api/v1/orphaned-items/{orphan['id']}/resolve",
             json={"new_owner_id": replacement_owner_id},
@@ -560,6 +556,7 @@ async def test_vendor_owner_deactivation_surfaces_orphan_locks_mutation_and_reso
         )
         reassigned = await client.get(f"/api/v1/vendors/{vendor_id}")
 
+    assert rejected_admin.status_code == 400, rejected_admin.text
     assert resolved.status_code == 200, resolved.text
     assert stale.status_code == 409
     assert reassigned.status_code == 200, reassigned.text
@@ -599,7 +596,7 @@ async def test_vendor_orphan_resolution_honors_impact_lock_and_governance_versio
     test_department: Department,
     test_user_cro: User,
     test_user_employee: User,
-    test_user_platform_admin: User,
+    test_user_risk_manager: User,
 ):
     """Vendor orphan repair mirrors the Process/Asset impact-lock safeguards."""
     vendor = _vendor(
@@ -612,7 +609,7 @@ async def test_vendor_orphan_resolution_honors_impact_lock_and_governance_versio
     vendor_id = vendor.id
     initial_governance_version = vendor.governance_version
     former_owner_id = test_user_employee.id
-    replacement_owner_id = test_user_platform_admin.id
+    replacement_owner_id = test_user_risk_manager.id
     resolver_id = test_user_cro.id
 
     test_user_employee.is_active = False

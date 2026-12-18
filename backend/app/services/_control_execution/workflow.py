@@ -7,9 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.activity_logger import log_activity
+from app.core.audit.labels import safe_entity_label
 from app.core.datetime_utils import utc_now
 from app.core.permissions import check_department_access, is_control_owner, visible_risk_ids
 from app.models import Control, ControlExecution, User
+from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.control import ControlStatus
 from app.models.risk import ControlRiskLink
 from app.schemas.control import ControlFrequencyEnum, normalize_control_frequency
@@ -101,6 +104,22 @@ async def create_execution_record(
         next_scheduled=next_scheduled,
     )
     db.add(execution)
+    await db.flush()
+    await log_activity(
+        db,
+        entity_type=ActivityEntityType.CONTROL_EXECUTION,
+        entity_id=execution.id,
+        entity_name=control.name,
+        safe_entity_label=safe_entity_label("CTRL-EXEC", execution.id),
+        action=ActivityAction.CREATE,
+        actor=current_user,
+        department_id=control.department_id,
+        changes={
+            "control_id": {"old": None, "new": control.id},
+            "result": {"old": None, "new": execution.result},
+        },
+        description=f"Recorded execution ({execution.result}) for control {control.name}",
+    )
     await commit_service_boundary(db, boundary="control_execution.create")
     await db.refresh(execution)
     return await load_execution_with_context(db, execution.id)

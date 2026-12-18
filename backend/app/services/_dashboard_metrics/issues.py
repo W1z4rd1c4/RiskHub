@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.datetime_utils import coerce_utc, utc_now
-from app.core.permissions import get_issue_scope_clause
+from app.core.permissions import get_issue_scope_clause, get_user_department_ids
 from app.models import Issue, User
 from app.models.issue import IssueSeverity, IssueStatus
 from app.schemas.dashboard import (
@@ -42,6 +42,10 @@ async def _load_scoped_issues(
     *,
     department_id: int | None,
 ) -> list[Issue]:
+    if department_id is not None:
+        dept_ids = get_user_department_ids(current_user)
+        if dept_ids is not None and department_id not in dept_ids:
+            return []
     query = select(Issue).options(selectinload(Issue.exceptions))
     scope_clause = await get_issue_scope_clause(db, current_user)
     if scope_clause is not None:

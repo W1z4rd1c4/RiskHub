@@ -200,12 +200,12 @@ class DqViolatingRow:
     anchor the row on a routable detail page (contracts and sub-outsourcing
     rows anchor on their owning Vendor; link rows anchor on one end).
 
-    ``vendor_scope_ids``/``risk_scope_ids`` list the EXISTING row-scoped
-    entities the row references (owning Vendor, linked Vendor/Risk — whether
-    by id or by name in the label). The per-viewer filter
-    (:func:`visible_dq_result`) hides the row unless every one is visible to
-    the caller, so a DQ row never reveals more than the entity's own read
-    endpoints would.
+    ``process_scope_ids``/``asset_scope_ids``/``vendor_scope_ids``/
+    ``risk_scope_ids`` list the EXISTING row-scoped entities the row
+    references (owning/linked Process, Asset, Vendor, Risk — whether by id or
+    by name in the label). The per-viewer filter (:func:`visible_dq_result`)
+    hides the row unless every one is visible to the caller, so a DQ row never
+    reveals more than the entity's own read endpoints would.
     """
 
     entity_type: str
@@ -213,6 +213,8 @@ class DqViolatingRow:
     label: str
     route_entity_type: str
     route_entity_id: int
+    process_scope_ids: tuple[int, ...] = ()
+    asset_scope_ids: tuple[int, ...] = ()
     vendor_scope_ids: tuple[int, ...] = ()
     risk_scope_ids: tuple[int, ...] = ()
 
@@ -275,6 +277,10 @@ class DqViewerScope:
     """
 
     readable_resources: frozenset[str] = frozenset()
+    processes_unrestricted: bool = False
+    visible_process_ids: frozenset[int] = frozenset()
+    assets_unrestricted: bool = False
+    visible_asset_ids: frozenset[int] = frozenset()
     vendors_unrestricted: bool = False
     visible_vendor_ids: frozenset[int] = frozenset()
     risks_unrestricted: bool = False
@@ -284,7 +290,7 @@ class DqViewerScope:
 # Permission-only read gates per row/route entity kind: the resources whose
 # own endpoints gate reading that kind (link rows follow the #43
 # dual-permission precedent; vendors:read is the DQ endpoint's own
-# dependency, and Vendor/Risk row visibility rides on the scope id sets).
+# dependency, and Process/Asset/Vendor/Risk row visibility rides on the scope id sets).
 _DQ_ENTITY_READ_GATES: Mapping[str, frozenset[str]] = {
     "process": frozenset({"processes"}),
     "asset": frozenset({"assets"}),
@@ -311,6 +317,14 @@ def _dq_row_visible(row: DqViolatingRow, scope: DqViewerScope) -> bool:
         row.route_entity_type, frozenset()
     )
     if not gates <= scope.readable_resources:
+        return False
+    if not scope.processes_unrestricted and any(
+        process_id not in scope.visible_process_ids for process_id in row.process_scope_ids
+    ):
+        return False
+    if not scope.assets_unrestricted and any(
+        asset_id not in scope.visible_asset_ids for asset_id in row.asset_scope_ids
+    ):
         return False
     if not scope.vendors_unrestricted and any(
         vendor_id not in scope.visible_vendor_ids for vendor_id in row.vendor_scope_ids
@@ -539,15 +553,37 @@ def derive_ict_register_dq(
         row = vendors_by_id.get(vendor_id)
         return row.name if row else UNKNOWN_LOOKUP
 
+    def process_scope(*process_ids: int) -> tuple[int, ...]:
+        """The EXISTING processes among the row's references (dangling ids scope nothing)."""
+        return tuple(process_id for process_id in process_ids if process_id in processes_by_id)
+
+    def asset_scope(*asset_ids: int) -> tuple[int, ...]:
+        """The EXISTING assets among the row's references (dangling ids scope nothing)."""
+        return tuple(asset_id for asset_id in asset_ids if asset_id in assets_by_id)
+
     def vendor_scope(*vendor_ids: int) -> tuple[int, ...]:
         """The EXISTING vendors among the row's references (dangling ids scope nothing)."""
         return tuple(vendor_id for vendor_id in vendor_ids if vendor_id in vendors_by_id)
 
     def process_row(process_id: int, label: str | None = None) -> DqViolatingRow:
-        return DqViolatingRow("process", process_id, label or process_label(process_id), "process", process_id)
+        return DqViolatingRow(
+            "process",
+            process_id,
+            label or process_label(process_id),
+            "process",
+            process_id,
+            process_scope_ids=process_scope(process_id),
+        )
 
     def asset_row(asset_id: int, label: str | None = None) -> DqViolatingRow:
-        return DqViolatingRow("asset", asset_id, label or asset_label(asset_id), "asset", asset_id)
+        return DqViolatingRow(
+            "asset",
+            asset_id,
+            label or asset_label(asset_id),
+            "asset",
+            asset_id,
+            asset_scope_ids=asset_scope(asset_id),
+        )
 
     def vendor_row(vendor_id: int, label: str | None = None) -> DqViolatingRow:
         return DqViolatingRow(
@@ -740,6 +776,8 @@ def derive_ict_register_dq(
             f"{process_label(link.process_id)} ↔ {asset_label(link.asset_id)}",
             "process",
             link.process_id,
+            process_scope_ids=process_scope(link.process_id),
+            asset_scope_ids=asset_scope(link.asset_id),
         )
         for link in graph.process_asset_links
         if pal_pair_counts[(link.process_id, link.asset_id)] > 1
@@ -753,6 +791,7 @@ def derive_ict_register_dq(
             f"{asset_label(link.asset_id)} ↔ {vendor_label(link.vendor_id)} ({link.ict_service_code or ''})",
             "asset",
             link.asset_id,
+            asset_scope_ids=asset_scope(link.asset_id),
             vendor_scope_ids=vendor_scope(link.vendor_id),
         )
         for link in graph.asset_vendor_links
@@ -770,6 +809,7 @@ def derive_ict_register_dq(
                     f"{UNKNOWN_LOOKUP} ↔ {asset_label(link.asset_id)}",
                     "asset",
                     link.asset_id,
+                    asset_scope_ids=asset_scope(link.asset_id),
                 )
             )
         if link.asset_id not in assets_by_id:
@@ -780,6 +820,7 @@ def derive_ict_register_dq(
                     f"{process_label(link.process_id)} ↔ {UNKNOWN_LOOKUP}",
                     "process",
                     link.process_id,
+                    process_scope_ids=process_scope(link.process_id),
                 )
             )
     checks["DQ-13"] = tuple(dq13)
@@ -793,6 +834,7 @@ def derive_ict_register_dq(
             f"{asset_label(link.asset_id)} ↔ {vendor_label(link.vendor_id)}",
             "asset",
             link.asset_id,
+            asset_scope_ids=asset_scope(link.asset_id),
             vendor_scope_ids=vendor_scope(link.vendor_id),
         )
         for link in graph.asset_vendor_links
@@ -809,6 +851,7 @@ def derive_ict_register_dq(
             f"{process_label(link.process_id)} ↔ {vendor_label(link.vendor_id)}",
             "vendor",
             link.vendor_id,
+            process_scope_ids=process_scope(link.process_id),
             vendor_scope_ids=vendor_scope(link.vendor_id),
         )
         for link in graph.process_vendor_links
@@ -839,6 +882,7 @@ def derive_ict_register_dq(
                     f"{asset_label(aa_link.dependent_asset_id)} → {asset_label(aa_link.supporting_asset_id)}",
                     "asset",
                     aa_link.dependent_asset_id,
+                    asset_scope_ids=asset_scope(aa_link.dependent_asset_id, aa_link.supporting_asset_id),
                 )
             )
     checks["DQ-37"] = tuple(dq37)
@@ -863,6 +907,7 @@ def derive_ict_register_dq(
                     f"{UNKNOWN_LOOKUP} → {asset_label(aa_link.supporting_asset_id)}",
                     "asset",
                     aa_link.supporting_asset_id,
+                    asset_scope_ids=asset_scope(aa_link.supporting_asset_id),
                 )
             )
         if aa_link.supporting_asset_id not in assets_by_id:
@@ -873,6 +918,7 @@ def derive_ict_register_dq(
                     f"{asset_label(aa_link.dependent_asset_id)} → {UNKNOWN_LOOKUP}",
                     "asset",
                     aa_link.dependent_asset_id,
+                    asset_scope_ids=asset_scope(aa_link.dependent_asset_id),
                 )
             )
     for contract in graph.contracts:
@@ -910,6 +956,8 @@ def derive_ict_register_dq(
             f"{process_label(link.process_id)} ↔ {asset_label(link.asset_id)}",
             "process",
             link.process_id,
+            process_scope_ids=process_scope(link.process_id),
+            asset_scope_ids=asset_scope(link.asset_id),
         )
         for link in graph.process_asset_links
         if link.significance in (None, _UNASSESSED)
@@ -1061,6 +1109,7 @@ def derive_ict_register_dq(
                             f" (přes {asset_label(av_link.asset_id)})",
                             "asset",
                             av_link.asset_id,
+                            asset_scope_ids=asset_scope(av_link.asset_id),
                             vendor_scope_ids=vendor_scope(av_link.vendor_id),
                         )
                     )

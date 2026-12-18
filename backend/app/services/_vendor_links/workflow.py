@@ -116,13 +116,24 @@ async def _ensure_visible_target(
         if not entity or not await _can_read_control(db, current_user, entity):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=target.not_found_detail)
     else:
-        kri_result = await db.execute(select(KeyRiskIndicator).where(KeyRiskIndicator.id == entity_id))
+        kri_result = await db.execute(
+            select(KeyRiskIndicator)
+            .options(selectinload(KeyRiskIndicator.risk))
+            .where(KeyRiskIndicator.id == entity_id)
+        )
         entity = kri_result.scalar_one_or_none()
         if not entity or not await _can_read_kri(db, current_user, entity_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=target.not_found_detail)
 
     if require_live and entity.is_archived:
         raise ConflictError(f"Cannot link archived {target.kind}")
+    if (
+        require_live
+        and isinstance(entity, KeyRiskIndicator)
+        and entity.risk is not None
+        and entity.risk.is_archived
+    ):
+        raise ConflictError("Cannot link KRI on archived risk")
     return entity
 
 

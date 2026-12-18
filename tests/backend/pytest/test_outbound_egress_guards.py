@@ -252,5 +252,10 @@ async def test_invalid_redirect_is_rejected_before_another_request(
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         with pytest.raises((OutboundRequestError, httpx.RemoteProtocolError)):
-            await guarded_get(client, url="https://graph.microsoft.com/v1.0/users", settings=settings)
+            await guarded_get(
+                client,
+                url="https://graph.microsoft.com/v1.0/users",
+                settings=settings,
+                allowed_hosts=["graph.microsoft.com"],
+            )
     assert len(requests) == 1

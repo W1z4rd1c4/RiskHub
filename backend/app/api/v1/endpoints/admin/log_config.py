@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.activity_logger import log_activity
 from app.core.logging import (
     DEFAULT_AUDIT_LOG_RETENTION_COUNT,
     DEFAULT_AUDIT_LOG_ROTATION_SIZE_MB,
@@ -15,6 +16,7 @@ from app.core.logging import (
 )
 from app.db.session import get_db
 from app.models import User
+from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.schemas.admin import LogConfig, LogConfigUpdate
 from app.services.transaction_boundary import commit_service_transaction
 
@@ -63,11 +65,40 @@ async def update_log_config(
     previous_runtime_config = get_active_logging_config()
     runtime_reconfigure_attempted = False
 
-    # Helper to upsert config
-    async def upsert_config(key: str, value: int, display: str, desc: str):
-        result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == key))
-        cfg = result.scalar_one_or_none()
+    defaults_by_key = {
+        "app_log_rotation_size_mb": DEFAULT_LOG_ROTATION_SIZE_MB,
+        "app_log_retention_count": DEFAULT_LOG_RETENTION_COUNT,
+        "audit_log_rotation_size_mb": DEFAULT_AUDIT_LOG_ROTATION_SIZE_MB,
+        "audit_log_retention_count": DEFAULT_AUDIT_LOG_RETENTION_COUNT,
+    }
+    existing_result = await db.execute(select(GlobalConfig).where(GlobalConfig.key.in_(tuple(defaults_by_key))))
+    existing_by_key = {cfg.key: cfg for cfg in existing_result.scalars().all()}
 
+    def _persisted_int(key: str) -> int:
+        existing_cfg = existing_by_key.get(key)
+        if existing_cfg is None:
+            return defaults_by_key[key]
+        try:
+            return int(existing_cfg.value)
+        except (TypeError, ValueError):
+            return defaults_by_key[key]
+
+    before_values = {key: _persisted_int(key) for key in defaults_by_key}
+    after_values = {
+        "app_log_rotation_size_mb": canonical.app_log_rotation_size_mb,
+        "app_log_retention_count": canonical.app_log_retention_count,
+        "audit_log_rotation_size_mb": canonical.audit_log_rotation_size_mb,
+        "audit_log_retention_count": canonical.audit_log_retention_count,
+    }
+    changes: dict[str, dict[str, int]] = {
+        key: {"old": before_values[key], "new": after_values[key]}
+        for key in defaults_by_key
+        if before_values[key] != after_values[key]
+    }
+
+    # Helper to upsert config
+    async def upsert_config(key: str, value: int, display: str, desc: str) -> GlobalConfig:
+        cfg = existing_by_key.get(key)
         if cfg:
             cfg.value = str(value)
         else:
@@ -83,9 +114,11 @@ async def update_log_config(
                 is_editable=True,
             )
             db.add(cfg)
+            existing_by_key[key] = cfg
+        return cfg
 
     # App log settings
-    await upsert_config(
+    primary_cfg = await upsert_config(
         "app_log_rotation_size_mb",
         canonical.app_log_rotation_size_mb,
         "App Log Rotation Size (MB)",
@@ -113,6 +146,18 @@ async def update_log_config(
     )
 
     try:
+        await db.flush()
+        await log_activity(
+            db,
+            entity_type=ActivityEntityType.CONFIG,
+            entity_id=primary_cfg.id,
+            entity_name="Log Rotation Configuration",
+            safe_entity_label="Log Rotation Configuration",
+            action=ActivityAction.UPDATE,
+            actor=admin_user,
+            changes=changes or None,
+            description="Updated log rotation and retention configuration",
+        )
         await db.flush()
     except Exception:
         await db.rollback()

@@ -44,6 +44,8 @@ async def list_active_session_projections(
     db: AsyncSession,
     *,
     now: datetime | None = None,
+    skip: int = 0,
+    limit: int | None = None,
 ) -> list[ActiveSessionProjection]:
     current_time = now or utc_now()
     session_subquery = (
@@ -59,20 +61,24 @@ async def list_active_session_projections(
         .subquery()
     )
 
-    rows = (
-        await db.execute(
-            select(
-                User,
-                session_subquery.c.active_sessions,
-                session_subquery.c.last_activity,
-                session_subquery.c.last_login,
-            )
-            .join(session_subquery, User.id == session_subquery.c.user_id)
-            .where(User.is_active.is_(True))
-            .options(selectinload(User.role), selectinload(User.department))
-            .order_by(session_subquery.c.last_activity.desc())
+    stmt = (
+        select(
+            User,
+            session_subquery.c.active_sessions,
+            session_subquery.c.last_activity,
+            session_subquery.c.last_login,
         )
-    ).all()
+        .join(session_subquery, User.id == session_subquery.c.user_id)
+        .where(User.is_active.is_(True))
+        .options(selectinload(User.role), selectinload(User.department))
+        .order_by(session_subquery.c.last_activity.desc(), User.id.asc())
+    )
+    if skip > 0 or limit is not None:
+        stmt = stmt.offset(skip)
+    if limit is not None:
+        stmt = stmt.limit(limit)
+
+    rows = (await db.execute(stmt)).all()
 
     return [
         ActiveSessionProjection(

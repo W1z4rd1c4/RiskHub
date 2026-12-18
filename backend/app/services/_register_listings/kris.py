@@ -565,8 +565,11 @@ async def build_kri_listing_plan(
         query = query.where(KeyRiskIndicator.frequency == frequency.value)
 
     if search:
-        search_term = f"%{search.strip().lower()}%"
-        query = query.where(func.lower(KeyRiskIndicator.metric_name).like(search_term))
+        if len(search) > 200:
+            raise ValidationError("Search query must be at most 200 characters", status_code=422)
+        escaped_search = search.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        search_term = f"%{escaped_search}%"
+        query = query.where(func.lower(KeyRiskIndicator.metric_name).like(search_term, escape="\\"))
 
     if breach_only:
         query = query.where(kri_effective_breach_clause())

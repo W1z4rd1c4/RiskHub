@@ -93,10 +93,17 @@ def get_scope_label(user: User) -> str:
 def can_read_vendor(vendor, current_user: User) -> bool:
     """
     Vendor visibility rule (Phase 18):
-    - Unassigned vendors (department_id is None): privileged users only
-    - Privileged users: all vendors
+    - Canonical Platform Admins (without wildcard): denied business vendor reads
+    - Unassigned vendors (department_id is None): privileged business users only
+    - Privileged business users: all vendors
     - Dept-scoped users: vendors in their department(s) OR where they are outsourcing owner
+      (never unassigned vendors with department_id is None)
     """
+    from .entity_scope_clauses import is_platform_only_admin
+
+    if is_platform_only_admin(current_user):
+        return False
+
     vendor_dept_id = getattr(vendor, "department_id", None)
     vendor_owner_id = getattr(vendor, "outsourcing_owner_user_id", None)
 

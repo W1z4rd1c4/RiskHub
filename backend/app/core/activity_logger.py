@@ -3,7 +3,9 @@
 from datetime import date, datetime
 from enum import Enum as PyEnum
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session, SessionTransaction
 
 from app.core.activity_redaction import (
     DB_ACTIVITY_METADATA_POLICY,
@@ -22,6 +24,83 @@ RAW_CHANGESET_EXCLUDED_FIELDS = {"password", "hashed_password"}
 MAX_DESCRIPTION_LENGTH = 2048
 MAX_CHANGE_KEYS = 50
 MAX_CHANGE_VALUE_LENGTH = 500
+
+_SIEM_PENDING_INFO_KEY = "_riskhub_pending_siem_audit_events"
+_SIEM_LISTENERS_ATTACHED_KEY = "_riskhub_siem_audit_listeners_attached"
+
+type _PendingSiemEvent = tuple[str, dict[str, object]]
+
+
+def _get_pending_siem_map(sync_session: Session) -> dict[int, list[_PendingSiemEvent]]:
+    pending = sync_session.info.get(_SIEM_PENDING_INFO_KEY)
+    if not isinstance(pending, dict):
+        pending = {}
+        sync_session.info[_SIEM_PENDING_INFO_KEY] = pending
+    return pending
+
+
+def _on_after_commit(sync_session: Session) -> None:
+    pending = _get_pending_siem_map(sync_session)
+    nested_tx = sync_session.get_nested_transaction()
+    if nested_tx is not None:
+        nested_events = pending.pop(id(nested_tx), [])
+        if nested_events and nested_tx.parent is not None:
+            pending.setdefault(id(nested_tx.parent), []).extend(nested_events)
+        return
+
+    root_tx = sync_session.get_transaction()
+    events_to_emit: list[_PendingSiemEvent] = []
+    if root_tx is not None:
+        events_to_emit.extend(pending.pop(id(root_tx), []))
+    pending.clear()
+
+    for event_name, payload in events_to_emit:
+        audit_logger.info(event_name, **payload)
+
+
+def _on_after_rollback(sync_session: Session) -> None:
+    pending = _get_pending_siem_map(sync_session)
+    nested_tx = sync_session.get_nested_transaction()
+    if nested_tx is not None:
+        pending.pop(id(nested_tx), None)
+        return
+    pending.clear()
+
+
+def _on_after_soft_rollback(sync_session: Session, previous_transaction: SessionTransaction) -> None:
+    pending = _get_pending_siem_map(sync_session)
+    pending.pop(id(previous_transaction), None)
+    if previous_transaction.parent is None and not previous_transaction.nested:
+        pending.clear()
+
+
+def _on_after_transaction_end(sync_session: Session, transaction: SessionTransaction) -> None:
+    pending = _get_pending_siem_map(sync_session)
+    pending.pop(id(transaction), None)
+    if transaction.parent is None and not transaction.nested:
+        pending.clear()
+
+
+def _ensure_siem_session_listeners(sync_session: Session) -> None:
+    if sync_session.info.get(_SIEM_LISTENERS_ATTACHED_KEY):
+        return
+    sync_session.info[_SIEM_LISTENERS_ATTACHED_KEY] = True
+    _get_pending_siem_map(sync_session)
+    event.listen(sync_session, "after_commit", _on_after_commit)
+    event.listen(sync_session, "after_rollback", _on_after_rollback)
+    event.listen(sync_session, "after_soft_rollback", _on_after_soft_rollback)
+    event.listen(sync_session, "after_transaction_end", _on_after_transaction_end)
+
+
+def _enqueue_siem_audit_event(db: AsyncSession, event_name: str, payload: dict[str, object]) -> None:
+    sync_session = getattr(db, "sync_session", None)
+    if not isinstance(sync_session, Session):
+        audit_logger.info(event_name, **payload)
+        return
+    _ensure_siem_session_listeners(sync_session)
+    active_tx = sync_session.get_nested_transaction() or sync_session.get_transaction()
+    tx_key = id(active_tx) if active_tx is not None else 0
+    _get_pending_siem_map(sync_session).setdefault(tx_key, []).append((event_name, payload))
 
 
 def _normalize_change_value(value: object) -> object:
@@ -184,7 +263,7 @@ async def log_activity(
     )
     db.add(entry)
 
-    # Emit structured log for SIEM integration
+    # Defer structured SIEM emission until the surrounding transaction commits
     audit_payload: dict[str, object] = {
         "feature": "audit",
         "event_type": action.value,
@@ -202,7 +281,7 @@ async def log_activity(
     if siem_metadata.actor_name is not None:
         audit_payload["actor_name"] = siem_metadata.actor_name
 
-    audit_logger.info(action.value, **audit_payload)
+    _enqueue_siem_audit_event(db, action.value, audit_payload)
 
     # Note: commit handled by caller's transaction
     return entry

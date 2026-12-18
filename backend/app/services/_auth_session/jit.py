@@ -49,10 +49,6 @@ async def sync_sso_user_profile(
 ) -> SsoFailure | None:
     from app.core.datetime_utils import utc_now
 
-    now = utc_now()
-    if identity.name and user.name != identity.name:
-        user.name = identity.name
-
     normalized_email = normalize_email(identity.email)
     if normalized_email is not None and normalized_email != user.email:
         conflicting_user = await _find_user_by_email(db, normalized_email)
@@ -67,6 +63,11 @@ async def sync_sso_user_profile(
                 detail="SSO identity conflict",
                 code="SSO_IDENTITY_COLLISION",
             )
+
+    now = utc_now()
+    if identity.name and user.name != identity.name:
+        user.name = identity.name
+    if normalized_email is not None and normalized_email != user.email:
         user.email = normalized_email
 
     business_role = normalize_business_role(identity.business_role)

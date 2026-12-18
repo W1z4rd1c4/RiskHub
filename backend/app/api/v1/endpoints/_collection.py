@@ -54,6 +54,9 @@ class CollectionListContext:
         return bool(self.query.group_by and self.query.group_value)
 
 
+MAX_COLLECTION_QUERY_JSON_LENGTH = 8_192
+
+
 def parse_collection_query(
     *,
     offset: int = 0,
@@ -66,9 +69,14 @@ def parse_collection_query(
 ) -> CollectionQuery:
     sort_payload: CollectionSort | None = None
     if sort:
+        if len(sort) > MAX_COLLECTION_QUERY_JSON_LENGTH:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="sort payload exceeds maximum allowed length",
+            )
         try:
             sort_payload = CollectionSort.model_validate(json.loads(sort))
-        except (json.JSONDecodeError, ValidationError) as exc:
+        except (json.JSONDecodeError, ValidationError, RecursionError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid sort payload",
@@ -76,9 +84,14 @@ def parse_collection_query(
 
     filters_payload: dict[str, Any] = {}
     if filters:
+        if len(filters) > MAX_COLLECTION_QUERY_JSON_LENGTH:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="filters payload exceeds maximum allowed length",
+            )
         try:
             loaded_filters = json.loads(filters)
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, RecursionError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Invalid filters payload",
@@ -101,7 +114,7 @@ def parse_collection_query(
                 "group_value": group_value,
             }
         )
-    except ValidationError as exc:
+    except (ValidationError, RecursionError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Invalid collection query",

@@ -8,7 +8,7 @@ from app.core.datetime_utils import utc_now
 from app.core.exceptions import AuthorizationError, NotFoundError, ValidationError
 from app.core.external_identity_policy import external_directory_enabled
 from app.core.identity_field_ownership import identity_field_owners
-from app.core.identity_policy import upstream_and_enrollment_allow_access
+from app.core.identity_policy import has_active_role, upstream_and_enrollment_allow_access
 from app.core.permissions import has_permission, is_privileged_user
 from app.models import Role, User
 from app.models.role import RoleType
@@ -94,11 +94,13 @@ def access_user_capabilities(
     current_is_admin = is_platform_admin(current_user)
     current_is_cro = is_cro(current_user)
     hidden_from_current = target_is_admin and not current_is_admin
+    target_has_active_role = has_active_role(target_user)
     can_change_active_status = bool(current_is_admin and current_user.id != target_user.id and not hidden_from_current)
     can_break_glass_enable = bool(
         current_is_admin
         and target_user.external_id
         and has_auto_deprovision_reason(target_user)
+        and target_has_active_role
         and not target_user.restore_quarantined
         and not target_user.has_active_break_glass(now=utc_now())
         and not hidden_from_current
@@ -107,6 +109,7 @@ def access_user_capabilities(
     can_resume = bool(
         can_change_active_status
         and not target_user.is_active
+        and target_has_active_role
         and not target_user.local_recovery_pending
         and not target_user.restore_quarantined
         and upstream_and_enrollment_allow_access(target_user, settings=settings)
@@ -117,6 +120,8 @@ def access_user_capabilities(
             block_reason = "LAST_PLATFORM_ADMIN"
         elif target_user.restore_quarantined:
             block_reason = "RESTORE_QUARANTINED"
+        elif not target_user.is_active and not target_has_active_role:
+            block_reason = "ROLE_INACTIVE"
         elif not target_user.is_active and not can_resume:
             block_reason = "UPSTREAM_OR_ENROLLMENT_REQUIRED"
     can_change_active_status = bool(

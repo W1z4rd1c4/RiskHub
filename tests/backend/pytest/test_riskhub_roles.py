@@ -244,17 +244,21 @@ async def test_create_role_with_valid_permissions(
     client_cro: AsyncClient,
     db_session: AsyncSession,
 ):
-    """Test that creating a role with valid permission IDs succeeds."""
+    """Test that creating a role with valid non-restricted permission IDs succeeds."""
     from app.models.role import Permission
 
-    # Get actual permission IDs
-    result = await db_session.execute(select(Permission).limit(2))
-    permissions = result.scalars().all()
+    business_perms = [
+        Permission(resource="risks", action="read", description="Read risks"),
+        Permission(resource="controls", action="read", description="Read controls"),
+    ]
+    db_session.add_all(business_perms)
+    await db_session.commit()
+    for perm in business_perms:
+        await db_session.refresh(perm)
 
-    if permissions:  # Only test if permissions exist
-        perm_ids = [p.id for p in permissions]
-        data = {"name": "valid_perms", "display_name": "Valid Perms Role", "permission_ids": perm_ids}
+    perm_ids = [p.id for p in business_perms]
+    data = {"name": "valid_perms", "display_name": "Valid Perms Role", "permission_ids": perm_ids}
 
-        response = await client_cro.post("/api/v1/riskhub/roles", json=data)
-        assert response.status_code == 201
-        assert len(response.json()["permissions"]) == len(perm_ids)
+    response = await client_cro.post("/api/v1/riskhub/roles", json=data)
+    assert response.status_code == 201
+    assert len(response.json()["permissions"]) == len(perm_ids)

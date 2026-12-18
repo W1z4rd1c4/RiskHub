@@ -50,7 +50,11 @@ class RiskBase(BaseModel):
     name: str = Field(..., max_length=255, description="Risk name (human-readable identifier)")
     process: str = Field(..., max_length=255, description="Main process")
     subprocess: Optional[str] = Field(None, max_length=255, description="Subprocess/area")
-    risk_type: str = Field("operational", description="Risk type code (validated against risk_types config)")
+    risk_type: str = Field(
+        "operational",
+        max_length=20,
+        description="Risk type code (validated against risk_types config)",
+    )
     category: Optional[str] = Field(None, max_length=100, description="Risk category")
     description: str = Field(..., description="Risk description")
     department_id: Optional[int] = Field(None, description="Owner department")
@@ -97,7 +101,7 @@ class RiskUpdate(BaseModel):
     name: Optional[str] = Field(None, max_length=255)
     process: Optional[str] = Field(None, max_length=255)
     subprocess: Optional[str] = Field(None, max_length=255)
-    risk_type: Optional[str] = None
+    risk_type: Optional[str] = Field(None, max_length=20)
     category: Optional[str] = Field(None, max_length=100)
     description: Optional[str] = None
     department_id: Optional[int] = None

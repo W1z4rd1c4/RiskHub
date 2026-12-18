@@ -14,6 +14,7 @@ from app.schemas.vendor_reports import (
     VendorDoraRegisterRow,
 )
 from app.services._vendor_workflow import apply_vendor_report_scope
+from app.services.report_export_limits import execute_bounded_export_query
 
 
 class VendorReportingService:
@@ -35,7 +36,7 @@ class VendorReportingService:
         )
         vendor_stmt = apply_vendor_report_scope(vendor_stmt, current_user, department_id=department_id)
 
-        vendors = (await db.execute(vendor_stmt)).scalars().all()
+        vendors = await execute_bounded_export_query(db, vendor_stmt)
 
         vendor_rows: list[VendorAnnualReportVendorRow] = []
         for v in vendors:
@@ -88,7 +89,7 @@ class VendorReportingService:
         )
         vendor_stmt = apply_vendor_report_scope(vendor_stmt, current_user, department_id=department_id)
 
-        vendors = (await db.execute(vendor_stmt)).scalars().all()
+        vendors = await execute_bounded_export_query(db, vendor_stmt)
         return [
             VendorDoraRegisterRow(
                 vendor_id=v.id,

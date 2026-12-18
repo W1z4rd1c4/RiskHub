@@ -45,21 +45,21 @@ class RiskTypeCapabilities(BaseModel):
 class RiskTypeCreate(BaseModel):
     """Create risk type request schema."""
 
-    code: str = Field(..., min_length=2, max_length=50, pattern=r"^[a-z][a-z0-9_]*$")
+    code: str = Field(..., min_length=2, max_length=20, pattern=r"^[a-z][a-z0-9_]*$")
     display_name: str = Field(..., min_length=2, max_length=100)
     description: str | None = None
     color: str = Field(default="#64748b", pattern=r"^#[0-9a-fA-F]{6}$")
-    icon: str | None = None
+    icon: str | None = Field(None, max_length=50)
     sort_order: int = 0
 
 
 class RiskTypeUpdate(BaseModel):
     """Update risk type request schema."""
 
-    display_name: str | None = None
+    display_name: str | None = Field(None, min_length=2, max_length=100)
     description: str | None = None
-    color: str | None = None
-    icon: str | None = None
+    color: str | None = Field(None, max_length=7, pattern=r"^#[0-9a-fA-F]{6}$")
+    icon: str | None = Field(None, max_length=50)
     sort_order: int | None = None
 
 
@@ -188,15 +188,15 @@ class RoleHubCreate(BaseModel):
 
     name: str = Field(..., min_length=2, max_length=50, pattern=r"^[a-z][a-z0-9_]*$")
     display_name: str = Field(..., min_length=2, max_length=100)
-    description: str | None = None
+    description: str | None = Field(None, max_length=255)
     permission_ids: list[int] = Field(default_factory=list)
 
 
 class RoleHubUpdate(BaseModel):
     """Update role request schema."""
 
-    display_name: str | None = None
-    description: str | None = None
+    display_name: str | None = Field(None, min_length=2, max_length=100)
+    description: str | None = Field(None, max_length=255)
     permission_ids: list[int] | None = None
 
 
@@ -255,8 +255,8 @@ class DepartmentHubCreate(BaseModel):
 class DepartmentHubUpdate(BaseModel):
     """Update department request schema."""
 
-    name: str | None = None
-    code: str | None = None
+    name: str | None = Field(None, min_length=2, max_length=100)
+    code: str | None = Field(None, max_length=50)
     manager_id: int | None = None
 
 
@@ -302,7 +302,7 @@ class BatchSendRequest(BaseModel):
     """Batch questionnaire send request."""
 
     select_all: bool
-    risk_ids: list[int] | None = None
+    risk_ids: list[int] | None = Field(default=None, max_length=500)
     filters: BatchSendRiskFilters | None = None
 
 

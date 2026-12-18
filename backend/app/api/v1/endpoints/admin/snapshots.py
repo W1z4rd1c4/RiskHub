@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.activity_logger import log_activity
 from app.db.session import get_db
 from app.models import User
+from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.schemas.admin import SnapshotListItem, SnapshotResponse
 from app.services.transaction_boundary import commit_service_transaction
 
@@ -34,7 +36,7 @@ def _snapshot_response(snapshot: QuarterlyMetricSnapshot, *, message: str) -> Sn
 async def capture_quarterly_snapshot(
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_platform_admin),
-    notes: str | None = None,
+    notes: str | None = Query(default=None, max_length=500),
 ) -> SnapshotResponse:
     """
     Manually capture a quarterly metric snapshot for the current quarter.
@@ -52,6 +54,18 @@ async def capture_quarterly_snapshot(
         notes=notes or f"Manual capture by {admin_user.name}",
     )
 
+    await log_activity(
+        db,
+        entity_type=ActivityEntityType.CONFIG,
+        entity_id=snapshot.id,
+        entity_name=f"Quarterly Snapshot {snapshot.quarter}",
+        safe_entity_label=f"Quarterly Snapshot {snapshot.quarter}",
+        action=ActivityAction.CREATE,
+        actor=admin_user,
+        changes={"trigger_type": "manual"},
+        description=f"Captured quarterly metric snapshot for {snapshot.quarter}",
+    )
+
     await commit_service_transaction(db)
 
     return _snapshot_response(snapshot, message=f"Successfully captured snapshot for {snapshot.quarter}")
@@ -61,6 +75,8 @@ async def capture_quarterly_snapshot(
 async def list_quarterly_snapshots(
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_platform_admin),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(500, ge=1, le=2000),
 ) -> list[SnapshotListItem]:
     """
     List all stored quarterly metric snapshots.
@@ -75,6 +91,8 @@ async def list_quarterly_snapshots(
             QuarterlyMetricSnapshot.year.desc(),
             QuarterlyMetricSnapshot.quarter_number.desc(),
         )
+        .offset(skip)
+        .limit(limit)
     )
     snapshots = result.scalars().all()
 

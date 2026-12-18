@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.sql import Select
 
 from app.core.exceptions import AuthorizationError, ValidationError
 from app.core.permissions import visible_risk_ids
@@ -31,6 +32,7 @@ from app.services._ict_register_lifecycle.threat_projection import (
     serialize_threat_detail,
 )
 from app.services._ict_register_reference import THREAT_CATEGORY_CODES
+from app.services.report_export_limits import enforce_sync_export_row_limit, preflight_export_query
 
 _VALID_VIEWS = frozenset(("all", "category", "threat_steward", "relevant_subject", "linked_risk"))
 _VALID_GROUPS = _VALID_VIEWS - {"all"}
@@ -214,30 +216,54 @@ async def _load_visible_risk_context(
     )
 
 
+def _apply_threat_sql_filters(query: Select[Any], criteria: ThreatListCriteria) -> Select[Any]:
+    if criteria.lifecycle:
+        lifecycle_set = set(criteria.lifecycle)
+        if lifecycle_set == {"active"}:
+            query = query.where(Threat.is_archived.is_(False))
+        elif lifecycle_set == {"archived"}:
+            query = query.where(Threat.is_archived.is_(True))
+    elif not criteria.include_archived:
+        query = query.where(Threat.is_archived.is_(False))
+    if criteria.categories:
+        query = query.where(Threat.category.in_(criteria.categories))
+    if criteria.steward_ids:
+        query = query.where(Threat.threat_steward_user_id.in_(criteria.steward_ids))
+    if criteria.relevant_subjects:
+        query = query.where(Threat.relevant_subject.in_(criteria.relevant_subjects))
+    return query
+
+
 async def build_threat_listing(
     db: AsyncSession,
     *,
     current_user: User,
     criteria: ThreatListCriteria,
+    max_rows: int | None = None,
 ) -> ThreatListingResult:
     if not check_permission(current_user, "threats", "read"):
         raise AuthorizationError("Permission denied: threats:read")
     criteria = validate_threat_criteria(criteria)
-    threats = list(
-        (
-            await db.execute(
-                select(Threat)
-                .options(
-                    selectinload(Threat.threat_steward).selectinload(User.role),
-                    selectinload(Threat.threat_steward).selectinload(User.department),
-                )
-                .order_by(Threat.id)
-            )
-        )
-        .scalars()
-        .unique()
-        .all()
+    query = select(Threat).options(
+        selectinload(Threat.threat_steward).selectinload(User.role),
+        selectinload(Threat.threat_steward).selectinload(User.department),
     )
+    if max_rows is not None:
+        preflight_query: Select[Any] = _apply_threat_sql_filters(select(Threat.id), criteria).order_by(Threat.id)
+        candidate_ids = await preflight_export_query(db, preflight_query, maximum=max_rows)
+        if not candidate_ids:
+            return ThreatListingResult(
+                [],
+                [],
+                [],
+                [],
+                {},
+                ThreatRiskContext({}, {}, {}, {}, {}),
+            )
+        query = query.where(Threat.id.in_(candidate_ids))
+    threats = list((await db.execute(query.order_by(Threat.id))).scalars().unique().all())
+    if max_rows is not None:
+        enforce_sync_export_row_limit(len(threats), maximum=max_rows)
     threat_ids = {threat.id for threat in threats}
     links = await _load_visible_risk_context(
         db,
@@ -271,7 +297,10 @@ async def build_threat_listing(
         [item for item in all_items if _matches(item, criteria, links)],
         criteria,
     )
-    facets = _build_facets(all_items, criteria, links)
+    if max_rows is not None:
+        facets: dict[str, list[Any]] = {}
+    else:
+        facets = _build_facets(all_items, criteria, links)
     groups = _build_groups(matching_items, criteria.group_by, links)
     if criteria.group_by and criteria.group_value:
         matching_items = [

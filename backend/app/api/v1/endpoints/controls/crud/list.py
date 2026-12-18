@@ -33,7 +33,7 @@ def control_listing_criteria_dependency(
     control_form: ControlFormEnum | None = Query(None),
     include_archived: bool = Query(False, description="Include archived controls in results"),
     lifecycle: Literal["active", "archived", "all"] | None = Query(None),
-    search: Optional[str] = None,
+    search: Optional[str] = Query(None, max_length=200),
     process: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
     monitoring_status: Optional[ControlMonitoringStatus] = Query(None),

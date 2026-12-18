@@ -295,6 +295,21 @@ async def _dispose_app_engine_at_session_end(event_loop) -> AsyncGenerator[None,
         await db_engine.dispose()
 
 
+@pytest.fixture(scope="function", autouse=True)
+def _reset_local_auth_process_caches() -> Generator[None, None, None]:
+    """Reset process-local keyring and SMTP SSL context caches around each test."""
+    from app.services._local_auth.common import clear_keyring_cache
+    from app.services._local_auth.delivery import clear_smtp_ssl_context_cache
+
+    clear_keyring_cache()
+    clear_smtp_ssl_context_cache()
+    try:
+        yield
+    finally:
+        clear_keyring_cache()
+        clear_smtp_ssl_context_cache()
+
+
 @pytest_asyncio.fixture(scope="function")
 async def async_engine():
     """Create async engine for each test."""

@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
+from app.api.v1.endpoints.auth._local_transport import SafeAuthRoute
 from app.core.config import Settings, get_settings
 from app.core.user_query_options import user_selectinload_options
 from app.db.session import get_db
@@ -14,7 +15,7 @@ from app.services._identity_access_lifecycle import update_user_profile
 
 from ._lifecycle import ensure_admin_user_lifecycle
 
-router = APIRouter()
+router = APIRouter(route_class=SafeAuthRoute)
 
 
 @router.get("/{user_id}", response_model=UserRead)

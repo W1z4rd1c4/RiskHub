@@ -128,7 +128,7 @@ async def reconcile_user(db: AsyncSession, settings: Settings, review: AccessRev
             # An uncompleted invitation has no valid old credential to retain.
             user.hashed_password = None
             user.local_recovery_pending = False
-    user.role_id, user.access_scope = role.id, scope
+    user.role_id, user.role, user.access_scope = role.id, role, scope
     user.department_id, user.manager_id = review.department_id, review.manager_id
     user.local_suspended = review.suspended
     user.local_suspended_at = utc_now() if review.suspended else None

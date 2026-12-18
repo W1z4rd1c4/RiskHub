@@ -1,10 +1,50 @@
 """Pydantic schemas for risk questionnaires."""
 
+import json
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.datetime_utils import UtcAwareDatetime
+
+MAX_QUESTIONNAIRE_ANSWER_KEYS = 200
+MAX_QUESTIONNAIRE_ANSWER_DEPTH = 6
+MAX_QUESTIONNAIRE_ANSWERS_BYTES = 256 * 1024
+
+
+def validate_questionnaire_answers_payload(answers: dict[str, object]) -> dict[str, object]:
+    """Enforce key-count, nesting-depth, and serialized-size limits on questionnaire answers."""
+    if len(answers) > MAX_QUESTIONNAIRE_ANSWER_KEYS:
+        raise ValueError(f"answers must contain at most {MAX_QUESTIONNAIRE_ANSWER_KEYS} keys")
+
+    stack: list[tuple[object, int]] = [(answers, 1)]
+    while stack:
+        current, depth = stack.pop()
+        if depth > MAX_QUESTIONNAIRE_ANSWER_DEPTH:
+            raise ValueError(f"answers nesting depth must not exceed {MAX_QUESTIONNAIRE_ANSWER_DEPTH}")
+        if isinstance(current, dict):
+            for value in current.values():
+                if isinstance(value, (dict, list)):
+                    stack.append((value, depth + 1))
+        elif isinstance(current, list):
+            for item in current:
+                if isinstance(item, (dict, list)):
+                    stack.append((item, depth + 1))
+
+    try:
+        encoded = json.dumps(
+            answers,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("answers must be JSON-serializable") from exc
+
+    if len(encoded) > MAX_QUESTIONNAIRE_ANSWERS_BYTES:
+        raise ValueError(f"answers payload must not exceed {MAX_QUESTIONNAIRE_ANSWERS_BYTES} bytes")
+
+    return answers
 
 
 class RiskQuestionnaireStatusEnum(str, Enum):
@@ -58,15 +98,25 @@ class RiskQuestionnaireRead(RiskQuestionnaireListItemRead):
 class RiskQuestionnaireDraftUpdate(BaseModel):
     answers: dict[str, object]
 
+    @field_validator("answers")
+    @classmethod
+    def _validate_answers(cls, value: dict[str, object]) -> dict[str, object]:
+        return validate_questionnaire_answers_payload(value)
+
 
 class RiskQuestionnaireSubmit(BaseModel):
     answers: dict[str, object]
 
+    @field_validator("answers")
+    @classmethod
+    def _validate_answers(cls, value: dict[str, object]) -> dict[str, object]:
+        return validate_questionnaire_answers_payload(value)
+
 
 class RiskQuestionnaireClarificationCreate(BaseModel):
-    section_key: str
+    section_key: str = Field(..., min_length=1, max_length=200)
     request_message: str
-    question_keys: list[str] | None = None
+    question_keys: list[str] | None = Field(default=None, max_length=200)
 
 
 class RiskQuestionnaireClarificationRespond(BaseModel):

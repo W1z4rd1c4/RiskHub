@@ -374,7 +374,7 @@ async def _load_visible_vendor_link_context(
                 controls[vendor_id].add(control_id)
                 control_labels[control_id] = name
 
-    if check_permission_fn(current_user, "kris", "read"):
+    if check_permission_fn(current_user, "risks", "read"):
         kri_rows = (
             await db.execute(
                 select(VendorKRILink.vendor_id, KeyRiskIndicator.id, KeyRiskIndicator.metric_name)
@@ -461,6 +461,7 @@ def _vendor_matches(
     derived_allowed: bool,
     contracts_allowed: bool,
     processes_allowed: bool,
+    allowed_department_ids: set[int] | None = None,
 ) -> bool:
     lifecycle = "archived" if vendor.is_archived else "active"
     if criteria.lifecycle:
@@ -490,10 +491,19 @@ def _vendor_matches(
         return False
     if criteria.outsourcing_owner_ids and vendor.outsourcing_owner_user_id not in criteria.outsourcing_owner_ids:
         return False
-    if criteria.department_id is not None and vendor.department_id != criteria.department_id:
-        return False
-    if criteria.department_ids and vendor.department_id not in criteria.department_ids:
-        return False
+    if criteria.department_id is not None:
+        if allowed_department_ids is not None and criteria.department_id not in allowed_department_ids:
+            return False
+        if vendor.department_id != criteria.department_id:
+            return False
+    if criteria.department_ids:
+        effective_department_ids = (
+            set(criteria.department_ids) & allowed_department_ids
+            if allowed_department_ids is not None
+            else set(criteria.department_ids)
+        )
+        if not effective_department_ids or vendor.department_id not in effective_department_ids:
+            return False
     if criteria.process is not None and vendor.process != criteria.process:
         return False
     if criteria.subprocess is not None and vendor.subprocess != criteria.subprocess:
@@ -533,6 +543,7 @@ def _build_vendor_facets(
     derived_allowed: bool,
     contracts_allowed: bool,
     processes_allowed: bool,
+    allowed_department_ids: set[int] | None = None,
 ) -> dict[str, list[VendorFacetOption]]:
     def matching(dimension_criteria: VendorListCriteria) -> list[Vendor]:
         return [
@@ -548,6 +559,7 @@ def _build_vendor_facets(
                 derived_allowed=derived_allowed,
                 contracts_allowed=contracts_allowed,
                 processes_allowed=processes_allowed,
+                allowed_department_ids=allowed_department_ids,
             )
         ]
 
@@ -1233,7 +1245,21 @@ async def list_vendor_governance(
         selectinload(Vendor.outsourcing_owner),
         selectinload(Vendor.risk_links).selectinload(VendorRiskLink.risk),
     )
-    visible_query = apply_vendor_visibility_scope(select(Vendor), current_user).options(*query_options)
+    user_dept_ids = get_user_department_ids(current_user)
+    allowed_department_ids = None if user_dept_ids is None else set(user_dept_ids)
+    scoped_department_ids: list[int] | None = None
+    if criteria.department_ids and allowed_department_ids is not None:
+        scoped_department_ids = sorted(set(criteria.department_ids) & allowed_department_ids)
+
+    visible_query = apply_vendor_visibility_scope(
+        select(Vendor),
+        current_user,
+        department_id=criteria.department_id,
+    ).options(*query_options)
+    if scoped_department_ids is not None:
+        visible_query = visible_query.where(
+            Vendor.department_id.in_(scoped_department_ids) if scoped_department_ids else false()
+        )
     candidates = list((await db.execute(visible_query.order_by(Vendor.id))).scalars().unique().all())
     candidate_ids = {vendor.id for vendor in candidates}
     links = await _load_visible_vendor_link_context(
@@ -1289,6 +1315,7 @@ async def list_vendor_governance(
             derived_allowed=can_view_full_derivation,
             contracts_allowed=can_view_contract_context,
             processes_allowed=can_view_process_context,
+            allowed_department_ids=allowed_department_ids,
         )
     ]
     eligible_ids = [vendor.id for vendor in matching_candidates]
@@ -1302,8 +1329,17 @@ async def list_vendor_governance(
         derived_allowed=can_view_full_derivation,
         contracts_allowed=can_view_contract_context,
         processes_allowed=can_view_process_context,
+        allowed_department_ids=allowed_department_ids,
     )
-    base_query = apply_vendor_visibility_scope(select(Vendor), current_user).where(Vendor.id.in_(eligible_ids))
+    base_query = apply_vendor_visibility_scope(
+        select(Vendor),
+        current_user,
+        department_id=criteria.department_id,
+    ).where(Vendor.id.in_(eligible_ids))
+    if scoped_department_ids is not None:
+        base_query = base_query.where(
+            Vendor.department_id.in_(scoped_department_ids) if scoped_department_ids else false()
+        )
     total = len(eligible_ids)
     computed_sort_fields = {"department", "outsourcing_owner", "tier", "cif"}
     if criteria.sort_by in computed_sort_fields:

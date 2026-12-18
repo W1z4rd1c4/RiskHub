@@ -94,7 +94,7 @@ class AccessUserUpdate(BaseModel):
     - department/manager/scope and non-admin role assignment are restricted to CRO
     """
 
-    name: Optional[str] = None
+    name: Optional[str] = Field(None, max_length=255)
     email: Optional[EmailStr] = None
     role_id: Optional[int] = None
     department_id: Optional[int] = None

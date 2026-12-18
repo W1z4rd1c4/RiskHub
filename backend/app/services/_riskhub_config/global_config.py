@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.activity_logger import build_change_set, log_activity
+from app.core.datetime_utils import utc_now
 from app.core.exceptions import NotFoundError, ValidationError
 from app.models import GlobalConfig, User
 from app.models.activity_log import ActivityAction, ActivityEntityType
@@ -22,10 +23,35 @@ RISK_THRESHOLD_KEYS = {
     "high_risk_min_net_score": "high",
     "critical_risk_min_net_score": "critical",
 }
+TOTAL_ASSETS_VALUE_KEY = "total_assets_value"
+TOTAL_ASSETS_VALUE_DEFAULT = "10000000000"
+TOTAL_ASSETS_VALUE_CATEGORY = "risk_thresholds"
+TOTAL_ASSETS_VALUE_DISPLAY_NAME = "Total Assets Value"
+TOTAL_ASSETS_VALUE_DESCRIPTION = (
+    "Company total asset value used to calculate financial loss thresholds for risk impact levels"
+)
+TOTAL_ASSETS_VALUE_MIN = 1000000
+
+
+def _default_total_assets_value_config_read() -> GlobalConfigRead:
+    return GlobalConfigRead(
+        id=0,
+        key=TOTAL_ASSETS_VALUE_KEY,
+        value=TOTAL_ASSETS_VALUE_DEFAULT,
+        value_type="int",
+        category=TOTAL_ASSETS_VALUE_CATEGORY,
+        display_name=TOTAL_ASSETS_VALUE_DISPLAY_NAME,
+        description=TOTAL_ASSETS_VALUE_DESCRIPTION,
+        min_value=TOTAL_ASSETS_VALUE_MIN,
+        max_value=None,
+        is_editable=True,
+        updated_at=utc_now().isoformat(),
+        updated_by_name=None,
+    )
 
 
 async def ensure_total_assets_value_config(db: AsyncSession) -> None:
-    result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == "total_assets_value"))
+    result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == TOTAL_ASSETS_VALUE_KEY))
     existing = result.scalar_one_or_none()
     if existing:
         return
@@ -34,15 +60,13 @@ async def ensure_total_assets_value_config(db: AsyncSession) -> None:
         async with db.begin_nested():
             db.add(
                 GlobalConfig(
-                    key="total_assets_value",
-                    value="10000000000",
+                    key=TOTAL_ASSETS_VALUE_KEY,
+                    value=TOTAL_ASSETS_VALUE_DEFAULT,
                     value_type="int",
-                    category="risk_thresholds",
-                    display_name="Total Assets Value",
-                    description=(
-                        "Company total asset value used to calculate financial loss thresholds for risk impact levels"
-                    ),
-                    min_value=1000000,
+                    category=TOTAL_ASSETS_VALUE_CATEGORY,
+                    display_name=TOTAL_ASSETS_VALUE_DISPLAY_NAME,
+                    description=TOTAL_ASSETS_VALUE_DESCRIPTION,
+                    min_value=TOTAL_ASSETS_VALUE_MIN,
                     max_value=None,
                     is_editable=True,
                 )
@@ -77,8 +101,6 @@ def serialize_global_config(config: GlobalConfig, *, updated_by_name: str | None
 
 
 async def list_all_global_configs(db: AsyncSession) -> dict[str, list[GlobalConfigRead]]:
-    await ensure_total_assets_value_config(db)
-
     result = await db.execute(
         select(GlobalConfig)
         .options(selectinload(GlobalConfig.updated_by))
@@ -86,22 +108,34 @@ async def list_all_global_configs(db: AsyncSession) -> dict[str, list[GlobalConf
     )
 
     grouped: dict[str, list[GlobalConfigRead]] = {}
+    has_total_assets = False
     for config in result.scalars().all():
+        if config.key == TOTAL_ASSETS_VALUE_KEY:
+            has_total_assets = True
         grouped.setdefault(config.category, []).append(serialize_global_config(config))
+
+    if not has_total_assets:
+        threshold_configs = grouped.setdefault(TOTAL_ASSETS_VALUE_CATEGORY, [])
+        threshold_configs.append(_default_total_assets_value_config_read())
+        threshold_configs.sort(key=lambda item: item.display_name)
+
     return grouped
 
 
 async def list_global_config_category(db: AsyncSession, *, category: str) -> list[GlobalConfigRead]:
-    if category == "risk_thresholds":
-        await ensure_total_assets_value_config(db)
-
     result = await db.execute(
         select(GlobalConfig)
         .options(selectinload(GlobalConfig.updated_by))
         .where(GlobalConfig.category == category)
         .order_by(GlobalConfig.display_name)
     )
-    return [serialize_global_config(config) for config in result.scalars().all()]
+    items = [serialize_global_config(config) for config in result.scalars().all()]
+    if category == TOTAL_ASSETS_VALUE_CATEGORY and not any(
+        item.key == TOTAL_ASSETS_VALUE_KEY for item in items
+    ):
+        items.append(_default_total_assets_value_config_read())
+        items.sort(key=lambda item: item.display_name)
+    return items
 
 
 def _threshold_validation_detail(*, medium: int, high: int, critical: int) -> str | None:
@@ -184,6 +218,15 @@ async def update_global_config(
             .with_for_update()
         )
         config = result.scalar_one_or_none()
+        if config is None and key == TOTAL_ASSETS_VALUE_KEY:
+            await ensure_total_assets_value_config(db)
+            retry_result = await db.execute(
+                select(GlobalConfig)
+                .options(selectinload(GlobalConfig.updated_by))
+                .where(GlobalConfig.key == key)
+                .with_for_update()
+            )
+            config = retry_result.scalar_one_or_none()
         peer_thresholds = None
 
     if not config:

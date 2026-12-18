@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.sql import Select
 
 from app.core.exceptions import ValidationError
 from app.core.permissions import visible_risk_ids, visible_vendor_ids
@@ -49,6 +50,7 @@ from app.services._ict_register_reference.asset_values import (
     ASSET_RELEVANCE_CODES,
     ASSET_TYPE_CODES,
 )
+from app.services.report_export_limits import enforce_sync_export_row_limit, preflight_export_query
 
 _VALID_VIEWS = frozenset(("all", "department", "business_owner", "type", "criticality", "process", "vendor"))
 _VALID_GROUPS = _VALID_VIEWS - {"all"}
@@ -324,11 +326,48 @@ async def _load_visible_link_context(
     )
 
 
+def _apply_asset_sql_filters(query: Select[Any], criteria: AssetListCriteria) -> Select[Any]:
+    if criteria.lifecycle:
+        lifecycle_set = set(criteria.lifecycle)
+        if lifecycle_set == {"active"}:
+            query = query.where(Asset.is_archived.is_(False))
+        elif lifecycle_set == {"archived"}:
+            query = query.where(Asset.is_archived.is_(True))
+    elif not criteria.include_archived:
+        query = query.where(Asset.is_archived.is_(False))
+    if criteria.department_ids:
+        query = query.where(Asset.owning_department_id.in_(criteria.department_ids))
+    if criteria.business_owner_ids:
+        query = query.where(Asset.business_owner_user_id.in_(criteria.business_owner_ids))
+    if criteria.ict_owner_ids:
+        query = query.where(Asset.ict_owner_user_id.in_(criteria.ict_owner_ids))
+    if criteria.asset_types:
+        query = query.where(Asset.asset_type.in_(criteria.asset_types))
+    if criteria.asset_levels:
+        query = query.where(Asset.asset_level.in_(criteria.asset_levels))
+    if criteria.deployment_models:
+        query = query.where(Asset.deployment_model.in_(criteria.deployment_models))
+    if criteria.lifecycle_states:
+        query = query.where(Asset.lifecycle_state.in_(criteria.lifecycle_states))
+    if criteria.gdpr_relevance:
+        query = query.where(Asset.gdpr_relevance.in_(criteria.gdpr_relevance))
+    if criteria.ai_relevance:
+        query = query.where(Asset.ai_relevance.in_(criteria.ai_relevance))
+    if criteria.internet_exposed is True:
+        query = query.where(Asset.internet_exposed == "yes")
+    elif criteria.internet_exposed is False:
+        query = query.where(or_(Asset.internet_exposed.is_(None), Asset.internet_exposed != "yes"))
+    if criteria.data_classification:
+        query = query.where(Asset.data_classification.in_(criteria.data_classification))
+    return query
+
+
 async def build_asset_listing(
     db: AsyncSession,
     *,
     current_user: User,
     criteria: AssetListCriteria,
+    max_rows: int | None = None,
 ) -> AssetListingResult:
     criteria = validate_asset_criteria(criteria)
     query = select(Asset).options(
@@ -341,7 +380,25 @@ async def build_asset_listing(
     visibility = asset_visibility_clause(current_user)
     if visibility is not None:
         query = query.where(visibility)
+    if max_rows is not None:
+        preflight_query: Select[Any] = select(Asset.id)
+        if visibility is not None:
+            preflight_query = preflight_query.where(visibility)
+        preflight_query = _apply_asset_sql_filters(preflight_query, criteria).order_by(Asset.id)
+        candidate_ids = await preflight_export_query(db, preflight_query, maximum=max_rows)
+        if not candidate_ids:
+            return AssetListingResult(
+                [],
+                [],
+                [],
+                [],
+                {},
+                AssetLinkContext({}, {}, {}, {}, {}, {}, {}, {}),
+            )
+        query = query.where(Asset.id.in_(candidate_ids))
     asset_rows = list((await db.execute(query.order_by(Asset.id))).scalars().unique().all())
+    if max_rows is not None:
+        enforce_sync_export_row_limit(len(asset_rows), maximum=max_rows)
     asset_ids = {asset.id for asset in asset_rows}
     links = await _load_visible_link_context(db, current_user=current_user, asset_ids=asset_ids)
     blocks = await load_asset_derived_blocks(db, asset_rows, current_user=current_user)
@@ -364,7 +421,10 @@ async def build_asset_listing(
         [item for item in all_items if _matches(item, criteria, links)],
         criteria,
     )
-    facets = _build_facets(all_items, criteria, links)
+    if max_rows is not None:
+        facets: dict[str, list[Any]] = {}
+    else:
+        facets = _build_facets(all_items, criteria, links)
     groups = _build_groups(matching_items, criteria.group_by, links)
     if criteria.group_by and criteria.group_value:
         matching_items = [

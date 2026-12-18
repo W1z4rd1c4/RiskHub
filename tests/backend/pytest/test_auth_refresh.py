@@ -256,6 +256,7 @@ async def _login_via_sso_exchange(
     response = await refresh_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": TEST_ORIGIN},
     )
     assert response.status_code == 200, response.text
     return response
@@ -1300,8 +1301,15 @@ async def test_csrf_endpoint_issues_cookie(refresh_client: AsyncClient):
     assert "Path=/" in response.headers["set-cookie"]
     assert "Secure" not in response.headers["set-cookie"]  # Local HTTP demo.
 
+    # Reusing a valid CSRF cookie prevents concurrent tabs/requests from invalidating each other.
     fresh = await refresh_client.get("/api/v1/auth/csrf")
-    assert fresh.headers["x-csrf-token"] != token
+    assert fresh.headers["x-csrf-token"] == token
+
+    # A malformed CSRF cookie is replaced with a freshly minted token.
+    refresh_client.cookies.set("riskhub_csrf_token", "invalid")
+    replaced = await refresh_client.get("/api/v1/auth/csrf")
+    new_token = replaced.headers["x-csrf-token"]
+    assert new_token != "invalid" and new_token != token
     stale = await refresh_client.post(
         "/api/v1/auth/refresh", headers={"Origin": TEST_ORIGIN, "X-CSRF-Token": token}
     )

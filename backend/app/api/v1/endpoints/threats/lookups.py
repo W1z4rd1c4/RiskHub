@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("/lookups/{kind}", response_model=list[ThreatLookupOption])
 async def list_threat_filter_lookups(
     kind: str,
-    search: str | None = None,
+    search: str | None = Query(default=None, max_length=200),
     selected_ids: list[int] | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),

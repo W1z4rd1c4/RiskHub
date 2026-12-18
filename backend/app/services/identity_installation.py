@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select, text
+from sqlalchemy import exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -57,19 +57,37 @@ def _validate(binding: InstallationIdentity, profile: IdentityProfile) -> Bindin
 
 async def validate_installation_binding(db: AsyncSession, *, settings: Settings) -> BindingValidation:
     profile = _profile(settings)
-    binding = (await db.execute(select(InstallationIdentity).where(InstallationIdentity.id == 1))).scalar_one_or_none()
+    if profile.auth_mode == "password":
+        row = (
+            await db.execute(
+                select(
+                    InstallationIdentity,
+                    exists(select(User.id).where(User.external_id.is_not(None))).label("has_external_user"),
+                )
+                .where(InstallationIdentity.id == 1)
+                .execution_options(populate_existing=True)
+            )
+        ).first()
+        binding = row[0] if row is not None else None
+        has_external_user = bool(row[1]) if row is not None else False
+    else:
+        binding = (
+            await db.execute(
+                select(InstallationIdentity)
+                .where(InstallationIdentity.id == 1)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        has_external_user = False
+
     if binding is None:
         raise IdentityBindingError(
             "Production database is unbound. In maintenance, run python -m scripts.identity_installation "
             "initialize (fresh database) or adopt-entra (verified existing installation), then verify."
         )
     outcome = _validate(binding, profile)
-    if profile.auth_mode == "password":
-        external = (
-            await db.execute(select(User.id).where(User.external_id.is_not(None)).limit(1))
-        ).scalar_one_or_none()
-        if external is not None:
-            raise IdentityBindingError("Local installation contains a directory-bound User; reconciliation required")
+    if has_external_user:
+        raise IdentityBindingError("Local installation contains a directory-bound User; reconciliation required")
     return outcome
 
 

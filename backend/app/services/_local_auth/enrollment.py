@@ -10,8 +10,8 @@ from app.core.config import Settings
 from app.core.datetime_utils import utc_now
 from app.core.email import email_equals, normalize_email
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
+from app.core.identity_policy import has_active_role
 from app.core.password_policy import run_password_work, validate_local_password
-from app.core.permissions import is_platform_admin
 from app.core.production_contract import LOCAL_CHALLENGE_TTL_SECONDS, LOCAL_INVITATION_TTL_SECONDS
 from app.core.security import get_password_hash
 from app.models import Department, Role, User
@@ -22,26 +22,27 @@ from app.services._auth_session_workflow.authority import invalidate_user_sessio
 from app.services._directory_identity import resolve_safe_default_role
 from app.services._identity_authority_lock import lock_identity_transition
 
+from .admin import authorize
 from .artifacts import consume_grant, issue_grant, read_grant, revoke_grants
 from .bootstrap_progress import complete_bootstrap_target
-from .common import NativeContext, atomic_local_work, audit_local, commit_local, invalid_proof, local_user_ready
+from .common import NativeContext, atomic_local_work, audit_local, commit_local, invalid_proof
 from .delivery import enqueue_mail
 from .factor_policy import evaluate_factor_policy
 
 
 async def local_admin(db: AsyncSession, actor: User, *, settings: Settings) -> User:
     current = await lock_identity_transition(db, user_id=actor.id, actor=actor, settings=settings)
-    if not is_platform_admin(current) or not local_user_ready(current):
-        raise AuthorizationError("Platform administrator with completed enrollment required")
+    authorize(current)
     return current
 
 
 async def invite_user(db: AsyncSession, ctx: NativeContext, actor: User, data: InvitationRequest) -> InvitationResponse:
+    authorize(actor)
     email = normalize_email(str(data.email))
     if email is None:
         raise ValidationError("Invalid email", status_code=422)
-    await ctx.limiter.require("invite-target", email, 3, 3600)
     await ctx.limiter.require("invite-actor", str(actor.id), 30, 3600)
+    await ctx.limiter.require("invite-target", email, 3, 3600)
     async with atomic_local_work(db):
         actor = await local_admin(db, actor, settings=ctx.settings)
         if (await db.execute(select(User.id).where(email_equals(User.email, email)))).scalar_one_or_none():
@@ -84,6 +85,7 @@ async def invite_user(db: AsyncSession, ctx: NativeContext, actor: User, data: I
 async def manage_invitation(
     db: AsyncSession, ctx: NativeContext, actor: User, user_id: int, *, resend: bool, reason: str
 ) -> InvitationResponse | None:
+    authorize(actor)
     await ctx.limiter.require("invite-actor", str(actor.id), 30, 3600)
     preliminary = await db.get(User, user_id)
     if preliminary is None:
@@ -93,10 +95,17 @@ async def manage_invitation(
     async with atomic_local_work(db):
         # The administration guard serializes this with other lifecycle writers.
         target = await lock_identity_transition(db, user_id=user_id, actor=actor, settings=ctx.settings)
-        if not is_platform_admin(actor) or not local_user_ready(actor):
-            raise AuthorizationError("Platform administrator required")
+        current_actor = await db.get(User, actor.id)
+        if current_actor is None:
+            raise AuthorizationError("Platform administrator with completed enrollment required")
+        authorize(current_actor)
         if target.external_id or target.local_enrollment_state != "invited" or target.local_suspended:
             raise ConflictError("Only an unsuspended pending invitation can be changed")
+        if resend and not has_active_role(target):
+            raise AuthorizationError(
+                "Invitation cannot be resent while the assigned role is inactive",
+                code="ROLE_INACTIVE",
+            )
         await revoke_grants(db, target.id, purpose="invite")
         if resend:
             grant, raw = await issue_grant(db, ctx, target, "invite", LOCAL_INVITATION_TTL_SECONDS)
@@ -118,12 +127,12 @@ async def start_enrollment(
     await ctx.limiter.require("redeem-source", ctx.source, 10, 900)
     async with atomic_local_work(db):
         _, user = await read_grant(db, ctx, raw, "invite")
-        if user.local_enrollment_state != "invited":
+        if user.local_enrollment_state != "invited" or user.role is None or not user.role.is_active:
             raise invalid_proof()
         validate_local_password(password, additions_file=ctx.settings.local_password_blocklist_file)
         encoded = await run_password_work(lambda: get_password_hash(password))
         grant, user = await read_grant(db, ctx, raw, "invite", locked=True)
-        if user.local_enrollment_state != "invited":
+        if user.local_enrollment_state != "invited" or user.role is None or not user.role.is_active:
             raise invalid_proof()
         await consume_grant(db, grant)
         user.hashed_password = encoded

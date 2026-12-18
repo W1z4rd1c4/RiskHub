@@ -14,6 +14,7 @@ from app.core.permissions import (
     can_read_risk_id,
     can_read_vendor,
     has_permission,
+    is_platform_admin,
 )
 from app.models import (
     ApprovalRequest,
@@ -328,7 +329,12 @@ async def approve_asset_mutation(
         if proposal.primary_resource_id is None or len(asset_locks) != 1:
             raise ValidationError("Governed Asset edit identity is stale")
         asset = (
-            await db.execute(select(Asset).where(Asset.id == proposal.primary_resource_id).with_for_update())
+            await db.execute(
+                select(Asset)
+                .options(selectinload(Asset.owning_department))
+                .where(Asset.id == proposal.primary_resource_id)
+                .with_for_update()
+            )
         ).scalar_one_or_none()
         lock = asset_locks[0]
         vendor_ids = sorted(lock.resource_id for lock in vendor_locks)
@@ -598,7 +604,12 @@ async def approve_asset_mutation(
         if proposal.primary_resource_id is None or len(asset_locks) != 1:
             raise ValidationError("Governed Asset archive identity is stale")
         asset = (
-            await db.execute(select(Asset).where(Asset.id == proposal.primary_resource_id).with_for_update())
+            await db.execute(
+                select(Asset)
+                .options(selectinload(Asset.owning_department))
+                .where(Asset.id == proposal.primary_resource_id)
+                .with_for_update()
+            )
         ).scalar_one_or_none()
         lock = asset_locks[0]
         vendor_ids = sorted(item.resource_id for item in vendor_locks)
@@ -736,13 +747,14 @@ async def approve_asset_mutation(
         (
             await db.execute(
                 select(User)
+                .options(selectinload(User.role))
                 .where(User.id.in_([payload.business_owner_user_id, payload.ict_owner_user_id]))
                 .order_by(User.id)
                 .with_for_update()
             )
         ).scalars()
     )
-    if len({user.id for user in users if user.is_active}) != len(
+    if len({user.id for user in users if user.is_active and not is_platform_admin(user)}) != len(
         {payload.business_owner_user_id, payload.ict_owner_user_id}
     ):
         return await _expire_asset_approval(

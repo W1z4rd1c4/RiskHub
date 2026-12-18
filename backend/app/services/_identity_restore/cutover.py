@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.config import Settings
 from app.core.datetime_utils import coerce_utc, utc_now
@@ -22,6 +23,7 @@ from app.models import (
     LocalBootstrapTarget,
     OutboxEvent,
     RefreshToken,
+    Role,
     User,
 )
 from app.models.user import AccessScope
@@ -96,7 +98,16 @@ async def reconcile_restored_security(
     keys = LocalKeyring.load(settings.local_auth_keyring_file) if binding.auth_mode == "password" else None
     now = utc_now()
     cutoff_step = int(now.timestamp()) // 30
-    users = list(await db.scalars(select(User).order_by(User.id).with_for_update()))
+    users = list(
+        await db.scalars(
+            select(User)
+            .options(selectinload(User.role))
+            .order_by(User.id)
+            .with_for_update(of=User)
+            .execution_options(populate_existing=True)
+        )
+    )
+    role_by_id = {role.id: role for role in await db.scalars(select(Role))}
     restored_ids = {user.id for user in users}
     departments = set(await db.scalars(select(Department.id)))
     factors = {factor.user_id: factor for factor in await db.scalars(select(LocalAuthFactor).with_for_update())}
@@ -127,6 +138,9 @@ async def reconcile_restored_security(
             known_credentials = known_credentials and factor is not None and factor.confirmed_at is not None
         if known_access and state is not None:
             user.role_id = state.role_id
+            restored_role = role_by_id.get(state.role_id)
+            if restored_role is not None:
+                user.role = restored_role
             user.access_scope = AccessScope(state.access_scope)
             user.department_id, user.manager_id = state.department_id, state.manager_id
             user.local_suspended, user.local_suspended_at = (

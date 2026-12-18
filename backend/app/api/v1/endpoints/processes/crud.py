@@ -27,6 +27,7 @@ from app.services._register_listings import (
     process_criteria_from_filters,
 )
 from app.services._reporting import render_process_register_csv
+from app.services.report_export_limits import MAX_SYNC_EXPORT_ROWS
 
 router = APIRouter()
 
@@ -34,7 +35,7 @@ router = APIRouter()
 def process_list_criteria_dependency(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    search: Optional[str] = None,
+    search: Optional[str] = Query(default=None, max_length=200),
     include_archived: bool = Query(False, description="Include archived processes"),
     sort_by: Optional[str] = None,
     sort_order: SortDirection = Query("asc"),
@@ -132,7 +133,12 @@ async def export_processes(
     current_user: User = Depends(require_permission("reports", "read")),
 ):
     del format  # the Literal keeps the standard export format fail-closed
-    result = await build_process_listing(db, current_user=current_user, criteria=criteria)
+    result = await build_process_listing(
+        db,
+        current_user=current_user,
+        criteria=criteria,
+        max_rows=MAX_SYNC_EXPORT_ROWS,
+    )
     return render_process_register_csv(result.matching_items, locale=locale)
 
 

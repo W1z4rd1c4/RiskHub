@@ -163,8 +163,14 @@ async def test_owned_fields_denied_and_unchanged_values_preserved(
 )
 def test_exact_eligibility_context_preserves_existing_null_enrollment_policy(debug, mode, expected):
     from app.core.identity_policy import can_authenticate_user
-    from app.models import User
+    from app.models import Role, User
 
-    target = User(is_active=True, local_suspended=False, local_recovery_pending=False, restore_quarantined=False)
+    target = User(
+        is_active=True,
+        local_suspended=False,
+        local_recovery_pending=False,
+        restore_quarantined=False,
+        role=Role(name="employee", display_name="Employee", is_active=True),
+    )
     settings = identity_settings(debug=debug, auth_mode=mode)
     assert can_authenticate_user(target, settings=settings) is expected

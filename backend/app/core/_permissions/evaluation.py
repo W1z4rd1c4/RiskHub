@@ -18,7 +18,7 @@ def has_permission(user: User, resource: str, action: str) -> bool:
     Returns:
         True if user has permission, False otherwise
     """
-    if not user.role or not user.role.permissions:
+    if not user.role or not user.role.is_active or not user.role.permissions:
         return False
     for rp in user.role.permissions:
         perm = rp.permission
@@ -31,7 +31,7 @@ def has_permission(user: User, resource: str, action: str) -> bool:
 
 def get_effective_permissions(user: User) -> list[str]:
     """Return sorted list of effective permissions (resource:action)."""
-    if not user.role or not user.role.permissions:
+    if not user.role or not user.role.is_active or not user.role.permissions:
         return []
     perms = {f"{rp.permission.resource}:{rp.permission.action}" for rp in user.role.permissions}
     return sorted(perms)

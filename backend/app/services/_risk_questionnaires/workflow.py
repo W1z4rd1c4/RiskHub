@@ -12,6 +12,7 @@ from app.core.permissions import can_read_risk_id
 from app.models import Risk, RiskQuestionnaire, RiskQuestionnaireClarification, User
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.risk_questionnaire import RiskQuestionnaireStatus
+from app.schemas.risk_questionnaire import validate_questionnaire_answers_payload
 from app.services.outbox import OutboxService
 
 from .policy import can_act_on_questionnaire, can_request_questionnaire_clarification, can_send_questionnaire
@@ -138,6 +139,11 @@ async def save_questionnaire_draft(
     if questionnaire.status not in OPEN_QUESTIONNAIRE_STATUSES:
         raise HTTPException(status_code=409, detail="Questionnaire can no longer be edited")
 
+    try:
+        validate_questionnaire_answers_payload(answers)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     questionnaire.answers = answers
     questionnaire.status = RiskQuestionnaireStatus.in_progress
     await db.flush()
@@ -225,6 +231,18 @@ async def request_questionnaire_clarification(
     )
     db.add(clarification)
     await db.flush()
+    risk = questionnaire.risk
+    await log_activity(
+        db,
+        entity_type=ActivityEntityType.RISK_QUESTIONNAIRE,
+        entity_id=questionnaire.id,
+        entity_name=f"{risk.name if risk else 'Risk'} questionnaire",
+        action=ActivityAction.UPDATE,
+        actor=current_user,
+        department_id=risk.department_id if risk else None,
+        changes={"event_type": "clarification_requested", "resource_id": clarification.id},
+        description=f"Requested clarification on questionnaire for risk '{risk.name if risk else 'Risk'}'",
+    )
     await OutboxService.enqueue(
         db,
         event_type="questionnaire.clarification_requested",
@@ -272,5 +290,17 @@ async def respond_to_questionnaire_clarification(
     clarification.response_message = response_message
     clarification.responded_by_user_id = current_user.id
     clarification.responded_at = utc_now()
+    risk = questionnaire.risk
+    await log_activity(
+        db,
+        entity_type=ActivityEntityType.RISK_QUESTIONNAIRE,
+        entity_id=questionnaire.id,
+        entity_name=f"{risk.name if risk else 'Risk'} questionnaire",
+        action=ActivityAction.UPDATE,
+        actor=current_user,
+        department_id=risk.department_id if risk else None,
+        changes={"event_type": "clarification_responded", "resource_id": clarification.id},
+        description=f"Responded to clarification on questionnaire for risk '{risk.name if risk else 'Risk'}'",
+    )
     await db.flush()
     return clarification

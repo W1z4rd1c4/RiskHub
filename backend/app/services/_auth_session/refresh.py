@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -86,19 +86,24 @@ async def _find_active_rotated_descendant(
     db: AsyncSession,
     user_id: int,
     replaced_by_jti: str | None,
+    token_version: int | None = None,
 ) -> RefreshToken | None:
-    next_jti = replaced_by_jti
+    if not replaced_by_jti:
+        return None
+    statement = (
+        select(RefreshToken)
+        .where(RefreshToken.user_id == user_id)
+        .execution_options(populate_existing=True)
+    )
+    if token_version is not None:
+        statement = statement.where(RefreshToken.token_version == token_version)
+    rows = (await db.execute(statement)).scalars().all()
+    by_jti = {row.jti: row for row in rows}
+    next_jti: str | None = replaced_by_jti
     visited: set[str] = set()
     while next_jti and next_jti not in visited:
         visited.add(next_jti)
-        child = (
-            await db.execute(
-                select(RefreshToken)
-                .where(RefreshToken.user_id == user_id)
-                .where(RefreshToken.jti == next_jti)
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
+        child = by_jti.get(next_jti)
         if child is None:
             break
         next_jti = child.replaced_by_jti
@@ -128,11 +133,14 @@ async def _contain_rotated_refresh_replay(
     ).scalar_one_or_none()
     if parent is None or parent.revoked_reason != "rotated":
         return 0
+    if parent.token_version != user.token_version:
+        return 0
 
     active_descendant = await _find_active_rotated_descendant(
         db=db,
         user_id=user_id,
         replaced_by_jti=parent.replaced_by_jti,
+        token_version=user.token_version,
     )
     if active_descendant is None:
         return 0
@@ -257,15 +265,19 @@ async def resolve_refresh_session(
         failure_code = "session_not_found"
         revoke_count = 0
         if refresh_row is not None and refresh_row.revoked_reason == "rotated":
-            now = utc_now()
-            revoke_count = await _contain_rotated_refresh_replay(
-                db=db,
-                user_id=user_id,
-                parent_id=refresh_row.id,
-                now=now,
-            )
-            if revoke_count > 0:
-                failure_code = "replay_detected"
+            current_token_version = (
+                await db.execute(select(User.token_version).where(User.id == user_id))
+            ).scalar_one_or_none()
+            if current_token_version is not None and refresh_row.token_version == current_token_version:
+                now = utc_now()
+                revoke_count = await _contain_rotated_refresh_replay(
+                    db=db,
+                    user_id=user_id,
+                    parent_id=refresh_row.id,
+                    now=now,
+                )
+                if revoke_count > 0:
+                    failure_code = "replay_detected"
         if revoke_count == 0:
             _emit_failed_refresh_audit(
                 failure_code=failure_code,
@@ -286,7 +298,11 @@ async def resolve_refresh_session(
 
     now = utc_now()
     expires_at = coerce_utc(refresh_row.expires_at)
-    if expires_at and expires_at <= now:
+    effective_expires_at = expires_at
+    session_exp_claim = payload.get("session_exp")
+    if type(session_exp_claim) is int and effective_expires_at is not None:
+        effective_expires_at = min(effective_expires_at, datetime.fromtimestamp(session_exp_claim, UTC))
+    if effective_expires_at and effective_expires_at <= now:
         user, revoke_count = await _revoke_refresh_row(
             db=db,
             refresh_row=refresh_row,
@@ -306,7 +322,7 @@ async def resolve_refresh_session(
             user_id=user_id,
             jti=jti,
         )
-    if expires_at and (expires_at - now).total_seconds() <= SESSION_RENEWAL_MINIMUM_SECONDS:
+    if effective_expires_at and (effective_expires_at - now).total_seconds() <= SESSION_RENEWAL_MINIMUM_SECONDS:
         user, revoke_count = await _revoke_refresh_row(
             db=db,
             refresh_row=refresh_row,

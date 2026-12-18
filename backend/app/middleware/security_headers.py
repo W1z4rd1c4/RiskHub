@@ -5,6 +5,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.core.config import get_settings
+from app.middleware.auth_body_limit import is_sensitive_auth_path
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -32,13 +33,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-Content-Type-Options"] = "nosniff"
-        sensitive_auth = request.url.path.startswith("/api/v1/auth/") or (
-            request.url.path.startswith("/api/v1/users/")
-            and any(part in request.url.path for part in ("invitations", "password-reset", "local-auth"))
-        )
-        response.headers["Referrer-Policy"] = "no-referrer" if sensitive_auth else "strict-origin-when-cross-origin"
+        sensitive_auth = is_sensitive_auth_path(request.url.path)
+        existing_referrer_policy = (response.headers.get("Referrer-Policy") or "").strip().lower()
+        if sensitive_auth or existing_referrer_policy == "no-referrer":
+            response.headers["Referrer-Policy"] = "no-referrer"
+        else:
+            response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         if sensitive_auth:
             response.headers["Cache-Control"] = "no-store"
+        content_type = (response.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+        if content_type == "text/csv":
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
         response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=(), payment=(), usb=()"
 

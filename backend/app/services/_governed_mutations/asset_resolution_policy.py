@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.exceptions import (
@@ -202,13 +203,16 @@ async def _lock_asset_departments_resources_and_references(
             frozenset({"owning_department_id"}),
         )
     )
-    await db.execute(
-        select(Department).where(Department.id.in_(sorted(department_ids))).order_by(Department.id).with_for_update()
-    )
+    (
+        await db.execute(
+            select(Department).where(Department.id.in_(sorted(department_ids))).order_by(Department.id).with_for_update()
+        )
+    ).scalars().all()
     locked_assets = list(
         (
             await db.execute(
                 select(Asset)
+                .options(selectinload(Asset.owning_department))
                 .where(Asset.id.in_(sorted(asset_ids)))
                 .order_by(Asset.id)
                 .with_for_update()

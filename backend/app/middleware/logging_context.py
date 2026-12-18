@@ -9,6 +9,7 @@ This middleware:
 All downstream loggers automatically include this context.
 """
 
+import re
 import uuid
 
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -20,6 +21,16 @@ from app.core.logging import client_ip_ctx, get_logger, request_id_ctx, user_id_
 from app.core.security import TokenDecodeError, decode_access_token
 
 logger = get_logger("middleware.logging")
+
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
+
+def _resolve_request_id(raw_request_id: str | None) -> str:
+    if raw_request_id:
+        candidate = raw_request_id.strip()
+        if _REQUEST_ID_PATTERN.fullmatch(candidate):
+            return candidate
+    return str(uuid.uuid4())
 
 
 class LoggingContextMiddleware(BaseHTTPMiddleware):
@@ -35,14 +46,24 @@ class LoggingContextMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         proxy_entries = list(trusted_proxies) if trusted_proxies is not None else list(self.TRUSTED_PROXIES)
         self._client_ip_resolver = ClientIPResolver(proxy_entries)
+        self._trusted_proxies_key = frozenset(self._client_ip_resolver.trusted_proxies)
 
     def _get_client_ip(self, request: Request) -> str:
-        """Resolve effective client IP using trusted-proxy chain semantics."""
-        return resolve_request_client_ip(request, self._client_ip_resolver.trusted_proxies)
+        """Resolve effective client IP using trusted-proxy chain semantics and cache on request.state."""
+        cached_ip = getattr(request.state, "client_ip", None)
+        if isinstance(cached_ip, str) and cached_ip:
+            cached_key = getattr(request.state, "_client_ip_trusted_proxies", None)
+            if cached_key is None or cached_key == self._trusted_proxies_key:
+                return cached_ip
+
+        client_ip = resolve_request_client_ip(request, self._client_ip_resolver.trusted_proxies)
+        request.state.client_ip = client_ip
+        request.state._client_ip_trusted_proxies = self._trusted_proxies_key
+        return client_ip
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        # Generate or extract request ID
-        request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        # Generate or extract sanitized request ID
+        request_id = _resolve_request_id(request.headers.get("X-Request-ID"))
 
         # Extract client IP using the same trusted proxy logic as rate limiting.
         client_ip = self._get_client_ip(request)

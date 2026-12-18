@@ -18,12 +18,32 @@ DEFAULT_RATE_LIMIT_RULES: dict[str, RateLimitRule] = {
     "/api/v1/users": (100, 60),
     "/api/v1/ict-register/dq": (30, 60),
     "/api/v1/reports": (5, 60),
+    "/api/v1/vendor-reports/annual": (5, 60),
+    "/api/v1/vendor-reports/dora-register": (5, 60),
+    "/api/v1/risks/export": (5, 60),
+    "/api/v1/controls/export": (5, 60),
+    "/api/v1/kris/export": (5, 60),
+    "/api/v1/issues/export": (5, 60),
+    "/api/v1/vendors/export": (5, 60),
+    "/api/v1/processes/export": (5, 60),
+    "/api/v1/assets/export": (5, 60),
+    "/api/v1/threats/export": (5, 60),
     "default": (200, 60),
 }
 
 PRINCIPAL_IP_RATE_LIMIT_PREFIXES = (
     "/api/v1/ict-register/dq",
     "/api/v1/reports",
+    "/api/v1/vendor-reports/annual",
+    "/api/v1/vendor-reports/dora-register",
+    "/api/v1/risks/export",
+    "/api/v1/controls/export",
+    "/api/v1/kris/export",
+    "/api/v1/issues/export",
+    "/api/v1/vendors/export",
+    "/api/v1/processes/export",
+    "/api/v1/assets/export",
+    "/api/v1/threats/export",
 )
 
 

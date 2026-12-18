@@ -156,6 +156,8 @@ async def create_contextual_issue_detail(
             "Contextual source has no department; assign it to a department first",
             code="issue_source_department_missing",
         )
+    if not can_access_department_id(current_user, department_id):
+        raise AuthorizationError("Access denied to this department")
 
     await validate_user_exists(db, payload.owner_user_id)
     await ensure_owner_assignable(

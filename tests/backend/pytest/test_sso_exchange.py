@@ -76,6 +76,7 @@ async def _exchange_sso_user(
     response = await client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -253,6 +254,7 @@ async def test_sso_start_and_exchange_strict_mode_returns_server_redirect(
     exchange = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": start_payload["state"]},
+        headers={"Origin": "http://test"},
     )
     assert exchange.status_code == 200, exchange.text
     assert exchange.json()["post_login_redirect_to"] == "/risks"
@@ -302,6 +304,7 @@ async def test_sso_exchange_strict_mode_rejects_stale_tab_challenge(
     exchange = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": first_payload["state"]},
+        headers={"Origin": "http://test"},
     )
     assert exchange.status_code == 401, exchange.text
     assert exchange.json()["code"] == "SSO_STATE_MISMATCH"
@@ -349,6 +352,7 @@ async def test_sso_exchange_strict_mode_sanitizes_backslash_return_to(
     exchange = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": start_payload["state"]},
+        headers={"Origin": "http://test"},
     )
     assert exchange.status_code == 200, exchange.text
     assert exchange.json()["post_login_redirect_to"] == "/"
@@ -408,6 +412,7 @@ async def test_sso_exchange_rejects_missing_challenge_cookie(
     response = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert response.status_code == 401
     assert response.json()["code"] == "SSO_CHALLENGE_MISSING"
@@ -420,7 +425,11 @@ async def test_sso_exchange_disabled_in_password_mode(sso_client: AsyncClient):
 
     app.dependency_overrides[get_settings] = override_settings_password_mode
 
-    res = await sso_client.post("/api/v1/auth/sso/exchange", json={"id_token": "fake", "state": "server-state"})
+    res = await sso_client.post(
+        "/api/v1/auth/sso/exchange",
+        json={"id_token": "fake", "state": "server-state"},
+        headers={"Origin": "http://test"},
+    )
     assert res.status_code == 403
     assert res.json()["code"] == "SSO_DISABLED"
 
@@ -446,6 +455,7 @@ async def test_sso_exchange_links_user_by_email_when_external_id_null(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200
 
@@ -482,6 +492,7 @@ async def test_sso_exchange_requires_explicit_link_when_email_linking_disabled(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 403, res.text
     assert res.json()["code"] == "SSO_LINK_REQUIRED"
@@ -510,6 +521,7 @@ async def test_sso_exchange_rejects_email_conflict(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 409, res.text
     assert res.json()["code"] == "SSO_IDENTITY_COLLISION"
@@ -542,6 +554,7 @@ async def test_sso_exchange_jit_creates_unknown_user(sso_client: AsyncClient, db
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200
 
@@ -583,6 +596,7 @@ async def test_sso_exchange_syncs_linked_user_profile_fields(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200, res.text
 
@@ -623,6 +637,7 @@ async def test_sso_exchange_updates_entra_business_role_from_token_when_present(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200, res.text
     assert res.json()["user"]["entra_business_role"] == "Regional Director"
@@ -665,6 +680,7 @@ async def test_sso_exchange_does_not_clear_entra_business_role_when_token_claim_
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 200, res.text
     assert res.json()["user"]["entra_business_role"] == "Existing Role"
@@ -705,6 +721,7 @@ async def test_auth_me_includes_entra_business_role_after_sso_login(
     login = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert login.status_code == 200, login.text
     access_token = login.json()["access_token"]
@@ -738,6 +755,7 @@ async def test_sso_exchange_blocks_unknown_user_when_jit_disabled(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 403
     assert res.json()["code"] == "SSO_USER_NOT_PROVISIONED"
@@ -770,6 +788,7 @@ async def test_sso_exchange_blocks_inactive_user(
     res = await sso_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": "http://test"},
     )
     assert res.status_code == 403
     assert res.json()["code"] == "USER_INACTIVE"

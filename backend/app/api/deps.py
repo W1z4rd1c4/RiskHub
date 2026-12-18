@@ -14,9 +14,9 @@ from app.core.local_session import native_identity_selected
 from app.core.logging import get_logger
 from app.core.permissions import can_view_risk_committee
 from app.core.security import TokenDecodeError, decode_access_token
-from app.core.user_query_options import user_selectinload_options
+from app.core.user_query_options import user_auth_load_options
 from app.db.session import get_db
-from app.models import User
+from app.models import LocalAuthFactor, User
 from app.services._auth_session_workflow.transactions import commit_auth_transaction
 
 logger = get_logger("api.deps")
@@ -24,7 +24,7 @@ security = HTTPBearer(auto_error=False)
 
 
 def _user_permission_load():
-    return user_selectinload_options(include_permissions=True)
+    return user_auth_load_options()
 
 
 async def _resolve_bearer_user(
@@ -52,9 +52,22 @@ async def _resolve_bearer_user(
             raise exc
         raise HTTPException(status_code=401, detail="Invalid token") from exc
 
-    result = await db.execute(select(User).options(*_user_permission_load()).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user or not can_authenticate_user(user, settings=settings):
+    is_native = native_identity_selected(settings)
+    factor: LocalAuthFactor | None = None
+    if is_native:
+        native_result = await db.execute(
+            select(User, LocalAuthFactor)
+            .outerjoin(LocalAuthFactor, LocalAuthFactor.user_id == User.id)
+            .options(*_user_permission_load())
+            .where(User.id == user_id)
+        )
+        row = native_result.first()
+        user = row[0] if row is not None else None
+        factor = row[1] if row is not None else None
+    else:
+        result = await db.execute(select(User).options(*_user_permission_load()).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+    if not user or user.role is None or not user.role.is_active or not can_authenticate_user(user, settings=settings):
         if optional:
             return None
         raise HTTPException(status_code=401, detail="Unauthorized")
@@ -64,13 +77,20 @@ async def _resolve_bearer_user(
             return None
         raise HTTPException(status_code=401, detail="Session revoked")
 
-    if native_identity_selected(settings):
+    if is_native:
         from app.services._local_auth.sessions import validate_native_session
 
         try:
             if type(token_version_claim) is not int:
                 raise ValueError("Missing version")
-            await validate_native_session(db, settings=settings, user=user, payload=payload)
+            await validate_native_session(
+                db,
+                settings=settings,
+                user=user,
+                payload=payload,
+                factor=factor,
+                factor_loaded=True,
+            )
         except ValueError as exc:
             if optional:
                 return None
@@ -105,7 +125,12 @@ async def get_current_user(
         logger.warning("mock_auth_used", user_id=x_mock_user_id)
         result = await db.execute(select(User).options(*_user_permission_load()).where(User.id == x_mock_user_id))
         user = result.scalar_one_or_none()
-        if not user or not can_authenticate_user(user, settings=settings):
+        if (
+            not user
+            or user.role is None
+            or not user.role.is_active
+            or not can_authenticate_user(user, settings=settings)
+        ):
             raise HTTPException(status_code=401, detail="Unauthorized")
         return user
 

@@ -95,7 +95,12 @@ async def risk_capabilities(
         can_unlink_controls=can_link_controls,
         can_view_linked_controls=bool(can_read and has_permission(current_user, "controls", "read")),
         can_view_linked_vendors=bool(can_read and has_permission(current_user, "vendors", "read")),
-        can_create_issue=bool(can_read and has_permission(current_user, "issues", "write")),
+        can_create_issue=bool(
+            can_read
+            and not is_archived
+            and has_permission(current_user, "issues", "write")
+            and can_access_department_id(current_user, risk.department_id)
+        ),
         has_pending_delete_approval=has_pending_delete,
         has_pending_update_approval=has_pending_update,
         requires_privileged_update_approval=requires_privileged_update,

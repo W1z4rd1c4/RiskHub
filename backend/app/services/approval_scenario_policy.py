@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, cast
 
 from sqlalchemy import and_, false, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.permissions import (
     can_read_control_id,
@@ -694,7 +695,17 @@ async def can_view_approval_resource(db: AsyncSession, user: User, approval: App
         process = await db.get(Process, approval.resource_id)
         return process is not None and can_read_process_record(user, process)
     if approval.resource_type == ApprovalResourceType.ASSET:
-        asset = await db.get(Asset, approval.resource_id) if approval.resource_id else None
+        asset = (
+            (
+                await db.execute(
+                    select(Asset)
+                    .options(selectinload(Asset.owning_department))
+                    .where(Asset.id == approval.resource_id)
+                )
+            ).scalar_one_or_none()
+            if approval.resource_id
+            else None
+        )
         return asset is not None and can_read_asset_record(user, asset)
     if approval.resource_type == ApprovalResourceType.VENDOR:
         return bool(

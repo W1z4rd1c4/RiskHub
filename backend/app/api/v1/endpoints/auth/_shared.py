@@ -43,6 +43,7 @@ def _resolve_access_expires_delta(
     user: User,
     settings: Settings,
     session_expires_at: datetime | None = None,
+    now: datetime | None = None,
 ) -> timedelta:
     configured_minutes = (
         settings.platform_admin_access_token_expire_minutes
@@ -56,7 +57,10 @@ def _resolve_access_expires_delta(
     coerced_session_expires_at = coerce_utc(session_expires_at)
     if coerced_session_expires_at is None:
         return configured_lifetime
-    remaining = coerced_session_expires_at - utc_now()
+    reference_now = coerce_utc(now) if now is not None else utc_now()
+    if reference_now is None:
+        reference_now = utc_now()
+    remaining = coerced_session_expires_at - reference_now
     if remaining.total_seconds() <= SESSION_RENEWAL_MINIMUM_SECONDS:
         raise ValueError("session_expiring")
     return min(configured_lifetime, remaining)
@@ -69,11 +73,15 @@ def _build_token_response(
     session_expires_at: datetime | None = None,
     post_login_redirect_to: str | None = None,
     local_context: LocalSessionContext | None = None,
+    now: datetime | None = None,
 ) -> TokenResponse:
     if native_identity_selected(settings) and local_context is None:
         raise ValueError("Completed native MFA context is required")
     if local_context is not None:
-        session_expires_at = local_context.expires_at
+        coerced_session = coerce_utc(session_expires_at)
+        session_expires_at = (
+            min(coerced_session, local_context.expires_at) if coerced_session is not None else local_context.expires_at
+        )
     effective_permissions = get_effective_permissions(user)
     scope_label = get_scope_label(user)
     user_data = UserBrief(
@@ -102,6 +110,7 @@ def _build_token_response(
             user=user,
             settings=settings,
             session_expires_at=session_expires_at,
+            now=now,
         ),
         settings=settings,
     )

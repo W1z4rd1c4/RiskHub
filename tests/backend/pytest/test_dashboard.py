@@ -1014,10 +1014,17 @@ async def test_committee_summary_scoped_for_department_head(client: AsyncClient,
     await db_session.refresh(role)
 
     perm = Permission(resource="risks", action="read", description="Read risks")
-    db_session.add(perm)
+    activity_perm = Permission(resource="activity_log", action="read", description="Read activity log")
+    db_session.add_all([perm, activity_perm])
     await db_session.commit()
     await db_session.refresh(perm)
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
+    await db_session.refresh(activity_perm)
+    db_session.add_all(
+        [
+            RolePermission(role_id=role.id, permission_id=perm.id),
+            RolePermission(role_id=role.id, permission_id=activity_perm.id),
+        ]
+    )
     await db_session.commit()
     db_session.expire(role, ["permissions"])
 

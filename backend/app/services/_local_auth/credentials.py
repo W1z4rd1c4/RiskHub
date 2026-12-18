@@ -8,14 +8,17 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.activity_logger import audit_logger
 from app.core.datetime_utils import utc_now
 from app.core.email import email_equals, normalize_email
-from app.core.exceptions import ConflictError
+from app.core.exceptions import ConflictError, ServiceFailure
+from app.core.logging import get_logger
 from app.core.password_policy import run_password_work, validate_local_password
 from app.core.production_contract import LOCAL_RESET_TTL_SECONDS
 from app.core.security import get_password_hash, verify_password
 from app.core.user_query_options import user_selectinload_options
 from app.models import User
+from app.models.activity_log import ActivityEntityType
 from app.schemas.local_auth import CompletedResponse
 from app.services._auth_session_workflow.authority import invalidate_user_authority, lock_session_user
 
@@ -24,15 +27,33 @@ from .common import NativeContext, atomic_local_work, audit_local, commit_local,
 from .delivery import enqueue_mail, validate_mail_configuration
 from .factors import check_recent_proof
 
+logger = get_logger("local_auth.credentials")
+
 
 async def request_password_reset(
     db: AsyncSession, ctx: NativeContext, *, email: str, actor: User | None = None, reason: str | None = None
 ) -> None:
     account = normalize_email(email) or ""
-    await ctx.limiter.require("reset-source", ctx.source, 30, 3600)
-    target_allowed = await ctx.limiter.limit("reset-target", account, 3, 3600)
+    if actor is None:
+        await ctx.limiter.require("reset-source", ctx.source, 30, 3600)
+        target_allowed = await ctx.limiter.limit("reset-target", account, 3, 3600)
+    else:
+        target_allowed = await ctx.limiter.limit("admin-reset-target", account, 3, 3600)
     # Configuration failures must not distinguish a real account from an unknown one.
     validate_mail_configuration(ctx.settings)
+    if not target_allowed:
+        initiated_by = "admin" if actor is not None else "self_service"
+        logger.warning("local_password_reset_rate_limited", initiated_by=initiated_by)
+        audit_logger.warning(
+            "local_password_reset_rate_limited",
+            feature="audit",
+            event_type="local_password_reset_rate_limited",
+            entity_type=ActivityEntityType.USER.value,
+            entity_id=0,
+            actor_id=actor.id if actor is not None else None,
+            description="Local password reset target rate limit exceeded",
+            initiated_by=initiated_by,
+        )
     async with atomic_local_work(db):
         user = (
             await db.execute(
@@ -57,7 +78,16 @@ async def request_password_reset(
             grant, raw = await issue_grant(
                 db, ctx, user, "reset", LOCAL_RESET_TTL_SECONDS, context={"email": user.email}
             )
-            await enqueue_mail(db, ctx, user, recipient=user.email, kind="reset", grant=grant, credential=raw)
+            await enqueue_mail(
+                db,
+                ctx,
+                user,
+                recipient=user.email,
+                kind="reset",
+                grant=grant,
+                credential=raw,
+                validate_config=False,
+            )
             await audit_local(db, user, "local_password_reset_requested", actor=actor, reason=reason,
                               artifact_revoke_count=superseded)
             await commit_local(db, "reset_request")
@@ -82,12 +112,17 @@ async def complete_password_reset(
             raise invalid_proof()
         await consume_grant(db, grant)
         user.hashed_password = encoded
+        account = normalize_email(user.email) or ""
         revoked = await invalidate_user_authority(db=db, user=user, reason="local_password_reset")
         await enqueue_mail(db, ctx, user, recipient=user.email, kind="credentials_changed")
         await audit_local(db, user, "local_password_reset_completed", revoke_count=revoked.revoke_count,
                           artifact_revoke_count=revoked.artifact_revoke_count)
         await commit_local(db, "reset_complete")
-        return CompletedResponse()
+    try:
+        await ctx.limiter.clear_password_lockout(account)
+    except ServiceFailure:
+        logger.warning("local_password_reset_lockout_clear_failed")
+    return CompletedResponse()
 
 
 async def change_password(

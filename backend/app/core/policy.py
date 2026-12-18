@@ -15,6 +15,7 @@ IMMUTABLE_SYSTEM_ROLES: set[RoleType] = {
     RoleType.CRO,
     RoleType.CISO,
     RoleType.VIEWER,
+    RoleType.INTERNAL_AUDIT,
 }
 
 PUBLIC_CONFIG_ALLOWLIST: set[str] = {

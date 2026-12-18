@@ -247,12 +247,19 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
     app.add_middleware(ProtocolGuardMiddleware)
     app.add_middleware(
         RateLimitMiddleware,
+        limits=settings.redis.rate_limit_limits,
         enabled=not settings.debug,
         trusted_proxies=settings.trusted_proxies,
     )
     app.add_middleware(LanguageMiddleware)
-    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=not settings.debug)
-    app.add_middleware(LoggingContextMiddleware, trusted_proxies=settings.trusted_proxies)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=ALLOWED_CORS_METHODS,
+        allow_headers=ALLOWED_CORS_HEADERS,
+        expose_headers=[CSRF_HEADER_NAME],
+    )
 
     if not settings.debug:
         # URL parsing returns bare IPv6 addresses. Starlette compares the
@@ -263,14 +270,8 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
         ]
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts)
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=ALLOWED_CORS_METHODS,
-        allow_headers=ALLOWED_CORS_HEADERS,
-        expose_headers=[CSRF_HEADER_NAME],
-    )
+    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=not settings.debug)
+    app.add_middleware(LoggingContextMiddleware, trusted_proxies=settings.trusted_proxies)
 
     if settings.metrics_enabled:
         from prometheus_fastapi_instrumentator import Instrumentator

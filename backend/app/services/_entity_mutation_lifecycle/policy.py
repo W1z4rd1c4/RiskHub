@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.core._permissions.entity_scope_clauses import is_platform_only_admin
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.owner_reference_validation import validate_active_owner_reference
 from app.core.permissions import check_department_access, is_control_owner
@@ -53,7 +54,7 @@ async def load_risk_or_404(db: AsyncSession, risk_id: int) -> Risk:
 
 def assert_risk_update_access(risk: Risk, current_user: User) -> tuple[bool, bool]:
     has_write = check_permission(current_user, "risks", "write")
-    is_owner = risk.owner_id == current_user.id
+    is_owner = not is_platform_only_admin(current_user) and risk.owner_id == current_user.id
 
     if not is_owner:
         check_department_access(risk.department_id, current_user)
@@ -140,7 +141,7 @@ async def assert_control_update_access(
     current_user: User,
 ) -> tuple[bool, bool]:
     has_write = check_permission(current_user, "controls", "write")
-    is_owner = await is_control_owner(db, current_user.id, control_id)
+    is_owner = not is_platform_only_admin(current_user) and await is_control_owner(db, current_user.id, control_id)
 
     if not has_write and not is_owner:
         raise AuthorizationError("Permission denied: controls:write or control owner required")
@@ -224,6 +225,11 @@ async def prepare_kri_update(
 
     check_department_access(kri.risk.department_id, current_user)
     assert_not_archived_for_update(kri, detail="Cannot update archived KRI", error_type=ConflictError)
+    assert_not_archived_for_update(
+        kri.risk,
+        detail="Cannot update KRI for archived risk",
+        error_type=ConflictError,
+    )
 
     requested_vendor_ids = update_data.pop("linked_vendor_ids", None)
     normalized_vendor_ids = normalize_vendor_ids(requested_vendor_ids) if requested_vendor_ids is not None else None

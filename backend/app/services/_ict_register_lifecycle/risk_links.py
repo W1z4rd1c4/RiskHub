@@ -49,7 +49,7 @@ from app.services.transaction_boundary import commit_service_boundary
 from .asset_apply import apply_asset_relationship
 from .asset_policy import assert_asset_readable, can_read_asset_record, load_asset
 from .derivation import process_display_name
-from .policy import load_process
+from .policy import assert_process_readable, can_read_process_record, load_process
 from .threat_links import require_risk_end_access
 
 
@@ -57,6 +57,7 @@ def _serialize_risk_process_link(
     link: RiskProcessLink,
     current_user: User,
     *,
+    risk: Risk | None = None,
     process_name: str | None = None,
     risk_id_code: str | None = None,
     risk_name: str | None = None,
@@ -65,7 +66,7 @@ def _serialize_risk_process_link(
     base = RiskProcessLinkRead.model_validate(link)
     return base.model_copy(
         update={
-            "capabilities": risk_process_link_capabilities(current_user),
+            "capabilities": risk_process_link_capabilities(current_user, risk=risk),
             "process_name": process_name,
             "risk_id_code": risk_id_code,
             "risk_name": risk_name,
@@ -78,6 +79,7 @@ def _serialize_risk_asset_link(
     link: RiskAssetLink,
     current_user: User,
     *,
+    risk: Risk | None = None,
     asset_name: str | None = None,
     risk_id_code: str | None = None,
     risk_name: str | None = None,
@@ -85,7 +87,7 @@ def _serialize_risk_asset_link(
     base = RiskAssetLinkRead.model_validate(link)
     return base.model_copy(
         update={
-            "capabilities": risk_asset_link_capabilities(current_user),
+            "capabilities": risk_asset_link_capabilities(current_user, risk=risk),
             "asset_name": asset_name,
             "risk_id_code": risk_id_code,
             "risk_name": risk_name,
@@ -93,28 +95,13 @@ def _serialize_risk_asset_link(
     )
 
 
-async def _process_names_by_id(db: AsyncSession, process_ids: set[int]) -> dict[int, str]:
-    """Workbook display names (l1 [– l2]) for the Process end of link rows."""
-    if not process_ids:
-        return {}
-    rows = await db.execute(
-        select(Process.id, Process.l1_process, Process.l2_subprocess).where(Process.id.in_(process_ids))
-    )
-    return {process_id: process_display_name(l1, l2) for process_id, l1, l2 in rows.all()}
-
-
-async def _visible_risk_labels(db: AsyncSession, current_user: User, risk_ids: set[int]) -> dict[int, tuple[str, str]]:
-    """The caller-visible slice of the referenced Risks, with display fields.
-
-    One helper for both far-end lists: the id set is filtered through the
-    canonical Risk visibility predicate, and the surviving rows carry the
-    display fields (guardrail: names, not ids).
-    """
+async def _visible_risks_by_id(db: AsyncSession, current_user: User, risk_ids: set[int]) -> dict[int, Risk]:
+    """The caller-visible slice of the referenced Risks, with display and archive/scope fields."""
     readable_ids = await visible_risk_ids(db, current_user, risk_ids)
     if not readable_ids:
         return {}
-    rows = await db.execute(select(Risk.id, Risk.risk_id_code, Risk.name).where(Risk.id.in_(readable_ids)))
-    return {risk_id: (code, name) for risk_id, code, name in rows.all()}
+    rows = (await db.execute(select(Risk).where(Risk.id.in_(readable_ids)))).scalars().all()
+    return {risk.id: risk for risk in rows}
 
 
 async def list_risk_process_links(
@@ -131,20 +118,35 @@ async def list_risk_process_links(
         select(RiskProcessLink).where(RiskProcessLink.risk_id == risk_id).order_by(RiskProcessLink.id)
     )
     links = list(result.scalars().all())
-    process_names = await _process_names_by_id(db, {link.process_id for link in links})
+    candidate_process_ids = {link.process_id for link in links}
+    readable_processes: list[Process] = []
+    if candidate_process_ids:
+        process_rows = (
+            await db.execute(select(Process).where(Process.id.in_(candidate_process_ids)))
+        ).scalars().all()
+        readable_processes = [
+            process for process in process_rows if can_read_process_record(current_user, process)
+        ]
+    readable_process_ids = {process.id for process in readable_processes}
+    process_names = {
+        process.id: process_display_name(process.l1_process, process.l2_subprocess)
+        for process in readable_processes
+    }
     blocked_process_ids = await active_governed_process_mutation_ids(
-        db, process_ids={link.process_id for link in links}
+        db, process_ids=readable_process_ids
     )
     return [
         _serialize_risk_process_link(
             link,
             current_user,
+            risk=risk,
             process_name=process_names.get(link.process_id),
             risk_id_code=risk.risk_id_code,
             risk_name=risk.name,
             process_business_edit_blocked=link.process_id in blocked_process_ids,
         )
         for link in links
+        if link.process_id in readable_process_ids
     ]
 
 
@@ -164,28 +166,31 @@ async def list_process_risk_links(
         raise AuthorizationError("Permission denied: processes:read")
     if not check_permission(current_user, "risks", "read"):
         raise AuthorizationError("Permission denied: risks:read")
-    process = await load_process(db, process_id)
-    if not process:
-        raise NotFoundError("Process not found")
+    process = await assert_process_readable(
+        db,
+        process_id=process_id,
+        current_user=current_user,
+    )
 
     result = await db.execute(
         select(RiskProcessLink).where(RiskProcessLink.process_id == process_id).order_by(RiskProcessLink.id)
     )
     links = list(result.scalars().all())
-    risk_labels = await _visible_risk_labels(db, current_user, {link.risk_id for link in links})
+    visible_risks = await _visible_risks_by_id(db, current_user, {link.risk_id for link in links})
     process_name = process_display_name(process.l1_process, process.l2_subprocess)
     blocked_process_ids = await active_governed_process_mutation_ids(db, process_ids={process.id} if links else set())
     return [
         _serialize_risk_process_link(
             link,
             current_user,
+            risk=visible_risks[link.risk_id],
             process_name=process_name,
-            risk_id_code=risk_labels[link.risk_id][0],
-            risk_name=risk_labels[link.risk_id][1],
+            risk_id_code=visible_risks[link.risk_id].risk_id_code,
+            risk_name=visible_risks[link.risk_id].name,
             process_business_edit_blocked=process.id in blocked_process_ids,
         )
         for link in links
-        if link.risk_id in risk_labels
+        if link.risk_id in visible_risks
     ]
 
 
@@ -264,6 +269,7 @@ async def add_risk_process_link(
     return _serialize_risk_process_link(
         link,
         current_user,
+        risk=risk,
         process_name=process_display_name(process.l1_process, process.l2_subprocess),
         risk_id_code=risk.risk_id_code,
         risk_name=risk.name,
@@ -376,6 +382,7 @@ async def list_risk_asset_links(
         _serialize_risk_asset_link(
             link,
             current_user,
+            risk=risk,
             asset_name=asset_names.get(link.asset_id),
             risk_id_code=risk.risk_id_code,
             risk_name=risk.name,
@@ -409,17 +416,18 @@ async def list_asset_risk_links(
         select(RiskAssetLink).where(RiskAssetLink.asset_id == asset_id).order_by(RiskAssetLink.id)
     )
     links = list(result.scalars().all())
-    risk_labels = await _visible_risk_labels(db, current_user, {link.risk_id for link in links})
+    visible_risks = await _visible_risks_by_id(db, current_user, {link.risk_id for link in links})
     return [
         _serialize_risk_asset_link(
             link,
             current_user,
+            risk=visible_risks[link.risk_id],
             asset_name=asset.name,
-            risk_id_code=risk_labels[link.risk_id][0],
-            risk_name=risk_labels[link.risk_id][1],
+            risk_id_code=visible_risks[link.risk_id].risk_id_code,
+            risk_name=visible_risks[link.risk_id].name,
         )
         for link in links
-        if link.risk_id in risk_labels
+        if link.risk_id in visible_risks
     ]
 
 
@@ -506,6 +514,7 @@ async def add_risk_asset_link(
     return _serialize_risk_asset_link(
         link,
         current_user,
+        risk=risk,
         asset_name=asset.name,
         risk_id_code=risk.risk_id_code,
         risk_name=risk.name,

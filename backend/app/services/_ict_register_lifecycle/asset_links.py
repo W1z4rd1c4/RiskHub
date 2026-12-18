@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.audit import asset as audit_asset
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
@@ -151,6 +152,7 @@ async def _lock_asset_link_targets(
         (
             await db.execute(
                 select(Asset)
+                .options(selectinload(Asset.owning_department))
                 .where(Asset.id.in_(ordered_ids))
                 .order_by(Asset.id)
                 .with_for_update()

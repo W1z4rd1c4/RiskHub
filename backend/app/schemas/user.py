@@ -36,7 +36,7 @@ class UserBase(BaseModel):
     """Base schema for User."""
 
     email: EmailStr
-    name: str
+    name: str = Field(..., max_length=255)
     is_active: bool = True
     role_id: int
     department_id: Optional[int] = None
@@ -51,15 +51,15 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     """Schema for creating User."""
 
-    password: str  # Plain password, will be hashed
+    password: str = Field(..., max_length=128)  # Plain password, will be hashed
 
 
 class UserUpdate(BaseModel):
     """Schema for updating an existing user."""
 
     email: Optional[EmailStr] = None
-    name: Optional[str] = None
-    password: Optional[str] = None
+    name: Optional[str] = Field(None, max_length=255)
+    password: Optional[str] = Field(None, max_length=128)
     role_id: Optional[int] = None
     department_id: Optional[int] = None
     manager_id: Optional[int] = None

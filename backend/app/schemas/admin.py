@@ -45,7 +45,7 @@ class OrphanFixRequest(BaseModel):
     """Admin orphan remediation payload."""
 
     dry_run: bool = False
-    resolutions: list[OrphanFixResolution] = Field(default_factory=list, min_length=1)
+    resolutions: list[OrphanFixResolution] = Field(default_factory=list, min_length=1, max_length=500)
 
 
 class OrphanFixResult(BaseModel):

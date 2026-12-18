@@ -3,9 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app.core._permissions.entity_scope_clauses import is_platform_only_admin
 from app.core.activity_logger import build_change_set, log_activity
 from app.core.datetime_utils import utc_now
 from app.core.exceptions import ConflictError, ValidationError
@@ -18,7 +20,7 @@ from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.orphaned_item import OrphanedItem
 from app.models.process import Process
 from app.models.risk import Risk
-from app.models.role import Role, RoleType
+from app.models.role import Role, RolePermission, RoleType
 from app.models.threat import Threat
 from app.models.user import User
 from app.models.vendor import Vendor
@@ -49,10 +51,18 @@ from .workflow import OrphanResolutionConflict, assert_orphan_still_matches_targ
 
 
 async def _get_fallback_owner_id(db: AsyncSession) -> int | None:
-    """Find a fallback owner (first admin) for headless items."""
-    from app.models.role import Role, RoleType
-
-    result = await db.execute(select(User.id).join(Role).where(Role.name == RoleType.ADMIN).limit(1))
+    """Find an active business fallback owner (CRO or Risk Manager) for headless items."""
+    result = await db.execute(
+        select(User.id)
+        .join(Role, Role.id == User.role_id)
+        .where(
+            User.is_active.is_(True),
+            Role.is_active.is_(True),
+            Role.name.in_([RoleType.CRO, RoleType.RISK_MANAGER]),
+        )
+        .order_by(case((Role.name == RoleType.CRO, 0), else_=1), User.id.asc())
+        .limit(1)
+    )
     return result.scalar_one_or_none()
 
 
@@ -87,12 +97,22 @@ async def validate_resolution_context(
 
     new_owner = None
     if new_owner_id is not None:
-        owner_result = await db.execute(select(User).where(User.id == new_owner_id))
+        owner_result = await db.execute(
+            select(User)
+            .options(
+                selectinload(User.role)
+                .selectinload(Role.permissions)
+                .selectinload(RolePermission.permission)
+            )
+            .where(User.id == new_owner_id)
+        )
         new_owner = owner_result.scalar_one_or_none()
         if not new_owner:
             raise ValueError(f"New owner {new_owner_id} not found")
         if not new_owner.is_active:
             raise ValueError(f"New owner {new_owner_id} is not active")
+        if orphan.item_type not in {"threat", "asset"} and is_platform_only_admin(new_owner):
+            raise ValueError("Platform admins cannot own business items")
 
     target_risk = None
     if target_risk_id is not None:
@@ -818,11 +838,21 @@ async def _submit_vendor_orphan_reassignment(
     )
     if vendor is None:
         raise ValueError(f"Vendor {preview.item_id} no longer exists")
-    new_owner = await db.scalar(
-        select(User).where(User.id == new_owner_id, User.is_active.is_(True))
-    )
+    new_owner = (
+        await db.execute(
+            select(User)
+            .options(
+                selectinload(User.role)
+                .selectinload(Role.permissions)
+                .selectinload(RolePermission.permission)
+            )
+            .where(User.id == new_owner_id, User.is_active.is_(True))
+        )
+    ).scalar_one_or_none()
     if new_owner is None:
         raise ValueError(f"New owner {new_owner_id} is not active")
+    if is_platform_only_admin(new_owner):
+        raise ValueError("Platform admins cannot own business Vendors")
     orphan = (
         await db.execute(
             select(OrphanedItem)
@@ -1175,10 +1205,20 @@ async def _resolve_vendor_orphan(
         raise ConflictError("Orphaned Vendor responsibility changed concurrently; retry")
 
     new_owner = (
-        await db.execute(select(User).where(User.id == new_owner_id, User.is_active.is_(True)))
+        await db.execute(
+            select(User)
+            .options(
+                selectinload(User.role)
+                .selectinload(Role.permissions)
+                .selectinload(RolePermission.permission)
+            )
+            .where(User.id == new_owner_id, User.is_active.is_(True))
+        )
     ).scalar_one_or_none()
     if new_owner is None:
         raise ValueError("Vendor owner must be an active user")
+    if is_platform_only_admin(new_owner):
+        raise ValueError("Platform admins cannot own business Vendors")
     await assert_orphan_still_matches_target_state(
         db,
         orphan=orphan,

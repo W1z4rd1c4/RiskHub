@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
+from app.core.activity_logger import log_activity
 from app.db.session import get_db
 from app.models import User
+from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.schemas.notification import (
     NotificationListResponse,
     NotificationPreferences,
@@ -23,6 +25,7 @@ from app.services._notification_inbox import (
 )
 from app.services.approval_scenario_policy import approval_privilege_tier
 from app.services.kri_deadline_service import KRIDeadlineService
+from app.services.transaction_boundary import commit_service_transaction
 
 router = APIRouter()
 
@@ -147,4 +150,16 @@ async def trigger_kri_deadline_check(
         )
 
     result = await KRIDeadlineService.check_kri_deadlines(db)
+    await log_activity(
+        db,
+        entity_type=ActivityEntityType.KRI,
+        entity_id=0,
+        entity_name="KRI Deadline Check",
+        safe_entity_label="KRI Deadline Check",
+        action=ActivityAction.UPDATE,
+        actor=current_user,
+        changes={"trigger_type": "manual"},
+        description="Manually triggered KRI deadline check",
+    )
+    await commit_service_transaction(db)
     return {"status": "completed", "results": result}

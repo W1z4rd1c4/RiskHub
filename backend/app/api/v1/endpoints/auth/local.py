@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
-from app.core.tokens import clear_refresh_cookie
+from app.core.tokens import clear_refresh_cookie, get_refresh_cookie, get_refresh_session_hint_cookie_name
 from app.db.session import get_db
 from app.models import User
 from app.models.local_auth import LocalAuthFactor
@@ -107,10 +107,11 @@ async def mfa_setup(
 async def mfa_confirm(
     data: FactorVerifyRequest,
     request: Request,
+    response: Response,
     ctx: NativeContext = Depends(native_context),
     db: AsyncSession = Depends(get_db),
 ):
-    return await factors.confirm_factor(
+    result = await factors.confirm_factor(
         db,
         ctx,
         raw=data.challenge.get_secret_value(),
@@ -118,6 +119,12 @@ async def mfa_confirm(
         code=data.code.get_secret_value(),
         method=data.method,
     )
+    has_session_cookie = (
+        get_refresh_cookie(request, ctx.settings) is not None
+        or request.cookies.get(get_refresh_session_hint_cookie_name()) is not None
+    )
+    clear_refresh_cookie(response, ctx.settings, clear_csrf=has_session_cookie)
+    return result
 
 
 @router.post("/mfa/verify", response_model=TokenResponse)

@@ -25,6 +25,7 @@ from app.services._register_listings import (
     threat_criteria_from_filters,
 )
 from app.services._reporting import render_threat_register_csv
+from app.services.report_export_limits import MAX_SYNC_EXPORT_ROWS
 
 router = APIRouter()
 
@@ -32,7 +33,7 @@ router = APIRouter()
 def threat_list_criteria_dependency(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    search: Optional[str] = None,
+    search: Optional[str] = Query(default=None, max_length=200),
     include_archived: bool = Query(False, description="Include archived threats"),
     sort_by: Optional[str] = None,
     sort_order: SortDirection = Query("asc"),
@@ -106,7 +107,12 @@ async def export_threats(
     current_user: User = Depends(require_permission("reports", "read")),
 ):
     del format
-    result = await build_threat_listing(db, current_user=current_user, criteria=criteria)
+    result = await build_threat_listing(
+        db,
+        current_user=current_user,
+        criteria=criteria,
+        max_rows=MAX_SYNC_EXPORT_ROWS,
+    )
     return render_threat_register_csv(
         result.matching_items,
         risk_memberships=result.links.risks,

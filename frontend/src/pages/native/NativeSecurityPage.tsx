@@ -44,7 +44,20 @@ export default function NativeSecurityPage() {
     const [unchanged, setUnchanged] = useState(false);
     const [emailSent, setEmailSent] = useState(false);
     const [uncertain, setUncertain] = useState(false);
-    const action = useNativeAction(() => { setPassword(''); setFactor(''); setNewPassword(''); setEmail(''); setCodes(null); setAccount(null); setGrant(''); });
+    const action = useNativeAction(
+        () => {
+            setPassword('');
+            setFactor('');
+            setNewPassword('');
+            setEmail('');
+            setCodes(null);
+            setAccount(null);
+            setGrant('');
+            setEmailSent(false);
+            setUnchanged(false);
+        },
+        { preserveInitialSignIn: true },
+    );
     const config = useAuthConfigLoader({ unavailableServiceMessage: t('native.errors.unavailable'), unavailableConfigMessage: t('native.errors.unavailable') });
     const canManage = resolveCapabilityFlag(session.user?.me_capabilities?.identity, 'can_manage_own_credentials');
     useEffect(() => {

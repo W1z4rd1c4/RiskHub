@@ -19,6 +19,7 @@ export interface SessionOwnershipSnapshot {
 }
 
 let sessionGeneration = 0;
+let sessionInvalidationSeq = 0;
 let refreshInFlight: {
     owner: SessionOwnershipSnapshot;
     promise: Promise<string | null>;
@@ -26,6 +27,251 @@ let refreshInFlight: {
 let lastRefreshFailureAt = 0;
 let lastRefreshFailureGeneration: number | null = null;
 const REFRESH_FAILURE_COOLDOWN_MS = 1_000;
+const AUTH_REFRESH_LOCK_NAME = 'riskhub-auth-refresh';
+const AUTH_REFRESH_CHANNEL_NAME = 'riskhub-auth-refresh';
+const AUTH_REFRESH_LOCK_STORAGE_KEY = 'riskhub_auth_refresh_lock';
+const FALLBACK_LOCK_TTL_MS = 15_000;
+const FALLBACK_LOCK_WAIT_MS = 5_000;
+const PEER_REFRESH_REUSE_WINDOW_MS = 5_000;
+
+const tabId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const fallbackLockWaiters = new Set<() => void>();
+
+type RefreshBroadcastMessage =
+    | {
+        type: 'refresh_succeeded';
+        sourceTabId: string;
+        completedAt: number;
+        session: TokenResponse;
+    }
+    | {
+        type: 'refresh_settled';
+        sourceTabId: string;
+        completedAt: number;
+    };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
+
+function isValidPeerTokenResponse(value: unknown): value is TokenResponse {
+    if (!isRecord(value)) return false;
+    if (typeof value.access_token !== 'string' || value.access_token.length === 0) return false;
+    if (typeof value.token_type !== 'string') return false;
+    if (!isRecord(value.user)) return false;
+    return typeof value.user.id === 'number' && typeof value.user.email === 'string';
+}
+
+function parseRefreshBroadcastMessage(data: unknown): RefreshBroadcastMessage | null {
+    if (!isRecord(data)) return null;
+    if (typeof data.sourceTabId !== 'string' || data.sourceTabId === tabId) return null;
+    if (typeof data.completedAt !== 'number') return null;
+    if (data.type === 'refresh_settled') {
+        return {
+            type: 'refresh_settled',
+            sourceTabId: data.sourceTabId,
+            completedAt: data.completedAt,
+        };
+    }
+    if (data.type === 'refresh_succeeded' && isValidPeerTokenResponse(data.session)) {
+        return {
+            type: 'refresh_succeeded',
+            sourceTabId: data.sourceTabId,
+            completedAt: data.completedAt,
+            session: data.session,
+        };
+    }
+    return null;
+}
+
+function notifyFallbackLockWaiters(): void {
+    fallbackLockWaiters.forEach((wake) => wake());
+}
+
+function markSessionBoundaryInvalidated(): void {
+    sessionInvalidationSeq += 1;
+    notifyFallbackLockWaiters();
+}
+
+function openRefreshBroadcastChannel(
+    onMessage: (message: RefreshBroadcastMessage) => void,
+): BroadcastChannel | null {
+    if (typeof BroadcastChannel !== 'function') {
+        return null;
+    }
+    try {
+        const channel = new BroadcastChannel(AUTH_REFRESH_CHANNEL_NAME);
+        channel.onmessage = (event: MessageEvent<unknown>) => {
+            const parsed = parseRefreshBroadcastMessage(event.data);
+            if (parsed) {
+                onMessage(parsed);
+            }
+        };
+        return channel;
+    } catch {
+        return null;
+    }
+}
+
+function postRefreshBroadcast(
+    channel: BroadcastChannel | null,
+    message: RefreshBroadcastMessage,
+): void {
+    if (!channel) return;
+    try {
+        channel.postMessage(message);
+    } catch {
+        // Ignore broadcast delivery failures in restricted browser environments.
+    }
+}
+
+function closeRefreshBroadcastChannel(channel: BroadcastChannel | null): void {
+    if (!channel) return;
+    try {
+        channel.onmessage = null;
+        channel.close();
+    } catch {
+        // Ignore channel close errors.
+    }
+}
+
+function readFallbackLock(): { owner: string; expiresAt: number } | null {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+        return null;
+    }
+    try {
+        const raw = window.localStorage.getItem(AUTH_REFRESH_LOCK_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed: unknown = JSON.parse(raw);
+        if (
+            isRecord(parsed)
+            && typeof parsed.owner === 'string'
+            && typeof parsed.expiresAt === 'number'
+        ) {
+            return { owner: parsed.owner, expiresAt: parsed.expiresAt };
+        }
+    } catch {
+        // Ignore storage read/parse errors.
+    }
+    return null;
+}
+
+function writeFallbackLock(): boolean {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+        return false;
+    }
+    try {
+        window.localStorage.setItem(
+            AUTH_REFRESH_LOCK_STORAGE_KEY,
+            JSON.stringify({
+                owner: tabId,
+                expiresAt: Date.now() + FALLBACK_LOCK_TTL_MS,
+            }),
+        );
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function releaseFallbackLock(force = false): void {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+        return;
+    }
+    try {
+        if (force || readFallbackLock()?.owner === tabId) {
+            window.localStorage.removeItem(AUTH_REFRESH_LOCK_STORAGE_KEY);
+        }
+    } catch {
+        // Ignore storage cleanup errors.
+    }
+}
+
+function waitForFallbackLockRelease(waitUntil: number): Promise<void> {
+    const remainingMs = Math.max(0, Math.min(waitUntil - Date.now(), FALLBACK_LOCK_WAIT_MS));
+    if (remainingMs === 0 || typeof window === 'undefined') {
+        return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            window.removeEventListener('storage', onStorage);
+            fallbackLockWaiters.delete(finish);
+            resolve();
+        };
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === null || event.key === AUTH_REFRESH_LOCK_STORAGE_KEY) {
+                finish();
+            }
+        };
+        const timer = window.setTimeout(finish, remainingMs);
+        window.addEventListener('storage', onStorage);
+        fallbackLockWaiters.add(finish);
+    });
+}
+
+async function withFallbackStorageLock<T>(
+    operation: () => Promise<T>,
+    shouldStopWaiting: () => boolean,
+): Promise<T> {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+        return operation();
+    }
+
+    const deadline = Date.now() + FALLBACK_LOCK_WAIT_MS;
+    while (!shouldStopWaiting()) {
+        const existing = readFallbackLock();
+        if (!existing || existing.owner === tabId || existing.expiresAt <= Date.now()) {
+            break;
+        }
+        const waitUntil = Math.min(existing.expiresAt, deadline);
+        if (waitUntil <= Date.now()) {
+            break;
+        }
+        await waitForFallbackLockRelease(waitUntil);
+    }
+
+    if (shouldStopWaiting()) {
+        return operation();
+    }
+
+    const acquired = writeFallbackLock();
+    try {
+        return await operation();
+    } finally {
+        if (acquired) {
+            releaseFallbackLock();
+        }
+    }
+}
+
+async function withCrossTabRefreshLock<T>(
+    operation: () => Promise<T>,
+    shouldStopWaiting: () => boolean,
+): Promise<T> {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (locks && typeof locks.request === 'function') {
+        let entered = false;
+        try {
+            return await locks.request(AUTH_REFRESH_LOCK_NAME, async () => {
+                entered = true;
+                return operation();
+            });
+        } catch (error) {
+            if (entered) {
+                throw error;
+            }
+            // Fall back cleanly if the environment blocks Web Locks (e.g., restricted origin).
+        }
+    }
+    return withFallbackStorageLock(operation, shouldStopWaiting);
+}
 
 type CurrentUser = Awaited<ReturnType<typeof authApi.getCurrentUser>>;
 type BootstrapResult = { token: string | null; user: CurrentUser | null };
@@ -62,6 +308,7 @@ function currentPrincipalId(): number | null {
 
 function advanceSessionGeneration(): void {
     sessionGeneration += 1;
+    markSessionBoundaryInvalidated();
 }
 
 export function getSessionOwnershipSnapshot(): SessionOwnershipSnapshot {
@@ -124,6 +371,8 @@ export function applyAnonymousSession(options: ApplyAnonymousSessionOptions = {}
     const { preserveLogoutError = false } = options;
     if (getSessionSnapshot().token || getSessionSnapshot().user) {
         advanceSessionGeneration();
+    } else {
+        markSessionBoundaryInvalidated();
     }
     setSessionSnapshot((previous) => ({
         ...previous,
@@ -177,6 +426,8 @@ export function clearAuthenticatedSession(options: ClearAuthenticatedSessionOpti
     const nextBootstrapStatus = clearBootstrap || current.token === null ? 'anonymous' : 'loading';
     if (current.token || current.user) {
         advanceSessionGeneration();
+    } else {
+        markSessionBoundaryInvalidated();
     }
     setSessionSnapshot((previous) => ({
         ...previous,
@@ -379,44 +630,152 @@ async function runSilentSessionRefreshAttempt(owner: SessionOwnershipSnapshot): 
     if (isExplicitLogoutSuppressed() || !isSessionOwnershipCurrent(owner)) {
         return null;
     }
-    const shouldTryRefresh = !!getSessionSnapshot().token || hasRefreshSessionHint();
-    let refreshResponse = null;
-    if (shouldTryRefresh) {
-        try {
-            refreshResponse = await authApi.refresh();
-        } catch (error) {
-            if (!isSessionOwnershipCurrent(owner)) {
+
+    const attemptStartedAt = Date.now();
+    let receivedPeerRefresh: {
+        session: TokenResponse;
+        completedAt: number;
+        invalidationSeq: number;
+    } | null = null;
+
+    const isReusablePeerRefresh = (): boolean => {
+        if (!receivedPeerRefresh) return false;
+        if (isExplicitLogoutSuppressed() || !isSessionOwnershipCurrent(owner)) return false;
+        if (receivedPeerRefresh.invalidationSeq !== sessionInvalidationSeq) return false;
+        const isFresh = (
+            receivedPeerRefresh.completedAt >= attemptStartedAt - PEER_REFRESH_REUSE_WINDOW_MS
+            && Date.now() - receivedPeerRefresh.completedAt <= PEER_REFRESH_REUSE_WINDOW_MS
+        );
+        if (!isFresh) return false;
+        if (owner.principalId !== null && receivedPeerRefresh.session.user.id !== owner.principalId) {
+            return false;
+        }
+        if (getSessionSnapshot().token === receivedPeerRefresh.session.access_token) {
+            return false;
+        }
+        return true;
+    };
+
+    const channel = openRefreshBroadcastChannel((message) => {
+        if (message.type === 'refresh_succeeded') {
+            receivedPeerRefresh = {
+                session: message.session,
+                completedAt: message.completedAt,
+                invalidationSeq: sessionInvalidationSeq,
+            };
+        }
+        notifyFallbackLockWaiters();
+    });
+
+    const shouldStopWaiting = (): boolean => (
+        isExplicitLogoutSuppressed()
+        || !isSessionOwnershipCurrent(owner)
+        || isReusablePeerRefresh()
+    );
+
+    try {
+        return await withCrossTabRefreshLock(async () => {
+            if (isExplicitLogoutSuppressed() || !isSessionOwnershipCurrent(owner)) {
                 return null;
             }
-            if (isAuthUnavailableError(error)) {
-                throw error;
-            }
-            clearRefreshSessionHint();
-        }
-    }
-    if (!isSessionOwnershipCurrent(owner)) {
-        return null;
-    }
-    if (refreshResponse?.access_token) {
-        if (isExplicitLogoutSuppressed()) {
-            return null;
-        }
-        lastRefreshFailureAt = 0;
-        lastRefreshFailureGeneration = null;
-        setAuthenticatedSession(refreshResponse.user, refreshResponse.access_token);
-        return refreshResponse.access_token;
-    }
 
-    if (!isExplicitLogoutSuppressed()) {
-        lastRefreshFailureAt = Date.now();
-        lastRefreshFailureGeneration = owner.generation;
+            const adoptReusablePeerRefresh = (): string | null => {
+                if (!isReusablePeerRefresh() || !receivedPeerRefresh) {
+                    return null;
+                }
+                const peerSession = receivedPeerRefresh.session;
+                lastRefreshFailureAt = 0;
+                lastRefreshFailureGeneration = null;
+                setAuthenticatedSession(peerSession.user, peerSession.access_token);
+                return peerSession.access_token;
+            };
+
+            const adoptedBeforeRefresh = adoptReusablePeerRefresh();
+            if (adoptedBeforeRefresh) {
+                return adoptedBeforeRefresh;
+            }
+
+            const shouldTryRefresh = !!getSessionSnapshot().token || hasRefreshSessionHint();
+            let refreshResponse: TokenResponse | null = null;
+            if (shouldTryRefresh) {
+                try {
+                    refreshResponse = await authApi.refresh();
+                } catch (error) {
+                    if (!isSessionOwnershipCurrent(owner)) {
+                        postRefreshBroadcast(channel, {
+                            type: 'refresh_settled',
+                            sourceTabId: tabId,
+                            completedAt: Date.now(),
+                        });
+                        return null;
+                    }
+                    if (isAuthUnavailableError(error)) {
+                        postRefreshBroadcast(channel, {
+                            type: 'refresh_settled',
+                            sourceTabId: tabId,
+                            completedAt: Date.now(),
+                        });
+                        throw error;
+                    }
+                    const adoptedAfterRace = adoptReusablePeerRefresh();
+                    if (adoptedAfterRace) {
+                        return adoptedAfterRace;
+                    }
+                    clearRefreshSessionHint();
+                }
+            }
+            if (!isSessionOwnershipCurrent(owner)) {
+                postRefreshBroadcast(channel, {
+                    type: 'refresh_settled',
+                    sourceTabId: tabId,
+                    completedAt: Date.now(),
+                });
+                return null;
+            }
+            if (refreshResponse?.access_token) {
+                if (isExplicitLogoutSuppressed()) {
+                    postRefreshBroadcast(channel, {
+                        type: 'refresh_settled',
+                        sourceTabId: tabId,
+                        completedAt: Date.now(),
+                    });
+                    return null;
+                }
+                lastRefreshFailureAt = 0;
+                lastRefreshFailureGeneration = null;
+                setAuthenticatedSession(refreshResponse.user, refreshResponse.access_token);
+                postRefreshBroadcast(channel, {
+                    type: 'refresh_succeeded',
+                    sourceTabId: tabId,
+                    completedAt: Date.now(),
+                    session: refreshResponse,
+                });
+                return refreshResponse.access_token;
+            }
+
+            postRefreshBroadcast(channel, {
+                type: 'refresh_settled',
+                sourceTabId: tabId,
+                completedAt: Date.now(),
+            });
+            if (!isExplicitLogoutSuppressed()) {
+                lastRefreshFailureAt = Date.now();
+                lastRefreshFailureGeneration = owner.generation;
+            }
+            return null;
+        }, shouldStopWaiting);
+    } finally {
+        closeRefreshBroadcastChannel(channel);
     }
-    return null;
 }
 
 export function __resetAuthSessionCoordinatorForTests(): void {
     bootstrapInFlight = null;
     sessionGeneration = 0;
+    sessionInvalidationSeq = 0;
+    notifyFallbackLockWaiters();
+    fallbackLockWaiters.clear();
+    releaseFallbackLock(true);
 }
 
 export function __resetBootstrapSessionCacheForTests(): void {
@@ -427,4 +786,7 @@ export function __resetSilentSessionRefreshForTests(): void {
     refreshInFlight = null;
     lastRefreshFailureAt = 0;
     lastRefreshFailureGeneration = null;
+    notifyFallbackLockWaiters();
+    fallbackLockWaiters.clear();
+    releaseFallbackLock(true);
 }

@@ -201,19 +201,43 @@ async function getAuthConfig(): Promise<AuthConfigResponse> {
     return parseValidatedAuthBody(response, authConfigResponseSchema, 'Failed to get auth config');
 }
 
+async function fetchCsrfProtectedAuthResponse(
+    path: string,
+    buildInit: (csrfToken: string) => RequestInit,
+    fallbackMessage: string,
+    signal?: AbortSignal,
+): Promise<Response> {
+    const send = async (allowCsrfRetry: boolean): Promise<Response> => {
+        const csrfToken = allowCsrfRetry
+            ? await ensureCsrf(signal)
+            : await ensureCsrf(true, signal);
+        const response = await fetchAuthResponse(`${API_URL}${path}`, buildInit(csrfToken));
+        if (!response.ok) {
+            const parsedError = await parseAuthError(response, fallbackMessage);
+            if (
+                allowCsrfRetry
+                && response.status === 403
+                && parsedError.code === 'csrf_validation_failed'
+                && !signal?.aborted
+            ) {
+                return send(false);
+            }
+            throw buildAuthRequestError(response, parsedError.detail);
+        }
+        return response;
+    };
+
+    return send(true);
+}
+
 async function login(credentials: LoginRequest, signal?: AbortSignal): Promise<TokenResponse | LocalAuthChallenge> {
-    const csrfToken = await ensureCsrf(signal);
-    const response = await fetchAuthResponse(`${API_URL}/login`, {
+    const response = await fetchCsrfProtectedAuthResponse('/login', (csrfToken) => ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
         body: JSON.stringify(credentials),
         credentials: 'include',
         signal,
-    });
-    if (!response.ok) {
-        const { detail } = await parseAuthError(response, 'Login failed');
-        throw buildAuthRequestError(response, detail);
-    }
+    }), 'Login failed', signal);
     if (response.status === 202) {
         return parseValidatedAuthBody(response, localAuthChallengeSchema, 'Invalid authentication challenge');
     }
@@ -262,16 +286,39 @@ async function getMeCapabilities(token: string): Promise<MeCapabilities> {
     }, 'Failed to get current user capabilities', meCapabilitiesSchema);
 }
 
-// Keep each proof local to its operation. Login and refresh rotate the
-// HttpOnly cookie, so a saved value could belong to an earlier session.
-async function ensureCsrf(signal?: AbortSignal): Promise<string> {
+let csrfInFlight: {
+    promise: Promise<string>;
+    forced: boolean;
+} | null = null;
+
+function awaitWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (!signal) {
+        return promise;
+    }
+    if (signal.aborted) {
+        return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+    }
+    let onAbort: (() => void) | null = null;
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+        onAbort = () => {
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+    });
+    return Promise.race([promise, abortPromise]).finally(() => {
+        if (onAbort) {
+            signal.removeEventListener('abort', onAbort);
+        }
+    });
+}
+
+async function fetchCsrfToken(): Promise<string> {
     const message = 'Failed to initialize CSRF protection';
     const response = await fetchAuthResponse(`${API_URL}/csrf`, {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
         redirect: 'error',
-        signal,
     });
     if (!response.ok) {
         const { detail } = await parseAuthError(response, message);
@@ -285,27 +332,52 @@ async function ensureCsrf(signal?: AbortSignal): Promise<string> {
     return token;
 }
 
-async function refresh(): Promise<TokenResponse> {
-    const performRefresh = async (allowCsrfRetry: boolean): Promise<TokenResponse> => {
-        const csrfToken = await ensureCsrf();
-        const response = await fetchAuthResponse(`${API_URL}/refresh`, {
-            method: 'POST',
-            headers: { 'X-CSRF-Token': csrfToken },
-            credentials: 'include',
-        });
+// Keep each proof local to its operation while serializing overlapping seed fetches
+// via csrfInFlight so concurrent callers never clobber each other's HttpOnly cookie.
+function ensureCsrf(signal?: AbortSignal): Promise<string>;
+function ensureCsrf(forceRefresh: boolean, signal?: AbortSignal): Promise<string>;
+async function ensureCsrf(
+    forceRefreshOrSignal?: boolean | AbortSignal,
+    maybeSignal?: AbortSignal,
+): Promise<string> {
+    const forceRefresh = typeof forceRefreshOrSignal === 'boolean' ? forceRefreshOrSignal : false;
+    const signal = typeof forceRefreshOrSignal === 'boolean' ? maybeSignal : forceRefreshOrSignal;
 
-        if (!response.ok) {
-            const parsedError = await parseAuthError(response, 'Refresh failed');
-            if (allowCsrfRetry && response.status === 403 && parsedError.code === 'csrf_validation_failed') {
-                return performRefresh(false);
-            }
-            throw buildAuthRequestError(response, parsedError.detail);
+    if (signal?.aborted) {
+        throw new DOMException('The operation was aborted.', 'AbortError');
+    }
+
+    if (csrfInFlight) {
+        if (!forceRefresh || csrfInFlight.forced) {
+            return awaitWithAbortSignal(csrfInFlight.promise, signal);
         }
+        try {
+            await awaitWithAbortSignal(csrfInFlight.promise, signal);
+        } catch (error) {
+            if (signal?.aborted) {
+                throw error;
+            }
+            // Wait for the prior non-forced flight to settle before issuing a serialized fresh seed.
+        }
+        return ensureCsrf(true, signal);
+    }
 
-        return parseValidatedAuthBody(response, tokenResponseSchema, 'Refresh failed');
-    };
+    const flightPromise = fetchCsrfToken().finally(() => {
+        if (csrfInFlight?.promise === flightPromise) {
+            csrfInFlight = null;
+        }
+    });
+    csrfInFlight = { promise: flightPromise, forced: forceRefresh };
+    return awaitWithAbortSignal(flightPromise, signal);
+}
 
-    return performRefresh(true);
+async function refresh(): Promise<TokenResponse> {
+    const response = await fetchCsrfProtectedAuthResponse('/refresh', (csrfToken) => ({
+        method: 'POST',
+        headers: { 'X-CSRF-Token': csrfToken },
+        credentials: 'include',
+    }), 'Refresh failed');
+    return parseValidatedAuthBody(response, tokenResponseSchema, 'Refresh failed');
 }
 
 async function logoutAll(): Promise<void> {
@@ -321,18 +393,19 @@ async function logoutAll(): Promise<void> {
 
 async function logout(): Promise<void> {
     const accessToken = getSessionSnapshot().token;
-    const headers = new Headers();
-    if (accessToken) {
-        headers.set('Authorization', `Bearer ${accessToken}`);
-    }
-
-    headers.set('X-CSRF-Token', await ensureCsrf());
-
-    await requestAuthJson('/logout', {
-        method: 'POST',
-        headers,
-        credentials: 'include',
-    }, 'Logout failed', logoutSuccessSchema);
+    const response = await fetchCsrfProtectedAuthResponse('/logout', (csrfToken) => {
+        const headers = new Headers();
+        if (accessToken) {
+            headers.set('Authorization', `Bearer ${accessToken}`);
+        }
+        headers.set('X-CSRF-Token', csrfToken);
+        return {
+            method: 'POST',
+            headers,
+            credentials: 'include',
+        };
+    }, 'Logout failed');
+    await parseValidatedAuthBody(response, logoutSuccessSchema, 'Logout failed');
 }
 
 export const authApi = {
