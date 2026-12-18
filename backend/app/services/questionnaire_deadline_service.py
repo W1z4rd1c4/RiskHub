@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.i18n import t
-from app.models import RiskQuestionnaire
+from app.models import Risk, RiskQuestionnaire
 from app.models.global_config import ConfigDefaults, get_config_int
 from app.models.notification import NotificationType
 from app.models.risk_questionnaire import RiskQuestionnaireStatus
@@ -21,7 +21,7 @@ from app.services._deadline_execution import (
     increment_deadline_results,
     run_deadline_items,
 )
-from app.services.risk_questionnaire_service import can_read_questionnaire
+from app.services.risk_questionnaire_service import can_act_on_questionnaire, can_read_questionnaire
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +45,11 @@ class QuestionnaireDeadlineService:
             "overdue": 0,
             "notifications_created": 0,
         }
+        if questionnaire.risk is None or questionnaire.risk.is_archived:
+            return results
         today = now.date()
         assignee = questionnaire.assigned_to_user
-        if not assignee:
+        if not assignee or not assignee.is_active or not can_act_on_questionnaire(assignee, questionnaire):
             return results
 
         locale = (assignee.preferred_language or "en") if hasattr(assignee, "preferred_language") else "en"
@@ -67,6 +69,7 @@ class QuestionnaireDeadlineService:
                 lookback_days=QuestionnaireDeadlineService.DUPLICATE_LOOKBACK_DAYS,
                 now=now,
                 not_before=questionnaire.sent_at,
+                user_id=assignee.id,
             ):
                 async def can_assignee_read_due_soon() -> bool:
                     return await can_read_questionnaire(
@@ -104,6 +107,7 @@ class QuestionnaireDeadlineService:
                 lookback_days=7,
                 now=now,
                 not_before=questionnaire.sent_at,
+                user_id=assignee.id,
             ):
                 async def can_assignee_read_overdue() -> bool:
                     return await can_read_questionnaire(
@@ -158,7 +162,11 @@ class QuestionnaireDeadlineService:
 
         stmt = (
             select(RiskQuestionnaire)
-            .where(RiskQuestionnaire.status.in_([RiskQuestionnaireStatus.sent, RiskQuestionnaireStatus.in_progress]))
+            .join(Risk, Risk.id == RiskQuestionnaire.risk_id)
+            .where(
+                Risk.live(),
+                RiskQuestionnaire.status.in_([RiskQuestionnaireStatus.sent, RiskQuestionnaireStatus.in_progress]),
+            )
             .options(
                 selectinload(RiskQuestionnaire.risk),
                 selectinload(RiskQuestionnaire.assigned_to_user)
@@ -205,6 +213,7 @@ class QuestionnaireDeadlineService:
         lookback_days: int,
         now: datetime,
         not_before: datetime | None = None,
+        user_id: int | None = None,
     ) -> bool:
         return await has_recent_deadline_notification(
             db,
@@ -214,4 +223,5 @@ class QuestionnaireDeadlineService:
             lookback_days=lookback_days,
             now=now,
             not_before=not_before,
+            user_id=user_id,
         )

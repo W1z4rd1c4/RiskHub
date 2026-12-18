@@ -9,6 +9,7 @@ from app.core.email import email_equals
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.identity_field_ownership import identity_field_owners
 from app.core.local_session import native_identity_selected
+from app.core.password_policy import run_password_work
 from app.core.security import get_password_hash, verify_password
 from app.core.user_query_options import user_selectinload_options
 from app.models import User
@@ -41,6 +42,19 @@ from .policy import (
 )
 
 
+async def _release_clean_read_transaction(db: AsyncSession) -> None:
+    sync_session = getattr(db, "sync_session", None)
+    if (
+        getattr(sync_session, "join_transaction_mode", None) != "create_savepoint"
+        and db.in_transaction()
+        and not db.in_nested_transaction()
+        and not db.new
+        and not db.dirty
+        and not db.deleted
+    ):
+        await commit_service_boundary(db, boundary="identity_access.password_read")
+
+
 async def create_user_profile(
     *,
     db: AsyncSession,
@@ -59,6 +73,9 @@ async def create_user_profile(
     if result.scalar_one_or_none():
         raise ValidationError("Email already registered")
 
+    await _release_clean_read_transaction(db)
+    hashed_password = await run_password_work(lambda: get_password_hash(user_data.password))
+
     new_user = User(
         email=user_data.email,
         name=user_data.name,
@@ -67,7 +84,7 @@ async def create_user_profile(
         manager_id=user_data.manager_id,
         is_active=user_data.is_active,
         local_suspended=not user_data.is_active,
-        hashed_password=get_password_hash(user_data.password),
+        hashed_password=hashed_password,
     )
 
     if new_user.manager_id is not None:
@@ -120,10 +137,18 @@ async def update_user_profile(
         ).one_or_none()
         if snapshot is None:
             raise NotFoundError("User not found")
-        verified_credential = (snapshot.hashed_password, snapshot.token_version)
-        unchanged = bool(snapshot.hashed_password) and verify_password(user_data.password, snapshot.hashed_password)
-        if not unchanged:
-            password_hash = get_password_hash(user_data.password)
+        snapshot_hash = snapshot.hashed_password
+        verified_credential = (snapshot_hash, snapshot.token_version)
+        await _release_clean_read_transaction(db)
+        new_plain_password = user_data.password
+
+        def _verify_and_hash() -> str | None:
+            unchanged = bool(snapshot_hash) and verify_password(new_plain_password, snapshot_hash)
+            if unchanged:
+                return None
+            return get_password_hash(new_plain_password)
+
+        password_hash = await run_password_work(_verify_and_hash)
     user = await lock_identity_transition(db, user_id=user_id, actor=current_user, settings=settings)
     if verified_credential is not None and verified_credential != (user.hashed_password, user.token_version):
         raise ConflictError("Account authority changed during password verification; retry with current state")
@@ -174,6 +199,7 @@ async def update_user_profile(
             current_user=current_user,
             user=user,
             new_role=new_role,
+            settings=settings,
         )
 
     extra_changes: dict[str, dict[str, object]] = {}
@@ -189,6 +215,7 @@ async def update_user_profile(
             db,
             user=user,
             detail="Cannot deactivate the last admin/CRO user",
+            settings=settings,
         )
     if is_deactivating:
         orphan_count = await flag_orphaned_items_for_deactivation(db, user=user)

@@ -9,6 +9,7 @@ from app.core.datetime_utils import UtcAwareDatetime
 from app.core.security import require_business_permission
 from app.db.session import get_db
 from app.models import User
+from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.schemas.activity_log import ActivityLogActorLookup, ActivityLogListResponse
 from app.services._activity_log_query import (
     build_activity_log_query_criteria,
@@ -34,11 +35,13 @@ async def list_activity_logs(
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     # Filters
-    entity_type: Optional[list[str]] = Query(None, description="Filter by entity type (supports multiple)"),
+    entity_type: Optional[list[ActivityEntityType]] = Query(
+        None, description="Filter by entity type (supports multiple)"
+    ),
     entity_id: Optional[int] = Query(None, description="Filter by specific entity"),
     actor_id: Optional[int] = Query(None, description="Filter by actor (user)"),
     department_id: Optional[int] = Query(None, description="Filter by department"),
-    action: Optional[str] = Query(None, description="Filter by action type"),
+    action: Optional[ActivityAction] = Query(None, description="Filter by action type"),
     search: Optional[str] = Query(
         None, description="Fulltext search in sanitized entity labels, actor names, and change payloads"
     ),
@@ -52,16 +55,16 @@ async def list_activity_logs(
     - Privileged users see all entries
     - Department heads see only their department's entries
 
-    Note: `search` defaults to the last 90 days unless an explicit date range is provided.
+    Note: `search` defaults to a 90-day floor unless an explicit `date_from` is provided.
     """
     criteria = build_activity_log_query_criteria(
         skip=skip,
         limit=limit,
-        entity_type=entity_type,
+        entity_type=[item.value for item in entity_type] if entity_type is not None else None,
         entity_id=entity_id,
         actor_id=actor_id,
         department_id=department_id,
-        action=action,
+        action=action.value if action is not None else None,
         search=search,
         date_from=date_from,
         date_to=date_to,

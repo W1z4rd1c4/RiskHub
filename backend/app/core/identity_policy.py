@@ -56,6 +56,29 @@ def upstream_and_enrollment_allow_access(user: User, *, settings: Settings | Non
     return True
 
 
+def _role_is_active(user: User) -> bool:
+    """Reject authentication when a role is inactive or unloaded on a persisted user.
+
+    Fails closed without triggering lazy loads whenever a persisted, pending, or
+    detached ORM user has an unloaded ``role`` relationship, while allowing pure
+    unit tests that construct a transient in-memory ``User(...)`` stub without
+    populating ``role``.
+    """
+    try:
+        from sqlalchemy import inspect as sa_inspect
+        from sqlalchemy.exc import NoInspectionAvailable
+
+        state = sa_inspect(user)
+        if "role" in state.unloaded:
+            return bool(state.transient)
+    except NoInspectionAvailable:
+        pass
+    role = getattr(user, "role", None)
+    if role is None:
+        return getattr(user, "role_id", None) is None
+    return bool(getattr(role, "is_active", True))
+
+
 def can_authenticate_user(user: User, *, settings: Settings | None = None) -> bool:
     # Also respect the stored projection: unknown legacy inactivity fails closed.
-    return bool(user.is_active and projected_account_active(user, settings=settings))
+    return bool(user.is_active and _role_is_active(user) and projected_account_active(user, settings=settings))

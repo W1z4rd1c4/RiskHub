@@ -206,12 +206,14 @@ async def build_committee_summary_metrics(*, db: AsyncSession, current_user: Use
 
     dept_ids = get_user_department_ids(current_user)
     can_read_vendors = has_permission(current_user, "vendors", "read")
+    can_read_activity_log = has_permission(current_user, "activity_log", "read")
     if dept_ids is not None and not dept_ids:
         return empty_committee_core(can_view_vendors=can_read_vendors)
 
     critical_risks, critical_risks_total, recent_activity, dept_exposure = await fetch_committee_core(
         db,
         dept_ids=dept_ids,
+        include_recent_activity=can_read_activity_log,
     )
     vendor_sections = await fetch_vendor_sections(
         db,

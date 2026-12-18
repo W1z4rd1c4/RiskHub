@@ -93,14 +93,16 @@ class LoggingContextMiddleware:
 
         try:
             # Try to extract user_id from JWT token (cached on scope state for downstream consumers)
-            if auth_header and auth_header.startswith("Bearer "):
-                app_state = getattr(scope.get("app"), "state", None)
-                settings = getattr(app_state, "settings", None)
-                if settings is not None:
-                    token = auth_header[7:]
-                    user_id = _extract_user_id_from_token(token, settings=settings, scope=scope)
-                    if user_id:
-                        user_id_token = user_id_ctx.set(user_id)
+            if auth_header:
+                scheme, sep, raw_token = auth_header.partition(" ")
+                token = raw_token.strip()
+                if sep and scheme.lower() == "bearer" and token:
+                    app_state = getattr(scope.get("app"), "state", None)
+                    settings = getattr(app_state, "settings", None)
+                    if settings is not None:
+                        user_id = _extract_user_id_from_token(token, settings=settings, scope=scope)
+                        if user_id:
+                            user_id_token = user_id_ctx.set(user_id)
 
             # Log request start
             logger.info(

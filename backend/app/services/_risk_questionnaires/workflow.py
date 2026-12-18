@@ -14,7 +14,11 @@ from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.risk_questionnaire import RiskQuestionnaireStatus
 from app.services.outbox import OutboxService
 
-from .policy import can_act_on_questionnaire, can_request_questionnaire_clarification, can_send_questionnaire
+from .policy import (
+    can_read_questionnaire,
+    can_send_questionnaire,
+    is_questionnaire_actor,
+)
 from .repository import find_open_questionnaire_for_risk, load_risk
 from .validation import (
     OPEN_QUESTIONNAIRE_STATUSES,
@@ -22,6 +26,36 @@ from .validation import (
     QUESTIONNAIRE_TEMPLATE_VERSION,
     validate_submit_answers,
 )
+
+
+def _assert_questionnaire_risk_live(questionnaire: RiskQuestionnaire) -> None:
+    if questionnaire.risk is not None and questionnaire.risk.is_archived:
+        raise HTTPException(status_code=409, detail="Cannot modify questionnaire for archived risk")
+
+
+async def sync_open_questionnaire_owner(
+    db: AsyncSession,
+    *,
+    risk_id: int,
+    new_owner_id: int | None,
+) -> int:
+    """Keep open questionnaire assignees synchronized when a Risk's owner changes."""
+    if new_owner_id is None:
+        return 0
+    result = await db.execute(
+        select(RiskQuestionnaire).where(
+            RiskQuestionnaire.risk_id == risk_id,
+            RiskQuestionnaire.status.in_(OPEN_QUESTIONNAIRE_STATUSES),
+        )
+    )
+    updated = 0
+    for questionnaire in result.scalars().all():
+        if questionnaire.assigned_to_user_id != new_owner_id:
+            questionnaire.assigned_to_user_id = new_owner_id
+            updated += 1
+    if updated:
+        await db.flush()
+    return updated
 
 
 async def create_questionnaire_instance(
@@ -66,8 +100,13 @@ async def send_questionnaire_for_risk(
     risk = await load_risk(db, risk_id, for_update=True)
     if risk is None or not await can_read_risk_id(db, current_user, risk_id):
         raise HTTPException(status_code=404, detail="Risk not found")
+    if risk.is_archived:
+        raise HTTPException(status_code=409, detail="Cannot send questionnaire for archived risk")
     if risk.owner_id is None:
         raise HTTPException(status_code=400, detail="Risk owner must be set before sending a questionnaire")
+    owner = risk.owner or await db.get(User, risk.owner_id)
+    if owner is None or not owner.is_active:
+        raise HTTPException(status_code=400, detail="Risk owner must be an active user before sending a questionnaire")
 
     existing_open = await find_open_questionnaire_for_risk(db, risk_id)
     if existing_open is not None:
@@ -119,8 +158,9 @@ async def open_questionnaire_for_user(
     current_user: User,
 ) -> RiskQuestionnaire:
     if questionnaire.status == RiskQuestionnaireStatus.sent:
-        if not can_act_on_questionnaire(current_user, questionnaire):
+        if not is_questionnaire_actor(current_user, questionnaire):
             raise HTTPException(status_code=403, detail="Not allowed to open this questionnaire")
+        _assert_questionnaire_risk_live(questionnaire)
         questionnaire.status = RiskQuestionnaireStatus.in_progress
         await db.flush()
     return questionnaire
@@ -133,8 +173,9 @@ async def save_questionnaire_draft(
     current_user: User,
     answers: dict[str, object],
 ) -> RiskQuestionnaire:
-    if not can_act_on_questionnaire(current_user, questionnaire):
+    if not is_questionnaire_actor(current_user, questionnaire):
         raise HTTPException(status_code=403, detail="Not allowed to update this questionnaire")
+    _assert_questionnaire_risk_live(questionnaire)
     if questionnaire.status not in OPEN_QUESTIONNAIRE_STATUSES:
         raise HTTPException(status_code=409, detail="Questionnaire can no longer be edited")
 
@@ -151,8 +192,9 @@ async def submit_questionnaire_for_user(
     current_user: User,
     answers: dict[str, object],
 ) -> RiskQuestionnaire:
-    if not can_act_on_questionnaire(current_user, questionnaire):
+    if not is_questionnaire_actor(current_user, questionnaire):
         raise HTTPException(status_code=403, detail="Not allowed to submit this questionnaire")
+    _assert_questionnaire_risk_live(questionnaire)
     if questionnaire.status not in OPEN_QUESTIONNAIRE_STATUSES:
         raise HTTPException(status_code=409, detail="Questionnaire has already been submitted")
 
@@ -211,8 +253,12 @@ async def request_questionnaire_clarification(
     request_message: str,
     question_keys: list[str] | None,
 ) -> RiskQuestionnaireClarification:
-    if not await can_request_questionnaire_clarification(db, current_user, questionnaire):
+    if not (
+        can_send_questionnaire(current_user)
+        and await can_read_questionnaire(db, current_user, questionnaire)
+    ):
         raise HTTPException(status_code=403, detail="Only Risk Manager or CRO can request clarifications")
+    _assert_questionnaire_risk_live(questionnaire)
     if questionnaire.status != RiskQuestionnaireStatus.submitted:
         raise HTTPException(status_code=409, detail="Clarifications can only be requested for submitted questionnaires")
 
@@ -248,11 +294,12 @@ async def respond_to_questionnaire_clarification(
     current_user: User,
     response_message: str,
 ) -> RiskQuestionnaireClarification:
-    if not can_act_on_questionnaire(current_user, questionnaire):
+    if not is_questionnaire_actor(current_user, questionnaire):
         raise HTTPException(
             status_code=403,
             detail="Only the Risk Owner or owning Department Head can respond to clarifications",
         )
+    _assert_questionnaire_risk_live(questionnaire)
 
     result = await db.execute(
         select(RiskQuestionnaireClarification)

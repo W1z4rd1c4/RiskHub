@@ -130,6 +130,7 @@ class ActivityLog(Base):
         Index("ix_activity_entity", "entity_type", "entity_id"),
         Index("ix_activity_actor_date", "actor_id", "created_at"),
         Index("ix_activity_dept_date", "department_id", "created_at"),
+        Index("ix_activity_logs_entity_type_created_at", "entity_type", "created_at"),
     )
 
 

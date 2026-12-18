@@ -71,6 +71,11 @@ async def break_glass_enable_directory_user(
 ) -> dict:
     require_external_directory(settings)
     user = await lock_identity_transition(db, user_id=user_id, actor=admin_user, settings=settings)
+    if user.restore_quarantined:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Account requires operator restore reconciliation before break-glass enable",
+        )
     if user.local_suspended:
         raise HTTPException(
             status_code=409, detail="Local suspension must be resolved separately from directory break-glass"

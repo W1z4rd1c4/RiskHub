@@ -120,6 +120,26 @@ describe('session coordinator single-flight', () => {
         await expect(trySilentSessionRefresh()).rejects.toBe(failure);
     });
 
+    it('re-throws a cooled-down 503 AuthUnavailableError instead of returning null so concurrent 401s do not force logout', async () => {
+        const unavailable = new AuthRequestError({
+            code: 'AUTH_SERVICE_UNAVAILABLE',
+            message: 'Auth service unavailable',
+            status: 503,
+        });
+        const refreshSpy = vi.spyOn(authApi, 'refresh').mockRejectedValue(unavailable);
+
+        applyAuthenticatedSession(session(1, 'active-token'));
+
+        await expect(trySilentSessionRefresh()).rejects.toBe(unavailable);
+        await expect(trySilentSessionRefresh()).rejects.toBe(unavailable);
+        expect(refreshSpy).toHaveBeenCalledTimes(1);
+        expect(getSessionSnapshot()).toMatchObject({
+            token: 'active-token',
+            user: { id: 1 },
+            bootstrapStatus: 'authenticated',
+        });
+    });
+
     it.each(['success', 'failure'] as const)(
         'does not reuse an anonymous bootstrap flight after User B signs in and the old refresh ends in %s',
         async (outcome) => {

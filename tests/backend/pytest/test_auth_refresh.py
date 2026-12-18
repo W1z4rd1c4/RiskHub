@@ -256,6 +256,7 @@ async def _login_via_sso_exchange(
     response = await refresh_client.post(
         "/api/v1/auth/sso/exchange",
         json={"id_token": "fake", "state": challenge["state"]},
+        headers={"Origin": TEST_ORIGIN},
     )
     assert response.status_code == 200, response.text
     return response

@@ -186,9 +186,14 @@ async def process_asset_composite_impact(
 
 
 async def existing_asset_impacts(
-    db: AsyncSession, *, asset: Asset, updates: dict[str, object]
+    db: AsyncSession,
+    *,
+    asset: Asset,
+    updates: dict[str, object],
+    parameters=None,
 ) -> tuple[dict[str, object], dict[str, object]]:
-    parameters = await load_ict_workbook_parameter_set_for_update(db)
+    if parameters is None:
+        parameters = await load_ict_workbook_parameter_set_for_update(db)
     graph = await load_ict_register_graph(db, assets=[asset])
     current_input = next(item for item in graph.assets if item.id == asset.id)
     derivation_fields = set(current_input.__dataclass_fields__)

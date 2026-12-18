@@ -114,27 +114,35 @@ async def build_scheduler_status_snapshot(db: AsyncSession) -> SchedulerStatusSn
     from app.core.scheduler_runtime import get_scheduler_runtime_state
 
     runtime_state = get_scheduler_runtime_state()
+    active_runtime_owner = (
+        await db.execute(
+            select(SchedulerJobRun.instance_id)
+            .where(SchedulerJobRun.job_name == SCHEDULER_RUNTIME_JOB_NAME)
+            .where(SchedulerJobRun.status == "running")
+            .order_by(SchedulerJobRun.started_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
     recent_runs = (
-        (await db.execute(select(SchedulerJobRun).order_by(SchedulerJobRun.started_at.desc()).limit(200)))
+        (
+            await db.execute(
+                select(SchedulerJobRun)
+                .where(SchedulerJobRun.job_name != SCHEDULER_RUNTIME_JOB_NAME)
+                .order_by(SchedulerJobRun.started_at.desc())
+                .limit(200)
+            )
+        )
         .scalars()
         .all()
     )
 
     latest_by_job: dict[str, SchedulerJobRunSummary] = {}
     running_jobs: list[SchedulerJobRunSummary] = []
-    current_owner_instance_id: str | None = None
+    current_owner_instance_id: str | None = active_runtime_owner
 
     for job_run in recent_runs:
         serialized = serialize_scheduler_run(job_run)
-        if (
-            job_run.job_name == SCHEDULER_RUNTIME_JOB_NAME
-            and current_owner_instance_id is None
-            and job_run.status == "running"
-        ):
-            current_owner_instance_id = job_run.instance_id
-            continue
-        if job_run.job_name == SCHEDULER_RUNTIME_JOB_NAME:
-            continue
         if job_run.status == "running":
             running_jobs.append(serialized)
         if job_run.job_name not in latest_by_job:

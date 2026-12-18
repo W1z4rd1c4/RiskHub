@@ -836,9 +836,8 @@ async def test_vendor_risk_link_creation_writes_activity_log(
         "relationship_type": {"old": None, "new": "risk"},
         "relationship_target": {"old": None, "new": risk_label},
     }
-    assert activity_log.entity_name == (
-        f"{vendor.name} risk link {risk_label}"
-    )
+    assert activity_log.entity_name == f"VENDLINK-{vendor.id}"
+    assert vendor.name not in activity_log.entity_name
     assert "target_id" not in activity_log.changes
     assert "vendor_id" not in activity_log.changes
 
@@ -895,9 +894,8 @@ async def test_vendor_risk_link_deletion_writes_activity_log(
         "relationship_type": {"old": "risk", "new": None},
         "relationship_target": {"old": risk_label, "new": None},
     }
-    assert activity_log.entity_name == (
-        f"{vendor.name} risk link {risk_label}"
-    )
+    assert activity_log.entity_name == f"VENDLINK-{vendor.id}"
+    assert vendor.name not in activity_log.entity_name
     assert "target_id" not in activity_log.changes
     assert "vendor_id" not in activity_log.changes
 

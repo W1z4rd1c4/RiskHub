@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from app.models.global_config import ConfigDefaults, get_config_float, get_config_int
 
 from .types import ControlMonitoringConfig, KRIMonitoringConfig
@@ -23,5 +25,7 @@ async def get_kri_monitoring_config(db) -> KRIMonitoringConfig:
         KRI_WARNING_UPPER_MARGIN_RATIO_KEY,
         ConfigDefaults.KRI_WARNING_UPPER_MARGIN_RATIO,
     )
+    if not math.isfinite(raw_ratio):
+        raw_ratio = ConfigDefaults.KRI_WARNING_UPPER_MARGIN_RATIO
     warning_upper_margin_ratio = min(max(raw_ratio, 0.0), 1.0)
     return KRIMonitoringConfig(warning_upper_margin_ratio=warning_upper_margin_ratio)

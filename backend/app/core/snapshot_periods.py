@@ -39,7 +39,13 @@ def get_quarter_end(year: int, quarter_num: int) -> datetime:
 
 def resolve_snapshot_department_id(department_ids: list[int] | None) -> int | None:
     """Resolve the stored snapshot department id for global or single-department captures."""
-    return None if department_ids is None else (department_ids[0] if len(department_ids) == 1 else None)
+    if department_ids is None:
+        return None
+    if len(department_ids) == 1:
+        return department_ids[0]
+    raise ValueError(
+        "Quarterly snapshots require either global scope (None) or a single department id"
+    )
 
 
 def resolve_snapshot_type(notes: str | None) -> SnapshotType:

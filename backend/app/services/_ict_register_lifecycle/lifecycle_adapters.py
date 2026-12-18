@@ -84,7 +84,27 @@ class RegisterLifecyclePolicy(Generic[EntityT]):
         current_user: User,
     ) -> EntityT:
         self._assert_permission(current_user, "delete")
-        return await self._load_required(db, entity_id)
+        entity = await self._load_required(db, entity_id)
+        if self.resource == "processes":
+            from .policy import can_read_process_record
+
+            if not can_read_process_record(current_user, cast(Any, entity)):
+                raise NotFoundError(f"{self.entity_label} not found")
+        else:
+            from app.core.permissions import get_user_department_ids, is_platform_admin
+
+            if is_platform_admin(current_user):
+                raise NotFoundError(f"{self.entity_label} not found")
+            department_ids = get_user_department_ids(current_user)
+            if department_ids is not None:
+                entity_dept_id = getattr(
+                    entity,
+                    "owning_department_id",
+                    getattr(entity, "department_id", None),
+                )
+                if entity_dept_id not in department_ids:
+                    raise NotFoundError(f"{self.entity_label} not found")
+        return entity
 
 
 def extract_updates(payload: Any, *, non_nullable_fields: tuple[str, ...]) -> dict[str, Any]:

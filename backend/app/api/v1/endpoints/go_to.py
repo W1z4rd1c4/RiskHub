@@ -12,7 +12,7 @@ router = APIRouter()
 
 @router.get("/records", response_model=list[GoToRecordRead])
 async def list_go_to_records(
-    q: str = Query(...),
+    q: str = Query(..., max_length=200),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(deps.get_current_user),
 ) -> list[GoToRecordRead]:

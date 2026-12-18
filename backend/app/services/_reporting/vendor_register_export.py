@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 
 from app.schemas.vendor import VendorRead
 from app.services._ict_register_reference.vendor_values import vendor_value_label
-from app.services._reporting.tabular import generate_tabular_csv
+from app.services._reporting.tabular import csv_export_headers, generate_tabular_csv
 
 VendorExportLocale = Literal["en", "cs"]
 
@@ -83,5 +83,5 @@ def render_vendor_register_csv(
     return StreamingResponse(
         iter((content,)),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": "attachment; filename=vendors.csv"},
+        headers=csv_export_headers("attachment; filename=vendors.csv"),
     )

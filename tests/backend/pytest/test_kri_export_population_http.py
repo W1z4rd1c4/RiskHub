@@ -121,12 +121,13 @@ async def test_export_replays_selected_parent_lifecycle(
     reassigned,
 ):
     freeze_export(monkeypatch, date(2026, 10, 24))
+    pre_cutoff = datetime(2026, 10, 1, tzinfo=UTC)
     old_parent = await create_test_risk(
         db_session,
         department_id=test_department.id,
         owner_id=test_user_cro.id,
         risk_id_code="R-HISTORIC",
-        overrides={"is_archived": new_archived},
+        overrides={"is_archived": new_archived, "created_at": pre_cutoff},
     )
     current_parent = old_parent
     if reassigned:
@@ -135,9 +136,14 @@ async def test_export_replays_selected_parent_lifecycle(
             department_id=test_department.id,
             owner_id=test_user_cro.id,
             risk_id_code="R-CURRENT",
-            overrides={"is_archived": not old_archived},
+            overrides={"is_archived": not old_archived, "created_at": pre_cutoff},
         )
-    kri = await create_test_kri(db_session, risk_id=current_parent.id, metric_name="Replayed metric")
+    kri = await create_test_kri(
+        db_session,
+        risk_id=current_parent.id,
+        metric_name="Replayed metric",
+        overrides={"created_at": pre_cutoff},
+    )
     db_session.add(
         ActivityLog(
             entity_type="risk",
@@ -197,21 +203,33 @@ async def test_replayed_parent_cannot_disclose_currently_forbidden_risk(
     foreign = Department(name="Confidential acquisition", code="CONF-EXPORT")
     db_session.add(foreign)
     await db_session.flush()
+    pre_cutoff = datetime(2026, 10, 1, tzinfo=UTC)
     hidden = await create_test_risk(
         db_session,
         department_id=foreign.id,
         owner_id=test_user_cro.id,
         risk_id_code="SECRET-RISK",
-        overrides={"name": "Secret acquisition"},
+        overrides={"name": "Secret acquisition", "created_at": pre_cutoff},
     )
     visible = await create_test_risk(
         db_session,
         department_id=test_department.id,
         owner_id=test_user.id,
         risk_id_code="VISIBLE-RISK",
+        overrides={"created_at": pre_cutoff},
     )
-    kri = await create_test_kri(db_session, risk_id=visible.id, metric_name="Moved metric")
-    await create_test_kri(db_session, risk_id=hidden.id, metric_name="Wholly hidden metric")
+    kri = await create_test_kri(
+        db_session,
+        risk_id=visible.id,
+        metric_name="Moved metric",
+        overrides={"created_at": pre_cutoff},
+    )
+    await create_test_kri(
+        db_session,
+        risk_id=hidden.id,
+        metric_name="Wholly hidden metric",
+        overrides={"created_at": pre_cutoff},
+    )
     db_session.add(
         ActivityLog(
             entity_type="kri",
@@ -270,13 +288,20 @@ async def test_replayed_parent_unknown_or_archived_never_becomes_active(
     parent_transition,
 ):
     freeze_export(monkeypatch, date(2026, 10, 24))
+    pre_cutoff = datetime(2026, 10, 1, tzinfo=UTC)
     parent = await create_test_risk(
         db_session,
         department_id=test_department.id,
         owner_id=test_user_cro.id,
         risk_id_code="R-UNKNOWN",
+        overrides={"created_at": pre_cutoff},
     )
-    kri = await create_test_kri(db_session, risk_id=parent.id, metric_name="Unavailable parent metric")
+    kri = await create_test_kri(
+        db_session,
+        risk_id=parent.id,
+        metric_name="Unavailable parent metric",
+        overrides={"created_at": pre_cutoff},
+    )
     entity_type, entity_id, action = "risk", parent.id, "update"
     if parent_transition == "legacy_archived":
         changes = {"status": {"old": "archived", "new": "active"}}
@@ -329,17 +354,23 @@ async def test_historical_overdue_uses_replayed_frequency_and_period(
     expected,
 ):
     freeze_export(monkeypatch, date(2026, 10, 24))
+    pre_cutoff = datetime(2026, 10, 1, tzinfo=UTC)
     parent = await create_test_risk(
         db_session,
         department_id=test_department.id,
         owner_id=test_user_cro.id,
         risk_id_code="R-PERIOD",
+        overrides={"created_at": pre_cutoff},
     )
     kri = await create_test_kri(
         db_session,
         risk_id=parent.id,
         metric_name="Historical monthly",
-        overrides={"frequency": "quarterly", "last_period_end": date(2026, 12, 31)},
+        overrides={
+            "frequency": "quarterly",
+            "last_period_end": date(2026, 12, 31),
+            "created_at": pre_cutoff,
+        },
     )
     db_session.add(
         ActivityLog(
@@ -428,10 +459,20 @@ async def test_unavailable_historical_facts_do_not_fabricate_live_overdue_state(
     db_session, client_factory, test_department, test_user_cro, monkeypatch, field, old
 ):
     freeze_export(monkeypatch, date(2026, 10, 24))
+    pre_cutoff = datetime(2026, 10, 1, tzinfo=UTC)
     parent = await create_test_risk(
-        db_session, department_id=test_department.id, owner_id=test_user_cro.id, risk_id_code="R-INCOMPLETE"
+        db_session,
+        department_id=test_department.id,
+        owner_id=test_user_cro.id,
+        risk_id_code="R-INCOMPLETE",
+        overrides={"created_at": pre_cutoff},
     )
-    kri = await create_test_kri(db_session, risk_id=parent.id, metric_name="Incomplete history")
+    kri = await create_test_kri(
+        db_session,
+        risk_id=parent.id,
+        metric_name="Incomplete history",
+        overrides={"created_at": pre_cutoff},
+    )
     db_session.add(
         ActivityLog(
             entity_type="risk" if field == "risk_status" else "kri",
@@ -455,10 +496,20 @@ async def test_legacy_replayed_frequency_and_nonarchived_risk_status_remain_supp
     db_session, client_factory, test_department, test_user_cro, monkeypatch
 ):
     freeze_export(monkeypatch, date(2026, 10, 24))
+    pre_cutoff = datetime(2026, 10, 1, tzinfo=UTC)
     parent = await create_test_risk(
-        db_session, department_id=test_department.id, owner_id=test_user_cro.id, risk_id_code="R-LEGACY-FACTS"
+        db_session,
+        department_id=test_department.id,
+        owner_id=test_user_cro.id,
+        risk_id_code="R-LEGACY-FACTS",
+        overrides={"created_at": pre_cutoff},
     )
-    kri = await create_test_kri(db_session, risk_id=parent.id, metric_name="Legacy facts")
+    kri = await create_test_kri(
+        db_session,
+        risk_id=parent.id,
+        metric_name="Legacy facts",
+        overrides={"created_at": pre_cutoff},
+    )
     for kind, identity, changes in [
         ("risk", parent.id, {"status": {"old": "draft", "new": "active"}}),
         ("kri", kri.id, {"frequency": {"old": "legacy-quarter", "new": "monthly"}}),

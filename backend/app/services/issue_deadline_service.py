@@ -5,15 +5,15 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import raiseload, selectinload
 
 from app.core.audit.issue import issue_exception_status_changed, issue_status_changed
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.permissions import can_read_issue_id
 from app.core.user_query_options import user_selectinload_options
-from app.models import Issue, Role, RolePermission, User
+from app.models import Issue, IssueException, IssueRemediationPlan, Role, RolePermission, User
 from app.models.global_config import ConfigDefaults, get_config_int
 from app.models.issue import IssueExceptionStatus, IssueStatus
 from app.models.notification import NotificationType
@@ -37,36 +37,30 @@ class IssueDeadlineService:
 
     @staticmethod
     def _active_exception(issue: Issue, now: datetime):
-        approved = []
-        for ex in issue.exceptions:
-            expires_at = coerce_utc(ex.expires_at)
-            if ex.status == IssueExceptionStatus.approved.value and expires_at is not None and expires_at > now:
-                approved.append(ex)
-        if not approved:
-            return None
-        approved.sort(
+        approved = [
+            ex
+            for ex in issue.exceptions
+            if ex.status == IssueExceptionStatus.approved.value
+            and (expires_at := coerce_utc(ex.expires_at)) is not None
+            and expires_at > now
+        ]
+        return max(
+            approved,
             key=lambda ex: coerce_utc(ex.approved_at) or coerce_utc(ex.created_at) or datetime.min.replace(tzinfo=UTC),
-            reverse=True,
+            default=None,
         )
-        return approved[0]
 
     @staticmethod
     async def _load_config(db: AsyncSession) -> dict[str, int]:
         return {
             "due_soon_days": await get_config_int(
-                db,
-                "issue_due_soon_reminder_days",
-                IssueDeadlineService.DUE_SOON_DEFAULT_DAYS,
+                db, "issue_due_soon_reminder_days", IssueDeadlineService.DUE_SOON_DEFAULT_DAYS
             ),
             "overdue_reminder_days": await get_config_int(
-                db,
-                "issue_overdue_reminder_days",
-                IssueDeadlineService.OVERDUE_REMINDER_DEFAULT_DAYS,
+                db, "issue_overdue_reminder_days", IssueDeadlineService.OVERDUE_REMINDER_DEFAULT_DAYS
             ),
             "escalation_reminder_days": await get_config_int(
-                db,
-                "issue_escalation_reminder_days",
-                IssueDeadlineService.ESCALATION_REMINDER_DEFAULT_DAYS,
+                db, "issue_escalation_reminder_days", IssueDeadlineService.ESCALATION_REMINDER_DEFAULT_DAYS
             ),
         }
 
@@ -89,10 +83,12 @@ class IssueDeadlineService:
             .join(Role, User.role_id == Role.id)
             .join(RolePermission, RolePermission.role_id == Role.id)
             .join(Permission, RolePermission.permission_id == Permission.id)
-            .where(User.is_active.is_(True))
-            .where(Role.name.in_(role_names))
-            .where(Permission.resource.in_(("issues", "*")))
-            .where(Permission.action.in_(("read", "*")))
+            .where(
+                User.is_active.is_(True),
+                Role.name.in_(role_names),
+                Permission.resource.in_(("issues", "*")),
+                Permission.action.in_(("read", "*")),
+            )
             .options(*user_selectinload_options(include_permissions=True))
             .distinct()
         )
@@ -137,7 +133,6 @@ class IssueDeadlineService:
             ex.status = IssueExceptionStatus.expired
             db.add(ex)
             expired_count += 1
-
             await issue_exception_status_changed(
                 db,
                 actor=None,
@@ -147,21 +142,24 @@ class IssueDeadlineService:
                 description=f"Issue exception expired for {issue.title}",
             )
 
-        if expired_count:
-            if status_value(issue.status) == IssueStatus.closed.value and not is_remediation_complete(
-                issue.remediation_plan
-            ):
-                issue.status = IssueStatus.in_progress
-                issue.closed_at = None
-                db.add(issue)
-                reopened = True
-                await issue_status_changed(
-                    db,
-                    actor=None,
-                    issue=issue,
-                    changes={"status": {"old": IssueStatus.closed.value, "new": IssueStatus.in_progress.value}},
-                    description=f"Re-opened issue after exception expiry: {issue.title}",
-                )
+        if (
+            expired_count
+            and status_value(issue.status) == IssueStatus.closed.value
+            and IssueDeadlineService._active_exception(issue, now) is None
+            and issue.remediation_plan is not None
+            and not is_remediation_complete(issue.remediation_plan)
+        ):
+            issue.status = IssueStatus.in_progress
+            issue.closed_at = None
+            db.add(issue)
+            reopened = True
+            await issue_status_changed(
+                db,
+                actor=None,
+                issue=issue,
+                changes={"status": {"old": IssueStatus.closed.value, "new": IssueStatus.in_progress.value}},
+                description=f"Re-opened issue after exception expiry: {issue.title}",
+            )
 
         return expired_count, reopened
 
@@ -179,12 +177,8 @@ class IssueDeadlineService:
         escalation_users: list[User],
     ) -> dict[str, int]:
         issue_results = {
-            "due_soon": 0,
-            "overdue": 0,
-            "escalated": 0,
-            "exceptions_expired": 0,
-            "reopened": 0,
-            "notifications_created": 0,
+            "due_soon": 0, "overdue": 0, "escalated": 0,
+            "exceptions_expired": 0, "reopened": 0, "notifications_created": 0,
         }
 
         expired_count, reopened = await IssueDeadlineService._expire_exceptions(db, issue, now)
@@ -194,24 +188,15 @@ class IssueDeadlineService:
             increment_deadline_results(issue_results, "reopened")
 
         # Skip deadline notifications for issues suppressed by active approved exception.
-        if IssueDeadlineService._active_exception(issue, now) is not None:
-            return issue_results
-
-        if issue.status == IssueStatus.closed.value:
+        if IssueDeadlineService._active_exception(issue, now) is not None or issue.status == IssueStatus.closed.value:
             return issue_results
 
         due_at = coerce_utc(issue.due_at)
         if due_at is None:
             return issue_results
 
-        owner_ids = {
-            uid
-            for uid in {
-                issue.owner_user_id,
-                issue.remediation_plan.owner_user_id if issue.remediation_plan else None,
-            }
-            if uid is not None
-        }
+        remediation_owner_id = issue.remediation_plan.owner_user_id if issue.remediation_plan else None
+        owner_ids = {uid for uid in (issue.owner_user_id, remediation_owner_id) if uid is not None}
         recipients = [users_by_id[uid] for uid in owner_ids if uid in users_by_id]
 
         if deadline_decisions.should_send_issue_due_soon(
@@ -289,7 +274,7 @@ class IssueDeadlineService:
         """Notify recipients; stamp the backoff field only if at least one notification landed."""
         created_count = 0
         for user in recipients:
-            created = await IssueDeadlineService._create_issue_notification(
+            if await IssueDeadlineService._create_issue_notification(
                 db,
                 user=user,
                 issue=issue,
@@ -297,8 +282,7 @@ class IssueDeadlineService:
                 title=plan.title,
                 message=plan.message,
                 now=now,
-            )
-            if created:
+            ):
                 created_count += 1
         if created_count:
             setattr(issue, stamp_field, now)
@@ -310,57 +294,70 @@ class IssueDeadlineService:
     async def check_issue_deadlines(db: AsyncSession, *, now: datetime | None = None) -> dict[str, int]:
         now = now or utc_now()
         config = await IssueDeadlineService._load_config(db)
-
         results = {
-            "total_checked": 0,
-            "due_soon": 0,
-            "overdue": 0,
-            "escalated": 0,
-            "exceptions_expired": 0,
-            "reopened": 0,
-            "notifications_created": 0,
+            "total_checked": 0, "due_soon": 0, "overdue": 0, "escalated": 0,
+            "exceptions_expired": 0, "reopened": 0, "notifications_created": 0,
         }
 
         due_soon_cutoff = now + timedelta(days=config["due_soon_days"])
         due_soon_backoff = now - timedelta(days=config["due_soon_days"])
         overdue_cutoff = now - timedelta(days=config["overdue_reminder_days"])
         escalation_cutoff = now - timedelta(days=config["escalation_reminder_days"])
+        deadline_horizon = max(due_soon_cutoff, now)
 
-        stmt = select(Issue).options(
-            selectinload(Issue.remediation_plan),
-            selectinload(Issue.exceptions),
+        has_expired_approved_exception = exists(
+            select(IssueException.id).where(
+                IssueException.issue_id == Issue.id,
+                IssueException.status == IssueExceptionStatus.approved.value,
+                IssueException.expires_at.is_not(None),
+                IssueException.expires_at <= now,
+            )
+        )
+        stmt = (
+            select(Issue)
+            .where(
+                or_(
+                    and_(
+                        Issue.status != IssueStatus.closed.value,
+                        Issue.due_at.is_not(None),
+                        Issue.due_at <= deadline_horizon,
+                    ),
+                    has_expired_approved_exception,
+                )
+            )
+            .options(
+                raiseload(Issue.department),
+                raiseload(Issue.owner),
+                raiseload(Issue.created_by),
+                raiseload(Issue.links),
+                selectinload(Issue.remediation_plan).raiseload(IssueRemediationPlan.owner),
+                selectinload(Issue.remediation_plan).raiseload(IssueRemediationPlan.issue),
+                selectinload(Issue.exceptions).raiseload(IssueException.requested_by),
+                selectinload(Issue.exceptions).raiseload(IssueException.approved_by),
+                selectinload(Issue.exceptions).raiseload(IssueException.issue),
+            )
         )
         issues = list((await db.execute(stmt)).scalars().all())
 
-        user_ids: set[int] = set()
-        for issue in issues:
-            if issue.owner_user_id:
-                user_ids.add(issue.owner_user_id)
-            if issue.remediation_plan and issue.remediation_plan.owner_user_id:
-                user_ids.add(issue.remediation_plan.owner_user_id)
+        user_ids = {
+            uid
+            for issue in issues
+            for uid in (issue.owner_user_id, issue.remediation_plan.owner_user_id if issue.remediation_plan else None)
+            if uid
+        }
         users_by_id = await IssueDeadlineService._users_by_ids(db, user_ids)
         escalation_users = await IssueDeadlineService._escalation_recipients(db)
 
         async def process_issue(issue: Issue) -> dict[str, int]:
             return await IssueDeadlineService._process_issue_deadline(
-                db,
-                issue=issue,
-                now=now,
-                due_soon_cutoff=due_soon_cutoff,
-                due_soon_backoff=due_soon_backoff,
-                overdue_cutoff=overdue_cutoff,
-                escalation_cutoff=escalation_cutoff,
-                users_by_id=users_by_id,
+                db, issue=issue, now=now, due_soon_cutoff=due_soon_cutoff,
+                due_soon_backoff=due_soon_backoff, overdue_cutoff=overdue_cutoff,
+                escalation_cutoff=escalation_cutoff, users_by_id=users_by_id,
                 escalation_users=escalation_users,
             )
 
         return await run_deadline_items(
-            db,
-            items=issues,
-            results=results,
-            total_key="total_checked",
-            item_label="Issue",
-            item_id=lambda issue: issue.id,
-            process_item=process_issue,
-            logger=logger,
+            db, items=issues, results=results, total_key="total_checked",
+            item_label="Issue", item_id=lambda issue: issue.id,
+            process_item=process_issue, logger=logger,
         )

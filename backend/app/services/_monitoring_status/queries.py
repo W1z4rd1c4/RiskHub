@@ -9,10 +9,15 @@ from app.models.control import Control
 from app.models.control_execution import ControlExecution, ExecutionResult
 from app.models.key_risk_indicator import KeyRiskIndicator, KRIFrequency
 from app.services._kri_history import (
-    due_date,
-    latest_closed_period_for_date,
+    never_reported_is_overdue,
+    overdue_required_period_end,
 )
-from app.services.kri_populations import due_soon_condition, kri_breach_condition, overdue_condition
+from app.services.kri_populations import (
+    _frequency_clause,
+    due_soon_condition,
+    kri_breach_condition,
+    overdue_condition,
+)
 
 from .types import ControlMonitoringStatus, KRIMonitoringStatus, KRITimelinessStatus
 
@@ -102,15 +107,14 @@ def _kri_frequency_status_clauses(
 
     clauses = []
     for frequency in KRIFrequency:
-        _, required_period_end = latest_closed_period_for_date(today, frequency.value)
-        required_due_date = due_date(required_period_end)
-        is_frequency = KeyRiskIndicator.frequency == frequency.value
+        required_period_end = overdue_required_period_end(today, frequency.value)
+        is_frequency = _frequency_clause(frequency)
         submitted_for_required_period = and_(
             KeyRiskIndicator.last_period_end.is_not(None),
             KeyRiskIndicator.last_period_end >= required_period_end,
         )
         if monitoring_status == KRIMonitoringStatus.new:
-            if today <= required_due_date:
+            if not never_reported_is_overdue(today, frequency.value):
                 clauses.append(and_(is_frequency, no_history))
         elif monitoring_status == KRIMonitoringStatus.breach:
             clauses.append(and_(is_frequency, submitted_for_required_period, breach_condition))

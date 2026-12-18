@@ -115,7 +115,9 @@ async def assert_orphan_still_matches_target_state(
         risk_department_id = (
             await db.execute(select(Risk.department_id).where(Risk.id == kri.risk_id))
         ).scalar_one_or_none()
-        if risk_department_id == uncat_dept_id:
+        if risk_department_id == uncat_dept_id or (
+            kri.reporting_owner_id is not None and kri.reporting_owner_id == orphan.previous_owner_id
+        ):
             return
         raise OrphanResolutionConflict(f"Orphaned item {orphan.id} no longer matches current KRI state")
 

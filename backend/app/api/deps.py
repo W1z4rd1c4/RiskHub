@@ -180,11 +180,14 @@ async def get_current_user_optional(
     Returns:
         User if authenticated, None otherwise
     """
-    if not authorization or not authorization.startswith("Bearer "):
+    if not authorization:
+        return None
+    scheme, sep, raw_token = authorization.partition(" ")
+    token = raw_token.strip()
+    if not sep or scheme.lower() != "bearer" or not token:
         return None
 
     try:
-        token = authorization.split(" ", 1)[1]
         return await _resolve_bearer_user(
             db=db,
             settings=settings,

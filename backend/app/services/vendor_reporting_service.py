@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from datetime import UTC, datetime
+
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -14,6 +16,7 @@ from app.schemas.vendor_reports import (
     VendorDoraRegisterRow,
 )
 from app.services._vendor_workflow import apply_vendor_report_scope
+from app.services.report_export_limits import execute_bounded_export_query
 
 
 class VendorReportingService:
@@ -26,16 +29,23 @@ class VendorReportingService:
         department_id: int | None = None,
     ) -> VendorAnnualReportData:
         now = utc_now()
+        year_end = datetime(year + 1, 1, 1, tzinfo=UTC)
 
         vendor_stmt = (
             select(Vendor)
-            .where(archived_clause(Vendor, archived=False))
+            .where(
+                Vendor.created_at < year_end,
+                or_(
+                    archived_clause(Vendor, archived=False),
+                    Vendor.archived_at >= year_end,
+                ),
+            )
             .options(selectinload(Vendor.department), selectinload(Vendor.outsourcing_owner))
             .order_by(Vendor.name)
         )
         vendor_stmt = apply_vendor_report_scope(vendor_stmt, current_user, department_id=department_id)
 
-        vendors = (await db.execute(vendor_stmt)).scalars().all()
+        vendors = await execute_bounded_export_query(db, vendor_stmt)
 
         vendor_rows: list[VendorAnnualReportVendorRow] = []
         for v in vendors:
@@ -83,12 +93,15 @@ class VendorReportingService:
         vendor_stmt = (
             select(Vendor)
             .options(selectinload(Vendor.department), selectinload(Vendor.outsourcing_owner))
-            .where(archived_clause(Vendor, archived=False))
+            .where(
+                archived_clause(Vendor, archived=False),
+                Vendor.dora_relevant.is_(True),
+            )
             .order_by(Vendor.name)
         )
         vendor_stmt = apply_vendor_report_scope(vendor_stmt, current_user, department_id=department_id)
 
-        vendors = (await db.execute(vendor_stmt)).scalars().all()
+        vendors = await execute_bounded_export_query(db, vendor_stmt)
         return [
             VendorDoraRegisterRow(
                 vendor_id=v.id,

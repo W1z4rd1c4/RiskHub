@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.activity_logger import audit_logger
@@ -81,30 +81,74 @@ async def _load_refresh_user(
     return (await db.execute(statement)).scalar_one_or_none()
 
 
+MAX_ROTATION_CHAIN_DEPTH = 1000
+
+
 async def _find_active_rotated_descendant(
     *,
     db: AsyncSession,
     user_id: int,
     replaced_by_jti: str | None,
 ) -> RefreshToken | None:
-    next_jti = replaced_by_jti
-    visited: set[str] = set()
-    while next_jti and next_jti not in visited:
-        visited.add(next_jti)
-        child = (
-            await db.execute(
-                select(RefreshToken)
-                .where(RefreshToken.user_id == user_id)
-                .where(RefreshToken.jti == next_jti)
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
-        if child is None:
-            break
-        next_jti = child.replaced_by_jti
-        if child.revoked_at is None:
-            return child
-    return None
+    if not replaced_by_jti:
+        return None
+    has_active_token = (
+        await db.execute(
+            select(RefreshToken.id)
+            .where(RefreshToken.user_id == user_id)
+            .where(RefreshToken.revoked_at.is_(None))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if has_active_token is None:
+        return None
+
+    base = (
+        select(
+            RefreshToken.id.label("id"),
+            RefreshToken.jti.label("jti"),
+            RefreshToken.replaced_by_jti.label("replaced_by_jti"),
+            RefreshToken.revoked_at.label("revoked_at"),
+            literal(1).label("depth"),
+        )
+        .where(RefreshToken.user_id == user_id)
+        .where(RefreshToken.jti == replaced_by_jti)
+        .cte(name="refresh_rotation_chain", recursive=True)
+    )
+    recursive = (
+        select(
+            RefreshToken.id,
+            RefreshToken.jti,
+            RefreshToken.replaced_by_jti,
+            RefreshToken.revoked_at,
+            (base.c.depth + 1).label("depth"),
+        )
+        .where(RefreshToken.user_id == user_id)
+        .where(RefreshToken.jti == base.c.replaced_by_jti)
+        .where(RefreshToken.jti != base.c.jti)
+        .where(base.c.revoked_at.is_not(None))
+        .where(base.c.replaced_by_jti.is_not(None))
+        .where(base.c.depth < MAX_ROTATION_CHAIN_DEPTH)
+    )
+    chain = base.union_all(recursive)
+    descendant_id = (
+        await db.execute(
+            select(chain.c.id)
+            .where(chain.c.revoked_at.is_(None))
+            .order_by(chain.c.depth.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if descendant_id is None:
+        return None
+    return (
+        await db.execute(
+            select(RefreshToken)
+            .where(RefreshToken.id == descendant_id)
+            .where(RefreshToken.user_id == user_id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
 
 
 async def _contain_rotated_refresh_replay(

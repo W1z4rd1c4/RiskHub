@@ -429,30 +429,35 @@ async def submit_vendor_edit_if_required(
         vendor=vendor,
         updates=updates,
     )
+    candidate_scenario_order = [
+        key
+        for key, active in (
+            (VENDOR_SCENARIO_KEY, _is_protected(current_impact, proposed_impact)),
+            (ACCOUNTABILITY_SCENARIO_KEY, "outsourcing_owner_user_id" in updates),
+        )
+        if active
+    ]
+    scenario_specs = {
+        VENDOR_SCENARIO_KEY: (load_fixed_vendor_scenario_for_update, validated_fixed_vendor_roles),
+        ACCOUNTABILITY_SCENARIO_KEY: (
+            load_fixed_accountability_scenario_for_update,
+            validated_fixed_accountability_roles,
+        ),
+    }
+    # Acquire ApprovalScenario row locks in alphabetical key order to prevent AB-BA deadlocks.
+    locked_scenarios = {}
+    for scenario_key in sorted(set(candidate_scenario_order)):
+        loader, _ = scenario_specs[scenario_key]
+        locked_scenarios[scenario_key] = await loader(db)
     triggered_scenarios: list[str] = []
     triggered_policies: list[dict[str, object]] = []
-    if _is_protected(current_impact, proposed_impact):
-        vendor_scenario = await load_fixed_vendor_scenario_for_update(db)
-        if vendor_scenario.requires_approval:
-            vendor_roles = validated_fixed_vendor_roles(vendor_scenario)
-            triggered_scenarios.append(VENDOR_SCENARIO_KEY)
+    for scenario_key in candidate_scenario_order:
+        _, role_validator = scenario_specs[scenario_key]
+        scenario = locked_scenarios[scenario_key]
+        if scenario.requires_approval:
+            triggered_scenarios.append(scenario_key)
             triggered_policies.append(
-                triggered_policy_snapshot(VENDOR_SCENARIO_KEY, vendor_roles)
-            )
-    if "outsourcing_owner_user_id" in updates:
-        accountability_scenario = (
-            await load_fixed_accountability_scenario_for_update(db)
-        )
-        if accountability_scenario.requires_approval:
-            accountability_roles = validated_fixed_accountability_roles(
-                accountability_scenario
-            )
-            triggered_scenarios.append(ACCOUNTABILITY_SCENARIO_KEY)
-            triggered_policies.append(
-                triggered_policy_snapshot(
-                    ACCOUNTABILITY_SCENARIO_KEY,
-                    accountability_roles,
-                )
+                triggered_policy_snapshot(scenario_key, role_validator(scenario))
             )
     if not triggered_scenarios:
         return None

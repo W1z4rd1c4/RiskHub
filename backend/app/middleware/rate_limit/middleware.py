@@ -118,11 +118,13 @@ class RateLimitMiddleware:
         settings = self._get_scope_settings(scope)
         principal: str | None = None
         auth_header = get_scope_header(scope, b"authorization") or ""
-        if auth_header.startswith("Bearer "):
+        scheme, sep, raw_token = auth_header.partition(" ")
+        bearer_token = raw_token.strip() if sep and scheme.lower() == "bearer" else ""
+        if bearer_token:
             try:
                 payload = decode_access_token_cached(
                     scope,
-                    auth_header[7:],
+                    bearer_token,
                     settings=settings,
                     decoder=decode_access_token,
                 )

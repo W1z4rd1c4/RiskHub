@@ -236,8 +236,19 @@ def _build_summary_rows(
                 ["Applies to: Control Form", "Control metrics only"],
             ]
         )
-    rows.append(["Unaffected by Risk/Control Filters", "Vendor metrics"])
+    if can_view_vendors:
+        rows.append(["Unaffected by Risk/Control Filters", "Vendor metrics"])
     rows.append(["Filter: Archived Records", "included" if include_archived else "excluded"])
+    rows.append(
+        [
+            "Applies to: Archived Records",
+            (
+                "Risk and Control metrics only (Vendor metrics always exclude archived records)"
+                if can_view_vendors
+                else "Risk and Control metrics only"
+            ),
+        ]
+    )
 
     if can_view_risks:
         rows.extend(

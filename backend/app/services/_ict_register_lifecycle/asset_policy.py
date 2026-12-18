@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Final, cast
 
 from sqlalchemy import and_, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -234,30 +235,45 @@ async def assert_asset_update_allowed(db: AsyncSession, *, asset_id: int, curren
     return asset
 
 
+_UNSET: Final = object()
+
+
 async def assert_asset_ordinary_mutation_allowed(
     db: AsyncSession,
     *,
     asset_id: int,
     current_user: User,
     additional_owner_user_ids: Iterable[int | None] = (),
+    expected_owner_ids: tuple[int | None, int | None] | object = _UNSET,
+    expected_owning_department_id: int | None | object = _UNSET,
 ) -> Asset:
-    asset = await assert_asset_update_allowed(
-        db,
-        asset_id=asset_id,
-        current_user=current_user,
-    )
-    expected_owner_ids = (
-        asset.business_owner_user_id,
-        asset.ict_owner_user_id,
-    )
+    if expected_owner_ids is _UNSET:
+        asset = await assert_asset_update_allowed(
+            db,
+            asset_id=asset_id,
+            current_user=current_user,
+        )
+        resolved_expected_owner_ids = (
+            asset.business_owner_user_id,
+            asset.ict_owner_user_id,
+        )
+        lock_user_ids: Iterable[int | None] = (*resolved_expected_owner_ids, *additional_owner_user_ids)
+    else:
+        resolved_expected_owner_ids = cast("tuple[int | None, int | None]", expected_owner_ids)
+        lock_user_ids = tuple(additional_owner_user_ids)
     locked_asset = await lock_asset_for_owner_mutation(
         db,
-        asset_id=asset.id,
-        user_ids=(*expected_owner_ids, *additional_owner_user_ids),
-        expected_owner_user_ids=expected_owner_ids,
+        asset_id=asset_id,
+        user_ids=lock_user_ids,
+        expected_owner_user_ids=resolved_expected_owner_ids,
     )
     if locked_asset is None:
         raise NotFoundError("Asset not found")
+    if (
+        expected_owning_department_id is not _UNSET
+        and locked_asset.owning_department_id != expected_owning_department_id
+    ):
+        raise ConflictError("Asset department changed concurrently; retry")
     asset = locked_asset
     await assert_locked_asset_ordinary_mutation_allowed(
         db,

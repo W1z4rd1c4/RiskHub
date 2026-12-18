@@ -175,15 +175,6 @@ async def _live_policy(
     envelope_valid: bool,
     locks: list[GovernedMutationImpactLock],
 ) -> tuple[User, User, Threat | None, User | None, str | None]:
-    actors = await _lock_resolution_actors(
-        db,
-        requester_id=proposal.requested_by_id,
-        resolver_id=current_user.id,
-    )
-    resolver = actors.get(current_user.id)
-    requester = actors.get(proposal.requested_by_id)
-    if resolver is None or requester is None:
-        raise AuthorizationError("Governed Threat actor is unavailable")
     changes = proposal.proposed_changes if isinstance(proposal.proposed_changes, dict) else {}
     raw_before = changes.get("before")
     raw_after = changes.get("after")
@@ -197,25 +188,48 @@ async def _live_policy(
         if isinstance(raw_after, dict)
         else None
     )
-    threat = (
-        await db.execute(
-            select(Threat)
-            .options(
-                selectinload(Threat.threat_steward)
-                .selectinload(User.role)
-                .selectinload(Role.permissions)
-                .selectinload(RolePermission.permission),
-                selectinload(Threat.threat_steward).selectinload(User.department),
+    threat = None
+    if type(proposal.primary_resource_id) is int:
+        threat = (
+            await db.execute(
+                select(Threat)
+                .options(
+                    selectinload(Threat.threat_steward)
+                    .selectinload(User.role)
+                    .selectinload(Role.permissions)
+                    .selectinload(RolePermission.permission),
+                    selectinload(Threat.threat_steward).selectinload(User.department),
+                )
+                .where(Threat.id == proposal.primary_resource_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
-            .where(Threat.id == proposal.primary_resource_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+    # Acquire THREAT_STEWARD_NS before locking User rows to eliminate the AB-BA
+    # inversion against _identity_authority_lock.py (THREAT_STEWARD_NS -> User),
+    # while keeping Threat -> THREAT_STEWARD_NS aligned with threat_lifecycle.py.
+    steward_lock_ids = [
+        uid
+        for uid in (
+            threat.threat_steward_user_id if threat is not None else None,
+            current_id,
+            proposed_id,
         )
-    ).scalar_one_or_none()
+        if type(uid) is int and uid > 0
+    ]
     await acquire_threat_steward_identity_locks(
         db,
-        user_ids=(current_id, proposed_id),
+        user_ids=steward_lock_ids,
     )
+    actors = await _lock_resolution_actors(
+        db,
+        requester_id=proposal.requested_by_id,
+        resolver_id=current_user.id,
+    )
+    resolver = actors.get(current_user.id)
+    requester = actors.get(proposal.requested_by_id)
+    if resolver is None or requester is None:
+        raise AuthorizationError("Governed Threat actor is unavailable")
     proposed_steward = None
     if type(proposed_id) is int:
         try:

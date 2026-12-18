@@ -46,8 +46,10 @@ def _allowed_origins(settings: Settings) -> set[str]:
 
 def validate_request_origin(request: Request, settings: Settings) -> JSONResponse | None:
     allowed_origins = _allowed_origins(settings)
-    request_origin = _normalize_origin(request.headers.get("origin"))
-    if request_origin is None:
+    raw_origin = request.headers.get("origin")
+    if raw_origin is not None:
+        request_origin = _normalize_origin(raw_origin)
+    else:
         request_origin = _normalize_origin(request.headers.get("referer"))
     if request_origin is None or request_origin not in allowed_origins:
         return _forbidden("origin_not_allowed", "Request origin is not allowed.")

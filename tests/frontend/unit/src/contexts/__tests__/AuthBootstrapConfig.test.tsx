@@ -321,4 +321,60 @@ describe('AuthProvider config bootstrap', () => {
         await waitFor(() => expect(syncPreferencesFromServerMock).toHaveBeenCalledTimes(1));
         expect(observedSignals[0]?.aborted).toBe(false);
     });
+
+    it('does not overwrite a completed login when an earlier anonymous bootstrap settles late', async () => {
+        let resolveConfig: (config: AuthConfigResponse) => void = () => undefined;
+        getAuthConfigMock.mockImplementation(
+            () => new Promise<AuthConfigResponse>((resolve) => {
+                resolveConfig = resolve;
+            }),
+        );
+
+        render(
+            <AuthProvider>
+                <AuthProbe />
+            </AuthProvider>,
+        );
+
+        await waitFor(() => expect(getAuthConfigMock).toHaveBeenCalledTimes(1));
+
+        // Login finishes while the initial anonymous bootstrap config request is still pending.
+        act(() => {
+            setBootstrapSession({ token: 'completed-login-token', user });
+        });
+
+        await act(async () => {
+            resolveConfig(authConfig);
+            await Promise.resolve();
+        });
+
+        await waitFor(() => expect(screen.getByTestId('authenticated')).toHaveTextContent('yes'));
+        expect(getSessionSnapshot().token).toBe('completed-login-token');
+        expect(getSessionSnapshot().user?.id).toBe(user.id);
+    });
+
+    it('skips silent /auth/refresh probing while mounted on /auth/sso/callback', async () => {
+        window.history.replaceState(null, '', '/auth/sso/callback');
+        __setRefreshSessionHintForTests();
+        getAuthConfigMock.mockResolvedValue(authConfig);
+        const refreshSpy = vi.spyOn(authApi, 'refresh').mockResolvedValue({
+            access_token: 'should-not-refresh',
+            token_type: 'bearer',
+            user,
+        });
+
+        try {
+            render(
+                <AuthProvider>
+                    <AuthProbe />
+                </AuthProvider>,
+            );
+
+            await waitFor(() => expect(getAuthConfigMock).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('ready'));
+            expect(refreshSpy).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, '', '/');
+        }
+    });
 });

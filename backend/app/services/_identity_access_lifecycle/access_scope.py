@@ -89,7 +89,8 @@ async def update_access_profile(
             db,
             user=user,
             detail="Cannot deactivate the last admin/CRO user",
-            require_active=False,
+            require_active=True,
+            settings=settings,
         )
 
     ensure_identity_field_update_allowed(
@@ -118,7 +119,8 @@ async def update_access_profile(
             current_user=current_user,
             user=user,
             new_role=new_role,
-            require_active=False,
+            require_active=True,
+            settings=settings,
         )
     else:
         removes_ciso_stewardship = False
@@ -132,7 +134,8 @@ async def update_access_profile(
                 db,
                 user=user,
                 detail="Cannot remove the last admin/CRO from privileged access",
-                require_active=False,
+                require_active=True,
+                settings=settings,
             )
 
     if "manager_id" in update_data and update_data["manager_id"] != user.manager_id:

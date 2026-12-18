@@ -6,7 +6,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.owner_reference_validation import validate_active_owner_reference
-from app.core.permissions import check_department_access, is_control_owner
+from app.core.permissions import can_read_vendor, check_department_access, has_permission, is_control_owner
 from app.core.security import check_permission
 from app.models import (
     ApprovalActionType,
@@ -18,7 +18,7 @@ from app.models import (
     Risk,
     RiskTypeConfig,
     User,
-    Vendor,
+    VendorKRILink,
 )
 from app.services._kri_history import is_kri_or_parent_risk_archived
 from app.services._vendor_links import (
@@ -217,7 +217,10 @@ async def prepare_kri_update(
         select(KeyRiskIndicator)
         .join(Risk)
         .where(KeyRiskIndicator.id == kri_id)
-        .options(joinedload(KeyRiskIndicator.risk), selectinload(KeyRiskIndicator.vendor_links))
+        .options(
+            joinedload(KeyRiskIndicator.risk),
+            selectinload(KeyRiskIndicator.vendor_links).selectinload(VendorKRILink.vendor),
+        )
     )
     kri = result.scalar_one_or_none()
     if kri is None:
@@ -231,21 +234,36 @@ async def prepare_kri_update(
 
     requested_vendor_ids = update_data.pop("linked_vendor_ids", None)
     normalized_vendor_ids = normalize_vendor_ids(requested_vendor_ids) if requested_vendor_ids is not None else None
-    current_vendor_ids = sorted(link.vendor_id for link in getattr(kri, "vendor_links", []) or [])
+    can_read_vendors = has_permission(current_user, "vendors", "read")
+    current_vendor_ids = sorted(
+        link.vendor_id
+        for link in getattr(kri, "vendor_links", []) or []
+        if link.vendor is not None and can_read_vendors and can_read_vendor(link.vendor, current_user)
+    )
     if normalized_vendor_ids is not None:
         assignable_vendors = await validate_assignable_vendors(
             db, current_user=current_user, vendor_ids=normalized_vendor_ids
         )
         added_vendor_ids = set(normalized_vendor_ids) - set(current_vendor_ids)
+        removed_vendor_ids = set(current_vendor_ids) - set(normalized_vendor_ids)
+        removed_vendors = (
+            await validate_assignable_vendors(
+                db, current_user=current_user, vendor_ids=sorted(removed_vendor_ids)
+            )
+            if removed_vendor_ids
+            else []
+        )
         await assert_no_direct_protected_vendor_links(
             db, [vendor for vendor in assignable_vendors if vendor.id in added_vendor_ids]
         )
-        removed_vendor_ids = set(current_vendor_ids) - set(normalized_vendor_ids)
-        if removed_vendor_ids:
-            removed_vendors = (
-                (await db.execute(select(Vendor).where(Vendor.id.in_(removed_vendor_ids)))).scalars().all()
-            )
-            await assert_no_direct_protected_vendor_links(db, list(removed_vendors), removing=True)
+        if removed_vendors:
+            await assert_no_direct_protected_vendor_links(db, removed_vendors, removing=True)
+        mutated_vendor_ids = sorted(added_vendor_ids | removed_vendor_ids)
+        if mutated_vendor_ids:
+            from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+            for vendor_id in mutated_vendor_ids:
+                await assert_no_pending_vendor_mutation(db, vendor_id=vendor_id)
 
     if "current_value" in update_data:
         raise ValidationError("Cannot update current_value via PUT. Use POST /kris/{id}/values to record new values.")

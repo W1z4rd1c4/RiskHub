@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.core.permissions import (
     check_department_access,
     get_user_department_ids,
+    is_privileged_user,
 )
 from app.core.security import check_permission
 from app.models import Department, User, Vendor
@@ -18,6 +19,8 @@ def apply_vendor_visibility_scope(query, current_user: User, *, department_id: i
     """Apply list/read prefiltering for vendor collections."""
     if not check_permission(current_user, "vendors", "read"):
         query = query.where(Vendor.outsourcing_owner_user_id == current_user.id)
+        if not is_privileged_user(current_user):
+            query = query.where(Vendor.department_id.is_not(None))
         if department_id is not None:
             query = query.where(Vendor.department_id == department_id)
         return query

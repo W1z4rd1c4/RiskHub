@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import asset as audit_asset
 from app.core.exceptions import NotFoundError, ValidationError
-from app.models import User
+from app.models import Department, User
 from app.schemas.asset import AssetCreate, AssetRead, AssetUpdate
 from app.services._asset_owner_lock import acquire_asset_owner_identity_locks
 from app.services.transaction_boundary import commit_service_boundary
@@ -153,20 +154,47 @@ async def update_asset_detail(
         # governed resolution cannot land the same display name.
         await acquire_asset_name_lock(db, asset_name=updates["name"])
 
+    expected_owner_ids = (asset.business_owner_user_id, asset.ict_owner_user_id)
+    expected_owning_department_id = asset.owning_department_id
     proposed_business_owner_id = (
-        int(updates["business_owner_user_id"]) if "business_owner_user_id" in updates else asset.business_owner_user_id
+        int(updates["business_owner_user_id"]) if "business_owner_user_id" in updates else expected_owner_ids[0]
     )
     proposed_ict_owner_id = (
-        int(updates["ict_owner_user_id"]) if "ict_owner_user_id" in updates else asset.ict_owner_user_id
+        int(updates["ict_owner_user_id"]) if "ict_owner_user_id" in updates else expected_owner_ids[1]
     )
+    # Canonical lock hierarchy: advisory locks -> Department FOR UPDATE -> Asset FOR UPDATE.
+    await acquire_asset_owner_identity_locks(
+        db,
+        user_ids=(
+            *expected_owner_ids,
+            proposed_business_owner_id,
+            proposed_ict_owner_id,
+        ),
+    )
+    locked_departments: dict[int, Department] = {}
+    if "owning_department_id" in updates:
+        target_dept_id = int(updates["owning_department_id"])
+        dept_ids = sorted(
+            {dept_id for dept_id in (expected_owning_department_id, target_dept_id) if dept_id is not None}
+        )
+        if dept_ids:
+            locked_dept_rows = (
+                await db.execute(
+                    select(Department)
+                    .where(Department.id.in_(dept_ids))
+                    .order_by(Department.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalars().all()
+            locked_departments = {dept.id: dept for dept in locked_dept_rows}
+
     asset = await assert_asset_ordinary_mutation_allowed(
         db,
         asset_id=asset_id,
         current_user=current_user,
-        additional_owner_user_ids=(
-            proposed_business_owner_id,
-            proposed_ict_owner_id,
-        ),
+        expected_owner_ids=expected_owner_ids,
+        expected_owning_department_id=expected_owning_department_id,
     )
     updates = {
         field: value
@@ -207,10 +235,10 @@ async def update_asset_detail(
             acquire_identity_lock=False,
         )
     if "owning_department_id" in updates:
-        department = await assert_active_asset_department(
-            db,
-            department_id=int(updates["owning_department_id"]),
-        )
+        target_dept_id = int(updates["owning_department_id"])
+        department = locked_departments.get(target_dept_id)
+        if department is None or not department.is_active:
+            raise ValidationError("Owning department must be active")
 
     queued = await submit_asset_edit_if_required(
         db=db,

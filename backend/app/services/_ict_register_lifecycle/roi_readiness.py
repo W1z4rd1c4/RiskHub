@@ -617,6 +617,7 @@ def derive_roi_readiness(
     entity_lei = parameters.value("P_LEI") if lei_filled else None
 
     processes_by_id = {row.id: row for row in graph.processes}
+    assets_by_id = {row.id: row for row in graph.assets}
     vendors_by_id = {row.id: row for row in graph.vendors}
     subs_by_id = {row.id: row for row in graph.sub_outsourcing}
 
@@ -641,7 +642,7 @@ def derive_roi_readiness(
         return f"{f_code} — {name}" if f_code else name
 
     def asset_label(asset_id: int) -> str:
-        row = next((asset for asset in graph.assets if asset.id == asset_id), None)
+        row = assets_by_id.get(asset_id)
         return row.name if row else UNKNOWN_LOOKUP
 
     def vendor_label(vendor_id: int) -> str:
@@ -757,17 +758,23 @@ def derive_roi_readiness(
         rows: list[_TemplateRow] = []
         for contract in roi_contracts:
             vendor = vendors_by_id.get(contract.vendor_id)
+            identifier_ready = (
+                _provider_identifier_pair_is_ready(
+                    person_type=vendor.person_type,
+                    country=vendor.country,
+                    identifier_type=vendor.identifier_type,
+                    identifier_value=vendor.identifier_value,
+                )
+                if vendor is not None
+                else False
+            )
             rows.append(
                 (
                     contract_anchor(contract.id, contract.vendor_id, contract.contract_reference),
                     {
                         "contractual_arrangement_reference": _filled(contract.contract_reference),
-                        "provider_identification_code": _filled(
-                            vendor.identifier_value if vendor else None
-                        ),
-                        "provider_identification_type": _filled(
-                            vendor.identifier_type if vendor else None
-                        ),
+                        "provider_identification_code": identifier_ready,
+                        "provider_identification_type": identifier_ready,
                     },
                 )
             )

@@ -64,6 +64,7 @@ async def apply_kri_parent_snapshot(
             "owner_id": risk.owner_id,
             "department_id": risk.department_id,
             "department_name": risk.department.name if risk.department else None,
+            "created_at": risk.created_at,
         }
         for risk in parents
     ]

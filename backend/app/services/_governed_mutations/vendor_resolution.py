@@ -19,9 +19,15 @@ from app.core.audit import vendor_sub_outsourcing as audit_vendor_sub_outsourcin
 from app.core.exceptions import (
     AuthorizationError,
     ConflictError,
+    NotFoundError,
     ValidationError,
 )
-from app.core.permissions import can_read_vendor, has_permission
+from app.core.permissions import (
+    can_manage_users,
+    can_read_vendor,
+    has_permission,
+    is_platform_admin,
+)
 from app.models import (
     ApprovalRequest,
     ApprovalStatus,
@@ -62,6 +68,7 @@ from app.services._vendor_governance import (
     assert_vendor_governance_update_allowed,
     assert_vendor_update_allowed,
 )
+from app.services._vendor_owner_lock import acquire_vendor_owner_identity_locks
 from app.services.transaction_boundary import commit_service_boundary
 
 from .composite_policy import effective_triggered_policy_roles
@@ -112,14 +119,28 @@ async def _live_policy(
     envelope_valid: bool,
     current_user: User,
 ) -> tuple[User, User, Vendor | None, str | None]:
+    owner_ids = _positive_ids_for_keys(
+        proposal.proposed_changes,
+        frozenset({"outsourcing_owner_user_id"}),
+    )
+    optimistic_vendor_owner_id: int | None = None
+    if type(proposal.primary_resource_id) is int:
+        optimistic_vendor_owner_id = await db.scalar(
+            select(Vendor.outsourcing_owner_user_id).where(
+                Vendor.id == proposal.primary_resource_id
+            )
+        )
+        if type(optimistic_vendor_owner_id) is int and optimistic_vendor_owner_id > 0:
+            owner_ids.add(optimistic_vendor_owner_id)
+    # Acquire VENDOR_OWNER_NS before locking User rows so resolution matches
+    # _identity_authority_lock.py (VENDOR_OWNER_NS -> User FOR UPDATE -> Vendor).
+    if owner_ids:
+        await acquire_vendor_owner_identity_locks(db, user_ids=owner_ids)
     actor_ids = sorted(
         {
             proposal.requested_by_id,
             current_user.id,
-            *_positive_ids_for_keys(
-                proposal.proposed_changes,
-                frozenset({"outsourcing_owner_user_id"}),
-            ),
+            *owner_ids,
         }
     )
     actors = list(
@@ -209,6 +230,12 @@ async def _live_policy(
                 .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
+        if (
+            vendor is not None
+            and optimistic_vendor_owner_id is not None
+            and vendor.outsourcing_owner_user_id != optimistic_vendor_owner_id
+        ):
+            raise ConflictError("Vendor ownership changed concurrently; retry")
     await load_ict_workbook_parameter_set_for_update(db)
     scenario_keys = (
         vendor_triggered_scenarios(proposal)
@@ -298,6 +325,10 @@ async def _live_policy(
     ):
         return resolver, requester, vendor, "Governed Vendor roles changed after submission"
     if not requester.is_active:
+        return resolver, requester, vendor, "The governed Vendor requester is no longer authorized"
+    if proposal.mutation_kind == VENDOR_CREATE_KIND and not has_permission(
+        requester, "vendors", "write"
+    ):
         return resolver, requester, vendor, "The governed Vendor requester is no longer authorized"
     if proposal.mutation_kind in VENDOR_CHILD_KINDS and not (
         has_permission(requester, "vendors", "read")
@@ -446,6 +477,22 @@ async def _assert_sub_outsourcing_edit_chain(
         vendor_id=vendor_id,
         contract_id=contract_id,
     )
+    if contract_id != entry.contract_id:
+        dependent_child_id = await db.scalar(
+            select(VendorSubOutsourcing.id)
+            .where(
+                VendorSubOutsourcing.vendor_id == vendor_id,
+                VendorSubOutsourcing.predecessor_id == entry.id,
+                VendorSubOutsourcing.contract_id != contract_id,
+            )
+            .limit(1)
+        )
+        if dependent_child_id is not None:
+            raise ValidationError(
+                "Cannot move a sub-outsourcing entry to a different contract while "
+                "dependent entries reference it on the current contract",
+                status_code=422,
+            )
     if predecessor_id is not None:
         await assert_chain_predecessor(
             db,
@@ -542,7 +589,10 @@ async def _apply_child_mutation(
         if not values or child_id is not None or before is not None:
             return "Governed Vendor child creation payload is stale"
         if spec.assert_create_chain is not None:
-            await spec.assert_create_chain(db, vendor.id, values)
+            try:
+                await spec.assert_create_chain(db, vendor.id, values)
+            except (AuthorizationError, NotFoundError, ValidationError, ConflictError, HTTPException):
+                return "Governed Vendor sub-outsourcing chain became stale"
         child = await apply_vendor_child_create(db, vendor=vendor, child_model=spec.model, values=values)
         await spec.emit_created(db, resolver, child)
     elif action == "edit":
@@ -567,7 +617,10 @@ async def _apply_child_mutation(
         ):
             return "Governed Vendor child edit payload is stale"
         if spec.assert_edit_chain is not None:
-            await spec.assert_edit_chain(db, vendor.id, child, values)
+            try:
+                await spec.assert_edit_chain(db, vendor.id, child, values)
+            except (AuthorizationError, NotFoundError, ValidationError, ConflictError, HTTPException):
+                return "Governed Vendor sub-outsourcing chain became stale"
         changes = spec.update_changes(child, values)
         apply_vendor_child_edit(vendor=vendor, child=child, updates=values)
         await spec.emit_updated(db, resolver, child, changes)
@@ -657,12 +710,29 @@ async def approve_vendor_mutation(
                 reason="Governed Vendor creation replay diverged from approval",
                 department_id=payload.department_id,
             )
-        await assert_vendor_create_allowed(
-            db,
-            current_user=requester,
-            department_id=payload.department_id,
-            owner_user_id=payload.outsourcing_owner_user_id,
-        )
+        try:
+            await assert_vendor_create_allowed(
+                db,
+                current_user=requester,
+                department_id=payload.department_id,
+                owner_user_id=payload.outsourcing_owner_user_id,
+            )
+        except (
+            AuthorizationError,
+            NotFoundError,
+            ValidationError,
+            ConflictError,
+            HTTPException,
+        ):
+            return await _expire(
+                db,
+                approval=approval,
+                proposal=proposal,
+                locks=locks,
+                actor=resolver,
+                reason="Governed Vendor creation requester or assignment is no longer eligible",
+                department_id=payload.department_id,
+            )
         duplicate = await db.scalar(
             select(Vendor.id).where(Vendor.name == payload.name).limit(1)
         )
@@ -720,11 +790,35 @@ async def approve_vendor_mutation(
                 reason="Governed Vendor version changed after submission",
                 department_id=vendor.department_id if vendor else requester.department_id,
             )
-        await assert_vendor_update_allowed(
-            db,
-            vendor_id=vendor.id,
-            current_user=requester,
+        is_orphan_resolution = bool(orphan_locks)
+        orphan_operator_allowed = (
+            is_orphan_resolution
+            and not is_platform_admin(requester)
+            and can_manage_users(requester)
         )
+        if not orphan_operator_allowed:
+            try:
+                await assert_vendor_update_allowed(
+                    db,
+                    vendor_id=vendor.id,
+                    current_user=requester,
+                )
+            except (
+                AuthorizationError,
+                NotFoundError,
+                ValidationError,
+                ConflictError,
+                HTTPException,
+            ):
+                return await _expire(
+                    db,
+                    approval=approval,
+                    proposal=proposal,
+                    locks=locks,
+                    actor=resolver,
+                    reason="Governed Vendor requester is no longer authorized to edit this Vendor",
+                    department_id=vendor.department_id,
+                )
         raw_before = proposal.proposed_changes.get("before")
         raw_after = proposal.proposed_changes.get("after")
         try:
@@ -838,12 +932,40 @@ async def approve_vendor_mutation(
                     .execution_options(populate_existing=True)
                 )
             ).scalars().first()
-        await assert_vendor_governance_update_allowed(
-            db,
-            current_user=requester,
-            vendor=vendor,
-            updates=updates,
+        exempt_orphan_owner_reassignment = (
+            orphan_operator_allowed
+            and set(updates) == {"outsourcing_owner_user_id"}
         )
+        if not exempt_orphan_owner_reassignment:
+            try:
+                if orphan_operator_allowed:
+                    await assert_vendor_update_allowed(
+                        db,
+                        vendor_id=vendor.id,
+                        current_user=requester,
+                    )
+                await assert_vendor_governance_update_allowed(
+                    db,
+                    current_user=requester,
+                    vendor=vendor,
+                    updates=updates,
+                )
+            except (
+                AuthorizationError,
+                NotFoundError,
+                ValidationError,
+                ConflictError,
+                HTTPException,
+            ):
+                return await _expire(
+                    db,
+                    approval=approval,
+                    proposal=proposal,
+                    locks=locks,
+                    actor=resolver,
+                    reason="Governed Vendor governance update is no longer authorized or eligible",
+                    department_id=vendor.department_id,
+                )
         current_impact, proposed_impact = await _existing_vendor_impacts(
             db,
             vendor=vendor,
@@ -910,11 +1032,28 @@ async def approve_vendor_mutation(
                 reason="Governed Vendor archive changed after submission",
                 department_id=vendor.department_id if vendor else requester.department_id,
             )
-        await assert_vendor_archive_allowed(
-            db,
-            vendor_id=vendor.id,
-            current_user=requester,
-        )
+        try:
+            await assert_vendor_archive_allowed(
+                db,
+                vendor_id=vendor.id,
+                current_user=requester,
+            )
+        except (
+            AuthorizationError,
+            NotFoundError,
+            ValidationError,
+            ConflictError,
+            HTTPException,
+        ):
+            return await _expire(
+                db,
+                approval=approval,
+                proposal=proposal,
+                locks=locks,
+                actor=resolver,
+                reason="Governed Vendor archive requester is no longer authorized",
+                department_id=vendor.department_id,
+            )
         changes = audit_vendor.vendor_archive_changes(vendor)
         apply_vendor_archive(vendor=vendor, actor=resolver)
         await audit_vendor.vendor_archived(
@@ -1015,7 +1154,13 @@ async def approve_vendor_mutation(
                 entity_id=entity_id,
                 require_live=link_action == "add",
             )
-        except (ConflictError, HTTPException):
+        except (
+            AuthorizationError,
+            NotFoundError,
+            ValidationError,
+            ConflictError,
+            HTTPException,
+        ):
             return await _expire(
                 db,
                 approval=approval,
@@ -1054,15 +1199,33 @@ async def approve_vendor_mutation(
                 reason="Governed Vendor relationship state changed after submission",
                 department_id=vendor.department_id,
             )
-        await apply_vendor_target_relationship_no_commit(
-            db,
-            vendor_id=vendor.id,
-            current_user=requester,
-            audit_actor=resolver,
-            kind=link_kind,
-            entity_id=entity_id,
-            action=link_action,
-        )
+        try:
+            async with db.begin_nested():
+                await apply_vendor_target_relationship_no_commit(
+                    db,
+                    vendor_id=vendor.id,
+                    current_user=requester,
+                    audit_actor=resolver,
+                    kind=link_kind,
+                    entity_id=entity_id,
+                    action=link_action,
+                )
+        except (
+            AuthorizationError,
+            NotFoundError,
+            ValidationError,
+            ConflictError,
+            HTTPException,
+        ):
+            return await _expire(
+                db,
+                approval=approval,
+                proposal=proposal,
+                locks=locks,
+                actor=resolver,
+                reason="Governed Vendor relationship mutation is no longer authorized or valid",
+                department_id=vendor.department_id,
+            )
         await finalize_governed_terminal_transition(
             db,
             approval=approval,

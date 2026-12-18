@@ -36,7 +36,7 @@ async def resolve_safe_default_role(
     exception_factory: Callable[[str], Exception] | None = None,
 ) -> Role:
     for name in SAFE_DIRECTORY_DEFAULT_ROLE_CANDIDATES:
-        result = await db.execute(select(Role).where(Role.name == name))
+        result = await db.execute(select(Role).where(Role.name == name, Role.is_active.is_(True)))
         role = result.scalar_one_or_none()
         if role:
             return role

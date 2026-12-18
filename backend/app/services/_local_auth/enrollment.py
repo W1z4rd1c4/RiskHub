@@ -12,6 +12,7 @@ from app.core.email import email_equals, normalize_email
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.password_policy import run_password_work, validate_local_password
 from app.core.permissions import is_platform_admin
+from app.core.policy import SAFE_DIRECTORY_DEFAULT_ROLE_CANDIDATES
 from app.core.production_contract import LOCAL_CHALLENGE_TTL_SECONDS, LOCAL_INVITATION_TTL_SECONDS
 from app.core.security import get_password_hash
 from app.models import Department, Role, User
@@ -27,6 +28,8 @@ from .bootstrap_progress import complete_bootstrap_target
 from .common import NativeContext, atomic_local_work, audit_local, commit_local, invalid_proof, local_user_ready
 from .delivery import enqueue_mail
 from .factor_policy import evaluate_factor_policy
+
+_INVITABLE_PLATFORM_ADMIN_ROLES = frozenset({RoleType.ADMIN, *SAFE_DIRECTORY_DEFAULT_ROLE_CANDIDATES})
 
 
 async def local_admin(db: AsyncSession, actor: User, *, settings: Settings) -> User:
@@ -49,6 +52,10 @@ async def invite_user(db: AsyncSession, ctx: NativeContext, actor: User, data: I
         role = await db.get(Role, data.role_id) if data.role_id else await resolve_safe_default_role(db)
         if role is None or not role.is_active:
             raise ValidationError("Invalid role", status_code=422)
+        if role.name not in _INVITABLE_PLATFORM_ADMIN_ROLES:
+            raise AuthorizationError("Only CRO can assign business roles")
+        if data.department_id is not None or data.manager_id is not None:
+            raise AuthorizationError("Only CRO can update user business access fields")
         if data.department_id is not None and await db.get(Department, data.department_id) is None:
             raise ValidationError("Invalid department", status_code=422)
         if data.manager_id is not None:
@@ -121,6 +128,16 @@ async def start_enrollment(
         if user.local_enrollment_state != "invited":
             raise invalid_proof()
         validate_local_password(password, additions_file=ctx.settings.local_password_blocklist_file)
+        sync_session = getattr(db, "sync_session", None)
+        if (
+            getattr(sync_session, "join_transaction_mode", None) != "create_savepoint"
+            and db.in_transaction()
+            and not db.in_nested_transaction()
+            and not db.new
+            and not db.dirty
+            and not db.deleted
+        ):
+            await commit_local(db, "start_enrollment_read")
         encoded = await run_password_work(lambda: get_password_hash(password))
         grant, user = await read_grant(db, ctx, raw, "invite", locked=True)
         if user.local_enrollment_state != "invited":

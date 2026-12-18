@@ -146,7 +146,7 @@ def reconfigure_log_rotation_runtime(
 
 
 def tail_log_file_runtime(log_path: Path, line_count: int = 100) -> tuple[list[str], int]:
-    if not log_path.exists():
+    if not log_path.exists() or line_count <= 0:
         return [], 0
 
     lines: list[str] = []
@@ -178,12 +178,29 @@ def tail_log_file_runtime(log_path: Path, line_count: int = 100) -> tuple[list[s
                 if line.strip():
                     lines.append(line)
 
+    consumed_whole_file = remaining == 0
     if buffer.strip() and len(lines) < line_count:
-        for line in buffer.strip().split("\n"):
-            if line.strip() and len(lines) < line_count:
+        remaining_buffer_lines = [line for line in buffer.strip().split("\n") if line.strip()]
+        remaining_buffer_lines.reverse()
+        for line in remaining_buffer_lines:
+            if len(lines) < line_count:
                 lines.append(line)
+            else:
+                consumed_whole_file = False
+                break
+        if consumed_whole_file:
+            buffer = ""
+    elif buffer.strip():
+        consumed_whole_file = False
 
     lines.reverse()
-    avg_line_size = file_size / max(len(lines), 1) if lines else 100
-    total_estimate = int(file_size / avg_line_size) if avg_line_size > 0 else 0
+    if not lines:
+        return [], 0
+    if consumed_whole_file:
+        return lines[-line_count:], len(lines)
+
+    bytes_read = file_size - remaining
+    parsed_bytes = max(bytes_read - len(buffer.encode("utf-8")), 1)
+    avg_line_size = parsed_bytes / len(lines)
+    total_estimate = max(int(file_size / avg_line_size), len(lines))
     return lines[-line_count:], total_estimate

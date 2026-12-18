@@ -15,6 +15,10 @@ from .policy import activity_log_department_scope
 from .projection import build_activity_log_response, build_empty_activity_log_response
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 async def list_activity_log_entries(
     *,
     db: AsyncSession,
@@ -46,15 +50,16 @@ async def list_activity_log_entries(
     date_from = criteria.date_from
     date_to = criteria.date_to
     if criteria.search:
-        if not date_from and not date_to:
-            date_from = utc_now() - timedelta(days=90)
-        pattern = f"%{criteria.search}%"
+        if not date_from:
+            anchor = date_to if date_to is not None else utc_now()
+            date_from = anchor - timedelta(days=90)
+        pattern = f"%{_escape_like(criteria.search)}%"
         query = query.where(
             or_(
-                ActivityLog.description.ilike(pattern),
-                ActivityLog.entity_name.ilike(pattern),
-                ActivityLog.actor_name.ilike(pattern),
-                cast(ActivityLog.changes, String).ilike(pattern),
+                ActivityLog.description.ilike(pattern, escape="\\"),
+                ActivityLog.entity_name.ilike(pattern, escape="\\"),
+                ActivityLog.actor_name.ilike(pattern, escape="\\"),
+                cast(ActivityLog.changes, String).ilike(pattern, escape="\\"),
             )
         )
     if date_from:
@@ -63,7 +68,11 @@ async def list_activity_log_entries(
         query = query.where(ActivityLog.created_at <= date_to)
 
     total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar() or 0
-    result = await db.execute(query.order_by(ActivityLog.created_at.desc()).offset(criteria.skip).limit(criteria.limit))
+    result = await db.execute(
+        query.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
+        .offset(criteria.skip)
+        .limit(criteria.limit)
+    )
     return build_activity_log_response(
         entries=list(result.scalars().all()),
         total=total,
@@ -103,7 +112,7 @@ async def list_activity_log_actors(
     if department_id is not None:
         query = query.where(ActivityLog.department_id == department_id)
     if q:
-        query = query.where(ActivityLog.actor_name.ilike(f"%{q}%"))
+        query = query.where(ActivityLog.actor_name.ilike(f"%{_escape_like(q)}%", escape="\\"))
 
     result = await db.execute(
         query.group_by(ActivityLog.actor_id)

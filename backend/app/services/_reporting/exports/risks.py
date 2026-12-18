@@ -8,17 +8,25 @@ from app.models.activity_log import ActivityEntityType
 from app.services.export_snapshot_service import ExportSnapshotService
 from app.services.risk_row_criteria import parse_risk_row_criteria
 
-from .fetch import _fetch_risks_for_export
+from .fetch import _fetch_risks_for_export, _recompute_risk_counts_as_of
 from .filters import (
     _filter_rows_by_final_scope,
     _get_cross_owned_candidate_risk_ids,
-    _prefilter_department_id_for_as_of,
+    _historical_department_candidate_ids,
 )
 from .lifecycle import ExportRow, ReportExportDefinition, render_report_export_definition
 from .rehydrate import _rehydrate_department_names, _rehydrate_user_names
 from .risk_rows import filter_replayed_risk_rows
 from .rows import _risk_to_row
 from .shared import ExportFormat
+
+
+def _format_risk_bool(value: object) -> str:
+    if value is True:
+        return "yes"
+    if value is False:
+        return "no"
+    return ""
 
 
 async def _export_risks(
@@ -43,8 +51,18 @@ async def _export_risks(
             "is_priority": is_priority,
         }
     )
-    fetch_department_id = _prefilter_department_id_for_as_of(as_of_date, department_id)
-    models = await _fetch_risks_for_export(db, current_user=current_user, department_id=fetch_department_id)
+    extra_ids = await _historical_department_candidate_ids(
+        db,
+        entity_type=ActivityEntityType.RISK,
+        department_id=department_id,
+        as_of_date=as_of_date,
+    )
+    models = await _fetch_risks_for_export(
+        db,
+        current_user=current_user,
+        department_id=department_id,
+        extra_ids=extra_ids,
+    )
     rows = [_risk_to_row(risk) for risk in models]
 
     async def apply_final_scope(current_rows: list[ExportRow]) -> list[ExportRow]:
@@ -54,6 +72,7 @@ async def _export_risks(
                 current_rows,
                 current_user=current_user,
                 risk_id_field="id",
+                as_of_date=as_of_date,
             )
             if department_id is None
             else set()
@@ -106,6 +125,7 @@ async def _export_risks(
             ),
             apply_final_scope,
             lambda current_rows: filter_replayed_risk_rows(db, current_rows, criteria),
+            lambda current_rows: _recompute_risk_counts_as_of(db, current_rows, as_of_date),
         ),
         row_values=lambda row: [
             row.get("risk_id_code"),
@@ -116,7 +136,7 @@ async def _export_risks(
             row.get("gross_score"),
             row.get("net_score"),
             row.get("status"),
-            "yes" if row.get("is_priority") else "no",
+            _format_risk_bool(row.get("is_priority")),
             row.get("owner_name"),
             row.get("department_name"),
             row.get("control_count"),

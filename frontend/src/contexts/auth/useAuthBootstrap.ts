@@ -8,6 +8,7 @@ import {
     applyBootstrapError,
     getSessionOwnershipSnapshot,
     getSessionSnapshot,
+    isSessionOwnershipCurrent,
 } from '@/services/session';
 
 interface UseAuthBootstrapOptions {
@@ -17,6 +18,14 @@ interface UseAuthBootstrapOptions {
 }
 
 export type AuthBootstrapPhase = 'pending' | 'ready' | 'failed';
+
+function isSsoCallbackLocation(): boolean {
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    const normalizedPath = window.location.pathname.replace(/\/+$/, '');
+    return normalizedPath === '/auth/sso/callback';
+}
 
 export function useAuthBootstrap({
     token,
@@ -35,15 +44,15 @@ export function useAuthBootstrap({
         }
 
         const currentSnapshot = getSessionSnapshot();
-        const currentOwner = getSessionOwnershipSnapshot();
+        const bootstrapOwner = getSessionOwnershipSnapshot();
         if (
             token
             && currentSnapshot.token === token
             && currentSnapshot.user !== null
             && currentSnapshot.bootstrapStatus === 'authenticated'
             && lastHydratedSessionRef.current !== null
-            && lastHydratedSessionRef.current.generation === currentOwner.generation
-            && lastHydratedSessionRef.current.principalId === currentOwner.principalId
+            && lastHydratedSessionRef.current.generation === bootstrapOwner.generation
+            && lastHydratedSessionRef.current.principalId === bootstrapOwner.principalId
         ) {
             setPhase('ready');
             return;
@@ -52,15 +61,20 @@ export function useAuthBootstrap({
         setPhase((current) => current === 'ready' ? current : 'pending');
 
         let isMounted = true;
+        const skipSessionRefreshForSsoCallback = !token && isSsoCallbackLocation();
 
         const fetchCurrentUser = async () => {
             try {
                 // Public configuration and session restoration do not depend on
                 // one another. Start both at boot, then apply identity only after
                 // configuration has established the authorization mode.
+                // Skip silent refresh probing on the SSO callback path so it does
+                // not race against the active SSO token exchange.
                 const [configResult, sessionResult] = await Promise.allSettled([
                     getAuthConfig(),
-                    bootstrapAuthSession(),
+                    skipSessionRefreshForSsoCallback
+                        ? Promise.resolve({ token: null, user: null })
+                        : bootstrapAuthSession(),
                 ]);
                 if (!isMounted) return;
 
@@ -75,10 +89,22 @@ export function useAuthBootstrap({
                 const preserveLogoutError = getSessionSnapshot().logoutErrorKey !== null;
 
                 if (!session.token || !session.user) {
+                    if (!isSessionOwnershipCurrent(bootstrapOwner)) {
+                        return;
+                    }
                     lastHydratedSessionRef.current = null;
                     applyAnonymousSession({ preserveLogoutError });
                     markPreferencesReady(true);
                     setPhase('ready');
+                    return;
+                }
+
+                const latestSnapshot = getSessionSnapshot();
+                const matchesRefreshedSession = (
+                    latestSnapshot.token === session.token
+                    && latestSnapshot.user?.id === session.user.id
+                );
+                if (!isSessionOwnershipCurrent(bootstrapOwner) && !matchesRefreshedSession) {
                     return;
                 }
 
@@ -101,6 +127,9 @@ export function useAuthBootstrap({
                 setPhase('ready');
             } catch (error) {
                 if (isMounted) {
+                    if (!isSessionOwnershipCurrent(bootstrapOwner)) {
+                        return;
+                    }
                     lastHydratedSessionRef.current = null;
                     const preserveLogoutError = getSessionSnapshot().logoutErrorKey !== null;
                     if (isAuthUnavailableError(error)) {

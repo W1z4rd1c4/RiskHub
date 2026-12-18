@@ -402,6 +402,9 @@ async def link_vendor_target_no_commit(
         entity_id=entity_id,
         require_live_target=True,
     )
+    from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+    await assert_no_pending_vendor_mutation(db, vendor_id=vendor.id)
     return await _link_vendor_target_prepared_no_commit(
         db,
         vendor_id=vendor_id,
@@ -513,6 +516,9 @@ async def unlink_vendor_target_no_commit(
         kind=kind,
         entity_id=entity_id,
     )
+    from app.services._governed_mutations import assert_no_pending_vendor_mutation
+
+    await assert_no_pending_vendor_mutation(db, vendor_id=vendor.id)
     await _unlink_vendor_target_prepared_no_commit(
         db,
         vendor_id=vendor_id,

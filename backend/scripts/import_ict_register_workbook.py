@@ -230,9 +230,25 @@ class ImportReport:
 # ---------------------------------------------------------------------------
 
 
+def _reject_path_traversal(path: Path, *, label: str) -> None:
+    if any(part == ".." for part in path.parts):
+        raise SystemExit(f"Source integrity check failed: path traversal ('..') is not allowed in {label}")
+
+
+def _reject_unsafe_manifest_relative_path(relative_name: str) -> tuple[str, ...]:
+    rel = Path(relative_name)
+    if rel.is_absolute() or not rel.parts or any(part in {"", ".", ".."} for part in rel.parts):
+        raise SystemExit(f"Source integrity check failed: unsafe manifest path {relative_name!r}")
+    return rel.parts
+
+
 def verify_source_integrity(source_dir: Path) -> dict[str, bytes]:
     """Read and verify all importer inputs against the cutover manifest."""
-    manifest = json.loads(SOURCE_MANIFEST_PATH.read_text(encoding="utf-8"))
+    _reject_path_traversal(source_dir, label="--source")
+    manifest_bytes = SOURCE_MANIFEST_PATH.read_bytes()
+    if hashlib.sha256(manifest_bytes).hexdigest() != SOURCE_MANIFEST_SHA256:
+        raise SystemExit("Source integrity check failed: manifest SHA-256 mismatch")
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
     if manifest.get("manifest_version") != 1:
         raise SystemExit("Source integrity manifest has an unsupported version")
 
@@ -256,7 +272,7 @@ def verify_source_integrity(source_dir: Path) -> dict[str, bytes]:
 
     try:
         for relative_name, expected in manifest["files"].items():
-            parts = Path(relative_name).parts
+            parts = _reject_unsafe_manifest_relative_path(relative_name)
             directory_fd = os.dup(root_fd)
             try:
                 for part in parts[:-1]:
@@ -2065,6 +2081,12 @@ def main() -> None:
         help="Private digest-pinned Process and Asset map with synthetic owner assignments",
     )
     args = parser.parse_args()
+
+    _reject_path_traversal(args.source, label="--source")
+    if args.expected is not None:
+        _reject_path_traversal(args.expected, label="--expected")
+    if args.accountability_map is not None:
+        _reject_path_traversal(args.accountability_map, label="--accountability-map")
 
     source_dir = Path(os.path.abspath(args.source.expanduser()))
     pinned_expected_path = source_dir / "builder" / "build_expected.json"

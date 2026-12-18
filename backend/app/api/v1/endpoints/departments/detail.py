@@ -281,15 +281,23 @@ async def get_department(
     open_issue_count: int | None = None
     overdue_issue_count: int | None = None
     if can_read_issues:
+        from app.services.issue_visibility_service import unsuppressed_issue_clause
+
         issue_visibility = await get_issue_scope_clause(db, current_user)
         issue_conditions: list[Any] = [Issue.department_id == department_id]
         if issue_visibility is not None:
             issue_conditions.append(issue_visibility)
+        unsuppressed = unsuppressed_issue_clause(now)
         issue_row = (
             await db.execute(
                 select(
                     func.count(Issue.id).label("issue_count"),
-                    func.sum(case((Issue.status == IssueStatus.open.value, 1), else_=0)).label("open_issue_count"),
+                    func.sum(
+                        case(
+                            (and_(Issue.status == IssueStatus.open.value, unsuppressed), 1),
+                            else_=0,
+                        )
+                    ).label("open_issue_count"),
                     func.sum(
                         case(
                             (
@@ -297,6 +305,7 @@ async def get_department(
                                     Issue.status != IssueStatus.closed.value,
                                     Issue.due_at.is_not(None),
                                     Issue.due_at < now,
+                                    unsuppressed,
                                 ),
                                 1,
                             ),

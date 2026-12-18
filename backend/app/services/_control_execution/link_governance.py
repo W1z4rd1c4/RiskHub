@@ -68,6 +68,13 @@ async def list_control_risk_links(
     return [ControlRiskLinkOutcome(link=link, monitoring_context=context) for link in visible_links]
 
 
+def _assert_control_and_risk_live_for_link(*, control: Control, risk) -> None:
+    if control.is_archived:
+        raise HTTPException(status_code=409, detail="Cannot mutate links for archived control")
+    if risk.is_archived:
+        raise HTTPException(status_code=409, detail="Cannot mutate links for archived risk")
+
+
 async def create_control_risk_link(
     db: AsyncSession,
     *,
@@ -84,6 +91,7 @@ async def create_control_risk_link(
         raise HTTPException(status_code=404, detail="Risk not found")
     risk = await load_risk_for_link(risk_id, db)
     await assert_risk_writable_for_link(db, current_user=current_user, risk=risk, allow_direct_owner=True)
+    _assert_control_and_risk_live_for_link(control=control, risk=risk)
 
     link = await create_control_risk_link_outcome(
         db,
@@ -92,6 +100,9 @@ async def create_control_risk_link(
         effectiveness=effectiveness,
         notes=notes,
         response_owner="control",
+        actor=current_user,
+        control=control,
+        risk=risk,
     )
     return ControlRiskLinkOutcome(
         link=link,
@@ -113,9 +124,10 @@ async def delete_control_risk_link(
         raise HTTPException(status_code=404, detail="Risk not found")
     risk = await load_risk_for_link(risk_id, db)
     await assert_risk_writable_for_link(db, current_user=current_user, risk=risk, allow_direct_owner=True)
+    _assert_control_and_risk_live_for_link(control=control, risk=risk)
 
     link = await load_link(db, control_id=control_id, risk_id=risk_id)
-    await delete_control_risk_link_plan(db, link)
+    await delete_control_risk_link_plan(db, link, actor=current_user, control=control, risk=risk)
 
 
 async def list_risk_control_links(
@@ -164,6 +176,7 @@ async def create_risk_control_link(
         raise HTTPException(status_code=404, detail="Control not found")
     control = await load_control_for_link(control_id, db)
     await assert_control_writable_for_link(db, current_user=current_user, control=control)
+    _assert_control_and_risk_live_for_link(control=control, risk=risk)
 
     link = await create_control_risk_link_outcome(
         db,
@@ -172,6 +185,9 @@ async def create_risk_control_link(
         effectiveness=effectiveness,
         notes=notes,
         response_owner="risk",
+        actor=current_user,
+        control=control,
+        risk=risk,
     )
     return ControlRiskLinkOutcome(
         link=link,
@@ -193,9 +209,10 @@ async def delete_risk_control_link(
         raise HTTPException(status_code=404, detail="Control not found")
     control = await load_control_for_link(control_id, db)
     await assert_control_writable_for_link(db, current_user=current_user, control=control)
+    _assert_control_and_risk_live_for_link(control=control, risk=risk)
 
     link = await load_link(db, control_id=control_id, risk_id=risk_id)
-    await delete_control_risk_link_plan(db, link)
+    await delete_control_risk_link_plan(db, link, actor=current_user, control=control, risk=risk)
 
 
 __all__ = [

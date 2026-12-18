@@ -79,6 +79,7 @@ async def _apply_edit_risk_control(
         if risk.is_archived:
             return archived_resource_auto_rejection(approval, resource_label="Risk", logger=logger)
         if risk:
+            previous_owner_id = risk.owner_id
             allowed_fields = EDITABLE_FIELDS.get("risk", set())
             field_changes = await apply_whitelisted_pending_changes(
                 db,
@@ -115,6 +116,15 @@ async def _apply_edit_risk_control(
                 risk.net_score = risk.net_probability * risk.net_impact
                 if risk.net_score != old_net_score:
                     risk_applied_changes["net_score"] = {"old": old_net_score, "new": risk.net_score}
+
+            if "owner_id" in risk_applied_changes and risk.owner_id != previous_owner_id and risk.owner_id is not None:
+                from app.services._risk_questionnaires import sync_open_questionnaire_owner
+
+                await sync_open_questionnaire_owner(
+                    db,
+                    risk_id=risk.id,
+                    new_owner_id=risk.owner_id,
+                )
 
             if risk_applied_changes:
                 await risk_updated(

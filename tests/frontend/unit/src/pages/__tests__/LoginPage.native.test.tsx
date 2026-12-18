@@ -373,4 +373,82 @@ describe('Native login authority', () => {
         } finally { vi.useRealTimers(); }
     });
 
+    it('preserves a URL-fragment email verification grant across in-place sign-in on NativeSecurityPage', async () => {
+        const grant = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+        const confirmBodies: unknown[] = [];
+        window.history.replaceState(null, '', `/auth/local/verify-email#${grant}`);
+        server.use(
+            http.get('*/api/v1/auth/config', () => HttpResponse.json({ ...nativeConfig, local_mfa_policy: 'optional' })),
+            http.post('*/api/v1/auth/login', () => HttpResponse.json({
+                ...finalSession,
+                user: {
+                    ...finalSession.user,
+                    me_capabilities: {
+                        identity: {
+                            can_manage_own_credentials: true,
+                            can_invite_users: false,
+                            can_check_directory_users: false,
+                            can_import_directory_users: false,
+                        },
+                        can_view_user_directory: false,
+                        can_view_access_users: false,
+                        can_view_department_access_users: false,
+                        can_view_users_route: false,
+                        can_view_approvals: false,
+                        can_manage_access: false,
+                        can_view_department_access: false,
+                        can_view_admin_console: false,
+                        can_view_riskhub: true,
+                        can_view_governance: false,
+                        can_view_activity_log: false,
+                        can_view_committee: false,
+                        can_view_users_page: false,
+                        is_second_line: false,
+                        can_read_risks: true,
+                        can_read_controls: true,
+                        can_read_vendors: true,
+                        can_read_departments: true,
+                        resource_permissions: {},
+                    },
+                },
+            })),
+            http.get('*/api/v1/auth/local/account', () => HttpResponse.json({ mfa_enabled: false, factor_required: false, mfa_policy: 'optional' })),
+            http.post('*/api/v1/auth/local/recent-auth', () => HttpResponse.json({ proof: 'verify-email-proof', expires_in: 300 })),
+            http.post('*/api/v1/auth/local/email/confirm', async ({ request }) => {
+                confirmBodies.push(await request.json());
+                return HttpResponse.json({ status: 'completed' });
+            }),
+        );
+        renderFlow('/auth/local/verify-email', true);
+        expect(window.location.hash).toBe('');
+        const user = await fillLogin();
+        await user.type(await screen.findByLabelText(/new email/i), 'updated@example.test');
+        await user.type(screen.getByLabelText(/^password/i), 'correct horse battery staple');
+        await user.click(screen.getByRole('button', { name: /confirm change/i }));
+        await screen.findByText(/Your security change is complete/);
+        expect(confirmBodies).toEqual([{ recent_auth_proof: 'verify-email-proof', grant }]);
+    });
+
+    it('preserves a URL-fragment enrollment grant when background session bootstrap restores a session', async () => {
+        const grant = 'cccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddd';
+        const requests: unknown[] = [];
+        window.history.replaceState(null, '', `/auth/local/enroll#${grant}`);
+        server.use(
+            http.get('*/api/v1/auth/config', () => HttpResponse.json({ ...nativeConfig, local_mfa_policy: 'optional' })),
+            http.post('*/api/v1/auth/local/enrollment/start', async ({ request }) => {
+                requests.push(await request.json());
+                return HttpResponse.json({ status: 'completed' }, { status: 202 });
+            }),
+        );
+        renderFlow('/auth/local/enroll');
+        const password = await screen.findByLabelText(/new password/i);
+        // Simulate background silent refresh transitioning null -> authenticated user.
+        act(() => signedIn());
+        const user = userEvent.setup();
+        await user.type(password, 'A preserved enrollment passphrase 789');
+        await user.click(screen.getByRole('button', { name: /^continue$/i }));
+        await screen.findByText(/Your password is set/);
+        expect(requests).toEqual([{ grant, password: 'A preserved enrollment passphrase 789' }]);
+    });
+
 });

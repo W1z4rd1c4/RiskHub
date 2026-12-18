@@ -9,6 +9,7 @@ from app.core.permissions import can_manage_users, ensure_business_view_access
 from app.core.security import require_permission
 from app.models import User
 from app.models.role import RoleType
+from app.models.user import AccessScope
 from app.services.vendor_report_policy import can_access_vendor_reports
 
 RoleName = RoleType | str
@@ -27,10 +28,17 @@ def require_role(
     *,
     allowed_roles: Iterable[RoleName],
     detail: str,
+    require_global_scope: bool = False,
 ) -> User:
     role = getattr(current_user, "role", None)
     role_name = getattr(role, "name", None)
-    if role_name not in _allowed_role_names(allowed_roles):
+    if (
+        role is None
+        or getattr(role, "is_active", True) is False
+        or role_name not in _allowed_role_names(allowed_roles)
+    ):
+        raise HTTPException(status_code=403, detail=detail)
+    if require_global_scope and getattr(current_user, "access_scope", None) != AccessScope.GLOBAL:
         raise HTTPException(status_code=403, detail=detail)
     return current_user
 
@@ -39,11 +47,17 @@ def role_dependency(
     *,
     allowed_roles: Iterable[RoleName],
     detail: str,
+    require_global_scope: bool = False,
 ):
     allowed = tuple(allowed_roles)
 
     def role_checker(current_user: User = Depends(get_current_user)) -> User:
-        return require_role(current_user, allowed_roles=allowed, detail=detail)
+        return require_role(
+            current_user,
+            allowed_roles=allowed,
+            detail=detail,
+            require_global_scope=require_global_scope,
+        )
 
     setattr(role_checker, "required_roles", _allowed_role_names(allowed))
     return role_checker
@@ -54,9 +68,14 @@ def require_cro(current_user: User) -> User:
         current_user,
         allowed_roles=RoleType.cro_only_roles(),
         detail="Risk Hub access requires CRO role",
+        require_global_scope=True,
     )
 
 
+# Note: ensure_platform_admin and require_platform_admin enforce an active ADMIN role
+# without require_global_scope because pinned #196 lifecycle/audit contracts intentionally
+# permit department-scoped platform-admin operators to invoke /users lifecycle and /admin
+# audit/directory-check endpoints while still excluding them from effective global admin counts.
 def ensure_platform_admin(current_user: User, *, detail: str = "Admin access required") -> User:
     return require_role(current_user, allowed_roles=(RoleType.ADMIN,), detail=detail)
 
@@ -65,6 +84,7 @@ require_platform_admin = role_dependency(allowed_roles=(RoleType.ADMIN,), detail
 get_cro_user = role_dependency(
     allowed_roles=RoleType.cro_only_roles(),
     detail="Risk Hub access requires CRO role",
+    require_global_scope=True,
 )
 
 

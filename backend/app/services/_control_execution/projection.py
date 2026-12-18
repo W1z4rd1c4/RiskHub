@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Optional, cast
+from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import desc, func, select
@@ -203,15 +203,30 @@ async def redact_links_for_visible_risks(
     current_user: User,
     links: list[ControlRiskLink],
 ) -> list[ControlRiskLink]:
+    from sqlalchemy.orm.attributes import set_committed_value
+
     readable_risk_ids = await visible_risk_ids(
         db,
         current_user,
         [link.risk_id for link in links if link.risk_id is not None],
     )
+    redacted_links: list[ControlRiskLink] = []
     for link in links:
         if link.risk and link.risk.id not in readable_risk_ids:
-            cast(Any, link).risk = None
-    return links
+            redacted = ControlRiskLink(
+                id=link.id,
+                control_id=link.control_id,
+                risk_id=link.risk_id,
+                effectiveness=link.effectiveness,
+                notes=link.notes,
+                created_at=link.created_at,
+            )
+            set_committed_value(redacted, "control", link.control)
+            set_committed_value(redacted, "risk", None)
+            redacted_links.append(redacted)
+        else:
+            redacted_links.append(link)
+    return redacted_links
 
 
 async def visible_risk_control_links(

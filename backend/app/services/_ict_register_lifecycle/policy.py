@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Final, cast
 
 from sqlalchemy import and_, false, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -258,32 +259,51 @@ async def assert_process_update_allowed(db: AsyncSession, *, process_id: int, cu
     return process
 
 
+_UNSET: Final = object()
+
+
 async def assert_process_ordinary_mutation_allowed(
     db: AsyncSession,
     *,
     process_id: int,
     current_user: User,
     additional_owner_user_ids: Iterable[int | None] = (),
+    expected_owner_user_id: int | None | object = _UNSET,
+    expected_owning_department_id: int | None | object = _UNSET,
 ) -> Process:
     """Authorize and lock an ordinary Process mutation, then reject orphan state.
 
     The identity -> Process row order serializes ordinary edits and link
     mutations against owner deactivation and Governance reassignment.
+    Callers holding downstream row locks (such as ``Department FOR UPDATE``)
+    pass their pre-locked ``expected_owner_user_id`` and
+    ``expected_owning_department_id`` so this helper never runs an unlocked
+    ``SELECT`` or acquires new advisory locks out of hierarchy order.
     """
-    process = await assert_process_update_allowed(
-        db,
-        process_id=process_id,
-        current_user=current_user,
-    )
-    expected_owner_id = process.process_owner_user_id
+    if expected_owner_user_id is _UNSET:
+        process = await assert_process_update_allowed(
+            db,
+            process_id=process_id,
+            current_user=current_user,
+        )
+        resolved_expected_owner_id: int | None = process.process_owner_user_id
+        lock_user_ids: Iterable[int | None] = (resolved_expected_owner_id, *additional_owner_user_ids)
+    else:
+        resolved_expected_owner_id = cast("int | None", expected_owner_user_id)
+        lock_user_ids = tuple(additional_owner_user_ids)
     locked_process = await lock_process_for_owner_mutation(
         db,
-        process_id=process.id,
-        user_ids=(expected_owner_id, *additional_owner_user_ids),
-        expected_owner_user_id=expected_owner_id,
+        process_id=process_id,
+        user_ids=lock_user_ids,
+        expected_owner_user_id=resolved_expected_owner_id,
     )
     if locked_process is None:
         raise NotFoundError("Process not found")
+    if (
+        expected_owning_department_id is not _UNSET
+        and locked_process.owning_department_id != expected_owning_department_id
+    ):
+        raise ConflictError("Process department changed concurrently; retry")
     process = locked_process
     if process.is_archived:
         raise ConflictError("Cannot update archived process")

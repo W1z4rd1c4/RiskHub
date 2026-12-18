@@ -278,54 +278,63 @@ async def load_live_asset_resolution_policy(
     live_role_lists: list[list[str]] = []
     try:
         # Scenarios are deliberately the final locks in the Asset resolution plan.
+        # Acquire scenario row locks in alphabetical key order (matching
+        # resolution_lock_plan.py and vendor_resolution.py) to prevent AB-BA deadlocks.
         triggered_policies = proposal.scenario_snapshot.get(
             "triggered_policies",
             [],
         )
-        for scenario_key in triggered_scenarios:
-            if scenario_key == ASSET_SCENARIO_KEY:
-                live_scenario = await load_fixed_asset_scenario_for_update(db)
-                live_roles = validated_fixed_asset_roles(live_scenario)
-                scenario_label = "Protected Asset"
-            elif scenario_key == VENDOR_SCENARIO_KEY:
-                live_scenario = await load_fixed_vendor_scenario_for_update(db)
-                live_roles = validated_fixed_vendor_roles(live_scenario)
-                scenario_label = "Protected Vendor"
-            elif scenario_key == ACCOUNTABILITY_SCENARIO_KEY:
-                live_scenario = (
-                    await load_fixed_accountability_scenario_for_update(db)
+        scenario_loaders = {
+            ASSET_SCENARIO_KEY: (load_fixed_asset_scenario_for_update, validated_fixed_asset_roles, "Protected Asset"),
+            VENDOR_SCENARIO_KEY: (
+                load_fixed_vendor_scenario_for_update,
+                validated_fixed_vendor_roles,
+                "Protected Vendor",
+            ),
+            ACCOUNTABILITY_SCENARIO_KEY: (
+                load_fixed_accountability_scenario_for_update,
+                validated_fixed_accountability_roles,
+                "Accountability reassignment",
+            ),
+        }
+        unknown_scenario = any(key not in scenario_loaders for key in triggered_scenarios)
+        if unknown_scenario:
+            stale_reason = "Governed Asset approval scenario is unavailable"
+        else:
+            locked_scenarios = {}
+            for scenario_key in sorted(set(triggered_scenarios)):
+                loader, _, _ = scenario_loaders[scenario_key]
+                locked_scenarios[scenario_key] = await loader(db)
+            for scenario_key in triggered_scenarios:
+                _, role_validator, scenario_label = scenario_loaders[scenario_key]
+                live_scenario = locked_scenarios[scenario_key]
+                live_roles = role_validator(live_scenario)
+                policy_snapshot = next(
+                    (
+                        item
+                        for item in triggered_policies
+                        if isinstance(item, dict)
+                        and item.get("key") == scenario_key
+                    ),
+                    None,
                 )
-                live_roles = validated_fixed_accountability_roles(live_scenario)
-                scenario_label = "Accountability reassignment"
-            else:
-                stale_reason = "Governed Asset approval scenario is unavailable"
-                break
-            policy_snapshot = next(
-                (
-                    item
-                    for item in triggered_policies
-                    if isinstance(item, dict)
-                    and item.get("key") == scenario_key
-                ),
-                None,
-            )
-            expected_roles = (
-                policy_snapshot.get("configured_roles")
-                if policy_snapshot is not None
-                else snapshot_roles
-            )
-            if not live_scenario.requires_approval:
-                stale_reason = (
-                    f"{scenario_label} approval scenario was disabled "
-                    "after submission"
+                expected_roles = (
+                    policy_snapshot.get("configured_roles")
+                    if policy_snapshot is not None
+                    else snapshot_roles
                 )
-                break
-            if expected_roles != live_roles:
-                stale_reason = (
-                    f"{scenario_label} approver roles changed after submission"
-                )
-                break
-            live_role_lists.append(live_roles)
+                if not live_scenario.requires_approval:
+                    stale_reason = (
+                        f"{scenario_label} approval scenario was disabled "
+                        "after submission"
+                    )
+                    break
+                if expected_roles != live_roles:
+                    stale_reason = (
+                        f"{scenario_label} approver roles changed after submission"
+                    )
+                    break
+                live_role_lists.append(live_roles)
         effective_live_roles = (
             [
                 role

@@ -3,8 +3,14 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AuthorizationError
-from app.core.permissions import can_read_kri_id, check_department_access, has_permission, is_kri_reporting_owner
-from app.models import KeyRiskIndicator, User
+from app.core.permissions import (
+    can_access_department_id,
+    can_read_kri_id,
+    check_department_access,
+    has_permission,
+    is_kri_reporting_owner,
+)
+from app.models import KeyRiskIndicator, Risk, User
 
 from . import clock
 from .periods import latest_closed_period_for_date
@@ -34,8 +40,18 @@ async def _has_history_correction_access(
     *,
     can_read_override: bool | None = None,
 ) -> bool:
-    can_read = can_read_override if can_read_override is not None else await can_read_kri_id(db, user, kri.id)
-    return has_permission(user, "risks", "write") and can_read
+    if can_read_override is False:
+        return False
+    if not (has_permission(user, "risks", "write") and has_permission(user, "risks", "read")):
+        return False
+    risk = kri.risk if getattr(kri, "risk", None) is not None else await db.get(Risk, kri.risk_id)
+    if risk is None:
+        return False
+    return bool(
+        risk.owner_id == user.id
+        or kri.reporting_owner_id == user.id
+        or can_access_department_id(user, risk.department_id)
+    )
 
 
 async def can_request_history_correction(

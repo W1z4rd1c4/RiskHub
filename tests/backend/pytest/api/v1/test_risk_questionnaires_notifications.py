@@ -230,7 +230,7 @@ async def test_deadline_service_notifies_manager_scoped_assignee(
         description="Visible through manager-derived department scope",
         category="Operational",
         department_id=test_department.id,
-        owner_id=test_user_cro.id,
+        owner_id=assignee.id,
         risk_type="operational",
         status=RiskStatus.active.value,
         gross_probability=3,

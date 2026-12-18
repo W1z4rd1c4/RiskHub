@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.user_query_options import user_selectinload_options
-from app.models.global_config import ConfigDefaults, get_config_float, get_config_int
+from app.models.global_config import ConfigDefaults, get_config_float, get_config_int, get_config_value
 from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.risk import Risk
 from app.models.role import Role, RoleType
@@ -28,6 +28,12 @@ def initialize_results() -> dict[str, int]:
     }
 
 
+async def _resolve_advance_reminder_days(db: AsyncSession) -> int:
+    if await get_config_value(db, "kri_reminder_days_before") is not None:
+        return await get_config_int(db, "kri_reminder_days_before", ConfigDefaults.ADVANCE_REMINDER_DAYS)
+    return await get_config_int(db, "advance_reminder_days", ConfigDefaults.ADVANCE_REMINDER_DAYS)
+
+
 async def load_kri_deadline_config(db: AsyncSession) -> dict[str, float | int]:
     return {
         "near_breach_threshold": await get_config_float(
@@ -37,9 +43,7 @@ async def load_kri_deadline_config(db: AsyncSession) -> dict[str, float | int]:
             db, "duplicate_lookback_days", ConfigDefaults.DUPLICATE_LOOKBACK_DAYS
         ),
         "reporting_grace_days": await get_config_int(db, "reporting_grace_days", DEFAULT_REPORTING_GRACE_DAYS),
-        "advance_reminder_days": await get_config_int(
-            db, "advance_reminder_days", ConfigDefaults.ADVANCE_REMINDER_DAYS
-        ),
+        "advance_reminder_days": await _resolve_advance_reminder_days(db),
         "overdue_reminder_weeks": await get_config_int(
             db, "overdue_reminder_weeks", ConfigDefaults.OVERDUE_REMINDER_WEEKS
         ),

@@ -9,6 +9,7 @@ from app.core.approval_helpers import (
     get_primary_approver_for_risk,
     get_risk_delete_approval_metadata,
 )
+from app.core.exceptions import ValidationError
 from app.core.permissions import is_high_risk_for_approval_async
 from app.models import ApprovalActionType, ApprovalRequest, ApprovalResourceType, ApprovalStatus, User
 from app.schemas.approval_request import ApprovalRequestCreate, ApprovalResourceTypeEnum
@@ -87,27 +88,32 @@ async def build_delete_intake_plan(
             ),
         )
 
-    kri = await assert_can_request_delete_kri(db, kri_id=request_data.resource_id, current_user=current_user)
-    primary_approver_id = await get_primary_approver_for_risk(db, kri.risk_id, requester_id=current_user.id)
-    requires_privileged = bool(
-        kri.risk is not None and (kri.risk.is_priority or await is_high_risk_for_approval_async(kri.risk, db))
-    )
-    kri_label = (kri.metric_name or "").strip()[:50]
-    return ApprovalRequestIntakePlan(
-        resource_type=ApprovalResourceType.KRI,
-        resource_id=request_data.resource_id,
-        resource_name=kri_label or "Unknown KRI",
-        scenario_key="kri_delete",
-        department_id=kri.risk.department_id,
-        primary_approver_id=primary_approver_id,
-        requires_privileged_approval=requires_privileged,
-        delete_context_snapshot=_serialize_delete_context(
-            await capture_delete_approval_context(
-                db,
-                resource_type=ApprovalResourceType.KRI,
-                resource_id=request_data.resource_id,
-            )
-        ),
+    if request_data.resource_type == ApprovalResourceTypeEnum.kri:
+        kri = await assert_can_request_delete_kri(db, kri_id=request_data.resource_id, current_user=current_user)
+        primary_approver_id = await get_primary_approver_for_risk(db, kri.risk_id, requester_id=current_user.id)
+        requires_privileged = bool(
+            kri.risk is not None and (kri.risk.is_priority or await is_high_risk_for_approval_async(kri.risk, db))
+        )
+        kri_label = (kri.metric_name or "").strip()[:50]
+        return ApprovalRequestIntakePlan(
+            resource_type=ApprovalResourceType.KRI,
+            resource_id=request_data.resource_id,
+            resource_name=kri_label or "Unknown KRI",
+            scenario_key="kri_delete",
+            department_id=kri.risk.department_id,
+            primary_approver_id=primary_approver_id,
+            requires_privileged_approval=requires_privileged,
+            delete_context_snapshot=_serialize_delete_context(
+                await capture_delete_approval_context(
+                    db,
+                    resource_type=ApprovalResourceType.KRI,
+                    resource_id=request_data.resource_id,
+                )
+            ),
+        )
+
+    raise ValidationError(
+        f"Unsupported resource_type for delete approval request: '{request_data.resource_type.value}'"
     )
 
 

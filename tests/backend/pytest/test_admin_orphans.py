@@ -118,6 +118,7 @@ async def test_fix_orphans_dry_run_validates_explicit_mapping(
     db_session: AsyncSession,
     test_department,
     test_user_platform_admin,
+    test_user_employee,
 ):
     target_risk = Risk(
         risk_id_code="R-ORPH-TARGET-1",
@@ -126,7 +127,7 @@ async def test_fix_orphans_dry_run_validates_explicit_mapping(
         description="Risk for orphan remediation tests",
         category="Operational",
         department_id=test_department.id,
-        owner_id=test_user_platform_admin.id,
+        owner_id=test_user_employee.id,
         risk_type="operational",
         gross_probability=3,
         gross_impact=3,
@@ -159,7 +160,7 @@ async def test_fix_orphans_dry_run_validates_explicit_mapping(
             "resolutions": [
                 {
                     "orphan_id": orphan.id,
-                    "new_owner_id": test_user_platform_admin.id,
+                    "new_owner_id": test_user_employee.id,
                     "department_id": test_department.id,
                     "target_risk_id": target_risk.id,
                 }
@@ -186,6 +187,7 @@ async def test_fix_orphans_rejects_duplicate_orphan_ids_in_batch(
     db_session: AsyncSession,
     test_department,
     test_user_platform_admin,
+    test_user_employee,
 ):
     target_risk = Risk(
         risk_id_code="R-ORPH-DUP-1",
@@ -194,7 +196,7 @@ async def test_fix_orphans_rejects_duplicate_orphan_ids_in_batch(
         description="Risk for duplicate-orphan remediation tests",
         category="Operational",
         department_id=test_department.id,
-        owner_id=test_user_platform_admin.id,
+        owner_id=test_user_employee.id,
         risk_type="operational",
         gross_probability=3,
         gross_impact=3,
@@ -227,13 +229,13 @@ async def test_fix_orphans_rejects_duplicate_orphan_ids_in_batch(
             "resolutions": [
                 {
                     "orphan_id": orphan.id,
-                    "new_owner_id": test_user_platform_admin.id,
+                    "new_owner_id": test_user_employee.id,
                     "department_id": test_department.id,
                     "target_risk_id": target_risk.id,
                 },
                 {
                     "orphan_id": orphan.id,
-                    "new_owner_id": test_user_platform_admin.id,
+                    "new_owner_id": test_user_employee.id,
                     "department_id": test_department.id,
                     "target_risk_id": target_risk.id,
                 },
@@ -258,6 +260,7 @@ async def test_fix_orphans_applies_explicit_resolution(
     db_session: AsyncSession,
     test_department,
     test_user_platform_admin,
+    test_user_employee,
 ):
     target_risk = Risk(
         risk_id_code="R-ORPH-TARGET-2",
@@ -266,7 +269,7 @@ async def test_fix_orphans_applies_explicit_resolution(
         description="Risk for orphan remediation tests",
         category="Operational",
         department_id=test_department.id,
-        owner_id=test_user_platform_admin.id,
+        owner_id=test_user_employee.id,
         risk_type="operational",
         gross_probability=3,
         gross_impact=3,
@@ -299,7 +302,7 @@ async def test_fix_orphans_applies_explicit_resolution(
             "resolutions": [
                 {
                     "orphan_id": orphan.id,
-                    "new_owner_id": test_user_platform_admin.id,
+                    "new_owner_id": test_user_employee.id,
                     "department_id": test_department.id,
                     "target_risk_id": target_risk.id,
                 }
@@ -315,7 +318,7 @@ async def test_fix_orphans_applies_explicit_resolution(
     await db_session.refresh(orphan)
     await db_session.refresh(control)
     assert orphan.status == "resolved"
-    assert control.control_owner_id == test_user_platform_admin.id
+    assert control.control_owner_id == test_user_employee.id
     links = list((await db_session.execute(select(ControlRiskLink))).scalars().all())
     assert len(links) == 1
     assert links[0].risk_id == target_risk.id
@@ -514,6 +517,7 @@ async def test_fix_orphans_non_governed_multi_type_batch_still_applies(
     test_department,
     test_user_platform_admin,
     test_user_employee,
+    test_user_cro,
 ):
     uncat = Department(name="Uncategorised", code="UNCAT", description="System")
     db_session.add(uncat)
@@ -539,7 +543,7 @@ async def test_fix_orphans_non_governed_multi_type_batch_still_applies(
         description="Risk receiving control and KRI",
         category="Operational",
         department_id=test_department.id,
-        owner_id=test_user_platform_admin.id,
+        owner_id=test_user_cro.id,
         risk_type="operational",
         gross_probability=3,
         gross_impact=3,
@@ -609,12 +613,12 @@ async def test_fix_orphans_non_governed_multi_type_batch_still_applies(
             "resolutions": [
                 {
                     "orphan_id": risk_orphan.id,
-                    "new_owner_id": test_user_platform_admin.id,
+                    "new_owner_id": test_user_cro.id,
                     "department_id": test_department.id,
                 },
                 {
                     "orphan_id": control_orphan.id,
-                    "new_owner_id": test_user_platform_admin.id,
+                    "new_owner_id": test_user_cro.id,
                     "department_id": test_department.id,
                     "target_risk_id": target_risk.id,
                 },
@@ -644,8 +648,8 @@ async def test_fix_orphans_non_governed_multi_type_batch_still_applies(
     assert risk_orphan.status == "resolved"
     assert control_orphan.status == "resolved"
     assert kri_orphan.status == "resolved"
-    assert orphaned_risk.owner_id == test_user_platform_admin.id
-    assert control.control_owner_id == test_user_platform_admin.id
+    assert orphaned_risk.owner_id == test_user_cro.id
+    assert control.control_owner_id == test_user_cro.id
     assert kri.risk_id == target_risk.id
     links = list((await db_session.execute(select(ControlRiskLink))).scalars().all())
     assert len(links) == 1
@@ -662,7 +666,7 @@ async def test_fix_orphans_mid_batch_failure_rolls_back_earlier_items(
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
     test_department: Department,
-    test_user_platform_admin,
+    test_user_cro,
     test_user_employee,
     failure_mode: str,
     expected_status: int,
@@ -747,12 +751,12 @@ async def test_fix_orphans_mid_batch_failure_rolls_back_earlier_items(
             "resolutions": [
                 {
                     "orphan_id": orphan_one_id,
-                    "new_owner_id": test_user_platform_admin.id,
+                    "new_owner_id": test_user_cro.id,
                     "department_id": test_department.id,
                 },
                 {
                     "orphan_id": orphan_two_id,
-                    "new_owner_id": test_user_platform_admin.id,
+                    "new_owner_id": test_user_cro.id,
                     "department_id": test_department.id,
                 },
             ],

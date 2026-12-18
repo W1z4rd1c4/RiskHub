@@ -18,6 +18,7 @@ from app.models import (
     ApprovalResourceType,
     ApprovalStatus,
     Asset,
+    AssetVendorLink,
     Department,
     GovernedMutationImpactLock,
     GovernedMutationProposal,
@@ -26,6 +27,7 @@ from app.models import (
     Role,
     RolePermission,
     User,
+    Vendor,
 )
 from app.models.user import AccessScope
 from app.schemas.asset import AssetCreate, AssetUpdate
@@ -367,11 +369,46 @@ async def submit_asset_edit_if_required(
     orphan_resolution: tuple[int, int] | None = None,
 ):
     await assert_no_pending_asset_mutation(db, asset_id=asset.id)
-    current_impact, proposed_impact = await _existing_asset_impacts(db, asset=asset, updates=updates)
+    from app.models import AssetVendorLink, Vendor
+    from app.services._ict_register_reference.parameters import (
+        load_ict_workbook_parameter_set_for_update,
+    )
+
+    vendor_ids = sorted(
+        set(
+            (
+                await db.execute(
+                    select(AssetVendorLink.vendor_id).where(
+                        AssetVendorLink.asset_id == asset.id,
+                    )
+                )
+            ).scalars()
+        )
+    )
+    locked_vendors = (
+        list(
+            (
+                await db.execute(
+                    select(Vendor)
+                    .where(Vendor.id.in_(vendor_ids))
+                    .order_by(Vendor.id)
+                    .with_for_update()
+                )
+            ).scalars()
+        )
+        if vendor_ids
+        else []
+    )
+    parameters = await load_ict_workbook_parameter_set_for_update(db)
+    current_impact, proposed_impact = await _existing_asset_impacts(
+        db, asset=asset, updates=updates, parameters=parameters
+    )
     impacted_vendors, vendor_rows = await asset_point_vendor_impacts(
         db,
         asset=asset,
         updates=updates,
+        vendors=locked_vendors,
+        parameters=parameters,
     )
     vendor_protected = any(
         # cast: impact rows carry dict blocks by construction (vendor_impact).
@@ -393,38 +430,37 @@ async def submit_asset_edit_if_required(
             "owning_department_id",
         }
     )
+    candidate_scenario_order = [
+        key
+        for key, active in (
+            (ASSET_SCENARIO_KEY, protected),
+            (VENDOR_SCENARIO_KEY, vendor_protected),
+            (ACCOUNTABILITY_SCENARIO_KEY, accountability_changed),
+        )
+        if active
+    ]
+    scenario_specs = {
+        ASSET_SCENARIO_KEY: (load_fixed_asset_scenario_for_update, validated_fixed_asset_roles),
+        VENDOR_SCENARIO_KEY: (load_fixed_vendor_scenario_for_update, validated_fixed_vendor_roles),
+        ACCOUNTABILITY_SCENARIO_KEY: (
+            load_fixed_accountability_scenario_for_update,
+            validated_fixed_accountability_roles,
+        ),
+    }
+    # Lock ApprovalScenario rows in alphabetical key order to prevent AB-BA deadlocks.
+    locked_scenarios = {}
+    for scenario_key in sorted(set(candidate_scenario_order)):
+        loader, _ = scenario_specs[scenario_key]
+        locked_scenarios[scenario_key] = await loader(db)
     triggered_scenarios: list[str] = []
     triggered_policies: list[dict[str, object]] = []
-    if protected:
-        scenario = await load_fixed_asset_scenario_for_update(db)
+    for scenario_key in candidate_scenario_order:
+        _, role_validator = scenario_specs[scenario_key]
+        scenario = locked_scenarios[scenario_key]
         if scenario.requires_approval:
-            asset_roles = validated_fixed_asset_roles(scenario)
-            triggered_scenarios.append(ASSET_SCENARIO_KEY)
+            triggered_scenarios.append(scenario_key)
             triggered_policies.append(
-                triggered_policy_snapshot(ASSET_SCENARIO_KEY, asset_roles)
-            )
-    if vendor_protected:
-        vendor_scenario = await load_fixed_vendor_scenario_for_update(db)
-        if vendor_scenario.requires_approval:
-            vendor_roles = validated_fixed_vendor_roles(vendor_scenario)
-            triggered_scenarios.append(VENDOR_SCENARIO_KEY)
-            triggered_policies.append(
-                triggered_policy_snapshot(VENDOR_SCENARIO_KEY, vendor_roles)
-            )
-    if accountability_changed:
-        accountability_scenario = (
-            await load_fixed_accountability_scenario_for_update(db)
-        )
-        if accountability_scenario.requires_approval:
-            accountability_roles = validated_fixed_accountability_roles(
-                accountability_scenario
-            )
-            triggered_scenarios.append(ACCOUNTABILITY_SCENARIO_KEY)
-            triggered_policies.append(
-                triggered_policy_snapshot(
-                    ACCOUNTABILITY_SCENARIO_KEY,
-                    accountability_roles,
-                )
+                triggered_policy_snapshot(scenario_key, role_validator(scenario))
             )
     if not triggered_scenarios:
         return None
@@ -613,12 +649,42 @@ async def submit_asset_archive_if_required(
     locked_assets = await _lock_impacted_assets_for_submission(db, assets=[asset])
     asset = locked_assets[asset.id]
     await assert_no_pending_asset_mutation(db, asset_id=asset.id)
-    current_impact, _ = await _existing_asset_impacts(db, asset=asset, updates={})
+    vendor_ids = sorted(
+        set(
+            (
+                await db.execute(
+                    select(AssetVendorLink.vendor_id).where(
+                        AssetVendorLink.asset_id == asset.id,
+                    )
+                )
+            ).scalars()
+        )
+    )
+    locked_vendors = (
+        list(
+            (
+                await db.execute(
+                    select(Vendor)
+                    .where(Vendor.id.in_(vendor_ids))
+                    .order_by(Vendor.id)
+                    .with_for_update()
+                )
+            ).scalars()
+        )
+        if vendor_ids
+        else []
+    )
+    parameters = await load_ict_workbook_parameter_set_for_update(db)
+    current_impact, _ = await _existing_asset_impacts(
+        db, asset=asset, updates={}, parameters=parameters
+    )
     impacted_vendors, vendor_rows = await asset_point_vendor_impacts(
         db,
         asset=asset,
         updates={},
         archive=True,
+        vendors=locked_vendors,
+        parameters=parameters,
     )
     vendor_protected = any(
         # cast: impact rows carry dict blocks by construction (vendor_impact).
@@ -627,23 +693,31 @@ async def submit_asset_archive_if_required(
         for block in (row["before"], row["after"])
     )
     protected = current_impact["cif"] == "yes" or current_impact["resulting_criticality"] == "critical"
+    candidate_scenario_order = [
+        key
+        for key, active in (
+            (ASSET_SCENARIO_KEY, protected),
+            (VENDOR_SCENARIO_KEY, vendor_protected),
+        )
+        if active
+    ]
+    scenario_specs = {
+        ASSET_SCENARIO_KEY: (load_fixed_asset_scenario_for_update, validated_fixed_asset_roles),
+        VENDOR_SCENARIO_KEY: (load_fixed_vendor_scenario_for_update, validated_fixed_vendor_roles),
+    }
+    locked_scenarios = {}
+    for scenario_key in sorted(set(candidate_scenario_order)):
+        loader, _ = scenario_specs[scenario_key]
+        locked_scenarios[scenario_key] = await loader(db)
     triggered_scenarios: list[str] = []
     triggered_policies: list[dict[str, object]] = []
-    if protected:
-        scenario = await load_fixed_asset_scenario_for_update(db)
+    for scenario_key in candidate_scenario_order:
+        _, role_validator = scenario_specs[scenario_key]
+        scenario = locked_scenarios[scenario_key]
         if scenario.requires_approval:
-            asset_roles = validated_fixed_asset_roles(scenario)
-            triggered_scenarios.append(ASSET_SCENARIO_KEY)
+            triggered_scenarios.append(scenario_key)
             triggered_policies.append(
-                triggered_policy_snapshot(ASSET_SCENARIO_KEY, asset_roles)
-            )
-    if vendor_protected:
-        vendor_scenario = await load_fixed_vendor_scenario_for_update(db)
-        if vendor_scenario.requires_approval:
-            vendor_roles = validated_fixed_vendor_roles(vendor_scenario)
-            triggered_scenarios.append(VENDOR_SCENARIO_KEY)
-            triggered_policies.append(
-                triggered_policy_snapshot(VENDOR_SCENARIO_KEY, vendor_roles)
+                triggered_policy_snapshot(scenario_key, role_validator(scenario))
             )
     if not triggered_scenarios:
         return None
@@ -820,16 +894,35 @@ async def submit_asset_link_mutation_if_required(
             raise ConflictError("Cannot mutate an Asset link from an archived Risk")
     for impacted in unique_assets.values():
         await assert_no_pending_asset_mutation(db, asset_id=impacted.id)
+    locked_vendors: list[Vendor] = []
+    if operation.get("relationship_type") == "vendor":
+        action = operation.get("action")
+        values = operation.get("after") if action == "add" else operation.get("before")
+        if isinstance(values, dict) and type(values.get("vendor_id")) is int:
+            locked_vendor = (
+                await db.execute(
+                    select(Vendor)
+                    .where(Vendor.id == values["vendor_id"])
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if locked_vendor is not None:
+                locked_vendors = [locked_vendor]
+    parameters = await load_ict_workbook_parameter_set_for_update(db)
     derived_rows: list[dict[str, object]] = []
     protected = False
     for impacted in sorted(unique_assets.values(), key=lambda item: item.id):
-        block, _ = await _existing_asset_impacts(db, asset=impacted, updates={})
+        block, _ = await _existing_asset_impacts(
+            db, asset=impacted, updates={}, parameters=parameters
+        )
         protected = protected or block["cif"] == "yes" or block["resulting_criticality"] == "critical"
         derived_rows.append({"resource_id": impacted.id, "before": block, "after": block})
     impacted_vendors, vendor_rows = await asset_relationship_vendor_impacts(
         db,
         asset=asset,
         operation=operation,
+        vendors=locked_vendors,
+        parameters=parameters,
     )
     vendor_protected = any(
         # cast: impact rows carry dict blocks by construction (vendor_impact).
@@ -837,23 +930,31 @@ async def submit_asset_link_mutation_if_required(
         for row in vendor_rows
         for block in (row["before"], row["after"])
     )
+    candidate_scenario_order = [
+        key
+        for key, active in (
+            (ASSET_SCENARIO_KEY, protected),
+            (VENDOR_SCENARIO_KEY, vendor_protected),
+        )
+        if active
+    ]
+    scenario_specs = {
+        ASSET_SCENARIO_KEY: (load_fixed_asset_scenario_for_update, validated_fixed_asset_roles),
+        VENDOR_SCENARIO_KEY: (load_fixed_vendor_scenario_for_update, validated_fixed_vendor_roles),
+    }
+    locked_scenarios = {}
+    for scenario_key in sorted(set(candidate_scenario_order)):
+        loader, _ = scenario_specs[scenario_key]
+        locked_scenarios[scenario_key] = await loader(db)
     triggered_scenarios: list[str] = []
     triggered_policies: list[dict[str, object]] = []
-    if protected:
-        scenario = await load_fixed_asset_scenario_for_update(db)
+    for scenario_key in candidate_scenario_order:
+        _, role_validator = scenario_specs[scenario_key]
+        scenario = locked_scenarios[scenario_key]
         if scenario.requires_approval:
-            asset_roles = validated_fixed_asset_roles(scenario)
-            triggered_scenarios.append(ASSET_SCENARIO_KEY)
+            triggered_scenarios.append(scenario_key)
             triggered_policies.append(
-                triggered_policy_snapshot(ASSET_SCENARIO_KEY, asset_roles)
-            )
-    if vendor_protected:
-        vendor_scenario = await load_fixed_vendor_scenario_for_update(db)
-        if vendor_scenario.requires_approval:
-            vendor_roles = validated_fixed_vendor_roles(vendor_scenario)
-            triggered_scenarios.append(VENDOR_SCENARIO_KEY)
-            triggered_policies.append(
-                triggered_policy_snapshot(VENDOR_SCENARIO_KEY, vendor_roles)
+                triggered_policy_snapshot(scenario_key, role_validator(scenario))
             )
     if not triggered_scenarios:
         return None

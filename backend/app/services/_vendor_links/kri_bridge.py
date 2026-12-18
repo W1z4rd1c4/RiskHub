@@ -4,15 +4,17 @@ from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from app.core.exceptions import AuthorizationError, NotFoundError, ValidationError
-from app.core.permissions import can_read_vendor, is_vendor_owner
+from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
+from app.core.permissions import can_read_vendor, has_permission, is_vendor_owner
 from app.models import KeyRiskIndicator, User, Vendor, VendorKRILink, VendorRiskLink
 from app.services._authorization_capabilities import has_capability, require_capability
 from app.services._vendor_links.workflow import (
     link_vendor_target_no_commit,
     unlink_vendor_target_no_commit,
 )
+from app.services._vendor_owner_lock import acquire_vendor_owner_identity_locks
 
 
 def normalize_vendor_ids(vendor_ids: Sequence[int] | None) -> list[int]:
@@ -109,15 +111,26 @@ async def assign_vendors_to_kri(
     *,
     kri: KeyRiskIndicator,
     current_user: User,
+    audit_actor: User | None = None,
     linked_vendor_ids: Sequence[int] | None,
     ensure_parent_risk_vendor_ids: Sequence[int] | None = None,
 ) -> list[int]:
     normalized_linked_vendor_ids = normalize_vendor_ids(linked_vendor_ids)
     normalized_parent_vendor_ids = normalize_vendor_ids(ensure_parent_risk_vendor_ids)
 
-    current_link_result = await db.execute(select(VendorKRILink).where(VendorKRILink.kri_id == kri.id))
+    current_link_result = await db.execute(
+        select(VendorKRILink)
+        .options(selectinload(VendorKRILink.vendor))
+        .where(VendorKRILink.kri_id == kri.id)
+    )
     current_links = current_link_result.scalars().all()
-    current_vendor_ids = {link.vendor_id for link in current_links}
+    can_read_vendors = has_permission(current_user, "vendors", "read")
+    visible_current_links = [
+        link
+        for link in current_links
+        if link.vendor is not None and can_read_vendors and can_read_vendor(link.vendor, current_user)
+    ]
+    current_vendor_ids = {link.vendor_id for link in visible_current_links}
     desired_vendor_ids = set(normalized_linked_vendor_ids)
     vendor_ids_to_unlink = current_vendor_ids - desired_vendor_ids
     vendor_ids_to_link = [
@@ -143,41 +156,77 @@ async def assign_vendors_to_kri(
         vendor_ids=[*parent_vendor_ids_to_link, *vendor_ids_to_unlink, *vendor_ids_to_link],
     )
     vendor_ids_to_add = {*parent_vendor_ids_to_link, *vendor_ids_to_link}
+    mutated_vendor_ids = sorted(vendor_ids_to_add | vendor_ids_to_unlink)
+    if mutated_vendor_ids:
+        # Canonical multi-vendor lock order: sorted VENDOR_OWNER_NS advisory locks ->
+        # sorted Vendor FOR UPDATE rows before per-vendor link/unlink mutations.
+        expected_owner_by_vendor_id = {
+            vendor.id: vendor.outsourcing_owner_user_id for vendor in assignable_vendors
+        }
+        await acquire_vendor_owner_identity_locks(
+            db,
+            user_ids=expected_owner_by_vendor_id.values(),
+        )
+        locked_vendors = list(
+            (
+                await db.execute(
+                    select(Vendor)
+                    .where(Vendor.id.in_(mutated_vendor_ids))
+                    .order_by(Vendor.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        locked_by_id = {vendor.id: vendor for vendor in locked_vendors}
+        if len(locked_by_id) != len(mutated_vendor_ids):
+            raise NotFoundError("Vendor not found")
+        if any(
+            locked_by_id[vendor_id].outsourcing_owner_user_id != expected_owner_by_vendor_id[vendor_id]
+            for vendor_id in mutated_vendor_ids
+        ):
+            raise ConflictError("Vendor ownership changed concurrently; retry")
+        assignable_vendors = [locked_by_id[vendor_id] for vendor_id in mutated_vendor_ids]
+
     vendors_to_add = {vendor.id: vendor for vendor in assignable_vendors if vendor.id in vendor_ids_to_add}
     await assert_no_direct_protected_vendor_links(db, list(vendors_to_add.values()))
     vendors_to_remove = [vendor for vendor in assignable_vendors if vendor.id in vendor_ids_to_unlink]
     await assert_no_direct_protected_vendor_links(db, vendors_to_remove, removing=True)
 
-    if parent_vendor_ids_to_link:
-        for vendor_id in normalized_parent_vendor_ids:
-            if vendor_id not in parent_vendor_ids_to_link:
-                continue
-            await link_vendor_target_no_commit(
-                db,
-                vendor_id=vendor_id,
-                current_user=current_user,
-                kind="risk",
-                entity_id=kri.risk_id,
-            )
+    if mutated_vendor_ids:
+        from app.services._governed_mutations import assert_no_pending_vendor_mutation
 
-    for link in current_links:
-        if link.vendor_id in desired_vendor_ids:
-            continue
-        await unlink_vendor_target_no_commit(
-            db,
-            vendor_id=link.vendor_id,
-            current_user=current_user,
-            kind="kri",
-            entity_id=kri.id,
-        )
+        for vendor_id in mutated_vendor_ids:
+            await assert_no_pending_vendor_mutation(db, vendor_id=vendor_id)
 
-    for vendor_id in normalized_linked_vendor_ids:
-        if vendor_id in current_vendor_ids:
-            continue
+    for vendor_id in sorted(parent_vendor_ids_to_link):
         await link_vendor_target_no_commit(
             db,
             vendor_id=vendor_id,
             current_user=current_user,
+            audit_actor=audit_actor,
+            kind="risk",
+            entity_id=kri.risk_id,
+        )
+
+    for vendor_id in sorted(vendor_ids_to_unlink):
+        await unlink_vendor_target_no_commit(
+            db,
+            vendor_id=vendor_id,
+            current_user=current_user,
+            audit_actor=audit_actor,
+            kind="kri",
+            entity_id=kri.id,
+        )
+
+    for vendor_id in sorted(vendor_ids_to_link):
+        await link_vendor_target_no_commit(
+            db,
+            vendor_id=vendor_id,
+            current_user=current_user,
+            audit_actor=audit_actor,
             kind="kri",
             entity_id=kri.id,
         )
@@ -190,17 +239,23 @@ async def apply_kri_vendor_assignment_change(
     *,
     kri: KeyRiskIndicator,
     current_user: User,
+    audit_actor: User | None = None,
     requested_vendor_ids: Sequence[int] | None,
     current_vendor_ids: Sequence[int],
 ) -> tuple[list[int], dict[str, dict[str, object]]]:
     normalized_vendor_ids = normalize_vendor_ids(requested_vendor_ids)
     existing_vendor_ids = list(current_vendor_ids)
 
-    await ensure_vendors_exist(db, normalized_vendor_ids)
+    await validate_assignable_vendors(
+        db,
+        current_user=current_user,
+        vendor_ids=normalized_vendor_ids,
+    )
     await assign_vendors_to_kri(
         db,
         kri=kri,
         current_user=current_user,
+        audit_actor=audit_actor,
         linked_vendor_ids=normalized_vendor_ids,
     )
 

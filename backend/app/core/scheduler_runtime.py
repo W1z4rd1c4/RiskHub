@@ -27,6 +27,9 @@ logger = get_logger("scheduler")
 
 DEFAULT_SCHEDULER_MONITOR_INTERVAL_SECONDS = 15.0
 SCHEDULER_MONITOR_INTERVAL_ENV = "SCHEDULER_MONITOR_INTERVAL_SECONDS"
+DEFAULT_SCHEDULER_DRAIN_TIMEOUT_SECONDS = 10.0
+SCHEDULER_DRAIN_TIMEOUT_ENV = "SCHEDULER_DRAIN_TIMEOUT_SECONDS"
+DEFAULT_SCHEDULER_CANCEL_GRACE_TIMEOUT_SECONDS = 5.0
 
 
 @dataclass
@@ -37,6 +40,7 @@ class SchedulerRuntimeState:
     lock_provider: SchedulerLockProvider | None = None
     runtime_run_id: str | None = None
     monitor_task: asyncio.Task[None] | None = None
+    active_job_tasks: set[asyncio.Task[object]] = field(default_factory=set)
     process_instance_id: str = field(default_factory=lambda: str(uuid4()))
     process_started_at: datetime = field(default_factory=utc_now)
 
@@ -68,6 +72,25 @@ def resolve_scheduler_monitor_interval_seconds() -> float:
         return DEFAULT_SCHEDULER_MONITOR_INTERVAL_SECONDS
     if parsed <= 0:
         return DEFAULT_SCHEDULER_MONITOR_INTERVAL_SECONDS
+    return parsed
+
+
+def resolve_scheduler_drain_timeout_seconds() -> float:
+    raw_value = os.getenv(SCHEDULER_DRAIN_TIMEOUT_ENV, "").strip()
+    if not raw_value:
+        return DEFAULT_SCHEDULER_DRAIN_TIMEOUT_SECONDS
+    try:
+        parsed = float(raw_value)
+    except ValueError:
+        logger.warning(
+            "scheduler_drain_timeout_invalid",
+            configured_value=raw_value,
+            selected_timeout_seconds=DEFAULT_SCHEDULER_DRAIN_TIMEOUT_SECONDS,
+            instance_id=runtime_state.process_instance_id,
+        )
+        return DEFAULT_SCHEDULER_DRAIN_TIMEOUT_SECONDS
+    if parsed <= 0:
+        return DEFAULT_SCHEDULER_DRAIN_TIMEOUT_SECONDS
     return parsed
 
 
@@ -156,14 +179,21 @@ async def execute_tracked_job(
     *,
     trigger_type: str = "scheduled",
 ) -> dict | None:
-    return await _execute_tracked_job(
-        job_name,
-        job_func,
-        db_context=get_db_context,
-        instance_id=runtime_state.process_instance_id,
-        logger=logger,
-        trigger_type=trigger_type,
-    )
+    current_task = asyncio.current_task()
+    if current_task is not None:
+        runtime_state.active_job_tasks.add(current_task)
+    try:
+        return await _execute_tracked_job(
+            job_name,
+            job_func,
+            db_context=get_db_context,
+            instance_id=runtime_state.process_instance_id,
+            logger=logger,
+            trigger_type=trigger_type,
+        )
+    finally:
+        if current_task is not None:
+            runtime_state.active_job_tasks.discard(current_task)
 
 
 async def execute_tracked_job_with_session(
@@ -256,8 +286,92 @@ def stop_scheduler() -> None:
     raise RuntimeError("stop_scheduler is async; call await stop_scheduler_async() instead")
 
 
+def _collect_pending_scheduler_tasks() -> set[asyncio.Future[object]]:
+    current = asyncio.current_task()
+    pending: set[asyncio.Future[object]] = {
+        task for task in list(runtime_state.active_job_tasks) if not task.done() and task is not current
+    }
+    executors = getattr(runtime_state.scheduler, "_executors", None)
+    if isinstance(executors, dict):
+        for executor in executors.values():
+            futures = getattr(executor, "_pending_futures", None)
+            if futures:
+                for future in list(futures):
+                    if isinstance(future, asyncio.Future) and not future.done() and future is not current:
+                        pending.add(future)
+    return pending
+
+
+async def _cancel_pending_scheduler_tasks(
+    tasks: set[asyncio.Future[object]],
+    *,
+    drain_timeout_seconds: float,
+    cancel_grace_timeout_seconds: float,
+) -> None:
+    logger.warning(
+        "scheduler_job_drain_timeout",
+        pending_job_count=len(tasks),
+        timeout_seconds=drain_timeout_seconds,
+        instance_id=runtime_state.process_instance_id,
+    )
+    for task in tasks:
+        task.cancel()
+    done, uncancelled = await asyncio.wait(tasks, timeout=max(cancel_grace_timeout_seconds, 0.0))
+    for finished in done:
+        with suppress(asyncio.CancelledError, Exception):
+            finished.result()
+    if uncancelled:
+        logger.error(
+            "scheduler_job_cancel_timeout",
+            uncancelled_job_count=len(uncancelled),
+            cancel_grace_timeout_seconds=cancel_grace_timeout_seconds,
+            instance_id=runtime_state.process_instance_id,
+        )
+
+
+async def _drain_active_scheduler_jobs(
+    *,
+    timeout_seconds: float,
+    cancel_grace_timeout_seconds: float = DEFAULT_SCHEDULER_CANCEL_GRACE_TIMEOUT_SECONDS,
+) -> None:
+    deadline = asyncio.get_running_loop().time() + max(timeout_seconds, 0.0)
+    while True:
+        pending = _collect_pending_scheduler_tasks()
+        if not pending:
+            return
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            await _cancel_pending_scheduler_tasks(
+                pending,
+                drain_timeout_seconds=timeout_seconds,
+                cancel_grace_timeout_seconds=cancel_grace_timeout_seconds,
+            )
+            return
+        _, still_pending = await asyncio.wait(pending, timeout=remaining)
+        if not still_pending:
+            continue
+        await _cancel_pending_scheduler_tasks(
+            still_pending,
+            drain_timeout_seconds=timeout_seconds,
+            cancel_grace_timeout_seconds=cancel_grace_timeout_seconds,
+        )
+        return
+
+
 async def _stop_active_scheduler_runtime(*, log_event: str) -> None:
     if runtime_state.scheduler.running:
+        pause_fn = getattr(runtime_state.scheduler, "pause", None)
+        if callable(pause_fn):
+            try:
+                pause_fn()
+            except Exception:
+                logger.exception("scheduler_pause_failed", instance_id=runtime_state.process_instance_id)
+
+        try:
+            await _drain_active_scheduler_jobs(timeout_seconds=resolve_scheduler_drain_timeout_seconds())
+        except Exception:
+            logger.exception("scheduler_job_drain_failed", instance_id=runtime_state.process_instance_id)
+
         try:
             runtime_state.scheduler.shutdown(wait=False)
         except Exception:
@@ -269,6 +383,11 @@ async def _stop_active_scheduler_runtime(*, log_event: str) -> None:
             logger.exception("scheduler_runtime_stop_mark_failed", instance_id=runtime_state.process_instance_id)
         else:
             logger.info(log_event, instance_id=runtime_state.process_instance_id)
+    elif runtime_state.active_job_tasks:
+        try:
+            await _drain_active_scheduler_jobs(timeout_seconds=resolve_scheduler_drain_timeout_seconds())
+        except Exception:
+            logger.exception("scheduler_job_drain_failed", instance_id=runtime_state.process_instance_id)
     runtime_state.runtime_run_id = None
 
 

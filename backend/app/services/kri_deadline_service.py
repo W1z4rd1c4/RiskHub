@@ -107,8 +107,8 @@ class KRIDeadlineService:
         results: dict[str, int],
         visibility_check: VisibilityCheck,
         lookback_days: int | None = None,
-    ) -> None:
-        await execute_deadline_notification_plan(
+    ) -> bool:
+        return await execute_deadline_notification_plan(
             db=db,
             plan=DeadlineNotificationExecutionPlan(
                 user_id=user_id,
@@ -178,48 +178,42 @@ class KRIDeadlineService:
             return
 
         if plan.notification_type == NotificationType.KRI_BREACH_DETECTED:
-            if await KRIDeadlineService._check_duplicate_notification(
-                db,
-                kri.id,
-                plan.notification_type,
-                lookback_days=config["duplicate_lookback_days"],
-                now=now,
-                message_contains=plan.message_contains,
-            ):
-                return
-
+            created_any = False
             owner_id = kri.risk.owner_id if kri.risk else None
             if owner_id:
                 breach_owner_id = owner_id
 
-                await KRIDeadlineService._execute_kri_notification(
+                if await KRIDeadlineService._execute_kri_notification(
                     db,
                     user_id=breach_owner_id,
                     kri_id=kri.id,
                     plan=plan,
                     now=now,
                     results=results,
+                    lookback_days=config["duplicate_lookback_days"],
                     visibility_check=partial(KRIDeadlineService._can_read, db, user_id=breach_owner_id, kri_id=kri.id),
-                )
+                ):
+                    created_any = True
             else:
                 logger.info("Skipping deadline duplicate guard for KRI %s — no owner assigned", kri.id)
 
             for rm in risk_managers:
                 if rm.id == owner_id:
                     continue
-                if not await can_read_kri_id(db, rm, kri.id):
-                    continue
-                await KRIDeadlineService._execute_kri_notification(
+                if await KRIDeadlineService._execute_kri_notification(
                     db,
                     user_id=rm.id,
                     kri_id=kri.id,
                     plan=plan,
                     now=now,
                     results=results,
+                    lookback_days=config["duplicate_lookback_days"],
                     visibility_check=partial(can_read_kri_id, db, rm, kri.id),
-                )
+                ):
+                    created_any = True
 
-            increment_deadline_results(results, "breached")
+            if created_any:
+                increment_deadline_results(results, "breached")
             return
 
         owner_id = kri.risk.owner_id if kri.risk else None
@@ -343,6 +337,7 @@ class KRIDeadlineService:
         lookback_days: int = 7,
         now: datetime | None = None,
         message_contains: str | None = None,
+        user_id: int | None = None,
     ) -> bool:
         """Return whether a matching KRI notification was sent recently."""
         return await has_recent_deadline_notification(
@@ -353,6 +348,7 @@ class KRIDeadlineService:
             lookback_days=lookback_days,
             now=now or utc_now(),
             message_contains=message_contains,
+            user_id=user_id,
         )
 
     @staticmethod

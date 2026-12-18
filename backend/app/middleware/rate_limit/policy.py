@@ -12,6 +12,7 @@ DEFAULT_RATE_LIMIT_BUCKET = "default"
 DEFAULT_RATE_LIMIT_RULES: dict[str, RateLimitRule] = {
     "/api/v1/auth/config": (60, 60),
     "/api/v1/auth/login": (5, 60),
+    "/api/v1/auth/local": (30, 60),
     "/api/v1/auth/sso": (10, 60),
     "/api/v1/auth/demo-login": (10, 60),
     "/api/v1/auth/refresh": (10, 60),

@@ -25,6 +25,7 @@ let refreshInFlight: {
 } | null = null;
 let lastRefreshFailureAt = 0;
 let lastRefreshFailureGeneration: number | null = null;
+let lastRefreshFailureError: Error | null = null;
 const REFRESH_FAILURE_COOLDOWN_MS = 1_000;
 
 type CurrentUser = Awaited<ReturnType<typeof authApi.getCurrentUser>>;
@@ -297,12 +298,24 @@ async function runBootstrapAuthSession(initialOwner: SessionOwnershipSnapshot): 
     }
 
     const refreshedToken = await trySilentSessionRefresh(owner);
-    if (!isSessionOwnershipCurrent(owner)) {
-        return { token: null, user: null };
-    }
     if (!refreshedToken) {
+        if (!isSessionOwnershipCurrent(owner)) {
+            return { token: null, user: null };
+        }
         clearBootstrapSessionIfOwned(owner);
         return { token: null, user: null };
+    }
+    const refreshedSnapshot = getSessionSnapshot();
+    if (refreshedSnapshot.token !== refreshedToken) {
+        return { token: null, user: null };
+    }
+    owner = getSessionOwnershipSnapshot();
+    if (refreshedSnapshot.user) {
+        if (isExplicitLogoutSuppressed()) {
+            clearBootstrapSessionIfOwned(owner);
+            return { token: null, user: null };
+        }
+        return { token: refreshedToken, user: refreshedSnapshot.user };
     }
 
     const user = await authApi.getCurrentUser(refreshedToken);
@@ -346,6 +359,9 @@ export async function trySilentSessionRefresh(
         && lastRefreshFailureAt > 0
         && Date.now() - lastRefreshFailureAt < REFRESH_FAILURE_COOLDOWN_MS
     ) {
+        if (lastRefreshFailureError !== null && isAuthUnavailableError(lastRefreshFailureError)) {
+            throw lastRefreshFailureError;
+        }
         return null;
     }
 
@@ -389,6 +405,11 @@ async function runSilentSessionRefreshAttempt(owner: SessionOwnershipSnapshot): 
                 return null;
             }
             if (isAuthUnavailableError(error)) {
+                if (!isExplicitLogoutSuppressed()) {
+                    lastRefreshFailureAt = Date.now();
+                    lastRefreshFailureGeneration = owner.generation;
+                    lastRefreshFailureError = error instanceof Error ? error : null;
+                }
                 throw error;
             }
             clearRefreshSessionHint();
@@ -403,6 +424,7 @@ async function runSilentSessionRefreshAttempt(owner: SessionOwnershipSnapshot): 
         }
         lastRefreshFailureAt = 0;
         lastRefreshFailureGeneration = null;
+        lastRefreshFailureError = null;
         setAuthenticatedSession(refreshResponse.user, refreshResponse.access_token);
         return refreshResponse.access_token;
     }
@@ -410,6 +432,7 @@ async function runSilentSessionRefreshAttempt(owner: SessionOwnershipSnapshot): 
     if (!isExplicitLogoutSuppressed()) {
         lastRefreshFailureAt = Date.now();
         lastRefreshFailureGeneration = owner.generation;
+        lastRefreshFailureError = null;
     }
     return null;
 }
@@ -427,4 +450,5 @@ export function __resetSilentSessionRefreshForTests(): void {
     refreshInFlight = null;
     lastRefreshFailureAt = 0;
     lastRefreshFailureGeneration = null;
+    lastRefreshFailureError = null;
 }

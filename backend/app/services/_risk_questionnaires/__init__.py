@@ -103,6 +103,9 @@ from .workflow import (
 from .workflow import (
     submit_questionnaire_for_user as submit_questionnaire_for_user,
 )
+from .workflow import (
+    sync_open_questionnaire_owner as sync_open_questionnaire_owner,
+)
 
 # Caller-facing names are declared once; internal implementation files may move.
 CALLER_EXPORTS = {
@@ -140,6 +143,7 @@ CALLER_EXPORTS = {
     "send_questionnaire_for_risk": ("service", "send_adapter"),
     "submit_questionnaire_for_user": ("service",),
     "submit_questionnaire_detail": ("service", "endpoint"),
+    "sync_open_questionnaire_owner": ("service",),
     "validate_submit_answers": ("service",),
 }
 

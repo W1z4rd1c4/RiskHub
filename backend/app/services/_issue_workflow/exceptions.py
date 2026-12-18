@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.activity_logger import build_change_set
@@ -12,7 +13,7 @@ from app.core.audit.issue import (
     issue_status_changed,
 )
 from app.core.datetime_utils import coerce_utc, utc_now
-from app.core.exceptions import AuthorizationError, ValidationError
+from app.core.exceptions import AuthorizationError, NotFoundError, ValidationError
 from app.models import Issue, IssueException, User
 from app.models.issue import IssueExceptionStatus, IssueStatus
 
@@ -67,6 +68,34 @@ async def approve_exception(
     expires_at: datetime,
     actor: User,
 ) -> IssueException:
+    # Serialize concurrent exception approvals per issue and reload fresh state under lock.
+    locked_issue = (
+        await db.execute(
+            select(Issue)
+            .where(Issue.id == issue.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if locked_issue is None:
+        raise NotFoundError("Issue not found")
+    issue = locked_issue
+
+    locked_exception = (
+        await db.execute(
+            select(IssueException)
+            .where(
+                IssueException.id == exception.id,
+                IssueException.issue_id == issue.id,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if locked_exception is None:
+        raise NotFoundError("Requested exception not found")
+    exception = locked_exception
+
     ensure_issue_not_closed(issue, "approve an exception for")
 
     if exception.status != IssueExceptionStatus.requested.value:
@@ -81,6 +110,46 @@ async def approve_exception(
     now = utc_now()
     if coerced_expires_at <= now:
         raise ValidationError("expires_at must be in the future")
+
+    existing_approved = (
+        await db.execute(
+            select(IssueException)
+            .where(
+                IssueException.issue_id == issue.id,
+                IssueException.status == IssueExceptionStatus.approved.value,
+            )
+            .order_by(IssueException.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().all()
+    expired_prior = False
+    for existing in existing_approved:
+        if existing.id == exception.id:
+            continue
+        existing_expires = coerce_utc(existing.expires_at)
+        if existing_expires is not None and existing_expires <= now:
+            existing.status = IssueExceptionStatus.expired
+            db.add(existing)
+            await issue_exception_status_changed(
+                db,
+                actor=actor,
+                issue=issue,
+                exception=existing,
+                changes={
+                    "status": {
+                        "old": IssueExceptionStatus.approved.value,
+                        "new": IssueExceptionStatus.expired.value,
+                    }
+                },
+                description=f"Expired prior exception for issue {issue.title}",
+            )
+            expired_prior = True
+        else:
+            _conflict("Issue already has an active approved exception")
+    if expired_prior:
+        await db.flush()
+
     updates = {
         "status": IssueExceptionStatus.approved.value,
         "approved_by_id": actor.id,

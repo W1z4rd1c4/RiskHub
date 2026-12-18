@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import process as audit_process
-from app.models import User
+from app.core.exceptions import NotFoundError, ValidationError
+from app.models import Department, User
 from app.schemas.process import ProcessCreate, ProcessRead, ProcessUpdate
 from app.services._governed_mutations import (
     assert_no_pending_process_mutation,
@@ -13,6 +15,7 @@ from app.services._governed_mutations import (
     submit_process_creation_if_required,
     submit_process_mutation_if_required,
 )
+from app.services._process_owner_lock import acquire_process_owner_identity_locks
 from app.services.transaction_boundary import commit_service_boundary
 
 from .lifecycle_adapters import (
@@ -26,6 +29,7 @@ from .policy import (
     assert_process_ordinary_mutation_allowed,
     assert_process_readable,
     assert_process_update_allowed,
+    can_read_process_record,
     load_process,
 )
 from .process_apply import apply_process_archive, apply_process_create, apply_process_edit
@@ -105,14 +109,40 @@ async def update_process_detail(
     if not updates:
         return await serialize_process_detail_with_derived(db, process, current_user=current_user)
 
+    expected_owner_id = process.process_owner_user_id
+    expected_owning_department_id = process.owning_department_id
     proposed_owner_id = (
-        int(updates["process_owner_user_id"]) if "process_owner_user_id" in updates else process.process_owner_user_id
+        int(updates["process_owner_user_id"]) if "process_owner_user_id" in updates else expected_owner_id
     )
+    # Canonical lock hierarchy: identity locks -> Department FOR UPDATE -> Process FOR UPDATE -> Asset FOR UPDATE.
+    await acquire_process_owner_identity_locks(
+        db,
+        user_ids=(expected_owner_id, proposed_owner_id),
+    )
+    locked_departments: dict[int, Department] = {}
+    if "owning_department_id" in updates:
+        target_dept_id = int(updates["owning_department_id"])
+        dept_ids = sorted(
+            {dept_id for dept_id in (expected_owning_department_id, target_dept_id) if dept_id is not None}
+        )
+        if dept_ids:
+            locked_dept_rows = (
+                await db.execute(
+                    select(Department)
+                    .where(Department.id.in_(dept_ids))
+                    .order_by(Department.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalars().all()
+            locked_departments = {dept.id: dept for dept in locked_dept_rows}
+
     process = await assert_process_ordinary_mutation_allowed(
         db,
         process_id=process_id,
         current_user=current_user,
-        additional_owner_user_ids=(proposed_owner_id,),
+        expected_owner_user_id=expected_owner_id,
+        expected_owning_department_id=expected_owning_department_id,
     )
 
     changed_fields = audit_process.process_update_changes(process, updates)
@@ -132,10 +162,10 @@ async def update_process_detail(
         )
     new_department = None
     if "owning_department_id" in updates:
-        new_department = await assert_active_owning_department(
-            db,
-            department_id=int(updates["owning_department_id"]),
-        )
+        target_dept_id = int(updates["owning_department_id"])
+        new_department = locked_departments.get(target_dept_id)
+        if new_department is None or not new_department.is_active:
+            raise ValidationError("Owning department must be active")
 
     queued = await submit_process_mutation_if_required(
         db=db,
@@ -180,6 +210,8 @@ async def archive_process_detail(
         current_user=current_user,
         restore=False,
     )
+    if not can_read_process_record(current_user, process):
+        raise NotFoundError("Process not found")
     await assert_no_pending_process_mutation(db, process_id=process.id)
     queued = await submit_process_archive_if_required(
         db=db,
@@ -209,6 +241,8 @@ async def restore_process_detail(
         current_user=current_user,
         restore=True,
     )
+    if not can_read_process_record(current_user, process):
+        raise NotFoundError("Process not found")
     await assert_no_pending_process_mutation(db, process_id=process.id)
     downstream_assets = await load_process_downstream_assets_for_update(db, process_id=process.id)
     changes = audit_process.process_restore_changes(process)

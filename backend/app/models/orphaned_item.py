@@ -37,6 +37,14 @@ class OrphanedItem(Base):
             sqlite_where=text("status = 'pending' AND responsibility_role IS NOT NULL"),
             postgresql_where=text("status = 'pending' AND responsibility_role IS NOT NULL"),
         ),
+        Index(
+            "uq_orphaned_items_pending_item_null_role",
+            "item_type",
+            "item_id",
+            unique=True,
+            sqlite_where=text("status = 'pending' AND responsibility_role IS NULL"),
+            postgresql_where=text("status = 'pending' AND responsibility_role IS NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

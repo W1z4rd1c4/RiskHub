@@ -217,6 +217,8 @@ async def capture_current_quarter_snapshot(
     department_ids: Optional[list[int]] = None,
     captured_by_user_id: Optional[int] = None,
     notes: Optional[str] = None,
+    *,
+    now: datetime | None = None,
 ) -> QuarterlyMetricSnapshot:
     """
     Capture a snapshot for the current quarter.
@@ -226,13 +228,14 @@ async def capture_current_quarter_snapshot(
         department_ids: Optional department IDs for scoped capture
         captured_by_user_id: Optional user ID who triggered capture
         notes: Optional notes
+        now: Optional shared capture timestamp to ensure consistent quarter assignment
 
     Returns:
         Created snapshot
     """
-    now = utc_now()
+    snapshot_now = coerce_utc(now) or utc_now()
     snapshot_context = build_current_quarter_snapshot_context(
-        now=now,
+        now=snapshot_now,
         department_ids=department_ids,
         notes=notes,
     )
@@ -255,6 +258,7 @@ async def capture_current_quarter_snapshot(
         snapshot_type=snapshot_context.snapshot_type,
         captured_by_user_id=captured_by_user_id,
         notes=notes,
+        captured_at=snapshot_now,
     )
 
 
@@ -268,11 +272,13 @@ async def capture_current_quarter_snapshots_for_committee(
 
     The returned snapshot is the global snapshot to preserve the admin endpoint response contract.
     """
+    snapshot_now = utc_now()
     global_snapshot = await capture_current_quarter_snapshot(
         db=db,
         department_ids=None,
         captured_by_user_id=captured_by_user_id,
         notes=notes,
+        now=snapshot_now,
     )
 
     department_ids = (
@@ -292,6 +298,7 @@ async def capture_current_quarter_snapshots_for_committee(
             department_ids=[department_id],
             captured_by_user_id=captured_by_user_id,
             notes=notes,
+            now=snapshot_now,
         )
 
     return global_snapshot

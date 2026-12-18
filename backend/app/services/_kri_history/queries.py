@@ -10,7 +10,13 @@ from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.kri_history import KRIValueHistory
 from app.models.risk import Risk
 from app.models.user import User
-from app.services.kri_populations import due_soon_period_end, live_clause, overdue_period_end, visible_query
+from app.services.kri_populations import (
+    due_soon_clause,
+    due_soon_period_end,
+    overdue_clause,
+    overdue_period_end,
+    visible_query,
+)
 
 from . import clock
 from .periods import (
@@ -129,13 +135,13 @@ async def get_overdue_kris(
     """
     today = clock.today()
 
-    # Fetch all ACTIVE (non-archived) KRIs with their risk relationships
+    # Fetch only overdue ACTIVE (non-archived) KRIs with risk + risk owner + reporting owner
     stmt = (
         select(KeyRiskIndicator)
         .join(Risk)
-        .where(live_clause())
+        .where(overdue_clause(today=today))
         .options(
-            selectinload(KeyRiskIndicator.risk),
+            selectinload(KeyRiskIndicator.risk).selectinload(Risk.owner),
             selectinload(KeyRiskIndicator.reporting_owner),
         )
     )
@@ -178,13 +184,13 @@ async def get_due_soon_kris(
     """
     today = clock.today()
 
-    # Fetch all ACTIVE (non-archived) KRIs with their risk relationships
+    # Fetch only due-soon ACTIVE (non-archived) KRIs with risk + risk owner + reporting owner
     stmt = (
         select(KeyRiskIndicator)
         .join(Risk)
-        .where(live_clause())
+        .where(due_soon_clause(today=today))
         .options(
-            selectinload(KeyRiskIndicator.risk),
+            selectinload(KeyRiskIndicator.risk).selectinload(Risk.owner),
             selectinload(KeyRiskIndicator.reporting_owner),
         )
     )

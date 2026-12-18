@@ -9,11 +9,11 @@ from app.models.activity_log import ActivityEntityType
 from app.services._monitoring_status import apply_control_monitoring_rows, get_control_monitoring_config
 from app.services.export_snapshot_service import ExportSnapshotService
 
-from .fetch import _fetch_controls_for_export
+from .fetch import _apply_control_executions_as_of, _fetch_controls_for_export
 from .filters import (
     _filter_rows_by_control_criteria,
     _filter_rows_by_final_scope,
-    _prefilter_department_id_for_as_of,
+    _historical_department_candidate_ids,
 )
 from .lifecycle import ExportRow, ReportExportDefinition, render_report_export_definition
 from .rehydrate import _rehydrate_department_names, _rehydrate_user_names
@@ -32,8 +32,18 @@ async def _export_controls(
     monitoring_status_filter: ControlMonitoringExportStatus | None,
     search: str | None,
 ) -> StreamingResponse:
-    fetch_department_id = _prefilter_department_id_for_as_of(as_of_date, department_id)
-    models = await _fetch_controls_for_export(db, current_user=current_user, department_id=fetch_department_id)
+    extra_ids = await _historical_department_candidate_ids(
+        db,
+        entity_type=ActivityEntityType.CONTROL,
+        department_id=department_id,
+        as_of_date=as_of_date,
+    )
+    models = await _fetch_controls_for_export(
+        db,
+        current_user=current_user,
+        department_id=department_id,
+        extra_ids=extra_ids,
+    )
     candidate_risk_ids = {link.risk_id for control in models for link in control.risk_links}
     visible_linked_risk_ids = await visible_risk_ids(db, current_user, candidate_risk_ids)
     rows = [_control_to_row(control, visible_linked_risk_ids=visible_linked_risk_ids) for control in models]
@@ -85,6 +95,7 @@ async def _export_controls(
                 user_id_field="control_owner_id",
                 user_name_field="control_owner_name",
             ),
+            lambda current_rows: _apply_control_executions_as_of(db, current_rows, as_of_date),
             apply_monitoring,
             lambda current_rows: _rehydrate_department_names(
                 db,

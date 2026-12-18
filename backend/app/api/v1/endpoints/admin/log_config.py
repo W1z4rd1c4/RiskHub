@@ -57,20 +57,28 @@ async def update_log_config(
     """
     from sqlalchemy import select
 
+    from app.core.activity_logger import log_activity
+    from app.models.activity_log import ActivityAction, ActivityEntityType
     from app.models.global_config import GlobalConfig, invalidate_config_cache
 
     canonical = config.to_log_config()
     previous_runtime_config = get_active_logging_config()
     runtime_reconfigure_attempted = False
+    previous_persisted: dict[str, int] = {}
 
-    # Helper to upsert config
-    async def upsert_config(key: str, value: int, display: str, desc: str):
+    # Helper to upsert config and capture the prior persisted integer value
+    async def upsert_config(key: str, value: int, default_value: int, display: str, desc: str) -> None:
         result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == key))
         cfg = result.scalar_one_or_none()
 
         if cfg:
+            try:
+                previous_persisted[key] = int(cfg.value)
+            except (TypeError, ValueError):
+                previous_persisted[key] = default_value
             cfg.value = str(value)
         else:
+            previous_persisted[key] = default_value
             cfg = GlobalConfig(
                 key=key,
                 value=str(value),
@@ -88,12 +96,14 @@ async def update_log_config(
     await upsert_config(
         "app_log_rotation_size_mb",
         canonical.app_log_rotation_size_mb,
+        DEFAULT_LOG_ROTATION_SIZE_MB,
         "App Log Rotation Size (MB)",
         "Maximum size of each application log file before rotation in megabytes",
     )
     await upsert_config(
         "app_log_retention_count",
         canonical.app_log_retention_count,
+        DEFAULT_LOG_RETENTION_COUNT,
         "App Log Retention Count",
         "Number of backup application log files to keep after rotation",
     )
@@ -102,12 +112,14 @@ async def update_log_config(
     await upsert_config(
         "audit_log_rotation_size_mb",
         canonical.audit_log_rotation_size_mb,
+        DEFAULT_AUDIT_LOG_ROTATION_SIZE_MB,
         "Audit Log Rotation Size (MB)",
         "Maximum size of each audit log file before rotation in megabytes",
     )
     await upsert_config(
         "audit_log_retention_count",
         canonical.audit_log_retention_count,
+        DEFAULT_AUDIT_LOG_RETENTION_COUNT,
         "Audit Log Retention Count",
         "Number of backup audit log files to keep after rotation",
     )
@@ -118,6 +130,25 @@ async def update_log_config(
         await db.rollback()
         raise
 
+    audit_changes = {
+        "app_log_rotation_size_mb": {
+            "old": previous_persisted["app_log_rotation_size_mb"],
+            "new": canonical.app_log_rotation_size_mb,
+        },
+        "app_log_retention_count": {
+            "old": previous_persisted["app_log_retention_count"],
+            "new": canonical.app_log_retention_count,
+        },
+        "audit_log_rotation_size_mb": {
+            "old": previous_persisted["audit_log_rotation_size_mb"],
+            "new": canonical.audit_log_rotation_size_mb,
+        },
+        "audit_log_retention_count": {
+            "old": previous_persisted["audit_log_retention_count"],
+            "new": canonical.audit_log_retention_count,
+        },
+    }
+
     try:
         runtime_reconfigure_attempted = True
         reconfigure_log_rotation(
@@ -125,6 +156,18 @@ async def update_log_config(
             app_retention_count=canonical.app_log_retention_count,
             audit_rotation_size_mb=canonical.audit_log_rotation_size_mb,
             audit_retention_count=canonical.audit_log_retention_count,
+        )
+        await log_activity(
+            db,
+            entity_type=ActivityEntityType.CONFIG,
+            entity_id=0,
+            entity_name="Log Rotation Config",
+            safe_entity_label="Log Rotation Config",
+            action=ActivityAction.UPDATE,
+            actor=admin_user,
+            department_id=None,
+            changes=audit_changes,
+            description="Updated log rotation configuration",
         )
         await commit_service_transaction(db)
     except Exception:

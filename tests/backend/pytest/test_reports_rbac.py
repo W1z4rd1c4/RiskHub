@@ -310,6 +310,8 @@ class TestReportMonitoringExports:
         db_session: AsyncSession,
         test_risk: Risk,
     ):
+        pre_cutoff = datetime(2026, 3, 1, tzinfo=UTC)
+        test_risk.created_at = pre_cutoff
         due_soon_kri = KeyRiskIndicator(
             risk_id=test_risk.id,
             metric_name="Due Soon Export KRI",
@@ -321,6 +323,7 @@ class TestReportMonitoringExports:
             frequency="quarterly",
             last_period_end=None,
             is_archived=False,
+            created_at=pre_cutoff,
         )
         reported_kri = KeyRiskIndicator(
             risk_id=test_risk.id,
@@ -333,6 +336,7 @@ class TestReportMonitoringExports:
             frequency="quarterly",
             last_period_end=date(2026, 3, 31),
             is_archived=False,
+            created_at=pre_cutoff,
         )
         db_session.add_all([due_soon_kri, reported_kri])
         await db_session.commit()
@@ -523,6 +527,7 @@ class TestUnifiedExportEndpoints:
             net_probability=2,
             net_impact=2,
             status="active",
+            created_at=datetime.now(UTC) - timedelta(days=5),
         )
         db_session.add(risk)
         await db_session.flush()
@@ -996,6 +1001,8 @@ class TestUnifiedExportEndpoints:
         db_session: AsyncSession,
         test_risk: Risk,
     ):
+        pre_cutoff = datetime(2025, 10, 1, tzinfo=UTC)
+        test_risk.created_at = pre_cutoff
         kri = KeyRiskIndicator(
             risk_id=test_risk.id,
             metric_name="Latest Period Export KRI",
@@ -1006,6 +1013,7 @@ class TestUnifiedExportEndpoints:
             upper_limit=100.0,
             frequency="quarterly",
             is_archived=False,
+            created_at=pre_cutoff,
         )
         db_session.add(kri)
         await db_session.flush()
@@ -1069,6 +1077,7 @@ class TestUnifiedExportEndpoints:
             net_probability=2,
             net_impact=2,
             status="active",
+            created_at=datetime.now(UTC) - timedelta(days=5),
         )
         db_session.add(risk)
         await db_session.flush()
@@ -1125,6 +1134,7 @@ class TestUnifiedExportEndpoints:
             status="active",
 
             is_archived=True,
+            created_at=datetime.now(UTC) - timedelta(days=5),
         )
         db_session.add(risk)
         await db_session.flush()
@@ -1218,6 +1228,7 @@ class TestUnifiedExportEndpoints:
             is_significant_vendor=False,
             has_alternative_providers=True,
             is_archived=True,
+            created_at=datetime.now(UTC) - timedelta(days=5),
         )
         db_session.add(vendor)
         await db_session.flush()
@@ -1275,6 +1286,7 @@ class TestUnifiedExportEndpoints:
             replaceability="easily_substitutable",
             data_sensitivity="low",
             has_alternative_providers=True,
+            created_at=datetime.now(UTC) - timedelta(days=5),
         )
         db_session.add(vendor)
         await db_session.flush()
@@ -1358,6 +1370,7 @@ class TestUnifiedExportEndpoints:
             net_probability=2,
             net_impact=2,
             status="active",
+            created_at=datetime.now(UTC) - timedelta(days=5),
         )
         db_session.add(risk)
         await db_session.flush()
@@ -1420,6 +1433,8 @@ class TestUnifiedExportEndpoints:
         db_session.add_all([old_owner, new_owner])
         await db_session.flush()
 
+        pre_cutoff = datetime.now(UTC) - timedelta(days=5)
+        test_risk.created_at = pre_cutoff
         kri = KeyRiskIndicator(
             risk_id=test_risk.id,
             metric_name="As-Of KRI Replay",
@@ -1430,6 +1445,7 @@ class TestUnifiedExportEndpoints:
             upper_limit=20.0,
             reporting_owner_id=new_owner.id,
             is_archived=False,
+            created_at=pre_cutoff,
         )
         db_session.add(kri)
         await db_session.flush()

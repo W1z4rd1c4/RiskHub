@@ -95,6 +95,7 @@ async def fetch_committee_core(
     db: AsyncSession,
     *,
     dept_ids: list[int] | None,
+    include_recent_activity: bool = True,
 ):
     thirty_days_ago = utc_now() - timedelta(days=30)
     risk_level_ranges = await get_configured_risk_level_ranges(db)
@@ -132,15 +133,18 @@ async def fetch_committee_core(
         .all()
     )
 
-    recent_activity_query = (
-        select(ActivityLog)
-        .where(ActivityLog.created_at >= thirty_days_ago)
-        .where(ActivityLog.action.in_(["create", "delete", "archive", "approve", "reject"]))
-        .order_by(ActivityLog.created_at.desc())
-        .limit(DASHBOARD_RECENT_ACTIVITY)
-    )
-    recent_activity_query = _apply_scope(recent_activity_query, ActivityLog.department_id, dept_ids)
-    recent_activity = (await db.execute(recent_activity_query)).scalars().all()
+    if include_recent_activity:
+        recent_activity_query = (
+            select(ActivityLog)
+            .where(ActivityLog.created_at >= thirty_days_ago)
+            .where(ActivityLog.action.in_(["create", "delete", "archive", "approve", "reject"]))
+            .order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
+            .limit(DASHBOARD_RECENT_ACTIVITY)
+        )
+        recent_activity_query = _apply_scope(recent_activity_query, ActivityLog.department_id, dept_ids)
+        recent_activity = (await db.execute(recent_activity_query)).scalars().all()
+    else:
+        recent_activity = []
 
     dept_exposure_query = (
         select(

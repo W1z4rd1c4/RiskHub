@@ -60,7 +60,7 @@ async def find_open_questionnaire_for_risk(db: AsyncSession, risk_id: int) -> Ri
 
 
 async def questionnaire_inbox_query(db: AsyncSession, current_user: User) -> Select[RiskQuestionnaire]:
-    owner_clause = RiskQuestionnaire.assigned_to_user_id == current_user.id
+    owner_clause = Risk.owner_id == current_user.id
     role_name = getattr(getattr(current_user, "role", None), "name", None)
     action_clause = owner_clause
     if role_name == RoleType.DEPARTMENT_HEAD and current_user.department_id is not None:
@@ -70,6 +70,7 @@ async def questionnaire_inbox_query(db: AsyncSession, current_user: User) -> Sel
         select(RiskQuestionnaire)
         .join(Risk, Risk.id == RiskQuestionnaire.risk_id)
         .where(
+            Risk.live(),
             RiskQuestionnaire.status.in_(OPEN_QUESTIONNAIRE_STATUSES),
             action_clause,
         )

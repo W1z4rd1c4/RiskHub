@@ -287,3 +287,13 @@ class IssueException(Base):
     issue: Mapped["Issue"] = relationship("Issue", back_populates="exceptions", lazy="selectin")
     requested_by: Mapped["User | None"] = relationship("User", foreign_keys=[requested_by_id], lazy="selectin")
     approved_by: Mapped["User | None"] = relationship("User", foreign_keys=[approved_by_id], lazy="selectin")
+
+    __table_args__ = (
+        Index(
+            "uq_issue_exceptions_active_approved",
+            "issue_id",
+            unique=True,
+            sqlite_where=text("status = 'approved'"),
+            postgresql_where=text("status = 'approved'"),
+        ),
+    )

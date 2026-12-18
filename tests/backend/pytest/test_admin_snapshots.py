@@ -34,7 +34,6 @@ def test_current_quarter_snapshot_context_preserves_storage_rules():
 
     global_context = build_current_quarter_snapshot_context(now=now, department_ids=None, notes=None)
     scoped_context = build_current_quarter_snapshot_context(now=now, department_ids=[42], notes="manual")
-    multi_dept_context = build_current_quarter_snapshot_context(now=now, department_ids=[42, 43], notes=None)
 
     assert global_context.quarter_label == "2026-Q2"
     assert global_context.year == 2026
@@ -43,7 +42,11 @@ def test_current_quarter_snapshot_context_preserves_storage_rules():
     assert global_context.snapshot_type == SnapshotType.QUARTER_END
     assert scoped_context.department_id == 42
     assert scoped_context.snapshot_type == SnapshotType.MANUAL
-    assert multi_dept_context.department_id is None
+
+    with pytest.raises(ValueError, match="single department id"):
+        build_current_quarter_snapshot_context(now=now, department_ids=[], notes=None)
+    with pytest.raises(ValueError, match="single department id"):
+        build_current_quarter_snapshot_context(now=now, department_ids=[42, 43], notes=None)
 
 
 @pytest.mark.asyncio

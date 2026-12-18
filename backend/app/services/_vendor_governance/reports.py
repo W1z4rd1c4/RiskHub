@@ -1,6 +1,27 @@
 from __future__ import annotations
 
-from app.services._ict_register_reference.vendor_values import vendor_regulatory_value
+import logging
+
+from app.services._ict_register_reference.vendor_values import (
+    vendor_controlled_value_code,
+    vendor_regulatory_value,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def _safe_replaceability_regulatory_value(value: str | None) -> str:
+    if not value:
+        return ""
+    try:
+        canonical = vendor_controlled_value_code("replaceability", value)
+        return vendor_regulatory_value("replaceability", canonical)
+    except ValueError:
+        logger.warning(
+            "Cleared unsupported legacy Vendor replaceability value in DORA register export: value=%r",
+            value,
+        )
+        return ""
 
 
 def annual_report_rows(report) -> tuple[list[str], list[list[object]]]:
@@ -82,7 +103,7 @@ def dora_register_rows(rows) -> tuple[list[str], list[list[object]]]:
                 row.department_name or "",
                 row.process,
                 row.subprocess or "",
-                (vendor_regulatory_value("replaceability", row.replaceability) if row.replaceability else ""),
+                _safe_replaceability_regulatory_value(row.replaceability),
                 bool(row.has_alternative_providers),
             ]
         )

@@ -13,6 +13,7 @@ class LoginAttemptState:
     failed_attempts: int = 0
     locked_until: float = 0.0
     last_attempt: float = 0.0
+    window_started_at: float = 0.0
 
 
 class AccountLockoutBackend(Protocol):
@@ -74,7 +75,7 @@ class InMemoryAccountLockoutBackend(AccountLockoutBackend):
 
         now = time.time()
         if state.locked_until > now:
-            return True, int(state.locked_until - now)
+            return True, max(1, int(state.locked_until - now))
         return False, 0
 
     async def record_failed_attempt(self, identifier: str) -> Tuple[bool, int]:
@@ -83,8 +84,20 @@ class InMemoryAccountLockoutBackend(AccountLockoutBackend):
         self.accounts[key] = state
 
         now = time.time()
-        if state.last_attempt and (now - state.last_attempt) > self.attempt_window_seconds:
+        # Match Redis Lua: if already locked, do not extend the lock or increment fail count.
+        if state.locked_until > now:
+            return True, max(1, int(state.locked_until - now))
+
+        if state.locked_until > 0:
+            state.locked_until = 0.0
             state.failed_attempts = 0
+            state.window_started_at = 0.0
+
+        # Match Redis fixed-window semantics (EXPIRE set on count == 1).
+        window_anchor = state.window_started_at or state.last_attempt
+        if state.failed_attempts == 0 or (window_anchor and (now - window_anchor) >= self.attempt_window_seconds):
+            state.failed_attempts = 0
+            state.window_started_at = now
 
         state.failed_attempts += 1
         state.last_attempt = now

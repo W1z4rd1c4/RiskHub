@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import errno
 import json
+import os
 import secrets
 from dataclasses import dataclass
 from uuid import uuid4
@@ -23,7 +26,14 @@ from app.services._identity_authority_lock import lock_identity_transition
 from app.services.identity_installation import validate_installation_binding
 
 from .artifacts import grant_active, issue_grant, revoke_grants, secret_digest
-from .bootstrap_files import BootstrapFileError, publish_handoff, remove_verified_handoff, validate_destination
+from .bootstrap_files import (
+    BootstrapFileError,
+    destination,
+    publish_handoff,
+    read_at,
+    remove_verified_handoff,
+    validate_destination,
+)
 from .common import (
     NativeContext,
     atomic_local_work,
@@ -236,11 +246,90 @@ async def bootstrap_status(db: AsyncSession, ctx: NativeContext) -> dict:
     return result
 
 
+def _verify_published_handoff(path: str, expected: dict) -> bool:
+    with destination(path) as (directory, name):
+        existing = read_at(directory, name)
+        if existing is None or existing != expected:
+            return False
+        os.fsync(directory)
+        return True
+
+
+async def _publish_handoff_idempotent(handoff_path: str, envelope: dict) -> None:
+    """Publish handoff off the event loop, treating identical concurrent EEXIST idempotently."""
+    try:
+        await asyncio.to_thread(publish_handoff, handoff_path, envelope)
+    except (FileExistsError, BootstrapFileError, OSError) as exc:
+        is_eexist = (
+            isinstance(exc, FileExistsError)
+            or (isinstance(exc, OSError) and exc.errno == errno.EEXIST)
+            or (isinstance(exc, BootstrapFileError) and str(exc) == "Handoff path cannot be opened safely")
+        )
+        if not is_eexist:
+            raise
+        try:
+            matched = await asyncio.to_thread(_verify_published_handoff, handoff_path, envelope)
+        except (BootstrapFileError, OSError):
+            matched = False
+        if not matched:
+            raise
+
+
+async def _finalize_pending_delivery(
+    db: AsyncSession,
+    ctx: NativeContext,
+    *,
+    slot: str,
+    user_id: int,
+    delivery_id: str,
+) -> None:
+    """Short TX #2: re-lock target, delivery, and grant; verify active state; mark delivered."""
+    async with atomic_local_work(db):
+        await _guard(db, ctx)
+        user = await lock_identity_transition(db, user_id=user_id, settings=ctx.settings)
+        target = await db.get(
+            LocalBootstrapTarget, (ctx.installation_id, slot), populate_existing=True, with_for_update=True
+        )
+        if target is None:
+            raise ConflictError("Bootstrap target is unavailable")
+        if target.completed_at is not None or user.local_enrollment_state == "password_set":
+            await db.rollback()
+            return
+        _pending(target, user)
+        if target.delivery_id != delivery_id:
+            raise ConflictError("Bootstrap delivery changed concurrently")
+        delivery = await db.get(
+            LocalAuthDelivery, delivery_id, populate_existing=True, with_for_update=True
+        )
+        if delivery is None:
+            raise BootstrapFileError("Bootstrap delivery is unavailable")
+        if delivery.status == "bootstrap_delivered":
+            await db.rollback()
+            return
+        if delivery.status != "bootstrap_pending":
+            raise ConflictError("Bootstrap delivery state changed concurrently")
+        grant = (
+            await db.get(LocalAuthGrant, delivery.grant_id, populate_existing=True, with_for_update=True)
+            if delivery.grant_id
+            else None
+        )
+        if grant is None or grant.purpose != "invite" or not grant_active(grant, user, ctx.installation_id):
+            raise BootstrapFileError("Grant is unavailable; explicit pending reissue is required")
+        delivery.status, delivery.sent_at, delivery.ciphertext = "bootstrap_delivered", utc_now(), None
+        await audit_local(db, user, "local_bootstrap_handoff_completed", evidence={"delivery_id": delivery.id})
+        await commit_local(db, "bootstrap_handoff")
+
+
 async def _deliver_pending(db: AsyncSession, ctx: NativeContext) -> dict:
     failed = []
     identities = [(target.slot, target.user_id) for target in await _targets(db, ctx)]
     for slot, user_id in identities:
         try:
+            handoff_path: str | None = None
+            delivery_id: str | None = None
+            envelope: dict | None = None
+
+            # Short TX #1: validate, decrypt envelope, then release advisory/row locks before disk I/O.
             async with atomic_local_work(db):
                 await _guard(db, ctx)
                 user = await lock_identity_transition(db, user_id=user_id, settings=ctx.settings)
@@ -262,10 +351,37 @@ async def _deliver_pending(db: AsyncSession, ctx: NativeContext) -> dict:
                 if delivery.status == "bootstrap_delivered":
                     await db.rollback()
                     continue
-                publish_handoff(target.handoff_path, await _pending_envelope(db, ctx, user, delivery))
-                delivery.status, delivery.sent_at, delivery.ciphertext = "bootstrap_delivered", utc_now(), None
-                await audit_local(db, user, "local_bootstrap_handoff_completed", evidence={"delivery_id": delivery.id})
-                await commit_local(db, "bootstrap_handoff")
+                envelope = await _pending_envelope(db, ctx, user, delivery)
+                handoff_path = target.handoff_path
+                delivery_id = delivery.id
+                await db.rollback()
+
+            if handoff_path is None or delivery_id is None or envelope is None:
+                continue
+
+            # Perform blocking handoff filesystem I/O off the event loop and outside any DB transaction.
+            await _publish_handoff_idempotent(handoff_path, envelope)
+
+            # Short TX #2: re-lock, verify target/delivery/grant unchanged, mark delivered, audit, and commit.
+            try:
+                await _finalize_pending_delivery(
+                    db,
+                    ctx,
+                    slot=slot,
+                    user_id=user_id,
+                    delivery_id=delivery_id,
+                )
+            except (ConflictError, BootstrapFileError):
+                expected_envelope = envelope
+
+                def _matches_written(existing: dict) -> bool:
+                    return existing == expected_envelope
+
+                try:
+                    await asyncio.to_thread(remove_verified_handoff, handoff_path, _matches_written)
+                except (BootstrapFileError, OSError):
+                    pass
+                raise
         except (BootstrapFileError, OSError):
             failed.append(slot)
     result = await bootstrap_status(db, ctx)

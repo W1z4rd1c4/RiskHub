@@ -156,8 +156,26 @@ async def fix_orphan_mappings(
             kris_fixed += 1
 
     if not payload.dry_run:
+        batch_orphan_ids = sorted(plan.request.orphan_id for plan in plans)
+        item_type_rank = {"risk": 0, "kri": 1, "control": 2}
+        ordered_plans = sorted(
+            plans,
+            key=lambda plan: (
+                item_type_rank.get(plan.item_type, len(item_type_rank)),
+                plan.item_type,
+                plan.item_id,
+                plan.request.orphan_id,
+            ),
+        )
         try:
-            for plan in plans:
+            if batch_orphan_ids:
+                await db.execute(
+                    select(OrphanedItem.id)
+                    .where(OrphanedItem.id.in_(batch_orphan_ids))
+                    .order_by(OrphanedItem.id)
+                    .with_for_update()
+                )
+            for plan in ordered_plans:
                 await resolve_orphan_record(
                     db=db,
                     orphan_id=plan.request.orphan_id,

@@ -92,6 +92,7 @@ async def apply_risk_update_directly(
     current_user: User,
 ) -> EntityMutationOutcome:
     try:
+        previous_owner_id = getattr(risk, "owner_id", None)
         extra_changes = risk_score_change_set(risk, update_data)
         changes = risk_update_changes(risk, update_data, extra_changes=extra_changes)
 
@@ -102,6 +103,19 @@ async def apply_risk_update_directly(
 
         risk.gross_score = risk.gross_probability * risk.gross_impact
         risk.net_score = risk.net_probability * risk.net_impact
+
+        new_owner_id = getattr(risk, "owner_id", None)
+        risk_id = getattr(risk, "id", None)
+        if (
+            "owner_id" in update_data
+            and new_owner_id != previous_owner_id
+            and new_owner_id is not None
+            and risk_id is not None
+            and isinstance(db, AsyncSession)
+        ):
+            from app.services._risk_questionnaires import sync_open_questionnaire_owner
+
+            await sync_open_questionnaire_owner(db, risk_id=risk_id, new_owner_id=new_owner_id)
 
         await risk_updated(
             db,

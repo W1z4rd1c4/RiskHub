@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 from datetime import datetime, timedelta
 from uuid import uuid4
@@ -13,10 +15,14 @@ from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.logging import get_logger
 from app.core.scheduler_registry import SCHEDULER_RUNTIME_JOB_NAME
 from app.core.scheduler_runtime import runtime_state
-from app.models import OutboxEvent
+from app.models import LocalAuthDelivery, LocalAuthGrant, OutboxEvent, User
 from app.models.scheduler_job_run import SchedulerJobRun
 from app.services.outbox.errors import FatalOutboxError, RetryableOutboxError
-from app.services.outbox.payloads import ValidationError, get_outbox_payload_model
+from app.services.outbox.payloads import (
+    LocalAuthDeliveryPayload,
+    ValidationError,
+    get_outbox_payload_model,
+)
 from app.services.outbox.registry import OUTBOX_EVENT_HANDLERS
 from app.services.outbox.store import OUTBOX_BATCH_SIZE, OutboxService
 
@@ -25,6 +31,9 @@ logger = get_logger("outbox")
 OUTBOX_RETENTION_DAYS_ENV = "OUTBOX_RETENTION_DAYS"
 DEFAULT_OUTBOX_RETENTION_DAYS = 30
 OUTBOX_RETENTION_BATCH_SIZE = 1000
+_DEFAULT_LOCAL_AUTH_HANDLER = OUTBOX_EVENT_HANDLERS.get("local_auth.deliver")
+_POST_SMTP_FINALIZE_ATTEMPTS = 3
+_POST_SMTP_FINALIZE_RETRY_BASE_SECONDS = 0.05
 
 
 def resolve_outbox_retention_days() -> int:
@@ -199,6 +208,55 @@ async def prune_outbox_and_scheduler_runs(
     }
 
 
+async def _prepare_local_auth_delivery(
+    session: AsyncSession,
+    *,
+    delivery_id: str,
+) -> tuple[object, str, dict] | None:
+    """Validate and decrypt a local_auth delivery inside short TX #1 (no network I/O)."""
+    from app.services._local_auth import delivery as local_auth_delivery
+    from app.services.identity_installation import validate_installation_binding
+
+    settings = local_auth_delivery.get_settings()
+    row = await session.get(LocalAuthDelivery, delivery_id)
+    if row is None or row.ciphertext is None or row.sent_at is not None:
+        return None
+    user = await session.get(User, row.user_id)
+    grant = await session.get(LocalAuthGrant, row.grant_id) if row.grant_id else None
+    expires = coerce_utc(row.expires_at)
+    valid = (
+        local_auth_delivery.native_identity_selected(settings)
+        and user is not None
+        and expires is not None
+        and expires > utc_now()
+    )
+    if row.grant_id:
+        valid = (
+            valid
+            and grant is not None
+            and user is not None
+            and local_auth_delivery.grant_active(grant, user, row.installation_id)
+        )
+    if not valid:
+        row.ciphertext, row.status = None, "cancelled"
+        return None
+    try:
+        binding = await validate_installation_binding(session, settings=settings)
+        if binding.installation_id != row.installation_id:
+            raise ValueError("Delivery installation mismatch")
+        keys = local_auth_delivery.LocalKeyring.load(settings.local_auth_keyring_file)
+        plaintext = keys.decrypt(
+            "delivery",
+            row.key_id,
+            row.ciphertext,
+            [row.installation_id, str(row.user_id), row.id, row.grant_id or "notice"],
+        )
+        mail_payload = json.loads(plaintext)
+    except Exception:
+        raise RetryableOutboxError("Local identity delivery unavailable") from None
+    return settings, row.id, mail_payload
+
+
 async def dispatch_pending_outbox_events(
     sessionmaker: async_sessionmaker[AsyncSession],
     *,
@@ -232,11 +290,17 @@ async def dispatch_pending_outbox_events(
             event_type = "unknown"
             idempotency_key = None
             event_succeeded = False
+            pending_smtp: tuple[object, str, dict] | None = None
             try:
                 async with sessionmaker() as session:
                     async with session.begin():
-                        event = await session.get(OutboxEvent, event_id)
-                        if event is None or event.status != "processing":
+                        event = await session.get(
+                            OutboxEvent,
+                            event_id,
+                            populate_existing=True,
+                            with_for_update=True,
+                        )
+                        if event is None or event.status != "processing" or event.locked_by != lock_owner:
                             continue
 
                         event_type = event.event_type
@@ -248,6 +312,7 @@ async def dispatch_pending_outbox_events(
                                 session,
                                 event_id,
                                 error_message=f"Unknown outbox event type: {event.event_type}",
+                                lock_owner=lock_owner,
                             )
                             continue
 
@@ -258,18 +323,119 @@ async def dispatch_pending_outbox_events(
                                 session,
                                 event_id,
                                 error_message=f"Invalid outbox payload for {event.event_type}: {exc}",
+                                lock_owner=lock_owner,
                             )
                             continue
 
-                        await handler(session, payload)
-                        await OutboxService.mark_succeeded(session, event_id)
-                        event_succeeded = True
+                        if (
+                            event.event_type == "local_auth.deliver"
+                            and handler is _DEFAULT_LOCAL_AUTH_HANDLER
+                            and isinstance(payload, LocalAuthDeliveryPayload)
+                        ):
+                            pending_smtp = await _prepare_local_auth_delivery(
+                                session,
+                                delivery_id=payload.delivery_id,
+                            )
+                            if pending_smtp is None:
+                                await OutboxService.mark_succeeded(session, event_id)
+                                event_succeeded = True
+                        else:
+                            await handler(session, payload)
+                            await OutboxService.mark_succeeded(session, event_id)
+                            event_succeeded = True
+
+                if pending_smtp is not None:
+                    # Run external SMTP network I/O outside any open DB transaction.
+                    from app.services._local_auth import delivery as local_auth_delivery
+
+                    smtp_settings, delivery_id, mail_payload = pending_smtp
+                    try:
+                        await asyncio.to_thread(
+                            local_auth_delivery.send_smtp,
+                            smtp_settings,  # type: ignore[arg-type]
+                            delivery_id=delivery_id,
+                            payload=mail_payload,
+                        )
+                    except Exception:
+                        raise RetryableOutboxError("Local identity delivery unavailable") from None
+
+                    finalize_error: Exception | None = None
+                    for finalize_attempt in range(1, _POST_SMTP_FINALIZE_ATTEMPTS + 1):
+                        try:
+                            async with sessionmaker() as finalize_session:
+                                async with finalize_session.begin():
+                                    event = await finalize_session.get(
+                                        OutboxEvent,
+                                        event_id,
+                                        populate_existing=True,
+                                        with_for_update=True,
+                                    )
+                                    if (
+                                        event is None
+                                        or event.status != "processing"
+                                        or event.locked_by != lock_owner
+                                    ):
+                                        logger.warning(
+                                            "outbox_event_lease_lost_before_finalize",
+                                            outbox_event_id=event_id,
+                                            event_type=event_type,
+                                            delivery_id=delivery_id,
+                                            lock_owner=lock_owner,
+                                            current_status=event.status if event is not None else None,
+                                            current_lock_owner=event.locked_by if event is not None else None,
+                                        )
+                                        finalize_error = None
+                                        break
+                                    row = await finalize_session.get(
+                                        LocalAuthDelivery,
+                                        delivery_id,
+                                        populate_existing=True,
+                                        with_for_update=True,
+                                    )
+                                    if row is not None and row.sent_at is None:
+                                        row.sent_at, row.status, row.ciphertext = utc_now(), "sent", None
+                                        finalize_session.add(row)
+                                    await OutboxService.mark_succeeded(finalize_session, event_id)
+                                    event_succeeded = True
+                                    finalize_error = None
+                                    break
+                        except Exception as exc:
+                            finalize_error = exc
+                            if finalize_attempt < _POST_SMTP_FINALIZE_ATTEMPTS:
+                                logger.warning(
+                                    "outbox_post_smtp_finalize_retry",
+                                    outbox_event_id=event_id,
+                                    event_type=event_type,
+                                    delivery_id=delivery_id,
+                                    attempt=finalize_attempt,
+                                    max_attempts=_POST_SMTP_FINALIZE_ATTEMPTS,
+                                    error_message=str(exc),
+                                )
+                                await asyncio.sleep(_POST_SMTP_FINALIZE_RETRY_BASE_SECONDS * finalize_attempt)
+                    if finalize_error is not None:
+                        # SMTP already succeeded; never dead-letter delivered mail as a permanent failure.
+                        logger.error(
+                            "outbox_post_smtp_finalize_failed",
+                            error_category="post_smtp_finalize_db_error",
+                            outbox_event_id=event_id,
+                            event_type=event_type,
+                            delivery_id=delivery_id,
+                            idempotency_key=idempotency_key,
+                            error_message=str(finalize_error),
+                            exc_info=finalize_error,
+                        )
+
                 if event_succeeded:
                     processed += 1
             except RetryableOutboxError as exc:
                 async with sessionmaker() as retry_session:
                     async with retry_session.begin():
-                        await OutboxService.mark_retry(retry_session, event_id, error_message=str(exc))
+                        await OutboxService.mark_retry(
+                            retry_session,
+                            event_id,
+                            error_message=str(exc),
+                            lock_owner=lock_owner,
+                        )
                 logger.exception(
                     "outbox_event_failed",
                     error_category="retryable_handler_execution",
@@ -285,6 +451,7 @@ async def dispatch_pending_outbox_events(
                             dead_letter_session,
                             event_id,
                             error_message=str(exc),
+                            lock_owner=lock_owner,
                         )
                 logger.exception(
                     "outbox_event_failed",
@@ -301,6 +468,7 @@ async def dispatch_pending_outbox_events(
                             dead_letter_session,
                             event_id,
                             error_message=str(exc),
+                            lock_owner=lock_owner,
                         )
                 logger.exception(
                     "outbox_event_failed",

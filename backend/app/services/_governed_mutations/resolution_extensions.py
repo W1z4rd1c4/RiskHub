@@ -368,6 +368,9 @@ async def _lock_extended_resolution_suffix(
     proposal: GovernedMutationProposal,
     identity: ExtendedProcessMutationIdentity,
     additional_department_ids: tuple[int, ...] = (),
+    additional_asset_ids: tuple[int, ...] = (),
+    additional_risk_ids: tuple[int, ...] = (),
+    additional_vendor_ids: tuple[int, ...] = (),
 ) -> GovernedProcessResolutionLocks:
     """Delegate every extended terminal path to the canonical lock suffix."""
     creation_department_ids: tuple[int, ...] = ()
@@ -378,8 +381,9 @@ async def _lock_extended_resolution_suffix(
     return await lock_governed_process_resolution_suffix(
         db,
         process_ids=_impacted_process_ids(proposal),
-        asset_ids=_impacted_asset_ids(proposal),
-        vendor_ids=_impacted_vendor_ids(proposal),
+        asset_ids=(*_impacted_asset_ids(proposal), *additional_asset_ids),
+        risk_ids=additional_risk_ids,
+        vendor_ids=(*_impacted_vendor_ids(proposal), *additional_vendor_ids),
         additional_department_ids=(*additional_department_ids, *creation_department_ids),
         scenario_keys=identity.triggered_scenarios,
     )
@@ -509,16 +513,36 @@ async def approve_extended_process_mutation(
         sorted({actor.department_id for actor in actors.values() if actor.department_id is not None})
     )
     relationship_department_ids = relationship_snapshot.department_ids if relationship_snapshot is not None else ()
+    relationship_asset_ids = (
+        (relationship_snapshot.related_resource_id,)
+        if relationship_snapshot is not None and relationship_snapshot.relationship_type == "asset"
+        else ()
+    )
+    relationship_risk_ids = (
+        (relationship_snapshot.related_resource_id,)
+        if relationship_snapshot is not None and relationship_snapshot.relationship_type == "risk"
+        else ()
+    )
+    relationship_vendor_ids = (
+        (relationship_snapshot.related_resource_id,)
+        if relationship_snapshot is not None and relationship_snapshot.relationship_type == "vendor"
+        else ()
+    )
     locked_suffix = await _lock_extended_resolution_suffix(
         db,
         proposal=proposal,
         identity=identity,
         additional_department_ids=(*actor_department_ids, *relationship_department_ids),
+        additional_asset_ids=relationship_asset_ids,
+        additional_risk_ids=relationship_risk_ids,
+        additional_vendor_ids=relationship_vendor_ids,
     )
+    impacted_asset_ids = set(_impacted_asset_ids(proposal))
+    impacted_vendor_ids = set(_impacted_vendor_ids(proposal))
     processes = locked_suffix.processes
-    point_assets = list(locked_suffix.assets.values())
+    point_assets = [asset for asset_id, asset in locked_suffix.assets.items() if asset_id in impacted_asset_ids]
     point_assets_by_id = {asset.id: asset for asset in point_assets}
-    point_vendors = list(locked_suffix.vendors.values())
+    point_vendors = [vendor for vendor_id, vendor in locked_suffix.vendors.items() if vendor_id in impacted_vendor_ids]
     point_vendors_by_id = {vendor.id: vendor for vendor in point_vendors}
     primary = processes.get(identity.primary_resource_id) if identity.primary_resource_id else None
     _assert_resolver(identity, resolver, proposal=proposal, process=primary)

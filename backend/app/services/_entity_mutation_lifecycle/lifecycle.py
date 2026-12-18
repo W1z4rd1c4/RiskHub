@@ -481,6 +481,8 @@ async def restore_kri_detail(
     _ensure_department_access(kri.risk.department_id, current_user)
     if not kri.is_archived:
         raise ValidationError("KRI is not archived")
+    if kri.risk is not None and kri.risk.is_archived:
+        raise ConflictError("Cannot restore KRI of archived risk")
 
     before_data = {
         "is_archived": kri.is_archived,

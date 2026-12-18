@@ -21,15 +21,15 @@ async def get_quarter_period_metrics(
     risk_conditions = [
         Risk.created_at >= start,
         Risk.created_at < end,
-        Risk.live(),
     ]
     if dept_ids is not None:
         risk_conditions.append(Risk.department_id.in_(dept_ids))
     new_risks = await db.scalar(select(func.count(Risk.id)).where(*risk_conditions))
 
+    archived_timestamp = func.coalesce(Risk.archived_at, Risk.updated_at)
     archived_conditions = [
-        Risk.updated_at >= start,
-        Risk.updated_at < end,
+        archived_timestamp >= start,
+        archived_timestamp < end,
         Risk.archived(),
     ]
     if dept_ids is not None:
@@ -63,6 +63,7 @@ async def get_quarter_period_metrics(
     unaudited_controls_query = select(func.count(Control.id)).where(
         Control.status == ControlStatus.active.value,
         Control.live(),
+        Control.created_at < end,
         Control.id.notin_(controls_with_executions),
     )
     if dept_ids is not None:

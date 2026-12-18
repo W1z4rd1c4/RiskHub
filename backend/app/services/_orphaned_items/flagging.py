@@ -2,12 +2,21 @@ from __future__ import annotations
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.datetime_utils import utc_now
 from app.models.control import Control
 from app.models.department import Department
+from app.models.issue import (
+    Issue,
+    IssueRemediationPlan,
+    IssueRemediationStatus,
+    IssueStatus,
+)
+from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.orphaned_item import OrphanedItem
 from app.models.risk import Risk
+from app.models.risk_questionnaire import RiskQuestionnaire, RiskQuestionnaireStatus
 from app.models.threat import Threat
 from app.services._asset_owner_lock import (
     acquire_asset_owner_identity_lock,
@@ -89,6 +98,83 @@ async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedIt
         existing_pending_keys.add(key)
         created_records.append(orphan)
 
+    # Find KRIs where this user is the reporting owner
+    kris_result = await db.execute(
+        select(KeyRiskIndicator).where(KeyRiskIndicator.reporting_owner_id == user_id)
+    )
+    kris = kris_result.scalars().all()
+
+    for kri in kris:
+        key = ("kri", kri.id, None)
+        if key in existing_pending_keys:
+            continue
+        orphan = await _create_orphan(db, "kri", kri.id, user_id)
+        existing_pending_keys.add(key)
+        created_records.append(orphan)
+
+    # Unassign deactivated user from open Issues and non-completed Remediation Plans
+    open_issues = (
+        await db.execute(
+            select(Issue)
+            .where(Issue.owner_user_id == user_id, Issue.status != IssueStatus.closed)
+            .order_by(Issue.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    for issue in open_issues:
+        issue.owner_user_id = None
+
+    open_plans = (
+        await db.execute(
+            select(IssueRemediationPlan)
+            .where(
+                IssueRemediationPlan.owner_user_id == user_id,
+                IssueRemediationPlan.status != IssueRemediationStatus.completed,
+            )
+            .order_by(IssueRemediationPlan.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    for plan in open_plans:
+        plan.owner_user_id = None
+
+    # Reassign open RiskQuestionnaires to an active parent Risk owner when available
+    open_questionnaires = (
+        await db.execute(
+            select(RiskQuestionnaire)
+            .options(selectinload(RiskQuestionnaire.risk).selectinload(Risk.owner))
+            .where(
+                RiskQuestionnaire.assigned_to_user_id == user_id,
+                RiskQuestionnaire.status.in_(
+                    (RiskQuestionnaireStatus.sent, RiskQuestionnaireStatus.in_progress)
+                ),
+            )
+            .order_by(RiskQuestionnaire.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    reassigned_questionnaires = 0
+    unreassigned_questionnaires = 0
+    for questionnaire in open_questionnaires:
+        parent_risk = questionnaire.risk
+        if (
+            parent_risk is not None
+            and parent_risk.owner_id is not None
+            and parent_risk.owner_id != user_id
+            and parent_risk.owner is not None
+            and parent_risk.owner.is_active
+        ):
+            questionnaire.assigned_to_user_id = parent_risk.owner_id
+            reassigned_questionnaires += 1
+        else:
+            unreassigned_questionnaires += 1
+    if unreassigned_questionnaires:
+        logger.warning(
+            "User %s deactivation left %s open risk questionnaire(s) awaiting parent risk reassignment",
+            user_id,
+            unreassigned_questionnaires,
+        )
+
     threat_records, threat_count = await _flag_orphaned_threats(
         db,
         user_id=user_id,
@@ -121,9 +207,11 @@ async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedIt
 
     logger.info(
         f"Flagged {len(created_records)} orphaned items for user {user_id}: "
-        f"{len(risks)} risks, {len(controls)} controls, {threat_count} threats, "
-        f"{process_count} processes, {asset_count} asset responsibilities, "
-        f"{vendor_count} vendors"
+        f"{len(risks)} risks, {len(controls)} controls, {len(kris)} kris, "
+        f"{threat_count} threats, {process_count} processes, "
+        f"{asset_count} asset responsibilities, {vendor_count} vendors "
+        f"(unassigned {len(open_issues)} issues, {len(open_plans)} remediation plans; "
+        f"reassigned {reassigned_questionnaires} open questionnaires)"
     )
 
     return created_records

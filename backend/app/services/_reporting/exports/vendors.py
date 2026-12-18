@@ -4,6 +4,7 @@ from datetime import date
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.activity_redaction import REDACTED_VALUE
 from app.models import User
 from app.models.activity_log import ActivityEntityType
 from app.services._ict_register_reference.vendor_values import (
@@ -18,8 +19,8 @@ from .fetch import _fetch_vendors_for_export
 from .filters import (
     _filter_rows_by_final_scope,
     _filter_rows_by_vendor_criteria,
+    _historical_department_candidate_ids,
     _normalize_vendor_status,
-    _prefilter_department_id_for_as_of,
 )
 from .lifecycle import ExportRow, ReportExportDefinition, render_report_export_definition
 from .rehydrate import _rehydrate_department_names, _rehydrate_user_names
@@ -41,8 +42,18 @@ async def _export_vendors(
     vendor_type: str | None,
     locale: VendorLocale = "en",
 ) -> StreamingResponse:
-    fetch_department_id = _prefilter_department_id_for_as_of(as_of_date, department_id)
-    models = await _fetch_vendors_for_export(db, current_user=current_user, department_id=fetch_department_id)
+    extra_ids = await _historical_department_candidate_ids(
+        db,
+        entity_type=ActivityEntityType.VENDOR,
+        department_id=department_id,
+        as_of_date=as_of_date,
+    )
+    models = await _fetch_vendors_for_export(
+        db,
+        current_user=current_user,
+        department_id=department_id,
+        extra_ids=extra_ids,
+    )
     rows = [_vendor_to_row(vendor) for vendor in models]
 
     definition = ReportExportDefinition(
@@ -118,6 +129,14 @@ async def _export_vendors(
     )
 
 
+def _format_vendor_bool(value: object) -> str:
+    if value is True:
+        return "yes"
+    if value is False:
+        return "no"
+    return ""
+
+
 def _canonicalize_vendor_export_values(rows: list[ExportRow]) -> list[ExportRow]:
     """Normalize snapshot-replayed Vendor values before localized rendering.
 
@@ -131,9 +150,21 @@ def _canonicalize_vendor_export_values(rows: list[ExportRow]) -> list[ExportRow]
 
     for row in rows:
         vendor_id = row.get("id")
+        for typed_field in (
+            "dora_relevant",
+            "is_significant_vendor",
+            "supports_core_function",
+            "risk_score_1_5",
+            "outsourcing_owner_user_id",
+        ):
+            if row.get(typed_field) == REDACTED_VALUE:
+                row[typed_field] = None
         for field in VENDOR_CONTROLLED_CODES_BY_FIELD:
             value = row.get(field)
             if value is None or value == "":
+                continue
+            if value == REDACTED_VALUE:
+                row[field] = None
                 continue
             try:
                 row[field] = vendor_controlled_value_code(field, str(value))
@@ -162,8 +193,8 @@ def _vendor_row_values(row: ExportRow, *, locale: VendorLocale = "en") -> list[o
         row.get("department_name"),
         row.get("owner_name"),
         row.get("risk_score_1_5"),
-        "yes" if row.get("dora_relevant") else "no",
-        "yes" if row.get("is_significant_vendor") else "no",
+        _format_vendor_bool(row.get("dora_relevant")),
+        _format_vendor_bool(row.get("is_significant_vendor")),
         row.get("status"),
     ]
     for field in VENDOR_CONTROLLED_CODES_BY_FIELD:

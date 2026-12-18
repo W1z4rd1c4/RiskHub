@@ -13,9 +13,12 @@ async def get_issue_scope_clause(db, user: User, *, include_direct_kri_reporting
         None: user has global scope (no additional filtering required)
         SQL expression: apply as `.where(clause)` to scope issues
     """
-    from sqlalchemy import or_, select
+    from sqlalchemy import false, or_, select
 
     from app.models import Control, ControlExecution, Issue, IssueLink, KeyRiskIndicator, Risk
+
+    if not has_permission(user, "issues", "read"):
+        return false()
 
     dept_ids = get_user_department_ids(user)
     if dept_ids is None:

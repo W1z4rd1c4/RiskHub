@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Awaitable, Callable
 
 from sqlalchemy import select
@@ -21,6 +22,14 @@ RISK_THRESHOLD_KEYS = {
     "medium_risk_min_net_score": "medium",
     "high_risk_min_net_score": "high",
     "critical_risk_min_net_score": "critical",
+}
+FLOAT_CONFIG_KEYS = {
+    "kri_warning_upper_margin_ratio",
+    "near_breach_threshold",
+}
+UNIT_INTERVAL_FLOAT_KEYS = {
+    "kri_warning_upper_margin_ratio",
+    "near_breach_threshold",
 }
 
 
@@ -138,6 +147,19 @@ def validate_global_config_value(
             )
             if detail is not None:
                 raise ValidationError(detail)
+    elif config.value_type == "float" or config.key in FLOAT_CONFIG_KEYS:
+        try:
+            float_val = float(value)
+        except (TypeError, ValueError):
+            raise ValidationError("Value must be a finite number") from None
+        if not math.isfinite(float_val):
+            raise ValidationError("Value must be a finite number")
+        if config.min_value is not None and float_val < config.min_value:
+            raise ValidationError(f"Value must be >= {config.min_value}")
+        if config.max_value is not None and float_val > config.max_value:
+            raise ValidationError(f"Value must be <= {config.max_value}")
+        if config.key in UNIT_INTERVAL_FLOAT_KEYS and (float_val < 0.0 or float_val > 1.0):
+            raise ValidationError("Value must be between 0 and 1")
     elif config.value_type == "bool" and value.lower() not in ("true", "false", "1", "0"):
         raise ValidationError("Value must be true or false")
 

@@ -77,6 +77,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
     try:
         if hashed_password.startswith("$2") and len(plain_password.encode("utf-8")) > 72:
+            password_hasher.verify(plain_password, DUMMY_PASSWORD_HASH)
             return False
         return password_hasher.verify(plain_password, hashed_password)
     # pwdlib >= 0.4.1 raises HashVerificationError when the backend rejects a stored hash.

@@ -90,4 +90,11 @@ class Notification(Base):
             postgresql_where=text("is_read = false"),
             sqlite_where=text("is_read = 0"),
         ),
+        Index(
+            "ix_notifications_resource_type_id_type_created",
+            "resource_type",
+            "resource_id",
+            "type",
+            "created_at",
+        ),
     )

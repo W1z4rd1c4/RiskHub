@@ -10,6 +10,7 @@ from app.core.identity_field_ownership import identity_field_owners
 from app.core.identity_policy import can_authenticate_user, upstream_and_enrollment_allow_access
 from app.core.permissions import is_platform_admin
 from app.models import Role, User
+from app.models.role import RoleType
 from app.models.user import AccessScope
 from app.services._access_workflow import ADMIN_PRIVILEGED_ROLES
 from app.services._directory_identity import requires_break_glass_for_reenable
@@ -25,20 +26,42 @@ async def ensure_remaining_global_privileged_user(
     user: User,
     detail: str,
     require_active: bool = True,
+    settings: Settings | None = None,
 ) -> None:
+    from app.core.user_query_options import user_selectinload_options
+
+    target_role_name = getattr(getattr(user, "role", None), "name", None)
+    if target_role_name == RoleType.CRO:
+        required_roles: tuple[RoleType, ...] = (RoleType.CRO,)
+    elif target_role_name == RoleType.ADMIN:
+        required_roles = (RoleType.ADMIN,)
+    else:
+        required_roles = tuple(ADMIN_PRIVILEGED_ROLES)
+
     query = (
-        select(User.id)
+        select(User)
         .join(Role)
-        .where(Role.name.in_(ADMIN_PRIVILEGED_ROLES))
+        .options(*user_selectinload_options(include_permissions=True, include_manager=False))
+        .where(Role.name.in_(required_roles))
+        .where(Role.is_active.is_(True))
         .where(User.id != user.id)
         .where(User.access_scope == AccessScope.GLOBAL)
-        .limit(1)
+        .execution_options(populate_existing=True)
     )
     if require_active:
-        query = query.where(User.is_active.is_(True))
+        query = query.where(
+            User.is_active.is_(True),
+            User.local_suspended.is_(False),
+            User.restore_quarantined.is_(False),
+            User.local_recovery_pending.is_(False),
+        )
 
-    remaining = await db.execute(query)
-    if not remaining.scalar_one_or_none():
+    candidates = (await db.execute(query)).scalars().all()
+    if require_active:
+        surviving = [candidate for candidate in candidates if can_authenticate_user(candidate, settings=settings)]
+    else:
+        surviving = list(candidates)
+    if not surviving:
         raise ValidationError(detail)
 
 
@@ -73,17 +96,20 @@ async def ensure_role_change_keeps_privileged_access(
     user: User,
     new_role: Role,
     require_active: bool = True,
+    settings: Settings | None = None,
 ) -> None:
-    old_role_is_privileged = bool(user.role and user.role.name in ADMIN_PRIVILEGED_ROLES)
-    new_role_is_privileged = new_role.name in ADMIN_PRIVILEGED_ROLES
-    if current_user.id == user.id and old_role_is_privileged and not new_role_is_privileged:
+    old_role_name = getattr(getattr(user, "role", None), "name", None)
+    old_role_is_privileged = old_role_name in ADMIN_PRIVILEGED_ROLES
+    loses_privileged_pool = old_role_is_privileged and new_role.name != old_role_name
+    if current_user.id == user.id and loses_privileged_pool:
         raise ValidationError("Cannot demote yourself from admin/CRO role")
-    if old_role_is_privileged and not new_role_is_privileged and user.access_scope == AccessScope.GLOBAL:
+    if loses_privileged_pool and user.access_scope == AccessScope.GLOBAL:
         await ensure_remaining_global_privileged_user(
             db,
             user=user,
             detail="Cannot demote the last admin/CRO user",
             require_active=require_active,
+            settings=settings,
         )
 
 
