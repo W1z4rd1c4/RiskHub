@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { lazy, Suspense } from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -170,6 +171,41 @@ describe('route i18n namespace splitting', () => {
 
             expect(screen.getByText('translated-content')).toBeInTheDocument();
             expect(screen.queryByText('loading-ns')).not.toBeInTheDocument();
+        } finally {
+            useTranslationSpy.mockRestore();
+        }
+    });
+
+    it('renders only a single loading fallback when a lazy child suspends inside an outer Suspense boundary', () => {
+        let ready = false;
+        const SuspendingChild = lazy(() => new Promise<{ default: () => null }>(() => undefined));
+        const useTranslationSpy = vi.spyOn(i18nHooks, 'useTranslation').mockImplementation((() => ({
+            t: (key: string) => (key === 'loading.generic' ? 'Loading...' : key),
+            i18n: {} as never,
+            ready,
+        })) as unknown as typeof i18nHooks.useTranslation);
+
+        try {
+            const { rerender } = render(
+                <Suspense fallback={<div>Loading...</div>}>
+                    <RouteNamespaces namespaces={['assets']}>
+                        <SuspendingChild />
+                    </RouteNamespaces>
+                </Suspense>,
+            );
+
+            expect(screen.getAllByText('Loading...')).toHaveLength(1);
+
+            ready = true;
+            rerender(
+                <Suspense fallback={<div>Loading...</div>}>
+                    <RouteNamespaces namespaces={['assets']}>
+                        <SuspendingChild />
+                    </RouteNamespaces>
+                </Suspense>,
+            );
+
+            expect(screen.getAllByText('Loading...')).toHaveLength(1);
         } finally {
             useTranslationSpy.mockRestore();
         }

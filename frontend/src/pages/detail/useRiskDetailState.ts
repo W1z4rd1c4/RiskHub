@@ -300,7 +300,6 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
     ]);
 
     useEffect(() => {
-        if (resourceId === null) return;
         if (loadOutcome === 'unavailable') {
             Object.values(controllersRef.current).forEach((controller) => controller?.abort());
             controllersRef.current = {};
@@ -311,27 +310,22 @@ export function useRiskDetailState({ rawId, returnTo }: UseRiskDetailStateArgs) 
             resetKriHistory();
             return;
         }
-        if (sidecarsStartedForRef.current !== resourceId) {
-            sidecarsStartedForRef.current = resourceId;
-            void fetchLinkedControls(resourceId);
-            void fetchLinkedVendors(resourceId);
+        if (riskLoadedId === null || riskLoadedId !== resourceId) return;
+        if (sidecarsStartedForRef.current !== riskLoadedId) {
+            sidecarsStartedForRef.current = riskLoadedId;
+            void fetchLinkedControls(riskLoadedId);
+            void fetchLinkedVendors(riskLoadedId);
+            void fetchOverdueKris(riskLoadedId, riskDepartmentId);
         }
     }, [
         fetchLinkedControls,
         fetchLinkedVendors,
+        fetchOverdueKris,
         loadOutcome,
         resetKriHistory,
         resetLinkedControls,
         resetLinkedVendors,
         resetOverdueKris,
-        resourceId,
-    ]);
-
-    useEffect(() => {
-        if (riskLoadedId === null || riskLoadedId !== resourceId) return;
-        void fetchOverdueKris(riskLoadedId, riskDepartmentId);
-    }, [
-        fetchOverdueKris,
         resourceId,
         riskDepartmentId,
         riskLoadedId,

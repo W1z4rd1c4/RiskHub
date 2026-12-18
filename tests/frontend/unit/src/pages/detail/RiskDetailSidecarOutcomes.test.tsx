@@ -197,14 +197,15 @@ describe('Risk detail optional sidecar outcomes', () => {
         expect(screen.getByText('empty-overdue')).toBeInTheDocument();
     });
 
-    it('skips fetching overdue KRIs when the risk has no linked KRIs', async () => {
+    it('surfaces overdue KRI sidecar failure truthfully even when the risk has no linked KRIs', async () => {
         getLinkedControlsMock.mockResolvedValueOnce([]);
+        getOverdueMock.mockRejectedValueOnce(new Error('overdue unavailable'));
         render(<MemoryRouter><RiskDetailPage /></MemoryRouter>);
 
         expect(await screen.findByRole('heading', { name: 'Liquidity Risk' })).toBeInTheDocument();
         expect(await screen.findByText('empty-controls')).toBeInTheDocument();
-        expect(screen.getByText('empty-overdue')).toBeInTheDocument();
-        expect(getOverdueMock).not.toHaveBeenCalled();
+        expect(await screen.findByTestId('risk-overdue-kris-load-state')).toBeInTheDocument();
+        expect(getOverdueMock).toHaveBeenCalledTimes(1);
     });
 
     it('scopes overdue KRI fetches by the risk department_id when present', async () => {
@@ -342,29 +343,23 @@ describe('Risk detail optional sidecar outcomes', () => {
         expect(getLinkedVendorsMock).toHaveBeenCalledTimes(1);
     });
 
-    it('re-fetches aborted speculative sidecars when an initial unavailable failure later recovers to content', async () => {
+    it('skips sidecars on an initial unavailable failure and fetches them once recovered to content', async () => {
         const queryClient = createTestQueryClient({
             defaultOptions: { queries: { retryDelay: 0 } },
         });
         const detailKey = entityDetailQueryKey('risk', undefined, 7);
-        const abortedControls = deferred<ReturnType<typeof linkedControl>[]>();
-        const abortedVendors = deferred<ReturnType<typeof vendor>[]>();
         getRiskMock
             .mockRejectedValueOnce(new Error('initial failure'))
             .mockRejectedValueOnce(new Error('initial retry failure'))
             .mockResolvedValueOnce(risk());
-        getLinkedControlsMock
-            .mockReturnValueOnce(abortedControls.promise)
-            .mockResolvedValueOnce([linkedControl('Control A')]);
-        getLinkedVendorsMock
-            .mockReturnValueOnce(abortedVendors.promise)
-            .mockResolvedValueOnce([vendor('Vendor A')]);
+        getLinkedControlsMock.mockResolvedValueOnce([linkedControl('Control A')]);
+        getLinkedVendorsMock.mockResolvedValueOnce([vendor('Vendor A')]);
 
         render(<MemoryRouter><RiskDetailPage /></MemoryRouter>, { queryClient });
 
         expect(await screen.findByRole('heading', { name: /record unavailable/i })).toBeInTheDocument();
-        expect(getLinkedControlsMock).toHaveBeenCalledTimes(1);
-        expect(getLinkedVendorsMock).toHaveBeenCalledTimes(1);
+        expect(getLinkedControlsMock).not.toHaveBeenCalled();
+        expect(getLinkedVendorsMock).not.toHaveBeenCalled();
 
         await act(async () => {
             await queryClient.refetchQueries({ queryKey: detailKey });
@@ -374,8 +369,8 @@ describe('Risk detail optional sidecar outcomes', () => {
         expect(await screen.findByText('control:Control A')).toBeInTheDocument();
         expect(await screen.findByText('vendor:Vendor A')).toBeInTheDocument();
         expect(screen.getByText('counts:1:1')).toBeInTheDocument();
-        expect(getLinkedControlsMock).toHaveBeenCalledTimes(2);
-        expect(getLinkedVendorsMock).toHaveBeenCalledTimes(2);
+        expect(getLinkedControlsMock).toHaveBeenCalledTimes(1);
+        expect(getLinkedVendorsMock).toHaveBeenCalledTimes(1);
     });
 
     it('fires linked controls and vendors only once on a normal first load without duplicating on content transition', async () => {
@@ -439,43 +434,29 @@ describe('Risk detail optional sidecar outcomes', () => {
         expect(await screen.findByText('control:Control B')).toBeInTheDocument();
     });
 
-    it('clears an early sidecar 403 state across unavailable -> content recovery', async () => {
+    it('keeps sidecar state clean across an initial 403 unavailable -> content recovery', async () => {
         const queryClient = createTestQueryClient({
             defaultOptions: { queries: { retryDelay: 0 } },
         });
         const detailKey = entityDetailQueryKey('risk', undefined, 7);
-        const initialRisk = deferred<ReturnType<typeof risk>>();
         const recoveredControls = deferred<ReturnType<typeof linkedControl>[]>();
         const recoveredVendors = deferred<ReturnType<typeof vendor>[]>();
         let rejectInitialRisk!: (error: unknown) => void;
         const initialRiskPromise = new Promise<ReturnType<typeof risk>>((_, reject) => {
             rejectInitialRisk = reject;
         });
-        void initialRisk;
 
         getRiskMock
             .mockReturnValueOnce(initialRiskPromise)
             .mockResolvedValueOnce(risk());
-        getLinkedControlsMock
-            .mockRejectedValueOnce(new ApiClientError({
-                status: 403,
-                messageKey: 'errorKeys.forbidden',
-            }))
-            .mockReturnValueOnce(recoveredControls.promise);
-        getLinkedVendorsMock
-            .mockRejectedValueOnce(new ApiClientError({
-                status: 403,
-                messageKey: 'errorKeys.forbidden',
-            }))
-            .mockReturnValueOnce(recoveredVendors.promise);
+        getLinkedControlsMock.mockReturnValueOnce(recoveredControls.promise);
+        getLinkedVendorsMock.mockReturnValueOnce(recoveredVendors.promise);
 
         render(<MemoryRouter><RiskDetailPage /></MemoryRouter>, { queryClient });
 
-        // Early speculative sidecars reject with 403 before the primary risk query settles as 403 unavailable.
-        await waitFor(() => {
-            expect(getLinkedControlsMock).toHaveBeenCalledTimes(1);
-            expect(getLinkedVendorsMock).toHaveBeenCalledTimes(1);
-        });
+        // Sidecars must not fire speculatively before the primary risk query settles.
+        expect(getLinkedControlsMock).not.toHaveBeenCalled();
+        expect(getLinkedVendorsMock).not.toHaveBeenCalled();
 
         await act(async () => {
             rejectInitialRisk(new ApiClientError({
@@ -485,6 +466,8 @@ describe('Risk detail optional sidecar outcomes', () => {
             await Promise.resolve();
         });
         expect(await screen.findByRole('heading', { name: /record unavailable/i })).toBeInTheDocument();
+        expect(getLinkedControlsMock).not.toHaveBeenCalled();
+        expect(getLinkedVendorsMock).not.toHaveBeenCalled();
 
         // Recover unavailable -> content; while recovery sidecars are pending, stale denied state must NOT appear.
         await act(async () => {

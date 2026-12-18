@@ -19,7 +19,7 @@ import { protectedAppRoutes, type AppRouteDef } from '@/routing';
 function renderRoute(route: AppRouteDef) {
     const routeNamespaces = getRouteNamespaces(route.key);
     const element = routeNamespaces.length > 0 ? (
-        <RouteNamespaces namespaces={routeNamespaces}>
+        <RouteNamespaces key={route.key} namespaces={routeNamespaces}>
             {route.element}
         </RouteNamespaces>
     ) : route.element;
