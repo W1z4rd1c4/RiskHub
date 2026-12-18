@@ -76,7 +76,7 @@ describe('CollectionGroupDrillDown localization', () => {
 
     it('keeps drill-down cards as native, activatable buttons', async () => {
         await i18n.changeLanguage('en');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onSelectGroup = vi.fn();
         render(
             <CollectionGroupDrillDown
@@ -178,7 +178,7 @@ describe('CollectionGroupDrillDown localization', () => {
         otherCountLabel,
     ) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onBack = vi.fn();
         const renderSelected = (totalCount: number) => (
             <CollectionGroupDrillDown

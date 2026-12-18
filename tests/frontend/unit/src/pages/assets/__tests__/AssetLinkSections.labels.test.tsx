@@ -2,7 +2,8 @@
  * AX-04 / audit §4.8: the link pickers of the Asset page carry a visible label that survives
  * a selected value (WCAG 3.3.2), not only a placeholder, and every add control is named.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { render, screen, within } from '@testing-library/react';
 import * as axe from 'axe-core';
 import { MemoryRouter } from 'react-router-dom';
@@ -36,9 +37,7 @@ import { AssetLinkSections } from '@/pages/assets/AssetLinkSections';
 import i18n from '@/i18n';
 
 function renderSections(canManageLinks = true) {
-    const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const queryClient = createTestQueryClient();
     return render(
         <QueryClientProvider client={queryClient}>
             <MemoryRouter>

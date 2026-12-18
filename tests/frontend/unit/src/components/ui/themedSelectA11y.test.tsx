@@ -141,7 +141,7 @@ describe('select.tsx — tokenization (S6 / FR-P2a-3)', () => {
     });
 
     it('content + items use popover/accent tokens once opened', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(
             <ThemedSelect
                 value=""
@@ -171,7 +171,7 @@ describe('select.tsx — tokenization (S6 / FR-P2a-3)', () => {
 
 describe('ThemedSelect — stateful OPEN-listbox axe sweep (N10)', () => {
     it('makes the hidden background inert only until the listbox closes', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { unmount } = renderWithoutProviders(
             <ThemedSelect value="" onValueChange={() => {}} options={OPTIONS} placeholder="Environment" />,
         );
@@ -207,7 +207,7 @@ describe('ThemedSelect — stateful OPEN-listbox axe sweep (N10)', () => {
     });
 
     it.each(THEMES)('OPEN Radix listbox has no axe violations — $name', async ({ className }) => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <div className={className}>
                 <Field label="Environment">

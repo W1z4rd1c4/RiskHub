@@ -145,7 +145,7 @@ function renderBusyTaskHarness() {
 
 describe('useDirtyTaskGuard local leave adapter', () => {
     it('keeps a dirty local task on Stay and invokes its leave callback once on Discard changes', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const router = createMemoryRouter([{ path: '/', element: <LocalLeaveHarness /> }]);
         render(<RouterProvider router={router} />);
 
@@ -166,7 +166,7 @@ describe('useDirtyTaskGuard local leave adapter', () => {
     });
 
     it('can accept an explicit normalized snapshot before the render that applies it', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const router = createMemoryRouter([{ path: '/', element: <ExplicitAcceptanceHarness /> }]);
         render(<RouterProvider router={router} />);
 
@@ -178,7 +178,7 @@ describe('useDirtyTaskGuard local leave adapter', () => {
     });
 
     it('uses one confirmation to discard a dirty local task and complete its router navigation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const router = createMemoryRouter([
             { path: '/', element: <LocalNavigateHarness /> },
             { path: '/done', element: <p>Navigation completed</p> },
@@ -200,7 +200,7 @@ describe('useDirtyTaskGuard local leave adapter', () => {
 
 describe('useDirtyTaskGuard pending navigation lock', () => {
     it('cancels user router exits while busy and allows exactly one accepted success navigation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const router = renderBusyTaskHarness();
 
         await user.type(screen.getByRole('textbox', { name: 'Busy task draft' }), 'Submitted draft');
@@ -229,7 +229,7 @@ describe('useDirtyTaskGuard pending navigation lock', () => {
     });
 
     it('keeps a failed request dirty after busy clears', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const router = renderBusyTaskHarness();
 
         await user.type(screen.getByRole('textbox', { name: 'Busy task draft' }), 'Failed draft');
@@ -245,7 +245,7 @@ describe('useDirtyTaskGuard pending navigation lock', () => {
     });
 
     it('ignores local leave and prevents native unload while busy', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderBusyTaskHarness();
 
         await user.click(screen.getByRole('button', { name: 'Start request' }));

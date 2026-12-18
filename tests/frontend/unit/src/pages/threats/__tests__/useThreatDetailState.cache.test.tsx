@@ -1,5 +1,6 @@
 import type * as MockthreatApiModule from '@/services/threatApi';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -61,9 +62,7 @@ describe('useThreatDetailState edit cache', () => {
     });
 
     it('replaces the pre-edit detail snapshot with the saved Threat', async () => {
-        const client = new QueryClient({
-            defaultOptions: { queries: { retry: false } },
-        });
+        const client = createTestQueryClient();
         const { result } = renderHook(
             () => useThreatDetailState({ mode: 'edit' }),
             { wrapper: createWrapper(client) },

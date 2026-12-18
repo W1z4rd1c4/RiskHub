@@ -3,6 +3,7 @@ import { waitForDataLoad } from './wait';
 
 export type NavigateSpaOptions = {
     timeout?: number;
+    stableForMs?: number;
     onFallbackGoto?: (reason: string) => void;
 };
 
@@ -22,9 +23,12 @@ async function waitForPathname(page: Page, expectedPathname: string, timeout: nu
     await page.waitForFunction((expected) => window.location.pathname === expected, expectedPathname, { timeout });
 }
 
-async function waitForStablePathname(page: Page, timeout: number): Promise<void> {
-    const stableForMs = 250;
-    const pollMs = 50;
+async function waitForStablePathname(
+    page: Page,
+    timeout: number,
+    stableForMs = 100,
+): Promise<void> {
+    const pollMs = Math.min(25, Math.max(10, Math.floor(stableForMs / 4)));
     const deadline = Date.now() + timeout;
 
     let lastPathname = await page.evaluate(() => window.location.pathname).catch(() => '');
@@ -51,6 +55,7 @@ async function clickSidebarLink(page: Page, href: string): Promise<boolean> {
 
 export async function navigateSpa(page: Page, targetPath: string, opts: NavigateSpaOptions = {}): Promise<void> {
     const timeout = opts.timeout ?? 15000;
+    const stableForMs = opts.stableForMs ?? 100;
     const previousPathname = safePathname(page.url()) ?? '';
 
     if (previousPathname === targetPath) {
@@ -65,7 +70,7 @@ export async function navigateSpa(page: Page, targetPath: string, opts: Navigate
             const clicked = await clickSidebarLink(page, path);
             if (!clicked) throw new Error(`no sidebar link for ${path}`);
             await waitForPathname(page, path, timeout);
-            await waitForStablePathname(page, timeout);
+            await waitForStablePathname(page, timeout, stableForMs);
         };
 
         const navigatedViaSidebar = await clickSidebarLink(page, targetPath);
@@ -73,7 +78,7 @@ export async function navigateSpa(page: Page, targetPath: string, opts: Navigate
             if (previousPathname) {
                 await waitForPathnameChange(page, previousPathname, timeout);
             }
-            await waitForStablePathname(page, timeout);
+            await waitForStablePathname(page, timeout, stableForMs);
         } else if (targetPath === '/notifications') {
             const bellButton = page.locator('[data-testid="notification-bell-button"]').first();
             if (!(await bellButton.isVisible().catch(() => false))) {
@@ -87,42 +92,42 @@ export async function navigateSpa(page: Page, targetPath: string, opts: Navigate
             }
             await viewAllButton.click();
             await waitForPathname(page, targetPath, timeout);
-            await waitForStablePathname(page, timeout);
+            await waitForStablePathname(page, timeout, stableForMs);
         } else if (targetPath === '/controls/new') {
             await ensureOnPath('/controls');
             const createButton = page.locator('[data-testid="controls-create-button"]').first();
             if (!(await createButton.isVisible().catch(() => false))) throw new Error('controls create button not visible');
             await createButton.click();
             await waitForPathname(page, targetPath, timeout);
-            await waitForStablePathname(page, timeout);
+            await waitForStablePathname(page, timeout, stableForMs);
         } else if (targetPath === '/risks/new') {
             await ensureOnPath('/risks');
             const createButton = page.locator('[data-testid="risks-create-button"]').first();
             if (!(await createButton.isVisible().catch(() => false))) throw new Error('risks create button not visible');
             await createButton.click();
             await waitForPathname(page, targetPath, timeout);
-            await waitForStablePathname(page, timeout);
+            await waitForStablePathname(page, timeout, stableForMs);
         } else if (targetPath === '/issues/new') {
             await ensureOnPath('/issues');
             const createButton = page.locator('[data-testid="issues-create-button"]').first();
             if (!(await createButton.isVisible().catch(() => false))) throw new Error('issues create button not visible');
             await createButton.click();
             await waitForPathname(page, targetPath, timeout);
-            await waitForStablePathname(page, timeout);
+            await waitForStablePathname(page, timeout, stableForMs);
         } else if (targetPath === '/kris/new') {
             await ensureOnPath('/kris');
             const createButton = page.locator('[data-testid="kris-create-button"]').first();
             if (!(await createButton.isVisible().catch(() => false))) throw new Error('kris create button not visible');
             await createButton.click();
             await waitForPathname(page, targetPath, timeout);
-            await waitForStablePathname(page, timeout);
+            await waitForStablePathname(page, timeout, stableForMs);
         } else if (targetPath === '/vendors/new') {
             await ensureOnPath('/vendors');
             const createButton = page.locator('[data-testid="vendors-create-button"]').first();
             if (!(await createButton.isVisible().catch(() => false))) throw new Error('vendors create button not visible');
             await createButton.click();
             await waitForPathname(page, targetPath, timeout);
-            await waitForStablePathname(page, timeout);
+            await waitForStablePathname(page, timeout, stableForMs);
         } else {
             throw new Error(`no SPA navigation strategy for ${targetPath}`);
         }

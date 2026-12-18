@@ -325,7 +325,7 @@ describe('VendorsPage grouped views', () => {
     });
 
     it('shows vendor drill-down tabs and keeps the all view paginated', async () => {
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         render(<MemoryRouter><VendorsPage /></MemoryRouter>);
 
         await screen.findByText('Claims Cloud Platform');
@@ -348,7 +348,7 @@ describe('VendorsPage grouped views', () => {
     });
 
     it('groups by linked risk with overlapping counts and an unlinked fallback bucket', async () => {
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         render(<MemoryRouter><VendorsPage /></MemoryRouter>);
 
         await screen.findByText('Claims Cloud Platform');
@@ -384,7 +384,7 @@ describe('VendorsPage grouped views', () => {
     });
 
     it('keeps grouped fetches constrained by the active search filter', async () => {
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         render(<MemoryRouter><VendorsPage /></MemoryRouter>);
 
         await screen.findByText('Claims Cloud Platform');
@@ -419,7 +419,7 @@ describe('VendorsPage grouped views', () => {
     });
 
     it('groups by flags with multi-membership and an insignificant fallback bucket', async () => {
-        const ui = userEvent.setup();
+        const ui = userEvent.setup({ delay: null });
         render(<MemoryRouter><VendorsPage /></MemoryRouter>);
 
         await screen.findByText('Claims Cloud Platform');

@@ -7,7 +7,7 @@ import { renderWithoutProviders, screen } from '@test/render';
 /** Audit §4.7 / PG-28: one row "restore from archive" action with the shared vocabulary. */
 describe('RowRestoreButton', () => {
     it('is a named icon-only row action that never activates the row', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         const onRowClick = vi.fn();
         renderWithoutProviders(

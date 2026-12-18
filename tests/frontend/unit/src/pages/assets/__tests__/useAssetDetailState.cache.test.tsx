@@ -1,5 +1,6 @@
 import type * as MockassetApiModule from '@/services/assetApi';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -29,7 +30,7 @@ function createWrapper(client: QueryClient) {
 describe('useAssetDetailState edit cache', () => {
     beforeEach(() => { vi.clearAllMocks(); mockGetAsset.mockResolvedValue(originalAsset); });
     it('replaces the pre-edit detail snapshot with the saved Asset', async () => {
-        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const client = createTestQueryClient();
         const { result } = renderHook(() => useAssetDetailState({ mode: 'edit' }), { wrapper: createWrapper(client) });
         await waitFor(() => expect(result.current.asset?.lifecycle_state).toBeUndefined());
         act(() => result.current.setAsset({ ...originalAsset, lifecycle_state: 'operational', updated_at: '2026-07-15T10:05:00Z' }));

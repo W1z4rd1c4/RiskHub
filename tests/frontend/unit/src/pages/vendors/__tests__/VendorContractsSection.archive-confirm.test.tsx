@@ -4,7 +4,8 @@
  * through approval, and an approval-routed archive keeps the user on the
  * vendor with the pending notice (D12 / PM-2).
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,7 +52,7 @@ const contract = {
 } satisfies VendorContract;
 
 function renderSection(protectedChangeRequiresApproval: boolean) {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const queryClient = createTestQueryClient();
     return {
         queryClient,
         ...render(

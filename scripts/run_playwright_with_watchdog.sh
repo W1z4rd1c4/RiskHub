@@ -92,7 +92,7 @@ on_signal() {
 finalize() {
   local original_rc="$1"
   local final_rc="$original_rc"
-  local end_epoch duration tests failures errors skipped junit_present expected_tests verdict
+  local end_epoch duration tests failures errors skipped junit_present junit_valid expected_tests verdict
 
   if [ "$FINALIZED" -eq 1 ]; then
     return
@@ -111,7 +111,7 @@ finalize() {
   fi
 
   end_epoch="$(date +%s)"
-  duration="$((end_epoch - start_epoch))"
+  duration="$((end_epoch - ${start_epoch:-$end_epoch}))"
 
   persist_artifacts
 
@@ -121,57 +121,89 @@ finalize() {
   errors=0
   skipped=0
   junit_present=0
+  junit_valid=0
   expected_tests=0
   if [ -f "$JUNIT_COPY" ]; then
     junit_present=1
-    read -r tests failures errors skipped <<EOF_PARSE
+    read -r junit_valid tests failures errors skipped <<EOF_PARSE
 $(python3 - "$JUNIT_COPY" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 
 path = sys.argv[1]
-root = ET.parse(path).getroot()
-nodes = []
-if root.tag == "testsuite":
-    nodes = [root]
-elif root.tag == "testsuites":
-    nodes = root.findall("testsuite")
+try:
+    root = ET.parse(path).getroot()
+    if root.tag == "testsuite":
+        nodes = [root]
+    elif root.tag == "testsuites":
+        nodes = root.findall("testsuite")
+    else:
+        print("0 0 0 0 0")
+        sys.exit(0)
 
-tests = failures = errors = skipped = 0
-for n in nodes:
-    tests += int(n.attrib.get("tests", 0))
-    failures += int(n.attrib.get("failures", 0))
-    errors += int(n.attrib.get("errors", 0))
-    skipped += int(n.attrib.get("skipped", 0))
+    tests = failures = errors = skipped = 0
+    for n in nodes:
+        node_tests = int(n.attrib.get("tests", 0))
+        node_failures = int(n.attrib.get("failures", 0))
+        node_errors = int(n.attrib.get("errors", 0))
+        node_skipped = int(n.attrib.get("skipped", 0))
+        if min(node_tests, node_failures, node_errors, node_skipped) < 0:
+            raise ValueError("negative JUnit counter")
+        tests += node_tests
+        failures += node_failures
+        errors += node_errors
+        skipped += node_skipped
+except (ET.ParseError, OSError, ValueError, TypeError):
+    print("0 0 0 0 0")
+    sys.exit(0)
 
-print(f"{tests} {failures} {errors} {skipped}")
+print(f"1 {tests} {failures} {errors} {skipped}")
 PY
 )
 EOF_PARSE
+    junit_valid="${junit_valid:-0}"
+    tests="${tests:-0}"
+    failures="${failures:-0}"
+    errors="${errors:-0}"
+    skipped="${skipped:-0}"
   fi
 
   if [ -f "$LOG_FILE" ]; then
-    expected_tests="$(grep -Eo 'Running [0-9]+ tests' "$LOG_FILE" | head -n 1 | awk '{print $2}' || true)"
+    expected_tests="$(grep -Eo 'Running [0-9]+ tests?' "$LOG_FILE" | head -n 1 | awk '{print $2}' || true)"
     expected_tests="${expected_tests:-0}"
   fi
 
   verdict="unknown"
   if [ "$junit_present" -eq 1 ]; then
-    if [ "$failures" -gt 0 ] || [ "$errors" -gt 0 ]; then
+    if [ "$junit_valid" -ne 1 ]; then
+      if [ "$timed_out" -eq 1 ]; then
+        verdict="fail_timeout_invalid_junit"
+      else
+        verdict="fail_invalid_junit"
+      fi
+    elif [ "$failures" -gt 0 ] || [ "$errors" -gt 0 ]; then
       verdict="fail"
     elif [ "$tests" -eq 0 ]; then
       verdict="fail_no_tests"
     elif [ "$expected_tests" -gt 0 ] && [ "$tests" -lt "$expected_tests" ]; then
       verdict="fail_incomplete"
+    elif [ "$timed_out" -eq 1 ]; then
+      if [ "$expected_tests" -eq 0 ]; then
+        verdict="fail_timeout_unknown_expected"
+      else
+        verdict="fail_timeout_teardown"
+      fi
     elif [ "$PW_EXIT" -eq 0 ]; then
       verdict="pass"
-    elif [ "$timed_out" -eq 1 ]; then
-      verdict="pass_with_timeout_teardown"
     else
       verdict="fail_nonzero_exit"
     fi
   else
-    verdict="fail_no_junit"
+    if [ "$timed_out" -eq 1 ]; then
+      verdict="fail_timeout_no_junit"
+    else
+      verdict="fail_no_junit"
+    fi
   fi
 
   {
@@ -181,6 +213,7 @@ EOF_PARSE
     echo "timed_out=$timed_out"
     echo "signal_received=${signal_name:-none}"
     echo "junit_present=$junit_present"
+    echo "junit_valid=$junit_valid"
     echo "tests=$tests"
     echo "expected_tests=$expected_tests"
     echo "failures=$failures"
@@ -196,7 +229,7 @@ EOF_PARSE
   echo "Playwright watchdog summary: $SUMMARY_FILE"
   cat "$SUMMARY_FILE"
 
-  if [[ "$verdict" == pass* ]]; then
+  if [ "$verdict" = "pass" ]; then
     final_rc=0
   else
     final_rc=1
@@ -206,13 +239,28 @@ EOF_PARSE
   exit "$final_rc"
 }
 
+start_epoch="$(date +%s)"
+export PLAYWRIGHT_WORKERS="$WORKERS"
+
 trap 'on_signal SIGINT' INT
 trap 'on_signal SIGTERM' TERM
 trap 'rc=$?; finalize "$rc"' EXIT
 
-CI=1 "${CMD[@]}" >"$LOG_FILE" 2>&1 &
-PW_PID=$!
-PGID="$(ps -o pgid= "$PW_PID" | tr -d '[:space:]')"
+if command -v setsid >/dev/null 2>&1; then
+  CI=1 setsid "${CMD[@]}" >"$LOG_FILE" 2>&1 &
+  PW_PID=$!
+  PGID="$PW_PID"
+else
+  CI=1 "${CMD[@]}" >"$LOG_FILE" 2>&1 &
+  PW_PID=$!
+  child_pgid="$(ps -o pgid= "$PW_PID" 2>/dev/null | tr -d '[:space:]' || true)"
+  self_pgid="$(ps -o pgid= "$$" 2>/dev/null | tr -d '[:space:]' || true)"
+  if [ -n "$child_pgid" ] && [ "$child_pgid" != "$self_pgid" ]; then
+    PGID="$child_pgid"
+  else
+    PGID=""
+  fi
+fi
 
 start_epoch="$(date +%s)"
 last_heartbeat=0
@@ -232,17 +280,34 @@ while kill -0 "$PW_PID" >/dev/null 2>&1; do
 done
 
 if [ "$timed_out" -eq 1 ]; then
-  echo "watchdog=timeout after ${TIMEOUT_SECONDS}s; sending SIGTERM to process group $PGID" >>"$SUMMARY_FILE"
-  kill -TERM "-$PGID" >/dev/null 2>&1 || true
-  grace_start="$(date +%s)"
-  while kill -0 "$PW_PID" >/dev/null 2>&1; do
-    if [ "$(( $(date +%s) - grace_start ))" -ge "$GRACE_SECONDS" ]; then
-      echo "watchdog=force_kill after ${GRACE_SECONDS}s grace; sending SIGKILL to process group $PGID" >>"$SUMMARY_FILE"
+  if [ -n "${PGID:-}" ]; then
+    echo "watchdog=timeout after ${TIMEOUT_SECONDS}s; sending SIGTERM to process group $PGID" >>"$SUMMARY_FILE"
+    kill -TERM "-$PGID" >/dev/null 2>&1 || true
+    grace_start="$(date +%s)"
+    while kill -0 "-$PGID" >/dev/null 2>&1; do
+      if [ "$(( $(date +%s) - grace_start ))" -ge "$GRACE_SECONDS" ]; then
+        echo "watchdog=force_kill after ${GRACE_SECONDS}s grace; sending SIGKILL to process group $PGID" >>"$SUMMARY_FILE"
+        kill -KILL "-$PGID" >/dev/null 2>&1 || true
+        break
+      fi
+      sleep 1
+    done
+    if kill -0 "-$PGID" >/dev/null 2>&1; then
       kill -KILL "-$PGID" >/dev/null 2>&1 || true
-      break
     fi
-    sleep 1
-  done
+  else
+    echo "watchdog=timeout after ${TIMEOUT_SECONDS}s; sending SIGTERM to pid $PW_PID" >>"$SUMMARY_FILE"
+    kill -TERM "$PW_PID" >/dev/null 2>&1 || true
+    grace_start="$(date +%s)"
+    while kill -0 "$PW_PID" >/dev/null 2>&1; do
+      if [ "$(( $(date +%s) - grace_start ))" -ge "$GRACE_SECONDS" ]; then
+        echo "watchdog=force_kill after ${GRACE_SECONDS}s grace; sending SIGKILL to pid $PW_PID" >>"$SUMMARY_FILE"
+        kill -KILL "$PW_PID" >/dev/null 2>&1 || true
+        break
+      fi
+      sleep 1
+    done
+  fi
 fi
 
 set +e

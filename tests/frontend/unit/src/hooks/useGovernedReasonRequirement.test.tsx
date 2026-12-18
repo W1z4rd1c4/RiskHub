@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +20,7 @@ vi.mock('@/services/vendorApi', () => ({ vendorApi }));
 const no = { capabilities: { protected_change_requires_approval: false } };
 const yes = { capabilities: { protected_change_requires_approval: true } };
 function wrapper() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const client = createTestQueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
     return ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 

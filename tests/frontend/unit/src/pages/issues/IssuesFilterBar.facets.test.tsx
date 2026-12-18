@@ -46,7 +46,7 @@ describe('IssuesFilterBar canonical status and severity facets', () => {
         combinedLabel,
     ) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onFilterChange = vi.fn();
 
         render(
@@ -83,7 +83,7 @@ describe('IssuesFilterBar canonical status and severity facets', () => {
         severityChipLabel,
     ) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onFilterChange = vi.fn();
         const onClearAll = vi.fn();
         render(

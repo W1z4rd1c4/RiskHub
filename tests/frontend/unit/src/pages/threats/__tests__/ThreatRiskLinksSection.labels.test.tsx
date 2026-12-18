@@ -4,7 +4,8 @@ import type { riskApi as actualRiskApi } from '@/services/riskApi';
  * AX-04 / AX-01 / audit §4.8: the Threat risk-link picker is labelled (not placeholder-only) and the
  * remove action names the linked risk. Removal still needs confirmation (GAP-C-01).
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as axe from 'axe-core';
@@ -47,7 +48,7 @@ const threat: Threat = {
 };
 
 function renderSection(canManageLinks = true) {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     return render(
         <QueryClientProvider client={queryClient}>
             <MemoryRouter>
@@ -81,7 +82,7 @@ describe('ThreatRiskLinksSection labels', () => {
     });
 
     it('confirms the removal before it calls the API', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderSection();
 
         await user.click(await screen.findByTestId('threat-risk-link-remove-5'));

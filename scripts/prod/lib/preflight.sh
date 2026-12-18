@@ -83,79 +83,15 @@ preflight_backend_env() {
   require_file "$backend_env"
   require_dir "$SECRET_DIR"
 
-  local renderer method
+  local renderer warnings warning
   renderer="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../deploy/lib" && pwd)/render.py"
-  method="$(python3 "$renderer" identity-choice --config "$backend_env")" || die "Invalid identity deployment method in $backend_env"
-
-  # Production hardening invariants (mirror backend/app/main.py)
-  envfile_require_exact "$backend_env" "DEBUG" "false"
-  envfile_require_exact "$backend_env" "MOCK_AUTH_ENABLED" "false"
-  if [[ "$method" == "entra" ]]; then
-    # Entra-only invariants; the native runtime must not carry these keys at all
-    # (ADR-019), which validate-profile below enforces by name.
-    envfile_require_exact "$backend_env" "ENTRA_JIT_PROVISIONING_ENABLED" "false"
-    envfile_require_exact "$backend_env" "AUTH_SSO_ALLOW_EMAIL_LINK" "false"
+  if ! warnings="$(python3 "$renderer" preflight-env --config "$backend_env" --secret-dir "$SECRET_DIR")"; then
+    die "Production backend preflight validation failed"
   fi
-  envfile_require_exact "$backend_env" "REFRESH_TOKEN_MIGRATION_GRACE" "false"
-  envfile_require_exact "$backend_env" "ACCESS_TOKEN_EXPIRE_MINUTES" "30"
-  envfile_require_exact "$backend_env" "PLATFORM_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES" "15"
-
-  envfile_require_absent "$backend_env" "SECRET_KEY"
-  envfile_require_absent "$backend_env" "DATABASE_URL"
-  envfile_require_absent "$backend_env" "ENTRA_CLIENT_SECRET"
-  envfile_require_absent "$backend_env" "ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY"
-  envfile_require_absent "$backend_env" "REDIS_PASSWORD"
-  envfile_require_absent "$backend_env" "REDIS_URL"
-
-  envfile_require_nonempty "$backend_env" "SECRET_KEY_FILE"
-  envfile_require_nonempty "$backend_env" "DATABASE_URL_FILE"
-  envfile_require_nonempty "$backend_env" "REDIS_URL_FILE"
-
-  local secret_key_file database_url_file redis_url_file
-  secret_key_file="$(envfile_get "$backend_env" "SECRET_KEY_FILE" || true)"
-  database_url_file="$(envfile_get "$backend_env" "DATABASE_URL_FILE" || true)"
-  redis_url_file="$(envfile_get "$backend_env" "REDIS_URL_FILE" || true)"
-  require_file "$secret_key_file"
-  require_file "$database_url_file"
-
-  local secret_key
-  secret_key="$(cat "$secret_key_file")"
-  if [[ ${#secret_key} -lt 32 ]]; then
-    die "Expected SECRET_KEY_FILE value length >= 32 at $secret_key_file"
-  fi
-
-  local db_url
-  db_url="$(cat "$database_url_file")"
-  local default_db="postgresql+asyncpg://riskhub:riskhub@db:5432/riskhub"
-  if [[ "$db_url" == "$default_db" ]]; then
-    die "DATABASE_URL must be explicitly configured for production (refusing default placeholder)."
-  fi
-  if [[ "$db_url" == *"@db:"* ]]; then
-    die "DATABASE_URL appears to target compose service host 'db'. Phase 500 requires external PostgreSQL."
-  fi
-
-  envfile_require_nonempty "$backend_env" "CORS_ORIGINS"
-  envfile_require_not_contains "$backend_env" "CORS_ORIGINS" "*"
-
-  local identity_choice
-  identity_choice="$(python3 "$renderer" validate-profile --config "$backend_env" --secret-dir "$SECRET_DIR")" || die "Production identity profile validation failed"
-  [[ "$identity_choice" == "$method" ]] || die "Validated identity deployment method differs from $backend_env"
-  if [[ "$identity_choice" == "custom" ]]; then
-    envfile_require_exact "$backend_env" "LOCAL_AUTH_KEYRING_FILE" "$SECRET_DIR/local_auth_keyring"
-    envfile_require_exact "$backend_env" "LOCAL_RECOVERY_APPROVERS_FILE" "$SECRET_DIR/local_recovery_approvers"
-    envfile_require_exact "$backend_env" "LOCAL_SMTP_PASSWORD_FILE" "$SECRET_DIR/local_smtp_password"
-  elif [[ -z "$(envfile_get "$backend_env" "ENTRA_CLIENT_CERTIFICATE_THUMBPRINT" || true)" ]]; then
-    warn "Production is using Entra client-secret mode; certificate mode is preferred unless explicitly waived."
-  elif [[ -n "$(envfile_get "$backend_env" "ENTRA_CLIENT_SECRET_FILE" || true)" ]]; then
-    warn "Both Entra credential references are configured; certificate mode is active."
-  fi
-
-  if [[ -f "$redis_url_file" ]]; then
-    # Same REDIS_URL rule as startup (backend/app/core/production_contract.py).
-    python3 "$renderer" validate-redis-url --file "$redis_url_file" >/dev/null 2>&1 \
-      || die "REDIS_URL_FILE at ${redis_url_file} must hold a redis:// or rediss:// URL the runtime accepts"
-  else
-    warn "REDIS_URL_FILE does not exist yet at ${redis_url_file}; deploy/upgrade will materialize it into the runtime directory."
+  if [[ -n "$warnings" ]]; then
+    while IFS= read -r warning; do
+      [[ -n "$warning" ]] && warn "$warning"
+    done <<< "$warnings"
   fi
 }
 

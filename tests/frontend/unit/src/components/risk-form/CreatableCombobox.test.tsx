@@ -29,7 +29,7 @@ function ComboboxHarness() {
 
 describe('CreatableCombobox', () => {
     it('keeps input focus while keyboard users navigate and select ordered suggestions', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<ComboboxHarness />);
 
         const input = screen.getByRole('combobox', { name: 'Main Process' });
@@ -81,7 +81,7 @@ describe('CreatableCombobox', () => {
     });
 
     it('filters without reordering, preserves free text on Escape and Tab, and never tabs into options', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<ComboboxHarness />);
 
         const input = screen.getByRole('combobox', { name: 'Main Process' });
@@ -121,7 +121,7 @@ describe('CreatableCombobox', () => {
     });
 
     it('selects a pointer suggestion without moving focus away from the input', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<ComboboxHarness />);
 
         const input = screen.getByRole('combobox', { name: 'Main Process' });
@@ -134,7 +134,7 @@ describe('CreatableCombobox', () => {
     });
 
     it('scrolls each Arrow-key active option into the visible popup region', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<ComboboxHarness />);
 
         const input = screen.getByRole('combobox', { name: 'Main Process' });
@@ -189,7 +189,7 @@ describe('CreatableCombobox', () => {
             );
         }
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<DialogComboboxHarness />);
 
         const input = screen.getByRole('combobox', { name: 'Process' });
@@ -239,7 +239,7 @@ describe('CreatableCombobox', () => {
             );
         }
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<ListboxFocusHarness />);
 
         const input = screen.getByRole('combobox', { name: 'Process' });
@@ -276,7 +276,7 @@ describe('CreatableCombobox', () => {
             );
         }
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<OptionFocusHarness />);
 
         const input = screen.getByRole('combobox', { name: 'Process' });

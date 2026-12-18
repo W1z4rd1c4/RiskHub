@@ -276,7 +276,7 @@ describe('UsersPage mode selection', () => {
         await renderUsersRoute();
 
         await screen.findByText('Employee One');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         for (const [label, filter] of [['All Roles', 'risk_manager'], ['All Scopes', 'global']]) {
             const select = screen.getByRole('combobox', { name: label });
             expect(select).toHaveValue('all');
@@ -404,7 +404,7 @@ describe('UsersPage mode selection', () => {
 
         await renderUsersRoute();
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.click(await screen.findByLabelText('Activate'));
         await user.click(screen.getByRole('button', { name: 'Reactivate' }));
 
@@ -458,7 +458,7 @@ describe('UsersPage mode selection', () => {
 
         await renderUsersRoute();
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.click(await screen.findByRole('button', { name: /Break-glass/i }));
         await user.type(screen.getByRole('textbox', { name: 'Reason' }), 'Emergency owner handoff');
         await user.clear(screen.getByLabelText('Expires in hours'));
@@ -718,7 +718,7 @@ describe('UsersPage mode selection', () => {
         const roleFilter = screen.getByRole('combobox');
         expect(screen.getByRole('option', { name: 'Viewer' })).toBeInTheDocument();
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await user.selectOptions(roleFilter, 'viewer');
 
         await waitFor(() => {

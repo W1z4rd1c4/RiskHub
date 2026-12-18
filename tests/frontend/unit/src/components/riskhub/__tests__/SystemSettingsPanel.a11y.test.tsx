@@ -88,7 +88,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('renders the boolean setting as a named switch with on/off state', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPanel();
 
         const toggle = await screen.findByRole('switch', { name: 'Require dual approval' });
@@ -105,7 +105,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('renders a settings load failure as an error with retry (DS-17, GAP-C-11)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
         vi.mocked(riskHubApi.getAllConfig)
             .mockRejectedValueOnce(new Error('offline'))
@@ -135,7 +135,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('groups integer digits in the UI language and saves the raw number (PG-38)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.updateConfig).mockResolvedValue({} as never);
         renderPanel();
 
@@ -151,7 +151,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('names each Save button after its setting and saves that setting', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.updateConfig).mockResolvedValue({} as never);
         renderPanel();
 
@@ -192,7 +192,7 @@ describe('SystemSettingsPanel accessibility (DS-04)', () => {
     });
 
     it('announces a failed save next to the setting and keeps the edit (AX-05)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.updateConfig).mockRejectedValue(new Error('offline'));
         renderPanel();
 
@@ -291,7 +291,7 @@ describe('SystemSettingsPanel state and save hygiene', () => {
     });
 
     it('renders cleared integer inputs as empty and disables Save until digits are entered', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPanel();
 
         const slaInput = await screen.findByRole('textbox', { name: 'Approval SLA days' });
@@ -308,7 +308,7 @@ describe('SystemSettingsPanel state and save hygiene', () => {
     });
 
     it('clears a stale save error alert once the user edits the setting', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.updateConfig).mockRejectedValueOnce(new Error('invalid'));
         renderPanel();
 
@@ -324,7 +324,7 @@ describe('SystemSettingsPanel state and save hygiene', () => {
     });
 
     it('disables the input while saving is in flight and handles unmount before settlement safely', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let rejectSave!: (reason?: unknown) => void;
         vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
         vi.mocked(riskHubApi.getAllConfig).mockResolvedValue({
@@ -354,7 +354,7 @@ describe('SystemSettingsPanel state and save hygiene', () => {
     });
 
     it('resyncs the input to a server-normalized value when refetch runs inside onSave', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
         vi.mocked(riskHubApi.getAllConfig)
             .mockResolvedValueOnce({
@@ -386,7 +386,7 @@ describe('SystemSettingsPanel state and save hygiene', () => {
     });
 
     it('resets lastSavedValueRef on failed save so a later refetch does not clobber the user draft', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
         vi.mocked(riskHubApi.getAllConfig)
             .mockResolvedValueOnce({
@@ -421,7 +421,7 @@ describe('SystemSettingsPanel state and save hygiene', () => {
     });
 
     it('preserves 22+ digit pasted integer strings without scientific-notation corruption', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         vi.mocked(riskHubApi.updateConfig).mockResolvedValueOnce({} as never);
         renderPanel();
 
@@ -440,7 +440,7 @@ describe('SystemSettingsPanel state and save hygiene', () => {
     });
 
     it('preserves user draft when a background refetch lands while a failing save is in flight', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let rejectSave!: (reason?: unknown) => void;
         vi.mocked(riskHubApi.getCapabilities).mockResolvedValue({ system_settings: { can_update: true } } as never);
         vi.mocked(riskHubApi.getAllConfig)
@@ -483,7 +483,7 @@ describe('SystemSettingsPanel state and save hygiene', () => {
     });
 
     it('resyncs the input and hides Save when server normalization returns the prior syncedServerValue', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const canonical = config({
             id: 3,
             key: 'approval_mailbox',

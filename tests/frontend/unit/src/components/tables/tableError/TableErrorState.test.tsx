@@ -24,7 +24,7 @@ describe('TableErrorState', () => {
 
     it('invokes the retry callback when the retry button is clicked', async () => {
         const onRetry = vi.fn();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<TableErrorState onRetry={onRetry} />);
 
         await user.click(screen.getByRole('button', { name: 'Retry' }));

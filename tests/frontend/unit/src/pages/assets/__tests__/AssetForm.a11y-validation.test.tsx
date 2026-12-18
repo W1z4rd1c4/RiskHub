@@ -10,7 +10,8 @@ import type * as MocklookupApiModule from '@/services/lookupApi';
  * `role="alert"` summary. Also covers reading `.isError` on the in-form
  * closed-lists fetch (C4) so a dropped request is not a silent empty dropdown.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter, useNavigate } from 'react-router-dom';
@@ -77,9 +78,7 @@ async function expectNoAxeViolations(node: Element): Promise<void> {
 async function renderForm(initialData?: Asset) {
     const onSaved = vi.fn();
     const onApprovalQueued = vi.fn();
-    const client = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([{
         path: '*',
         element: (
@@ -137,7 +136,7 @@ describe('AssetForm — Field migration + validation (#59)', () => {
     });
 
     it('on invalid submit: focuses the first invalid field, sets aria-invalid, and shows a role=alert summary', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderForm();
 
         await user.click(screen.getByTestId('asset-form-submit'));
@@ -153,7 +152,7 @@ describe('AssetForm — Field migration + validation (#59)', () => {
     });
 
     it('clears only corrected field errors, including the Department filled from Business Owner', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderForm();
         await user.click(screen.getByTestId('asset-form-submit'));
 
@@ -178,7 +177,7 @@ describe('AssetForm — Field migration + validation (#59)', () => {
     });
 
     it('submits successfully once the required field is filled', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockCreateAsset.mockResolvedValue(assetFixture({ id: 7, name: 'Payroll DB' }));
         const { onSaved } = await renderForm();
 
@@ -218,7 +217,7 @@ describe('AssetForm — Field migration + validation (#59)', () => {
     });
 
     it('has no axe violations in the validation-error state (N10)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = await renderForm();
 
         await user.click(screen.getByTestId('asset-form-submit'));
@@ -252,7 +251,7 @@ describe('AssetForm — ownership acceptance (#75)', () => {
     });
 
     it('fills an empty Department from Business Owner', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderForm();
 
         const department = screen.getByTestId('asset-form-owner-department');
@@ -422,9 +421,7 @@ function NavigatingAssetEdit() {
 }
 
 async function renderNavigatingAssetEdit() {
-    const client = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([
         { path: '/assets/88/edit', element: <NavigatingAssetEdit /> },
         { path: '/assets/88', element: <p>Asset detail</p> },
@@ -454,7 +451,7 @@ function NavigatingAssetCreate() {
 }
 
 async function renderNavigatingAssetCreate() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([
         { path: '/assets/new', element: <NavigatingAssetCreate /> },
         { path: '/assets', element: <p>Assets</p> },
@@ -497,7 +494,7 @@ describe('AssetForm — governed accountability edits (#88)', () => {
 
     describe('dirty task protection (#158)', () => {
         it('guards a create draft and becomes clean after an exact semantic revert', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const router = await renderNavigatingAssetCreate();
             const name = screen.getByTestId('asset-form-name');
 
@@ -515,7 +512,7 @@ describe('AssetForm — governed accountability edits (#88)', () => {
         });
 
         it('prompts for a normalized edit and becomes clean after a semantic revert', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const router = await renderNavigatingAssetEdit();
             const name = screen.getByTestId('asset-form-name');
 
@@ -532,7 +529,7 @@ describe('AssetForm — governed accountability edits (#88)', () => {
         });
 
         it('keeps a rejected edit dirty', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             mockUpdateAsset.mockRejectedValue(new Error('unavailable'));
             const router = await renderNavigatingAssetEdit();
 
@@ -546,7 +543,7 @@ describe('AssetForm — governed accountability edits (#88)', () => {
         });
 
         it('locks edits while pending and accepts a queued response before navigation', async () => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             const queued = processApprovalQueuedResponseSchema.parse({
                 status: 'approval_required',
                 message: 'Submitted',
@@ -652,7 +649,7 @@ describe('AssetForm — governed accountability edits (#88)', () => {
     it('requires approval when protected Asset governance is enabled but accountability governance is disabled', async () => {
         accountabilityScenario.enabled = false;
         accountabilityScenario.protectedAssetEnabled = true;
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderForm(protectedAsset);
 
         await user.click(screen.getByTestId('asset-form-business-owner'));
@@ -667,7 +664,7 @@ describe('AssetForm — governed accountability edits (#88)', () => {
     });
 
     it('keeps same-value accountability fields and an unrelated non-protected edit direct', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockUpdateAsset.mockResolvedValue({
             ...nonProtectedAsset,
             notes: 'Updated without reassignment',
@@ -696,7 +693,7 @@ describe('AssetForm — governed accountability edits (#88)', () => {
     it('saves a protected Asset accountability reassignment without reason only when both scenarios are disabled', async () => {
         accountabilityScenario.enabled = false;
         accountabilityScenario.protectedAssetEnabled = false;
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockUpdateAsset.mockResolvedValue({ ...protectedAsset, business_owner_user_id: 33 });
         const { onSaved } = await renderForm({ ...protectedAsset, capabilities: { can_read: true, can_update: true, can_archive: true, can_restore: false, ...protectedAsset.capabilities, protected_change_requires_approval: false } });
 
@@ -724,7 +721,7 @@ describe('AssetForm — governed accountability edits (#88)', () => {
         accountabilityScenario.protectedAssetEnabled = false;
         accountabilityScenario.loading = loading;
         accountabilityScenario.error = error;
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderForm(protectedAsset);
 
         await user.click(screen.getByTestId('asset-form-business-owner'));

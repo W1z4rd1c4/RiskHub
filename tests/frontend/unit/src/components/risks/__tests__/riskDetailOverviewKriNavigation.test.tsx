@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ComponentProps, HTMLAttributes } from 'react';
@@ -204,9 +205,7 @@ describe('RiskDetailOverviewTab KRI navigation', () => {
         const onNavigateToKri = vi.fn();
 
         // The ICT Register links section (issue #47) reads through react-query.
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false, enabled: false } },
-        });
+        const queryClient = createTestQueryClient({ defaultOptions: { queries: { enabled: false } } });
         render(
             <QueryClientProvider client={queryClient}>
                 <MemoryRouter>

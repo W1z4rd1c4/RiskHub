@@ -78,7 +78,7 @@ describe('useRouteFocus (NAV-01, D14)', () => {
     });
 
     it('focuses the new page h1 and announces the translated document title after a pathname change', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter initialEntries={['/alpha']}><Shell /></MemoryRouter>);
 
         await user.click(screen.getByRole('link', { name: 'Beta' }));
@@ -90,7 +90,7 @@ describe('useRouteFocus (NAV-01, D14)', () => {
     });
 
     it('waits for a heading that renders after the route mounts', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter initialEntries={['/alpha']}><Shell /></MemoryRouter>);
 
         await user.click(screen.getByRole('link', { name: 'Late' }));
@@ -102,7 +102,7 @@ describe('useRouteFocus (NAV-01, D14)', () => {
     });
 
     it('follows a state-shell h1 replaced by the loaded record h1 when the swap dropped focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter initialEntries={['/alpha']}><Shell /></MemoryRouter>);
 
         await user.click(screen.getByRole('link', { name: 'Swap' }));
@@ -114,7 +114,7 @@ describe('useRouteFocus (NAV-01, D14)', () => {
     });
 
     it('leaves focus alone on a search-param change within the same page', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter initialEntries={['/alpha']}><Shell /></MemoryRouter>);
 
         const link = screen.getByRole('link', { name: 'Alpha tab two' });
@@ -128,7 +128,7 @@ describe('useRouteFocus (NAV-01, D14)', () => {
     });
 
     it('leaves focus alone on a router-state change on the same page (approval-queued notice)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter initialEntries={['/alpha']}><Shell /></MemoryRouter>);
 
         const link = screen.getByRole('link', { name: 'Alpha queued' });

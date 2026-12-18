@@ -154,7 +154,7 @@ describe('DocumentationPage', () => {
 
         await renderDocumentationPage();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByRole('button', { name: /Getting Started with RiskHub/i }));
         await uiUser.click(await screen.findByRole('link', { name: 'Risk register' }));
 
@@ -168,7 +168,7 @@ describe('DocumentationPage', () => {
 
         await renderDocumentationPage();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByRole('button', { name: /Getting Started with RiskHub/i }));
 
         // GAP-D-23: new-tab links announce it through an sr-only suffix.
@@ -185,7 +185,7 @@ describe('DocumentationPage', () => {
 
         await renderDocumentationPage();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByRole('button', { name: /Getting Started with RiskHub/i }));
         await uiUser.click(await screen.findByRole('link', { name: 'Jump to details' }));
 
@@ -199,7 +199,7 @@ describe('DocumentationPage', () => {
 
         await renderDocumentationPage();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByRole('button', { name: /Getting Started with RiskHub/i }));
         await screen.findByTestId('admin-doc-content-scroll');
         scrollToMock.mockClear();
@@ -218,7 +218,7 @@ describe('DocumentationPage', () => {
 
         await renderDocumentationPage();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByRole('button', { name: /Getting Started with RiskHub/i }));
         scrollToMock.mockClear();
         scrollIntoViewMock.mockClear();
@@ -236,7 +236,7 @@ describe('DocumentationPage', () => {
 
         await renderDocumentationPage();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByRole('button', { name: /Getting Started with RiskHub/i }));
 
         expect(await screen.findByRole('heading', { level: 1, name: 'Getting Started with RiskHub' })).toBeInTheDocument();
@@ -252,7 +252,7 @@ describe('DocumentationPage', () => {
 
         await renderDocumentationPage();
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(await screen.findByRole('button', { name: /Getting Started with RiskHub/i }));
 
         expect(await screen.findByText('v2.0')).toBeInTheDocument();

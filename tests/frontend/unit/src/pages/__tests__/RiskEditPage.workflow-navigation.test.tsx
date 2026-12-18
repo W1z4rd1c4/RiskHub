@@ -56,7 +56,7 @@ function renderRiskEdit(returnTo: string, preloadedRisk?: Risk) {
 }
 
 async function submitEdit() {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByTestId('risk-form-next-button'));
     await user.click(screen.getByTestId('risk-form-next-button'));
     await user.click(screen.getByTestId('risk-form-submit-button'));

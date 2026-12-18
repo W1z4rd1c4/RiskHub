@@ -76,7 +76,7 @@ describe('RiskFormIdentityStep creatable combobox fields', () => {
 
     it('preserves the subprocess when process changes and offers suggestions only for the selected process', async () => {
         await i18n.changeLanguage('en');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<IdentityStepHarness />);
 
         const process = screen.getByRole('combobox', { name: 'Main Process' });
@@ -99,7 +99,7 @@ describe('RiskFormIdentityStep creatable combobox fields', () => {
         ['cs', 'Vytvořit "Novel process"'],
     ] as const)('shows a localized non-selectable free-entry hint in %s', async (language, createLabel) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<IdentityStepHarness />);
 
         const processLabel = language === 'en' ? 'Main Process' : 'Hlavní proces';
@@ -119,7 +119,7 @@ describe('RiskFormIdentityStep creatable combobox fields', () => {
 
     it('does not offer an unscoped subprocess free-entry hint before a process is selected', async () => {
         await i18n.changeLanguage('en');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<IdentityStepHarness initialData={{
             ...initialFormData,
             process: '',

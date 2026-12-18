@@ -262,7 +262,7 @@ describe('ApprovalsPage workbench continuity', () => {
     });
 
     it('normalizes invalid owned values with replace while preserving unrelated context', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage([
             '/before',
             '/approvals?tab=unknown&q=%20vendor%20&page=0&approvalId=hidden&source=governance',
@@ -294,7 +294,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&source=governance');
         await screen.findByText('F-0007 · Payments');
 
@@ -387,7 +387,7 @@ describe('ApprovalsPage workbench continuity', () => {
                     status: action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'cancelled',
                 })),
             );
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             renderPage('/approvals?tab=all&q=Vendor&page=2&approvalId=84&source=governance');
             await findLinkedRequestWithText('F-0007 · Payments');
 
@@ -453,7 +453,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 skipped_corrupt_payloads: 0,
             })),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
         await screen.findByText('F-0007 · Payments');
 
@@ -490,7 +490,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 skipped_corrupt_payloads: 0,
             })),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
         await screen.findByText('R-0042 · Legacy risk');
 
@@ -506,7 +506,7 @@ describe('ApprovalsPage workbench continuity', () => {
             const items = new URL(request.url).searchParams.has('q') ? [] : [approval];
             return HttpResponse.json({ items, total: items.length, skip: 0, limit: 100, skipped_corrupt_payloads: 0 });
         }));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&q=absent');
         expect(await screen.findByText('No matching requests')).toBeInTheDocument();
         expect(screen.queryByText('All Caught Up')).not.toBeInTheDocument();
@@ -520,7 +520,7 @@ describe('ApprovalsPage workbench continuity', () => {
         server.use(http.get('*/api/v1/approvals', () => HttpResponse.json({
             items: [actionableApproval], total: 1, skip: 0, limit: 100, skipped_corrupt_payloads: 0,
         })));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(['/other', '/approvals?tab=pending']);
         await user.click(await screen.findByRole('button', { name: action }));
         const dialog = await screen.findByRole('dialog');
@@ -560,7 +560,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json({ detail: 'resolution failed' }, { status: 500 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
         await screen.findByText('F-0007 · Payments');
 
@@ -615,7 +615,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(actionableApproval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
         await screen.findByText('F-0007 · Payments');
 
@@ -664,7 +664,7 @@ describe('ApprovalsPage workbench continuity', () => {
                         : HttpResponse.json({ ...actionableApproval, status: 'approved' });
                 }),
             );
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             renderPage('/approvals?tab=pending');
             await screen.findByText('F-0007 · Payments');
 
@@ -710,7 +710,7 @@ describe('ApprovalsPage workbench continuity', () => {
                     : HttpResponse.json({ ...actionableApproval, status: 'cancelled' });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&approvalId=84&source=governance');
         await screen.findByText('F-0007 · Payments');
 
@@ -788,7 +788,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage([
             '/before',
             '/approvals?tab=pending&page=4&approvalId=84&source=governance',
@@ -822,7 +822,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=all&page=3&source=governance');
         const search = await screen.findByRole('searchbox', { name: 'Search approvals' });
 
@@ -858,7 +858,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&approvalId=84&source=governance');
         await screen.findByText('Showing 1–100 of 250 requests');
 
@@ -896,7 +896,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=all');
         await screen.findByText('Showing 1–100 of 250 requests');
         const nextPage = screen.getByRole('button', { name: 'Next page' });
@@ -1040,7 +1040,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage([
             '/approvals?tab=pending',
             '/approvals?tab=pending&approvalId=84',
@@ -1075,7 +1075,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 return HttpResponse.json(approval);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending&approvalId=84');
         await findLinkedRequestWithText('F-0007 · Payments');
 
@@ -1107,7 +1107,7 @@ describe('ApprovalsPage workbench continuity', () => {
                     });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=pending');
 
         expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -1135,7 +1135,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=all');
         const search = await screen.findByRole('searchbox', { name: 'Search approvals' });
         await waitFor(() => expect(requestedQueries).toHaveLength(1));
@@ -1162,7 +1162,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 status: 'approved',
             })),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { queryClient } = renderPage('/approvals?tab=pending');
         const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
         await screen.findByText('F-0007 · Payments');
@@ -1194,7 +1194,7 @@ describe('ApprovalsPage workbench continuity', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/approvals?tab=all&q=alpha');
         const search = await screen.findByRole('searchbox', { name: 'Search approvals' });
         await screen.findByText('Showing 1–100 of 250 requests');

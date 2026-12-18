@@ -89,7 +89,7 @@ describe('ControlEditPage workflow navigation', () => {
             </QueryClientProvider>,
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await screen.findByTestId('control-form-lookups-ready');
         await user.click(screen.getByRole('button', { name: /link.*risk/i }));
         await user.click(await screen.findByRole('button', { name: /payment interruption/i }));
@@ -123,7 +123,7 @@ describe('ControlEditPage workflow navigation', () => {
             </QueryClientProvider>,
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await screen.findByTestId('control-form-lookups-ready');
         await user.click(screen.getByRole('button', { name: /link.*risk/i }));
         await user.click(screen.getByRole('button', { name: /edit control/i }));

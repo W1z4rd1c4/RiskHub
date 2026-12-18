@@ -36,7 +36,7 @@ function CaptureT({ onCapture }: { onCapture: (tRef: unknown) => void }) {
 
 describe('useTranslation()', () => {
     it('returns a stable `t` reference across re-renders', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const captured: unknown[] = [];
 
         render(<CaptureT onCapture={(tRef) => captured.push(tRef)} />);

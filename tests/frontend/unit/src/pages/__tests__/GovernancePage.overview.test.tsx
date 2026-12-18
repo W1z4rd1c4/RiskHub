@@ -179,7 +179,7 @@ describe('GovernancePage overview aggregation', () => {
     });
 
     it('keeps a queued orphan reassignment on Governance with a notice deep-linking to the My Requests approval (D12 / PM-2)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <MemoryRouter initialEntries={['/governance?type=risk']}>
                 <GovernanceHarness />
@@ -311,7 +311,7 @@ describe('GovernancePage overview aggregation', () => {
     });
 
     it('uses semantic stat buttons and keeps selection synchronized with URL history', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         getOverviewMock.mockResolvedValue({
             stats: {
                 asset_count: 0, vendor_count: 0,
@@ -423,7 +423,7 @@ describe('GovernancePage overview aggregation', () => {
     });
 
     it('titles the orphan table with an h2 for the active type, the stat cards being the only filter (SM-11)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <MemoryRouter initialEntries={['/governance?type=risk']}>
                 <GovernanceHarness />
@@ -437,7 +437,7 @@ describe('GovernancePage overview aggregation', () => {
     });
 
     it('ties the live status to the data state and shows stale data as a banner (FB-02)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <MemoryRouter>
                 <GovernancePage />
@@ -461,7 +461,7 @@ describe('GovernancePage overview aggregation', () => {
     });
 
     it('invalidates sidebar shell summary, dashboard overview, and affected detail query after orphan resolution', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const queryClient = createTestQueryClient();
         const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 

@@ -15,6 +15,7 @@ from app.models import User
 PASSWORD = f"Local fixture 74! {secrets.token_urlsafe(18)}"
 
 
+@pytest.mark.prod_kdf
 def test_new_password_hash_is_argon2id():
     encoded = get_password_hash(PASSWORD)
     assert encoded.startswith("$argon2id$v=19$m=65536,t=3,p=1$")

@@ -218,7 +218,7 @@ async function assertDialogContract(
     renderSurface: RenderSurface,
     waitForReady?: WaitForReady,
 ): Promise<void> {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SurfaceHarness renderSurface={renderSurface} />);
 
     const launch = screen.getByRole('button', { name: 'launch' });
@@ -238,7 +238,7 @@ async function assertDataRouterDialogContract(
     renderSurface: RenderSurface,
     waitForReady?: WaitForReady,
 ): Promise<void> {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const router = createMemoryRouter([{
         path: '/',
         element: <SurfaceHarness renderSurface={renderSurface} />,
@@ -265,7 +265,7 @@ async function assertTriggeredDialogContract(
     host: ReactElement,
     triggerDialog: (user: TestUser) => Promise<HTMLElement>,
 ): Promise<void> {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(host);
 
     const opener = await triggerDialog(user);
@@ -477,7 +477,7 @@ describe('Dialog interaction matrix — alertdialog surfaces (FR-P2c-1)', () => 
 
 describe('Dialog interaction matrix — dialog surfaces (FR-P2c-1)', () => {
     it('[owner.destination-launcher] DestinationLauncher', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const hasPermission: PermissionChecker = () => false;
         const authz = buildAuthz(
             { role: 'risk_manager', access_scope: 'global' },
@@ -694,7 +694,7 @@ describe('Dialog interaction matrix — accessible-name fixed (C5a)', () => {
                 // Preserve the initial-focus assertion before interacting with
                 // the owner selector to await its independent lookup.
                 await waitFor(() => expect(surface.contains(document.activeElement)).toBe(true));
-                const user = userEvent.setup();
+                const user = userEvent.setup({ delay: null });
                 await user.click(within(surface).getByRole('combobox', { name: 'KRI Owner' }));
                 await screen.findByRole('option', { name: 'Matrix KRI Owner' });
                 await user.keyboard('{Escape}');

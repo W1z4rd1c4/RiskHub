@@ -156,7 +156,7 @@ describe('EmptyState', () => {
 
 describe('ErrorState', () => {
     it('is an alert with the translated default message and a working retry', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRetry = vi.fn();
         const { container } = renderWithoutProviders(<ErrorState onRetry={onRetry} testId="err" />);
         const alert = screen.getByRole('alert');

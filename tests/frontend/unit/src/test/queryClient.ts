@@ -13,6 +13,7 @@ export function createTestQueryClient(config: QueryClientConfig = {}): QueryClie
             },
             mutations: {
                 retry: false,
+                gcTime: Infinity,
                 ...(config.defaultOptions?.mutations ?? {}),
             },
         },

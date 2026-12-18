@@ -136,7 +136,7 @@ describe('UX-157 desktop content tabs', () => {
     });
 
     it('gives Approvals one automatically activating, wrapping roving tab stop', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderApprovalsPage();
 
         const tablist = screen.getByRole('tablist', { name: 'Approvals' });
@@ -174,7 +174,7 @@ describe('UX-157 desktop content tabs', () => {
     });
 
     it('gives Admin Console one automatically activating, wrapping roving tab stop', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderAdminConsolePage();
 
         const tablist = await screen.findByRole('tablist', { name: 'Admin Console' });
@@ -216,7 +216,7 @@ describe('UX-157 Appearance theme choice', () => {
     });
 
     it('uses one native radio group for pointer and Arrow selection', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <AuthProvider>
                 <ThemeProvider>

@@ -74,7 +74,7 @@ function deferred() {
 
 describe('ConfirmDialog intent="archive" accessibility', () => {
     it('renders through a portal as a labelled modal dialog that describes the archive context and exposes reason validation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container, props } = renderArchiveDialog();
 
         expect(container.firstChild).toBeNull();
@@ -105,7 +105,7 @@ describe('ConfirmDialog intent="archive" accessibility', () => {
     });
 
     it('traps focus, closes with Escape, and restores opener focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         render(<ControlledArchiveDialog onClose={onClose} />);
 
@@ -135,7 +135,7 @@ describe('ConfirmDialog intent="archive" accessibility', () => {
     });
 
     it('keeps close semantics disabled while archive submission is loading', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const pendingSubmit = deferred();
         const { props } = renderArchiveDialog({
             onConfirm: vi.fn(() => pendingSubmit.promise),
@@ -174,7 +174,7 @@ describe('ConfirmDialog intent="archive" accessibility', () => {
     });
 
     it('keeps the submitted rationale and dialog available when archiving fails', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderArchiveDialog({
             onConfirm: vi.fn().mockRejectedValue(new Error('rejected')),
         });

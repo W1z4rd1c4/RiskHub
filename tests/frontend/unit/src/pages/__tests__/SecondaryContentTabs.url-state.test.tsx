@@ -68,7 +68,7 @@ function renderPage(page: React.ReactNode, entry: string) {
 
 describe('secondary content-tab routes', () => {
     it('restores Settings choices through URL history and preserves return context', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(<SettingsPage />, '/settings?tab=appearance&return_to=%2Frisks%3Fpage%3D4');
 
         const tablist = screen.getByRole('tablist', { name: 'Platform Settings' });
@@ -95,7 +95,7 @@ describe('secondary content-tab routes', () => {
     });
 
     it('omits the Risk Hub default while preserving unrelated params', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage(<RiskHubPage />, '/riskhub?tab=questionnaires&source=audit');
 
         const tablist = screen.getByRole('tablist', { name: 'Risk Hub' });

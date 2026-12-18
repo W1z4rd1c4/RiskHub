@@ -22,7 +22,7 @@ function renderFooter(props: Partial<ComponentProps<typeof WizardFooter>> = {}) 
 
 describe('WizardFooter', () => {
     it('offers Cancel and Next on the first step', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { onCancel, onNext } = renderFooter({ cancelLabel: 'Back to risks', nextTestId: 'next' });
 
         await user.click(screen.getByRole('button', { name: 'Back to risks' }));
@@ -37,7 +37,7 @@ describe('WizardFooter', () => {
     });
 
     it('offers Back and a submit button on the last step', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { onBack } = renderFooter({ stepIndex: 2, submitTestId: 'submit' });
 
         await user.click(screen.getByRole('button', { name: 'Back' }));
@@ -47,7 +47,7 @@ describe('WizardFooter', () => {
     });
 
     it('keeps the actions focusable but inert while submitting', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { onBack } = renderFooter({ stepIndex: 2, isSubmitting: true, submitTestId: 'submit' });
 
         const back = screen.getByRole('button', { name: 'Back' });

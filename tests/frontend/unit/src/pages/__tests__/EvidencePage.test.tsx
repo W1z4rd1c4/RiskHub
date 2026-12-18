@@ -123,7 +123,7 @@ describe('EvidencePage', () => {
     });
 
     it('shows unavailable with local retry for failed execution and vendor capability checks', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         getExecutions
             .mockRejectedValueOnce(new Error('execution capability unavailable'))
             .mockResolvedValueOnce({

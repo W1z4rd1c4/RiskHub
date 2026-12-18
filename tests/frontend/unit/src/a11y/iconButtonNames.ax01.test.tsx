@@ -27,7 +27,7 @@ describe('AX-01 icon-only button names', () => {
 
     it('names the DetailActionBanner dismiss button and keeps its icon decorative', async () => {
         const onClose = vi.fn();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(
             <DetailActionBanner message={{ key: 'saved' }} messageText="Change sent for approval" onClose={onClose} />,
         );
@@ -49,7 +49,7 @@ describe('AX-01 icon-only button names', () => {
     });
 
     it('names the shared Pagination chevrons and marks the current page (DS-29: the ActivityLog pager now uses it)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<PaginationHarness />);
 
         const previous = screen.getByRole('button', { name: 'Previous page' });

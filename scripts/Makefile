@@ -131,7 +131,7 @@ test-postgres-ci:
 	count=$$(cd backend && TEST_DATABASE_URL="$$TEST_DATABASE_URL" $$BACKEND_PYTHON -m pytest --collect-only -q -m postgres --strict-markers --no-cov | grep -c "test_"); \
 		if [ "$$count" -lt 1 ]; then echo "Expected at least one postgres-marked test, collected $$count" >&2; exit 1; fi
 	BACKEND_PYTHON="$(BACKEND_PYTHON)"; cd backend && TEST_DATABASE_URL="$$TEST_DATABASE_URL" $$BACKEND_PYTHON -m pytest -m postgres -q --strict-markers --no-cov
-	BACKEND_PYTHON="$(BACKEND_PYTHON)"; cd backend && TEST_DATABASE_URL="$$TEST_DATABASE_URL" $$BACKEND_PYTHON -m pytest -q \
+	BACKEND_PYTHON="$(BACKEND_PYTHON)"; cd backend && TEST_DATABASE_URL="$$TEST_DATABASE_URL" $$BACKEND_PYTHON -m pytest -c pytest.ini -q \
 		--strict-markers \
 		--no-cov \
 		../tests/backend/pytest/test_postgres_schema_contracts.py \
@@ -144,7 +144,7 @@ test-architecture-locks:
 
 # Run backend tests with coverage
 test-cov:
-	cd backend && $(BACKEND_PYTHON) -m pytest --cov=app --cov-report=term-missing --cov-report=html:../tests/results/backend/coverage_html --cov-fail-under=69 -v
+	cd backend && COVERAGE_CORE=sysmon $(BACKEND_PYTHON) -m pytest --cov=app --cov-report=term-missing --cov-report=html:../tests/results/backend/coverage_html --cov-fail-under=69 -v
 
 # Run E2E tests
 test-e2e:

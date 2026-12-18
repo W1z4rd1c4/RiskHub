@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
+const { handleRedirectMock } = vi.hoisted(() => ({
+    handleRedirectMock: vi.fn<() => Promise<{ idToken: string; state?: string } | null>>(),
+}));
+
 vi.mock('@/services/entraAuth', () => ({
     entraAuth: {
-        handleRedirect: vi.fn(),
+        handleRedirect: handleRedirectMock,
     },
 }));
 
@@ -15,10 +19,10 @@ import { server } from '@test/mocks/server';
 import { mockAuthUser } from '@test/mocks/handlers';
 import SsoCallbackPage from '@/pages/SsoCallbackPage';
 import { clearAccessToken, getAccessToken } from '@test/accessTokenStoreHarness';
-import { entraAuth } from '@/services/entraAuth';
 
 afterEach(() => {
     vi.restoreAllMocks();
+    handleRedirectMock.mockReset();
     clearAccessToken();
     window.history.replaceState({}, '', '/');
 });
@@ -26,7 +30,7 @@ afterEach(() => {
 describe('SsoCallbackPage', () => {
     it('exchanges id_token and stores RiskHub JWT', async () => {
         clearAccessToken();
-        (entraAuth.handleRedirect as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+        handleRedirectMock.mockResolvedValue({
             idToken: 'id-token',
             state: 'server-state',
         });
@@ -63,7 +67,7 @@ describe('SsoCallbackPage', () => {
     it('returns to login without exchanging when redirect state is missing', async () => {
         clearAccessToken();
         let exchangeCalls = 0;
-        (entraAuth.handleRedirect as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ idToken: 'id-token' });
+        handleRedirectMock.mockResolvedValue({ idToken: 'id-token' });
 
         server.use(
             http.post('*/api/v1/auth/sso/exchange', () => {
@@ -88,7 +92,7 @@ describe('SsoCallbackPage', () => {
 
     it('shows the existing callback error when SSO exchange is denied', async () => {
         clearAccessToken();
-        (entraAuth.handleRedirect as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+        handleRedirectMock.mockResolvedValue({
             idToken: 'id-token',
             state: 'server-state',
         });
@@ -119,7 +123,6 @@ describe('SsoCallbackPage', () => {
     it('exchanges once under React StrictMode double-mount', async () => {
         clearAccessToken();
         let exchangeCalls = 0;
-        const handleRedirectMock = entraAuth.handleRedirect as unknown as ReturnType<typeof vi.fn>;
         handleRedirectMock.mockClear();
         handleRedirectMock.mockResolvedValue({
             idToken: 'strict-id-token',
@@ -159,7 +162,7 @@ describe('SsoCallbackPage', () => {
         clearAccessToken();
         let resolveRedirect!: (value: { idToken: string; state: string }) => void;
         let exchangeCalls = 0;
-        (entraAuth.handleRedirect as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+        handleRedirectMock.mockImplementation(
             () => new Promise((resolve) => {
                 resolveRedirect = resolve;
             }),
@@ -198,7 +201,6 @@ describe('SsoCallbackPage', () => {
         clearAccessToken();
         let resolveFirstRedirect!: (value: { idToken: string; state: string }) => void;
         const exchangeStates: string[] = [];
-        const handleRedirectMock = entraAuth.handleRedirect as unknown as ReturnType<typeof vi.fn>;
         handleRedirectMock.mockReset();
         handleRedirectMock
             .mockImplementationOnce(

@@ -1083,109 +1083,109 @@ async def test_sibling_worker_syncs_active_logging_config_and_rollback_never_rev
     from app.schemas.admin import LogConfigUpdate
 
     original_config = core_logging.get_active_logging_config()
-    monkeypatch.setenv("RISKHUB_LOG_DIR", str(tmp_path))
     try:
-        # Worker 2 starts with startup defaults (10/10 app, 50/30 audit).
-        core_logging.configure_logging(
-            log_level="WARNING",
-            json_console=False,
-            app_rotation_size_mb=10,
-            app_retention_count=10,
-            audit_rotation_size_mb=50,
-            audit_retention_count=30,
-        )
-        # Worker 1 persists updated settings in DB and publishes shared rotation file.
-        for key, val in (
-            ("app_log_rotation_size_mb", "22"),
-            ("app_log_retention_count", "7"),
-            ("audit_log_rotation_size_mb", "33"),
-            ("audit_log_retention_count", "12"),
-        ):
-            db_session.add(
-                GlobalConfig(
-                    key=key,
-                    value=val,
-                    value_type="int",
-                    category="system",
-                    display_name=key,
-                    is_editable=True,
+        with monkeypatch.context() as mp:
+            mp.setenv("RISKHUB_LOG_DIR", str(tmp_path))
+            # Worker 2 starts with startup defaults (10/10 app, 50/30 audit).
+            core_logging.configure_logging(
+                log_level="WARNING",
+                json_console=False,
+                app_rotation_size_mb=10,
+                app_retention_count=10,
+                audit_rotation_size_mb=50,
+                audit_retention_count=30,
+            )
+            # Worker 1 persists updated settings in DB and publishes shared rotation file.
+            for key, val in (
+                ("app_log_rotation_size_mb", "22"),
+                ("app_log_retention_count", "7"),
+                ("audit_log_rotation_size_mb", "33"),
+                ("audit_log_retention_count", "12"),
+            ):
+                db_session.add(
+                    GlobalConfig(
+                        key=key,
+                        value=val,
+                        value_type="int",
+                        category="system",
+                        display_name=key,
+                        is_editable=True,
+                    )
                 )
-            )
-        await db_session.commit()
-        logging_handlers.publish_log_rotation_config(
-            log_directory=tmp_path,
-            app_rotation_size_mb=22,
-            app_retention_count=7,
-            audit_rotation_size_mb=33,
-            audit_retention_count=12,
-        )
-
-        # 1. Emitting a log triggers _sync_rotation_config_if_changed(), updating _active_logging_config live.
-        app_handler = next(
-            h
-            for h in logging.getLogger().handlers
-            if isinstance(h, logging_handlers.LockedRotatingFileHandler) and h._config_section == "app"
-        )
-        app_handler._config_check_interval_seconds = 0.0
-        app_handler.handle(logging.LogRecord("app.sibling", logging.WARNING, __file__, 0, "trigger-sync", (), None))
-        assert core_logging._active_logging_config["app_rotation_size_mb"] == 22
-        assert core_logging._active_logging_config["app_retention_count"] == 7
-        assert core_logging._active_logging_config["audit_rotation_size_mb"] == 33
-        assert core_logging._active_logging_config["audit_retention_count"] == 12
-
-        # 2. Reading get_active_logging_config() on a sibling worker before any log emission also syncs disk.
-        logging_handlers.publish_log_rotation_config(
-            log_directory=tmp_path,
-            app_rotation_size_mb=24,
-            app_retention_count=8,
-            audit_rotation_size_mb=36,
-            audit_retention_count=14,
-        )
-        synced = core_logging.get_active_logging_config()
-        assert synced["app_rotation_size_mb"] == 24
-        assert synced["app_retention_count"] == 8
-        assert synced["audit_rotation_size_mb"] == 36
-        assert synced["audit_retention_count"] == 14
-        assert synced["log_level"] == "WARNING"
-        assert synced["json_console"] is False
-
-        # 3. Even if in-process defaults were still stale (no file on disk), rollback on failed
-        # POST /admin/logs/config restores persisted DB values (22/7/33/12), NOT stale 10/10/50/30.
-        (tmp_path / logging_handlers.ROTATION_CONFIG_FILENAME).unlink()
-        core_logging.configure_logging(
-            log_level="WARNING",
-            json_console=False,
-            app_rotation_size_mb=10,
-            app_retention_count=10,
-            audit_rotation_size_mb=50,
-            audit_retention_count=30,
-        )
-
-        async def _fail_commit():
-            raise RuntimeError("simulated commit failure on sibling worker")
-
-        monkeypatch.setattr(db_session, "commit", _fail_commit)
-        with pytest.raises(RuntimeError, match="simulated commit failure on sibling worker"):
-            await update_log_config(
-                LogConfigUpdate(
-                    app_log_rotation_size_mb=99,
-                    app_log_retention_count=4,
-                    audit_log_rotation_size_mb=88,
-                    audit_log_retention_count=5,
-                ),
-                db=db_session,
-                admin_user=None,
+            await db_session.commit()
+            logging_handlers.publish_log_rotation_config(
+                log_directory=tmp_path,
+                app_rotation_size_mb=22,
+                app_retention_count=7,
+                audit_rotation_size_mb=33,
+                audit_retention_count=12,
             )
 
-        restored = core_logging.get_active_logging_config()
-        assert restored["log_level"] == "WARNING"
-        assert restored["json_console"] is False
-        assert restored["app_rotation_size_mb"] == 22
-        assert restored["app_retention_count"] == 7
-        assert restored["audit_rotation_size_mb"] == 33
-        assert restored["audit_retention_count"] == 12
+            # 1. Emitting a log triggers _sync_rotation_config_if_changed(), updating _active_logging_config live.
+            app_handler = next(
+                h
+                for h in logging.getLogger().handlers
+                if isinstance(h, logging_handlers.LockedRotatingFileHandler) and h._config_section == "app"
+            )
+            app_handler._config_check_interval_seconds = 0.0
+            app_handler.handle(logging.LogRecord("app.sibling", logging.WARNING, __file__, 0, "trigger-sync", (), None))
+            assert core_logging._active_logging_config["app_rotation_size_mb"] == 22
+            assert core_logging._active_logging_config["app_retention_count"] == 7
+            assert core_logging._active_logging_config["audit_rotation_size_mb"] == 33
+            assert core_logging._active_logging_config["audit_retention_count"] == 12
+
+            # 2. Reading get_active_logging_config() on a sibling worker before any log emission also syncs disk.
+            logging_handlers.publish_log_rotation_config(
+                log_directory=tmp_path,
+                app_rotation_size_mb=24,
+                app_retention_count=8,
+                audit_rotation_size_mb=36,
+                audit_retention_count=14,
+            )
+            synced = core_logging.get_active_logging_config()
+            assert synced["app_rotation_size_mb"] == 24
+            assert synced["app_retention_count"] == 8
+            assert synced["audit_rotation_size_mb"] == 36
+            assert synced["audit_retention_count"] == 14
+            assert synced["log_level"] == "WARNING"
+            assert synced["json_console"] is False
+
+            # 3. Even if in-process defaults were still stale (no file on disk), rollback on failed
+            # POST /admin/logs/config restores persisted DB values (22/7/33/12), NOT stale 10/10/50/30.
+            (tmp_path / logging_handlers.ROTATION_CONFIG_FILENAME).unlink()
+            core_logging.configure_logging(
+                log_level="WARNING",
+                json_console=False,
+                app_rotation_size_mb=10,
+                app_retention_count=10,
+                audit_rotation_size_mb=50,
+                audit_retention_count=30,
+            )
+
+            async def _fail_commit():
+                raise RuntimeError("simulated commit failure on sibling worker")
+
+            mp.setattr(db_session, "commit", _fail_commit)
+            with pytest.raises(RuntimeError, match="simulated commit failure on sibling worker"):
+                await update_log_config(
+                    LogConfigUpdate(
+                        app_log_rotation_size_mb=99,
+                        app_log_retention_count=4,
+                        audit_log_rotation_size_mb=88,
+                        audit_log_retention_count=5,
+                    ),
+                    db=db_session,
+                    admin_user=None,
+                )
+
+            restored = core_logging.get_active_logging_config()
+            assert restored["log_level"] == "WARNING"
+            assert restored["json_console"] is False
+            assert restored["app_rotation_size_mb"] == 22
+            assert restored["app_retention_count"] == 7
+            assert restored["audit_rotation_size_mb"] == 33
+            assert restored["audit_retention_count"] == 12
     finally:
-        monkeypatch.delenv("RISKHUB_LOG_DIR", raising=False)
         core_logging.configure_logging_from_snapshot(original_config)
 
 

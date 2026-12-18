@@ -33,7 +33,7 @@ function Process() {
 
 describe('Detail navigation', () => {
     it('only offers mounted sections and moves keyboard focus to the selected heading', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <>
                 <DetailSectionNav sections={[
@@ -74,7 +74,7 @@ describe('Detail navigation', () => {
     });
 
     it('links by the supplied record name and returns to the existing detail including its filters', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <MemoryRouter initialEntries={['/processes/7?return_to=%2Fprocesses%3Fpage%3D2']}>
                 <Routes>

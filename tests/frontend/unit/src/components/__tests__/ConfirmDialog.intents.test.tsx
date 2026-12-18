@@ -137,7 +137,7 @@ describe('ConfirmDialog count-aware plural copy', () => {
 
 describe('ConfirmDialog reason policy (PM-1)', () => {
     it('reason="none" renders no reason field and confirms without a value', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { dialog, props } = renderConfirm({ intent: 'delete' });
 
         expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
@@ -146,7 +146,7 @@ describe('ConfirmDialog reason policy (PM-1)', () => {
     });
 
     it('reason="required" blocks confirmation until a non-blank reason is entered', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { dialog, props } = renderConfirm({ intent: 'archive', reason: 'required' });
 
         const reason = within(dialog).getByRole('textbox', { name: /Reason for archiving/ });
@@ -171,7 +171,7 @@ describe('ConfirmDialog reason policy (PM-1)', () => {
     });
 
     it('reason="optional" marks the field optional and allows an empty reason', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { dialog, props } = renderConfirm({ intent: 'archive', reason: 'optional' });
 
         expect(within(dialog).getByRole('textbox', { name: /Reason for archiving.*\(optional\)/ })).toBeInTheDocument();
@@ -201,7 +201,7 @@ describe('ConfirmDialog reason policy (PM-1)', () => {
 
 describe('ConfirmDialog busy state and in-dialog errors', () => {
     it('stays busy while the returned promise is pending: Escape, backdrop and cancel are blocked', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const pending = deferred();
         const { dialog, props } = renderConfirm({ intent: 'delete', onConfirm: vi.fn(() => pending.promise) });
 
@@ -222,7 +222,7 @@ describe('ConfirmDialog busy state and in-dialog errors', () => {
     });
 
     it('announces a rejected confirmation inside the open dialog and keeps the typed reason', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { dialog, props } = renderConfirm({
             intent: 'archive',
             reason: 'required',

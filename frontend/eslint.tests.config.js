@@ -40,6 +40,9 @@ export default defineConfig([
       // Match the production policy for explicit escape hatches. Unsafe use of
       // those values still fails the recommended type-aware rules above.
       "@typescript-eslint/no-explicit-any": "warn",
+      // Aligned with frontend/eslint.config.js:263; avoids redundant type-checker
+      // re-evaluation on every assertion across the test suite.
+      "@typescript-eslint/no-unnecessary-type-assertion": "off",
       "@typescript-eslint/switch-exhaustiveness-check": "error",
     },
   },

@@ -24,7 +24,7 @@ describe('EntityFormChrome', () => {
     });
 
     it('announces the form-top error as an alert and the lookup failure as a status with retry', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRetry = vi.fn();
         render(
             <>
@@ -40,7 +40,7 @@ describe('EntityFormChrome', () => {
     });
 
     it('puts Cancel before the submit button and routes both through the shared Button', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onCancel = vi.fn();
         render(
             <form onSubmit={(event) => event.preventDefault()}>

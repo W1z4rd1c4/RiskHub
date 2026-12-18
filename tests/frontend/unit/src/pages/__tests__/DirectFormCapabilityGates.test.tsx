@@ -9,7 +9,8 @@ import type * as Actualreactrouterdom from 'react-router-dom';
 import { riskFixture, controlFixture, vendorFixture } from './pageFixtures';
 import type { ReactElement } from 'react';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderInRouter as render } from '@test/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -158,12 +159,7 @@ function vendorDetail(capabilities: Record<string, boolean> | null) {
 }
 
 function renderWithQueryClient(ui: ReactElement) {
-    const queryClient = new QueryClient({
-        defaultOptions: {
-            queries: { retry: false },
-            mutations: { retry: false },
-        },
-    });
+    const queryClient = createTestQueryClient();
     return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 

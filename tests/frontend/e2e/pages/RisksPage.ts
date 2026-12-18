@@ -127,7 +127,10 @@ export class RisksPage {
 
     async openRowByText(text: string): Promise<void> {
         let row = this.rowByText(text);
-        const visibleWithoutSearch = await row.isVisible({ timeout: 3000 }).catch(() => false);
+        const visibleWithoutSearch = await row
+            .waitFor({ state: 'visible', timeout: 3000 })
+            .then(() => true)
+            .catch(() => false);
         if (!visibleWithoutSearch) {
             await this.search(text);
             row = this.rowByText(text);

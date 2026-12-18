@@ -6,13 +6,25 @@ Pytest configuration and fixtures for backend tests.
 import os
 import re
 import secrets
+from pathlib import Path
 
 # Ensure app can import in test runs without requiring production secrets.
 # Must run before importing any app modules that call get_settings() at import time.
 os.environ.setdefault("DEBUG", "true")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-32-chars-minimum-value")
-# Use fast Argon2id parameters by default in tests; policy-pin suites restore production cost.
+# Use fast Argon2id parameters by default in tests; @pytest.mark.prod_kdf restores production cost.
 os.environ.setdefault("RISKHUB_FAST_TEST_KDF", "1")
+
+# Isolate audit/application log directories per pytest-xdist worker so parallel
+# workers never race on backend/logs/audit.json.log (serial runs keep default).
+_XDIST_WORKER_ID = os.environ.get("PYTEST_XDIST_WORKER", "").strip()
+if _XDIST_WORKER_ID and _XDIST_WORKER_ID.lower() != "master":
+    _CLEAN_XDIST_WORKER = re.sub(r"[^a-z0-9_]", "_", _XDIST_WORKER_ID.lower()).strip("_")
+    if _CLEAN_XDIST_WORKER:
+        os.environ.setdefault(
+            "RISKHUB_LOG_DIR",
+            str(Path(__file__).resolve().parents[3] / "backend" / "logs" / f"pytest-{_CLEAN_XDIST_WORKER}"),
+        )
 
 
 def _normalize_async_database_url(url: str) -> str:
@@ -68,7 +80,6 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, fields, is_dataclass
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any, AsyncGenerator, AsyncIterator, Callable, Generator
 from uuid import UUID
 
@@ -108,14 +119,6 @@ _ALEMBIC_INI_PATH = _BACKEND_ROOT / "alembic.ini"
 _SQLITE_FOREIGN_KEYS_ENABLED = False
 _POSTGRES_DIRTY: list[bool] = [True]
 
-_PROD_KDF_TEST_FILES = frozenset(
-    {
-        "test_auth_password_hardening.py",
-        "test_local_identity.py",
-        "test_local_identity_postgres.py",
-        "test_native_credential_closeout_gaps.py",
-    }
-)
 _FAST_TEST_PASSWORD_HASHER = PasswordHash((Argon2Hasher(memory_cost=8, time_cost=1, parallelism=1), BcryptHasher()))
 _FAST_TEST_DUMMY_PASSWORD_HASH = _FAST_TEST_PASSWORD_HASHER.hash(secrets.token_urlsafe(32))
 _PROD_PASSWORD_HASHER = PasswordHash((Argon2Hasher(memory_cost=65536, time_cost=3, parallelism=1), BcryptHasher()))
@@ -333,12 +336,10 @@ def _configure_test_password_kdf(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Use fast Argon2id in ordinary tests; restore production cost for policy-pin suites."""
+    """Use fast Argon2id in ordinary tests; restore production cost when marked prod_kdf."""
     from app.core import security
 
-    use_prod_kdf = (
-        request.path.name in _PROD_KDF_TEST_FILES or request.node.get_closest_marker("prod_kdf") is not None
-    )
+    use_prod_kdf = request.node.get_closest_marker("prod_kdf") is not None
     if use_prod_kdf:
         monkeypatch.setattr(security, "password_hasher", _PROD_PASSWORD_HASHER)
         monkeypatch.setattr(security, "DUMMY_PASSWORD_HASH", _get_prod_dummy_password_hash())
@@ -1321,13 +1322,30 @@ async def test_risk(db_session: AsyncSession, test_department: Department, test_
     return risk
 
 
+_DEFAULT_MOCK_AUTH_SETTINGS_CACHE: dict[tuple[tuple[str, str], ...], Any] = {}
+
+
+def _get_default_mock_auth_settings() -> Any:
+    """Return an isolated copy of Settings(mock_auth_enabled=True, debug=True) without re-parsing .env."""
+    from app.core.config import Settings
+
+    env_key = tuple(sorted(os.environ.items()))
+    cached = _DEFAULT_MOCK_AUTH_SETTINGS_CACHE.get(env_key)
+    if cached is None:
+        cached = Settings(mock_auth_enabled=True, debug=True)
+        if len(_DEFAULT_MOCK_AUTH_SETTINGS_CACHE) >= 32:
+            _DEFAULT_MOCK_AUTH_SETTINGS_CACHE.clear()
+        _DEFAULT_MOCK_AUTH_SETTINGS_CACHE[env_key] = cached
+    return cached.model_copy(deep=True)
+
+
 @pytest_asyncio.fixture(scope="function")
 async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     """Create an unauthenticated async test client."""
-    from app.core.config import Settings, get_settings
+    from app.core.config import get_settings
 
     def override_settings():
-        return Settings(mock_auth_enabled=True, debug=True)
+        return _get_default_mock_auth_settings()
 
     async def override_get_db():
         yield db_session
@@ -1376,7 +1394,7 @@ def client_factory(db_session: AsyncSession):
         def override_settings() -> Settings:
             if callable(settings):
                 return settings()
-            return settings or Settings(mock_auth_enabled=True, debug=True)
+            return settings or _get_default_mock_auth_settings()
 
         async def override_get_db() -> AsyncIterator[Any]:
             if db_override is not None:
@@ -1472,10 +1490,10 @@ async def client_platform_admin(
     test_user_platform_admin: User,
 ) -> AsyncGenerator[AsyncClient, None]:
     """Client for canonical platform admin role using header-based mock auth."""
-    from app.core.config import Settings, get_settings
+    from app.core.config import get_settings
 
     def override_settings():
-        return Settings(mock_auth_enabled=True, debug=True)
+        return _get_default_mock_auth_settings()
 
     async def override_get_db():
         yield db_session
@@ -1494,10 +1512,10 @@ async def client_platform_admin(
 @pytest_asyncio.fixture(scope="function")
 async def client_employee(db_session: AsyncSession, test_user_employee: User) -> AsyncGenerator[AsyncClient, None]:
     """Client for employee user using header-based mock auth."""
-    from app.core.config import Settings, get_settings
+    from app.core.config import get_settings
 
     def override_settings():
-        return Settings(mock_auth_enabled=True, debug=True)
+        return _get_default_mock_auth_settings()
 
     async def override_get_db():
         yield db_session
@@ -1519,10 +1537,10 @@ async def client_approval_requester(
     test_user_approval_requester: User,
 ) -> AsyncGenerator[AsyncClient, None]:
     """Client for non-privileged approval-request workflow tests using header-based mock auth."""
-    from app.core.config import Settings, get_settings
+    from app.core.config import get_settings
 
     def override_settings():
-        return Settings(mock_auth_enabled=True, debug=True)
+        return _get_default_mock_auth_settings()
 
     async def override_get_db():
         yield db_session
@@ -1543,10 +1561,10 @@ async def client_risk_manager(
     db_session: AsyncSession, test_user_risk_manager: User
 ) -> AsyncGenerator[AsyncClient, None]:
     """Client for risk manager user using header-based mock auth."""
-    from app.core.config import Settings, get_settings
+    from app.core.config import get_settings
 
     def override_settings():
-        return Settings(mock_auth_enabled=True, debug=True)
+        return _get_default_mock_auth_settings()
 
     async def override_get_db():
         yield db_session
@@ -1568,10 +1586,10 @@ async def client_directory_reader(
     test_user_directory_reader: User,
 ) -> AsyncGenerator[AsyncClient, None]:
     """Client for the test-only directory reader using header-based mock auth."""
-    from app.core.config import Settings, get_settings
+    from app.core.config import get_settings
 
     def override_settings():
-        return Settings(mock_auth_enabled=True, debug=True)
+        return _get_default_mock_auth_settings()
 
     async def override_get_db():
         yield db_session
@@ -1596,10 +1614,10 @@ def auth_headers(test_user: User) -> dict:
 @pytest_asyncio.fixture(scope="function")
 async def client_cro(db_session: AsyncSession, test_user_cro: User) -> AsyncGenerator[AsyncClient, None]:
     """Client for CRO user using header-based mock auth."""
-    from app.core.config import Settings, get_settings
+    from app.core.config import get_settings
 
     def override_settings():
-        return Settings(mock_auth_enabled=True, debug=True)
+        return _get_default_mock_auth_settings()
 
     async def override_get_db():
         yield db_session
@@ -1621,10 +1639,10 @@ async def client_department_head(
     test_user_department_head: User,
 ) -> AsyncGenerator[AsyncClient, None]:
     """Client for department head user using header-based mock auth."""
-    from app.core.config import Settings, get_settings
+    from app.core.config import get_settings
 
     def override_settings():
-        return Settings(mock_auth_enabled=True, debug=True)
+        return _get_default_mock_auth_settings()
 
     async def override_get_db():
         yield db_session

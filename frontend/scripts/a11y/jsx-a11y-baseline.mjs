@@ -42,7 +42,7 @@ function extractJsxA11yConfigBlocks(eslintConfig) {
     );
     if (Object.keys(jsxA11yRules).length === 0) continue;
     blocks.push({
-      files: block.files ?? ['src/**/*.{ts,tsx}'],
+      files: block.files ?? ['src/**/*.{tsx,jsx}'],
       ...(block.ignores ? { ignores: block.ignores } : {}),
       languageOptions: {
         ecmaVersion: 2020,
@@ -72,7 +72,10 @@ async function buildSyntaxOnlyJsxA11yConfig(root) {
   }
   return [
     {
-      ignores: ['dist/**'],
+      // Non-JSX TypeScript modules (.ts/.mts/.cts) never produce JSX AST nodes
+      // under @typescript-eslint/parser, and eslint-plugin-jsx-a11y rules only
+      // visit JSXAttribute/JSXElement/JSXOpeningElement nodes.
+      ignores: ['dist/**', '**/*.ts', '**/*.mts', '**/*.cts'],
     },
     {
       linterOptions: {

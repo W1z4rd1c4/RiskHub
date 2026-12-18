@@ -212,7 +212,7 @@ describe('KRI edit modal dirty-task protection', () => {
     });
 
     it('locks close paths while save is pending', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let resolveSave: ((result: KRIModalSaveResult) => void) | undefined;
         const onSave = vi.fn().mockImplementation(() => new Promise<KRIModalSaveResult>((resolve) => {
             resolveSave = resolve;

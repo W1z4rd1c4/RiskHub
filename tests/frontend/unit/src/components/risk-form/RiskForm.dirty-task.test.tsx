@@ -188,7 +188,7 @@ describe('RiskForm dirty-task protection', () => {
     });
 
     it('locks submitted Risk fields until a deferred save settles', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let resolveSave: ((response: Response) => void) | undefined;
         server.use(
             http.patch('*/api/v1/risks/17', () => new Promise<Response>((resolve) => {
@@ -284,7 +284,7 @@ describe('RiskForm dirty-task protection', () => {
         server.use(
             http.patch('*/api/v1/risks/17', () => HttpResponse.json({ detail: 'Save failed' }, { status: 500 })),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const router = renderRiskEdit();
 
         await user.clear(screen.getByDisplayValue('Baseline risk'));

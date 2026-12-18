@@ -4,7 +4,8 @@ import type * as MockvendorContractApiModule from '@/services/vendorContractApi'
  * fetch must surface the shared table-error contract (retry affordance), never
  * render as an empty "no contracts" table.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,9 +32,7 @@ import { VendorContractsSection } from '@/pages/vendors/VendorContractsSection';
 import i18n from '@/i18n';
 
 function renderSection() {
-    const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const queryClient = createTestQueryClient();
     return render(
         <QueryClientProvider client={queryClient}>
             <MemoryRouter>
@@ -101,9 +100,7 @@ function makeArchivedContract() {
 }
 
 function renderSectionWithClient() {
-    const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const queryClient = createTestQueryClient();
     const utils = render(
         <QueryClientProvider client={queryClient}>
             <MemoryRouter>

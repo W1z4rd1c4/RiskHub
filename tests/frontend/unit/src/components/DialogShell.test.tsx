@@ -76,14 +76,14 @@ function DialogHarness({ role, withInitialFocus = false, onClose }: HarnessProps
 
 describe('DialogShell — initial focus per role (FR-P2c-2 / N15)', () => {
     it('role="dialog" (default) focuses the first focusable element', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<DialogHarness />);
         await user.click(screen.getByRole('button', { name: 'launch' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'first' })).toHaveFocus());
     });
 
     it('role="alertdialog" focuses the dialog container, not the first (destructive) control', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<DialogHarness role="alertdialog" />);
         await user.click(screen.getByRole('button', { name: 'launch' }));
         const alertdialog = await screen.findByRole('alertdialog');
@@ -92,7 +92,7 @@ describe('DialogShell — initial focus per role (FR-P2c-2 / N15)', () => {
     });
 
     it('an explicit initialFocusRef still wins for role="alertdialog"', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<DialogHarness role="alertdialog" withInitialFocus />);
         await user.click(screen.getByRole('button', { name: 'launch' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'second' })).toHaveFocus());
@@ -101,7 +101,7 @@ describe('DialogShell — initial focus per role (FR-P2c-2 / N15)', () => {
 
 describe('DialogShell — focus trap + Esc + restoration (FR-P2c-3 / N10)', () => {
     it('traps Tab from the last focusable back to the first', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<DialogHarness />);
         await user.click(screen.getByRole('button', { name: 'launch' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'first' })).toHaveFocus());
@@ -112,7 +112,7 @@ describe('DialogShell — focus trap + Esc + restoration (FR-P2c-3 / N10)', () =
     });
 
     it('traps Shift+Tab from the first focusable to the last', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<DialogHarness />);
         await user.click(screen.getByRole('button', { name: 'launch' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'first' })).toHaveFocus());
@@ -123,7 +123,7 @@ describe('DialogShell — focus trap + Esc + restoration (FR-P2c-3 / N10)', () =
     });
 
     it('Escape closes the dialog and restores focus to the opener', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         renderWithoutProviders(<DialogHarness onClose={onClose} />);
         const launch = screen.getByRole('button', { name: 'launch' });
@@ -153,7 +153,7 @@ describe('DialogShell — focus trap + Esc + restoration (FR-P2c-3 / N10)', () =
             );
         }
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<StrictMode><ConditionalDialog /></StrictMode>);
         const opener = screen.getByRole('button', { name: 'Open details' });
         await user.click(opener);
@@ -164,7 +164,7 @@ describe('DialogShell — focus trap + Esc + restoration (FR-P2c-3 / N10)', () =
     });
 
     it('defers Escape to an active portalled ThemedSelect layer', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         renderWithoutProviders(<DialogHarness onClose={onClose} />);
         await user.click(screen.getByRole('button', { name: 'launch' }));
@@ -268,7 +268,7 @@ describe('DialogShell — focus trap + Esc + restoration (FR-P2c-3 / N10)', () =
     });
 
     it('a backdrop click closes the dialog', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         renderWithoutProviders(<DialogHarness onClose={onClose} />);
         await user.click(screen.getByRole('button', { name: 'launch' }));
@@ -285,7 +285,7 @@ describe('DialogShell — ARIA + stateful axe sweep (N10)', () => {
     it.each(['dialog', 'alertdialog'] as const)(
         'open %s exposes aria-modal + accessible name and has no axe violations',
         async (role) => {
-            const user = userEvent.setup();
+            const user = userEvent.setup({ delay: null });
             renderWithoutProviders(<DialogHarness role={role} />);
             await user.click(screen.getByRole('button', { name: 'launch' }));
 
@@ -349,7 +349,7 @@ function ReplacedOpenerHarness() {
 
 describe('DialogShell — stacked dialogs (Esc peels off the topmost only)', () => {
     it('keeps both Tab boundaries inside the topmost dialog', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<NestedHarness />);
 
         await user.click(screen.getByRole('button', { name: 'launch-outer' }));
@@ -366,7 +366,7 @@ describe('DialogShell — stacked dialogs (Esc peels off the topmost only)', () 
     });
 
     it('Escape closes only the focused (inner) dialog, leaving the outer open', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<NestedHarness />);
 
         await user.click(screen.getByRole('button', { name: 'launch-outer' }));
@@ -389,7 +389,7 @@ describe('DialogShell — stacked dialogs (Esc peels off the topmost only)', () 
 
 describe('DialogShell — focus restoration across owner rerenders', () => {
     it('restores focus to a replacement node with the same stable test id', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<ReplacedOpenerHarness />);
 
         await user.click(screen.getByTestId('replaceable-opener'));
@@ -400,7 +400,7 @@ describe('DialogShell — focus restoration across owner rerenders', () => {
     });
 
     it('returns programmatic focus escapes to the open dialog', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<ReplacedOpenerHarness />);
 
         const opener = screen.getByTestId('replaceable-opener');
@@ -416,7 +416,7 @@ describe('DialogShell — focus restoration across owner rerenders', () => {
 
 describe('ConfirmDialog — real alert-dialog surface on DialogShell', () => {
     it('renders role="alertdialog", is labelled by its title, and Esc closes it', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         renderWithoutProviders(
             <ConfirmDialog

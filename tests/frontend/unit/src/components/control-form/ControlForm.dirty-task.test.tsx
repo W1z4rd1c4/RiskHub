@@ -130,7 +130,7 @@ describe('ControlForm dirty-task protection', () => {
     });
 
     it('treats removing a selected Risk as an exact undo of its link metadata', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderControlEdit();
         await screen.findByTestId('control-form-lookups-ready');
 
@@ -209,7 +209,7 @@ describe('ControlForm dirty-task protection', () => {
     });
 
     it('locks submitted Control fields until a deferred save settles', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let resolveSave: ((response: Response) => void) | undefined;
         server.use(
             http.patch('*/api/v1/controls/31', () => new Promise<Response>((resolve) => {

@@ -69,7 +69,7 @@ describe('Table primitives', () => {
     });
 
     it('renders sortable headers as buttons with aria-sort on the th', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onSort = vi.fn();
         renderWithoutProviders(
             <Table>
@@ -96,7 +96,7 @@ describe('Table primitives', () => {
     });
 
     it('names the row button from its content plus srLabel and stops row bubbling', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onActivate = vi.fn();
         const onRowClick = vi.fn();
         renderWithoutProviders(

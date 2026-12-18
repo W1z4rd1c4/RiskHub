@@ -97,7 +97,7 @@ describe('OrphanedItemsTable capabilities', () => {
     });
 
     it('opens the detail from a native keyboard-activatable view button', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onView = vi.fn();
         const { container } = render(
             <OrphanedItemsTable

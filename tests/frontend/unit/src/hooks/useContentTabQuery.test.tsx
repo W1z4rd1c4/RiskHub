@@ -43,7 +43,7 @@ function TabHarness() {
 
 describe('useContentTabQuery', () => {
     it('pushes discrete tab choices, omits the default, preserves unrelated params, and follows Back/Forward', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <MemoryRouter initialEntries={['/risks/42?tab=history&return_to=%2Frisks%3Fpage%3D3&source=audit']}>
                 <TabHarness />
@@ -69,7 +69,7 @@ describe('useContentTabQuery', () => {
     });
 
     it('normalizes invalid and explicit-default values with replace', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <MemoryRouter
                 initialEntries={['/before', '/settings?tab=invalid&keep=1']}

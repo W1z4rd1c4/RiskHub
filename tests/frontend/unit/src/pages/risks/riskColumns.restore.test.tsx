@@ -34,7 +34,7 @@ function renderActions(risk: Partial<RiskSummary>, handleRestoreRisk = vi.fn(), 
 
 describe('risk register restore row action', () => {
     it('restores an archived risk through a named icon-only RowActionButton without activating the row', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { handleRestoreRisk, onRowClick } = renderActions({
             id: 7,
             is_archived: true,

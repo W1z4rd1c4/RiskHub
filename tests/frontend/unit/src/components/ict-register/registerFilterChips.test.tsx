@@ -35,7 +35,7 @@ describe('register filter chips', () => {
     });
 
     it('returns to the same option after refresh unless the user has moved on', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const card = (values: string[]) => (
             <RegisterFilterCard removeLabel="Remove Owner" onRemove={vi.fn()}>
                 {values.map((value) => <input type="checkbox" key={value} aria-label={value} value={value} />)}
@@ -54,7 +54,7 @@ describe('register filter chips', () => {
     });
 
     it('renders the added-filter card with a named remove button', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRemove = vi.fn();
         renderWithoutProviders(
             <RegisterFilterCard removeLabel="Remove Owner" onRemove={onRemove} data-testid="card">

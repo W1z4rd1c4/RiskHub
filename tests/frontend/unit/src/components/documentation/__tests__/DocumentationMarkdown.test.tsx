@@ -84,7 +84,7 @@ describe('DocumentationMarkdown', () => {
             />,
         );
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('link', { name: 'Anchor link for Details' }));
         await uiUser.click(screen.getByRole('link', { name: 'Jump' }));
 
@@ -102,7 +102,7 @@ describe('DocumentationMarkdown', () => {
             />,
         );
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         await uiUser.click(screen.getByRole('link', { name: 'Jump' }));
 
         expect(scrollIntoViewMock).toHaveBeenCalled();
@@ -135,7 +135,7 @@ describe('DocumentationMarkdown', () => {
             />,
         );
 
-        const uiUser = userEvent.setup();
+        const uiUser = userEvent.setup({ delay: null });
         scrollIntoViewMock.mockClear();
         await uiUser.click(screen.getByRole('link', { name: 'Přehled' }));
 

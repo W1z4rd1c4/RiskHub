@@ -25,7 +25,7 @@ describe('KRIGaugeCard summary', () => {
     });
 
     it('is one named action with the monitoring status as a badge', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         renderWithoutProviders(<KRIGaugeCard kri={kri} onClick={onClick} />);
 

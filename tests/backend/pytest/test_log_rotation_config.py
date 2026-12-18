@@ -104,10 +104,11 @@ class TestLogRotationConfig:
         assert any(isinstance(filter_, NonAuditFilter) for filter_ in app_handler.filters)
         assert any(isinstance(filter_, AuditFilter) for filter_ in audit_handler.filters)
 
-    def test_get_log_directory_returns_correct_path(self):
+    def test_get_log_directory_returns_correct_path(self, monkeypatch):
         """Test that get_log_directory returns backend/logs."""
         from app.core.logging import get_log_directory
 
+        monkeypatch.delenv("RISKHUB_LOG_DIR", raising=False)
         log_dir = get_log_directory()
 
         # Should be absolute path ending with logs

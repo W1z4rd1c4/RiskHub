@@ -67,7 +67,7 @@ describe('MultiSelect', () => {
     });
 
     it('toggles options with the mouse and summarises the selected count (plural-aware)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onChange = vi.fn<(value: string[]) => void>();
         renderWithoutProviders(<Harness onChange={onChange} />);
         const trigger = screen.getByRole('combobox', { name: 'Approver roles' });
@@ -86,7 +86,7 @@ describe('MultiSelect', () => {
     });
 
     it('supports keyboard: ArrowDown opens, arrows move, Space toggles, Escape returns focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<Harness />);
         const trigger = screen.getByRole('combobox', { name: 'Approver roles' });
 
@@ -113,7 +113,7 @@ describe('MultiSelect', () => {
     });
 
     it('filters options with the optional search box', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithoutProviders(<Harness searchable />);
         await user.click(screen.getByRole('combobox', { name: 'Approver roles' }));
         const search = await screen.findByRole('textbox', { name: 'Search items...' });
@@ -126,7 +126,7 @@ describe('MultiSelect', () => {
     });
 
     it('removes a value from its chip with a "Remove {name}" button', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onChange = vi.fn<(value: string[]) => void>();
         renderWithoutProviders(<Harness initial={['cro', 'legacy_role']} onChange={onChange} />);
         // Unknown values keep their raw code as the chip label.
@@ -144,7 +144,7 @@ describe('MultiSelect', () => {
     });
 
     it('keeps its popover interactive inside DialogShell and closes only itself on Escape', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         renderWithoutProviders(
             <DialogShell isOpen onClose={onClose} titleId="dlg-title" size="confirm">
@@ -169,7 +169,7 @@ describe('MultiSelect', () => {
     });
 
     it('returns focus to the trigger when Tab leaves the popover, so it never escapes the dialog trap', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClose = vi.fn();
         renderWithoutProviders(
             <DialogShell isOpen onClose={onClose} titleId="dlg-tab-title" size="confirm">
@@ -203,7 +203,7 @@ describe('MultiSelect', () => {
     });
 
     it.each(THEMES)('has no axe violations with the list open in the $name theme', async ({ className }) => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = render(
             <div className={className}>
                 <Harness initial={['cro']} />

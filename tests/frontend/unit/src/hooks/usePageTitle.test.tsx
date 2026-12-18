@@ -79,7 +79,7 @@ describe('usePageTitle', () => {
     });
 
     it('follows route changes and falls back to the base title on a route without a title', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         function Page({ title, next }: { title?: string; next: string }) {
             usePageTitle(title);
             return <Link to={next}>{`go ${next}`}</Link>;

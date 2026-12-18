@@ -75,7 +75,7 @@ describe('IssueQuickCreateModal', () => {
     });
 
     it('keeps a dirty draft on Stay and closes once on Discard changes from the header action', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithDataRouter(<ControlledQuickCreateModal />);
         const title = await screen.findByPlaceholderText('Issue title');
 
@@ -106,7 +106,7 @@ describe('IssueQuickCreateModal', () => {
     });
 
     it('guards footer Cancel after the description changes', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithDataRouter(<ControlledQuickCreateModal />);
 
         await user.type(await screen.findByLabelText('Description'), 'Context from the risk review');
@@ -118,7 +118,7 @@ describe('IssueQuickCreateModal', () => {
     });
 
     it('guards Escape after the due date changes', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithDataRouter(<ControlledQuickCreateModal />);
         const dueDate = await screen.findByLabelText('Due date');
 
@@ -131,7 +131,7 @@ describe('IssueQuickCreateModal', () => {
     });
 
     it('guards backdrop dismissal after the severity changes', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithDataRouter(<ControlledQuickCreateModal />);
         const severity = await screen.findByRole('combobox', { name: 'Severity' });
 
@@ -147,7 +147,7 @@ describe('IssueQuickCreateModal', () => {
     });
 
     it('closes a pristine modal without prompting', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithDataRouter(<ControlledQuickCreateModal />);
 
         await screen.findByPlaceholderText('Issue title');
@@ -233,7 +233,7 @@ describe('IssueQuickCreateModal', () => {
     });
 
     it('reopens clean after a successful create', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         createContextualMock.mockResolvedValueOnce({ id: 77, title: 'Issue from risk' });
         renderWithDataRouter(<ControlledQuickCreateModal onCreated={onCreated} />);
 

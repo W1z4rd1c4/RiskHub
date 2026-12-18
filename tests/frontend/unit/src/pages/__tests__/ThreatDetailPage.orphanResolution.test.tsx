@@ -164,7 +164,7 @@ describe('ThreatDetailPage orphan stewardship resolution', () => {
     });
 
     it('suppresses ordinary edit and sends an authorized operator to the Threat Governance queue', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderPage('view');
 
         expect(screen.queryByTestId('threat-detail-edit')).not.toBeInTheDocument();
@@ -281,7 +281,7 @@ describe('ThreatDetailPage orphan stewardship resolution', () => {
     });
 
     it('lets the requester cancel and refetches the Threat detail overlay', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mocks.canEdit = false;
         mocks.threat = governedPendingThreat();
         renderPage('view');

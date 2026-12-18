@@ -317,6 +317,8 @@ jobs:
 
   production-profile-smoke:
     name: Production Profile Smoke
+    needs: [e2e-scope]
+    if: needs.e2e-scope.outputs.run-e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

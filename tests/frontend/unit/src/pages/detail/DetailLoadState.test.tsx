@@ -10,7 +10,7 @@ import { renderWithoutProviders, screen } from '@test/render';
  */
 describe('DetailLoadUnavailableState', () => {
     it('renders the destination-labelled BackButton as a secondary button that calls onBack', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onBack = vi.fn();
         renderWithoutProviders(<DetailLoadUnavailableState backLabel="Back to KRIs" onBack={onBack} />);
 
@@ -25,7 +25,7 @@ describe('DetailLoadUnavailableState', () => {
     });
 
     it('offers Retry next to the back button when the page can retry', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRetry = vi.fn();
         renderWithoutProviders(
             <DetailLoadUnavailableState backLabel="Back to risks" onBack={vi.fn()} onRetry={onRetry} />,
@@ -55,7 +55,7 @@ describe('DetailLoadUnavailableState', () => {
     });
 
     it('keeps Retry focusable but inert while a retry is in flight, so keyboard focus is not lost', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRetry = vi.fn();
         renderWithoutProviders(
             <DetailLoadUnavailableState backLabel="Back to KRIs" onBack={vi.fn()} onRetry={onRetry} isRetrying />,
@@ -72,7 +72,7 @@ describe('DetailLoadUnavailableState', () => {
     });
 
     it('triggers Retry from the keyboard', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onRetry = vi.fn();
         renderWithoutProviders(<DetailLoadUnavailableState backLabel="Back to Vendors" onBack={vi.fn()} onRetry={onRetry} />);
 

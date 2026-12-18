@@ -41,7 +41,7 @@ describe('useIssuesPageState normalized Issue filters', () => {
     });
 
     it('keeps a selected zero-count Closed deep link normalized and removable', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const query = new URLSearchParams({
             page: '4',
             filters: JSON.stringify({ status: 'closed', include_closed: true }),
@@ -62,7 +62,7 @@ describe('useIssuesPageState normalized Issue filters', () => {
     });
 
     it('parses normalized severity_group state and mirrors it in current-view export', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const query = new URLSearchParams({ filters: JSON.stringify({ severity_group: 'high_critical' }) });
         render(<MemoryRouter initialEntries={[`/issues?${query.toString()}`]}><Harness /></MemoryRouter>);
 

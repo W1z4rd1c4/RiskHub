@@ -32,7 +32,7 @@ vi.mock('@/hooks/useRiskHubConfig', () => ({
 
 describe('vendor linked cards', () => {
     it('keeps linked cards keyboard-focusable and natively activatable', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onControlClick = vi.fn();
         const onRiskClick = vi.fn();
 

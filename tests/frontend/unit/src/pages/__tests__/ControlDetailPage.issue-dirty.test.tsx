@@ -83,7 +83,7 @@ async function expectStayForSidebarAndBack(
     router: ReturnType<typeof renderControlHistory>,
     expectedTitle: string,
 ) {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole('link', { name: 'Sidebar Controls' }));
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Stay' }));
@@ -133,7 +133,7 @@ describe('ControlDetailPage contextual issue dirty guards', () => {
     });
 
     it('keeps the header quick-create draft on sidebar and browser Back without a blocker collision', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const router = renderControlHistory();
 
@@ -151,7 +151,7 @@ describe('ControlDetailPage contextual issue dirty guards', () => {
     });
 
     it('keeps the execution quick-create draft on sidebar and browser Back without a blocker collision', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const router = renderControlHistory();
 

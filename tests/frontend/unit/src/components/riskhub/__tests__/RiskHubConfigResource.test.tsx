@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -36,12 +37,7 @@ function renderResourceHarness(
     restoreResource: (id: number) => Promise<void> = () => Promise.resolve(undefined),
 ) {
     applyBootstrappedSession({ token: 'config-session', user: mockAuthUser });
-    const queryClient = new QueryClient({
-        defaultOptions: {
-            queries: { retry: false },
-            mutations: { retry: false },
-        },
-    });
+    const queryClient = createTestQueryClient();
 
     function Harness() {
         const resource = useRiskHubConfigResource<TestItem, TestItem, TestItem>({

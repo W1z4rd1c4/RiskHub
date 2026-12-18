@@ -1,10 +1,10 @@
 import json
-from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
 
 from app.core.config import Settings, get_settings
+from app.core.logging import get_log_directory
 from app.main import app
 
 TEST_ORIGIN = "http://test"
@@ -24,12 +24,10 @@ async def test_audit_log_on_failed_login(client: AsyncClient):
     Verify that a failed login attempt triggers a structured audit log entry.
     """
     # Identify the audit log path
-    # Path is relative to backend root: logs/audit.json.log
-    backend_dir = Path(__file__).resolve().parents[3] / "backend"
-    audit_log_path = backend_dir / "logs" / "audit.json.log"
+    audit_log_path = get_log_directory() / "audit.json.log"
 
     # Ensure directory exists (it should if logging was configured)
-    audit_log_path.parent.mkdir(exist_ok=True)
+    audit_log_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Get initial log size or content to find the NEW log entry
     initial_log_lines = []
@@ -85,9 +83,8 @@ async def test_audit_log_on_demo_login_uses_safe_description(
 ):
     from app.core.security import get_password_hash
 
-    backend_dir = Path(__file__).resolve().parents[3] / "backend"
-    audit_log_path = backend_dir / "logs" / "audit.json.log"
-    audit_log_path.parent.mkdir(exist_ok=True)
+    audit_log_path = get_log_directory() / "audit.json.log"
+    audit_log_path.parent.mkdir(parents=True, exist_ok=True)
 
     initial_log_lines = []
     if audit_log_path.exists():
@@ -125,8 +122,7 @@ async def test_audit_log_schema_integrity(client: AsyncClient):
     """
     Verify that audit logs follow a valid JSON schema for ingestion.
     """
-    backend_dir = Path(__file__).resolve().parents[3] / "backend"
-    audit_log_path = backend_dir / "logs" / "audit.json.log"
+    audit_log_path = get_log_directory() / "audit.json.log"
 
     if not audit_log_path.exists():
         pytest.skip("Audit log file does not exist yet")

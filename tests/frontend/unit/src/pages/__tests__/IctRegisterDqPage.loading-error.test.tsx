@@ -85,7 +85,7 @@ describe('IctRegisterDqPage loading + error branches (FR-P3-4)', () => {
         getDataQuality
             .mockRejectedValueOnce(new Error('boom'))
             .mockResolvedValueOnce(samplePayload());
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderPage();
 
         await user.click(await screen.findByRole('button', { name: 'Retry' }));
@@ -99,7 +99,7 @@ describe('IctRegisterDqPage loading + error branches (FR-P3-4)', () => {
         getDataQuality
             .mockResolvedValueOnce(samplePayload())
             .mockRejectedValueOnce(new Error('boom'));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         await renderPage();
 
         // First load succeeds → the real summary is shown.

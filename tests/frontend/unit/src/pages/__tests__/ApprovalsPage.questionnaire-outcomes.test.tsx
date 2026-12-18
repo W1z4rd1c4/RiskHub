@@ -57,7 +57,7 @@ describe('ApprovalsPage questionnaire inbox outcomes', () => {
                 return HttpResponse.json([]);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(screen.getByRole('tab', { name: 'Risk Assessment' }));
 
@@ -89,7 +89,7 @@ describe('ApprovalsPage questionnaire inbox outcomes', () => {
                     : HttpResponse.json({ detail: 'failed' }, { status: 500 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(screen.getByRole('tab', { name: 'Risk Assessment' }));
         await screen.findByText(questionnaire.risk_name!);
@@ -111,7 +111,7 @@ describe('ApprovalsPage questionnaire inbox outcomes', () => {
                     : HttpResponse.json({ detail: 'forbidden' }, { status: 403 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
         await user.click(screen.getByRole('tab', { name: 'Risk Assessment' }));
         await screen.findByText(questionnaire.risk_name!);
@@ -140,7 +140,7 @@ describe('ApprovalsPage questionnaire inbox outcomes', () => {
                 return HttpResponse.json({ detail: 'forbidden' }, { status: 403 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
 
         await user.click(screen.getByRole('tab', { name: 'Risk Assessment' }));

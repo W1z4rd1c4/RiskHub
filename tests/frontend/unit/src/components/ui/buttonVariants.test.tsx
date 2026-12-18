@@ -123,7 +123,7 @@ describe('Button loading state', () => {
 
 describe('Button keyboard', () => {
     it('activates with Enter and Space and is skipped while loading', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onClick = vi.fn();
         const { rerender } = renderWithoutProviders(<Button variant="accent" onClick={onClick}>Submit</Button>);
 

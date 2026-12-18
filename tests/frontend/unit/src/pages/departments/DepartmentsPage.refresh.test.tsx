@@ -27,7 +27,7 @@ describe('DepartmentsPage refresh', () => {
     });
 
     it('reports aria-busy while loading, ignores clicks mid-fetch, and refetches when idle', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const first = deferred<unknown[]>();
         getDepartments.mockReturnValueOnce(first.promise).mockResolvedValue([]);
         renderWithoutProviders(

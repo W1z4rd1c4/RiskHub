@@ -59,7 +59,7 @@ describe('MainLayout route shell (NAV-01, NAV-04, D14)', () => {
     });
 
     it('moves focus to the new page h1 and announces the translated document title after navigation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderShell();
 
         await user.click(screen.getByRole('link', { name: 'Beta' }));

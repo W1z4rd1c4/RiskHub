@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +14,7 @@ function deferred<T>() {
     return { promise, resolve, reject };
 }
 function wrapper() {
-    const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
+    const client = createTestQueryClient({ defaultOptions: { mutations: { gcTime: 0 } } });
     return ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 

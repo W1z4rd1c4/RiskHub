@@ -5,7 +5,8 @@ import type * as MockvendorContractApiModule from '@/services/vendorContractApi'
  * interleaved with the active rows. Formatting (dates/currency) is out of scope
  * here (P5) — these tests only pin the demotion + separation.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,9 +54,7 @@ function makeContract(overrides: Record<string, unknown>) {
 }
 
 function renderSection() {
-    const queryClient = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const queryClient = createTestQueryClient();
     return render(
         <QueryClientProvider client={queryClient}>
             <MemoryRouter>

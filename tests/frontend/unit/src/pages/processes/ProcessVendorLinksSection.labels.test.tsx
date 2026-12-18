@@ -2,7 +2,8 @@
  * AX-04 / AX-01 / audit §4.8: the Process vendor-link pickers are labelled (not placeholder-only),
  * the service-description input is a real labelled `Input`, and the remove action names the vendor.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as axe from 'axe-core';
@@ -34,7 +35,7 @@ vi.mock('@/services/vendorApi', () => ({
 }));
 
 function renderSection(canManageLinks = true) {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = createTestQueryClient();
     return render(
         <QueryClientProvider client={queryClient}>
             <MemoryRouter>
@@ -50,7 +51,7 @@ afterEach(async () => {
 
 describe('ProcessVendorLinksSection labels', () => {
     it('labels the vendor picker and the service description, and names the add and remove actions', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderSection();
 
         expect(await screen.findByRole('combobox', { name: 'Vendor' })).toBeInTheDocument();

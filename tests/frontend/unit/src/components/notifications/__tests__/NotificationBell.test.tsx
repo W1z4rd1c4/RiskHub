@@ -72,7 +72,7 @@ function bellName() {
 }
 
 async function openBell() {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole('button', { name: bellName() }));
     await screen.findByText(linkedUnread.title);
     return user;
@@ -200,7 +200,7 @@ describe('NotificationBell read-state controls', () => {
                 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter><BellHarness /></MemoryRouter>);
         await user.click(screen.getByRole('button', { name: bellName() }));
 
@@ -300,7 +300,7 @@ describe('NotificationBell read-state controls', () => {
                 return HttpResponse.json({ detail: 'forbidden' }, { status: 403 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter><BellHarness /></MemoryRouter>);
         await user.click(screen.getByRole('button', { name: bellName() }));
         await waitFor(() => expect(listRequests).toBe(1));
@@ -342,7 +342,7 @@ describe('NotificationBell read-state controls', () => {
                 return HttpResponse.json({ unread_count: 4 });
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(<MemoryRouter><BellHarness /></MemoryRouter>);
         await openBell();
         await user.click(screen.getByRole('button', { name: 'Mark as read' }));

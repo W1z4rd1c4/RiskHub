@@ -94,7 +94,10 @@ function directCapabilityReads(source: string, relativePath: string, ast: TSESTr
 }
 
 function shouldParseForCapabilityReads(source: string): boolean {
-    return source.includes('can_') && (source.includes('capabilities') || /\b\w+Capabilities\b/.test(source));
+    return (
+        /\.(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*can_/.test(source)
+        && (source.includes('capabilities') || /\b\w+Capabilities\b/.test(source))
+    );
 }
 
 describe('capability flag usage', () => {
@@ -122,6 +125,13 @@ describe('capability flag usage', () => {
         expect(directCapabilityReads(source, 'frontend/src/example.ts', parsed.ast)).toEqual([
             'frontend/src/example.ts:1:17 meCapabilities.can_read_risks',
         ]);
+    });
+
+    it('pre-filters direct member access candidates without skipping optional or multiline reads', () => {
+        expect(shouldParseForCapabilityReads('const x = row.capabilities.can_update;')).toBe(true);
+        expect(shouldParseForCapabilityReads('const x = row.capabilities?.can_update;')).toBe(true);
+        expect(shouldParseForCapabilityReads('const x = meCapabilities\n  .can_read_risks;')).toBe(true);
+        expect(shouldParseForCapabilityReads("resolveCapabilityFlag(row.capabilities, 'can_update')")).toBe(false);
     });
 
     it('uses resolveCapabilityFlag for production capability booleans', () => {

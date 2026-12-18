@@ -94,7 +94,7 @@ def _require_single_method_secret_dir(method: str, secret_dir: Path) -> None:
     _require_single_method(method, foreign_identity_method_inputs(method, {}, present))
 
 
-def _parse_env_file(path: Path) -> dict[str, str]:
+def _parse_env_file(path: Path, *, strip_values: bool = True) -> dict[str, str]:
     values: dict[str, str] = {}
     try:
         contents = path.read_text(encoding="utf-8")
@@ -111,7 +111,10 @@ def _parse_env_file(path: Path) -> dict[str, str]:
                 "Configuration requires one KEY=value assignment per line"
             )
         key, value = raw_line.split("=", 1)
-        key, value = key.strip(), value.removesuffix("\r").strip()
+        key = key.strip() if strip_values else key.lstrip()
+        value = value.removesuffix("\r")
+        if strip_values:
+            value = value.strip()
         if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or key in values:
             raise RenderError("Configuration contains an invalid or duplicate key")
         if any(ord(character) < 32 or ord(character) == 127 for character in value):
@@ -446,8 +449,10 @@ class DeployConfig:
 
     @classmethod
     def from_env_file(cls, path: Path) -> "DeployConfig":
-        values = _parse_env_file(path)
+        return cls._from_values(_parse_env_file(path))
 
+    @classmethod
+    def _from_values(cls, values: dict[str, str]) -> "DeployConfig":
         def require(key: str) -> str:
             value = values.get(key, "").strip()
             if not value:
@@ -780,7 +785,10 @@ class DeployConfig:
         if target == "docker":
             defaults.append(self.docker_network_subnet)
         if find_broad_trusted_proxy_entries(defaults):
-            raise RenderError("DOCKER_NETWORK_SUBNET creates broad proxy trust; use a dedicated subnet or explicit TRUSTED_PROXIES")
+            raise RenderError(
+                "DOCKER_NETWORK_SUBNET creates broad proxy trust; "
+                "use a dedicated subnet or explicit TRUSTED_PROXIES"
+            )
         return defaults
 
     def backend_env(
@@ -1004,6 +1012,159 @@ def _render_redis_unit(secret_dir: Path) -> str:
     )
 
 
+def _preflight_backend_env(config_path: Path, secret_dir: Path) -> list[str]:
+    """Validate rendered backend.env invariants, identity profile, secrets, and REDIS_URL in one pass."""
+    # Match docker run --env-file and envfile_get: preserve leading/trailing spaces in values.
+    values = _parse_env_file(config_path, strip_values=False)
+    pair = (
+        values.get("AUTH_MODE", "microsoft_sso"),
+        values.get("DIRECTORY_PROVIDER", "graph"),
+    )
+    method = next(
+        (
+            name
+            for name, expected in IDENTITY_PROFILE_CHOICES.items()
+            if pair == expected
+        ),
+        None,
+    )
+    if method is None:
+        raise RenderError(f"Invalid identity deployment method in {config_path}")
+
+    required_exact: list[tuple[str, str]] = [
+        ("DEBUG", "false"),
+        ("MOCK_AUTH_ENABLED", "false"),
+    ]
+    if method == "entra":
+        # Entra-only invariants; the native runtime must not carry these keys at all
+        # (ADR-019), which DeployConfig._from_values below enforces by name.
+        required_exact.extend(
+            [
+                ("ENTRA_JIT_PROVISIONING_ENABLED", "false"),
+                ("AUTH_SSO_ALLOW_EMAIL_LINK", "false"),
+            ]
+        )
+    required_exact.extend(
+        [
+            ("REFRESH_TOKEN_MIGRATION_GRACE", "false"),
+            ("ACCESS_TOKEN_EXPIRE_MINUTES", "30"),
+            ("PLATFORM_ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES", "15"),
+        ]
+    )
+    for key, expected in required_exact:
+        if values.get(key, "") != expected:
+            raise RenderError(f"Expected {key}={expected} in {config_path}")
+
+    for raw_secret_key in (
+        "SECRET_KEY",
+        "DATABASE_URL",
+        "ENTRA_CLIENT_SECRET",
+        "ENTRA_CLIENT_CERTIFICATE_PRIVATE_KEY",
+        "REDIS_PASSWORD",
+        "REDIS_URL",
+    ):
+        if raw_secret_key in values:
+            raise RenderError(
+                f"Raw secret env var '{raw_secret_key}' must not be present in {config_path}"
+            )
+
+    for required_key in ("SECRET_KEY_FILE", "DATABASE_URL_FILE", "REDIS_URL_FILE"):
+        if not values.get(required_key, ""):
+            raise RenderError(
+                f"Missing required env var '{required_key}' in {config_path}"
+            )
+
+    secret_key_file = Path(values["SECRET_KEY_FILE"])
+    database_url_file = Path(values["DATABASE_URL_FILE"])
+    redis_url_file = Path(values["REDIS_URL_FILE"])
+    if not secret_key_file.is_file():
+        raise RenderError(f"Missing required file: {secret_key_file}")
+    if not database_url_file.is_file():
+        raise RenderError(f"Missing required file: {database_url_file}")
+
+    try:
+        secret_key = secret_key_file.read_text(encoding="utf-8").rstrip("\n")
+    except OSError as exc:
+        raise RenderError(
+            f"Failed to read SECRET_KEY_FILE at {secret_key_file}: {exc}"
+        ) from None
+    if len(secret_key) < 32:
+        raise RenderError(
+            f"Expected SECRET_KEY_FILE value length >= 32 at {secret_key_file}"
+        )
+
+    try:
+        db_url = database_url_file.read_text(encoding="utf-8").rstrip("\n")
+    except OSError as exc:
+        raise RenderError(
+            f"Failed to read DATABASE_URL_FILE at {database_url_file}: {exc}"
+        ) from None
+    if db_url == DEFAULT_DATABASE_URL:
+        raise RenderError(
+            "DATABASE_URL must be explicitly configured for production (refusing default placeholder)."
+        )
+    if "@db:" in db_url:
+        raise RenderError(
+            "DATABASE_URL appears to target compose service host 'db'. Phase 500 requires external PostgreSQL."
+        )
+
+    cors_origins = values.get("CORS_ORIGINS", "")
+    if not cors_origins:
+        raise RenderError(f"Missing required env var 'CORS_ORIGINS' in {config_path}")
+    if "*" in cors_origins:
+        raise RenderError(
+            f"Invalid CORS_ORIGINS in {config_path} (must not contain '*')"
+        )
+
+    config = DeployConfig._from_values(values)
+    DeploySecrets.from_dir(secret_dir).validate(config)
+    identity_choice = next(
+        name
+        for name, expected in IDENTITY_PROFILE_CHOICES.items()
+        if expected == (config.auth_mode, config.directory_provider)
+    )
+    if identity_choice != method:
+        raise RenderError(
+            f"Validated identity deployment method differs from {config_path}"
+        )
+
+    warnings: list[str] = []
+    if identity_choice == "custom":
+        for key, filename in (
+            ("LOCAL_AUTH_KEYRING_FILE", "local_auth_keyring"),
+            ("LOCAL_RECOVERY_APPROVERS_FILE", "local_recovery_approvers"),
+            ("LOCAL_SMTP_PASSWORD_FILE", "local_smtp_password"),
+        ):
+            expected = str(secret_dir / filename)
+            if values.get(key, "") != expected:
+                raise RenderError(f"Expected {key}={expected} in {config_path}")
+    elif not values.get("ENTRA_CLIENT_CERTIFICATE_THUMBPRINT"):
+        warnings.append(
+            "Production is using Entra client-secret mode; certificate mode is preferred unless explicitly waived."
+        )
+    elif values.get("ENTRA_CLIENT_SECRET_FILE"):
+        warnings.append(
+            "Both Entra credential references are configured; certificate mode is active."
+        )
+
+    if redis_url_file.is_file():
+        # Same REDIS_URL rule as startup (backend/app/core/production_contract.py).
+        try:
+            url = _read_secret_file(redis_url_file, "redis_url")
+        except RenderError:
+            url = ""
+        if not valid_redis_url(url):
+            raise RenderError(
+                f"REDIS_URL_FILE at {redis_url_file} must hold a redis:// or rediss:// URL the runtime accepts"
+            )
+    else:
+        warnings.append(
+            f"REDIS_URL_FILE does not exist yet at {redis_url_file}; "
+            "deploy/upgrade will materialize it into the runtime directory."
+        )
+    return warnings
+
+
 def _print_json(payload: object) -> None:
     print(json.dumps(payload, indent=2, sort_keys=True))
 
@@ -1024,6 +1185,9 @@ def _build_parser() -> argparse.ArgumentParser:
     validate_profile.add_argument("--secret-dir", required=True)
     redis_url_check = sub.add_parser("validate-redis-url")
     redis_url_check.add_argument("--file", required=True)
+    preflight_env = sub.add_parser("preflight-env")
+    preflight_env.add_argument("--config", required=True)
+    preflight_env.add_argument("--secret-dir", required=True)
     admission = sub.add_parser("admit-release")
     admission.add_argument("--config", required=True)
     admission.add_argument("--secret-dir")
@@ -1122,6 +1286,11 @@ def main(argv: Iterable[str] | None = None) -> int:
                 raise RenderError(
                     "REDIS_URL_FILE must hold a redis:// or rediss:// URL the runtime accepts"
                 )
+        elif args.command == "preflight-env":
+            for warning in _preflight_backend_env(
+                Path(args.config), Path(args.secret_dir)
+            ):
+                print(warning)
         elif args.command == "admit-release":
             config = DeployConfig.from_env_file(Path(args.config))
             secret_dir = Path(args.secret_dir) if args.secret_dir else None

@@ -80,7 +80,7 @@ describe('Pagination', () => {
 
     it('renders a named nav with the current page marked and tokenised buttons', async () => {
         const onPageChange = vi.fn<(page: number) => void>();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <Pagination currentPage={2} totalPages={3} totalItems={25} itemsPerPage={10} onPageChange={onPageChange} />
         );
@@ -113,7 +113,7 @@ describe('Pagination', () => {
     it('cursor mode drives previous/next from cursor flags', async () => {
         const onPrevious = vi.fn();
         const onNext = vi.fn();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { rerender } = render(
             <Pagination mode="cursor" hasPrevious={false} hasNext onPrevious={onPrevious} onNext={onNext} summary="20 shown" ariaLabel="History pages" />
         );
@@ -141,7 +141,7 @@ describe('Pagination', () => {
 
     it('keeps the pressed control focused while the next page loads', async () => {
         const onNext = vi.fn();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { rerender } = render(
             <Pagination mode="cursor" hasPrevious={false} hasNext onPrevious={vi.fn()} onNext={onNext} />
         );
@@ -155,7 +155,7 @@ describe('Pagination', () => {
 
     it('pages mode blocks previous/next and disables other pages while a page loads', async () => {
         const onPageChange = vi.fn<(page: number) => void>();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <Pagination currentPage={2} totalPages={3} itemsPerPage={10} onPageChange={onPageChange} isLoading />
         );

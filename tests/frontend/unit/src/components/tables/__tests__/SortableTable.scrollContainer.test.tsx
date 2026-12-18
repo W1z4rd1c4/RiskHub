@@ -53,7 +53,7 @@ describe('SortableTable horizontal viewport', () => {
     });
 
     it('scrolls with literal Arrow keys while focused', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         render(
             <MemoryRouter>
                 <SortableTable data={rows} columns={columns} keyExtractor={(row) => row.id} />

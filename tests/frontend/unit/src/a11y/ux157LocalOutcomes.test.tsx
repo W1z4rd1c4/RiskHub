@@ -210,7 +210,7 @@ describe('UX-157 local outcomes', () => {
     });
 
     it('combines directory failures with corrective guidance in one alert without moving input focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let failure: 'provider' | 'generic' = 'provider';
         server.use(
             http.get('*/api/v1/directory/users/search', () => {
@@ -247,7 +247,7 @@ describe('UX-157 local outcomes', () => {
     });
 
     it('renders a generic directory import failure and retry guidance as one alert without moving button focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let importRequests = 0;
         let releaseImport!: () => void;
         const importGate = new Promise<void>((resolve) => { releaseImport = resolve; });
@@ -284,7 +284,7 @@ describe('UX-157 local outcomes', () => {
     });
 
     it('replaces the Sessions directory success status with one guided alert and preserves action focus', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let shouldFail = false;
         server.use(
             http.get('*/api/v1/admin/sessions', () => HttpResponse.json([])),
@@ -338,7 +338,7 @@ describe('UX-157 local outcomes', () => {
         clearAuthConfigCache();
         clearBootstrapSession();
         setAccessToken('ux-157-users-token');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let shouldFail = false;
         let singleCheckRequests = 0;
         let releaseSingleCheck!: () => void;
@@ -428,7 +428,7 @@ describe('UX-157 local outcomes', () => {
         setAccessToken('ux-157-toggle-token');
         const state: UsersMutationState = {};
         installUsersPageHandlers(state);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         await renderUsersPage();
         const toggleButton = await screen.findByRole('button', { name: 'Deactivate' });
@@ -459,7 +459,7 @@ describe('UX-157 local outcomes', () => {
         setAccessToken('ux-157-break-glass-token');
         const state: UsersMutationState = {};
         installUsersPageHandlers(state);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let breakGlassRequests = 0;
         let releaseBreakGlass!: () => void;
         const breakGlassGate = new Promise<void>((resolve) => { releaseBreakGlass = resolve; });

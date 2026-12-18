@@ -1367,3 +1367,76 @@ def test_linux_templates_include_hardening_log_dir_redis_maxmemory_and_nginx_kee
         assert "gzip on;" in nginx_text
     assert "expires 1y;" in nginx_site
     assert "public, immutable, max-age=31536000" in frontend_nginx
+
+
+@pytest.mark.parametrize(
+    ("target_line", "mutated_line", "expected_error"),
+    [
+        ("DEBUG=false", "DEBUG=false ", "Expected DEBUG=false"),
+        ("DEBUG=false", "DEBUG= false", "Expected DEBUG=false"),
+        (
+            "ACCESS_TOKEN_EXPIRE_MINUTES=30",
+            "ACCESS_TOKEN_EXPIRE_MINUTES=30 ",
+            "Expected ACCESS_TOKEN_EXPIRE_MINUTES=30",
+        ),
+    ],
+)
+def test_preflight_env_rejects_unstripped_value_spaces_while_accepting_crlf(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    target_line: str,
+    mutated_line: str,
+    expected_error: str,
+) -> None:
+    render = _render_module()
+    config = tmp_path / "riskhub.env"
+    secret_dir = tmp_path / "secrets"
+    runtime_dir = tmp_path / "runtime"
+    out_dir = tmp_path / "out"
+    _write_config(config)
+    _write_secrets(secret_dir)
+
+    rc, _, err = _render_in_process(
+        render,
+        [
+            "write-runtime",
+            "--config",
+            str(config),
+            "--target",
+            "docker",
+            "--secret-dir",
+            str(secret_dir),
+            "--runtime-dir",
+            str(runtime_dir),
+            "--out-dir",
+            str(out_dir),
+        ],
+        capsys,
+    )
+    assert rc == 0, err
+
+    backend_env = out_dir / "backend.env"
+    base_text = backend_env.read_text(encoding="utf-8")
+    assert f"{target_line}\n" in base_text
+
+    # CRLF line endings are accepted (only trailing \r is stripped, matching docker --env-file).
+    backend_env.write_bytes(base_text.replace("\n", "\r\n").encode("utf-8"))
+    rc, _, err = _render_in_process(
+        render,
+        ["preflight-env", "--config", str(backend_env), "--secret-dir", str(secret_dir)],
+        capsys,
+    )
+    assert rc == 0, err
+
+    # Leading/trailing spaces on values must fail fast in preflight instead of at container start.
+    backend_env.write_text(
+        base_text.replace(f"{target_line}\n", f"{mutated_line}\n", 1),
+        encoding="utf-8",
+    )
+    rc, _, err = _render_in_process(
+        render,
+        ["preflight-env", "--config", str(backend_env), "--secret-dir", str(secret_dir)],
+        capsys,
+    )
+    assert rc == 1
+    assert expected_error in err

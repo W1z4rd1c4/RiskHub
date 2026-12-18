@@ -37,7 +37,7 @@ function renderBar(overrides: Partial<ActivityLogFilterBarProps> = {}) {
 describe('ActivityLogFilterBar', () => {
     it('renders the view modes as a named group of pressed-state toggles', async () => {
         const props = renderBar();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         const group = screen.getByRole('group', { name: 'Activity view' });
         const chronological = screen.getByRole('button', { name: 'Chronological' });
@@ -91,7 +91,7 @@ describe('ActivityLogFilterBar', () => {
 
     it('lists actions by their translated event label with a humanised fallback (GAP-D-02)', async () => {
         renderBar();
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         await user.click(screen.getByRole('combobox', { name: 'Action' }));
 

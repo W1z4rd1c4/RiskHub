@@ -46,7 +46,7 @@ describe('Risk owner assignment search', () => {
             update(await request.json());
             return HttpResponse.json(risk);
         }));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         openOwnership();
         expect(screen.getByText('Existing Owner')).toBeVisible();
         await user.click(await screen.findByRole('button', { name: 'Manager' }));
@@ -71,7 +71,7 @@ describe('Risk owner assignment search', () => {
             const q = url.searchParams.get('q') ?? '';
             return HttpResponse.json(population.filter((u) => u.name.includes(q)).slice(0, Number(url.searchParams.get('limit'))));
         }));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         openOwnership();
         expect(await screen.findByText(/Showing up to 50/)).toBeVisible();
         await user.type(screen.getByRole('textbox', { name: /^Risk Owner/ }), 'Unique Remote');
@@ -90,7 +90,7 @@ describe('Risk owner assignment search', () => {
     });
 
     it('shows the selected owner’s Department and preserves it when explicitly clearing only the owner', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         openOwnership({ ...risk, department_id: null, owner_id: null, owner: null });
         await user.click(await screen.findByRole('button', { name: /Alice Owner\s*Employee/ }));
         expect(screen.getByRole('combobox', { name: /^Department/ })).toHaveTextContent('Operations (OPS)');
@@ -104,7 +104,7 @@ describe('Risk owner assignment search', () => {
     });
 
     it('communicates required owner selection without requiring a query or accepting query text as an assignment', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         openOwnership({ ...risk, owner_id: null, owner: null });
         const search = screen.getByRole('textbox', { name: 'Risk Owner (required selection)' });
         expect(search).not.toHaveAttribute('aria-required');
@@ -126,7 +126,7 @@ describe('Risk owner assignment search', () => {
             const query = new URL(request.url).searchParams.get('q');
             return HttpResponse.json(query === 'Alice' ? [alice] : query === 'Nobody' ? [] : [alice, bob]);
         }));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         openOwnership();
         await user.click(await screen.findByRole('button', { name: 'Manager' }));
         const search = screen.getByRole('textbox', { name: /^Risk Owner/ });
@@ -146,7 +146,7 @@ describe('Risk owner assignment search', () => {
         let fail = true;
         server.use(http.get('*/api/v1/users/lookup/risk-owners', () => fail
             ? HttpResponse.json({ detail: 'Unavailable' }, { status: 503 }) : HttpResponse.json([])));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         openOwnership();
         expect(screen.getByRole('status')).toHaveTextContent('Searching owners');
         expect(await screen.findByRole('alert')).toHaveTextContent('Owner search failed');

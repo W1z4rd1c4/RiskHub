@@ -380,7 +380,7 @@ describe('ActivityLogPage capability denial state', () => {
     });
 
     it('scopes pending retries to the active normalized query generation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let releaseKriRetry!: (value: {
             items: (typeof activityEntry)[];
             total: number;
@@ -461,7 +461,7 @@ describe('ActivityLogPage capability denial state', () => {
     });
 
     it('keeps the adjacent retry focused and single-flight until an empty success commits', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let releaseRetry!: (value: {
             items: never[];
             total: number;

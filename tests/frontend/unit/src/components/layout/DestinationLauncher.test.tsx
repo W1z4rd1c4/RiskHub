@@ -64,7 +64,7 @@ describe('DestinationLauncher', () => {
     });
 
     it('opens from the visible control or document shortcut and initially focuses search', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         const launcher = screen.getByRole('button', { name: 'Go to' });
@@ -108,7 +108,7 @@ describe('DestinationLauncher', () => {
                 return HttpResponse.json([]);
             })),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         await user.click(screen.getByRole('button', { name: 'Go to' }));
@@ -166,7 +166,7 @@ describe('DestinationLauncher', () => {
                 },
             ])),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         await user.click(screen.getByRole('button', {
@@ -222,7 +222,7 @@ describe('DestinationLauncher', () => {
                 },
             ])),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         await user.click(screen.getByRole('button', { name: 'Go to' }));
@@ -286,7 +286,7 @@ describe('DestinationLauncher', () => {
                 }]);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         await user.click(screen.getByRole('button', { name: 'Go to' }));
@@ -327,7 +327,7 @@ describe('DestinationLauncher', () => {
                 }]);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         await user.click(screen.getByRole('button', { name: 'Go to' }));
@@ -366,7 +366,7 @@ describe('DestinationLauncher', () => {
                 return HttpResponse.json([]);
             }),
         );
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher(['risks:read']);
 
         await user.click(screen.getByRole('button', { name: 'Go to' }));
@@ -396,7 +396,7 @@ describe('DestinationLauncher', () => {
         supportingTerm,
     ) => {
         await i18n.changeLanguage(language);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         await user.click(screen.getByRole('button', { name: triggerLabel }));
@@ -419,7 +419,7 @@ describe('DestinationLauncher', () => {
     });
 
     it('starts searching at one character and omits destinations outside the capability set', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher(['risks:read']);
 
         await user.click(screen.getByRole('button', { name: 'Go to' }));
@@ -440,7 +440,7 @@ describe('DestinationLauncher', () => {
     });
 
     it('bounds broad results to the viewport and scrolls Arrow navigation into view', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
         const scrollIntoView = vi.fn();
         Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
@@ -475,7 +475,7 @@ describe('DestinationLauncher', () => {
     });
 
     it('supports listbox keyboard selection and pointer navigation', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         await user.click(screen.getByRole('button', { name: 'Go to' }));
@@ -504,7 +504,7 @@ describe('DestinationLauncher', () => {
     });
 
     it('traps focus and restores it to the opener when Escape closes the dialog', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderLauncher();
 
         const launcher = screen.getByRole('button', { name: 'Go to' });

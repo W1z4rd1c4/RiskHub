@@ -147,7 +147,7 @@ describe('LoginPage auth modes', () => {
                 resources: { en: englishResources },
                 react: { useSuspense: false },
             });
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
 
         renderWithQuery(<LoginPage />, '/login', instance);
         // The loading view sits on the same public frame; wait for the SSO view's own switch.
@@ -296,7 +296,7 @@ describe('LoginPage auth modes', () => {
             react: { useSuspense: false },
         });
         const changeLanguage = vi.spyOn(instance, 'changeLanguage');
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithQuery(<LoginPage />, '/login', instance);
 
         // The loading state is already the public frame, with its language switch.
@@ -374,7 +374,7 @@ describe('LoginPage auth modes', () => {
             }),
         );
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithQuery(<LoginPage />);
         const button = await screen.findByRole('button', { name: /system admin/i });
 
@@ -515,7 +515,7 @@ describe('LoginPage auth modes', () => {
             return Promise.resolve();
         });
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithQuery(<LoginPage />);
 
         expect(await screen.findByText(/microsoft sign-out did not complete/i)).toBeInTheDocument();
@@ -543,7 +543,7 @@ describe('LoginPage auth modes', () => {
             return Promise.resolve();
         });
 
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderWithQuery(<LoginPage />);
 
         expect(await screen.findByText(/login unavailable/i)).toBeInTheDocument();

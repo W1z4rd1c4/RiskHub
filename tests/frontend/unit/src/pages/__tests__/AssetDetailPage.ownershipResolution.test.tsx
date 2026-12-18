@@ -236,7 +236,7 @@ describe('AssetDetailPage ownership resolution', () => {
     });
 
     it('hides ordinary Edit and sends an authorized operator to the Asset Governance queue', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderPage('view');
 
         expect(screen.queryByTestId('asset-detail-edit')).not.toBeInTheDocument();
@@ -281,7 +281,7 @@ describe('AssetDetailPage ownership resolution', () => {
     });
 
     it('keeps the error-state back action named, non-submitting, and operational', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mocks.asset = null;
         mocks.error = 'errors.load_failed';
         renderPage('view');
@@ -344,7 +344,7 @@ describe('AssetDetailPage ownership resolution', () => {
         expectedPath,
         assertState,
     }) => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mocks.asset = asset();
         renderPage(mode);
         assertState();
@@ -391,7 +391,7 @@ describe('AssetDetailPage ownership resolution', () => {
     });
 
     it('confirms the captured Asset target before cancelling its pending change', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mocks.asset = governedPendingAsset();
         renderPage('view');
 
@@ -404,7 +404,7 @@ describe('AssetDetailPage ownership resolution', () => {
     });
 
     it('keeps an exact rejected Asset archive rationale in the open dialog', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mocks.asset = ownedAsset();
         mocks.archiveAsset.mockRejectedValueOnce(new Error('rejected'));
         renderPage('view');
@@ -432,7 +432,7 @@ describe('AssetDetailPage ownership resolution', () => {
         expect(screen.queryByRole('button', { name: 'pending_change.cancel' })).not.toBeInTheDocument();
     });
     it('uses false capability despite protected-looking Asset derivation for archive', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const asset = ownedAsset();
         mocks.asset = { ...asset, capabilities: { ...asset.capabilities, protected_change_requires_approval: false }, derived: assetDerivedFixture({ cif: 'yes', resulting_criticality: 'critical' }) };
         renderPage('view');

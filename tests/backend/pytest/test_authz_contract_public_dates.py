@@ -150,36 +150,47 @@ RETIRED_ALIASES = (
 )
 
 
+_RETIRED_ALIASES_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(alias) for alias in RETIRED_ALIASES) + r")\b"
+)
+
+
+def _tracked_files_containing(
+    tokens: tuple[str, ...],
+    pathspecs: tuple[str, ...] = (),
+) -> list[str]:
+    cmd = ["git", "grep", "-a", "-F", "-z", "-l"]
+    for token in tokens:
+        cmd.extend(["-e", token])
+    if pathspecs:
+        cmd.append("--")
+        cmd.extend(pathspecs)
+    result = subprocess.run(
+        cmd,
+        cwd=ROOT,
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode in {0, 1}, result.stderr.decode(errors="replace")
+    return [name for name in result.stdout.decode().split("\0") if name]
+
+
 def test_retired_shim_aliases_have_no_repository_callers_and_reject_old_access(
     monkeypatch,
 ):
     """Inventory the actual removed assignments; import without leaking module state."""
     retired = set(RETIRED_ALIASES)
-    tracked = (
-        subprocess.run(
-            ["git", "ls-files", "-z"],
-            cwd=ROOT,
-            check=True,
-            capture_output=True,
-            timeout=10,
-        )
-        .stdout.decode()
-        .split("\0")
+    candidates = _tracked_files_containing(
+        RETIRED_ALIASES, ("*.py", "*.ts", "*.tsx", "*.sh")
     )
-    for name in tracked:
+    ignored_paths = {ROOT / SCRIPT, Path(__file__)}
+    for name in candidates:
         path = ROOT / name
-        if (
-            not name
-            or path.suffix not in {".py", ".ts", ".tsx", ".sh"}
-            or path in {ROOT / SCRIPT, Path(__file__)}
-        ):
+        if path.suffix not in {".py", ".ts", ".tsx", ".sh"} or path in ignored_paths:
             continue
         source = path.read_text()
-        for alias in retired:
-            assert not re.search(r"\b" + re.escape(alias) + r"\b", source), (
-                path,
-                alias,
-            )
+        match = _RETIRED_ALIASES_RE.search(source)
+        assert match is None, (path, match.group(0))
     monkeypatch.setattr(sys, "path", list(sys.path))
     prefixes = ("authz_contract_validator", "authz_contract_manifest")
     saved = {
@@ -249,19 +260,29 @@ BRIDGE_REFERENCE_OWNERS = {
     },
 }
 
+_RETIRED_BRIDGE_PATTERNS = {
+    name: re.compile(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])")
+    for name in RETIRED_BRIDGES
+}
+_IGNORED_BRIDGE_PATHS = frozenset(
+    {SCRIPT.as_posix(), Path(__file__).relative_to(ROOT).as_posix()}
+)
+
 
 def _unclassified_bridge_references(path, source):
-    if path in {SCRIPT.as_posix(), Path(__file__).relative_to(ROOT).as_posix()}:
+    if path in _IGNORED_BRIDGE_PATHS:
         return set()
-    return {name for name in RETIRED_BRIDGES
-            if re.search(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", source)
-            and path not in BRIDGE_REFERENCE_OWNERS[name]}
+    return {
+        name
+        for name in RETIRED_BRIDGES
+        if name in source
+        and path not in BRIDGE_REFERENCE_OWNERS[name]
+        and _RETIRED_BRIDGE_PATTERNS[name].search(source)
+    }
 
 
 def test_retired_bridges_have_no_unclassified_tracked_text_references():
-    tracked = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True,
-                             capture_output=True, timeout=10).stdout.decode().split("\0")
-    for name in filter(None, tracked):
+    for name in _tracked_files_containing(RETIRED_BRIDGES):
         try:
             source = (ROOT / name).read_text()
         except UnicodeError:

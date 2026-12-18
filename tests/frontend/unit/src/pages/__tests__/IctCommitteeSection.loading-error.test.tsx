@@ -138,7 +138,7 @@ describe('IctCommitteeSection loading + error branches (FR-P3-4)', () => {
 
     it('re-invokes the fetch when Retry is clicked', async () => {
         getCommittee.mockRejectedValue(new Error('boom'));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderSection();
 
         await user.click(await screen.findByRole('button', { name: 'Retry' }));
@@ -152,7 +152,7 @@ describe('IctCommitteeSection loading + error branches (FR-P3-4)', () => {
             .mockResolvedValueOnce(committee)
             .mockRejectedValueOnce(new Error('stale refresh failed'))
             .mockResolvedValueOnce(committee);
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderSection();
 
         const processTile = await screen.findByTestId('committee-state-process_count');
@@ -225,7 +225,7 @@ describe('IctCommitteeSection loading + error branches (FR-P3-4)', () => {
                 status: 500,
                 messageKey: 'errorKeys.server',
             }));
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { queryClient } = renderSection();
 
         expect(await screen.findByTestId('committee-state-process_count')).toHaveTextContent('148');

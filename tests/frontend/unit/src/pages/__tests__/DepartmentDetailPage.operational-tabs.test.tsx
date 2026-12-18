@@ -151,7 +151,7 @@ describe('DepartmentDetailPage operational workspace', () => {
     });
 
     it('keeps unrelated register state while changing tabs and keeps Users present when access is denied', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage();
 
         await user.click(screen.getByRole('tab', { name: 'department_detail.tabs.users' }));
@@ -180,7 +180,7 @@ describe('DepartmentDetailPage operational workspace', () => {
     });
 
     it('opens the whole KRI card unfiltered while preserving the immutable Department scope', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/departments/7?tab=overview&q=capital&page=4&group=warning&filters=%7B%22monitoring_status%22%3A%22warning%22%7D');
 
         const card = screen.getByTestId('department-overview-card-kris');
@@ -193,7 +193,7 @@ describe('DepartmentDetailPage operational workspace', () => {
     });
 
     it('writes every health action to its canonical URL filter without weakening Department scope', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/departments/7?tab=overview&q=capital&page=4&group=warning');
 
         const actions = [
@@ -232,7 +232,7 @@ describe('DepartmentDetailPage operational workspace', () => {
     });
 
     it('preserves recent-activity context and links to the canonical control detail', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderPage('/departments/7?tab=overview');
 
         await user.click(screen.getByRole('button', { name: /Quarterly access review/ }));
@@ -261,7 +261,7 @@ describe('DepartmentDetailPage operational workspace', () => {
     });
 
     it('announces loading and renders a load failure as an error with retry (DS-17)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const refresh = vi.fn();
         useDepartmentDetailMock.mockReturnValue({ department: null, isLoading: true, isAccessDenied: false, error: null, refresh });
         const { unmount } = renderPage('/departments/7');

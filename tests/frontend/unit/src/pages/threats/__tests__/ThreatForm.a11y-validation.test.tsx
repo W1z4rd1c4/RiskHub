@@ -7,7 +7,8 @@ import type * as MockthreatApiModule from '@/services/threatApi';
  * required with a per-field error, aria-invalid, focus-first-invalid and a
  * `role="alert"` summary.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createTestQueryClient } from '@test/queryClient';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -65,9 +66,7 @@ async function expectNoAxeViolations(node: Element): Promise<void> {
 function renderForm(initialData?: Threat, onCancel?: () => void) {
     const onSaved = vi.fn();
     const onApprovalQueued = vi.fn();
-    const client = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([
         {
             path: '/',
@@ -148,9 +147,7 @@ function NavigatingThreatEdit() {
 }
 
 function renderNavigatingEdit() {
-    const client = new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-    });
+    const client = createTestQueryClient();
     const router = createMemoryRouter([
         { path: '/threats/88/edit', element: <NavigatingThreatEdit /> },
         { path: '/threats/88', element: <p>Threat detail</p> },
@@ -176,7 +173,7 @@ function renderNavigatingEdit() {
 
 describe('ThreatForm — governed Threat Steward edit (#88)', () => {
     it('guards the edit wrapper Back action and clears after a whitespace-equivalent revert', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { router } = renderNavigatingEdit();
         const notes = screen.getByTestId('threat-form-notes');
 
@@ -195,7 +192,7 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
     });
 
     it('guards a create-mode Cancel callback through the local leave adapter', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const onCancel = vi.fn();
         renderForm(undefined, onCancel);
 
@@ -209,7 +206,7 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
     });
 
     it('requires and focuses a localized reason for an actual steward delta', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderForm(nonProtectedThreat);
 
         await user.click(screen.getByTestId('threat-form-steward'));
@@ -228,7 +225,7 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
     });
 
     it('submits the reason and routes a typed approval-created 202 to the callback', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockUpdateThreat.mockResolvedValue(approvalCreatedResponseSchema.parse({
             status: 'approval_required',
             message: 'Submitted',
@@ -269,7 +266,7 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
     });
 
     it('keeps a rejected governed edit dirty', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockUpdateThreat.mockRejectedValue(new Error('approval service unavailable'));
         const { router } = renderNavigatingEdit();
 
@@ -291,7 +288,7 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
     });
 
     it('accepts an approval-queued edit before navigating exactly once', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const queuedResponse = approvalCreatedResponseSchema.parse({
             status: 'approval_required',
             message: 'Submitted',
@@ -338,7 +335,7 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
     });
 
     it('keeps the same steward and an unrelated non-protected edit direct', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockUpdateThreat.mockResolvedValue({
             ...nonProtectedThreat,
             notes: 'Updated without reassignment',
@@ -367,7 +364,7 @@ describe('ThreatForm — governed Threat Steward edit (#88)', () => {
 
     it('saves a steward reassignment without reason when the live scenario is disabled', async () => {
         accountabilityScenario.enabled = false;
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockUpdateThreat.mockResolvedValue({ ...nonProtectedThreat, threat_steward_user_id: 18 });
         const { onSaved } = renderForm(nonProtectedThreat);
 
@@ -398,7 +395,7 @@ describe('ThreatForm — Field migration + validation + submit feedback (#59)', 
     });
 
     it('on invalid submit: focuses the name field, sets aria-invalid, shows role=alert + per-field error', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderForm();
 
         await user.click(screen.getByTestId('threat-form-submit'));
@@ -412,7 +409,7 @@ describe('ThreatForm — Field migration + validation + submit feedback (#59)', 
     });
 
     it('clears only the field error corrected by the user', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderForm();
         await user.click(screen.getByTestId('threat-form-submit'));
 
@@ -431,7 +428,7 @@ describe('ThreatForm — Field migration + validation + submit feedback (#59)', 
     });
 
     it('labels and focuses the required CISO steward selector when it is the first invalid field', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         renderForm();
 
         await user.type(screen.getByRole('textbox', { name: nameLabel() }), 'Phishing');
@@ -446,7 +443,7 @@ describe('ThreatForm — Field migration + validation + submit feedback (#59)', 
     });
 
     it('submits successfully and reports back through onSaved', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         mockCreateThreat.mockResolvedValue({ id: 9, name: 'Phishing', stewardship_status: 'assigned', is_archived: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
         const { onSaved } = renderForm();
 
@@ -460,7 +457,7 @@ describe('ThreatForm — Field migration + validation + submit feedback (#59)', 
     });
 
     it('gives submit feedback and surfaces the save-failed banner on rejection', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         let rejectSave: (reason?: unknown) => void = () => {};
         mockCreateThreat.mockReturnValue(
             new Promise((_resolve, reject) => {
@@ -491,7 +488,7 @@ describe('ThreatForm — Field migration + validation + submit feedback (#59)', 
     });
 
     it('has no axe violations in the validation-error state (N10)', async () => {
-        const user = userEvent.setup();
+        const user = userEvent.setup({ delay: null });
         const { container } = renderForm();
 
         await user.click(screen.getByTestId('threat-form-submit'));

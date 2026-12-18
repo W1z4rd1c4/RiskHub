@@ -2,9 +2,26 @@
  * Authentication fixtures for E2E tests
  * Provides pre-authenticated test contexts for different roles
  */
-import type { Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 import { test as base } from '@playwright/test';
-import { loginAsDemoUser, DEMO_ACCOUNTS } from '../helpers/login';
+import { seedAuthenticatedPage } from '../helpers/auth-session';
+import { DEMO_ACCOUNTS } from '../helpers/login';
+
+async function withAuthenticatedRolePage(
+    browser: Browser,
+    accountName: string,
+    baseURL: string | undefined,
+    use: (page: Page) => Promise<void>,
+): Promise<void> {
+    const context = await browser.newContext();
+    try {
+        const page = await context.newPage();
+        await seedAuthenticatedPage(page, accountName, { baseURL });
+        await use(page);
+    } finally {
+        await context.close();
+    }
+}
 
 // Extend the base test with authenticated fixtures
 export const test = base.extend<{
@@ -25,75 +42,43 @@ export const test = base.extend<{
     authenticatedPage: Page;
 }>({
     // CRO - Chief Risk Officer (GLOBAL scope, Risk Hub access)
-    croPage: async ({ browser }, use) => {
-        const context = await browser.newContext();
-        const page = await context.newPage();
-        await loginAsDemoUser(page, DEMO_ACCOUNTS.CRO);
-        await use(page);
-        await context.close();
+    croPage: async ({ browser, baseURL }, use) => {
+        await withAuthenticatedRolePage(browser, DEMO_ACCOUNTS.CRO, baseURL, use);
     },
 
     // Risk Manager (GLOBAL scope)
-    riskManagerPage: async ({ browser }, use) => {
-        const context = await browser.newContext();
-        const page = await context.newPage();
-        await loginAsDemoUser(page, DEMO_ACCOUNTS.RISK_MANAGER);
-        await use(page);
-        await context.close();
+    riskManagerPage: async ({ browser, baseURL }, use) => {
+        await withAuthenticatedRolePage(browser, DEMO_ACCOUNTS.RISK_MANAGER, baseURL, use);
     },
 
     // CISO (GLOBAL scope, least-privilege Threat stewardship)
-    cisoPage: async ({ browser }, use) => {
-        const context = await browser.newContext();
-        const page = await context.newPage();
-        await loginAsDemoUser(page, DEMO_ACCOUNTS.CISO);
-        await use(page);
-        await context.close();
+    cisoPage: async ({ browser, baseURL }, use) => {
+        await withAuthenticatedRolePage(browser, DEMO_ACCOUNTS.CISO, baseURL, use);
     },
 
     // Compliance (GLOBAL scope) - Use Risk Manager as proxy since no dedicated Compliance user
-    compliancePage: async ({ browser }, use) => {
-        const context = await browser.newContext();
-        const page = await context.newPage();
-        await loginAsDemoUser(page, DEMO_ACCOUNTS.RISK_MANAGER); // No dedicated Compliance user
-        await use(page);
-        await context.close();
+    compliancePage: async ({ browser, baseURL }, use) => {
+        await withAuthenticatedRolePage(browser, DEMO_ACCOUNTS.RISK_MANAGER, baseURL, use);
     },
 
     // Department Head (DEPARTMENT scope - Operations)
-    deptHeadPage: async ({ browser }, use) => {
-        const context = await browser.newContext();
-        const page = await context.newPage();
-        await loginAsDemoUser(page, DEMO_ACCOUNTS.DEPT_HEAD_OPERATIONS);
-        await use(page);
-        await context.close();
+    deptHeadPage: async ({ browser, baseURL }, use) => {
+        await withAuthenticatedRolePage(browser, DEMO_ACCOUNTS.DEPT_HEAD_OPERATIONS, baseURL, use);
     },
 
     // Employee (DEPARTMENT scope - Operations)
-    employeePage: async ({ browser }, use) => {
-        const context = await browser.newContext();
-        const page = await context.newPage();
-        await loginAsDemoUser(page, DEMO_ACCOUNTS.EMPLOYEE_OPERATIONS);
-        await use(page);
-        await context.close();
+    employeePage: async ({ browser, baseURL }, use) => {
+        await withAuthenticatedRolePage(browser, DEMO_ACCOUNTS.EMPLOYEE_OPERATIONS, baseURL, use);
     },
 
     // System Admin (Platform only - no business data)
-    adminPage: async ({ browser }, use) => {
-        const context = await browser.newContext();
-        const page = await context.newPage();
-        await loginAsDemoUser(page, DEMO_ACCOUNTS.ADMIN);
-        await use(page);
-        await context.close();
+    adminPage: async ({ browser, baseURL }, use) => {
+        await withAuthenticatedRolePage(browser, DEMO_ACCOUNTS.ADMIN, baseURL, use);
     },
 
     // Generic authenticated page (defaults to Risk Manager)
-    authenticatedPage: async ({ browser }, use) => {
-        const context = await browser.newContext();
-        const page = await context.newPage();
-        await loginAsDemoUser(page, DEMO_ACCOUNTS.RISK_MANAGER);
-        await use(page);
-        await context.close();
+    authenticatedPage: async ({ browser, baseURL }, use) => {
+        await withAuthenticatedRolePage(browser, DEMO_ACCOUNTS.RISK_MANAGER, baseURL, use);
     },
 });
 
