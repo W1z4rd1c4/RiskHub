@@ -9,9 +9,10 @@ from app.models import GlobalConfig, RiskTypeConfig, User
 from app.models.role import RoleType
 from app.schemas.riskhub import PublicRiskTypeRead
 
-from ._shared import _ensure_total_assets_value_config
-
 router = APIRouter()
+
+_TOTAL_ASSETS_VALUE_KEY = "total_assets_value"
+_TOTAL_ASSETS_VALUE_DEFAULT = 10000000000
 
 
 @router.get("/public-config/{key}")
@@ -31,13 +32,16 @@ async def get_public_config(
     if not is_cro and key not in PUBLIC_CONFIG_ALLOWLIST:
         raise HTTPException(status_code=403, detail=f"Config key '{key}' is not publicly accessible")
 
-    if key == "total_assets_value":
-        await _ensure_total_assets_value_config(db)
-
     result = await db.execute(select(GlobalConfig).where(GlobalConfig.key == key))
     config = result.scalar_one_or_none()
 
     if not config:
+        if key == _TOTAL_ASSETS_VALUE_KEY:
+            return {
+                "key": _TOTAL_ASSETS_VALUE_KEY,
+                "value": _TOTAL_ASSETS_VALUE_DEFAULT,
+                "value_type": "int",
+            }
         raise HTTPException(status_code=404, detail=f"Config key '{key}' not found")
 
     return {

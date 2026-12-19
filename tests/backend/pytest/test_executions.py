@@ -14,6 +14,7 @@ from app.models import Control, ControlRiskLink, Department, Permission, Risk, R
 from app.models.control_execution import ControlExecution
 from app.models.user import AccessScope
 from app.schemas.execution import ControlExecutionListCapabilities
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 def test_execution_list_capability_schema_requires_backend_read_authority() -> None:
@@ -168,14 +169,8 @@ async def _executor_with_hidden_linked_risk(db_session, department: Department) 
     db_session.add(role)
     await db_session.commit()
 
-    permissions = [
-        Permission(resource="controls", action="execute", description="Execute controls"),
-        Permission(resource="controls", action="read", description="Read controls"),
-    ]
-    db_session.add_all(permissions)
-    await db_session.commit()
-    db_session.add_all([RolePermission(role_id=role.id, permission_id=permission.id) for permission in permissions])
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "controls", "execute", description="Execute controls")
+    await grant_role_permission(db_session, role, "controls", "read", description="Read controls", commit=True)
 
     user = User(
         name="Executor Without Risk Read",
@@ -690,7 +685,7 @@ async def test_controls_write_without_controls_execute_is_denied(
 
     This proves controls:execute is independent from controls:write.
     """
-    from app.models import Permission, Role, RolePermission, User
+    from app.models import Role, User
 
     # Create a role with controls:write but NOT controls:execute
     role = Role(
@@ -702,17 +697,8 @@ async def test_controls_write_without_controls_execute_is_denied(
     await db_session.commit()
 
     # Grant controls:write, controls:read only (NOT controls:execute)
-    perms = [
-        Permission(resource="controls", action="read", description="Read controls"),
-        Permission(resource="controls", action="write", description="Edit controls"),
-    ]
-    for p in perms:
-        db_session.add(p)
-    await db_session.commit()
-
-    for p in perms:
-        db_session.add(RolePermission(role_id=role.id, permission_id=p.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "controls", "read", description="Read controls")
+    await grant_role_permission(db_session, role, "controls", "write", description="Edit controls", commit=True)
 
     # Create user with this role
     user = User(
@@ -761,7 +747,7 @@ async def test_controls_execute_can_log_within_department(
     FULL MODALITY TEST: User with controls:execute can log executions
     within their department (201).
     """
-    from app.models import Control, Permission, Role, RolePermission, User
+    from app.models import Control, Role, User
 
     # Create a role with controls:execute
     role = Role(name="control_executor", display_name="Control Executor", description="Can log control executions")
@@ -769,12 +755,9 @@ async def test_controls_execute_can_log_within_department(
     await db_session.commit()
 
     # Grant controls:execute
-    execute_perm = Permission(resource="controls", action="execute", description="Log control executions")
-    db_session.add(execute_perm)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=execute_perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "controls", "execute", description="Log control executions", commit=True
+    )
 
     # Create user with this role
     user = User(
@@ -828,7 +811,7 @@ async def test_controls_execute_cannot_log_across_departments(
 
     Department scoping is maintained.
     """
-    from app.models import Department, Permission, Role, RolePermission, User
+    from app.models import Department, Role, User
     from app.models.user import AccessScope
 
     # Create a second department
@@ -847,12 +830,9 @@ async def test_controls_execute_cannot_log_across_departments(
     await db_session.commit()
 
     # Grant controls:execute
-    execute_perm = Permission(resource="controls", action="execute", description="Log control executions")
-    db_session.add(execute_perm)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=execute_perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "controls", "execute", description="Log control executions", commit=True
+    )
 
     # Create user in test_department with dept-scoped access
     user = User(
@@ -907,7 +887,7 @@ async def test_controls_write_without_controls_execute_is_denied_on_control_exec
     User with controls:write but WITHOUT controls:execute cannot log executions
     via /controls/{id}/executions (403).
     """
-    from app.models import Permission, Role, RolePermission, User
+    from app.models import Role, User
 
     # Create a role with controls:write but NOT controls:execute
     role = Role(
@@ -918,17 +898,8 @@ async def test_controls_write_without_controls_execute_is_denied_on_control_exec
     db_session.add(role)
     await db_session.commit()
 
-    perms = [
-        Permission(resource="controls", action="read", description="Read controls"),
-        Permission(resource="controls", action="write", description="Edit controls"),
-    ]
-    for p in perms:
-        db_session.add(p)
-    await db_session.commit()
-
-    for p in perms:
-        db_session.add(RolePermission(role_id=role.id, permission_id=p.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "controls", "read", description="Read controls")
+    await grant_role_permission(db_session, role, "controls", "write", description="Edit controls", commit=True)
 
     user = User(
         name="Control Editor No Execute 2",
@@ -973,18 +944,15 @@ async def test_controls_execute_can_log_on_control_execution_endpoint_within_dep
     test_department: Department,
 ):
     """User with controls:execute can log executions via /controls/{id}/executions (201)."""
-    from app.models import Permission, Role, RolePermission, User
+    from app.models import Role, User
 
     role = Role(name="control_executor_2", display_name="Control Executor", description="Can log control executions")
     db_session.add(role)
     await db_session.commit()
 
-    execute_perm = Permission(resource="controls", action="execute", description="Log control executions")
-    db_session.add(execute_perm)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=execute_perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "controls", "execute", description="Log control executions", commit=True
+    )
 
     user = User(
         name="Control Executor 2",
@@ -1072,7 +1040,7 @@ async def test_controls_execute_cannot_log_on_control_execution_endpoint_across_
     test_department: Department,
 ):
     """User with controls:execute cannot log executions for other departments via /controls/{id}/executions (403)."""
-    from app.models import Department, Permission, Role, RolePermission, User
+    from app.models import Department, Role, User
     from app.models.user import AccessScope
 
     other_dept = Department(name="Other Exec Department 2", code="OTHER-EXEC-2")
@@ -1088,12 +1056,9 @@ async def test_controls_execute_cannot_log_on_control_execution_endpoint_across_
     db_session.add(role)
     await db_session.commit()
 
-    execute_perm = Permission(resource="controls", action="execute", description="Log control executions")
-    db_session.add(execute_perm)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=execute_perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "controls", "execute", description="Log control executions", commit=True
+    )
 
     user = User(
         name="Dept Scoped Executor 2",

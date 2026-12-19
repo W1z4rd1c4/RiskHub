@@ -6,9 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.approval_helpers import (
     get_control_delete_approval_metadata,
-    get_primary_approver_for_risk,
+    get_kri_delete_approval_metadata,
     get_risk_delete_approval_metadata,
 )
+from app.core.exceptions import ConflictError
 from app.models import ApprovalActionType, ApprovalRequest, ApprovalResourceType, ApprovalStatus, User
 from app.schemas.approval_request import ApprovalRequestCreate, ApprovalResourceTypeEnum
 from app.services._entity_mutation_lifecycle import (
@@ -35,6 +36,8 @@ async def build_delete_intake_plan(
 ) -> ApprovalRequestIntakePlan:
     if request_data.resource_type == ApprovalResourceTypeEnum.risk:
         risk = await assert_can_request_delete_risk(db, risk_id=request_data.resource_id, current_user=current_user)
+        if risk.is_archived:
+            raise ConflictError("Resource is already archived")
         primary_approver_id, requires_privileged = await get_risk_delete_approval_metadata(
             db,
             risk=risk,
@@ -63,6 +66,8 @@ async def build_delete_intake_plan(
             control_id=request_data.resource_id,
             current_user=current_user,
         )
+        if control.is_archived:
+            raise ConflictError("Resource is already archived")
         primary_approver_id, requires_privileged = await get_control_delete_approval_metadata(
             db,
             control=control,
@@ -87,6 +92,13 @@ async def build_delete_intake_plan(
         )
 
     kri = await assert_can_request_delete_kri(db, kri_id=request_data.resource_id, current_user=current_user)
+    if kri.is_archived:
+        raise ConflictError("Resource is already archived")
+    primary_approver_id, requires_privileged = await get_kri_delete_approval_metadata(
+        db,
+        kri=kri,
+        requester_id=current_user.id,
+    )
     kri_label = (kri.metric_name or "").strip()[:50]
     return ApprovalRequestIntakePlan(
         resource_type=ApprovalResourceType.KRI,
@@ -94,8 +106,8 @@ async def build_delete_intake_plan(
         resource_name=kri_label or "Unknown KRI",
         scenario_key="kri_delete",
         department_id=kri.risk.department_id,
-        primary_approver_id=await get_primary_approver_for_risk(db, kri.risk_id, requester_id=current_user.id),
-        requires_privileged_approval=False,
+        primary_approver_id=primary_approver_id,
+        requires_privileged_approval=requires_privileged,
         delete_context_snapshot=_serialize_delete_context(
             await capture_delete_approval_context(
                 db,

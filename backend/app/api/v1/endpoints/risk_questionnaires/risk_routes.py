@@ -38,7 +38,7 @@ async def list_questionnaires_for_risk(
         .order_by(desc(RiskQuestionnaire.submitted_at), desc(RiskQuestionnaire.sent_at))
     )
     items = result.scalars().all()
-    return [await _serialize_list_item_for_user(db, current_user, q) for q in items]
+    return [await _serialize_list_item_for_user(db, current_user, q, can_read_risk=True) for q in items]
 
 
 @router.post("/{risk_id}/questionnaires/send", response_model=RiskQuestionnaireRead, status_code=201)
@@ -57,4 +57,4 @@ async def send_questionnaire_for_risk(
     reloaded_questionnaire = await load_questionnaire(db, questionnaire.id)
     if reloaded_questionnaire is None:
         raise AssertionError("The saved questionnaire could not be reloaded")
-    return await _serialize_read_for_user(db, current_user, reloaded_questionnaire)
+    return await _serialize_read_for_user(db, current_user, reloaded_questionnaire, can_read_risk=True)

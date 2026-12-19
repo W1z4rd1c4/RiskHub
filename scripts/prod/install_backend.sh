@@ -116,16 +116,34 @@ if [[ "$instance" == "scheduler" ]]; then
 else
   # API instance
   if [[ -z "$workers" ]]; then
+    workers="$(envfile_get "$BACKEND_ENV" "API_WORKERS" || true)"
+  fi
+  if [[ -z "$workers" ]]; then
     workers="4"
   fi
   network_alias_args+=(--network-alias backend)
 fi
 
-if ! [[ "$workers" =~ ^[0-9]+$ ]]; then
-  die "Invalid --workers (must be numeric)"
+if ! [[ "$workers" =~ ^[1-9][0-9]*$ ]]; then
+  die "Invalid --workers (must be a positive integer without leading zeros)"
 fi
 if [[ "$instance" == "scheduler" && "$workers" != "1" ]]; then
   die "Scheduler instance must run with --workers 1"
+fi
+
+memory_limit="${RISKHUB_BACKEND_MEMORY_LIMIT:-4g}"
+if [[ "$instance" == "scheduler" ]]; then
+  memory_limit="${RISKHUB_SCHEDULER_MEMORY_LIMIT:-1g}"
+  default_pids_limit=128
+else
+  default_pids_limit=$(( 10#$workers * 96 ))
+  if (( default_pids_limit < 512 )); then
+    default_pids_limit=512
+  fi
+fi
+pids_limit="${RISKHUB_BACKEND_PIDS_LIMIT:-$default_pids_limit}"
+if ! [[ "$pids_limit" =~ ^[1-9][0-9]*$ ]] || (( 10#$pids_limit < 64 )); then
+  die "Invalid RISKHUB_BACKEND_PIDS_LIMIT (must be an integer >= 64 without leading zeros)"
 fi
 
 rm_container_if_exists "$container_name"
@@ -143,13 +161,21 @@ if [[ -n "$previous_image" ]]; then
   label_args+=(--label "com.riskhub.previous_image=${previous_image}")
 fi
 
-log "Installing backend container: $container_name (instance=$instance workers=$workers scheduler=$enable_scheduler)"
+log "Installing backend container: $container_name (instance=$instance workers=$workers scheduler=$enable_scheduler pids_limit=$pids_limit)"
 
 docker_run_args=(
   docker run --platform linux/amd64 -d
   --name "$container_name"
   --restart unless-stopped
   --security-opt no-new-privileges
+  --cap-drop ALL
+  --read-only
+  --tmpfs "/tmp:rw,noexec,nosuid,nodev,size=128m"
+  --pids-limit "$pids_limit"
+  --memory "$memory_limit"
+  --log-driver json-file
+  --log-opt max-size=50m
+  --log-opt max-file=5
   --add-host host.docker.internal:host-gateway
   "${label_args[@]}"
   "${network_alias_args[@]}"

@@ -34,6 +34,7 @@ HTML_COPY="$ARTIFACT_ROOT/playwright-report"
 
 PW_PID=""
 PGID=""
+SELF_PGID="$(ps -o pgid= "$$" | tr -d '[:space:]')"
 PW_EXIT=0
 PW_EXIT_CAPTURED=0
 timed_out=0
@@ -78,15 +79,20 @@ persist_artifacts() {
   fi
 }
 
+signal_playwright() {
+  local sig="$1"
+  if [[ -n "${PGID:-}" && "$PGID" =~ ^[0-9]+$ && "$PGID" != "${SELF_PGID:-}" ]]; then
+    kill "-${sig}" "-$PGID" >/dev/null 2>&1 || true
+  elif [[ -n "${PW_PID:-}" && "$PW_PID" =~ ^[0-9]+$ ]]; then
+    kill "-${sig}" "$PW_PID" >/dev/null 2>&1 || true
+  fi
+}
+
 on_signal() {
   local sig="$1"
   signal_name="$sig"
   echo "watchdog=received_signal signal=$sig" >>"$SUMMARY_FILE"
-  if [ -n "${PGID:-}" ]; then
-    kill -TERM "-$PGID" >/dev/null 2>&1 || true
-  elif [ -n "${PW_PID:-}" ]; then
-    kill -TERM "$PW_PID" >/dev/null 2>&1 || true
-  fi
+  signal_playwright TERM
 }
 
 finalize() {
@@ -208,11 +214,15 @@ EOF_PARSE
 
 trap 'on_signal SIGINT' INT
 trap 'on_signal SIGTERM' TERM
-trap 'rc=$?; finalize "$rc"' EXIT
+trap 'finalize "$?"' EXIT
 
-CI=1 "${CMD[@]}" >"$LOG_FILE" 2>&1 &
+if command -v setsid >/dev/null 2>&1; then
+  CI=1 setsid "${CMD[@]}" >"$LOG_FILE" 2>&1 &
+else
+  CI=1 python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "${CMD[@]}" >"$LOG_FILE" 2>&1 &
+fi
 PW_PID=$!
-PGID="$(ps -o pgid= "$PW_PID" | tr -d '[:space:]')"
+PGID="$PW_PID"
 
 start_epoch="$(date +%s)"
 last_heartbeat=0
@@ -233,12 +243,12 @@ done
 
 if [ "$timed_out" -eq 1 ]; then
   echo "watchdog=timeout after ${TIMEOUT_SECONDS}s; sending SIGTERM to process group $PGID" >>"$SUMMARY_FILE"
-  kill -TERM "-$PGID" >/dev/null 2>&1 || true
+  signal_playwright TERM
   grace_start="$(date +%s)"
   while kill -0 "$PW_PID" >/dev/null 2>&1; do
     if [ "$(( $(date +%s) - grace_start ))" -ge "$GRACE_SECONDS" ]; then
       echo "watchdog=force_kill after ${GRACE_SECONDS}s grace; sending SIGKILL to process group $PGID" >>"$SUMMARY_FILE"
-      kill -KILL "-$PGID" >/dev/null 2>&1 || true
+      signal_playwright KILL
       break
     fi
     sleep 1

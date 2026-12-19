@@ -323,8 +323,16 @@ async def plan_issue_listing(
     if not include_closed:
         query = query.where(Issue.status != IssueStatus.closed.value)
     if search and search.strip():
-        pattern = f"%{search.strip()}%"
-        query = query.where(or_(Issue.title.ilike(pattern), Issue.description.ilike(pattern)))
+        if len(search) > 200:
+            raise ValidationError("Search query must be at most 200 characters", status_code=422)
+        escaped_search = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped_search}%"
+        query = query.where(
+            or_(
+                Issue.title.ilike(pattern, escape="\\"),
+                Issue.description.ilike(pattern, escape="\\"),
+            )
+        )
 
     if overdue is True:
         query = query.where(

@@ -5,6 +5,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # shellcheck source=scripts/prod/lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
+# shellcheck source=scripts/prod/lib/preflight.sh
+source "${SCRIPT_DIR}/lib/preflight.sh"
 
 ack=false
 service="all" # all|backend|frontend
@@ -68,7 +70,12 @@ if [[ "$DRY_RUN" == "true" ]]; then child_flags+=(--dry-run); fi
 if [[ "$VERBOSE" == "true" ]]; then child_flags+=(--verbose); fi
 
 rollback_backend() {
-  local curr prev
+  local curr prev api_workers
+  local worker_args=()
+  api_workers="$(envfile_get "$BACKEND_ENV" "API_WORKERS" || true)"
+  if [[ -n "$api_workers" ]]; then
+    worker_args=(--workers "$api_workers")
+  fi
 
   if container_exists "$BACKEND_CONTAINER"; then
     curr="$(container_image "$BACKEND_CONTAINER")"
@@ -76,7 +83,7 @@ rollback_backend() {
     if [[ -z "$prev" ]]; then
       die "No previous image recorded for $BACKEND_CONTAINER"
     fi
-    run "${SCRIPT_DIR}/install_backend.sh" --backend-env "$BACKEND_ENV" --backend-image "$prev" --instance api --previous-image "$curr" "${child_flags[@]}"
+    run "${SCRIPT_DIR}/install_backend.sh" --backend-env "$BACKEND_ENV" --backend-image "$prev" --instance api ${worker_args[@]+"${worker_args[@]}"} --previous-image "$curr" "${child_flags[@]}"
   fi
 
   if container_exists "$SCHEDULER_CONTAINER"; then
@@ -114,6 +121,16 @@ if [[ "$service" == "all" || "$service" == "backend" ]]; then
 fi
 if [[ "$service" == "all" || "$service" == "frontend" ]]; then
   rollback_frontend
+fi
+
+if [[ -n "$FRONTEND_ENV" ]]; then
+  smoke_args=(--frontend-env "$FRONTEND_ENV")
+  if [[ -n "$BACKEND_ENV" ]]; then
+    smoke_args+=(--backend-env "$BACKEND_ENV")
+  fi
+  run "${SCRIPT_DIR}/smoke_test.sh" "${smoke_args[@]}" "${child_flags[@]}"
+else
+  warn "Skipping post-rollback smoke_test.sh because --frontend-env was not provided."
 fi
 
 log "Rollback: OK (containers only; DB untouched)"

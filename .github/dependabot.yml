@@ -90,6 +90,28 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: "docker"
+    directory: "/docker/redis"
+    schedule:
+      interval: "monthly"
+      time: "08:00"
+      timezone: "Europe/Prague"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    # Major migrations are tracked separately; security updates remain eligible.
+    allow:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+    groups:
+      redis-docker-dependencies:
+        patterns:
+          - "*"
+
   - package-ecosystem: "github-actions"
     # "/" covers .github/workflows; local composite actions need their own entry.
     directories:

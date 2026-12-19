@@ -16,6 +16,11 @@ from app.services._orphaned_items import (
     build_resolution_plan,
 )
 from app.services._orphaned_items import resolve_orphan as resolve_orphan_record
+from app.services.transaction_boundary import (
+    commit_service_boundary,
+    defer_service_boundary_commits,
+    rollback_service_boundary_after_failure,
+)
 
 from ._deps import require_platform_admin
 
@@ -152,20 +157,27 @@ async def fix_orphan_mappings(
             kris_fixed += 1
 
     if not payload.dry_run:
-        for plan in plans:
-            try:
-                await resolve_orphan_record(
-                    db=db,
-                    orphan_id=plan.request.orphan_id,
-                    new_owner_id=plan.request.new_owner_id,
-                    resolved_by_id=admin_user.id,
-                    department_id=plan.request.department_id,
-                    target_risk_id=plan.request.target_risk_id,
-                )
-            except OrphanResolutionConflict as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            with defer_service_boundary_commits(db):
+                for plan in plans:
+                    await resolve_orphan_record(
+                        db=db,
+                        orphan_id=plan.request.orphan_id,
+                        new_owner_id=plan.request.new_owner_id,
+                        resolved_by_id=admin_user.id,
+                        department_id=plan.request.department_id,
+                        target_risk_id=plan.request.target_risk_id,
+                    )
+            await commit_service_boundary(db, boundary="admin.fix_orphan_mappings")
+        except OrphanResolutionConflict as exc:
+            await rollback_service_boundary_after_failure(db, boundary="admin.fix_orphan_mappings")
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            await rollback_service_boundary_after_failure(db, boundary="admin.fix_orphan_mappings")
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception:
+            await rollback_service_boundary_after_failure(db, boundary="admin.fix_orphan_mappings")
+            raise
 
     return OrphanFixResponse(
         message="Validated orphan remediation plan" if payload.dry_run else "Applied orphan remediation plan",

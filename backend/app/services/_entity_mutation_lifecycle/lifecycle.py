@@ -87,6 +87,65 @@ async def _reload_user_for_capabilities(db: AsyncSession, user_id: int) -> User:
     ).scalar_one()
 
 
+def _iter_integrity_error_causes(exc: IntegrityError) -> tuple[BaseException, ...]:
+    causes: list[BaseException] = []
+    seen: set[int] = set()
+    current = getattr(exc, "orig", None)
+    while isinstance(current, BaseException) and id(current) not in seen:
+        causes.append(current)
+        seen.add(id(current))
+        current = getattr(current, "__cause__", None)
+    return tuple(causes)
+
+
+def _integrity_error_sqlstate(exc: IntegrityError) -> str | None:
+    for cause in _iter_integrity_error_causes(exc):
+        for attr in ("sqlstate", "pgcode"):
+            code = getattr(cause, attr, None)
+            if isinstance(code, str) and code:
+                return code
+        diag = getattr(cause, "diag", None)
+        if diag is not None:
+            code = getattr(diag, "sqlstate", None)
+            if isinstance(code, str) and code:
+                return code
+    return None
+
+
+def _integrity_error_constraint_name(exc: IntegrityError) -> str | None:
+    for cause in _iter_integrity_error_causes(exc):
+        name = getattr(cause, "constraint_name", None)
+        if isinstance(name, str) and name:
+            return name
+        diag = getattr(cause, "diag", None)
+        if diag is not None:
+            name = getattr(diag, "constraint_name", None)
+            if isinstance(name, str) and name:
+                return name
+    return None
+
+
+def _is_risk_id_code_unique_violation(exc: IntegrityError) -> bool:
+    sqlstate = _integrity_error_sqlstate(exc)
+    if sqlstate is not None and sqlstate != "23505":
+        return False
+    constraint_name = _integrity_error_constraint_name(exc)
+    if constraint_name is not None:
+        return "risk_id_code" in constraint_name.lower()
+    orig_text = str(getattr(exc, "orig", None) or "").lower()
+    if "foreign key" in orig_text or "not null" in orig_text or "check constraint" in orig_text:
+        return False
+    return "risk_id_code" in orig_text and ("unique" in orig_text or "duplicate" in orig_text)
+
+
+def _is_foreign_key_violation(exc: IntegrityError) -> bool:
+    sqlstate = _integrity_error_sqlstate(exc)
+    if sqlstate is not None:
+        return sqlstate == "23503"
+    orig_text = str(getattr(exc, "orig", None) or "").lower()
+    return "foreign key" in orig_text
+
+
 async def create_risk_detail(
     *,
     db: AsyncSession,
@@ -145,8 +204,12 @@ async def create_risk_detail(
                 now=now,
                 capabilities=capabilities,
             )
-        except IntegrityError:
+        except IntegrityError as exc:
             await db.rollback()
+            if not _is_risk_id_code_unique_violation(exc):
+                if _is_foreign_key_violation(exc):
+                    raise ValidationError("Referenced record does not exist") from exc
+                raise
             if not auto_generated:
                 raise ConflictError(f"Risk ID '{risk_id_code}' already exists")
             if attempt < max_retries - 1:
@@ -218,6 +281,8 @@ async def create_kri_detail(
         raise NotFoundError("Risk not found")
 
     _ensure_department_access(risk.department_id, current_user)
+    if risk.is_archived:
+        raise ConflictError("Cannot create KRI for archived risk")
     if data.lower_limit >= data.upper_limit:
         raise ValidationError("lower_limit must be less than upper_limit")
     await validate_active_owner_reference(db, user_id=data.reporting_owner_id, label="Reporting owner")

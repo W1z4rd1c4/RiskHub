@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class _FrozenSectionModel(BaseModel):
@@ -37,7 +37,7 @@ class SessionSettingsSection(_FrozenSectionModel):
 
 
 class RedisSettingsSection(_FrozenSectionModel):
-    redis_url: str | None
+    redis_url: str | None = Field(default=None, exclude=True, repr=False)
     max_connections: int
     pool_timeout_seconds: float
     rate_limit_limits: dict[str, tuple[int, int]]

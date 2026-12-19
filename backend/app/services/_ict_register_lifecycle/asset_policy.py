@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from sqlalchemy import and_, or_, select, true
+from sqlalchemy import and_, false, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -50,6 +50,8 @@ def _is_owning_department_head(current_user: User, asset: Asset) -> bool:
 
 
 def can_read_asset_record(current_user: User, asset: Asset) -> bool:
+    if is_platform_admin(current_user):
+        return False
     if current_user.id in {
         asset.business_owner_user_id,
         asset.ict_owner_user_id,
@@ -75,6 +77,8 @@ def can_update_asset_record(current_user: User, asset: Asset) -> bool:
 
 
 def asset_visibility_clause(current_user: User):
+    if is_platform_admin(current_user):
+        return false()
     owner_clause = or_(
         Asset.business_owner_user_id == current_user.id,
         Asset.ict_owner_user_id == current_user.id,
@@ -103,6 +107,8 @@ def asset_visibility_clause(current_user: User):
 
 
 def editable_asset_visibility_clause(current_user: User):
+    if is_platform_admin(current_user):
+        return false()
     owner_clause = or_(
         Asset.business_owner_user_id == current_user.id,
         Asset.ict_owner_user_id == current_user.id,
@@ -157,9 +163,9 @@ async def assert_asset_assignment_lookup_allowed(
     *,
     current_user: User,
 ) -> None:
-    if has_permission(current_user, "assets", "write") or (
-        not is_platform_admin(current_user) and can_manage_users(current_user)
-    ):
+    if is_platform_admin(current_user):
+        raise AuthorizationError("Permission denied: Asset assignment lookup")
+    if has_permission(current_user, "assets", "write") or can_manage_users(current_user):
         return
     editable_id = await db.scalar(select(Asset.id).where(editable_asset_visibility_clause(current_user)).limit(1))
     if editable_id is None:
@@ -183,6 +189,8 @@ async def assert_active_asset_owner(
     ).scalar_one_or_none()
     if owner is None:
         raise ValidationError("Asset owner must be an active user")
+    if is_platform_admin(owner):
+        raise ValidationError("Platform admins cannot own business Assets")
     return owner
 
 
@@ -209,7 +217,7 @@ async def assert_asset_readable(db: AsyncSession, *, asset_id: int, current_user
 
 
 async def assert_asset_create_allowed(*, current_user: User) -> None:
-    if not check_permission(current_user, "assets", "write"):
+    if is_platform_admin(current_user) or not check_permission(current_user, "assets", "write"):
         raise AuthorizationError("Permission denied: assets:write")
 
 
@@ -280,7 +288,7 @@ async def assert_locked_asset_ordinary_mutation_allowed(
 
 
 async def _assert_asset_delete_allowed(db: AsyncSession, *, asset_id: int, current_user: User) -> Asset:
-    if not check_permission(current_user, "assets", "delete"):
+    if is_platform_admin(current_user) or not check_permission(current_user, "assets", "delete"):
         raise AuthorizationError("Permission denied: assets:delete")
     asset = await load_asset(db, asset_id)
     if not asset:

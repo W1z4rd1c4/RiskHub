@@ -382,7 +382,9 @@
     "all_caught_up": "All caught up!",
     "nothing_to_show": "Nothing to show yet",
     "no_history_available": "No history available",
-    "unknown_group": "Unknown group"
+    "unknown_group": "Unknown group",
+    "no_evidence_sources": "No evidence sources available",
+    "no_evidence_sources_desc": "Your current role does not have access to any evidence or report sources on this page."
   },
   "access": {
     "checking": "Checking access…",
@@ -697,6 +699,11 @@
     "unknown_threat": "Unknown threat",
     "unknown_contract": "Unknown contract",
     "unknown_sub_outsourcing": "Unknown sub-outsourcing provider",
+    "unknown_email": "Unknown email",
+    "unknown_role": "Unknown role",
+    "unknown_kri": "Unknown KRI",
+    "unknown_item": "Unknown item",
+    "unknown_named": "Unknown {{entity}}",
     "uncategorized": "Uncategorized"
   },
   "audit": {

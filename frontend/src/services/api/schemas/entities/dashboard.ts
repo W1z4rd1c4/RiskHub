@@ -189,6 +189,7 @@ export const dashboardRiskByCellItemSchema: z.ZodType<DashboardRiskByCellItem> =
     risk_id_code: z.string(),
     name: z.string(),
     description: z.string(),
+    gross_score: z.number().optional(),
     net_score: z.number(),
     department_name: z.string(),
     owner_name: z.string().optional(),

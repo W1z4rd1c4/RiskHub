@@ -15,6 +15,7 @@ from app.services._riskhub_config import (
     department_to_read,
     department_update_audit_plan,
     get_department_dependency_counts,
+    get_department_dependency_counts_batch,
     load_department_for_update,
     run_config_create,
     run_config_delete,
@@ -45,7 +46,8 @@ async def list_departments_hub(
     result = await db.execute(query)
     departments = result.scalars().all()
 
-    return [department_to_read(dept, await get_department_dependency_counts(db, dept.id)) for dept in departments]
+    counts_by_dept = await get_department_dependency_counts_batch(db, [dept.id for dept in departments])
+    return [department_to_read(dept, counts_by_dept[dept.id]) for dept in departments]
 
 
 @router.post("/departments", response_model=DepartmentHubRead, status_code=201)
@@ -178,6 +180,12 @@ async def delete_department(
         raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.kris} KRIs")
     if counts.vendors:
         raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.vendors} vendors")
+    if counts.processes:
+        raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.processes} processes")
+    if counts.assets:
+        raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.assets} assets")
+    if counts.issues:
+        raise HTTPException(status_code=400, detail=f"Cannot delete department with {counts.issues} issues")
     if counts.pending_orphans:
         raise HTTPException(
             status_code=400,

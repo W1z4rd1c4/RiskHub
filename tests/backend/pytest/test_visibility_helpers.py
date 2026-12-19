@@ -13,9 +13,10 @@ from app.core.permissions import (
     visible_risk_ids,
     visible_vendor_ids,
 )
-from app.models import Department, KeyRiskIndicator, Permission, Risk, Role, RolePermission, User, Vendor
+from app.models import Department, KeyRiskIndicator, Risk, Role, RolePermission, User, Vendor
 from app.models.risk import RiskStatus
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest_asyncio.fixture
@@ -38,16 +39,8 @@ async def dept_scoped_user_with_vendor_risk_read(
     db_session.add(role)
     await db_session.commit()
 
-    perms = [
-        Permission(resource="vendors", action="read", description="Read vendors"),
-        Permission(resource="risks", action="read", description="Read risks"),
-    ]
-    db_session.add_all(perms)
-    await db_session.commit()
-    for p in perms:
-        await db_session.refresh(p)
-    db_session.add_all([RolePermission(role_id=role.id, permission_id=p.id) for p in perms])
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "vendors", "read", description="Read vendors")
+    await grant_role_permission(db_session, role, "risks", "read", description="Read risks", commit=True)
 
     user = User(
         name="Dept Scoped Visibility User",

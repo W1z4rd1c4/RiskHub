@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -38,7 +38,6 @@ async def list_roles(
         select(Role)
         .options(
             selectinload(Role.permissions).selectinload(RolePermission.permission),
-            selectinload(Role.users),
         )
         .order_by(Role.display_name)
     )
@@ -47,10 +46,22 @@ async def list_roles(
         query = query.where(Role.is_active.is_(True))
 
     result = await db.execute(query)
-    roles = result.scalars().unique().all()
+    roles = list(result.scalars().unique().all())
+
+    role_ids = [r.id for r in roles]
+    active_user_counts: dict[int, int] = {}
+    if role_ids:
+        count_rows = (
+            await db.execute(
+                select(User.role_id, func.count(User.id))
+                .where(User.role_id.in_(role_ids), User.is_active.is_(True))
+                .group_by(User.role_id)
+            )
+        ).all()
+        active_user_counts = {role_id: int(count) for role_id, count in count_rows if role_id is not None}
 
     return [
-        role_to_read(r)
+        role_to_read(r, user_count=active_user_counts.get(r.id, 0))
         for r in roles
     ]
 
@@ -165,13 +176,20 @@ async def update_role(
         select(Role)
         .options(
             selectinload(Role.permissions).selectinload(RolePermission.permission),
-            selectinload(Role.users),
         )
         .where(Role.id == role.id)
     )
     role = result.scalar_one()
+    active_user_count = int(
+        (
+            await db.execute(
+                select(func.count(User.id)).where(User.role_id == role.id, User.is_active.is_(True))
+            )
+        ).scalar()
+        or 0
+    )
 
-    return role_to_read(role)
+    return role_to_read(role, user_count=active_user_count)
 
 
 @router.delete("/roles/{id}")
@@ -193,11 +211,18 @@ async def delete_role(
     if not role.is_active:
         raise HTTPException(status_code=400, detail="Role is already deleted")
 
-    active_users = [u for u in role.users if u.is_active]
-    if active_users:
+    active_user_count = int(
+        (
+            await db.execute(
+                select(func.count(User.id)).where(User.role_id == role.id, User.is_active.is_(True))
+            )
+        ).scalar()
+        or 0
+    )
+    if active_user_count:
         raise HTTPException(
             status_code=400,
-            detail=f"Cannot delete role with {len(active_users)} active users. Reassign users first.",
+            detail=f"Cannot delete role with {active_user_count} active users. Reassign users first.",
         )
 
     role.is_active = False

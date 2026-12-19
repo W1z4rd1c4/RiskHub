@@ -82,12 +82,14 @@ printf 'Downloading backend wheelhouse for release %s\n' "$VERSION"
 python3 -m pip download \
   --only-binary=:all: \
   --dest "${BACKEND_STAGE}/wheels" \
+  -c "${REPO_ROOT}/backend/requirements-dev-constraints.txt" \
   -r "${REPO_ROOT}/backend/requirements-db.txt"
 
 cp -R "${REPO_ROOT}/backend/app" "${BACKEND_STAGE}/app"
 cp -R "${REPO_ROOT}/backend/alembic" "${BACKEND_STAGE}/alembic"
 cp "${REPO_ROOT}/backend/alembic.ini" "${BACKEND_STAGE}/alembic.ini"
 cp "${REPO_ROOT}/backend/requirements-runtime.txt" "${BACKEND_STAGE}/requirements-runtime.txt"
+cp "${REPO_ROOT}/backend/requirements-dev-constraints.txt" "${BACKEND_STAGE}/requirements-constraints.txt"
 
 cp "${REPO_ROOT}/backend/scripts/__init__.py" "${BACKEND_DB_STAGE}/scripts/__init__.py"
 cp "${REPO_ROOT}/backend/scripts/seed_roles_permissions.py" "${BACKEND_DB_STAGE}/scripts/seed_roles_permissions.py"

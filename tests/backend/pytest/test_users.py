@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.core.config import Settings, get_settings
 from app.core.security import verify_password
 from app.main import app
-from app.models import Department, Permission, Role, RolePermission, User
+from app.models import Department, Role, User
 from app.schemas.access import AccessUserUpdate
 from app.services._identity_access_lifecycle.access_scope import update_access_profile
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest_asyncio.fixture
@@ -26,15 +27,9 @@ async def users_read_employee_role(
     db_session: AsyncSession, test_role_employee: Role
 ) -> Role:
     """Canonical employee role with the explicit grant these lookup tests require."""
-    users_read = Permission(
-        resource="users", action="read", description="View users"
+    await grant_role_permission(
+        db_session, test_role_employee, "users", "read", description="View users", commit=True
     )
-    db_session.add(users_read)
-    await db_session.flush()
-    db_session.add(
-        RolePermission(role_id=test_role_employee.id, permission_id=users_read.id)
-    )
-    await db_session.commit()
     return test_role_employee
 
 

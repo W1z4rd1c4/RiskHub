@@ -5,7 +5,9 @@ from __future__ import annotations
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app.core.permissions import is_platform_admin
 from app.models import (
     Asset,
     AssetAssetLink,
@@ -138,10 +140,20 @@ async def asset_edit_references_are_live(
     if owner_ids:
         owners = list(
             (
-                await db.execute(select(User).where(User.id.in_(sorted(owner_ids))).order_by(User.id).with_for_update())
+                await db.execute(
+                    select(User)
+                    .options(selectinload(User.role))
+                    .where(User.id.in_(sorted(owner_ids)))
+                    .order_by(User.id)
+                    .with_for_update()
+                )
             ).scalars()
         )
-        if {owner.id for owner in owners if owner.is_active} != owner_ids:
+        if {
+            owner.id
+            for owner in owners
+            if owner.is_active and not is_platform_admin(owner)
+        } != owner_ids:
             return False
     department_id = proposed_updates.get("owning_department_id")
     if type(department_id) is int:

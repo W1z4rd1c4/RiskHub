@@ -29,7 +29,7 @@ def risk_listing_criteria_dependency(
     status: Optional[str] = None,
     risk_type: Optional[str] = None,
     is_priority: Optional[bool] = None,
-    search: Optional[str] = None,
+    search: Optional[str] = Query(None, max_length=200),
     include_archived: bool = Query(False, description="Include archived risks in results"),
     lifecycle: Literal["active", "archived", "all"] | None = Query(None),
     has_breach: Optional[bool] = None,
@@ -39,7 +39,7 @@ def risk_listing_criteria_dependency(
         None, ge=0, le=25, description="Filter risks with net_score >= this value (e.g., 15 for critical)"
     ),
     sort_by: Optional[str] = Query(None, description="Field to sort by"),
-    sort_order: Optional[str] = Query("asc", description="Sort order (asc or desc)"),
+    sort_order: Optional[Literal["asc", "desc"]] = Query(default=None, description="Sort order (asc or desc)"),
     process: Optional[str] = Query(None, description="Filter by process name"),
     category: Optional[str] = Query(None, description="Filter by category"),
     sort: str | None = Query(None),

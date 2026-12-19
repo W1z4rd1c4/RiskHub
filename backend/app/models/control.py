@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum as PyEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -73,6 +73,13 @@ class Control(ArchivableMixin, Base):
     """
 
     __tablename__ = "controls"
+    __table_args__ = (
+        CheckConstraint(
+            "frequency IN ('daily', 'weekly', 'monthly', 'quarterly', "
+            "'semi-annually', 'annually', 'ad_hoc', 'continuous')",
+            name="ck_controls_frequency_allowed_values",
+        ),
+    )
 
     # Primary key
     id: Mapped[int] = mapped_column(primary_key=True)

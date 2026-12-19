@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from sqlalchemy import and_, false, func, select
+from sqlalchemy import and_, case, false, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -20,6 +20,7 @@ from app.models.control import ControlForm, ControlFrequency, ControlStatus
 from app.models.quarterly_metric_snapshot import QuarterlyMetricSnapshot
 from app.models.risk import RiskStatus
 from app.schemas.dashboard import DashboardRiskThresholds, DashboardSummaryResponse
+from app.services._dashboard_metrics.periods import year_period_expr
 from app.services.risk_levels import (
     build_risk_level_condition_from_ranges,
     get_configured_risk_level_ranges,
@@ -59,56 +60,68 @@ async def build_dashboard_summary_metrics(
     if risk_level_condition is not None:
         risk_conditions.append(risk_level_condition)
 
-    control_query = select(func.count(Control.id))
+    valid_control_statuses = {status.value for status in ControlStatus}
+    control_status_query = select(Control.status, func.count(Control.id))
     if control_conditions:
-        control_query = control_query.where(and_(*control_conditions))
-    total_controls = (await db.execute(control_query)).scalar() or 0
+        control_status_query = control_status_query.where(and_(*control_conditions))
+    control_status_rows = (await db.execute(control_status_query.group_by(Control.status))).all()
+    total_controls = sum(int(count or 0) for _, count in control_status_rows)
+    controls_by_status = {
+        status: int(count)
+        for status, count in control_status_rows
+        if status in valid_control_statuses and count and count > 0
+    }
 
-    controls_by_status = {}
-    for control_status_enum in ControlStatus:
-        conditions = [Control.status == control_status_enum.value] + control_conditions
-        count = (await db.execute(select(func.count(Control.id)).where(and_(*conditions)))).scalar() or 0
-        if count > 0:
-            controls_by_status[control_status_enum.value] = count
+    controls_by_form: dict[str, int] = {}
+    controls_by_frequency: dict[str, int] = {}
+    if total_controls > 0:
+        valid_control_forms = {form.value for form in ControlForm}
+        control_form_query = select(Control.control_form, func.count(Control.id))
+        if control_conditions:
+            control_form_query = control_form_query.where(and_(*control_conditions))
+        controls_by_form = {
+            form: int(count)
+            for form, count in (await db.execute(control_form_query.group_by(Control.control_form))).all()
+            if form in valid_control_forms and count and count > 0
+        }
 
-    controls_by_form = {}
-    for form in ControlForm:
-        conditions = [Control.control_form == form.value] + control_conditions
-        count = (await db.execute(select(func.count(Control.id)).where(and_(*conditions)))).scalar() or 0
-        if count > 0:
-            controls_by_form[form.value] = count
-
-    controls_by_frequency = {}
-    for frequency in ControlFrequency:
-        conditions = [Control.frequency == frequency.value] + control_conditions
-        count = (await db.execute(select(func.count(Control.id)).where(and_(*conditions)))).scalar() or 0
-        if count > 0:
-            controls_by_frequency[frequency.value] = count
-
-    risk_query = select(func.count(Risk.id))
-    if risk_conditions:
-        risk_query = risk_query.where(and_(*risk_conditions))
-    total_risks = (await db.execute(risk_query)).scalar() or 0
-
-    risks_by_status = {}
-    for risk_status_enum in RiskStatus:
-        conditions = [Risk.status == risk_status_enum.value] + risk_conditions
-        count = (await db.execute(select(func.count(Risk.id)).where(and_(*conditions)))).scalar() or 0
-        if count > 0:
-            risks_by_status[risk_status_enum.value] = count
+        valid_control_frequencies = {frequency.value for frequency in ControlFrequency}
+        control_frequency_query = select(Control.frequency, func.count(Control.id))
+        if control_conditions:
+            control_frequency_query = control_frequency_query.where(and_(*control_conditions))
+        controls_by_frequency = {
+            frequency: int(count)
+            for frequency, count in (await db.execute(control_frequency_query.group_by(Control.frequency))).all()
+            if frequency in valid_control_frequencies and count and count > 0
+        }
 
     critical_level_condition = build_risk_level_condition_from_ranges("critical", risk_level_ranges)
     if critical_level_condition is None:
         raise AssertionError("Critical risk ranges require a matching filter")
-    critical_conditions = [critical_level_condition] + risk_conditions
-    critical_risks_count = (
-        await db.execute(select(func.count(Risk.id)).where(and_(*critical_conditions)))
-    ).scalar() or 0
 
-    avg_query = select(func.avg(Risk.net_score))
+    risk_aggregate_query = select(
+        func.count(Risk.id),
+        func.coalesce(func.sum(case((critical_level_condition, 1), else_=0)), 0),
+        func.avg(Risk.net_score),
+    )
     if risk_conditions:
-        avg_query = avg_query.where(and_(*risk_conditions))
-    average_net_risk_score = float((await db.execute(avg_query)).scalar() or 0)
+        risk_aggregate_query = risk_aggregate_query.where(and_(*risk_conditions))
+    total_risks_raw, critical_risks_raw, average_net_raw = (await db.execute(risk_aggregate_query)).one()
+    total_risks = int(total_risks_raw or 0)
+    critical_risks_count = int(critical_risks_raw or 0)
+    average_net_risk_score = float(average_net_raw or 0)
+
+    risks_by_status: dict[str, int] = {}
+    if total_risks > 0:
+        valid_risk_statuses = {status.value for status in RiskStatus}
+        risk_status_query = select(Risk.status, func.count(Risk.id))
+        if risk_conditions:
+            risk_status_query = risk_status_query.where(and_(*risk_conditions))
+        risks_by_status = {
+            status: int(count)
+            for status, count in (await db.execute(risk_status_query.group_by(Risk.status))).all()
+            if status in valid_risk_statuses and count and count > 0
+        }
 
     total_vendors = 0
     high_risk_vendors_count = 0
@@ -118,12 +131,16 @@ async def build_dashboard_summary_metrics(
         vendor_conditions.append(vendor_scope_filter)
 
     if has_permission(current_user, "vendors", "read"):
-        total_vendors = (await db.execute(select(func.count(Vendor.id)).where(and_(*vendor_conditions)))).scalar() or 0
-        high_risk_vendors_count = (
+        vendor_total_raw, high_risk_vendors_raw = (
             await db.execute(
-                select(func.count(Vendor.id)).where(and_(*(vendor_conditions + [Vendor.risk_score_1_5 >= 4])))
+                select(
+                    func.count(Vendor.id),
+                    func.coalesce(func.sum(case((Vendor.risk_score_1_5 >= 4, 1), else_=0)), 0),
+                ).where(and_(*vendor_conditions))
             )
-        ).scalar() or 0
+        ).one()
+        total_vendors = int(vendor_total_raw or 0)
+        high_risk_vendors_count = int(high_risk_vendors_raw or 0)
 
     return DashboardSummaryResponse(
         total_controls=total_controls,
@@ -161,7 +178,7 @@ async def build_available_periods(db: AsyncSession, current_user: User) -> dict[
         snapshot_years_query = snapshot_years_query.where(false())
     snapshot_years = set(row[0] for row in (await db.execute(snapshot_years_query)).fetchall())
 
-    risk_years_query = select(func.extract("year", Risk.created_at)).distinct().where(Risk.created_at.isnot(None))
+    risk_years_query = select(year_period_expr(db, Risk.created_at)).distinct().where(Risk.created_at.isnot(None))
     if dept_ids is not None:
         if dept_ids:
             risk_years_query = risk_years_query.where(Risk.department_id.in_(dept_ids))
@@ -188,12 +205,14 @@ async def build_committee_summary_metrics(*, db: AsyncSession, current_user: Use
 
     dept_ids = get_user_department_ids(current_user)
     can_read_vendors = has_permission(current_user, "vendors", "read")
+    can_read_activity_log = has_permission(current_user, "activity_log", "read")
     if dept_ids is not None and not dept_ids:
         return empty_committee_core(can_view_vendors=can_read_vendors)
 
     critical_risks, critical_risks_total, recent_activity, dept_exposure = await fetch_committee_core(
         db,
         dept_ids=dept_ids,
+        can_read_activity_log=can_read_activity_log,
     )
     vendor_sections = await fetch_vendor_sections(
         db,

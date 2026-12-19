@@ -3,10 +3,12 @@ import { motion } from 'framer-motion';
 import { User, Target, Activity, FileText, Calendar } from 'lucide-react';
 import { DialogBody, DialogFooter, DialogHeader, DialogShell } from '@/components/ui/dialog';
 import { controlApi } from '@/services/controlApi';
+import { kriApi } from '@/services/kriApi';
 import { riskApi } from '@/services/riskApi';
 import { threatApi } from '@/services/threatApi';
 import { processApi } from '@/services/processApi';
 import { assetApi } from '@/services/assetApi';
+import { vendorApi } from '@/services/vendorApi';
 import { ENTITY_ICON_BY_TYPE, ENTITY_ICON_FALLBACK } from '@/constants/entityIcons';
 import { translateCode } from '@/lib/humanizeCode';
 import type { OrphanedItem } from '@/types/orphanedItem';
@@ -33,76 +35,108 @@ interface ItemDetails {
 export function OrphanQuickViewModal({ isOpen, onClose, orphan }: OrphanQuickViewModalProps) {
     const { t } = useTranslation('admin');
     const format = useFormat();
-    const [itemDetails, setItemDetails] = useState<ItemDetails | null>(null);
-    const [isInitialized, setIsInitialized] = useState(false);
+    const [detailsState, setDetailsState] = useState<{ key: string; details: ItemDetails | null } | null>(null);
+    const [initializedKey, setInitializedKey] = useState<string | null>(null);
     const titleId = useId();
     const descriptionId = useId();
 
     const orphanItemType = orphan?.item_type;
     const orphanItemId = orphan?.item_id;
+    const orphanKey = orphanItemType != null && orphanItemId != null ? `${orphanItemType}:${orphanItemId}` : null;
+    const itemDetails = orphanKey !== null && detailsState?.key === orphanKey ? detailsState.details : null;
+    const isInitialized = isOpen && orphanKey !== null && initializedKey === orphanKey;
 
     const handleClose = () => {
-        setItemDetails(null);
-        setIsInitialized(false);
+        setDetailsState(null);
+        setInitializedKey(null);
         onClose();
     };
 
     useEffect(() => {
-        if (!isOpen || orphanItemType == null || orphanItemId == null) {
+        if (!isOpen || orphanItemType == null || orphanItemId == null || orphanKey === null) {
+            setDetailsState(null);
+            setInitializedKey(null);
             return;
         }
 
         let cancelled = false;
-        let resetTimeout: ReturnType<typeof setTimeout> | null = null;
         let initTimeout: ReturnType<typeof setTimeout> | null = null;
-
-        resetTimeout = setTimeout(() => {
-            if (cancelled) return;
-            setItemDetails(null);
-            setIsInitialized(false);
-        }, 0);
+        const currentKey = orphanKey;
 
         const fetchDetails = async () => {
             try {
                 if (orphanItemType === 'control') {
                     const control = await controlApi.getControl(orphanItemId);
                     if (cancelled) return;
-                    setItemDetails(control as ItemDetails);
+                    setDetailsState({ key: currentKey, details: control as ItemDetails });
                 } else if (orphanItemType === 'risk') {
                     const risk = await riskApi.getRisk(orphanItemId);
                     if (cancelled) return;
-                    setItemDetails(risk as ItemDetails);
+                    setDetailsState({ key: currentKey, details: risk as ItemDetails });
                 } else if (orphanItemType === 'threat') {
                     const threat = await threatApi.getThreat(orphanItemId);
                     if (cancelled) return;
-                    setItemDetails(threat as ItemDetails);
+                    setDetailsState({ key: currentKey, details: threat as ItemDetails });
                 } else if (orphanItemType === 'process') {
                     const process = await processApi.getProcess(orphanItemId);
                     if (cancelled) return;
-                    setItemDetails({
-                        description: process.notes || [process.l0_area, process.l1_process, process.l2_subprocess]
-                            .filter(Boolean)
-                            .join(' · '),
-                        status: process.is_archived ? 'archived' : 'active',
-                        category: process.derived?.criticality_class ?? undefined,
+                    setDetailsState({
+                        key: currentKey,
+                        details: {
+                            description: process.notes || [process.l0_area, process.l1_process, process.l2_subprocess]
+                                .filter(Boolean)
+                                .join(' · '),
+                            status: process.is_archived ? 'archived' : 'active',
+                            category: process.derived?.criticality_class ?? undefined,
+                        },
                     });
                 } else if (orphanItemType === 'asset') {
                     const asset = await assetApi.getAsset(orphanItemId);
                     if (cancelled) return;
-                    setItemDetails({
-                        description: asset.description ?? asset.notes ?? undefined,
-                        status: asset.is_archived ? 'archived' : 'active',
-                        category: asset.derived?.resulting_criticality ?? undefined,
+                    setDetailsState({
+                        key: currentKey,
+                        details: {
+                            description: asset.description ?? asset.notes ?? undefined,
+                            status: asset.is_archived ? 'archived' : 'active',
+                            category: asset.derived?.resulting_criticality ?? undefined,
+                        },
+                    });
+                } else if (orphanItemType === 'kri') {
+                    const kri = await kriApi.getKRI(orphanItemId);
+                    if (cancelled) return;
+                    setDetailsState({
+                        key: currentKey,
+                        details: {
+                            description: kri.description || kri.metric_name,
+                            frequency: kri.frequency,
+                            status: kri.is_archived ? 'archived' : (kri.monitoring_status ?? kri.breach_status),
+                            category: kri.risk_category ?? undefined,
+                        },
+                    });
+                } else if (orphanItemType === 'vendor') {
+                    const vendor = await vendorApi.getVendor(orphanItemId);
+                    if (cancelled) return;
+                    setDetailsState({
+                        key: currentKey,
+                        details: {
+                            description: vendor.description || vendor.note || [vendor.legal_name, vendor.process, vendor.subprocess]
+                                .filter(Boolean)
+                                .join(' · ') || undefined,
+                            status: vendor.is_archived ? 'archived' : 'active',
+                            category: vendor.vendor_type,
+                        },
                     });
                 }
                 // Small delay for smooth entry
                 initTimeout = setTimeout(() => {
-                    if (!cancelled) setIsInitialized(true);
+                    if (!cancelled) setInitializedKey(currentKey);
                 }, 150);
             } catch (err) {
+                if (cancelled) return;
                 logError('Failed to fetch item details:', err);
+                setDetailsState({ key: currentKey, details: null });
                 initTimeout = setTimeout(() => {
-                    if (!cancelled) setIsInitialized(true);
+                    if (!cancelled) setInitializedKey(currentKey);
                 }, 0);
             }
         };
@@ -110,10 +144,9 @@ export function OrphanQuickViewModal({ isOpen, onClose, orphan }: OrphanQuickVie
         void fetchDetails();
         return () => {
             cancelled = true;
-            if (resetTimeout) clearTimeout(resetTimeout);
             if (initTimeout) clearTimeout(initTimeout);
         };
-    }, [isOpen, orphanItemType, orphanItemId]);
+    }, [isOpen, orphanItemType, orphanItemId, orphanKey]);
 
     if (!orphan) return null;
 

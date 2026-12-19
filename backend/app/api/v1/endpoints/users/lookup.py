@@ -208,7 +208,10 @@ async def lookup_vendor_owners(
     query = (
         select(User)
         .options(selectinload(User.role), selectinload(User.department))
-        .where(User.is_active.is_(True))
+        .where(
+            User.is_active.is_(True),
+            ~User.role.has(Role.name == RoleType.ADMIN),
+        )
     )
     if q and q.strip():
         query = query.where(lookup_matches(User.name, User.email, q))
@@ -285,7 +288,10 @@ async def lookup_asset_owners(
     query = (
         select(User)
         .options(selectinload(User.role), selectinload(User.department))
-        .where(User.is_active.is_(True))
+        .where(
+            User.is_active.is_(True),
+            ~User.role.has(Role.name == RoleType.ADMIN),
+        )
     )
     if q and q.strip():
         query = query.where(lookup_matches(User.name, User.email, q))

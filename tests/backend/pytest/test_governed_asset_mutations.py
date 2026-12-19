@@ -51,6 +51,7 @@ from app.services._governed_mutations.process_mutations import (
     strict_extended_process_identity,
 )
 from app.services.notification_service import NotificationService
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 async def _scenario(db: AsyncSession) -> None:
@@ -2135,16 +2136,11 @@ async def test_protected_asset_archive_expires_when_requester_loses_delete_permi
     )
     db_session.add(restricted_role)
     await db_session.flush()
-    permissions = [
-        Permission(resource="assets", action="read", description="Read Assets"),
-        Permission(resource="assets", action="write", description="Write Assets"),
-    ]
-    db_session.add_all(permissions)
-    await db_session.flush()
-    db_session.add_all(
-        RolePermission(role_id=restricted_role.id, permission_id=permission.id)
-        for permission in permissions
-    )
+    for resource, action, description in (
+        ("assets", "read", "Read Assets"),
+        ("assets", "write", "Write Assets"),
+    ):
+        await grant_role_permission(db_session, restricted_role, resource, action, description=description)
     await db_session.execute(
         update(User)
         .where(User.id == test_user_cro.id)

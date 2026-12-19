@@ -25,7 +25,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import risk as audit_risk
 from app.core.audit import threat as audit_threat
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
-from app.core.permissions import can_read_risk_id, visible_risk_ids
+from app.core.permissions import (
+    can_access_department_id,
+    can_read_risk_id,
+    has_permission,
+    is_platform_admin,
+    visible_risk_ids,
+)
 from app.core.security import check_permission
 from app.models import Risk, Threat, ThreatRiskLink, User
 from app.schemas.threat import RiskThreatLinkCreate, ThreatRiskLinkCreate, ThreatRiskLinkRead
@@ -48,6 +54,8 @@ def _serialize_threat_risk_link(
     current_user: User,
     *,
     managed_from: str,
+    threat: Threat | None = None,
+    risk: Risk | None = None,
     threat_name: str | None = None,
     risk_id_code: str | None = None,
     risk_name: str | None = None,
@@ -56,7 +64,10 @@ def _serialize_threat_risk_link(
     return base.model_copy(
         update={
             "capabilities": threat_risk_link_capabilities(
-                current_user, managed_from="threat" if managed_from == "threat" else "risk"
+                current_user,
+                managed_from="threat" if managed_from == "threat" else "risk",
+                threat=threat,
+                risk=risk,
             ),
             "threat_name": threat_name,
             "risk_id_code": risk_id_code,
@@ -127,10 +138,17 @@ async def require_risk_end_access(
     if not risk:
         raise NotFoundError("Risk not found")
 
-    if require_write and not check_permission(current_user, "risks", "write"):
-        raise AuthorizationError("Permission denied: risks:write")
-    if require_write and risk.is_archived:
-        raise ConflictError("Cannot mutate links for archived risk")
+    if require_write:
+        if not check_permission(current_user, "risks", "write"):
+            raise AuthorizationError("Permission denied: risks:write")
+        is_direct_risk_owner = (
+            not (is_platform_admin(current_user) and not has_permission(current_user, "*", "*"))
+            and risk.owner_id == current_user.id
+        )
+        if not is_direct_risk_owner and not can_access_department_id(current_user, risk.department_id):
+            raise AuthorizationError("Access denied to this department's resources")
+        if risk.is_archived:
+            raise ConflictError("Cannot mutate links for archived risk")
 
     return risk
 
@@ -182,6 +200,7 @@ async def list_threat_risk_links(
             link,
             current_user,
             managed_from="threat",
+            threat=threat,
             threat_name=threat.name,
             risk_id_code=risk_labels[link.risk_id][0],
             risk_name=risk_labels[link.risk_id][1],
@@ -214,6 +233,7 @@ async def list_risk_threat_links(
             link,
             current_user,
             managed_from="risk",
+            risk=risk,
             threat_name=threat_names.get(link.threat_id),
             risk_id_code=risk.risk_id_code,
             risk_name=risk.name,
@@ -258,6 +278,8 @@ async def add_threat_risk_link(
         link,
         current_user,
         managed_from="threat",
+        threat=threat,
+        risk=risk,
         threat_name=threat.name,
         risk_id_code=risk.risk_id_code,
         risk_name=risk.name,
@@ -330,6 +352,8 @@ async def add_risk_threat_link(
         link,
         current_user,
         managed_from="risk",
+        threat=threat,
+        risk=risk,
         threat_name=threat.name,
         risk_id_code=risk.risk_id_code,
         risk_name=risk.name,

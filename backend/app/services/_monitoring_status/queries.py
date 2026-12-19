@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import and_, case, exists, false, func, literal, or_, select
 from sqlalchemy.sql import Select
@@ -49,18 +49,25 @@ def apply_control_monitoring_status_filter(
 ) -> Select:
     latest_execution = _latest_control_execution_subquery()
     stale_cutoff = today - timedelta(days=execution_stale_days)
+    stale_cutoff_utc = datetime(
+        stale_cutoff.year,
+        stale_cutoff.month,
+        stale_cutoff.day,
+        tzinfo=UTC,
+    )
     execution_exists = exists(
         select(literal(1)).select_from(ControlExecution).where(ControlExecution.control_id == Control.id)
     )
-    created_recent = func.date(Control.created_at) >= stale_cutoff
-    latest_execution_stale = func.date(latest_execution.c.executed_at) < stale_cutoff
-    latest_execution_fresh = func.date(latest_execution.c.executed_at) >= stale_cutoff
+    created_recent = Control.created_at >= stale_cutoff_utc
+    created_stale = Control.created_at < stale_cutoff_utc
+    latest_execution_stale = latest_execution.c.executed_at < stale_cutoff_utc
+    latest_execution_fresh = latest_execution.c.executed_at >= stale_cutoff_utc
 
     if monitoring_status == ControlMonitoringStatus.new:
         predicate = and_(~execution_exists, created_recent)
     elif monitoring_status == ControlMonitoringStatus.needs_review:
         predicate = or_(
-            and_(~execution_exists, func.date(Control.created_at) < stale_cutoff),
+            and_(~execution_exists, created_stale),
             and_(latest_execution.c.executed_at.is_not(None), latest_execution_stale),
         )
     elif monitoring_status == ControlMonitoringStatus.failed:

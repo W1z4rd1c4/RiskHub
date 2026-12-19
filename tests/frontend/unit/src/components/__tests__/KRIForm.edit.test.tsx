@@ -84,7 +84,9 @@ function renderEditForm() {
 
 async function advanceToDetailsAndSelectVendor() {
   await waitFor(() => {
-    expect(mockGetRisk).toHaveBeenCalledWith(101);
+    expect(mockGetRisk).toHaveBeenCalledWith(101, {
+      signal: expect.any(AbortSignal) as AbortSignal,
+    });
   });
 
   fireEvent.click(screen.getByRole("button", { name: /Next|Další/i }));

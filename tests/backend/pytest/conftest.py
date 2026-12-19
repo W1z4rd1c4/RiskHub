@@ -30,7 +30,8 @@ os.environ["TEST_DATABASE_URL"] = TEST_DATABASE_URL
 # Ensure app settings and Alembic use the test database during test runs.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
-import asyncio
+import secrets
+import sqlite3
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, fields, is_dataclass
@@ -42,9 +43,13 @@ from uuid import UUID
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, text
+from pwdlib import PasswordHash
+from pwdlib.hashers.argon2 import Argon2Hasher
+from pwdlib.hashers.bcrypt import BcryptHasher
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
+from sqlalchemy.util.concurrency import await_only
 from syrupy.assertion import SnapshotAssertion
 from syrupy.extensions.amber import AmberSnapshotExtension
 from syrupy.location import PyTestLocation
@@ -62,6 +67,7 @@ from app.models import Department, Risk, Role, User
 from app.models.risk import RiskStatus
 from app.models.user import AccessScope
 from tests.backend.pytest._app_state_test_support import StatePatch
+from tests.backend.pytest._permission_test_support import get_or_create_permission
 
 _ALEMBIC_INI_PATH = _BACKEND_ROOT / "alembic.ini"
 _USING_POSTGRES = TEST_DATABASE_URL.startswith("postgresql")
@@ -74,20 +80,65 @@ class AlembicLiveDb:
     head_revision: str | None
 
 
+def _to_sync_database_url(url: str) -> str:
+    """Convert an async database URL to its synchronous Alembic/SQLAlchemy counterpart."""
+    if url.startswith("postgresql+asyncpg://"):
+        return url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    if url.startswith("sqlite+aiosqlite://"):
+        return url.replace("sqlite+aiosqlite://", "sqlite://", 1)
+    return url
+
+
 @pytest.fixture
 def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[AlembicLiveDb, None, None]:
-    """Create a disposable migration-versioned DB and report revision state.
+    """Yield a migration-versioned DB and report revision state.
 
-    SQLite cannot execute several historical ALTER CONSTRAINT migrations. The fast
-    harness therefore creates metadata and stamps the disposable DB at head. The
-    Postgres gate remains responsible for exercising the real Alembic migration
-    chain against a production-like dialect.
+    When ``TEST_DATABASE_URL`` points at PostgreSQL, this fixture uses the real
+    Alembic-upgraded PostgreSQL database (never ``Base.metadata.create_all()``)
+    so ``alembic check`` genuinely compares applied migrations against
+    ``Base.metadata``.
+
+    On SQLite, historical migrations such as ``f1a2b3c4d5e6_add_user_auth_fields``
+    execute ``ALTER TABLE ... ADD CONSTRAINT`` / PostgreSQL-specific DDL that
+    SQLite's dialect does not support; the fast SQLite lane therefore builds
+    metadata with ``PRAGMA foreign_keys=ON`` and stamps head, while the
+    PostgreSQL lane exercises the full zero-to-head Alembic chain.
     """
+    from alembic import command
     from alembic.config import Config
     from alembic.runtime.migration import MigrationContext
     from alembic.script import ScriptDirectory
 
     from app.core.settings import get_settings
+
+    alembic_cfg = Config()
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_ROOT / "alembic"))
+    script = ScriptDirectory.from_config(alembic_cfg)
+    head_revision = script.get_current_head()
+
+    if _USING_POSTGRES:
+        sync_url = _to_sync_database_url(TEST_DATABASE_URL)
+        monkeypatch.setenv("DATABASE_URL", sync_url)
+        monkeypatch.setenv("TEST_DATABASE_URL", TEST_DATABASE_URL)
+        get_settings.cache_clear()
+        command.upgrade(alembic_cfg, "head")
+        engine = create_engine(sync_url)
+        try:
+            with engine.connect() as connection:
+                current_revision = MigrationContext.configure(connection).get_current_revision()
+            yield AlembicLiveDb(
+                database_url=sync_url,
+                current_revision=current_revision,
+                head_revision=head_revision,
+            )
+        finally:
+            engine.dispose()
+            get_settings.cache_clear()
+        return
 
     db_path = tmp_path / "riskhub-alembic-live.db"
     database_url = f"sqlite:///{db_path}"
@@ -95,13 +146,10 @@ def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generato
     monkeypatch.setenv("TEST_DATABASE_URL", database_url.replace("sqlite://", "sqlite+aiosqlite://", 1))
     get_settings.cache_clear()
 
-    alembic_cfg = Config(str(_ALEMBIC_INI_PATH))
-    script = ScriptDirectory.from_config(alembic_cfg)
-    head_revision = script.get_current_head()
-
     engine = create_engine(database_url)
     try:
         with engine.begin() as connection:
+            connection.execute(text("PRAGMA foreign_keys=ON"))
             Base.metadata.create_all(connection)
             connection.execute(text("CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL)"))
             connection.execute(text("DELETE FROM alembic_version"))
@@ -110,6 +158,7 @@ def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generato
                 {"revision": head_revision},
             )
         with engine.connect() as connection:
+            connection.execute(text("PRAGMA foreign_keys=ON"))
             current_revision = MigrationContext.configure(connection).get_current_revision()
         yield AlembicLiveDb(
             database_url=database_url,
@@ -241,18 +290,6 @@ def pytest_configure(config: pytest.Config) -> None:
     )
 
 
-@pytest.fixture(scope="session")
-def event_loop() -> Generator:
-    """Create an instance of the default event loop for the test session."""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    yield loop
-    loop.run_until_complete(loop.shutdown_asyncgens())
-    loop.run_until_complete(loop.shutdown_default_executor())
-    loop.close()
-    asyncio.set_event_loop(None)
-
-
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """
     Debug-only thread dump for diagnosing interpreter exit hangs.
@@ -262,7 +299,6 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if os.getenv("PYTEST_THREAD_DEBUG") != "1":
         return
 
-    import sys
     import threading
     import traceback
 
@@ -279,8 +315,58 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
                 traceback.print_stack(frame)
 
 
-@pytest_asyncio.fixture(scope="session", autouse=True)
-async def _dispose_app_engine_at_session_end(event_loop) -> AsyncGenerator[None, None]:
+_SQLITE_TEMPLATE_CACHE: tuple[frozenset[str], sqlite3.Connection] | None = None
+_SQLITE_IS_IN_MEMORY = not _USING_POSTGRES and ":memory:" in TEST_DATABASE_URL
+
+# Fast real Argon2id parameters for tests that do not explicitly assert production KDF cost.
+# Still satisfies app.core.security._bounded_password_hash (8 <= m <= 65536, 1 <= t <= 3, 1 <= p <= 4).
+_FAST_TEST_PASSWORD_HASHER = PasswordHash((Argon2Hasher(memory_cost=64, time_cost=1, parallelism=1), BcryptHasher()))
+_FAST_TEST_DUMMY_PASSWORD_HASH = _FAST_TEST_PASSWORD_HASHER.hash(secrets.token_urlsafe(32))
+_PRODUCTION_PASSWORD_HASH_TESTS = (
+    "test_new_password_hash_is_argon2id",
+    "test_legacy_bcrypt_verifies_and_new_hashes_use_argon2id",
+    "test_identity_transition_evidence.py",
+    "test_production_hardening.py",
+)
+
+
+def _get_sqlite_schema_template() -> sqlite3.Connection:
+    """Build the SQLite schema once per session and return a reusable in-memory template connection."""
+    global _SQLITE_TEMPLATE_CACHE
+    table_signature = frozenset(Base.metadata.tables.keys())
+    if _SQLITE_TEMPLATE_CACHE is not None and _SQLITE_TEMPLATE_CACHE[0] == table_signature:
+        return _SQLITE_TEMPLATE_CACHE[1]
+
+    if _SQLITE_TEMPLATE_CACHE is not None:
+        _SQLITE_TEMPLATE_CACHE[1].close()
+        _SQLITE_TEMPLATE_CACHE = None
+
+    source_conn = sqlite3.connect(":memory:", check_same_thread=False)
+    source_conn.execute("PRAGMA foreign_keys=ON")
+    sync_engine = create_engine("sqlite://", creator=lambda: source_conn, poolclass=StaticPool)
+    try:
+        Base.metadata.create_all(sync_engine)
+        template_conn = sqlite3.connect(":memory:", check_same_thread=False)
+        source_conn.backup(template_conn)
+    finally:
+        sync_engine.dispose()
+
+    _SQLITE_TEMPLATE_CACHE = (table_signature, template_conn)
+    return template_conn
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _close_sqlite_schema_template_at_session_end() -> Generator[None, None, None]:
+    """Close the session-scoped SQLite schema template connection on teardown."""
+    yield
+    global _SQLITE_TEMPLATE_CACHE
+    if _SQLITE_TEMPLATE_CACHE is not None:
+        _SQLITE_TEMPLATE_CACHE[1].close()
+        _SQLITE_TEMPLATE_CACHE = None
+
+
+@pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)
+async def _dispose_app_engine_at_session_end() -> AsyncGenerator[None, None]:
     """
     Ensure the app-global SQLAlchemy engine is disposed at end-of-session.
 
@@ -295,9 +381,64 @@ async def _dispose_app_engine_at_session_end(event_loop) -> AsyncGenerator[None,
         await db_engine.dispose()
 
 
+@pytest.fixture(scope="function", autouse=True)
+def _use_fast_test_password_hasher(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[None, None, None]:
+    """Use fast real Argon2id parameters during tests unless a test asserts production KDF cost."""
+    nodeid = request.node.nodeid
+    if any(marker in nodeid for marker in _PRODUCTION_PASSWORD_HASH_TESTS):
+        yield
+        return
+
+    from app.core import security
+
+    monkeypatch.setattr(security, "password_hasher", _FAST_TEST_PASSWORD_HASHER)
+    monkeypatch.setattr(security, "DUMMY_PASSWORD_HASH", _FAST_TEST_DUMMY_PASSWORD_HASH)
+    yield
+
+
+def _clear_process_global_caches() -> None:
+    """Clear process-local caches so tests cannot leak cached state across DB resets."""
+    from app.api.v1.endpoints.dashboard.overview import DASHBOARD_OVERVIEW_CACHE
+    from app.api.v1.endpoints.orphaned_items import ORPHAN_OVERVIEW_CACHE
+    from app.api.v1.endpoints.users.summary import SHELL_SUMMARY_CACHE
+    from app.services import sso_token_service
+    from app.services._config.lookup import clear_config_cache
+    from app.services._ict_register_lifecycle import dq_cache
+    from app.services._local_auth.common import clear_keyring_cache
+    from app.services._local_auth.delivery import clear_smtp_ssl_context_cache
+
+    clear_keyring_cache()
+    clear_smtp_ssl_context_cache()
+    clear_config_cache()
+    dq_cache._cache.clear()
+    dq_cache._revision_locks.clear()
+    DASHBOARD_OVERVIEW_CACHE.clear()
+    SHELL_SUMMARY_CACHE.clear()
+    ORPHAN_OVERVIEW_CACHE.clear()
+    sso_token_service._verifier_cache.clear()
+
+
+@pytest.fixture(scope="function", autouse=True)
+def _reset_local_auth_process_caches() -> Generator[None, None, None]:
+    """Reset process-local caches around each test to prevent cross-test leakage."""
+    _clear_process_global_caches()
+    try:
+        yield
+    finally:
+        _clear_process_global_caches()
+
+
 @pytest_asyncio.fixture(scope="function")
 async def async_engine():
-    """Create async engine for each test."""
+    """Create async engine for each test.
+
+    On ephemeral in-memory SQLite, clones the pre-built session schema template
+    via ``sqlite3.Connection.backup()`` and skips redundant ``drop_all()`` before
+    disposing the in-memory database.
+    """
     if _USING_POSTGRES:
         engine = create_async_engine(TEST_DATABASE_URL)
         yield engine
@@ -310,12 +451,36 @@ async def async_engine():
         poolclass=StaticPool,
     )
 
+    if _SQLITE_IS_IN_MEMORY:
+        template_conn = _get_sqlite_schema_template()
+
+        @event.listens_for(engine.sync_engine, "connect")
+        def _clone_sqlite_template_and_enable_fk(dbapi_connection, _connection_record) -> None:
+            aiosqlite_conn = dbapi_connection._connection
+            raw_sqlite_conn = aiosqlite_conn._connection
+            await_only(aiosqlite_conn._execute(template_conn.backup, raw_sqlite_conn))
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+        yield engine
+        await engine.dispose()
+        return
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _set_sqlite_foreign_keys_pragma(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
     yield engine
 
-    async with engine.begin() as conn:
+    async with engine.connect() as conn:
+        await conn.execution_options(isolation_level="AUTOCOMMIT")
+        await conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
         await conn.run_sync(Base.metadata.drop_all)
 
     await engine.dispose()
@@ -402,18 +567,123 @@ async def seed_risk_types(db_session: AsyncSession):
     return risk_types
 
 
+async def _get_or_create_permission(
+    db_session: AsyncSession,
+    *,
+    resource: str,
+    action: str,
+    description: str | None = None,
+):
+    return await get_or_create_permission(
+        db_session,
+        resource=resource,
+        action=action,
+        description=description,
+    )
+
+
+async def _create_seeded_contract_role(db_session: AsyncSession, role_name: str) -> Role:
+    """Create or reuse a role whose permissions match ``app.db.rbac_seed_contract`` exactly."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+
+    from app.db.rbac_seed_contract import (
+        PERMISSION_BY_KEY,
+        RBAC_ROLE_PERMISSIONS,
+        ROLE_BY_NAME,
+        expand_permission_keys,
+    )
+    from app.models import RolePermission
+
+    role_meta = ROLE_BY_NAME[role_name]
+    result = await db_session.execute(
+        select(Role)
+        .options(selectinload(Role.permissions).selectinload(RolePermission.permission))
+        .where(Role.name == role_name)
+    )
+    role = result.scalar_one_or_none()
+    if role is None:
+        role = Role(
+            name=role_name,
+            display_name=str(role_meta["display_name"]),
+            description=str(role_meta["description"]),
+            is_system=bool(role_meta.get("is_system", False)),
+        )
+        db_session.add(role)
+        await db_session.commit()
+        existing_keys: set[tuple[str, str]] = set()
+    else:
+        existing_keys = {
+            (rp.permission.resource, rp.permission.action)
+            for rp in role.permissions
+            if rp.permission is not None
+        }
+
+    desired_keys = sorted(expand_permission_keys(RBAC_ROLE_PERMISSIONS[role_name]))
+    permissions = [
+        await _get_or_create_permission(
+            db_session,
+            resource=PERMISSION_BY_KEY[key]["resource"],
+            action=PERMISSION_BY_KEY[key]["action"],
+            description=PERMISSION_BY_KEY[key]["description"],
+        )
+        for key in desired_keys
+    ]
+    await db_session.commit()
+
+    for perm in permissions:
+        if (perm.resource, perm.action) not in existing_keys:
+            db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
+    await db_session.commit()
+    await db_session.refresh(role)
+    return role
+
+
+@pytest_asyncio.fixture
+async def seeded_role_risk_manager(db_session: AsyncSession) -> Role:
+    """Canonical seeded-contract Risk Manager role from ``rbac_seed_contract.py``.
+
+    Unlike the minimal ``test_role_risk_manager`` fixture, this fixture grants the
+    complete seeded Risk Manager permission set (controls/risks/issues/vendors/
+    vendor_contracts/processes/assets/threats/reports wildcards, ict_committee:read,
+    departments:read, users:read, approvals:write, activity_log:read, kri:submit).
+    """
+    return await _create_seeded_contract_role(db_session, "risk_manager")
+
+
+@pytest_asyncio.fixture
+async def seeded_role_department_head(db_session: AsyncSession) -> Role:
+    """Canonical seeded-contract Department Head role from ``rbac_seed_contract.py``.
+
+    Unlike the minimal ``test_role_department_head`` fixture, this fixture grants the
+    complete seeded Department Head permission set (controls/issues/vendors write,
+    register reads, kri:submit, activity_log:read, departments:read, reports:read).
+    """
+    return await _create_seeded_contract_role(db_session, "department_head")
+
+
 @pytest_asyncio.fixture
 async def test_role(db_session: AsyncSession) -> Role:
-    """Legacy wildcard superuser role fixture (backward-compatible)."""
-    from app.models import Permission, RolePermission
+    """Legacy wildcard superuser role fixture (backward-compatible).
 
-    role = Role(name="admin", display_name="Administrator", description="Admin role for testing")
+    Uses ``name="admin"`` when unoccupied; if ``test_role_platform_admin`` already
+    owns ``name="admin"`` in the same test, creates ``name="superuser_wildcard"``
+    to prevent a unique-name ``IntegrityError`` without polluting platform admin.
+    """
+    from sqlalchemy import select
+
+    from app.models import RolePermission
+
+    existing_admin = (await db_session.execute(select(Role).where(Role.name == "admin"))).scalar_one_or_none()
+    role_name = "superuser_wildcard" if existing_admin is not None else "admin"
+    role = Role(name=role_name, display_name="Administrator", description="Admin role for testing")
     db_session.add(role)
     await db_session.commit()  # Commit to get ID
 
-    # Create wildcard permission
-    perm = Permission(resource="*", action="*", description="Super admin access")
-    db_session.add(perm)
+    # Create or reuse wildcard permission
+    perm = await _get_or_create_permission(
+        db_session, resource="*", action="*", description="Super admin access"
+    )
     await db_session.commit()
 
     # Link
@@ -433,29 +703,72 @@ async def test_role_superuser_wildcard(test_role: Role) -> Role:
 
 @pytest_asyncio.fixture
 async def test_role_platform_admin(db_session: AsyncSession) -> Role:
-    """Create a canonical platform-admin role fixture (non-wildcard)."""
-    from app.models import Permission, RolePermission
+    """Create a canonical platform-admin role fixture (non-wildcard, no activity_log:read).
 
-    role = Role(name="admin", display_name="Administrator", description="Platform admin role for testing")
-    db_session.add(role)
-    await db_session.commit()
+    Matches ``rbac_seed_contract.RBAC_ROLE_PERMISSIONS["admin"]``
+    (``users:*``, ``departments:read``, ``admin:session.revoke``). If the legacy
+    wildcard ``test_role`` fixture already occupied ``name="admin"`` in the same
+    test, renames that legacy wildcard row to ``superuser_wildcard`` first so
+    ``is_platform_admin()`` cleanly identifies only the platform-admin role.
+    """
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
+
+    from app.db.rbac_seed_contract import (
+        PERMISSION_BY_KEY,
+        RBAC_ROLE_PERMISSIONS,
+        expand_permission_keys,
+    )
+    from app.models import RolePermission
+
+    existing_admin = (
+        await db_session.execute(
+            select(Role)
+            .options(selectinload(Role.permissions).selectinload(RolePermission.permission))
+            .where(Role.name == "admin")
+        )
+    ).scalar_one_or_none()
 
     permission_specs = [
-        ("users", "read", "View users"),
-        ("users", "write", "Manage users"),
-        ("activity_log", "read", "View activity log"),
-        ("departments", "read", "View departments"),
-        ("admin", "session.revoke", "Revoke user sessions"),
+        (
+            PERMISSION_BY_KEY[key]["resource"],
+            PERMISSION_BY_KEY[key]["action"],
+            PERMISSION_BY_KEY[key]["description"],
+        )
+        for key in sorted(expand_permission_keys(RBAC_ROLE_PERMISSIONS["admin"]))
     ]
-    permissions: list[Permission] = []
-    for resource, action, description in permission_specs:
-        perm = Permission(resource=resource, action=action, description=description)
-        db_session.add(perm)
-        permissions.append(perm)
+
+    if existing_admin is not None:
+        existing_pairs = {
+            (rp.permission.resource, rp.permission.action)
+            for rp in existing_admin.permissions
+            if rp.permission is not None
+        }
+        if ("*", "*") in existing_pairs:
+            existing_admin.name = "superuser_wildcard"
+            await db_session.flush()
+            role = Role(name="admin", display_name="Administrator", description="Platform admin role for testing")
+            db_session.add(role)
+            await db_session.commit()
+            existing_linked: set[tuple[str, str]] = set()
+        else:
+            role = existing_admin
+            existing_linked = existing_pairs
+    else:
+        role = Role(name="admin", display_name="Administrator", description="Platform admin role for testing")
+        db_session.add(role)
+        await db_session.commit()
+        existing_linked = set()
+
+    permissions = [
+        await _get_or_create_permission(db_session, resource=resource, action=action, description=description)
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for perm in permissions:
-        db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
+        if (perm.resource, perm.action) not in existing_linked:
+            db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
     await db_session.commit()
 
     await db_session.refresh(role)
@@ -539,26 +852,28 @@ async def test_user_platform_admin(
 @pytest_asyncio.fixture
 async def test_role_employee(db_session: AsyncSession) -> Role:
     """Create the canonical seeded employee role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="employee", display_name="Employee", description="Standard employee role")
     db_session.add(role)
     await db_session.commit()
 
-    permissions = [
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="controls", action="read", description="Read controls"),
-        Permission(resource="controls", action="execute", description="Execute controls"),
-        Permission(resource="vendors", action="read", description="Read vendors"),
-        Permission(resource="vendor_contracts", action="read", description="Read vendor contracts"),
-        Permission(resource="processes", action="read", description="Read ICT Register processes"),
-        Permission(resource="assets", action="read", description="Read ICT Register assets"),
-        Permission(resource="threats", action="read", description="Read ICT Register threats"),
-        Permission(resource="departments", action="read", description="Read departments"),
-        Permission(resource="reports", action="read", description="Read reports"),
+    permission_specs = [
+        ("risks", "read", "Read risks"),
+        ("controls", "read", "Read controls"),
+        ("controls", "execute", "Execute controls"),
+        ("vendors", "read", "Read vendors"),
+        ("vendor_contracts", "read", "Read vendor contracts"),
+        ("processes", "read", "Read ICT Register processes"),
+        ("assets", "read", "Read ICT Register assets"),
+        ("threats", "read", "Read ICT Register threats"),
+        ("departments", "read", "Read departments"),
+        ("reports", "read", "Read reports"),
     ]
-    for p in permissions:
-        db_session.add(p)
+    permissions = [
+        await _get_or_create_permission(db_session, resource=resource, action=action, description=description)
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for p in permissions:
@@ -601,7 +916,7 @@ async def test_user_employee(db_session: AsyncSession, test_department: Departme
 @pytest_asyncio.fixture
 async def test_role_approval_requester(db_session: AsyncSession) -> Role:
     """Create a department-scoped non-privileged user that can initiate approval-bound edits/deletes."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(
         name="approval_requester",
@@ -611,20 +926,22 @@ async def test_role_approval_requester(db_session: AsyncSession) -> Role:
     db_session.add(role)
     await db_session.commit()
 
-    permissions = [
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="risks", action="write", description="Request risk edits"),
-        Permission(resource="risks", action="delete", description="Request risk deletions"),
-        Permission(resource="controls", action="read", description="Read controls"),
-        Permission(resource="controls", action="write", description="Request control edits"),
-        Permission(resource="controls", action="delete", description="Request control deletions"),
-        Permission(resource="controls", action="execute", description="Execute controls"),
-        Permission(resource="vendors", action="read", description="Read vendors"),
-        Permission(resource="departments", action="read", description="Read departments"),
-        Permission(resource="reports", action="read", description="Read reports"),
+    permission_specs = [
+        ("risks", "read", "Read risks"),
+        ("risks", "write", "Request risk edits"),
+        ("risks", "delete", "Request risk deletions"),
+        ("controls", "read", "Read controls"),
+        ("controls", "write", "Request control edits"),
+        ("controls", "delete", "Request control deletions"),
+        ("controls", "execute", "Execute controls"),
+        ("vendors", "read", "Read vendors"),
+        ("departments", "read", "Read departments"),
+        ("reports", "read", "Read reports"),
     ]
-    for permission in permissions:
-        db_session.add(permission)
+    permissions = [
+        await _get_or_create_permission(db_session, resource=resource, action=action, description=description)
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for permission in permissions:
@@ -671,14 +988,15 @@ async def test_user_approval_requester(
 @pytest_asyncio.fixture
 async def test_role_directory_reader(db_session: AsyncSession) -> Role:
     """Create a test-only directory reader role with users:read and no access-view powers."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="directory_reader", display_name="Directory Reader", description="Test-only directory reader role")
     db_session.add(role)
     await db_session.commit()
 
-    permission = Permission(resource="users", action="read", description="Read user directory")
-    db_session.add(permission)
+    permission = await _get_or_create_permission(
+        db_session, resource="users", action="read", description="Read user directory"
+    )
     await db_session.commit()
 
     db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
@@ -726,21 +1044,22 @@ async def test_user_directory_reader(
 @pytest_asyncio.fixture
 async def test_role_risk_manager(db_session: AsyncSession) -> Role:
     """Create a risk manager role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="risk_manager", display_name="Risk Manager", description="Risk Manager role")
     db_session.add(role)
     await db_session.commit()
 
-    perms = [
-        Permission(resource="approvals", action="*", description="Manage approvals"),
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="users", action="read", description="View user directory"),
+    perm_specs = [
+        ("approvals", "*", "Manage approvals"),
+        ("risks", "read", "Read risks"),
+        ("users", "read", "View user directory"),
     ]
-    db_session.add_all(perms)
+    perms = [
+        await _get_or_create_permission(db_session, resource=resource, action=action, description=description)
+        for resource, action, description in perm_specs
+    ]
     await db_session.commit()
-    for p in perms:
-        await db_session.refresh(p)
 
     db_session.add_all([RolePermission(role_id=role.id, permission_id=p.id) for p in perms])
     await db_session.commit()
@@ -783,15 +1102,16 @@ async def test_user_risk_manager(
 @pytest_asyncio.fixture
 async def test_role_cro(db_session: AsyncSession) -> Role:
     """Create a CRO role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="cro", display_name="CRO", description="CRO role")
     db_session.add(role)
     await db_session.commit()
 
     # CRO has full wildcard access like admin
-    perm = Permission(resource="*", action="*", description="Full access")
-    db_session.add(perm)
+    perm = await _get_or_create_permission(
+        db_session, resource="*", action="*", description="Full access"
+    )
     await db_session.commit()
 
     db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
@@ -837,12 +1157,12 @@ async def test_role_department_head(db_session: AsyncSession) -> Role:
     db_session.add(role)
     await db_session.commit()
     # Dashboard and committee endpoints require risks:read.
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
-    perm = Permission(resource="risks", action="read", description="Read risks")
-    db_session.add(perm)
+    perm = await _get_or_create_permission(
+        db_session, resource="risks", action="read", description="Read risks"
+    )
     await db_session.commit()
-    await db_session.refresh(perm)
     db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
     await db_session.commit()
     return role
@@ -917,14 +1237,17 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     async def override_get_db():
         yield db_session
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_settings
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest.fixture
@@ -942,7 +1265,6 @@ def state_patch() -> Generator[StatePatch, None, None]:
 def client_factory(db_session: AsyncSession):
     """Create async clients while centralizing app dependency overrides."""
     from app.api import deps
-    from app.core import security
     from app.core.config import Settings, get_settings
 
     SettingsProvider = Settings | Callable[[], Settings] | None
@@ -980,7 +1302,6 @@ def client_factory(db_session: AsyncSession):
                 return current_user
 
             app.dependency_overrides[deps.get_current_user] = override_get_current_user
-            app.dependency_overrides[security.get_current_user] = override_get_current_user
 
         client_headers = dict(headers or {})
         if user is not None:
@@ -1005,7 +1326,6 @@ def client_factory(db_session: AsyncSession):
 async def auth_client(db_session: AsyncSession, test_user: User) -> AsyncGenerator[AsyncClient, None]:
     """Create authenticated client using legacy wildcard superuser fixture."""
     from app.api import deps
-    from app.core import security
 
     async def override_get_db():
         yield db_session
@@ -1014,15 +1334,17 @@ async def auth_client(db_session: AsyncSession, test_user: User) -> AsyncGenerat
     async def override_get_current_user():
         return test_user
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[deps.get_current_user] = override_get_current_user
-    app.dependency_overrides[security.get_current_user] = override_get_current_user
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -1032,7 +1354,6 @@ async def auth_client_superuser(
 ) -> AsyncGenerator[AsyncClient, None]:
     """Explicit wildcard-superuser auth client fixture."""
     from app.api import deps
-    from app.core import security
 
     async def override_get_db():
         yield db_session
@@ -1040,15 +1361,17 @@ async def auth_client_superuser(
     async def override_get_current_user():
         return test_user_superuser_wildcard
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[deps.get_current_user] = override_get_current_user
-    app.dependency_overrides[security.get_current_user] = override_get_current_user
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -1065,15 +1388,18 @@ async def client_platform_admin(
     async def override_get_db():
         yield db_session
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_settings
 
     transport = ASGITransport(app=app)
     headers = {"X-Mock-User-Id": str(test_user_platform_admin.id)}
-    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -1087,15 +1413,18 @@ async def client_employee(db_session: AsyncSession, test_user_employee: User) ->
     async def override_get_db():
         yield db_session
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_settings
 
     transport = ASGITransport(app=app)
     headers = {"X-Mock-User-Id": str(test_user_employee.id)}
-    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -1112,15 +1441,18 @@ async def client_approval_requester(
     async def override_get_db():
         yield db_session
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_settings
 
     transport = ASGITransport(app=app)
     headers = {"X-Mock-User-Id": str(test_user_approval_requester.id)}
-    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -1136,15 +1468,18 @@ async def client_risk_manager(
     async def override_get_db():
         yield db_session
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_settings
 
     transport = ASGITransport(app=app)
     headers = {"X-Mock-User-Id": str(test_user_risk_manager.id)}
-    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -1161,15 +1496,18 @@ async def client_directory_reader(
     async def override_get_db():
         yield db_session
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_settings
 
     transport = ASGITransport(app=app)
     headers = {"X-Mock-User-Id": str(test_user_directory_reader.id)}
-    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest.fixture
@@ -1189,15 +1527,18 @@ async def client_cro(db_session: AsyncSession, test_user_cro: User) -> AsyncGene
     async def override_get_db():
         yield db_session
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_settings
 
     transport = ASGITransport(app=app)
     headers = {"X-Mock-User-Id": str(test_user_cro.id)}
-    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -1214,15 +1555,18 @@ async def client_department_head(
     async def override_get_db():
         yield db_session
 
+    previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_settings] = override_settings
 
     transport = ASGITransport(app=app)
     headers = {"X-Mock-User-Id": str(test_user_department_head.id)}
-    async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as ac:
+            yield ac
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 # Native fixtures are inert unless explicitly requested by a test.

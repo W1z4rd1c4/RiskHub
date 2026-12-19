@@ -204,6 +204,12 @@ docker_deploy_or_upgrade() {
     identity_secret_mounts "$backend_env"
     log "Checking candidate identity, schema and key compatibility before replacing services..."
     run docker run --platform linux/amd64 --rm --add-host host.docker.internal:host-gateway \
+      --security-opt no-new-privileges \
+      --cap-drop ALL \
+      --read-only \
+      --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+      --tmpfs /app/logs:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0750,size=16m \
+      --pids-limit 128 \
       "${SECRET_MOUNT_ARGS[@]}" -v "${runtime_dir}/redis_url:${RUNTIME_DIR}/redis_url:ro" \
       --env-file "$backend_env" "$DOCKER_BACKEND_DB_IMAGE" python -m scripts.identity_preflight --restore-contract 1
     local redis_target=""

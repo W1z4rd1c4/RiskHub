@@ -1,6 +1,6 @@
 """Access management endpoints with privileged gating."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -117,6 +117,8 @@ async def list_access_users(
     role_id: int | None = None,
     access_scope: AccessScope | None = None,
     is_privileged: bool | None = None,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(500, ge=1, le=2000),
     current_user: User = Depends(deps.get_current_user),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -138,7 +140,7 @@ async def list_access_users(
         else:
             query = query.where(User.access_scope != AccessScope.GLOBAL)
 
-    result = await db.execute(query)
+    result = await db.execute(query.order_by(User.id.asc()).offset(skip).limit(limit))
     users = result.scalars().all()
     admin_ids = await effective_platform_admin_ids(db, settings=settings) if is_platform_admin(current_user) else None
     return [
@@ -150,6 +152,8 @@ async def list_access_users(
 @router.get("/users/my-department", response_model=list[AccessUserRead])
 async def list_department_access_users(
     department_id: int | None = None,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(500, ge=1, le=2000),
     current_user: User = Depends(deps.get_current_user),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -169,7 +173,7 @@ async def list_department_access_users(
         department_id=target_department_id,
     ).options(*user_selectinload_options(include_permissions=True))
 
-    result = await db.execute(query)
+    result = await db.execute(query.order_by(User.id.asc()).offset(skip).limit(limit))
     users = result.scalars().all()
     admin_ids = await effective_platform_admin_ids(db, settings=settings) if is_platform_admin(current_user) else None
     return [

@@ -56,7 +56,7 @@ export function getNotificationResourcePath(resourceType?: string | null, resour
         case 'vendor':
             return buildVendorDetailPath(resourceId);
         case 'approval':
-            return '/approvals';
+            return `/approvals?approvalId=${resourceId}`;
         default:
             return null;
     }

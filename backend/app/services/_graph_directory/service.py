@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 from typing import Any
+from urllib.parse import quote
 
 from app.core.config import Settings
 from app.core.email import normalize_email
@@ -22,6 +24,8 @@ __all__ = [
     "GraphUserNotFoundError",
     "reset_graph_token_cache_for_tests",
 ]
+
+_GRAPH_OID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,254}$")
 
 
 class GraphDirectoryService:
@@ -66,11 +70,16 @@ class GraphDirectoryService:
         return [self._to_directory_user(row) for row in items if isinstance(row, dict)]
 
     async def get_user(self, external_id: str) -> DirectoryUserRead:
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in external_id):
+            raise GraphDirectoryProviderError("Invalid directory object id")
         oid = external_id.strip()
         if not oid:
             raise GraphUserNotFoundError("Missing directory object id")
+        if oid != external_id or not _GRAPH_OID_PATTERN.fullmatch(oid):
+            raise GraphDirectoryProviderError("Invalid directory object id")
+        encoded_oid = quote(oid, safe="")
         payload = await self._graph_get(
-            f"/users/{oid}",
+            f"/users/{encoded_oid}",
             params={"$select": self._user_select_fields()},
             not_found_is_error=True,
         )

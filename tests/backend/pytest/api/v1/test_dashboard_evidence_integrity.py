@@ -11,11 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.snapshot_service import save_quarter_snapshot
-from app.models import Control, Department, Permission, Risk, Role, RolePermission, User
+from app.models import Control, Department, Risk, Role, RolePermission, User
 from app.models.global_config import GlobalConfig, clear_config_cache
 from app.models.quarterly_metric_snapshot import SnapshotType
 from app.models.user import AccessScope
 from app.services._quarterly_comparison import composition
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 def _csv_metrics(content: str) -> dict[str, str]:
@@ -35,17 +36,8 @@ async def _create_summary_export_actor(
     db_session.add(role)
     await db_session.flush()
 
-    role_permissions = []
     for resource, action in permissions:
-        permission = Permission(
-            resource=resource,
-            action=action,
-            description=f"{resource}:{action}",
-        )
-        db_session.add(permission)
-        await db_session.flush()
-        role_permissions.append(RolePermission(role_id=role.id, permission_id=permission.id))
-    db_session.add_all(role_permissions)
+        await grant_role_permission(db_session, role, resource, action)
 
     actor = User(
         name=role.display_name,

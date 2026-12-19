@@ -12,6 +12,7 @@ import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { executionApi } from '@/services/executionApi';
 import { logError } from '@/services/logger';
 import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/state';
 
 type CardState = 'available' | 'pending' | 'unavailable';
 
@@ -100,43 +101,57 @@ export function EvidencePage() {
             ? 'unavailable'
             : vendorCanRead ? 'available' : 'omitted';
 
+    const hasVisibleCards = authz.canViewActivityLog
+        || executionState !== 'omitted'
+        || vendorState !== 'omitted';
+
     return (
         <PageContainer>
             <PageHeader title={t('title')} description={t('subtitle')} />
-            <div className="grid gap-6 lg:grid-cols-3">
-                {authz.canViewActivityLog ? (
-                    <EvidenceCard
-                        icon={Activity}
-                        linkLabel={t('cards.activity.link')}
-                        question={t('cards.activity.question')}
-                        state="available"
-                        title={t('cards.activity.title')}
-                        to="/activity-log"
-                    />
-                ) : null}
-                {executionState !== 'omitted' ? (
-                    <EvidenceCard
-                        icon={ClipboardCheck}
-                        linkLabel={t('cards.execution.link')}
-                        question={t('cards.execution.question')}
-                        retry={() => setExecutionAttempt((current) => current + 1)}
-                        state={executionState}
-                        title={t('cards.execution.title')}
-                        to="/audit-trail"
-                    />
-                ) : null}
-                {vendorState !== 'omitted' ? (
-                    <EvidenceCard
+            {hasVisibleCards ? (
+                <div className="grid gap-6 lg:grid-cols-3">
+                    {authz.canViewActivityLog ? (
+                        <EvidenceCard
+                            icon={Activity}
+                            linkLabel={t('cards.activity.link')}
+                            question={t('cards.activity.question')}
+                            state="available"
+                            title={t('cards.activity.title')}
+                            to="/activity-log"
+                        />
+                    ) : null}
+                    {executionState !== 'omitted' ? (
+                        <EvidenceCard
+                            icon={ClipboardCheck}
+                            linkLabel={t('cards.execution.link')}
+                            question={t('cards.execution.question')}
+                            retry={() => setExecutionAttempt((current) => current + 1)}
+                            state={executionState}
+                            title={t('cards.execution.title')}
+                            to="/audit-trail"
+                        />
+                    ) : null}
+                    {vendorState !== 'omitted' ? (
+                        <EvidenceCard
+                            icon={FileSpreadsheet}
+                            linkLabel={t('cards.vendor.link')}
+                            question={t('cards.vendor.question')}
+                            retry={vendorCapability.retry}
+                            state={vendorState}
+                            title={t('cards.vendor.title')}
+                            to="/vendor-reports"
+                        />
+                    ) : null}
+                </div>
+            ) : (
+                <Card padding="none">
+                    <EmptyState
                         icon={FileSpreadsheet}
-                        linkLabel={t('cards.vendor.link')}
-                        question={t('cards.vendor.question')}
-                        retry={vendorCapability.retry}
-                        state={vendorState}
-                        title={t('cards.vendor.title')}
-                        to="/vendor-reports"
+                        title={t('common:empty.no_evidence_sources')}
+                        description={t('common:empty.no_evidence_sources_desc')}
                     />
-                ) : null}
-            </div>
+                </Card>
+            )}
         </PageContainer>
     );
 }

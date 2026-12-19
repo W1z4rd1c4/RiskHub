@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import secrets
 from collections.abc import Iterable
 from datetime import datetime, timedelta
@@ -114,8 +115,15 @@ def get_sso_challenge_cookie_name() -> str:
     return SSO_CHALLENGE_COOKIE
 
 
+_CSRF_TOKEN_PATTERN: Final = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+
+
 def new_csrf_token() -> str:
     return secrets.token_urlsafe(32)
+
+
+def is_valid_csrf_token(token: str | None) -> bool:
+    return isinstance(token, str) and bool(_CSRF_TOKEN_PATTERN.fullmatch(token))
 
 
 def set_refresh_session_hint_cookie(response: Response, settings: Settings, *, max_age: int | None = None) -> None:
@@ -198,25 +206,35 @@ def clear_csrf_cookie(response: Response, settings: Settings) -> None:
     )
 
 
-def clear_refresh_cookie(response: Response, settings: Settings) -> None:
+def clear_refresh_cookie(response: Response, settings: Settings, *, clear_csrf: bool = True) -> None:
     session_settings = settings.session
     response.delete_cookie(
         key=get_refresh_cookie_name(settings),
+        httponly=True,
+        secure=not settings.debug,
+        samesite=session_settings.refresh_cookie_samesite,
         domain=session_settings.refresh_cookie_domain,
         path="/api/v1/auth",
     )
     response.delete_cookie(
         key=get_refresh_session_hint_cookie_name(),
+        httponly=False,
+        secure=not settings.debug,
+        samesite=session_settings.refresh_cookie_samesite,
         domain=session_settings.refresh_cookie_domain,
         path="/",
     )
-    clear_csrf_cookie(response, settings)
+    if clear_csrf:
+        clear_csrf_cookie(response, settings)
 
 
 def clear_sso_challenge_cookie(response: Response, settings: Settings) -> None:
     session_settings = settings.session
     response.delete_cookie(
         key=get_sso_challenge_cookie_name(),
+        httponly=True,
+        secure=not settings.debug,
+        samesite=session_settings.refresh_cookie_samesite,
         domain=session_settings.refresh_cookie_domain,
         path="/api/v1/auth",
     )

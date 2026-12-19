@@ -20,9 +20,9 @@ class _RecordingRedis:
     def __init__(self) -> None:
         self.keys: list[str] = []
 
-    async def eval(self, _script, _key_count, key, *_args):  # noqa: ANN001, ANN002
-        self.keys.append(key)
-        return 1, 0
+    async def eval(self, _script, key_count, *args):  # noqa: ANN001, ANN002
+        self.keys.extend(args[:key_count])
+        return 1, 0, 0
 
 
 def _build_request(

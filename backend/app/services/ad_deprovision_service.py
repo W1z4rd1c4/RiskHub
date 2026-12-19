@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.core.datetime_utils import utc_now
 from app.core.external_identity_policy import require_external_directory
 from app.core.identity_policy import projected_account_active
+from app.core.logging import get_logger
 from app.core.permissions import is_platform_admin
 from app.models import User
 from app.models.activity_log import ActivityAction, ActivityEntityType
@@ -25,6 +26,8 @@ from app.services.directory_provider_service import (
     DirectoryUserNotFoundError,
 )
 from app.services.transaction_boundary import commit_service_boundary
+
+logger = get_logger("services.ad_deprovision")
 
 
 class ADDeprovisionService:
@@ -160,6 +163,35 @@ class ADDeprovisionService:
         try:
             remote_user = await provider.get_user(expected_external_id)
         except DirectoryUserNotFoundError:
+            user = await lock_identity_transition(db, user_id=user.id, actor=actor, settings=settings)
+            if user.external_id != expected_external_id:
+                return {
+                    "user_id": user.id,
+                    "status": "error",
+                    "reason": "identity_changed",
+                    "revoked_sessions": 0,
+                    "orphaned_items_flagged": 0,
+                }
+            if (
+                not user.local_suspended
+                and not user.restore_quarantined
+                and user.role is not None
+                and user.role.is_active
+                and user.has_active_break_glass(now=now)
+            ):
+                user.directory_last_checked_at = now
+                user.directory_sync_status = "missing"
+                user.deprovisioned_at = user.deprovisioned_at or now
+                user.deprovision_reason = cls.DEPROVISION_REASON_MISSING
+                db.add(user)
+                return {
+                    "user_id": user.id,
+                    "email": user.email,
+                    "status": "active",
+                    "reason": "break_glass_override",
+                    "revoked_sessions": 0,
+                    "orphaned_items_flagged": 0,
+                }
             return await cls._deprovision_user(
                 db,
                 settings=settings,
@@ -170,6 +202,12 @@ class ADDeprovisionService:
                 deprovision_reason=cls.DEPROVISION_REASON_MISSING,
             )
         except DirectoryProviderUnavailableError as exc:
+            logger.warning(
+                "ad_deprovision_directory_provider_unavailable",
+                user_id=user.id,
+                trigger=trigger,
+                error=str(exc),
+            )
             user = await lock_identity_transition(db, user_id=user.id, actor=actor, settings=settings)
             user.directory_last_checked_at = now
             user.directory_sync_status = "provider_unavailable"
@@ -178,11 +216,17 @@ class ADDeprovisionService:
                 "user_id": user.id,
                 "email": user.email,
                 "status": "error",
-                "reason": f"provider_unavailable:{exc}",
+                "reason": "provider_unavailable",
                 "revoked_sessions": 0,
                 "orphaned_items_flagged": 0,
             }
         except DirectoryProviderError as exc:
+            logger.warning(
+                "ad_deprovision_directory_provider_error",
+                user_id=user.id,
+                trigger=trigger,
+                error=str(exc),
+            )
             user = await lock_identity_transition(db, user_id=user.id, actor=actor, settings=settings)
             user.directory_last_checked_at = now
             user.directory_sync_status = "provider_error"
@@ -191,7 +235,7 @@ class ADDeprovisionService:
                 "user_id": user.id,
                 "email": user.email,
                 "status": "error",
-                "reason": f"provider_error:{exc}",
+                "reason": "provider_error",
                 "revoked_sessions": 0,
                 "orphaned_items_flagged": 0,
             }
@@ -218,7 +262,13 @@ class ADDeprovisionService:
             except DirectoryIdentityConflictError:
                 user.directory_sync_status = "directory_disabled"
                 db.add(user)
-            if not user.local_suspended and user.has_active_break_glass(now=now):
+            if (
+                not user.local_suspended
+                and not user.restore_quarantined
+                and user.role is not None
+                and user.role.is_active
+                and user.has_active_break_glass(now=now)
+            ):
                 user.deprovisioned_at = user.deprovisioned_at or now
                 user.deprovision_reason = cls.DEPROVISION_REASON_DIRECTORY_DISABLED
                 db.add(user)
@@ -262,8 +312,12 @@ class ADDeprovisionService:
         if user.deprovision_reason in cls.AUTO_DEPROVISION_REASONS:
             user.deprovisioned_at = None
             user.deprovision_reason = None
-            user.is_active = projected_account_active(user, settings=settings)
-        elif user.local_suspended:
+            user.is_active = bool(
+                user.role is not None
+                and user.role.is_active
+                and projected_account_active(user, settings=settings)
+            )
+        elif user.local_suspended or user.role is None or not user.role.is_active:
             user.is_active = False
         revoked_sessions = 0
         if was_active != user.is_active:

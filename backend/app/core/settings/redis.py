@@ -7,7 +7,7 @@ from app.core.config_sections import RedisSettingsSection
 
 class RedisSettingsMixin:
     # Redis (required in production for multi-worker rate limiting and account lockout)
-    redis_url: str | None = None
+    redis_url: str | None = Field(default=None, exclude=True, repr=False)
     redis_url_file: str | None = Field(
         default=None,
         validation_alias=AliasChoices("REDIS_URL_FILE", "redis_url_file"),

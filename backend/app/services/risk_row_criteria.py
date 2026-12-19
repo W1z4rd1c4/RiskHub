@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import or_
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.exceptions import ValidationError
 from app.models._archivable import archived_clause
 from app.schemas.risk import RiskStatusEnum
 from app.services._collection_filters import coerce_optional_bool, coerce_optional_enum, coerce_optional_string
@@ -27,12 +28,15 @@ class RiskRowCriteria:
 
 def parse_risk_row_criteria(filters: dict[str, Any]) -> RiskRowCriteria:
     lifecycle, consumed = resolve_register_lifecycle(filters)
+    search = coerce_optional_string("search", filters.get("search"))
+    if search is not None and len(search) > 200:
+        raise ValidationError("Search query must be at most 200 characters", status_code=422)
     return RiskRowCriteria(
         lifecycle=lifecycle,
         status=None if consumed else coerce_optional_enum(RiskStatusEnum, filters.get("status"), "status"),
         risk_type=coerce_optional_string("risk_type", filters.get("risk_type")),
         is_priority=coerce_optional_bool("is_priority", filters.get("is_priority")),
-        search=coerce_optional_string("search", filters.get("search")),
+        search=search,
         consumed_legacy_archived_status=consumed,
     )
 
@@ -54,6 +58,9 @@ def risk_row_predicates(source: Any, criteria: RiskRowCriteria) -> list[ColumnEl
     if criteria.is_priority is not None:
         conditions.append(source.is_priority == criteria.is_priority)
     if criteria.search:
-        pattern = f"%{criteria.search}%"
-        conditions.append(or_(*(getattr(source, field).ilike(pattern) for field in RISK_SEARCH_FIELDS)))
+        escaped_search = criteria.search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped_search}%"
+        conditions.append(
+            or_(*(getattr(source, field).ilike(pattern, escape="\\") for field in RISK_SEARCH_FIELDS))
+        )
     return conditions

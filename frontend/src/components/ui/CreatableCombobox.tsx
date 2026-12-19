@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 
+import { searchText } from '@/lib/searchText';
+
 import type { FieldControlProps } from './field';
 import { Input } from './input';
 
@@ -24,8 +26,8 @@ export function CreatableCombobox({
     const [activeIndex, setActiveIndex] = useState<number | null>(null);
     const listboxId = `${field.id}-listbox`;
     const filteredSuggestions = useMemo(() => {
-        const query = value.toLocaleLowerCase();
-        return suggestions.filter((suggestion) => suggestion.toLocaleLowerCase().includes(query));
+        const query = searchText(value);
+        return suggestions.filter((suggestion) => searchText(suggestion).includes(query));
     }, [suggestions, value]);
     const renderedActiveIndex = activeIndex != null && activeIndex < filteredSuggestions.length
         ? activeIndex

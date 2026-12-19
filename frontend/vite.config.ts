@@ -32,30 +32,37 @@ function loginDependencyGraph(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), loginDependencyGraph()],
-  resolve: {
-    alias: {
-      "@": path.resolve(frontendRoot, "./src"),
-    },
-  },
-  build: {
-    manifest: true,
-    rolldownOptions: {
-      input: {
-        main: path.resolve(frontendRoot, 'index.html'),
-        prodLoginPreview: path.resolve(frontendRoot, 'prod-login-preview.html'),
+export default defineConfig(({ command, mode }) => {
+  const includeProdLoginPreview = command === 'serve' || mode === 'development';
+  const input: Record<string, string> = {
+    main: path.resolve(frontendRoot, 'index.html'),
+    ...(includeProdLoginPreview
+      ? { prodLoginPreview: path.resolve(frontendRoot, 'prod-login-preview.html') }
+      : {}),
+  };
+
+  return {
+    plugins: [react(), loginDependencyGraph()],
+    resolve: {
+      alias: {
+        "@": path.resolve(frontendRoot, "./src"),
       },
     },
-    // Diagnostic for any individual chunk; this is not a login-graph budget.
-    chunkSizeWarningLimit: 900,
-  },
-  server: {
-    proxy: {
-      '/api': {
-        target: devApiTarget,
-        changeOrigin: true,
+    build: {
+      manifest: true,
+      rolldownOptions: {
+        input,
+      },
+      // Diagnostic for any individual chunk; this is not a login-graph budget.
+      chunkSizeWarningLimit: 900,
+    },
+    server: {
+      proxy: {
+        '/api': {
+          target: devApiTarget,
+          changeOrigin: true,
+        },
       },
     },
-  },
+  };
 })

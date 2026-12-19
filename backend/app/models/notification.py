@@ -55,7 +55,7 @@ class Notification(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
     # Recipient
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
 
     # Notification content
     type: Mapped[NotificationType] = mapped_column(
@@ -82,4 +82,11 @@ class Notification(Base):
     __table_args__ = (
         Index("ix_notifications_user_read", "user_id", "is_read"),  # Composite for unread count
         Index("ix_notifications_user_created", "user_id", "created_at"),  # For chronological listing
+        Index(
+            "ix_notifications_deadline_lookup",
+            "resource_type",
+            "resource_id",
+            "type",
+            "created_at",
+        ),
     )

@@ -15,14 +15,22 @@ from .factor_policy import evaluate_factor_policy
 
 
 async def validate_native_session(
-    db: AsyncSession, *, settings: Settings, user: User, payload: dict, refresh_row: RefreshToken | None = None
+    db: AsyncSession,
+    *,
+    settings: Settings,
+    user: User,
+    payload: dict,
+    refresh_row: RefreshToken | None = None,
+    factor: LocalAuthFactor | None = None,
+    factor_loaded: bool = False,
 ) -> LocalSessionContext:
     context = LocalSessionContext.from_claims(payload)
     try:
         binding = await validate_installation_binding(db, settings=settings)
     except IdentityBindingError as exc:
         raise ValueError("Installation binding mismatch") from exc
-    factor = await db.get(LocalAuthFactor, user.id, populate_existing=True)
+    if not factor_loaded:
+        factor = await db.get(LocalAuthFactor, user.id, populate_existing=True)
     if (
         not local_user_ready(user)
         or user.role is None

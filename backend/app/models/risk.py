@@ -142,7 +142,7 @@ class ControlRiskLink(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     # Foreign keys
-    control_id: Mapped[int] = mapped_column(ForeignKey("controls.id"), index=True)
+    control_id: Mapped[int] = mapped_column(ForeignKey("controls.id"))
     risk_id: Mapped[int] = mapped_column(ForeignKey("risks.id"), index=True)
 
     # How effectively the control mitigates the risk
@@ -174,7 +174,7 @@ class ThreatRiskLink(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     threat_id: Mapped[int] = mapped_column(
-        ForeignKey("threats.id", ondelete="CASCADE"), index=True, nullable=False
+        ForeignKey("threats.id", ondelete="CASCADE"), nullable=False
     )
     risk_id: Mapped[int] = mapped_column(
         ForeignKey("risks.id", ondelete="CASCADE"), index=True, nullable=False
@@ -197,7 +197,7 @@ class RiskProcessLink(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     risk_id: Mapped[int] = mapped_column(
-        ForeignKey("risks.id", ondelete="CASCADE"), index=True, nullable=False
+        ForeignKey("risks.id", ondelete="CASCADE"), nullable=False
     )
     process_id: Mapped[int] = mapped_column(
         ForeignKey("processes.id", ondelete="CASCADE"), index=True, nullable=False
@@ -220,7 +220,7 @@ class RiskAssetLink(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     risk_id: Mapped[int] = mapped_column(
-        ForeignKey("risks.id", ondelete="CASCADE"), index=True, nullable=False
+        ForeignKey("risks.id", ondelete="CASCADE"), nullable=False
     )
     asset_id: Mapped[int] = mapped_column(
         ForeignKey("assets.id", ondelete="CASCADE"), index=True, nullable=False

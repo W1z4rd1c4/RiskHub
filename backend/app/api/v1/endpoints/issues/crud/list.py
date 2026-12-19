@@ -39,7 +39,7 @@ def issue_listing_criteria_dependency(
     linked_risk_id: Optional[int] = None,
     linked_control_id: Optional[int] = None,
     linked_vendor_id: Optional[int] = None,
-    search: Optional[str] = Query(None),
+    search: Optional[str] = Query(None, max_length=200),
     include_closed: bool = Query(True),
     sort_by: Optional[str] = Query(None),
     sort_order: Optional[str] = Query(None),

@@ -12,10 +12,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 
 # Install dependencies fresh in container (avoids architecture mismatch).
-# The current lint toolchain includes an ESLint/plugin peer range that is
-# narrower than the pinned container npm resolver, so keep the lockfile install
-# but allow legacy peer resolution inside the Docker build path.
-RUN npm ci --include=dev --legacy-peer-deps
+# Peer ranges are resolved cleanly via package.json overrides, so keep strict npm ci.
+RUN npm ci --include=dev
 
 # Copy source code (excluding node_modules via .dockerignore)
 COPY . .

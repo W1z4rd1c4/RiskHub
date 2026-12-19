@@ -66,6 +66,7 @@ from app.models import (
 from app.models._archivable import archived_clause
 from app.services._ict_register_reference.vendor_values import vendor_workbook_value
 
+from .asset_policy import asset_visibility_clause
 from .committee import IctCommitteeGraph
 from .derivation import (
     AssetAssetLinkInput,
@@ -91,6 +92,7 @@ from .dq import (
     RiskProcessLinkDqInput,
     RiskVendorLinkDqInput,
 )
+from .policy import process_visibility_clause
 from .roi_readiness import (
     RoiContractSupplement,
     RoiProcessSupplement,
@@ -220,6 +222,7 @@ def contract_derivation_input(contract: VendorContract) -> VendorContractInput:
         roi_scope=contract.roi_scope,
         start_date=contract.start_date,
         end_date=contract.end_date,
+        is_archived=bool(contract.is_archived),
     )
 
 
@@ -603,11 +606,23 @@ async def load_dq_viewer_scope(
     """Resolve the caller's DQ row visibility from the CANONICAL predicates.
 
     Permission-only gates use ``check_permission`` — the same checks the
-    gated entities' own endpoints depend on; Vendor/Risk row scope reuses
-    the register-wide visibility clauses (``None`` = unrestricted) and the
-    shared visible-id helpers, evaluated over just the ids the DQ result
+    gated entities' own endpoints depend on; Process/Asset/Vendor/Risk row
+    scope reuses the register-wide visibility clauses (``None`` = unrestricted)
+    and the shared visible-id helpers, evaluated over just the ids the DQ result
     references. Feed the result to :func:`~.dq.visible_dq_result`.
     """
+    candidate_process_ids = {
+        process_id
+        for check in result.checks
+        for row in check.violating_rows
+        for process_id in row.process_scope_ids
+    }
+    candidate_asset_ids = {
+        asset_id
+        for check in result.checks
+        for row in check.violating_rows
+        for asset_id in row.asset_scope_ids
+    }
     candidate_vendor_ids = {
         vendor_id
         for check in result.checks
@@ -626,10 +641,28 @@ async def load_dq_viewer_scope(
         for resource in ("processes", "assets", "vendor_contracts")
         if check_permission(current_user, resource, "read")
     )
+    process_clause = process_visibility_clause(current_user)
+    processes_unrestricted = process_clause is None
+    visible_process_ids: frozenset[int] = frozenset()
+    if not processes_unrestricted and candidate_process_ids:
+        process_query = select(Process.id).where(Process.id.in_(candidate_process_ids), process_clause)
+        visible_process_ids = frozenset((await db.execute(process_query)).scalars().all())
+
+    asset_clause = asset_visibility_clause(current_user)
+    assets_unrestricted = asset_clause is None
+    visible_asset_ids: frozenset[int] = frozenset()
+    if not assets_unrestricted and candidate_asset_ids:
+        asset_query = select(Asset.id).where(Asset.id.in_(candidate_asset_ids), asset_clause)
+        visible_asset_ids = frozenset((await db.execute(asset_query)).scalars().all())
+
     vendors_unrestricted = vendor_visibility_clause(current_user) is None
     risks_unrestricted = (await risk_visibility_clause(db, current_user)) is None
     return DqViewerScope(
         readable_resources=readable_resources,
+        processes_unrestricted=processes_unrestricted,
+        visible_process_ids=visible_process_ids,
+        assets_unrestricted=assets_unrestricted,
+        visible_asset_ids=visible_asset_ids,
         vendors_unrestricted=vendors_unrestricted,
         visible_vendor_ids=(
             frozenset()

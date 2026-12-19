@@ -127,8 +127,19 @@ def orphan_item_definition(item_type: str) -> OrphanItemDefinition:
         raise ValueError(f"Unsupported orphaned item type: {item_type}") from exc
 
 
-def orphan_resolution_requirements_projection(item_type: str) -> OrphanResolutionRequirements:
+def orphan_resolution_requirements_projection(
+    item_type: str,
+    *,
+    kri_reporting_owner: bool = False,
+) -> OrphanResolutionRequirements:
     definition = orphan_item_definition(item_type)
+    if item_type == "kri" and kri_reporting_owner:
+        return OrphanResolutionRequirements(
+            item_type=definition.item_type,
+            requires_owner=True,
+            requires_risk=False,
+            requires_department=False,
+        )
     return OrphanResolutionRequirements(
         item_type=definition.item_type,
         requires_owner=definition.requires_owner,
@@ -137,8 +148,15 @@ def orphan_resolution_requirements_projection(item_type: str) -> OrphanResolutio
     )
 
 
-def orphan_resolution_requirements(item_type: str) -> dict[str, bool]:
-    plan = orphan_resolution_requirements_projection(item_type)
+def orphan_resolution_requirements(
+    item_type: str,
+    *,
+    kri_reporting_owner: bool = False,
+) -> dict[str, bool]:
+    plan = orphan_resolution_requirements_projection(
+        item_type,
+        kri_reporting_owner=kri_reporting_owner,
+    )
     return {
         "requires_owner": plan.requires_owner,
         "requires_risk": plan.requires_risk,
@@ -146,14 +164,22 @@ def orphan_resolution_requirements(item_type: str) -> dict[str, bool]:
     }
 
 
-def orphan_capability_flags(item_type: str, *, is_pending: bool) -> dict[str, bool]:
-    definition = orphan_item_definition(item_type)
+def orphan_capability_flags(
+    item_type: str,
+    *,
+    is_pending: bool,
+    kri_reporting_owner: bool = False,
+) -> dict[str, bool]:
+    requirements = orphan_resolution_requirements_projection(
+        item_type,
+        kri_reporting_owner=kri_reporting_owner,
+    )
     return {
         "can_resolve": is_pending,
         "can_view_detail": True,
-        "requires_owner": definition.requires_owner,
-        "requires_risk": definition.requires_risk,
-        "requires_department": definition.requires_department,
+        "requires_owner": requirements.requires_owner,
+        "requires_risk": requirements.requires_risk,
+        "requires_department": requirements.requires_department,
     }
 
 

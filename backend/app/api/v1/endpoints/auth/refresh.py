@@ -46,16 +46,22 @@ def _telemetry_fingerprint(value: str | None) -> str | None:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
 
 
-def _refresh_unauthorized_response(detail: str, settings: Settings) -> JSONResponse:
+def _refresh_unauthorized_response(
+    detail: str,
+    settings: Settings,
+    *,
+    clear_cookies: bool = True,
+) -> JSONResponse:
     response = JSONResponse(
         status_code=status.HTTP_401_UNAUTHORIZED,
         content={"detail": detail},
     )
-    apply_session_cookie_plan(
-        response=response,
-        settings=settings,
-        plan=SessionCookiePlan(action="clear_refresh"),
-    )
+    if clear_cookies:
+        apply_session_cookie_plan(
+            response=response,
+            settings=settings,
+            plan=SessionCookiePlan(action="clear_refresh"),
+        )
     return response
 
 
@@ -147,6 +153,27 @@ async def refresh_session(
     child_jti = new_token_jti()
     if expires_at is None:
         return _refresh_unauthorized_response("Refresh token expired", settings)
+    try:
+        token_response = _build_token_response(
+            user,
+            settings=settings,
+            session_expires_at=expires_at,
+            local_context=local_context,
+            now=now,
+        )
+    except ValueError:
+        audit_logger.warning(
+            "failed_refresh",
+            feature="audit",
+            event_type=ActivityAction.FAILED_REFRESH.value,
+            entity_type=ActivityEntityType.USER.value,
+            entity_id=user.id,
+            actor_id=user.id,
+            description="User refresh failed",
+            changes={"failure_code": "expires_soon"},
+            detail="Refresh token expired",
+        )
+        return _refresh_unauthorized_response("Refresh token expired", settings)
     child_refresh_token, child_expires_at = create_refresh_token(
         user_id=user.id,
         token_version=user.token_version,
@@ -169,7 +196,27 @@ async def refresh_session(
         )
     )
     if int(getattr(rotate_result, "rowcount", 0) or 0) != 1:
-        return _refresh_unauthorized_response("Refresh session not found", settings)
+        logger.warning(
+            "refresh_rotation_conflict",
+            user_id=user.id,
+            refresh_token_id=refresh_row.id,
+        )
+        audit_logger.warning(
+            "failed_refresh",
+            feature="audit",
+            event_type=ActivityAction.FAILED_REFRESH.value,
+            entity_type=ActivityEntityType.USER.value,
+            entity_id=user.id,
+            actor_id=user.id,
+            description="User refresh failed",
+            changes={"failure_code": "concurrent_rotation"},
+            detail="Refresh session not found",
+        )
+        return _refresh_unauthorized_response(
+            "Refresh session not found",
+            settings,
+            clear_cookies=False,
+        )
 
     await _issue_refresh_session(
         db=db,
@@ -197,9 +244,6 @@ async def refresh_session(
             "revoke_count": 1,
             "context_changed": context_outcome.audit_plan.context_changed,
         },
-    )
-    token_response = _build_token_response(
-        user, settings=settings, session_expires_at=expires_at, local_context=local_context
     )
     await commit_refresh_session(db)
     return token_response

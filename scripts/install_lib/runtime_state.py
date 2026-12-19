@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 
 from install_lib.common import (
     InstallPaths,
+    bundle_version_guess,
     production_public_url,
     run_capture,
     timestamp_utc,
@@ -19,9 +21,13 @@ def install_state_path(paths: InstallPaths, runtime_dir: Path | None = None) -> 
 
 def load_install_state(paths: InstallPaths, runtime_dir: Path | None = None) -> dict | None:
     state_path = install_state_path(paths, runtime_dir)
-    if not state_path.exists():
+    try:
+        if not state_path.exists():
+            return None
+        payload = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return None
-    return json.loads(state_path.read_text(encoding="utf-8"))
+    return payload if isinstance(payload, dict) else None
 
 
 def write_install_state(paths: InstallPaths, payload: dict, runtime_dir: Path | None = None) -> None:
@@ -100,6 +106,28 @@ def linux_live_release_source(paths: InstallPaths) -> dict:
         "version": version,
         "current_path": str(current_link.resolve()) if current_link.exists() else None,
     }
+
+
+def resolve_linux_bundle_version(
+    paths: InstallPaths,
+    bundle: str | None,
+    bundle_sha256: str | None = None,
+) -> str | None:
+    if bundle and bundle_sha256:
+        bundle_path = Path(bundle)
+        bundle_tool = paths.repo_root / "scripts" / "deploy" / "lib" / "release_bundle.py"
+        if bundle_path.is_file() and bundle_tool.is_file():
+            result = run_capture(
+                [sys.executable, str(bundle_tool), "inspect", "--bundle", str(bundle_path), "--sha256", bundle_sha256]
+            )
+            if result.returncode == 0:
+                inspected = result.stdout.strip()
+                if inspected:
+                    return inspected
+    live_version = linux_live_release_source(paths).get("version")
+    if isinstance(live_version, str) and live_version:
+        return live_version
+    return bundle_version_guess(bundle)
 
 
 def release_source_from_args(

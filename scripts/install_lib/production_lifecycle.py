@@ -5,12 +5,15 @@ from pathlib import Path
 from install_lib.common import (
     InstallPaths,
     SharedOptions,
-    bundle_version_guess,
     production_public_url,
     run_command,
     timestamp_utc,
 )
-from install_lib.runtime_state import release_source_from_args, write_production_install_state
+from install_lib.runtime_state import (
+    release_source_from_args,
+    resolve_linux_bundle_version,
+    write_production_install_state,
+)
 
 
 def run_production_action(
@@ -67,7 +70,7 @@ def run_production_action(
     if not options.dry_run:
         release_source = release_source_from_args(
             target=target,
-            version=version if target == "docker" else bundle_version_guess(bundle),
+            version=version if target == "docker" else resolve_linux_bundle_version(paths, bundle, bundle_sha256),
             bundle=bundle,
             bundle_sha256=bundle_sha256,
             backend_image=backend_image,

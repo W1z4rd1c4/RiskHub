@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useDashboardFilters } from '@/contexts/DashboardFilterContext';
@@ -9,13 +9,26 @@ import { logError } from '@/services/logger';
 import type { DashboardFilters } from '@/types/dashboard';
 
 import { FilterBar } from '@/components/dashboard/FilterBar';
-import { RiskCommitteeSection } from '@/components/dashboard/RiskCommitteeSection';
-import { IctCommitteeSection } from '@/components/dashboard/IctCommitteeSection';
 
 import { DashboardErrorState } from './dashboard/DashboardErrorState';
 import { DashboardHeader } from './dashboard/DashboardHeader';
 import { DashboardLoadingState } from './dashboard/DashboardLoadingState';
-import { DashboardOverviewContent } from './dashboard/DashboardOverviewContent';
+
+const DashboardOverviewContent = lazy(() =>
+    import('./dashboard/DashboardOverviewContent').then((module) => ({
+        default: module.DashboardOverviewContent,
+    })),
+);
+const RiskCommitteeSection = lazy(() =>
+    import('@/components/dashboard/RiskCommitteeSection').then((module) => ({
+        default: module.RiskCommitteeSection,
+    })),
+);
+const IctCommitteeSection = lazy(() =>
+    import('@/components/dashboard/IctCommitteeSection').then((module) => ({
+        default: module.IctCommitteeSection,
+    })),
+);
 import {
     DASHBOARD_VIEW_TABS_ID_PREFIX,
     DashboardViewTabs,
@@ -385,10 +398,16 @@ function DashboardPageContent({ isExporting, exportError, onExport }: DashboardP
 
             {showViewTabs ? (
                 <TabPanel tab={activeView} activeTab={activeView} idPrefix={DASHBOARD_VIEW_TABS_ID_PREFIX} className="space-y-8">
-                    {viewContent}
+                    <Suspense fallback={<DashboardLoadingState label={t('loading')} />}>
+                        {viewContent}
+                    </Suspense>
                 </TabPanel>
             ) : (
-                <div className="space-y-8">{viewContent}</div>
+                <div className="space-y-8">
+                    <Suspense fallback={<DashboardLoadingState label={t('loading')} />}>
+                        {viewContent}
+                    </Suspense>
+                </div>
             )}
         </PageContainer>
     );

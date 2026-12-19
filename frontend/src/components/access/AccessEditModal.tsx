@@ -61,7 +61,6 @@ export function AccessEditModal({ isOpen, onClose, user, onSaved, nativeLifecycl
     const [unknownOutcome, setUnknownOutcome] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorKey, setErrorKey] = useState<string | null>(null);
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     const busy = isSubmitting || lifecycleBusy;
     const close = useCallback(() => { if (!flight.current && !lifecycleBusy) onClose(); }, [lifecycleBusy, onClose]);
@@ -71,7 +70,6 @@ export function AccessEditModal({ isOpen, onClose, user, onSaved, nativeLifecycl
     useEffect(() => {
         if (!isOpen || !user?.id) return;
         setErrorKey(null);
-        setErrorMessage(null);
         setUnknownOutcome(false);
         setLifecycleUnknown(false);
         setIsSubmitting(false);
@@ -89,7 +87,6 @@ export function AccessEditModal({ isOpen, onClose, user, onSaved, nativeLifecycl
         flight.current = true;
         setIsSubmitting(true);
         setErrorKey(null);
-        setErrorMessage(null);
 
         try {
             const updated = await accessApi.updateAccessUser(user.id, buildAccessUserUpdate(user, selection, capabilities));
@@ -101,13 +98,7 @@ export function AccessEditModal({ isOpen, onClose, user, onSaved, nativeLifecycl
             logError('Failed to update user access:', err);
             if (!(err instanceof ApiClientError) || !err.status || err.status >= 500 || err.status === 200) setUnknownOutcome(true);
             if (err instanceof ApiClientError && (err.status === 403 || err.status === 409)) onRefresh();
-            const messageKey = apiClient.toUiMessageKey(err);
-            setErrorKey(messageKey);
-            setErrorMessage(
-                messageKey === 'errorKeys.request_failed' || messageKey === 'errorKeys.unknown'
-                    ? apiClient.getRawErrorMessage(err) ?? null
-                    : null,
-            );
+            setErrorKey(apiClient.toUiMessageKey(err));
         } finally {
             flight.current = false;
             setIsSubmitting(false);
@@ -165,7 +156,6 @@ export function AccessEditModal({ isOpen, onClose, user, onSaved, nativeLifecycl
                 isSubmitting={busy}
                 isInitialized={isInitialized && !loadErrorKey && !unknownOutcome && !lifecycleUnknown}
                 errorKey={visibleErrorKey}
-                errorMessage={errorMessage}
                 onClose={close}
                 onSubmit={handleSubmit}
                 t={t}

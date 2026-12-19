@@ -2,12 +2,22 @@
 Tests for Control API endpoints.
 """
 
+from datetime import UTC, datetime
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.models import Control, ControlRiskLink, Department, Permission, Risk, Role, RolePermission, User
 from app.models.user import AccessScope
+from app.schemas.control import (
+    ControlCreate,
+    ControlFrequencyEnum,
+    ControlRead,
+    ControlSummary,
+    normalize_control_frequency,
+)
+from app.services._monitoring_status import ControlMonitoringReason, ControlMonitoringStatus
 
 
 async def _grant_control_permissions(db_session, role: Role, actions: list[str]) -> None:
@@ -311,12 +321,13 @@ async def test_control_linked_risk_payload_includes_archive_state(
 @pytest.mark.asyncio
 async def test_list_controls_normalizes_legacy_semi_annual_frequency(
     auth_client: AsyncClient,
-    db_session,
     test_user: User,
     test_department: Department,
 ):
-    """List endpoint should normalize legacy semi-annual frequency aliases."""
-    legacy_control = Control(
+    """Schema and API write+list flow should normalize legacy 'semi_annually' alias to canonical 'semi-annually'."""
+    assert normalize_control_frequency("semi_annually") == ControlFrequencyEnum.semi_annually
+
+    schema_create = ControlCreate(
         name="Legacy Frequency List Control",
         description="Control with legacy frequency alias",
         department_id=test_department.id,
@@ -326,15 +337,47 @@ async def test_list_controls_normalizes_legacy_semi_annual_frequency(
         risk_level=3,
         status="active",
     )
-    db_session.add(legacy_control)
-    await db_session.commit()
-    await db_session.refresh(legacy_control)
+    assert schema_create.frequency == ControlFrequencyEnum.semi_annually
+
+    schema_summary = ControlSummary.model_validate(
+        {
+            "id": 1,
+            "name": "Legacy Frequency List Control",
+            "description": "Control with legacy frequency alias",
+            "department_id": test_department.id,
+            "frequency": "semi_annually",
+            "risk_level": 3,
+            "status": "active",
+            "is_archived": False,
+            "control_form": "manual",
+            "monitoring_status": ControlMonitoringStatus.new,
+            "monitoring_status_reason": ControlMonitoringReason.no_execution_logs_recent,
+        }
+    )
+    assert schema_summary.frequency == ControlFrequencyEnum.semi_annually
+
+    create_response = await auth_client.post(
+        "/api/v1/controls",
+        json={
+            "name": "Legacy Frequency List Control",
+            "description": "Control with legacy frequency alias",
+            "department_id": test_department.id,
+            "control_owner_id": test_user.id,
+            "control_form": "manual",
+            "frequency": "semi_annually",
+            "risk_level": 3,
+            "status": "active",
+        },
+    )
+    assert create_response.status_code == 201
+    created = create_response.json()
+    assert created["frequency"] == "semi-annually"
 
     response = await auth_client.get("/api/v1/controls?include_archived=true")
     assert response.status_code == 200
 
     item = next(
-        (entry for entry in response.json()["items"] if entry["id"] == legacy_control.id),
+        (entry for entry in response.json()["items"] if entry["id"] == created["id"]),
         None,
     )
     assert item is not None
@@ -374,30 +417,55 @@ async def test_get_control(auth_client: AsyncClient, test_user: User, test_depar
 @pytest.mark.asyncio
 async def test_get_control_normalizes_legacy_semi_annual_frequency(
     auth_client: AsyncClient,
-    db_session,
     test_user: User,
     test_department: Department,
 ):
-    """Detail endpoint should normalize legacy semi-annual frequency aliases."""
-    legacy_control = Control(
-        name="Legacy Frequency Detail Control",
-        description="Control with legacy frequency alias",
-        department_id=test_department.id,
-        control_owner_id=test_user.id,
-        control_form="manual",
-        frequency="semiannual",
-        risk_level=3,
-        status="active",
-    )
-    db_session.add(legacy_control)
-    await db_session.commit()
-    await db_session.refresh(legacy_control)
+    """Schema and API write+detail flow should normalize legacy 'semiannual' alias to canonical 'semi-annually'."""
+    assert normalize_control_frequency("semiannual") == ControlFrequencyEnum.semi_annually
 
-    response = await auth_client.get(f"/api/v1/controls/{legacy_control.id}")
+    now = datetime.now(UTC)
+    schema_read = ControlRead.model_validate(
+        {
+            "id": 1,
+            "name": "Legacy Frequency Detail Control",
+            "description": "Control with legacy frequency alias",
+            "department_id": test_department.id,
+            "control_owner_id": test_user.id,
+            "control_form": "manual",
+            "frequency": "semiannual",
+            "risk_level": 3,
+            "status": "active",
+            "is_archived": False,
+            "monitoring_status": ControlMonitoringStatus.new,
+            "monitoring_status_reason": ControlMonitoringReason.no_execution_logs_recent,
+            "created_at": now,
+            "updated_at": now,
+        }
+    )
+    assert schema_read.frequency == ControlFrequencyEnum.semi_annually
+
+    create_response = await auth_client.post(
+        "/api/v1/controls",
+        json={
+            "name": "Legacy Frequency Detail Control",
+            "description": "Control with legacy frequency alias",
+            "department_id": test_department.id,
+            "control_owner_id": test_user.id,
+            "control_form": "manual",
+            "frequency": "semiannual",
+            "risk_level": 3,
+            "status": "active",
+        },
+    )
+    assert create_response.status_code == 201
+    created = create_response.json()
+    assert created["frequency"] == "semi-annually"
+
+    response = await auth_client.get(f"/api/v1/controls/{created['id']}")
 
     assert response.status_code == 200
     data = response.json()
-    assert data["id"] == legacy_control.id
+    assert data["id"] == created["id"]
     assert data["frequency"] == "semi-annually"
 
 

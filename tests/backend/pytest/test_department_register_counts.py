@@ -16,7 +16,6 @@ from app.models import (
     Department,
     GlobalConfig,
     OrphanedItem,
-    Permission,
     Process,
     ProcessAssetLink,
     Role,
@@ -31,6 +30,7 @@ from app.services._register_listings import (
     build_asset_listing,
     build_process_listing,
 )
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest.fixture(autouse=True)
@@ -42,10 +42,10 @@ def _isolate_config_cache():
 
 async def _reader(db, department_id, *, domains=("processes", "assets"), role_name="b6_reader"):
     role = Role(name=role_name, display_name="B6 reader")
-    permissions = [Permission(resource=resource, action="read") for resource in ("departments", *domains)]
-    db.add_all([role, *permissions])
+    db.add(role)
     await db.flush()
-    db.add_all([RolePermission(role_id=role.id, permission_id=permission.id) for permission in permissions])
+    for resource in ("departments", *domains):
+        await grant_role_permission(db, role, resource, "read")
     user = User(
         name="B6 reader",
         email="b6-reader@test.com",

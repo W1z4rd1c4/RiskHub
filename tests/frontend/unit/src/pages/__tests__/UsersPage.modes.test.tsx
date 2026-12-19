@@ -408,8 +408,9 @@ describe('UsersPage mode selection', () => {
         await user.click(await screen.findByLabelText('Activate'));
         await user.click(screen.getByRole('button', { name: 'Reactivate' }));
 
-        const rejection = await screen.findByText('Directory-deprovisioned users require break-glass enable before reactivation.');
+        const rejection = await screen.findByText('You do not have permission to perform this action.');
         expect(rejection).toBeInTheDocument();
+        expect(screen.queryByText('Directory-deprovisioned users require break-glass enable before reactivation.')).not.toBeInTheDocument();
         // SM-15: failures use the shared tone-driven banner (role=alert).
         expect(rejection.closest('[data-tone]')).toHaveAttribute('data-tone', 'danger');
         expect(rejection.closest('[role="alert"]')).not.toBeNull();

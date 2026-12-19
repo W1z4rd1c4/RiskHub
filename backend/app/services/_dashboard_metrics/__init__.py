@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     from app.services._dashboard_metrics.lifecycle import (
         build_dashboard_summary_metrics as build_dashboard_summary_metrics,
     )
+    from app.services._dashboard_metrics.periods import month_period_expr as month_period_expr
+    from app.services._dashboard_metrics.periods import week_period_expr as week_period_expr
     from app.services._dashboard_metrics.risks import load_risk_distribution as load_risk_distribution
     from app.services._dashboard_metrics.risks import load_risk_trends as load_risk_trends
     from app.services._dashboard_metrics.risks import load_risks_by_cell as load_risks_by_cell
@@ -40,6 +42,8 @@ CALLER_EXPORTS = {
     "load_risk_distribution": ("endpoint", "service"),
     "load_risk_trends": ("endpoint", "service"),
     "load_risks_by_cell": ("endpoint", "service"),
+    "month_period_expr": ("endpoint", "service"),
+    "week_period_expr": ("endpoint", "service"),
 }
 CALLER_ROLES = {}  # type: dict[str, str]
 CALLER_FACADES = ()
@@ -75,6 +79,8 @@ _BINDINGS = {
     "load_risk_distribution": lambda: import_module("app.services._dashboard_metrics.risks").load_risk_distribution,
     "load_risk_trends": lambda: import_module("app.services._dashboard_metrics.risks").load_risk_trends,
     "load_risks_by_cell": lambda: import_module("app.services._dashboard_metrics.risks").load_risks_by_cell,
+    "month_period_expr": lambda: import_module("app.services._dashboard_metrics.periods").month_period_expr,
+    "week_period_expr": lambda: import_module("app.services._dashboard_metrics.periods").week_period_expr,
 }
 
 

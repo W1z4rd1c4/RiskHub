@@ -1,7 +1,7 @@
 /**
  * Theme context with server sync and multi-tab support.
  */
-import { createContext, useCallback, useContext, useState, useEffect, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
     getLocalTheme,
@@ -100,17 +100,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         }
     }, [isAuthenticated, theme]);
 
-    const setTheme = (newTheme: Theme) => {
+    const setTheme = useCallback((newTheme: Theme) => {
         markThemeIntent();
         if (isAuthenticated) {
             syncTheme(newTheme);
         } else {
             applyTheme(newTheme);
         }
-    };
+    }, [applyTheme, isAuthenticated, syncTheme]);
+
+    const value = useMemo<ThemeContextType>(
+        () => ({ theme, setTheme, syncStatus, retryThemeSync, revertTheme }),
+        [revertTheme, retryThemeSync, setTheme, syncStatus, theme],
+    );
 
     return (
-        <ThemeContext.Provider value={{ theme, setTheme, syncStatus, retryThemeSync, revertTheme }}>
+        <ThemeContext.Provider value={value}>
             {children}
         </ThemeContext.Provider>
     );

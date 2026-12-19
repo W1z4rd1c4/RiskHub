@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isAuthUnavailableError } from '@/services/authRequest';
 import { getAuthConfig } from '@/services/authConfig';
 import {
@@ -6,7 +6,9 @@ import {
     bootstrapAuthSession,
     applyBootstrappedSession,
     applyBootstrapError,
+    getSessionOwnershipSnapshot,
     getSessionSnapshot,
+    type SessionOwnershipSnapshot,
 } from '@/services/session';
 
 interface UseAuthBootstrapOptions {
@@ -23,9 +25,11 @@ export function useAuthBootstrap({
     markPreferencesReady,
 }: UseAuthBootstrapOptions): AuthBootstrapPhase {
     const [phase, setPhase] = useState<AuthBootstrapPhase>('pending');
+    const lastHydratedOwnerRef = useRef<SessionOwnershipSnapshot | null>(null);
 
     useEffect(() => {
         if (!token && getSessionSnapshot().bootstrapStatus === 'error') {
+            lastHydratedOwnerRef.current = null;
             markPreferencesReady(true);
             setPhase('failed');
             return;
@@ -57,6 +61,7 @@ export function useAuthBootstrap({
                 const preserveLogoutError = getSessionSnapshot().logoutErrorKey !== null;
 
                 if (!session.token || !session.user) {
+                    lastHydratedOwnerRef.current = null;
                     applyAnonymousSession({ preserveLogoutError });
                     markPreferencesReady(true);
                     setPhase('ready');
@@ -64,11 +69,20 @@ export function useAuthBootstrap({
                 }
 
                 applyBootstrappedSession({ token: session.token, user: session.user });
-                markPreferencesReady(false);
-                void hydratePreferences();
+                const currentOwner = getSessionOwnershipSnapshot();
+                const alreadyHydratedForOwner = (
+                    lastHydratedOwnerRef.current !== null
+                    && lastHydratedOwnerRef.current.principalId === currentOwner.principalId
+                    && lastHydratedOwnerRef.current.generation === currentOwner.generation
+                );
+                if (!alreadyHydratedForOwner) {
+                    lastHydratedOwnerRef.current = currentOwner;
+                    void hydratePreferences();
+                }
                 setPhase('ready');
             } catch (error) {
                 if (isMounted) {
+                    lastHydratedOwnerRef.current = null;
                     const preserveLogoutError = getSessionSnapshot().logoutErrorKey !== null;
                     if (isAuthUnavailableError(error)) {
                         applyBootstrapError('service_unavailable');

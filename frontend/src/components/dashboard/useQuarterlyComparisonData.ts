@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useTranslation } from '@/i18n/hooks';
 import { dashboardApi } from '@/services/dashboardApi';
@@ -27,6 +27,8 @@ export function useQuarterlyComparisonData() {
     const [compareYear, setCompareYear] = useState<number | null>(null);
     const [compareQuarter, setCompareQuarter] = useState<number | null>(null);
 
+    const comparisonRequestRef = useRef(0);
+
     const currentQuarterLabel = currentYear && currentQuarter
         ? toQuarterLabel(currentYear, currentQuarter)
         : undefined;
@@ -35,23 +37,34 @@ export function useQuarterlyComparisonData() {
         : undefined;
 
     const fetchData = useCallback(async () => {
+        const requestId = ++comparisonRequestRef.current;
         setIsLoading(true);
         setError(null);
         try {
             const result = await dashboardApi.fetchQuarterlyComparison(currentQuarterLabel, compareQuarterLabel);
+            if (comparisonRequestRef.current !== requestId) {
+                return;
+            }
             setData(result);
         } catch (err) {
+            if (comparisonRequestRef.current !== requestId) {
+                return;
+            }
             logError('Failed to fetch quarterly comparison:', err);
             setError(t('errors.load_failed'));
         } finally {
-            setIsLoading(false);
+            if (comparisonRequestRef.current === requestId) {
+                setIsLoading(false);
+            }
         }
     }, [compareQuarterLabel, currentQuarterLabel, t]);
 
     useEffect(() => {
+        let cancelled = false;
         async function init() {
             try {
                 const periods = await dashboardApi.fetchAvailablePeriods();
+                if (cancelled) return;
                 setAvailableYears(periods.years);
                 const { year, quarter } = parseQuarterLabel(periods.current_quarter);
                 setActualCurrentYear(year);
@@ -62,6 +75,7 @@ export function useQuarterlyComparisonData() {
                 setCompareYear(previous.year);
                 setCompareQuarter(previous.quarter);
             } catch (err) {
+                if (cancelled) return;
                 logError('Failed to fetch available periods:', err);
                 const { year, quarter } = getCurrentQuarterSelection();
                 const previous = getPreviousQuarter(year, quarter);
@@ -75,6 +89,9 @@ export function useQuarterlyComparisonData() {
             }
         }
         void init();
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     useEffect(() => {
@@ -113,6 +130,9 @@ export function useQuarterlyComparisonData() {
             return;
         }
         void fetchData();
+        return () => {
+            comparisonRequestRef.current += 1;
+        };
     }, [
         actualCurrentQuarter,
         actualCurrentYear,

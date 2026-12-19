@@ -7,7 +7,7 @@
 #   --daemon      Run backend/frontend detached with log + pid files
 #   --help        Show this help message
 
-set -e
+set -euo pipefail
 
 # Colors for output
 RED='\033[0;31m'
@@ -73,7 +73,13 @@ sha256_of_file() {
         echo "missing"
         return 0
     fi
-    shasum -a 256 "$target_file" | awk '{print $1}'
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$target_file" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$target_file" | awk '{print $1}'
+    else
+        python3 -c 'import hashlib, pathlib, sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())' "$target_file"
+    fi
 }
 
 node_version_from_binary() {
@@ -140,7 +146,7 @@ configure_required_node_runtime() {
     local nvm_candidate
     while IFS= read -r nvm_candidate; do
         candidate_dirs+=("$nvm_candidate/bin")
-    done < <(find "$HOME/.nvm/versions/node" -maxdepth 1 -type d -name "v${NODE_MAJOR_REQUIRED}.*" 2>/dev/null | sort -rV || true)
+    done < <((find "${HOME:-}/.nvm/versions/node" -maxdepth 1 -type d -name "v${NODE_MAJOR_REQUIRED}.*" 2>/dev/null || true) | sort -rV)
 
     local candidate_dir
     for candidate_dir in "${candidate_dirs[@]}"; do
@@ -453,7 +459,7 @@ backend_process_alive() {
 
     if [[ "$pid_ref" == screen:* ]]; then
         local session_name="${pid_ref#screen:}"
-        screen -list 2>/dev/null | grep -q "[.]${session_name}[[:space:]]"
+        (screen -list 2>/dev/null || true) | grep -q "[.]${session_name}[[:space:]]"
         return $?
     fi
 
@@ -547,12 +553,9 @@ EOF
 	    if [ "$needs_install" = "true" ]; then
 	        echo -e "${YELLOW}Installing frontend dependencies...${NC}"
 	        if [ "$install_mode" = "npm_ci" ]; then
-	            # Keep the lockfile install for determinism, but allow legacy peer
-	            # resolution. Our eslint toolchain currently contains a peer range
-	            # narrower than npm's default resolver (see frontend/Dockerfile).
-	            npm ci --legacy-peer-deps
+	            npm ci
 	        else
-	            npm install --legacy-peer-deps
+	            npm install
 	        fi
 	        mkdir -p node_modules
 	        printf '%s\n' "$expected_state" >"$state_file"

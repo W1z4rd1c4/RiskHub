@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { motion } from 'framer-motion';
 import type { OrphanedItem } from '@/types/orphanedItem';
-import { useFormat, useTranslation } from '@/i18n/hooks';
+import { translateUiMessage, useFormat, useTranslation } from '@/i18n/hooks';
 import { DialogBody, DialogHeader, DialogShell } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,7 +13,7 @@ import { ResolveOrphanOwnerSelection } from './ResolveOrphanOwnerSelection';
 import { ResolveOrphanRiskSelection } from './ResolveOrphanRiskSelection';
 import { ResolveOrphanSummary } from './ResolveOrphanSummary';
 import { useResolveOrphanWorkflow } from './useResolveOrphanWorkflow';
-import { LoadingState } from '@/components/ui/state';
+import { ErrorState, LoadingState } from '@/components/ui/state';
 
 interface ResolveOrphanModalProps {
     isOpen: boolean;
@@ -62,7 +62,7 @@ export function ResolveOrphanModal({
             size="workspace"
         >
             <DialogHeader
-                title={isKri
+                title={isKri && shouldShowRisk
                     ? tAdmin('governance.resolve_modal.link_to_risk')
                     : tAdmin('governance.resolve_modal.resolve_orphaned_item')}
                 description={(orphan.item_type === 'asset' || orphan.item_type === 'vendor') && orphan.responsibility_role
@@ -77,7 +77,15 @@ export function ResolveOrphanModal({
                     <LoadingState className="py-20" label={tAdmin('governance.resolve_modal.initializing')} />
                 )}
 
-                {workflow.isInitialized && (
+                {workflow.isInitialized && workflow.initFailed && (
+                    <ErrorState
+                        className="py-16"
+                        message={translateUiMessage(tAdmin, workflow.errorKey) || undefined}
+                        onRetry={workflow.retryInit}
+                    />
+                )}
+
+                {workflow.isInitialized && !workflow.initFailed && (
                     <motion.div
                         data-testid="resolve-orphan-ready"
                         initial={{ opacity: 1 }}
@@ -152,7 +160,7 @@ export function ResolveOrphanModal({
 
             <ResolveOrphanFooter
                 canSubmit={workflow.canSubmit}
-                errorKey={workflow.errorKey}
+                errorKey={workflow.initFailed ? null : workflow.errorKey}
                 isKri={isKri}
                 isSubmitting={workflow.isSubmitting}
                 isProcessReassignment={workflow.requestReasonRequired}

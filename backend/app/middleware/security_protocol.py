@@ -73,8 +73,9 @@ class ProtocolGuardMiddleware(BaseHTTPMiddleware):
                 content_length = request.headers.get("content-length")
                 has_body = content_length is None or content_length.strip() != "0"
                 if has_body:
-                    content_type = (request.headers.get("content-type") or "").lower()
-                    if "application/json" not in content_type:
+                    raw_content_type = request.headers.get("content-type") or ""
+                    media_type = raw_content_type.split(";", 1)[0].strip().lower()
+                    if media_type != "application/json":
                         return JSONResponse(
                             status_code=415,
                             content={

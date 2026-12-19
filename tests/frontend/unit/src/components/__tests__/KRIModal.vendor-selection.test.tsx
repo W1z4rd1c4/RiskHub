@@ -90,12 +90,12 @@ describe('KRIModal vendor selection', () => {
         expect(onClose).toHaveBeenCalled();
     });
 
-    it('keeps the modal open and shows the backend error when save fails', async () => {
+    it('keeps the modal open and shows a translated error when save fails', async () => {
         const onSave = vi.fn().mockRejectedValue(
             new ApiClientError({
                 status: 403,
                 code: 'FORBIDDEN',
-                messageKey: 'errorKeys.permission_denied',
+                messageKey: 'errorKeys.forbidden',
                 rawMessage: 'You cannot assign vendors to this KRI.',
             }),
         );
@@ -112,7 +112,8 @@ describe('KRIModal vendor selection', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Save|Uložit/i }));
 
-        await screen.findByText('You cannot assign vendors to this KRI.');
+        await screen.findByText(/You do not have permission to perform this action|Nemáte oprávnění/i);
+        expect(screen.queryByText('You cannot assign vendors to this KRI.')).not.toBeInTheDocument();
         expect(onClose).not.toHaveBeenCalled();
         expect(screen.getByDisplayValue('Existing KRI')).toBeInTheDocument();
     });

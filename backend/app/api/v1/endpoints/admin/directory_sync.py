@@ -6,8 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.activity_logger import log_activity
 from app.core.config import Settings, get_settings
 from app.core.datetime_utils import utc_now
+from app.core.exceptions import AuthorizationError
 from app.core.external_identity_policy import require_external_directory
-from app.core.identity_policy import projected_account_active
+from app.core.identity_policy import has_active_role, projected_account_active
+from app.core.logging import get_logger
 from app.db.session import get_db
 from app.models import User
 from app.models.activity_log import ActivityAction, ActivityEntityType
@@ -21,6 +23,7 @@ from app.services.transaction_boundary import commit_service_transaction
 from ._deps import require_platform_admin
 
 router = APIRouter()
+logger = get_logger("api.admin.directory_sync")
 
 
 @router.post("/directory/check-user/{user_id}")
@@ -41,7 +44,11 @@ async def check_directory_user_status(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except DirectoryProviderUnavailableError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+        logger.warning("admin_directory_check_user_unavailable", user_id=user_id, error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Directory provider is unavailable",
+        ) from exc
 
 
 @router.post("/directory/check-all")
@@ -58,7 +65,11 @@ async def check_all_directory_users(
             trigger="admin_check_all",
         )
     except DirectoryProviderUnavailableError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+        logger.warning("admin_directory_check_all_unavailable", error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Directory provider is unavailable",
+        ) from exc
 
 
 @router.post("/directory/break-glass-enable/{user_id}")
@@ -81,6 +92,11 @@ async def break_glass_enable_directory_user(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Break-glass enable is only allowed for directory-deprovisioned users",
+        )
+    if not has_active_role(user):
+        raise AuthorizationError(
+            "Account cannot be break-glass enabled while its assigned role is inactive",
+            code="ROLE_INACTIVE",
         )
 
     now = utc_now()

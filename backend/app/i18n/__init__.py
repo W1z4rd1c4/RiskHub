@@ -16,6 +16,7 @@ Usage:
     message = get_message(request, 'errors.not_found')
 """
 
+import math
 from functools import lru_cache
 from typing import Any, Dict, Optional
 
@@ -109,9 +110,27 @@ def t(key: str, locale: str = DEFAULT_LOCALE, **kwargs) -> str:
     return translator(key, **kwargs)
 
 
+def _parse_quality_weight(params: list[str]) -> float | None:
+    weight = 1.0
+    for raw_param in params:
+        param = raw_param.strip()
+        if not param or "=" not in param:
+            continue
+        key, raw_value = param.split("=", 1)
+        if key.strip().lower() == "q":
+            try:
+                parsed = float(raw_value.strip())
+            except ValueError:
+                return None
+            if not math.isfinite(parsed) or parsed < 0.0 or parsed > 1.0:
+                return None
+            weight = parsed
+    return weight
+
+
 def get_locale_from_header(accept_language: Optional[str]) -> str:
     """
-    Parse Accept-Language header and return best matching locale.
+    Parse Accept-Language header honoring q-value weights and return best matching locale.
 
     Args:
         accept_language: Value of Accept-Language HTTP header
@@ -122,19 +141,32 @@ def get_locale_from_header(accept_language: Optional[str]) -> str:
     if not accept_language:
         return DEFAULT_LOCALE
 
-    # Parse Accept-Language header (simplified)
-    # Format: "cs,en-US;q=0.9,en;q=0.8"
-    for part in accept_language.split(","):
-        lang = part.split(";")[0].strip().lower()
-        # Check exact match
-        if lang in SUPPORTED_LOCALES:
-            return lang
-        # Check language prefix (e.g., 'cs-CZ' -> 'cs')
-        lang_prefix = lang.split("-")[0]
-        if lang_prefix in SUPPORTED_LOCALES:
-            return lang_prefix
+    best_locale: str | None = None
+    best_weight = 0.0
 
-    return DEFAULT_LOCALE
+    for part in accept_language.split(","):
+        segments = part.split(";")
+        lang = segments[0].strip().lower()
+        if not lang:
+            continue
+
+        weight = _parse_quality_weight(segments[1:])
+        if weight is None or weight <= 0.0:
+            continue
+
+        matched_locale: str | None = None
+        if lang in SUPPORTED_LOCALES:
+            matched_locale = lang
+        else:
+            lang_prefix = lang.split("-", 1)[0]
+            if lang_prefix in SUPPORTED_LOCALES:
+                matched_locale = lang_prefix
+
+        if matched_locale is not None and weight > best_weight:
+            best_weight = weight
+            best_locale = matched_locale
+
+    return best_locale or DEFAULT_LOCALE
 
 
 # Re-export for convenience

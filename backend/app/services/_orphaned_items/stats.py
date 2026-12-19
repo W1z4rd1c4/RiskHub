@@ -116,7 +116,7 @@ async def get_orphan_stats(db: AsyncSession, current_user: User) -> dict:
     risk_count = (await db.execute(risk_stmt)).scalar() or 0
     control_count = (await db.execute(control_stmt)).scalar() or 0
     kri_count = (await db.execute(kri_stmt)).scalar() or 0
-    threat_count = (await db.execute(threat_stmt)).scalar() or 0
+    threat_count = 0 if dept_ids is not None else ((await db.execute(threat_stmt)).scalar() or 0)
     process_count = (await db.execute(process_stmt)).scalar() or 0
     asset_count = (await db.execute(asset_stmt)).scalar() or 0
     vendor_count = (await db.execute(vendor_stmt)).scalar() or 0

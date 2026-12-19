@@ -431,9 +431,7 @@ source_metadata_env() {
 
 cleanup_runtime_dir() {
   local runtime_dir="$1"
-  if [[ -n "$runtime_dir" && -d "$runtime_dir" ]]; then
-    rm -rf "$runtime_dir"
-  fi
+  cleanup_temp_dir "$runtime_dir"
 }
 
 secret_edit_parent_dir() {
@@ -467,14 +465,21 @@ make_temp_file_in_parent_dir() {
 
 cleanup_temp_file() {
   local tmp_file="$1"
-  if [[ -z "$tmp_file" || ! -e "$tmp_file" ]]; then
+  if [[ -z "$tmp_file" ]]; then
     return 0
   fi
-  if [[ -w "$tmp_file" || -w "$(dirname "$tmp_file")" ]]; then
-    rm -f "$tmp_file"
+  local parent_dir
+  parent_dir="$(dirname "$tmp_file")"
+  if [[ ! -e "$tmp_file" && ! -L "$tmp_file" ]]; then
+    if [[ ! -d "$parent_dir" || -x "$parent_dir" ]]; then
+      return 0
+    fi
+  fi
+  if [[ "$EUID" -eq 0 || -w "$parent_dir" ]]; then
+    rm -f -- "$tmp_file"
     return 0
   fi
-  run_privileged rm -f "$tmp_file"
+  run_privileged rm -f -- "$tmp_file"
 }
 
 make_temp_dir_in_parent_dir() {
@@ -500,14 +505,21 @@ make_temp_dir_in_parent_dir() {
 
 cleanup_temp_dir() {
   local tmp_dir="$1"
-  if [[ -z "$tmp_dir" || ! -d "$tmp_dir" ]]; then
+  if [[ -z "$tmp_dir" ]]; then
     return 0
   fi
-  if [[ -w "$tmp_dir" || -w "$(dirname "$tmp_dir")" ]]; then
-    rm -rf "$tmp_dir"
+  local parent_dir
+  parent_dir="$(dirname "$tmp_dir")"
+  if [[ ! -d "$tmp_dir" ]]; then
+    if [[ ! -d "$parent_dir" || -x "$parent_dir" ]]; then
+      return 0
+    fi
+  fi
+  if [[ "$EUID" -eq 0 || ( -w "$parent_dir" && -w "$tmp_dir" ) ]]; then
+    rm -rf -- "$tmp_dir"
     return 0
   fi
-  run_privileged rm -rf "$tmp_dir"
+  run_privileged rm -rf -- "$tmp_dir"
 }
 
 make_secret_edit_workspace() {

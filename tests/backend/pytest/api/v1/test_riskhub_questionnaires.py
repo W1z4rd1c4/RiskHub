@@ -196,7 +196,14 @@ async def test_batch_send_select_all_archived_status_targets_archived_risks(
     )
 
     assert response.status_code == 200
-    assert response.json()["created_count"] == 1
+    body = response.json()
+    # C-A3-17: archived risks are selected by status="archived" filter (not live_risk) and rejected by workflow.
+    assert body["created_count"] == 0
+    assert any(
+        f"risk_id={archived_risk.id}:" in err and "archived" in err.lower()
+        for err in body["errors"]
+    )
+    assert all(f"risk_id={live_risk.id}:" not in err for err in body["errors"])
     questionnaire_risk_ids = {
         row[0]
         for row in (
@@ -207,7 +214,7 @@ async def test_batch_send_select_all_archived_status_targets_archived_risks(
             )
         ).all()
     }
-    assert questionnaire_risk_ids == {archived_risk.id}
+    assert questionnaire_risk_ids == set()
 
 
 @pytest.mark.asyncio

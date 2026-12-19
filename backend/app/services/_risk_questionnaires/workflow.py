@@ -12,6 +12,7 @@ from app.core.permissions import can_read_risk_id
 from app.models import Risk, RiskQuestionnaire, RiskQuestionnaireClarification, User
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.risk_questionnaire import RiskQuestionnaireStatus
+from app.schemas.risk_questionnaire import validate_questionnaire_answers_payload
 from app.services.outbox import OutboxService
 
 from .policy import can_act_on_questionnaire, can_request_questionnaire_clarification, can_send_questionnaire
@@ -66,8 +67,12 @@ async def send_questionnaire_for_risk(
     risk = await load_risk(db, risk_id, for_update=True)
     if risk is None or not await can_read_risk_id(db, current_user, risk_id):
         raise HTTPException(status_code=404, detail="Risk not found")
+    if risk.is_archived:
+        raise HTTPException(status_code=409, detail="Cannot send a questionnaire for an archived risk")
     if risk.owner_id is None:
         raise HTTPException(status_code=400, detail="Risk owner must be set before sending a questionnaire")
+    if risk.owner is None or not risk.owner.is_active:
+        raise HTTPException(status_code=400, detail="Risk owner must be active before sending a questionnaire")
 
     existing_open = await find_open_questionnaire_for_risk(db, risk_id)
     if existing_open is not None:
@@ -137,6 +142,11 @@ async def save_questionnaire_draft(
         raise HTTPException(status_code=403, detail="Not allowed to update this questionnaire")
     if questionnaire.status not in OPEN_QUESTIONNAIRE_STATUSES:
         raise HTTPException(status_code=409, detail="Questionnaire can no longer be edited")
+
+    try:
+        validate_questionnaire_answers_payload(answers)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     questionnaire.answers = answers
     questionnaire.status = RiskQuestionnaireStatus.in_progress
@@ -225,6 +235,18 @@ async def request_questionnaire_clarification(
     )
     db.add(clarification)
     await db.flush()
+    risk = questionnaire.risk
+    await log_activity(
+        db,
+        entity_type=ActivityEntityType.RISK_QUESTIONNAIRE,
+        entity_id=questionnaire.id,
+        entity_name=f"{risk.name if risk else 'Risk'} questionnaire",
+        action=ActivityAction.UPDATE,
+        actor=current_user,
+        department_id=risk.department_id if risk else None,
+        changes={"event_type": "clarification_requested", "resource_id": clarification.id},
+        description=f"Requested clarification on questionnaire for risk '{risk.name if risk else 'Risk'}'",
+    )
     await OutboxService.enqueue(
         db,
         event_type="questionnaire.clarification_requested",
@@ -272,5 +294,17 @@ async def respond_to_questionnaire_clarification(
     clarification.response_message = response_message
     clarification.responded_by_user_id = current_user.id
     clarification.responded_at = utc_now()
+    risk = questionnaire.risk
+    await log_activity(
+        db,
+        entity_type=ActivityEntityType.RISK_QUESTIONNAIRE,
+        entity_id=questionnaire.id,
+        entity_name=f"{risk.name if risk else 'Risk'} questionnaire",
+        action=ActivityAction.UPDATE,
+        actor=current_user,
+        department_id=risk.department_id if risk else None,
+        changes={"event_type": "clarification_responded", "resource_id": clarification.id},
+        description=f"Responded to clarification on questionnaire for risk '{risk.name if risk else 'Risk'}'",
+    )
     await db.flush()
     return clarification

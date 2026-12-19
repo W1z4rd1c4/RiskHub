@@ -764,7 +764,9 @@ async def test_ready_for_validation_issue_can_return_to_active_remediation(
     assert payload["status"] == "in_progress"
     assert payload["remediation_plan"]["status"] == "active"
     assert payload["remediation_plan"]["progress_percent"] == 80
-    assert payload["remediation_plan"]["completed_at"].rstrip("Z") == completed_at.rstrip("Z")
+    # C-A3-08: transitioning remediation out of completed clears stale completed_at.
+    assert completed_at is not None
+    assert payload["remediation_plan"]["completed_at"] is None
 
 
 @pytest.mark.asyncio
@@ -800,9 +802,11 @@ async def test_ready_for_validation_issue_returns_to_progress_when_progress_drop
     assert lower_progress_resp.status_code == 200
     payload = lower_progress_resp.json()
     assert payload["status"] == "in_progress"
-    assert payload["remediation_plan"]["status"] == "completed"
+    # C-A3-08: lowering progress below 100% reopens remediation to active and clears completed_at.
+    assert completed_at is not None
+    assert payload["remediation_plan"]["status"] == "active"
     assert payload["remediation_plan"]["progress_percent"] == 80
-    assert payload["remediation_plan"]["completed_at"].rstrip("Z") == completed_at.rstrip("Z")
+    assert payload["remediation_plan"]["completed_at"] is None
 
     close_resp = await auth_client.post(
         f"/api/v1/issues/{issue_id}/close",

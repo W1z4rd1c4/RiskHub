@@ -8,7 +8,7 @@ from app.core.settings.common import EntraConfidentialCredential, normalize_opti
 
 class AuthSettingsMixin:
     # Authentication
-    secret_key: str
+    secret_key: str = Field(exclude=True, repr=False)
     secret_key_file: str | None = Field(
         default=None,
         validation_alias=AliasChoices("SECRET_KEY_FILE", "secret_key_file"),
@@ -27,7 +27,7 @@ class AuthSettingsMixin:
     # Microsoft Entra ID (SSO)
     entra_tenant_id: str | None = None
     entra_client_id: str | None = None
-    entra_client_secret: str | None = None
+    entra_client_secret: str | None = Field(default=None, exclude=True, repr=False)
     entra_client_secret_file: str | None = Field(
         default=None,
         validation_alias=AliasChoices("ENTRA_CLIENT_SECRET_FILE", "entra_client_secret_file"),
@@ -35,7 +35,7 @@ class AuthSettingsMixin:
         repr=False,
     )
     entra_client_certificate_thumbprint: str | None = None
-    entra_client_certificate_private_key: str | None = None
+    entra_client_certificate_private_key: str | None = Field(default=None, exclude=True, repr=False)
     entra_client_certificate_private_key_file: str | None = Field(
         default=None,
         validation_alias=AliasChoices(
@@ -60,7 +60,7 @@ class AuthSettingsMixin:
     auth_sso_require_challenge: bool = True
     directory_provider: Literal["auto", "graph", "ad_emulator", "none"] = "graph"
     ad_emulator_base_url: str | None = None
-    ad_emulator_api_key: str | None = None
+    ad_emulator_api_key: str | None = Field(default=None, exclude=True, repr=False)
     ad_emulator_api_key_header: str = "X-API-Key"
     graph_timeout_seconds: float = 10.0
     # Entra bootstrap subject pins, consumed by the bootstrap CLI. Declared so a native

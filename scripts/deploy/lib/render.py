@@ -773,12 +773,35 @@ class DeployConfig:
         # redis-py unquotes userinfo; an unencoded '#', '/', '?' or space breaks the URL.
         return f"redis://:{quote(secrets.redis_password, safe='')}@{host}:6379/0"
 
+    def docker_network_proxy_ips(self) -> tuple[str, str, int]:
+        """Return (gateway_ip, frontend_static_ip, host_prefixlen) derived from DOCKER_NETWORK_SUBNET."""
+        network = ipaddress.ip_network(self.docker_network_subnet, strict=False)
+        if network.num_addresses < 8:
+            raise RenderError(
+                "DOCKER_NETWORK_SUBNET is too small for managed Docker containers; use at least a /29 subnet"
+            )
+        gateway_ip = str(network.network_address + 1)
+        frontend_ip = str(network.broadcast_address - 1)
+        host_prefix = 32 if network.version == 4 else 128
+        return gateway_ip, frontend_ip, host_prefix
+
+    @property
+    def docker_frontend_static_ip(self) -> str:
+        _, frontend_ip, _ = self.docker_network_proxy_ips()
+        return frontend_ip
+
     def effective_trusted_proxies(self, target: str) -> list[str]:
         if self.trusted_proxies is not None:
             return list(self.trusted_proxies)
         defaults = list(DEFAULT_TRUSTED_PROXIES)
         if target == "docker":
-            defaults.append(self.docker_network_subnet)
+            if find_broad_trusted_proxy_entries([self.docker_network_subnet]):
+                raise RenderError(
+                    "DOCKER_NETWORK_SUBNET creates broad proxy trust; use a dedicated subnet or explicit TRUSTED_PROXIES"
+                )
+            gateway_ip, frontend_ip, host_prefix = self.docker_network_proxy_ips()
+            defaults.append(f"{gateway_ip}/{host_prefix}")
+            defaults.append(f"{frontend_ip}/{host_prefix}")
         if find_broad_trusted_proxy_entries(defaults):
             raise RenderError("DOCKER_NETWORK_SUBNET creates broad proxy trust; use a dedicated subnet or explicit TRUSTED_PROXIES")
         return defaults
@@ -866,6 +889,7 @@ class DeployConfig:
         }
         if target == "docker":
             values["DOCKER_NETWORK_SUBNET"] = self.docker_network_subnet
+            values["FRONTEND_STATIC_IP"] = self.docker_frontend_static_ip
         return "\n".join(f"{key}={value}" for key, value in values.items()) + "\n"
 
     def metadata_env(
@@ -905,6 +929,7 @@ class DeployConfig:
             values["ENTRA_GRAPH_CREDENTIAL_MODE"] = credential_mode
         if target == "docker":
             values["DOCKER_NETWORK_SUBNET"] = self.docker_network_subnet
+            values["FRONTEND_STATIC_IP"] = self.docker_frontend_static_ip
         return _render_shell_assignments(values)
 
 

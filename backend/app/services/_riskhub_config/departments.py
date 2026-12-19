@@ -1,5 +1,8 @@
 """Department configuration policy and serialization helpers."""
 
+from __future__ import annotations
+
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import func, select
@@ -7,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
 from app.core.exceptions import NotFoundError
-from app.models import Control, KeyRiskIndicator, OrphanedItem, Risk, User, Vendor
+from app.models import Asset, Control, Issue, KeyRiskIndicator, OrphanedItem, Process, Risk, User, Vendor
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.department import Department
 from app.schemas.riskhub import DepartmentHubRead
@@ -24,6 +27,9 @@ class DepartmentDependencyCounts:
     controls: int = 0
     kris: int = 0
     vendors: int = 0
+    processes: int = 0
+    assets: int = 0
+    issues: int = 0
     pending_orphans: int = 0
 
     @property
@@ -36,9 +42,13 @@ class DepartmentDependencyCounts:
                 self.controls,
                 self.kris,
                 self.vendors,
+                self.processes,
+                self.assets,
+                self.issues,
                 self.pending_orphans,
             )
         )
+
 
 def department_to_read(department: Department, counts: DepartmentDependencyCounts) -> DepartmentHubRead:
     return DepartmentHubRead(
@@ -120,53 +130,113 @@ async def validate_department_manager(
     await validate_department_manager_membership(db, department_id=department_id, manager_id=manager_id)
 
 
-async def get_department_dependency_counts(db: AsyncSession, department_id: int) -> DepartmentDependencyCounts:
+async def _grouped_counts(db: AsyncSession, stmt) -> dict[int, int]:
+    result = await db.execute(stmt)
+    return {int(dept_id): int(count) for dept_id, count in result.all() if dept_id is not None}
+
+
+async def get_department_dependency_counts_batch(
+    db: AsyncSession,
+    department_ids: Sequence[int],
+) -> dict[int, DepartmentDependencyCounts]:
+    unique_ids = list(dict.fromkeys(department_ids))
+    if not unique_ids:
+        return {}
+
     orphan_risk = aliased(Risk)
     orphan_kri_risk = aliased(Risk)
-    user_count = (
-        await db.execute(
-            select(func.count(User.id)).where(User.department_id == department_id).where(User.is_active.is_(True))
-        )
-    ).scalar() or 0
-    risk_count = (
-        await db.execute(select(func.count(Risk.id)).where(Risk.department_id == department_id))
-    ).scalar() or 0
-    control_count = (
-        await db.execute(select(func.count(Control.id)).where(Control.department_id == department_id))
-    ).scalar() or 0
-    kri_count = (
-        await db.execute(
-            select(func.count(KeyRiskIndicator.id))
-            .join(Risk, Risk.id == KeyRiskIndicator.risk_id)
-            .where(Risk.department_id == department_id)
-        )
-    ).scalar() or 0
-    vendor_count = (
-        await db.execute(select(func.count(Vendor.id)).where(Vendor.department_id == department_id))
-    ).scalar() or 0
-    pending_orphans = (
-        await db.execute(
-            select(func.count(OrphanedItem.id))
-            .outerjoin(orphan_risk, (OrphanedItem.item_type == "risk") & (orphan_risk.id == OrphanedItem.item_id))
-            .outerjoin(Control, (OrphanedItem.item_type == "control") & (Control.id == OrphanedItem.item_id))
-            .outerjoin(
-                KeyRiskIndicator,
-                (OrphanedItem.item_type == "kri") & (KeyRiskIndicator.id == OrphanedItem.item_id),
-            )
-            .outerjoin(orphan_kri_risk, orphan_kri_risk.id == KeyRiskIndicator.risk_id)
-            .where(OrphanedItem.status == "pending")
-            .where(
-                (orphan_risk.department_id == department_id)
-                | (Control.department_id == department_id)
-                | (orphan_kri_risk.department_id == department_id)
-            )
-        )
-    ).scalar() or 0
-    return DepartmentDependencyCounts(
-        users=user_count,
-        risks=risk_count,
-        controls=control_count,
-        kris=kri_count,
-        vendors=vendor_count,
-        pending_orphans=pending_orphans,
+
+    users = await _grouped_counts(
+        db,
+        select(User.department_id, func.count(User.id))
+        .where(User.department_id.in_(unique_ids), User.is_active.is_(True))
+        .group_by(User.department_id),
     )
+    risks = await _grouped_counts(
+        db,
+        select(Risk.department_id, func.count(Risk.id))
+        .where(Risk.department_id.in_(unique_ids))
+        .group_by(Risk.department_id),
+    )
+    controls = await _grouped_counts(
+        db,
+        select(Control.department_id, func.count(Control.id))
+        .where(Control.department_id.in_(unique_ids))
+        .group_by(Control.department_id),
+    )
+    kris = await _grouped_counts(
+        db,
+        select(Risk.department_id, func.count(KeyRiskIndicator.id))
+        .join(Risk, Risk.id == KeyRiskIndicator.risk_id)
+        .where(Risk.department_id.in_(unique_ids))
+        .group_by(Risk.department_id),
+    )
+    vendors = await _grouped_counts(
+        db,
+        select(Vendor.department_id, func.count(Vendor.id))
+        .where(Vendor.department_id.in_(unique_ids))
+        .group_by(Vendor.department_id),
+    )
+    processes = await _grouped_counts(
+        db,
+        select(Process.owning_department_id, func.count(Process.id))
+        .where(Process.owning_department_id.in_(unique_ids))
+        .group_by(Process.owning_department_id),
+    )
+    assets = await _grouped_counts(
+        db,
+        select(Asset.owning_department_id, func.count(Asset.id))
+        .where(Asset.owning_department_id.in_(unique_ids))
+        .group_by(Asset.owning_department_id),
+    )
+    issues = await _grouped_counts(
+        db,
+        select(Issue.department_id, func.count(Issue.id))
+        .where(Issue.department_id.in_(unique_ids))
+        .group_by(Issue.department_id),
+    )
+
+    orphan_dept_expr = func.coalesce(
+        orphan_risk.department_id,
+        Control.department_id,
+        orphan_kri_risk.department_id,
+        Process.owning_department_id,
+        Asset.owning_department_id,
+        Vendor.department_id,
+    )
+    pending_orphans = await _grouped_counts(
+        db,
+        select(orphan_dept_expr, func.count(OrphanedItem.id))
+        .outerjoin(orphan_risk, (OrphanedItem.item_type == "risk") & (orphan_risk.id == OrphanedItem.item_id))
+        .outerjoin(Control, (OrphanedItem.item_type == "control") & (Control.id == OrphanedItem.item_id))
+        .outerjoin(
+            KeyRiskIndicator,
+            (OrphanedItem.item_type == "kri") & (KeyRiskIndicator.id == OrphanedItem.item_id),
+        )
+        .outerjoin(orphan_kri_risk, orphan_kri_risk.id == KeyRiskIndicator.risk_id)
+        .outerjoin(Process, (OrphanedItem.item_type == "process") & (Process.id == OrphanedItem.item_id))
+        .outerjoin(Asset, (OrphanedItem.item_type == "asset") & (Asset.id == OrphanedItem.item_id))
+        .outerjoin(Vendor, (OrphanedItem.item_type == "vendor") & (Vendor.id == OrphanedItem.item_id))
+        .where(OrphanedItem.status == "pending", orphan_dept_expr.in_(unique_ids))
+        .group_by(orphan_dept_expr),
+    )
+
+    return {
+        dept_id: DepartmentDependencyCounts(
+            users=users.get(dept_id, 0),
+            risks=risks.get(dept_id, 0),
+            controls=controls.get(dept_id, 0),
+            kris=kris.get(dept_id, 0),
+            vendors=vendors.get(dept_id, 0),
+            processes=processes.get(dept_id, 0),
+            assets=assets.get(dept_id, 0),
+            issues=issues.get(dept_id, 0),
+            pending_orphans=pending_orphans.get(dept_id, 0),
+        )
+        for dept_id in unique_ids
+    }
+
+
+async def get_department_dependency_counts(db: AsyncSession, department_id: int) -> DepartmentDependencyCounts:
+    counts_by_id = await get_department_dependency_counts_batch(db, [department_id])
+    return counts_by_id.get(department_id, DepartmentDependencyCounts())

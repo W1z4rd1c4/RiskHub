@@ -1,5 +1,5 @@
 {
-  "generator_sha256": "996311868f5315139099a340e9b89d288e63c930c93a2ecf612fcb45079ef403",
+  "generator_sha256": "91fec5e56d2994657caf0e49ca5eb5cd7e531b8cf7c14890526c6569c675eac1",
   "image": "python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e",
   "lanes": {
     "dbtasks": {
@@ -2040,7 +2040,7 @@
     "requirements-db.txt": "fe5f6208e25361bc57c14fb8742b29070359fdff39709b92781cf6f1442ff787",
     "requirements-dev-constraints.txt": "a6d053fec7d1b3d4d6d3edb8b2a76018c01679ae0d4bef9b33853ae4b31fc3f5",
     "requirements-lock-bootstrap.txt": "3e1f3a8177a0c2b2ae28164bcd06e72b92aa96a22dbdcb21c61fa0e1ebcafd15",
-    "requirements-runtime.txt": "b06670ac13aeaf5971908b84c81db3767a22f2c4f19fe00069866d29b023c66e",
+    "requirements-runtime.txt": "ae731bb37c6405aa8f4f921e12296b8b949f642e88f32074f6ea6349f5dc803c",
     "scripts/riskhub_tools/__init__.py": "0ecc04aa82fee9968704a37a45428456b3df9428281b77ffd4d048c2adcf1382",
     "scripts/riskhub_tools/process.py": "087ee832eb099bd78f8899774a0ddb7a6774a5d6cf85ed3011c603b416773abe"
   },

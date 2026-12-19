@@ -175,7 +175,8 @@ async def get_data_quality_checks(
 
     Counts and statuses are GLOBAL (oversight semantics), but the listed
     violating rows are filtered per caller through each entity's canonical
-    read predicate (permission gates; Vendor/Risk row visibility): a
+    read predicate (permission gates; Process/Asset/Vendor/Risk row
+    visibility): a
     dept-scoped user sees that a check found N rows without learning
     anything a browse of that entity's own endpoints would not show them.
     Each summary exposes at most 10 viewer-visible preview rows; the paginated

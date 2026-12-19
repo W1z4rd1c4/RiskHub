@@ -80,6 +80,7 @@ async def begin_password_login(
             or user.token_version != version
             or user.hashed_password != verified_hash
             or not (local_user_ready(user) or local_user_ready(user, enrollment=True))
+            or user.role is None
             or not user.role.is_active
         ):
             raise invalid_proof()
@@ -120,9 +121,15 @@ async def factor_limits(ctx: NativeContext, user_id: int) -> None:
 async def setup_factor(db: AsyncSession, ctx: NativeContext, *, raw: str, browser: str) -> FactorSetupResponse:
     async with atomic_local_work(db):
         _, user = await read_grant(db, ctx, raw, "enrollment", browser=browser)
+        if user.role is None or not user.role.is_active:
+            raise invalid_proof()
         await factor_limits(ctx, user.id)
         grant, user = await read_grant(db, ctx, raw, "enrollment", browser=browser, locked=True)
-        if not (local_user_ready(user, enrollment=True) or local_user_ready(user)):
+        if (
+            not (local_user_ready(user, enrollment=True) or local_user_ready(user))
+            or user.role is None
+            or not user.role.is_active
+        ):
             raise invalid_proof()
         factor = await db.get(LocalAuthFactor, user.id)
         if factor and factor.confirmed_at is not None:
@@ -207,6 +214,7 @@ async def confirm_factor(
         expiry = coerce_utc(factor.setup_expires_at) if factor else None
         if (
             not (local_user_ready(user, enrollment=True) or local_user_ready(user))
+            or user.role is None
             or not user.role.is_active
             or factor is None
             or factor.confirmed_at is not None
@@ -253,6 +261,7 @@ async def verify_factor(
     factor = await db.get(LocalAuthFactor, user.id, populate_existing=True)
     if (
         not local_user_ready(user)
+        or user.role is None
         or not user.role.is_active
         or factor is None
         or factor.confirmed_at is None
@@ -337,6 +346,7 @@ async def recent_authentication(
             or user.token_version != version
             or user.hashed_password != encoded
             or not local_user_ready(user)
+            or user.role is None
             or not user.role.is_active
         ):
             raise invalid_proof()
@@ -388,6 +398,8 @@ async def check_recent_proof(
     grant, user = await read_grant(db, ctx, raw, "recent", locked=locked, browser=browser, expected_user_id=actor.id)
     if (
         not local_user_ready(user)
+        or user.role is None
+        or not user.role.is_active
         or grant.context.get("operation") != operation
         or grant.context.get("target") != target_id
     ):

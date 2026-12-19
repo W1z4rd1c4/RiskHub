@@ -41,15 +41,19 @@ export interface IssuesPageInitialState {
 }
 
 interface BuildIssueExportFiltersOptions {
+    departmentId?: number | null;
     excludeActiveExceptions: boolean;
     overdueOnly: boolean;
+    ownerUserId?: number | null;
     severityFilter: IssueSeverityFilter | '';
     statusFilter: IssueStatus | '';
 }
 
 interface IssueExportFilters {
+    departmentId: number | null;
     excludeActiveExceptions: boolean | null;
     overdueOnly: boolean | null;
+    ownerUserId: number | null;
     severity: IssueSeverity | null;
     severityGroup: IssueSeverityGroup | null;
     status: IssueStatus | null;
@@ -133,15 +137,19 @@ export function parseIssuesPageQueryParams(searchParams: URLSearchParams): Issue
 }
 
 export function buildIssueExportFilters({
+    departmentId = null,
     excludeActiveExceptions,
     overdueOnly,
+    ownerUserId = null,
     severityFilter,
     statusFilter,
 }: BuildIssueExportFiltersOptions): IssueExportFilters {
     return {
+        departmentId,
         status: statusFilter || null,
         severity: severityFilter && severityFilter !== 'high_critical' ? severityFilter : null,
         severityGroup: severityFilter === 'high_critical' ? 'high_critical' : null,
+        ownerUserId,
         overdueOnly: overdueOnly ? true : null,
         excludeActiveExceptions: excludeActiveExceptions ? true : null,
     };

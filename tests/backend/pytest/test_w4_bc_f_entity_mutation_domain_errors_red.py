@@ -21,13 +21,13 @@ def test_missing_permission_uses_authorization_domain_error():
 
 
 @pytest.mark.asyncio
-async def test_pending_delete_uses_conflict_domain_error(db_session):
+async def test_pending_delete_uses_conflict_domain_error(db_session, test_user):
     approval = ApprovalRequest(
         resource_type=ApprovalResourceType.RISK,
         resource_id=101,
         resource_name="Pending Delete Risk",
         action_type=ApprovalActionType.DELETE,
-        requested_by_id=1,
+        requested_by_id=test_user.id,
         reason="Already pending",
         status=ApprovalStatus.PENDING,
     )

@@ -26,7 +26,7 @@ describe('notificationPresentation', () => {
         const cases = [
             { notification: notification({ type: 'issue_assigned', resource_type: 'issue', resource_id: 77 }), path: '/issues/77', icon: 'bell' },
             { notification: notification({ type: 'kri_overdue', resource_type: 'vendor', resource_id: 9 }), path: '/vendors/9', icon: 'alert-circle' },
-            { notification: notification({ type: 'approval_pending', resource_type: 'approval', resource_id: 5 }), path: '/approvals', icon: 'clock' },
+            { notification: notification({ type: 'approval_pending', resource_type: 'approval', resource_id: 5 }), path: '/approvals?approvalId=5', icon: 'clock' },
             { notification: notification({ type: 'kri_near_breach', resource_type: 'unsupported', resource_id: 3 }), path: null, icon: 'alert-triangle' },
         ];
 

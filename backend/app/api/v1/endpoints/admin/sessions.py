@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import require_permission
@@ -23,11 +23,14 @@ router = APIRouter()
 async def get_active_sessions(
     db: AsyncSession = Depends(get_db),
     admin_user: User = Depends(require_platform_admin),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(500, ge=1, le=2000),
 ) -> list[ActiveSessionResponse]:
     """
     Get active refresh-token sessions (real server-side session view).
     Admin only.
     """
+    projections = await list_active_session_projections(db, skip=skip, limit=limit)
     return [
         ActiveSessionResponse(
             user_id=session.user_id,
@@ -40,7 +43,7 @@ async def get_active_sessions(
             last_login=session.last_login.isoformat() if session.last_login else None,
             active_sessions=session.active_sessions,
         )
-        for session in await list_active_session_projections(db)
+        for session in projections
     ]
 
 

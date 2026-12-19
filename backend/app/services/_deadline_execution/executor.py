@@ -62,6 +62,7 @@ async def execute_deadline_notification_plan(
         now=plan.now,
         not_before=plan.not_before,
         message_contains=plan.message_contains,
+        user_id=plan.user_id,
     ):
         return False
 

@@ -30,6 +30,7 @@ async def ensure_remaining_global_privileged_user(
         select(User.id)
         .join(Role)
         .where(Role.name.in_(ADMIN_PRIVILEGED_ROLES))
+        .where(Role.is_active.is_(True))
         .where(User.id != user.id)
         .where(User.access_scope == AccessScope.GLOBAL)
         .limit(1)
@@ -87,7 +88,13 @@ async def ensure_role_change_keeps_privileged_access(
         )
 
 
-def prepare_manual_activity_update(*, user: User, update_data: dict, settings: Settings) -> None:
+def prepare_manual_activity_update(
+    *,
+    user: User,
+    update_data: dict,
+    settings: Settings,
+    new_role: Role | None = None,
+) -> None:
     if "is_active" not in update_data:
         return
     active = update_data["is_active"]
@@ -97,6 +104,9 @@ def prepare_manual_activity_update(*, user: User, update_data: dict, settings: S
         raise AuthorizationError("Account requires operator restore reconciliation", code="RESTORE_QUARANTINED")
     if active and user.local_recovery_pending:
         raise AuthorizationError("Account cannot resume until recovery is completed", code="RECOVERY_PENDING")
+    effective_role = new_role or user.role
+    if active and (effective_role is None or not effective_role.is_active):
+        raise AuthorizationError("Account cannot resume while its assigned role is inactive", code="ROLE_INACTIVE")
     if active and not upstream_and_enrollment_allow_access(user, settings=settings):
         raise AuthorizationError("Account cannot resume until upstream eligibility and enrollment are satisfied")
     update_data["local_suspended"] = not active

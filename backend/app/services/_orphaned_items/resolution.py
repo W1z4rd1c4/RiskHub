@@ -3,9 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app.core._permissions.entity_scope_clauses import is_platform_only_admin
 from app.core.activity_logger import build_change_set, log_activity
 from app.core.datetime_utils import utc_now
 from app.core.exceptions import ConflictError, ValidationError
@@ -18,7 +20,7 @@ from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.orphaned_item import OrphanedItem
 from app.models.process import Process
 from app.models.risk import Risk
-from app.models.role import Role, RoleType
+from app.models.role import Role, RolePermission, RoleType
 from app.models.threat import Threat
 from app.models.user import User
 from app.models.vendor import Vendor
@@ -45,14 +47,26 @@ from app.services.transaction_boundary import commit_service_boundary
 
 from .governance import orphan_item_definition, orphan_resolution_requirements_projection
 from .logging import logger
-from .workflow import OrphanResolutionConflict, assert_orphan_still_matches_target_state
+from .workflow import (
+    OrphanResolutionConflict,
+    assert_orphan_still_matches_target_state,
+    is_kri_reporting_owner_orphan,
+)
 
 
 async def _get_fallback_owner_id(db: AsyncSession) -> int | None:
-    """Find a fallback owner (first admin) for headless items."""
-    from app.models.role import Role, RoleType
-
-    result = await db.execute(select(User.id).join(Role).where(Role.name == RoleType.ADMIN).limit(1))
+    """Find an active business fallback owner (CRO or Risk Manager) for headless items."""
+    result = await db.execute(
+        select(User.id)
+        .join(Role, Role.id == User.role_id)
+        .where(
+            User.is_active.is_(True),
+            Role.is_active.is_(True),
+            Role.name.in_([RoleType.CRO, RoleType.RISK_MANAGER]),
+        )
+        .order_by(case((Role.name == RoleType.CRO, 0), else_=1), User.id.asc())
+        .limit(1)
+    )
     return result.scalar_one_or_none()
 
 
@@ -62,6 +76,7 @@ class OrphanResolutionContext:
     new_owner: User | None
     target_risk: Risk | None
     target_department_id: int | None
+    is_kri_reporting_owner: bool = False
 
 
 async def validate_resolution_context(
@@ -87,12 +102,22 @@ async def validate_resolution_context(
 
     new_owner = None
     if new_owner_id is not None:
-        owner_result = await db.execute(select(User).where(User.id == new_owner_id))
+        owner_result = await db.execute(
+            select(User)
+            .options(
+                selectinload(User.role)
+                .selectinload(Role.permissions)
+                .selectinload(RolePermission.permission)
+            )
+            .where(User.id == new_owner_id)
+        )
         new_owner = owner_result.scalar_one_or_none()
         if not new_owner:
             raise ValueError(f"New owner {new_owner_id} not found")
         if not new_owner.is_active:
             raise ValueError(f"New owner {new_owner_id} is not active")
+        if orphan.item_type not in {"threat", "asset"} and is_platform_only_admin(new_owner):
+            raise ValueError("Platform admins cannot own business items")
 
     target_risk = None
     if target_risk_id is not None:
@@ -128,6 +153,35 @@ async def validate_resolution_context(
         return OrphanResolutionContext(orphan, new_owner, target_risk, target_department_id)
 
     if orphan.item_type == "kri":
+        kri = (
+            await db.execute(
+                select(KeyRiskIndicator)
+                .options(selectinload(KeyRiskIndicator.risk).selectinload(Risk.department))
+                .where(KeyRiskIndicator.id == orphan.item_id)
+            )
+        ).scalar_one_or_none()
+        previous_owner_active = await db.scalar(select(User.is_active).where(User.id == orphan.previous_owner_id))
+        is_reporting_owner = is_kri_reporting_owner_orphan(
+            orphan,
+            kri,
+            previous_owner_active=previous_owner_active,
+        )
+        kri_in_uncat = bool(
+            kri is not None
+            and kri.risk is not None
+            and kri.risk.department is not None
+            and kri.risk.department.code == "UNCAT"
+        )
+        if not is_reporting_owner and not kri_in_uncat and new_owner is not None and target_risk is None:
+            is_reporting_owner = True
+        if is_reporting_owner and not (kri_in_uncat and target_risk is not None):
+            if new_owner is None:
+                raise ValueError("new_owner_id is required to resolve orphaned KRI reporting owner")
+            if target_risk is not None or department_id is not None:
+                raise ValueError("KRI reporting owner reassignment does not accept department_id or target_risk_id")
+            if new_owner.role is not None and not new_owner.role.is_active:
+                raise ValueError(f"New owner {new_owner.id} does not have an active role")
+            return OrphanResolutionContext(orphan, new_owner, None, None, is_kri_reporting_owner=True)
         if target_risk is None:
             raise ValueError("target_risk_id is required to resolve orphaned KRIs")
         target_department_id = department_id if department_id is not None else target_risk.department_id
@@ -340,7 +394,7 @@ async def resolve_orphan(
         control.department_id = target_dept_id
 
         if target_risk is not None:
-            from app.models.risk import ControlRiskLink
+            from app.models.risk import ControlEffectiveness, ControlRiskLink
 
             link_res = await db.execute(
                 select(ControlRiskLink).where(
@@ -352,7 +406,7 @@ async def resolve_orphan(
                 link = ControlRiskLink(
                     control_id=control.id,
                     risk_id=target_risk.id,
-                    effectiveness="partially_effective",
+                    effectiveness=ControlEffectiveness.medium.value,
                 )
                 db.add(link)
                 control_changes = control_changes or {}
@@ -373,29 +427,57 @@ async def resolve_orphan(
 
     elif orphan.item_type == "kri":
         kri_result = await db.execute(
-            select(KeyRiskIndicator).where(KeyRiskIndicator.id == orphan.item_id).with_for_update()
+            select(KeyRiskIndicator)
+            .options(selectinload(KeyRiskIndicator.risk))
+            .where(KeyRiskIndicator.id == orphan.item_id)
+            .with_for_update()
         )
         kri = kri_result.scalar_one_or_none()
         if not kri:
             raise ValueError(f"KRI {orphan.item_id} no longer exists")
-        await assert_orphan_still_matches_target_state(db, orphan=orphan, target_entity=kri)
-        if target_risk is None:
-            raise ValueError("target_risk_id is required to resolve orphaned KRIs")
-        kri_changes = build_change_set(kri, {"risk_id": target_risk.id})
-        kri.risk_id = target_risk.id
-        await log_activity(
+        await assert_orphan_still_matches_target_state(
             db,
-            entity_type=ActivityEntityType.KRI,
-            entity_id=kri.id,
-            entity_name=kri.metric_name,
-            safe_entity_label=kri.metric_name,
-            action=ActivityAction.UPDATE,
-            actor=resolving_user,
-            department_id=target_dept_id,
-            changes=kri_changes,
-            description=f"Resolved orphaned KRI via governance workflow #{orphan.id}",
+            orphan=orphan,
+            target_entity=kri,
+            kri_reporting_owner=context.is_kri_reporting_owner,
         )
-        logger.info("Resolved KRI %s by linking to risk %s", kri.id, target_risk.id)
+        if context.is_kri_reporting_owner:
+            if new_owner_id is None:
+                raise ValueError("new_owner_id is required to resolve orphaned KRI reporting owner")
+            kri_changes = build_change_set(kri, {"reporting_owner_id": new_owner_id})
+            kri.reporting_owner_id = new_owner_id
+            kri_department_id = kri.risk.department_id if kri.risk is not None else None
+            await log_activity(
+                db,
+                entity_type=ActivityEntityType.KRI,
+                entity_id=kri.id,
+                entity_name=kri.metric_name,
+                safe_entity_label=kri.metric_name,
+                action=ActivityAction.UPDATE,
+                actor=resolving_user,
+                department_id=kri_department_id,
+                changes=kri_changes,
+                description=f"Resolved orphaned KRI reporting owner via governance workflow #{orphan.id}",
+            )
+            logger.info("Reassigned KRI %s reporting owner to user %s", kri.id, new_owner_id)
+        else:
+            if target_risk is None:
+                raise ValueError("target_risk_id is required to resolve orphaned KRIs")
+            kri_changes = build_change_set(kri, {"risk_id": target_risk.id})
+            kri.risk_id = target_risk.id
+            await log_activity(
+                db,
+                entity_type=ActivityEntityType.KRI,
+                entity_id=kri.id,
+                entity_name=kri.metric_name,
+                safe_entity_label=kri.metric_name,
+                action=ActivityAction.UPDATE,
+                actor=resolving_user,
+                department_id=target_dept_id,
+                changes=kri_changes,
+                description=f"Resolved orphaned KRI via governance workflow #{orphan.id}",
+            )
+            logger.info("Resolved KRI %s by linking to risk %s", kri.id, target_risk.id)
 
     elif orphan.item_type == "threat":
         threat = (
@@ -818,11 +900,21 @@ async def _submit_vendor_orphan_reassignment(
     )
     if vendor is None:
         raise ValueError(f"Vendor {preview.item_id} no longer exists")
-    new_owner = await db.scalar(
-        select(User).where(User.id == new_owner_id, User.is_active.is_(True))
-    )
+    new_owner = (
+        await db.execute(
+            select(User)
+            .options(
+                selectinload(User.role)
+                .selectinload(Role.permissions)
+                .selectinload(RolePermission.permission)
+            )
+            .where(User.id == new_owner_id, User.is_active.is_(True))
+        )
+    ).scalar_one_or_none()
     if new_owner is None:
         raise ValueError(f"New owner {new_owner_id} is not active")
+    if is_platform_only_admin(new_owner):
+        raise ValueError("Platform admins cannot own business Vendors")
     orphan = (
         await db.execute(
             select(OrphanedItem)
@@ -1175,10 +1267,20 @@ async def _resolve_vendor_orphan(
         raise ConflictError("Orphaned Vendor responsibility changed concurrently; retry")
 
     new_owner = (
-        await db.execute(select(User).where(User.id == new_owner_id, User.is_active.is_(True)))
+        await db.execute(
+            select(User)
+            .options(
+                selectinload(User.role)
+                .selectinload(Role.permissions)
+                .selectinload(RolePermission.permission)
+            )
+            .where(User.id == new_owner_id, User.is_active.is_(True))
+        )
     ).scalar_one_or_none()
     if new_owner is None:
         raise ValueError("Vendor owner must be an active user")
+    if is_platform_only_admin(new_owner):
+        raise ValueError("Platform admins cannot own business Vendors")
     await assert_orphan_still_matches_target_state(
         db,
         orphan=orphan,

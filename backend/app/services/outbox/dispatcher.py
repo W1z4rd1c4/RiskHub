@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import uuid4
 
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.datetime_utils import coerce_utc, utc_now
@@ -18,8 +21,55 @@ from app.services.outbox.store import OUTBOX_BATCH_SIZE, OutboxService
 
 logger = get_logger("outbox")
 
+_TRANSIENT_PG_SQLSTATES = frozenset({"40001", "40P01", "55P03", "57P01", "57P02", "57P03"})
 
-async def _record_dispatch_run_start(sessionmaker: async_sessionmaker[AsyncSession]) -> str:
+
+class _OutboxOwnershipLostError(Exception):
+    """Internal signal that another worker reclaimed the event before completion."""
+
+
+def _log_ownership_lost(
+    *,
+    event_id: str,
+    event_type: str,
+    idempotency_key: str | None,
+    lock_owner: str,
+    transition: str,
+) -> None:
+    logger.warning(
+        "outbox_event_ownership_lost",
+        outbox_event_id=event_id,
+        event_type=event_type,
+        idempotency_key=idempotency_key,
+        lock_owner=lock_owner,
+        transition=transition,
+    )
+
+
+def _is_transient_db_error(exc: BaseException) -> bool:
+    if isinstance(exc, (OperationalError, InterfaceError, SQLAlchemyTimeoutError, TimeoutError)):
+        return True
+    if isinstance(exc, DBAPIError):
+        if getattr(exc, "connection_invalidated", False):
+            return True
+        orig = getattr(exc, "orig", None)
+        if isinstance(orig, (TimeoutError, ConnectionError, OSError)):
+            return True
+        sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+        if isinstance(sqlstate, str) and (
+            sqlstate.startswith("08")
+            or sqlstate.startswith("53")
+            or sqlstate in _TRANSIENT_PG_SQLSTATES
+        ):
+            return True
+    return False
+
+
+async def _record_dispatch_run_start(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    *,
+    started_at: datetime | None = None,
+) -> str:
     async with sessionmaker() as session:
         async with session.begin():
             run = SchedulerJobRun(
@@ -28,7 +78,7 @@ async def _record_dispatch_run_start(sessionmaker: async_sessionmaker[AsyncSessi
                 status="running",
                 trigger_type="dispatch",
                 instance_id=runtime_state.process_instance_id,
-                started_at=utc_now(),
+                started_at=started_at or utc_now(),
             )
             session.add(run)
             await session.flush()
@@ -58,6 +108,30 @@ async def _record_dispatch_run_finish(
             run.error_message = error_message
 
 
+async def _record_dispatch_run_failed(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    *,
+    started_at: datetime,
+    error_message: str,
+) -> None:
+    finished_at = utc_now()
+    async with sessionmaker() as session:
+        async with session.begin():
+            run = SchedulerJobRun(
+                job_name="outbox_dispatch",
+                run_id=str(uuid4()),
+                status="failed",
+                trigger_type="dispatch",
+                instance_id=runtime_state.process_instance_id,
+                started_at=started_at,
+                finished_at=finished_at,
+                duration_ms=int((finished_at - started_at).total_seconds() * 1000),
+                error_message=error_message,
+            )
+            session.add(run)
+            await session.flush()
+
+
 async def dispatch_pending_outbox_events(
     sessionmaker: async_sessionmaker[AsyncSession],
     *,
@@ -65,7 +139,8 @@ async def dispatch_pending_outbox_events(
     lock_owner: str = "scheduler",
 ) -> int:
     """Claim a batch of outbox events and process them with isolated transactions."""
-    scheduler_run_id = await _record_dispatch_run_start(sessionmaker)
+    started_at = utc_now()
+    scheduler_run_id: str | None = None
     processed = 0
     try:
         async with sessionmaker() as claim_session:
@@ -73,11 +148,24 @@ async def dispatch_pending_outbox_events(
                 from app.services._local_auth.delivery import purge_expired_delivery_secrets
 
                 await purge_expired_delivery_secrets(claim_session)
+                exhausted_count = await OutboxService.dead_letter_exhausted_stale_events(claim_session)
                 claimed_ids = await OutboxService.claim_batch(
                     claim_session,
                     batch_size=batch_size,
                     lock_owner=lock_owner,
                 )
+
+        if exhausted_count:
+            logger.warning(
+                "outbox_stale_events_dead_lettered",
+                count=exhausted_count,
+                lock_owner=lock_owner,
+            )
+
+        if not claimed_ids:
+            return 0
+
+        scheduler_run_id = await _record_dispatch_run_start(sessionmaker, started_at=started_at)
 
         for event_id in claimed_ids:
             event_type = "unknown"
@@ -87,7 +175,7 @@ async def dispatch_pending_outbox_events(
                 async with sessionmaker() as session:
                     async with session.begin():
                         event = await session.get(OutboxEvent, event_id)
-                        if event is None or event.status != "processing":
+                        if event is None or event.status != "processing" or event.locked_by != lock_owner:
                             continue
 
                         event_type = event.event_type
@@ -95,32 +183,77 @@ async def dispatch_pending_outbox_events(
                         payload_model = get_outbox_payload_model(event.event_type)
                         handler = OUTBOX_EVENT_HANDLERS.get(event.event_type)
                         if payload_model is None or handler is None:
-                            await OutboxService.mark_dead_letter(
+                            owned = await OutboxService.mark_dead_letter(
                                 session,
                                 event_id,
                                 error_message=f"Unknown outbox event type: {event.event_type}",
+                                lock_owner=lock_owner,
                             )
+                            if not owned:
+                                _log_ownership_lost(
+                                    event_id=event_id,
+                                    event_type=event_type,
+                                    idempotency_key=idempotency_key,
+                                    lock_owner=lock_owner,
+                                    transition="mark_dead_letter",
+                                )
                             continue
 
                         try:
                             payload = payload_model.model_validate(event.payload)
                         except ValidationError as exc:
-                            await OutboxService.mark_dead_letter(
+                            owned = await OutboxService.mark_dead_letter(
                                 session,
                                 event_id,
                                 error_message=f"Invalid outbox payload for {event.event_type}: {exc}",
+                                lock_owner=lock_owner,
                             )
+                            if not owned:
+                                _log_ownership_lost(
+                                    event_id=event_id,
+                                    event_type=event_type,
+                                    idempotency_key=idempotency_key,
+                                    lock_owner=lock_owner,
+                                    transition="mark_dead_letter",
+                                )
                             continue
 
                         await handler(session, payload)
-                        await OutboxService.mark_succeeded(session, event_id)
+                        owned = await OutboxService.mark_succeeded(
+                            session,
+                            event_id,
+                            lock_owner=lock_owner,
+                        )
+                        if not owned:
+                            raise _OutboxOwnershipLostError(event_id)
                         event_succeeded = True
                 if event_succeeded:
                     processed += 1
+            except _OutboxOwnershipLostError:
+                _log_ownership_lost(
+                    event_id=event_id,
+                    event_type=event_type,
+                    idempotency_key=idempotency_key,
+                    lock_owner=lock_owner,
+                    transition="mark_succeeded",
+                )
             except RetryableOutboxError as exc:
                 async with sessionmaker() as retry_session:
                     async with retry_session.begin():
-                        await OutboxService.mark_retry(retry_session, event_id, error_message=str(exc))
+                        owned = await OutboxService.mark_retry(
+                            retry_session,
+                            event_id,
+                            error_message=str(exc),
+                            lock_owner=lock_owner,
+                        )
+                if not owned:
+                    _log_ownership_lost(
+                        event_id=event_id,
+                        event_type=event_type,
+                        idempotency_key=idempotency_key,
+                        lock_owner=lock_owner,
+                        transition="mark_retry",
+                    )
                 logger.exception(
                     "outbox_event_failed",
                     error_category="retryable_handler_execution",
@@ -132,11 +265,20 @@ async def dispatch_pending_outbox_events(
             except FatalOutboxError as exc:
                 async with sessionmaker() as dead_letter_session:
                     async with dead_letter_session.begin():
-                        await OutboxService.mark_dead_letter(
+                        owned = await OutboxService.mark_dead_letter(
                             dead_letter_session,
                             event_id,
                             error_message=str(exc),
+                            lock_owner=lock_owner,
                         )
+                if not owned:
+                    _log_ownership_lost(
+                        event_id=event_id,
+                        event_type=event_type,
+                        idempotency_key=idempotency_key,
+                        lock_owner=lock_owner,
+                        transition="mark_dead_letter",
+                    )
                 logger.exception(
                     "outbox_event_failed",
                     error_category="fatal_handler_execution",
@@ -146,28 +288,73 @@ async def dispatch_pending_outbox_events(
                     error_message=str(exc),
                 )
             except Exception as exc:
-                async with sessionmaker() as dead_letter_session:
-                    async with dead_letter_session.begin():
-                        await OutboxService.mark_dead_letter(
-                            dead_letter_session,
-                            event_id,
-                            error_message=str(exc),
+                if _is_transient_db_error(exc):
+                    async with sessionmaker() as retry_session:
+                        async with retry_session.begin():
+                            owned = await OutboxService.mark_retry(
+                                retry_session,
+                                event_id,
+                                error_message=str(exc),
+                                lock_owner=lock_owner,
+                            )
+                    if not owned:
+                        _log_ownership_lost(
+                            event_id=event_id,
+                            event_type=event_type,
+                            idempotency_key=idempotency_key,
+                            lock_owner=lock_owner,
+                            transition="mark_retry",
                         )
-                logger.exception(
-                    "outbox_event_failed",
-                    error_category="unclassified_handler_execution",
-                    outbox_event_id=event_id,
-                    event_type=event_type,
-                    idempotency_key=idempotency_key,
-                    error_message=str(exc),
-                )
+                    logger.exception(
+                        "outbox_event_failed",
+                        error_category="transient_database_error",
+                        outbox_event_id=event_id,
+                        event_type=event_type,
+                        idempotency_key=idempotency_key,
+                        error_message=str(exc),
+                    )
+                else:
+                    async with sessionmaker() as dead_letter_session:
+                        async with dead_letter_session.begin():
+                            owned = await OutboxService.mark_dead_letter(
+                                dead_letter_session,
+                                event_id,
+                                error_message=str(exc),
+                                lock_owner=lock_owner,
+                            )
+                    if not owned:
+                        _log_ownership_lost(
+                            event_id=event_id,
+                            event_type=event_type,
+                            idempotency_key=idempotency_key,
+                            lock_owner=lock_owner,
+                            transition="mark_dead_letter",
+                        )
+                    logger.exception(
+                        "outbox_event_failed",
+                        error_category="unclassified_handler_execution",
+                        outbox_event_id=event_id,
+                        event_type=event_type,
+                        idempotency_key=idempotency_key,
+                        error_message=str(exc),
+                    )
     except Exception as exc:
-        await _record_dispatch_run_finish(
-            sessionmaker,
-            scheduler_run_id=scheduler_run_id,
-            status="failed",
-            error_message=str(exc)[:1024],
-        )
+        try:
+            if scheduler_run_id is not None:
+                await _record_dispatch_run_finish(
+                    sessionmaker,
+                    scheduler_run_id=scheduler_run_id,
+                    status="failed",
+                    error_message=str(exc)[:1024],
+                )
+            else:
+                await _record_dispatch_run_failed(
+                    sessionmaker,
+                    started_at=started_at,
+                    error_message=str(exc)[:1024],
+                )
+        except Exception:
+            logger.exception("outbox_dispatch_run_failure_record_failed", error_message=str(exc)[:1024])
         raise
 
     await _record_dispatch_run_finish(

@@ -11,7 +11,7 @@ from app.core.identity_field_ownership import identity_field_owners
 from app.core.local_session import native_identity_selected
 from app.core.security import get_password_hash, verify_password
 from app.core.user_query_options import user_selectinload_options
-from app.models import User
+from app.models import Role, User
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.schemas import UserCreate, UserUpdate
 from app.services._access_workflow import authorize_access_update_fields
@@ -59,6 +59,17 @@ async def create_user_profile(
     if result.scalar_one_or_none():
         raise ValidationError("Email already registered")
 
+    role = (await db.execute(select(Role).where(Role.id == user_data.role_id))).scalar_one_or_none()
+    if role is None:
+        raise ValidationError("Invalid role_id")
+    if not role.is_active:
+        raise ValidationError("Cannot assign an inactive role")
+
+    try:
+        hashed_password = get_password_hash(user_data.password)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+
     new_user = User(
         email=user_data.email,
         name=user_data.name,
@@ -67,7 +78,7 @@ async def create_user_profile(
         manager_id=user_data.manager_id,
         is_active=user_data.is_active,
         local_suspended=not user_data.is_active,
-        hashed_password=get_password_hash(user_data.password),
+        hashed_password=hashed_password,
     )
 
     if new_user.manager_id is not None:
@@ -123,7 +134,10 @@ async def update_user_profile(
         verified_credential = (snapshot.hashed_password, snapshot.token_version)
         unchanged = bool(snapshot.hashed_password) and verify_password(user_data.password, snapshot.hashed_password)
         if not unchanged:
-            password_hash = get_password_hash(user_data.password)
+            try:
+                password_hash = get_password_hash(user_data.password)
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
     user = await lock_identity_transition(db, user_id=user_id, actor=current_user, settings=settings)
     if verified_credential is not None and verified_credential != (user.hashed_password, user.token_version):
         raise ConflictError("Account authority changed during password verification; retry with current state")
@@ -166,7 +180,7 @@ async def update_user_profile(
             new_role=new_role,
         )
 
-    prepare_manual_activity_update(user=user, update_data=update_data, settings=settings)
+    prepare_manual_activity_update(user=user, update_data=update_data, settings=settings, new_role=new_role)
     await ensure_platform_admin_survives(db, user=user, update_data=update_data, settings=settings)
     if new_role is not None:
         await ensure_role_change_keeps_privileged_access(
@@ -209,6 +223,8 @@ async def update_user_profile(
     changes = build_change_set(user, update_data, extra_changes=extra_changes)
     for field, value in update_data.items():
         setattr(user, field, value)
+    if new_role is not None:
+        user.role = new_role
 
     return await log_user_update_and_commit(
         db=db,

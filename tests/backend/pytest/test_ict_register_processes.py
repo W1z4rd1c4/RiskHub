@@ -63,6 +63,7 @@ from app.services._governed_mutations.process_identity import (
 )
 from app.services.outbox.handlers import approvals as approval_handlers
 from app.services.outbox.payloads import ApprovalRequestCreatedPayload
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 _ACCOUNTABILITY: dict[str, int] = {}
 
@@ -125,13 +126,9 @@ async def test_user_seeded_risk_manager(db_session: AsyncSession) -> User:
     db_session.add(role)
     await db_session.commit()
 
-    permissions = []
     for key in sorted(expand_permission_keys(RBAC_ROLE_PERMISSIONS["risk_manager"])):
         resource, action = key.split(":", maxsplit=1)
-        permissions.append(Permission(resource=resource, action=action, description=key))
-    db_session.add_all(permissions)
-    await db_session.commit()
-    db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
+        await grant_role_permission(db_session, role, resource, action, description=key)
     await db_session.commit()
 
     user = User(
@@ -1269,18 +1266,14 @@ async def test_excluded_global_approval_writer_cannot_bypass_governed_process_po
         display_name="Excluded Global Approver",
         description="Global approval authority outside the fixed Process roles",
     )
-    approval_permission = Permission(
-        resource="approvals",
-        action="write",
-        description="Resolve approvals",
-    )
-    db_session.add_all([excluded_role, approval_permission])
+    db_session.add(excluded_role)
     await db_session.flush()
-    db_session.add(
-        RolePermission(
-            role_id=excluded_role.id,
-            permission_id=approval_permission.id,
-        )
+    await grant_role_permission(
+        db_session,
+        excluded_role,
+        "approvals",
+        "write",
+        description="Resolve approvals",
     )
     excluded_user = User(
         name="Excluded Global Approver",
@@ -1515,18 +1508,14 @@ async def test_in_scope_configured_reviewer_can_resolve_governed_process(
         display_name="Excluded History Writer",
         description="Global approval writer outside the snapshotted role",
     )
-    approval_permission = Permission(
-        resource="approvals",
-        action="write",
-        description="Resolve approvals",
-    )
-    db_session.add_all([excluded_role, approval_permission])
+    db_session.add(excluded_role)
     await db_session.flush()
-    db_session.add(
-        RolePermission(
-            role_id=excluded_role.id,
-            permission_id=approval_permission.id,
-        )
+    await grant_role_permission(
+        db_session,
+        excluded_role,
+        "approvals",
+        "write",
+        description="Resolve approvals",
     )
     excluded_user = User(
         name="Excluded History Writer",

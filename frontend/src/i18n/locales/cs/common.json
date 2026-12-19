@@ -382,7 +382,9 @@
     "all_caught_up": "Vše přečteno!",
     "nothing_to_show": "Zatím nic k zobrazení",
     "no_history_available": "Žádná historie není k dispozici",
-    "unknown_group": "Neznámá skupina"
+    "unknown_group": "Neznámá skupina",
+    "no_evidence_sources": "Žádné zdroje důkazů nejsou k dispozici",
+    "no_evidence_sources_desc": "Vaše aktuální role nemá přístup k žádným zdrojům důkazů ani reportů na této stránce."
   },
   "access": {
     "checking": "Ověřování přístupu…",
@@ -697,6 +699,11 @@
     "unknown_threat": "Neznámá hrozba",
     "unknown_contract": "Neznámá smlouva",
     "unknown_sub_outsourcing": "Neznámý subdodavatel",
+    "unknown_email": "Neznámý e-mail",
+    "unknown_role": "Neznámá role",
+    "unknown_kri": "Neznámé KRI",
+    "unknown_item": "Neznámá položka",
+    "unknown_named": "Neznámá položka ({{entity}})",
     "uncategorized": "Bez kategorie"
   },
   "audit": {

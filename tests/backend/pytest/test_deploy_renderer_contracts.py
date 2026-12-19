@@ -19,6 +19,9 @@ from tests.backend.pytest._credential_fixtures import TEST_SIGNING_KEY, private_
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RENDERER = REPO_ROOT / "scripts" / "deploy" / "lib" / "render.py"
 DEFAULT_DOCKER_NETWORK_SUBNET = "172.31.255.0/24"
+DEFAULT_DOCKER_GATEWAY_IP_CIDR = "172.31.255.1/32"
+DEFAULT_DOCKER_FRONTEND_STATIC_IP = "172.31.255.254"
+DEFAULT_DOCKER_FRONTEND_IP_CIDR = f"{DEFAULT_DOCKER_FRONTEND_STATIC_IP}/32"
 
 # R3-CI-1: the release audits run this suite as an unprivileged runner; a root run
 # must refuse in-place writes to protected fixture files the same way.
@@ -169,9 +172,11 @@ def test_renderer_derives_public_url_hosts_and_target_specific_redis_urls_withou
         assert docker_backend["ALLOWED_HOSTS"] == '["riskhub.example.com"]'
         assert (
             docker_backend["TRUSTED_PROXIES"]
-            == f'["127.0.0.1", "::1", "{DEFAULT_DOCKER_NETWORK_SUBNET}"]'
+            == f'["127.0.0.1", "::1", "{DEFAULT_DOCKER_GATEWAY_IP_CIDR}", "{DEFAULT_DOCKER_FRONTEND_IP_CIDR}"]'
         )
         assert docker_backend["DOCKER_NETWORK_SUBNET"] == DEFAULT_DOCKER_NETWORK_SUBNET
+        docker_frontend = _parse_env(docker_out / "frontend.env")
+        assert docker_frontend["FRONTEND_STATIC_IP"] == DEFAULT_DOCKER_FRONTEND_STATIC_IP
         assert linux_backend["TRUSTED_PROXIES"] == '["127.0.0.1", "::1"]'
         assert docker_backend["REFRESH_TOKEN_MIGRATION_GRACE"] == "false"
         assert linux_backend["REFRESH_TOKEN_MIGRATION_GRACE"] == "false"
@@ -773,7 +778,7 @@ def test_renderer_metadata_env_round_trips_shell_safe_values_for_paths_with_spac
         assert metadata["ALLOWED_HOSTS_JSON"] == '["riskhub.example.com"]'
         assert (
             metadata["TRUSTED_PROXIES_JSON"]
-            == f'["127.0.0.1", "::1", "{DEFAULT_DOCKER_NETWORK_SUBNET}"]'
+            == f'["127.0.0.1", "::1", "{DEFAULT_DOCKER_GATEWAY_IP_CIDR}", "{DEFAULT_DOCKER_FRONTEND_IP_CIDR}"]'
         )
         assert metadata["DOCKER_NETWORK_SUBNET"] == DEFAULT_DOCKER_NETWORK_SUBNET
         assert metadata["REDIS_URL_FILE"] == str(runtime_dir / "redis_url")

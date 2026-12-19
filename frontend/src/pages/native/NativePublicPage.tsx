@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
 import { nativeAuthApi } from '@/services/nativeAuthApi';
-import { useSessionSnapshot } from '@/services/session';
 import { resolveNativeRoute } from '@/routing/public';
 import { useAuthConfigLoader } from '@/pages/login/useAuthConfigLoader';
 import type { FactorSetupResponse, LocalAuthChallenge } from '@/types/localAuth.generated';
@@ -19,7 +18,6 @@ export default function NativePublicPage() {
     const { t } = useTranslation('auth');
     const location = useLocation();
     const navigate = useNavigate();
-    const session = useSessionSnapshot();
     const [grant, setGrant] = useFragmentCredential();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -29,7 +27,10 @@ export default function NativePublicPage() {
     const [challenge, setChallenge] = useState<LocalAuthChallenge | FactorSetupResponse | null>(null);
     const [finished, setFinished] = useState<'accepted' | 'completed' | null>(null);
     const [uncertain, setUncertain] = useState(false);
-    const action = useNativeAction(() => { setPassword(''); setNewPassword(''); setGrant(''); setVerifiedGrant(''); });
+    const action = useNativeAction(
+        () => { setPassword(''); setNewPassword(''); setGrant(''); setVerifiedGrant(''); },
+        { preserveInitialSignIn: true },
+    );
     const config = useAuthConfigLoader({ unavailableServiceMessage: t('native.errors.unavailable'), unavailableConfigMessage: t('native.errors.unavailable') });
     const routeKey = resolveNativeRoute(location.pathname)?.key;
     const enrollment = routeKey === 'native-enroll';
@@ -73,7 +74,7 @@ export default function NativePublicPage() {
         });
     };
     if (challenge) return <NativeFactor challenge={challenge} mode={recovery ? 'recovery' : 'enrollment'}
-        token={session.token ?? undefined} onDone={leave} onCancel={(reason) => {
+        onDone={leave} onCancel={(reason) => {
             if (!reason) { leave(); return; }
             setChallenge(null); setGrant(''); setVerifiedGrant(''); setUncertain(true);
             action.clearSession(); action.setError(reason);

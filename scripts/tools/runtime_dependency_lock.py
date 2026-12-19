@@ -325,16 +325,14 @@ def verify(directory: Path) -> None:
 def candidate_dockerfile(directory: Path, output: Path) -> None:
     validate(directory)
     text = (BACKEND / "Dockerfile").read_text()
-    start = text.index("FROM builder-base AS builder-runtime\n")
+    start = text.index("FROM builder-pip AS builder-runtime\n")
     end = text.index("# =============================================================================\n# Stage 2", start)
     blocks = []
     for lane in INPUTS:
         blocks.append(
-            f"FROM builder-base AS builder-{lane}\n\n"
-            f"COPY {LOCK_RELATIVE}/requirements-pip.lock ./requirements-pip.lock\n"
+            f"FROM builder-pip AS builder-{lane}\n\n"
             f"COPY {LOCK_RELATIVE}/requirements-{lane}.lock ./requirements-{lane}.lock\n"
-            "RUN python -m pip install --force-reinstall --no-cache-dir --require-hashes --only-binary=:all: -r requirements-pip.lock && \\\n"
-            f"    python -m pip install --force-reinstall --no-cache-dir --user --require-hashes --only-binary=:all: -r requirements-{lane}.lock && \\\n"
+            f"RUN python -m pip install --force-reinstall --no-cache-dir --user --require-hashes --only-binary=:all: -r requirements-{lane}.lock && \\\n"
             "    python -m pip check\n\n"
         )
     output.write_text(text[:start] + "".join(blocks) + text[end:])

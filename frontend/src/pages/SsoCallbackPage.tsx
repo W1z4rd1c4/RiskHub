@@ -20,6 +20,7 @@ export default function SsoCallbackPage() {
         const run = async () => {
             try {
                 const result = await entraAuth.handleRedirect();
+                if (cancelled) return;
                 const idToken = result?.idToken;
                 if (!idToken) {
                     void navigate('/login', { replace: true });
@@ -31,6 +32,7 @@ export default function SsoCallbackPage() {
                 }
 
                 const tokenResponse = await authApi.ssoExchange(idToken, result.state);
+                if (cancelled) return;
                 clearExplicitLogoutSuppressed();
                 const target = applyAuthenticatedSession(tokenResponse);
                 void navigate(target, { replace: true });

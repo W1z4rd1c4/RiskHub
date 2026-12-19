@@ -10,7 +10,6 @@ Business/service-layer logic for `_deadline_execution`.
 - `__pycache__/`
 - `contracts.py`
 - `executor.py`
-- `lifecycle.py`
 - `plans.py`
 - `results.py`
 

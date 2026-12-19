@@ -66,6 +66,11 @@ export interface NotificationPreferences {
     questionnaire_overdue: boolean;
     questionnaire_submitted: boolean;
     questionnaire_clarification_requested: boolean;
+    issue_assigned: boolean;
+    issue_due_soon: boolean;
+    issue_overdue: boolean;
+    issue_exception_requested: boolean;
+    issue_exception_approved: boolean;
 }
 
 export type NotificationPreferencesUpdate = Partial<NotificationPreferences>;

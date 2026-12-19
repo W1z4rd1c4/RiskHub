@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import AsyncIterator
@@ -12,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.activity_logger import log_activity
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError, AuthorizationError
+from app.core.identity_policy import has_active_role
 from app.core.local_session import native_identity_selected
 from app.core.password_policy import KDF_SLOTS_PER_PROCESS
 from app.core.production_contract import LOCAL_KDF_MEMORY_MIB, resolve_identity_profile
@@ -47,6 +50,59 @@ class NativeContext:
     public_url: str
 
 
+_KEYRING_CACHE_MAX_BYTES = 65536
+_KEYRING_CACHE_MAX_ENTRIES = 8
+_KEYRING_CACHE: dict[tuple[str, int, int, int, int, int, int], LocalKeyring] = {}
+
+
+def clear_keyring_cache() -> None:
+    """Clear the process-local parsed native keyring cache."""
+    _KEYRING_CACHE.clear()
+
+
+def _evict_keyring_path(abspath: str) -> None:
+    for existing_key in [key for key in _KEYRING_CACHE if key[0] == abspath]:
+        _KEYRING_CACHE.pop(existing_key, None)
+
+
+def load_cached_keyring(path: str | None) -> LocalKeyring:
+    """Load LocalKeyring while caching by immutable stat metadata (never following symlinks)."""
+    if not path:
+        raise unavailable()
+    abspath = os.path.abspath(path)
+    try:
+        info = os.lstat(path)
+    except OSError:
+        _evict_keyring_path(abspath)
+        raise unavailable() from None
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_mode & 0o077
+        or info.st_size <= 0
+        or info.st_size > _KEYRING_CACHE_MAX_BYTES
+    ):
+        _evict_keyring_path(abspath)
+        raise unavailable()
+    cache_key = (
+        abspath,
+        info.st_dev,
+        info.st_ino,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+        info.st_size,
+        info.st_mode,
+    )
+    cached = _KEYRING_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    _evict_keyring_path(abspath)
+    loaded = LocalKeyring.load(path)
+    if len(_KEYRING_CACHE) >= _KEYRING_CACHE_MAX_ENTRIES:
+        _KEYRING_CACHE.clear()
+    _KEYRING_CACHE[cache_key] = loaded
+    return loaded
+
+
 async def build_context(db: AsyncSession, *, settings: Settings, redis, source: str) -> NativeContext:
     require_native_identity(settings)
     try:
@@ -72,7 +128,7 @@ async def build_context(db: AsyncSession, *, settings: Settings, redis, source: 
             > settings.local_kdf_memory_budget_mib
         ):
             raise ValueError("KDF memory allowance is below the configured worker envelope")
-        keys = LocalKeyring.load(settings.local_auth_keyring_file)
+        keys = load_cached_keyring(settings.local_auth_keyring_file)
         return NativeContext(
             settings, binding.installation_id, keys, NativeRateLimiter(redis, binding.installation_id), source, origin
         )
@@ -87,6 +143,7 @@ def local_user_ready(user: User, *, enrollment: bool = False) -> bool:
         or user.local_suspended
         or user.local_recovery_pending
         or user.local_email_verified_at is None
+        or not has_active_role(user)
     ):
         return False
     if enrollment:

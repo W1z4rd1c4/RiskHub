@@ -52,6 +52,13 @@ async def _apply_delete_side_effects(
         risk = risk_result.scalar_one_or_none()
         if not risk:
             return missing_resource_auto_rejection(approval, resource_label="Risk", logger=logger)
+        if risk.is_archived:
+            logger.warning(
+                "Approval #%s: Risk %s is already archived; auto-rejecting delete",
+                approval.id,
+                approval.resource_id,
+            )
+            return SideEffectResult.auto_rejected("Risk was already archived before approval could be applied.")
         stale_result = await _reject_if_stale_delete_context(db, approval)
         if stale_result is not None:
             return stale_result
@@ -70,6 +77,13 @@ async def _apply_delete_side_effects(
         control = control_result.scalar_one_or_none()
         if not control:
             return missing_resource_auto_rejection(approval, resource_label="Control", logger=logger)
+        if control.is_archived:
+            logger.warning(
+                "Approval #%s: Control %s is already archived; auto-rejecting delete",
+                approval.id,
+                approval.resource_id,
+            )
+            return SideEffectResult.auto_rejected("Control was already archived before approval could be applied.")
         stale_result = await _reject_if_stale_delete_context(db, approval)
         if stale_result is not None:
             return stale_result
@@ -93,6 +107,13 @@ async def _apply_delete_side_effects(
         kri = kri_result.scalar_one_or_none()
         if not kri:
             return missing_resource_auto_rejection(approval, resource_label="KRI", logger=logger)
+        if kri.is_archived:
+            logger.warning(
+                "Approval #%s: KRI %s is already archived; auto-rejecting delete",
+                approval.id,
+                approval.resource_id,
+            )
+            return SideEffectResult.auto_rejected("KRI was already archived before approval could be applied.")
         stale_result = await _reject_if_stale_delete_context(db, approval)
         if stale_result is not None:
             return stale_result

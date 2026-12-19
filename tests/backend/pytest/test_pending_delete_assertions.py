@@ -13,14 +13,19 @@ from app.services._entity_mutation_lifecycle.policy import (
 )
 
 
-async def _add_delete_approval(db_session, *, status: ApprovalStatus = ApprovalStatus.PENDING) -> None:
+async def _add_delete_approval(
+    db_session,
+    *,
+    requested_by_id: int,
+    status: ApprovalStatus = ApprovalStatus.PENDING,
+) -> None:
     db_session.add(
         ApprovalRequest(
             resource_type=ApprovalResourceType.RISK,
             resource_id=701,
             resource_name="Pending Delete Assertion Risk",
             action_type=ApprovalActionType.DELETE,
-            requested_by_id=1,
+            requested_by_id=requested_by_id,
             reason="Already pending",
             status=status,
         )
@@ -38,8 +43,8 @@ def test_pending_delete_assertions_share_one_query_helper() -> None:
 
 
 @pytest.mark.asyncio
-async def test_pending_delete_update_assertion_keeps_conflict_contract(db_session) -> None:
-    await _add_delete_approval(db_session)
+async def test_pending_delete_update_assertion_keeps_conflict_contract(db_session, test_user) -> None:
+    await _add_delete_approval(db_session, requested_by_id=test_user.id)
 
     with pytest.raises(ConflictError) as exc_info:
         await assert_no_pending_delete(
@@ -53,8 +58,8 @@ async def test_pending_delete_update_assertion_keeps_conflict_contract(db_sessio
 
 
 @pytest.mark.asyncio
-async def test_pending_delete_archive_assertion_keeps_validation_contract(db_session) -> None:
-    await _add_delete_approval(db_session)
+async def test_pending_delete_archive_assertion_keeps_validation_contract(db_session, test_user) -> None:
+    await _add_delete_approval(db_session, requested_by_id=test_user.id)
 
     with pytest.raises(ValidationError) as exc_info:
         await assert_no_existing_pending_delete_request(
@@ -69,8 +74,12 @@ async def test_pending_delete_archive_assertion_keeps_validation_contract(db_ses
 
 @pytest.mark.parametrize("status", [ApprovalStatus.APPROVED, ApprovalStatus.REJECTED, ApprovalStatus.CANCELLED])
 @pytest.mark.asyncio
-async def test_terminal_delete_approvals_do_not_block_active_entities(db_session, status: ApprovalStatus) -> None:
-    await _add_delete_approval(db_session, status=status)
+async def test_terminal_delete_approvals_do_not_block_active_entities(
+    db_session,
+    test_user,
+    status: ApprovalStatus,
+) -> None:
+    await _add_delete_approval(db_session, requested_by_id=test_user.id, status=status)
 
     await assert_no_pending_delete(
         db_session,

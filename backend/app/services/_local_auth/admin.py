@@ -27,6 +27,20 @@ async def admin_reset(db: AsyncSession, ctx: NativeContext, actor: User, *, user
     await request_password_reset(db, ctx, email=target.email, actor=actor, reason=reason)
 
 
+_DELIVERY_STATUS_MAP: dict[str, str] = {
+    "pending": "pending",
+    "sent": "sent",
+    "failed": "failed",
+    "expired": "expired",
+    "cancelled": "cancelled",
+    "bootstrap_pending": "pending",
+    "bootstrap_delivered": "sent",
+    "completed": "sent",
+    "aborted": "cancelled",
+    "superseded": "cancelled",
+}
+
+
 async def identity_status(db: AsyncSession, ctx: NativeContext, actor: User, *, user_id: int) -> dict:
     authorize(actor)
     user = await db.get(User, user_id)
@@ -42,9 +56,9 @@ async def identity_status(db: AsyncSession, ctx: NativeContext, actor: User, *, 
     ).scalar_one_or_none()
     status = None
     if delivery is not None:
-        status = delivery.status
+        status = _DELIVERY_STATUS_MAP.get(delivery.status, "failed")
         grant = await db.get(LocalAuthGrant, delivery.grant_id) if delivery.grant_id else None
-        if grant and (grant.revoked_at or grant.token_version != user.token_version):
+        if grant and (grant.revoked_at or (grant.consumed_at is None and grant.token_version != user.token_version)):
             status = "cancelled"
         elif (
             grant
@@ -53,7 +67,12 @@ async def identity_status(db: AsyncSession, ctx: NativeContext, actor: User, *, 
             and grant_expires <= utc_now()
         ):
             status = "expired"
-        elif (expires := coerce_utc(delivery.expires_at)) is not None and expires <= utc_now() and not delivery.sent_at:
+        elif (
+            status == "pending"
+            and (expires := coerce_utc(delivery.expires_at)) is not None
+            and expires <= utc_now()
+            and not delivery.sent_at
+        ):
             status = "expired"
         elif status == "pending":
             event = (

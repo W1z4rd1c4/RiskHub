@@ -3,7 +3,8 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Department, Permission, Role, RolePermission, User, Vendor
+from app.models import Department, Role, User, Vendor
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest.mark.asyncio
@@ -16,12 +17,7 @@ async def test_dashboard_summary_vendor_metrics_scoped_by_department(
     test_user_cro: User,
 ):
     role = (await db_session.execute(select(Role).where(Role.id == test_user_department_head.role_id))).scalar_one()
-    perm = Permission(resource="vendors", action="read", description="Read vendors")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "vendors", "read", description="Read vendors", commit=True)
     db_session.expire(role, ["permissions"])
 
     dept2 = Department(name="Dept 2", code="D2", description="Second department")
@@ -143,12 +139,7 @@ async def test_committee_summary_critical_vendors_uses_actor_visible_vendor_scop
     test_user_department_head: User,
 ):
     role = (await db_session.execute(select(Role).where(Role.id == test_user_department_head.role_id))).scalar_one()
-    perm = Permission(resource="vendors", action="read", description="Read vendors")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "vendors", "read", description="Read vendors", commit=True)
     db_session.expire(role, ["permissions"])
 
     other_dept = Department(name="Vendor Committee Other", code="VCOM", description="Other")

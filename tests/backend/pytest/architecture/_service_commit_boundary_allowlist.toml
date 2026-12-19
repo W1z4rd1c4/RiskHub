@@ -1,43 +1,75 @@
+schema_version = 1
+kind = "temporary_exceptions"
+decision = "ADR-002"
+
+[[allow]]
+file = "backend/app/core/scheduler_ownership.py"
+owner = "RiskHub Maintainer"
+rationale = "Scheduler runtime stop-state persistence (1 raw commit); migrate to transaction boundary with scheduler ownership tests."
+expires_at = "2027-06-30"
+
+[[allow]]
+file = "backend/app/core/scheduler_tracking.py"
+owner = "RiskHub Maintainer"
+rationale = "Scheduler job-run start/finish tracking (3 raw commits); migrate to transaction boundary with scheduler tracking tests."
+expires_at = "2027-06-30"
+
 [[allow]]
 file = "backend/app/services/_deadline_execution/executor.py"
+owner = "RiskHub Maintainer"
 rationale = "Deferred deadline execution workflow; migrate with deadline behavior tests."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_kri_history/governance.py"
+owner = "RiskHub Maintainer"
 rationale = "Approval-sensitive KRI governance workflow; migrate with KRI approval tests."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_kri_history/direct_application.py"
+owner = "RiskHub Maintainer"
 rationale = "KRI history direct application has transaction-sensitive outbox work; migrate separately."
-
-[[allow]]
-file = "backend/app/services/ad_deprovision_service.py"
-rationale = "External identity deprovision workflow; migrate with integration/failure-path tests."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_vendor_links/workflow.py"
+owner = "RiskHub Maintainer"
 rationale = "Vendor link multi-step workflow has with-commit/no-commit variants."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_approval_execution/resolution.py"
+owner = "RiskHub Maintainer"
 rationale = "High-risk approval execution boundary; migrate after approval execution tests."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_risk_questionnaires/lifecycle.py"
+owner = "RiskHub Maintainer"
 rationale = "Questionnaire lifecycle contains multiple public mutation boundaries."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_issue_workflow/execution.py"
+owner = "RiskHub Maintainer"
 rationale = "Issue workflow has several mutation paths requiring local tests."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_auth_session/sso_identity.py"
+owner = "RiskHub Maintainer"
 rationale = "Legacy auth-session persistence path; retained until auth workflow consolidation."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_entity_mutation_lifecycle/direct_apply.py"
+owner = "RiskHub Maintainer"
 rationale = "Entity mutation lifecycle direct-apply paths need archive/update parity tests."
+expires_at = "2027-06-30"
 
 [[allow]]
 file = "backend/app/services/_entity_mutation_lifecycle/archive_plans.py"
+owner = "RiskHub Maintainer"
 rationale = "Archive plan commit handling is approval-sensitive and remains separately tracked."
+expires_at = "2027-06-30"

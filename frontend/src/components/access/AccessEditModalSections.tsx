@@ -166,7 +166,6 @@ export function AccessEditFooter({
     isSubmitting,
     isInitialized,
     errorKey,
-    errorMessage,
     onClose,
     onSubmit,
     t,
@@ -175,7 +174,6 @@ export function AccessEditFooter({
     isSubmitting: boolean;
     isInitialized: boolean;
     errorKey: string | null;
-    errorMessage: string | null;
     onClose: () => void;
     onSubmit: () => void;
     t: Translate;
@@ -185,7 +183,7 @@ export function AccessEditFooter({
             {errorKey && (
                 <div className="px-6 pb-4">
                     <InlineMessage tone="danger">
-                        {errorMessage ?? translateUiMessage(t, errorKey)}
+                        {translateUiMessage(t, errorKey)}
                     </InlineMessage>
                 </div>
             )}

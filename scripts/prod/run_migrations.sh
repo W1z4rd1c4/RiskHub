@@ -84,6 +84,12 @@ confirm_or_die "Run alembic migrations against external PostgreSQL?"
 
 log "Running migrations: alembic upgrade head"
 run docker run --platform linux/amd64 --rm \
+  --security-opt no-new-privileges \
+  --cap-drop ALL \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+  --tmpfs /app/logs:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0750,size=16m \
+  --pids-limit 128 \
   --add-host host.docker.internal:host-gateway \
   "${SECRET_MOUNT_ARGS[@]}" \
   -v "${RUNTIME_DIR}:${RUNTIME_DIR}:ro" \

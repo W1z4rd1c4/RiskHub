@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:15@sha256:c635fa3e3b7421a659d34abdfd6d492f679cbe8149e261a501237b55c5a94212
+        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
         env:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
@@ -58,7 +58,7 @@ jobs:
           python-version: '3.13'
       - name: Install exact repository dependencies
         run: python -m pip install -r backend/requirements-dev.txt
-      - name: Select PostgreSQL 16 backup client for the PostgreSQL 15 drill
+      - name: Select PostgreSQL 16 backup client for the PostgreSQL 16 drill
         run: |
           test -x /usr/lib/postgresql/16/bin/pg_dump
           test -x /usr/lib/postgresql/16/bin/pg_restore
@@ -140,7 +140,7 @@ jobs:
         mfa_policy: [required, optional]
     services:
       postgres:
-        image: postgres:15@sha256:c635fa3e3b7421a659d34abdfd6d492f679cbe8149e261a501237b55c5a94212
+        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
         env:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test

@@ -6,6 +6,7 @@ from sqlalchemy import String, and_, cast, false, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.datetime_utils import utc_now
 from app.core.permissions import (
     control_visibility_clause,
     get_issue_scope_clause,
@@ -45,8 +46,25 @@ from app.services.approval_scenario_policy import (
 )
 
 
-async def visible_notification_clause(db: AsyncSession, current_user: User) -> ColumnElement[bool]:
+def _escape_like_literal(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _json_role_contains(role_name: str) -> ColumnElement[bool]:
+    escaped = _escape_like_literal(f'"{role_name}"')
+    return cast(ApprovalRequest.scenario_approver_roles, String).like(f"%{escaped}%", escape="\\")
+
+
+async def visible_notification_clause(
+    db: AsyncSession,
+    current_user: User,
+    *,
+    unread_only: bool = False,
+) -> ColumnElement[bool]:
     """Build the bounded SQL predicate for notifications visible to the current actor."""
+    now = utc_now()
+    not_expired_clause = or_(Notification.expires_at.is_(None), Notification.expires_at > now)
+
     risk_clause = await risk_visibility_clause(db, current_user)
     control_clause = control_visibility_clause(current_user)
     kri_clause = await kri_visibility_clause(db, current_user)
@@ -54,65 +72,75 @@ async def visible_notification_clause(db: AsyncSession, current_user: User) -> C
     issue_clause = (
         await get_issue_scope_clause(db, current_user) if has_permission(current_user, "issues", "read") else false()
     )
+    approval_scan_query = select(Notification.resource_id).where(
+        Notification.user_id == current_user.id,
+        func.lower(Notification.resource_type) == "approval",
+        Notification.resource_id.is_not(None),
+        not_expired_clause,
+    )
+    if unread_only:
+        approval_scan_query = approval_scan_query.where(Notification.is_read.is_(False))
     notification_approval_ids = {
         linked_approval_id
-        for linked_approval_id in (
-            await db.execute(
-                select(Notification.resource_id).where(
-                    Notification.user_id == current_user.id,
-                    func.lower(Notification.resource_type) == "approval",
-                    Notification.resource_id.is_not(None),
-                )
-            )
-        ).scalars()
+        for linked_approval_id in (await db.execute(approval_scan_query)).scalars()
         if linked_approval_id is not None
     }
-    valid_extended_ids = await valid_extended_process_approval_ids(
-        db,
-        approval_ids=notification_approval_ids,
-    )
-    valid_asset_ids = await valid_asset_approval_ids(
-        db,
-        approval_ids=notification_approval_ids,
-    )
-    live_asset_resolver_ids = (
-        await live_asset_resolver_approval_ids(
+    if notification_approval_ids:
+        valid_extended_ids = await valid_extended_process_approval_ids(
             db,
-            current_user=current_user,
             approval_ids=notification_approval_ids,
         )
-    ) & valid_asset_ids
-    valid_vendor_proposals = await valid_vendor_approvals(
-        db,
-        approval_ids=notification_approval_ids,
-    )
-    live_vendor_resolver_ids = await live_vendor_resolver_approval_ids(
-        db,
-        current_user=current_user,
-        proposals=valid_vendor_proposals,
-    )
-    valid_threat_proposals = await valid_threat_approvals(
-        db,
-        approval_ids=notification_approval_ids,
-    )
-    live_threat_resolver_ids = await live_threat_resolver_approval_ids(
-        db,
-        current_user=current_user,
-        proposals=valid_threat_proposals,
-    )
+        valid_asset_ids = await valid_asset_approval_ids(
+            db,
+            approval_ids=notification_approval_ids,
+        )
+        live_asset_resolver_ids = (
+            await live_asset_resolver_approval_ids(
+                db,
+                current_user=current_user,
+                approval_ids=notification_approval_ids,
+            )
+        ) & valid_asset_ids
+        valid_vendor_proposals = await valid_vendor_approvals(
+            db,
+            approval_ids=notification_approval_ids,
+        )
+        live_vendor_resolver_ids = await live_vendor_resolver_approval_ids(
+            db,
+            current_user=current_user,
+            proposals=valid_vendor_proposals,
+        )
+        valid_threat_proposals = await valid_threat_approvals(
+            db,
+            approval_ids=notification_approval_ids,
+        )
+        live_threat_resolver_ids = await live_threat_resolver_approval_ids(
+            db,
+            current_user=current_user,
+            proposals=valid_threat_proposals,
+        )
+    else:
+        valid_extended_ids = frozenset()
+        valid_asset_ids = frozenset()
+        live_asset_resolver_ids = frozenset()
+        valid_vendor_proposals = {}
+        live_vendor_resolver_ids = frozenset()
+        valid_threat_proposals = {}
+        live_threat_resolver_ids = frozenset()
     resource_type = func.lower(Notification.resource_type)
 
-    return and_(
-        Notification.user_id == current_user.id,
-        or_(
-            Notification.resource_type.is_(None),
-            Notification.resource_id.is_(None),
-            and_(resource_type == "risk", _risk_exists_clause(risk_clause, Notification.resource_id)),
-            and_(resource_type == "control", _control_exists_clause(control_clause, Notification.resource_id)),
-            and_(resource_type == "kri", _kri_exists_clause(kri_clause, Notification.resource_id)),
-            and_(resource_type == "vendor", _vendor_exists_clause(vendor_clause, Notification.resource_id)),
-            and_(resource_type == "issue", _issue_exists_clause(issue_clause, Notification.resource_id)),
-            and_(resource_type == "questionnaire", _questionnaire_exists_clause(risk_clause, Notification.resource_id)),
+    resource_clauses: list[ColumnElement[bool]] = [
+        Notification.resource_type.is_(None),
+        Notification.resource_id.is_(None),
+        and_(resource_type == "risk", _risk_exists_clause(risk_clause, Notification.resource_id)),
+        and_(resource_type == "control", _control_exists_clause(control_clause, Notification.resource_id)),
+        and_(resource_type == "kri", _kri_exists_clause(kri_clause, Notification.resource_id)),
+        and_(resource_type == "vendor", _vendor_exists_clause(vendor_clause, Notification.resource_id)),
+        and_(resource_type == "issue", _issue_exists_clause(issue_clause, Notification.resource_id)),
+        and_(resource_type == "questionnaire", _questionnaire_exists_clause(risk_clause, Notification.resource_id)),
+    ]
+    if notification_approval_ids:
+        resource_clauses.append(
             and_(
                 resource_type == "approval",
                 _approval_exists_clause(
@@ -129,8 +157,13 @@ async def visible_notification_clause(db: AsyncSession, current_user: User) -> C
                     valid_threat_approval_ids=frozenset(valid_threat_proposals),
                     live_threat_resolver_ids=live_threat_resolver_ids,
                 ),
-            ),
-        ),
+            )
+        )
+
+    return and_(
+        Notification.user_id == current_user.id,
+        not_expired_clause,
+        or_(*resource_clauses),
     )
 
 
@@ -142,7 +175,7 @@ async def paginate_visible_notifications(
     limit: int,
     unread_only: bool = False,
 ) -> tuple[list[Notification], int, int]:
-    visibility_clause = await visible_notification_clause(db, current_user)
+    visibility_clause = await visible_notification_clause(db, current_user, unread_only=unread_only)
     aggregate_query = (
         select(
             func.count(),
@@ -170,7 +203,7 @@ async def paginate_visible_notifications(
 
 
 async def count_visible_unread_notifications(db: AsyncSession, current_user: User) -> int:
-    visibility_clause = await visible_notification_clause(db, current_user)
+    visibility_clause = await visible_notification_clause(db, current_user, unread_only=True)
     result = await db.execute(
         select(func.count()).select_from(Notification).where(visibility_clause, Notification.is_read.is_(False))
     )
@@ -328,7 +361,7 @@ def _approval_exists_clause(
         scenario_clause = and_(
             ~any_proposal,
             ApprovalRequest.scenario_approver_roles.is_not(None),
-            cast(ApprovalRequest.scenario_approver_roles, String).contains(f'"{role_name}"'),
+            _json_role_contains(str(role_name)),
             _approval_resource_visibility_clause(
                 risk_clause=risk_clause,
                 control_clause=control_clause,

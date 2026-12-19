@@ -21,7 +21,7 @@ from app.schemas.local_auth import (
     LocalIdentityStatusResponse,
     ReasonRequest,
 )
-from app.services._local_auth.admin import admin_reset, identity_status
+from app.services._local_auth.admin import admin_reset, authorize, identity_status
 from app.services._local_auth.common import NativeContext
 from app.services._local_auth.enrollment import invite_user, manage_invitation
 
@@ -35,6 +35,7 @@ async def invite(
     actor: User = Depends(deps.get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    authorize(actor)
     return await invite_user(db, ctx, actor, data)
 
 
@@ -46,6 +47,7 @@ async def resend(
     actor: User = Depends(deps.get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    authorize(actor)
     return await manage_invitation(db, ctx, actor, user_id, resend=True, reason=data.reason)
 
 
@@ -57,6 +59,7 @@ async def cancel(
     actor: User = Depends(deps.get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    authorize(actor)
     await manage_invitation(db, ctx, actor, user_id, resend=False, reason=data.reason)
     return CompletedResponse(reauthentication_required=False)
 

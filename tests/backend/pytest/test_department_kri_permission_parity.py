@@ -2,18 +2,18 @@
 
 import pytest
 
-from app.models import Permission, Role, RolePermission, User
+from app.models import Role, User
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 from tests.backend.pytest.factories import create_test_kri, create_test_risk
 
 
 @pytest.mark.asyncio
 async def test_department_list_hides_kri_counts_without_risks_read(client, db_session, test_department):
-    permission = Permission(resource="departments", action="read")
     role = Role(name="review_department_only", display_name="Department only")
-    db_session.add_all([permission, role])
+    db_session.add(role)
     await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    await grant_role_permission(db_session, role, "departments", "read")
     caller = User(
         name="Review department reader",
         email="review-department-reader@test.com",

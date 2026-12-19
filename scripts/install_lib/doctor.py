@@ -24,6 +24,7 @@ from install_lib.production import (
 from install_lib.runtime_adapters import run_lifecycle_commands
 from install_lib.runtime_state import (
     docker_container_state,
+    install_state_path,
     production_status_payload,
     rebuild_install_state_from_live,
     resolve_production_target,
@@ -48,7 +49,7 @@ def _legacy_secret_placeholder(name: str) -> str | None:
 def _trimmed_secret_value(secret_path: Path) -> str:
     try:
         return secret_path.read_text(encoding="utf-8").strip()
-    except OSError:
+    except (OSError, UnicodeError):
         return ""
 
 
@@ -261,21 +262,38 @@ def run_doctor(
         ):
             findings.append("native_onboarding_incomplete")
         if not state_payload["metadata"]["present"]:
-            findings.append("install_state_missing")
+            state_path = install_state_path(paths, runtime_dir)
+            try:
+                state_path.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                findings.append("install_state_missing")
+            except (OSError, UnicodeError):
+                findings.append("install_state_unreadable")
+            else:
+                findings.append("install_state_unreadable")
         if state_payload["metadata"]["stale"]:
             findings.append("install_state_stale")
-        if not config_path.exists():
+        try:
+            config_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
             findings.append("config_missing")
+        except (OSError, UnicodeError):
+            findings.append("config_unreadable")
         if not secret_dir.exists():
             findings.append("secret_dir_missing")
         if not runtime_dir.exists():
             findings.append("runtime_dir_missing")
         for secret_name in REQUIRED_PRODUCTION_SECRET_NAMES:
             secret_path = secret_dir / secret_name
-            if (
-                not secret_path.exists()
-                or not secret_path.read_text(encoding="utf-8").strip()
-            ):
+            try:
+                secret_value = secret_path.read_text(encoding="utf-8").strip()
+            except FileNotFoundError:
+                findings.append(f"{secret_name}_missing")
+                continue
+            except (OSError, UnicodeError):
+                findings.append(f"{secret_name}_unreadable")
+                continue
+            if not secret_value:
                 findings.append(f"{secret_name}_missing")
             elif _secret_value_is_legacy_placeholder(secret_path):
                 findings.append(f"{secret_name}_legacy_placeholder")

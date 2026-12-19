@@ -18,6 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy import (
     Enum as SAEnum,
@@ -96,12 +97,12 @@ class Issue(Base):
     )
     source_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
-    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), nullable=False, index=True)
-    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), nullable=False)
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
-    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     validation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -184,7 +185,7 @@ class IssueRemediationPlan(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     issue_id: Mapped[int] = mapped_column(
-        ForeignKey("issues.id", ondelete="CASCADE"), nullable=False, index=True, unique=True
+        ForeignKey("issues.id", ondelete="CASCADE"), nullable=False
     )
     status: Mapped[IssueRemediationStatus] = mapped_column(
         SAEnum(
@@ -197,7 +198,7 @@ class IssueRemediationPlan(Base):
         default=IssueRemediationStatus.draft,
     )
     progress_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     target_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     blocker_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     completion_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -249,3 +250,13 @@ class IssueException(Base):
     issue: Mapped["Issue"] = relationship("Issue", back_populates="exceptions", lazy="selectin")
     requested_by: Mapped["User | None"] = relationship("User", foreign_keys=[requested_by_id], lazy="selectin")
     approved_by: Mapped["User | None"] = relationship("User", foreign_keys=[approved_by_id], lazy="selectin")
+
+    __table_args__ = (
+        Index(
+            "uq_issue_exceptions_one_approved_per_issue",
+            "issue_id",
+            unique=True,
+            sqlite_where=text("status = 'approved'"),
+            postgresql_where=text("status = 'approved'"),
+        ),
+    )

@@ -18,6 +18,7 @@ from __future__ import annotations
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.audit import asset as audit_asset
 from app.core.audit import process as audit_process
@@ -47,7 +48,6 @@ from .asset_policy import (
     assert_asset_readable,
     can_read_asset_record,
     can_update_asset_record,
-    load_asset,
 )
 from .asset_projection import pending_asset_responsibility_roles
 from .derivation import process_display_name
@@ -205,11 +205,17 @@ async def list_vendor_asset_links(
         select(AssetVendorLink).where(AssetVendorLink.vendor_id == vendor_id).order_by(AssetVendorLink.id)
     )
     links = list(result.scalars().all())
-    readable_assets = [
-        asset
-        for link in links
-        if (asset := await load_asset(db, link.asset_id)) is not None and can_read_asset_record(current_user, asset)
-    ]
+    candidate_asset_ids = {link.asset_id for link in links}
+    readable_assets: list[Asset] = []
+    if candidate_asset_ids:
+        asset_rows = (
+            await db.execute(
+                select(Asset)
+                .options(selectinload(Asset.owning_department))
+                .where(Asset.id.in_(candidate_asset_ids))
+            )
+        ).scalars().all()
+        readable_assets = [asset for asset in asset_rows if can_read_asset_record(current_user, asset)]
     readable_asset_ids = {asset.id for asset in readable_assets}
     assets_by_id = {asset.id: asset for asset in readable_assets}
     pending_roles = await pending_asset_responsibility_roles(

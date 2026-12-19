@@ -80,7 +80,7 @@ async def lock_processes_for_owner_deactivation(
         (
             await db.execute(
                 select(Process)
-                .where(Process.process_owner_user_id == user_id)
+                .where(Process.process_owner_user_id == user_id, Process.live())
                 .order_by(Process.id)
                 .with_for_update()
                 .execution_options(populate_existing=True)

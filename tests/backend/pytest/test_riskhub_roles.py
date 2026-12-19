@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.role import Permission, Role, RolePermission, RoleType
+from tests.backend.pytest._permission_test_support import get_or_create_permission
 
 
 @pytest.mark.asyncio
@@ -244,17 +245,16 @@ async def test_create_role_with_valid_permissions(
     client_cro: AsyncClient,
     db_session: AsyncSession,
 ):
-    """Test that creating a role with valid permission IDs succeeds."""
-    from app.models.role import Permission
+    """Test that creating a role with valid non-restricted permission IDs succeeds."""
+    business_perms = [
+        await get_or_create_permission(db_session, resource="risks", action="read", description="Read risks"),
+        await get_or_create_permission(db_session, resource="controls", action="read", description="Read controls"),
+    ]
+    await db_session.commit()
 
-    # Get actual permission IDs
-    result = await db_session.execute(select(Permission).limit(2))
-    permissions = result.scalars().all()
+    perm_ids = [p.id for p in business_perms]
+    data = {"name": "valid_perms", "display_name": "Valid Perms Role", "permission_ids": perm_ids}
 
-    if permissions:  # Only test if permissions exist
-        perm_ids = [p.id for p in permissions]
-        data = {"name": "valid_perms", "display_name": "Valid Perms Role", "permission_ids": perm_ids}
-
-        response = await client_cro.post("/api/v1/riskhub/roles", json=data)
-        assert response.status_code == 201
-        assert len(response.json()["permissions"]) == len(perm_ids)
+    response = await client_cro.post("/api/v1/riskhub/roles", json=data)
+    assert response.status_code == 201
+    assert len(response.json()["permissions"]) == len(perm_ids)

@@ -383,6 +383,11 @@ export const notificationPreferencesSchema: z.ZodType<NotificationPreferences> =
         questionnaire_overdue: z.boolean(),
         questionnaire_submitted: z.boolean(),
         questionnaire_clarification_requested: z.boolean(),
+        issue_assigned: z.boolean().default(true),
+        issue_due_soon: z.boolean().default(true),
+        issue_overdue: z.boolean().default(true),
+        issue_exception_requested: z.boolean().default(true),
+        issue_exception_approved: z.boolean().default(true),
     });
 
 export const orphanedItemSchema: z.ZodType<OrphanedItem> = passthroughObject({

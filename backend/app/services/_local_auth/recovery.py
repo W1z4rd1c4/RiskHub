@@ -9,6 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.email import email_equals, normalize_email
+from app.core.exceptions import ServiceFailure
+from app.core.identity_policy import has_active_role
+from app.core.logging import get_logger
 from app.core.password_policy import run_password_work, validate_local_password
 from app.core.security import get_password_hash, verify_password_or_dummy
 from app.models import LocalAuthGrant, User
@@ -27,6 +30,8 @@ from .delivery import enqueue_mail
 from .factor_management import confirm_pending_factor, pending_factor, queue_security_notice, replace_recovery_codes
 from .factors import check_recent_proof, factor_limits
 from .recovery_policy import recovery_intent, require_recoverable, require_recovery_actor, require_web_recoverable
+
+logger = get_logger("local_auth.recovery")
 
 
 async def initiate_recovery(
@@ -175,7 +180,7 @@ def require_pending(user: User) -> None:
         or user.local_suspended
         or user.external_id is not None
         or user.local_enrollment_state != "enrolled"
-        or not user.role.is_active
+        or not has_active_role(user)
     ):
         raise invalid_proof()
 
@@ -258,6 +263,7 @@ async def complete_recovery(
         active = await confirm_pending_factor(db, ctx, user, grant, code=code, method=method)
         await consume_grant(db, grant)
         operation = grant.context["operation"]
+        old_account = normalize_email(user.email) or ""
         if operation == "credential_and_factor_recovery":
             pending = grant.context["pending_password"]
             user.hashed_password = ctx.keys.decrypt(
@@ -273,6 +279,7 @@ async def complete_recovery(
             ).scalar_one_or_none():
                 raise invalid_proof()
             user.email, user.local_email_verified_at = address, utc_now()
+        new_account = normalize_email(user.email) or ""
         user.local_recovery_pending, user.is_active = False, not user.restore_quarantined
         codes = await replace_recovery_codes(db, ctx, user, active.generation)
         revoked_count = await invalidate_user_sessions(db=db, user=user, reason="local_recovery_completed")
@@ -290,4 +297,10 @@ async def complete_recovery(
         )
         notification = await queue_security_notice(db, ctx, user)
         await commit_local(db, "recovery_completed")
-        return FactorEnrollmentResponse(recovery_codes=codes, notification_status=notification)
+    for account in {old_account, new_account}:
+        if account:
+            try:
+                await ctx.limiter.clear_password_lockout(account)
+            except ServiceFailure:
+                logger.warning("local_recovery_lockout_clear_failed")
+    return FactorEnrollmentResponse(recovery_codes=codes, notification_status=notification)

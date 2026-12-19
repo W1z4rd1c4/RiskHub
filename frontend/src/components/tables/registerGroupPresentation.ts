@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import type { CollectionGroup } from '@/types/collection';
 
 export interface RegisterGroupPresentationDefinition {
@@ -49,8 +50,9 @@ function resolveGroupLabel(group: CollectionGroup, definition: RegisterGroupPres
     if (label.trim()) {
         return label;
     }
+    const defaultFallback = definition.fallbackLabel || i18n.t('common:empty.unknown_group');
     if (/^\d+$/.test(group.value)) {
-        return definition.fallbackLabel ?? 'Unknown group';
+        return defaultFallback;
     }
-    return group.value || definition.fallbackLabel || 'Unknown group';
+    return group.value || defaultFallback;
 }

@@ -14,10 +14,12 @@ from app.core.security import check_permission
 from app.models import (
     ApprovalRequest,
     ApprovalStatus,
+    Asset,
     GovernedMutationImpactLock,
     GovernedMutationProposal,
     OrphanedItem,
     Process,
+    ProcessAssetLink,
     ProcessVendorLink,
     User,
 )
@@ -54,6 +56,7 @@ from app.services.approval_scenario_policy import (
     load_approval_scenario_policy,
 )
 
+from .asset_policy import asset_visibility_clause
 from .derivation import (
     ANO,
     BCM_GAP,
@@ -509,6 +512,28 @@ async def _filter_linked_context(
     can_read_assets = check_permission(current_user, "assets", "read")
     can_read_vendors = check_permission(current_user, "vendors", "read")
 
+    linked_asset_ids_by_process: dict[int, list[int]] = defaultdict(list)
+    candidate_asset_ids = {
+        link.via_asset_id for block in blocks.values() for link in block.transitive_vendor_links
+    }
+    if can_read_assets:
+        asset_link_rows = await db.execute(
+            select(ProcessAssetLink.process_id, ProcessAssetLink.asset_id).where(
+                ProcessAssetLink.process_id.in_(blocks)
+            )
+        )
+        for process_id, asset_id in asset_link_rows.all():
+            linked_asset_ids_by_process[process_id].append(asset_id)
+            candidate_asset_ids.add(asset_id)
+
+    readable_asset_ids: set[int] = set()
+    if can_read_assets and candidate_asset_ids:
+        asset_query = select(Asset.id).where(Asset.id.in_(candidate_asset_ids))
+        asset_clause = asset_visibility_clause(current_user)
+        if asset_clause is not None:
+            asset_query = asset_query.where(asset_clause)
+        readable_asset_ids = set((await db.execute(asset_query)).scalars().all())
+
     manual_vendor_ids: dict[int, list[int]] = defaultdict(list)
     candidate_vendor_ids = {link.vendor_id for block in blocks.values() for link in block.transitive_vendor_links}
     if can_read_vendors:
@@ -528,8 +553,13 @@ async def _filter_linked_context(
     filtered: dict[int, ProcessDerived] = {}
     for process_id, block in blocks.items():
         visible_transitive_links = [
-            link for link in block.transitive_vendor_links if can_read_assets and link.vendor_id in readable_vendor_ids
+            link
+            for link in block.transitive_vendor_links
+            if link.via_asset_id in readable_asset_ids and link.vendor_id in readable_vendor_ids
         ]
+        visible_linked_asset_count = sum(
+            asset_id in readable_asset_ids for asset_id in linked_asset_ids_by_process.get(process_id, [])
+        )
         visible_manual_vendor_count = sum(
             vendor_id in readable_vendor_ids for vendor_id in manual_vendor_ids.get(process_id, [])
         )
@@ -542,7 +572,7 @@ async def _filter_linked_context(
         )
         filtered[process_id] = block.model_copy(
             update={
-                "linked_asset_count": block.linked_asset_count if can_read_assets else 0,
+                "linked_asset_count": visible_linked_asset_count,
                 "linked_vendor_count": (visible_manual_vendor_count + visible_transitive_vendor_count),
                 "inputs": filtered_inputs,
                 "transitive_vendor_links": visible_transitive_links,

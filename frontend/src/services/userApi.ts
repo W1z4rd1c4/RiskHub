@@ -4,7 +4,6 @@ import {
     userReadArraySchema,
     userReadSchema,
     userShellSummarySchema,
-    voidSchema,
 } from '@/services/api/schemas';
 import type { UserCreate, UserUpdate } from '../types/user';
 
@@ -23,10 +22,6 @@ export const userApi = {
 
     async updateUser(userId: number, userData: UserUpdate) {
         return apiClient.patch(`/users/${userId}`, userData, { schema: userReadSchema });
-    },
-
-    async deleteUser(userId: number) {
-        return apiClient.delete(`/users/${userId}`, { schema: voidSchema });
     },
 
     async listSubordinates(userId: number) {

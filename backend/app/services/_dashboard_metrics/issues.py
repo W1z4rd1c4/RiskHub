@@ -5,10 +5,10 @@ from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import raiseload
 
 from app.core.datetime_utils import coerce_utc, utc_now
-from app.core.permissions import get_issue_scope_clause
+from app.core.permissions import get_issue_scope_clause, get_user_department_ids
 from app.models import Issue, User
 from app.models.issue import IssueSeverity, IssueStatus
 from app.schemas.dashboard import (
@@ -18,7 +18,10 @@ from app.schemas.dashboard import (
     IssueSeverityBreakdownItem,
     IssueSeverityBreakdownResponse,
 )
-from app.services.issue_visibility_service import issue_has_active_approved_exception
+from app.services.issue_visibility_service import (
+    issue_has_active_approved_exception,
+    unsuppressed_issue_clause,
+)
 
 
 @dataclass(frozen=True)
@@ -41,8 +44,28 @@ async def _load_scoped_issues(
     current_user: User,
     *,
     department_id: int | None,
+    now: datetime | None = None,
 ) -> list[Issue]:
-    query = select(Issue).options(selectinload(Issue.exceptions))
+    if department_id is not None:
+        dept_ids = get_user_department_ids(current_user)
+        if dept_ids is not None and department_id not in dept_ids:
+            return []
+    effective_now = now or utc_now()
+    query = (
+        select(Issue)
+        .where(
+            Issue.status != IssueStatus.closed,
+            unsuppressed_issue_clause(effective_now),
+        )
+        .options(
+            raiseload(Issue.department),
+            raiseload(Issue.owner),
+            raiseload(Issue.created_by),
+            raiseload(Issue.links),
+            raiseload(Issue.remediation_plan),
+            raiseload(Issue.exceptions),
+        )
+    )
     scope_clause = await get_issue_scope_clause(db, current_user)
     if scope_clause is not None:
         query = query.where(scope_clause)
@@ -70,8 +93,17 @@ def _median_issue_age(open_issues: list[Issue], now: datetime) -> int:
     return (ages[mid - 1] + ages[mid]) // 2
 
 
-def _build_issue_metrics_bundle(issues: list[Issue], now: datetime) -> IssueDashboardMetricsBundle:
-    open_issues = _open_unsuppressed_issues(issues, now)
+def _build_issue_metrics_bundle(
+    issues: list[Issue],
+    now: datetime,
+    *,
+    assume_unsuppressed: bool = False,
+) -> IssueDashboardMetricsBundle:
+    open_issues = (
+        [issue for issue in issues if issue.status != IssueStatus.closed.value]
+        if assume_unsuppressed
+        else _open_unsuppressed_issues(issues, now)
+    )
     overdue_count = sum(
         1
         for issue in open_issues
@@ -142,8 +174,8 @@ async def build_issue_dashboard_metrics_bundle(
     department_id: int | None,
 ) -> IssueDashboardMetricsBundle:
     now = utc_now()
-    issues = await _load_scoped_issues(db, current_user, department_id=department_id)
-    return _build_issue_metrics_bundle(issues, now)
+    issues = await _load_scoped_issues(db, current_user, department_id=department_id, now=now)
+    return _build_issue_metrics_bundle(issues, now, assume_unsuppressed=True)
 
 
 async def build_issue_summary_metrics(

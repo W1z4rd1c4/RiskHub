@@ -31,7 +31,7 @@ class KRIValueHistory(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     # FK to the parent KRI
-    kri_id: Mapped[int] = mapped_column(ForeignKey("key_risk_indicators.id", ondelete="CASCADE"), index=True)
+    kri_id: Mapped[int] = mapped_column(ForeignKey("key_risk_indicators.id", ondelete="CASCADE"))
 
     # Period boundaries
     period_start: Mapped[date] = mapped_column(Date)
@@ -59,6 +59,5 @@ class KRIValueHistory(Base):
     # Indexes for efficient time-series queries
     __table_args__ = (
         UniqueConstraint("kri_id", "period_end", name="uq_kri_value_history_kri_period_end"),
-        Index("ix_kri_value_history_kri_period_end", "kri_id", "period_end"),
         Index("ix_kri_value_history_kri_recorded_at", "kri_id", "recorded_at"),
     )

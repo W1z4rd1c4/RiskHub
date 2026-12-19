@@ -113,15 +113,17 @@ class ApprovalRequest(Base):
     )
 
     # Resolution details
-    resolved_by_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    resolved_by_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True, index=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolution_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Tiered approval fields (for owner-based approval workflow)
-    primary_approver_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    primary_approver_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True, index=True)
     primary_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     requires_privileged_approval: Mapped[bool] = mapped_column(default=False, nullable=False)
-    privileged_approver_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    privileged_approver_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id"), nullable=True, index=True
+    )
     privileged_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Timestamps
@@ -148,7 +150,6 @@ class ApprovalRequest(Base):
             name="ck_approval_requests_process_create_resource_identity",
         ),
         Index("ix_approval_resource", "resource_type", "resource_id"),
-        Index("ix_approval_status", "status"),
         Index("ix_approval_requests_status_created_at", "status", "created_at"),
         Index("ix_approval_requested_by", "requested_by_id"),
         Index("ix_approval_action_type", "action_type"),

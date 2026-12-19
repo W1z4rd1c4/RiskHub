@@ -1,4 +1,4 @@
-import { useState, useId } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Edit3 } from 'lucide-react';
 import { DialogBody, DialogFooter, DialogHeader, DialogShell } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
@@ -39,16 +39,45 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
     const titleId = useId();
     const descriptionId = useId();
     const formId = useId();
+    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearCloseTimer = useCallback(() => {
+        if (closeTimerRef.current !== null) {
+            clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => () => {
+        clearCloseTimer();
+    }, [clearCloseTimer]);
+
+    const handleClose = useCallback(() => {
+        const hadPendingAutoClose = closeTimerRef.current !== null;
+        clearCloseTimer();
+        if (hadPendingAutoClose) {
+            onSuccess();
+        }
+        onClose();
+    }, [clearCloseTimer, onClose, onSuccess]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isSubmitting || result !== null) {
+            return;
+        }
+        const parsedValue = Number(newValue.trim());
+        if (newValue.trim() === '' || !Number.isFinite(parsedValue)) {
+            setErrorKey('errorKeys.validation');
+            return;
+        }
         setIsSubmitting(true);
         setErrorKey(null);
         setResult(null);
 
         try {
             const data: KRIHistoryEdit = {
-                value: parseFloat(newValue),
+                value: parsedValue,
                 reason: reason.trim(),
             };
             const response = await kriApi.requestHistoryEdit(kriId, entry.id, data);
@@ -62,7 +91,9 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
                 setResult({ type: 'success', messageKey: 'correction.success' });
             }
 
-            setTimeout(() => {
+            clearCloseTimer();
+            closeTimerRef.current = setTimeout(() => {
+                closeTimerRef.current = null;
                 onSuccess();
                 onClose();
             }, 1500);
@@ -77,7 +108,7 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
     return (
         <DialogShell
             isOpen={isOpen}
-            onClose={onClose}
+            onClose={handleClose}
             titleId={titleId}
             descriptionIds={[descriptionId]}
             isBusy={isSubmitting}
@@ -127,7 +158,10 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
                                 type="number"
                                 step="any"
                                 value={newValue}
-                                onChange={(e) => setNewValue(e.target.value)}
+                                onChange={(e) => {
+                                    setNewValue(e.target.value);
+                                    if (errorKey) setErrorKey(null);
+                                }}
                                 required
                             />
                         )}
@@ -151,7 +185,7 @@ export function KRIHistoryEditModal({ isOpen, onClose, kriId, entry, onSuccess, 
             <DialogFooter
                 cancelLabel={t('actions.cancel', { ns: 'common' })}
                 submitForm={formId}
-                submitDisabled={!reason.trim()}
+                submitDisabled={!reason.trim() || result !== null}
                 submitLabel={isSubmitting ? t('history_edit.submitting', { ns: 'kris' }) : t('correction.submit', { ns: 'kris' })}
             />
         </DialogShell>

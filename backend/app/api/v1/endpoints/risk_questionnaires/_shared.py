@@ -52,14 +52,37 @@ async def _get_questionnaire_for_read(
     return questionnaire
 
 
+async def _questionnaire_capabilities_for_known_read(
+    db: AsyncSession,
+    current_user: User,
+    q: RiskQuestionnaire,
+    *,
+    can_read: bool,
+) -> RiskQuestionnaireCapabilitiesRead:
+    return RiskQuestionnaireCapabilitiesRead(
+        **await questionnaire_capabilities(db, current_user, q, can_read=can_read)
+    )
+
+
 async def _serialize_list_item_for_user(
     db: AsyncSession,
     current_user: User,
     q: RiskQuestionnaire,
+    *,
+    can_read_risk: bool | None = None,
 ) -> RiskQuestionnaireListItemRead:
+    if can_read_risk is not None:
+        capabilities = await _questionnaire_capabilities_for_known_read(
+            db,
+            current_user,
+            q,
+            can_read=can_read_risk,
+        )
+    else:
+        capabilities = RiskQuestionnaireCapabilitiesRead(**await questionnaire_capabilities(db, current_user, q))
     return _serialize_list_item(
         q,
-        capabilities=RiskQuestionnaireCapabilitiesRead(**await questionnaire_capabilities(db, current_user, q)),
+        capabilities=capabilities,
     )
 
 
@@ -92,8 +115,10 @@ async def _serialize_read_for_user(
     db: AsyncSession,
     current_user: User,
     q: RiskQuestionnaire,
+    *,
+    can_read_risk: bool | None = None,
 ) -> RiskQuestionnaireRead:
-    base = (await _serialize_list_item_for_user(db, current_user, q)).model_dump()
+    base = (await _serialize_list_item_for_user(db, current_user, q, can_read_risk=can_read_risk)).model_dump()
     return RiskQuestionnaireRead(**base, answers=q.answers, previous_submission=None)
 
 

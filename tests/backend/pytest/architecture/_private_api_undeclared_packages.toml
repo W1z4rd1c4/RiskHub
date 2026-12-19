@@ -1,62 +1,96 @@
 # ARC-05 (#254): private service packages outside the #253 classification, which
 # do not declare their caller names yet. Exact and shrink-only, with a pinned
-# ceiling; no calendar expiry. Policy: docs/development/private-api-boundary-pilot.md,
-# "Registries and pinned lists".
+# package ceiling plus per-package owner, expiry, and external leaf-import
+# ratchets so external leaf-submodule bypasses cannot grow.
+# Policy: docs/development/private-api-boundary-pilot.md, "Registries and pinned lists".
 schema_version = 1
 kind = "architecture"
 decision = "ARC-05"
 
 [[undeclared]]
 package = "_access_workflow"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 1
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_auth_session_workflow"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 22
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_authorization_capabilities"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 8
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_config"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 3
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_graph_directory"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 1
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_ict_register_lifecycle"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 103
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_ict_register_reference"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 44
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_identity_restore"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 8
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_local_auth"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 57
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_org_chart"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 0
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"
 
 [[undeclared]]
 package = "_vendor_workflow"
+owner = "RiskHub Maintainer"
+expires_on = "2027-06-30"
+max_external_leaf_imports = 0
 reason = "Outside the #253 classification; follow-up."
 issue = "#254"

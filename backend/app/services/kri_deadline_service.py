@@ -71,13 +71,36 @@ class KRIDeadlineService:
         return period_end + timedelta(days=reporting_grace_days)
 
     @staticmethod
-    def _reporting_owner_id(kri: KeyRiskIndicator) -> int | None:
-        """Get reporting owner, falling back to risk owner."""
+    def _reporting_owner_id(
+        kri: KeyRiskIndicator,
+        *,
+        active_users_by_id: dict[int, User] | None = None,
+    ) -> int | None:
+        """Get active reporting owner, falling back to active risk owner."""
         if kri.reporting_owner_id:
-            return kri.reporting_owner_id
+            if active_users_by_id is not None:
+                if kri.reporting_owner_id in active_users_by_id:
+                    return kri.reporting_owner_id
+            elif kri.reporting_owner is None or kri.reporting_owner.is_active:
+                return kri.reporting_owner_id
         if kri.risk and kri.risk.owner_id:
-            return kri.risk.owner_id
+            if active_users_by_id is None or kri.risk.owner_id in active_users_by_id:
+                return kri.risk.owner_id
         return None
+
+    @staticmethod
+    async def _load_active_users_by_id(
+        db: AsyncSession,
+        user_ids: set[int],
+    ) -> dict[int, User]:
+        if not user_ids:
+            return {}
+        result = await db.execute(
+            select(User)
+            .options(*user_selectinload_options(include_permissions=True))
+            .where(User.id.in_(user_ids), User.is_active.is_(True))
+        )
+        return {user.id: user for user in result.scalars().all()}
 
     @staticmethod
     def _resolve_period_end(kri: KeyRiskIndicator, today: date) -> date:
@@ -97,6 +120,24 @@ class KRIDeadlineService:
         return await can_read_kri_id(db, user, kri_id)
 
     @staticmethod
+    def _visibility_check_for_user_id(
+        db: AsyncSession,
+        *,
+        user_id: int,
+        kri_id: int,
+        active_users_by_id: dict[int, User] | None = None,
+    ) -> VisibilityCheck:
+        if active_users_by_id is not None:
+            preloaded_user = active_users_by_id.get(user_id)
+            if preloaded_user is None:
+                async def _inactive() -> bool:
+                    return False
+
+                return _inactive
+            return partial(can_read_kri_id, db, preloaded_user, kri_id)
+        return partial(KRIDeadlineService._can_read, db, user_id=user_id, kri_id=kri_id)
+
+    @staticmethod
     async def _execute_kri_notification(
         db: AsyncSession,
         *,
@@ -107,8 +148,20 @@ class KRIDeadlineService:
         results: dict[str, int],
         visibility_check: VisibilityCheck,
         lookback_days: int | None = None,
-    ) -> None:
-        await execute_deadline_notification_plan(
+    ) -> bool:
+        if lookback_days is not None and await has_recent_deadline_notification(
+            db,
+            resource_type="kri",
+            resource_id=kri_id,
+            notification_type=plan.notification_type,
+            lookback_days=lookback_days,
+            now=now,
+            message_contains=plan.message_contains,
+            user_id=user_id,
+        ):
+            return False
+
+        return await execute_deadline_notification_plan(
             db=db,
             plan=DeadlineNotificationExecutionPlan(
                 user_id=user_id,
@@ -118,8 +171,8 @@ class KRIDeadlineService:
                 resource_type="kri",
                 resource_id=kri_id,
                 now=now,
-                lookback_days=lookback_days,
-                message_contains=plan.message_contains if lookback_days is not None else None,
+                lookback_days=None,
+                message_contains=None,
                 visibility_check=visibility_check,
                 result_bucket=plan.result_bucket,
             ),
@@ -138,6 +191,7 @@ class KRIDeadlineService:
         now: datetime,
         config: dict,
         results: dict[str, int],
+        active_users_by_id: dict[int, User] | None = None,
     ) -> None:
         if not reporting_owner:
             return
@@ -160,7 +214,12 @@ class KRIDeadlineService:
             now=now,
             results=results,
             lookback_days=config["duplicate_lookback_days"],
-            visibility_check=partial(KRIDeadlineService._can_read, db, user_id=reporting_owner, kri_id=kri.id),
+            visibility_check=KRIDeadlineService._visibility_check_for_user_id(
+                db,
+                user_id=reporting_owner,
+                kri_id=kri.id,
+                active_users_by_id=active_users_by_id,
+            ),
         )
 
     @staticmethod
@@ -172,54 +231,54 @@ class KRIDeadlineService:
         now: datetime,
         config: dict,
         results: dict[str, int],
+        active_users_by_id: dict[int, User] | None = None,
     ) -> None:
         plan = build_kri_limit_notification_plan(kri=kri, config=config)
         if plan is None:
             return
 
+        lookback_days = config["duplicate_lookback_days"]
         if plan.notification_type == NotificationType.KRI_BREACH_DETECTED:
-            if await KRIDeadlineService._check_duplicate_notification(
-                db,
-                kri.id,
-                plan.notification_type,
-                lookback_days=config["duplicate_lookback_days"],
-                now=now,
-                message_contains=plan.message_contains,
-            ):
-                return
-
+            breach_notified = False
             owner_id = kri.risk.owner_id if kri.risk else None
             if owner_id:
                 breach_owner_id = owner_id
-
-                await KRIDeadlineService._execute_kri_notification(
+                created = await KRIDeadlineService._execute_kri_notification(
                     db,
                     user_id=breach_owner_id,
                     kri_id=kri.id,
                     plan=plan,
                     now=now,
                     results=results,
-                    visibility_check=partial(KRIDeadlineService._can_read, db, user_id=breach_owner_id, kri_id=kri.id),
+                    lookback_days=lookback_days,
+                    visibility_check=KRIDeadlineService._visibility_check_for_user_id(
+                        db,
+                        user_id=breach_owner_id,
+                        kri_id=kri.id,
+                        active_users_by_id=active_users_by_id,
+                    ),
                 )
+                breach_notified = breach_notified or created
             else:
                 logger.info("Skipping deadline duplicate guard for KRI %s — no owner assigned", kri.id)
 
             for rm in risk_managers:
                 if rm.id == owner_id:
                     continue
-                if not await can_read_kri_id(db, rm, kri.id):
-                    continue
-                await KRIDeadlineService._execute_kri_notification(
+                created = await KRIDeadlineService._execute_kri_notification(
                     db,
                     user_id=rm.id,
                     kri_id=kri.id,
                     plan=plan,
                     now=now,
                     results=results,
+                    lookback_days=lookback_days,
                     visibility_check=partial(can_read_kri_id, db, rm, kri.id),
                 )
+                breach_notified = breach_notified or created
 
-            increment_deadline_results(results, "breached")
+            if breach_notified:
+                increment_deadline_results(results, "breached")
             return
 
         owner_id = kri.risk.owner_id if kri.risk else None
@@ -231,8 +290,13 @@ class KRIDeadlineService:
                 plan=plan,
                 now=now,
                 results=results,
-                lookback_days=config["duplicate_lookback_days"],
-                visibility_check=partial(KRIDeadlineService._can_read, db, user_id=owner_id, kri_id=kri.id),
+                lookback_days=lookback_days,
+                visibility_check=KRIDeadlineService._visibility_check_for_user_id(
+                    db,
+                    user_id=owner_id,
+                    kri_id=kri.id,
+                    active_users_by_id=active_users_by_id,
+                ),
             )
         else:
             logger.info("Skipping deadline notification for KRI %s — no owner assigned", kri.id)
@@ -247,10 +311,14 @@ class KRIDeadlineService:
         config: dict,
         risk_managers: list[User],
         results: dict[str, int],
+        active_users_by_id: dict[int, User] | None = None,
     ) -> None:
         period_end = KRIDeadlineService._resolve_period_end(kri, today)
         due = KRIDeadlineService._deadline_due_date(period_end, int(config["reporting_grace_days"]))
-        reporting_owner = KRIDeadlineService._reporting_owner_id(kri)
+        reporting_owner = KRIDeadlineService._reporting_owner_id(
+            kri,
+            active_users_by_id=active_users_by_id,
+        )
         already_reported = kri.last_period_end and kri.last_period_end >= period_end
 
         if not already_reported:
@@ -264,6 +332,7 @@ class KRIDeadlineService:
                 now=now,
                 config=config,
                 results=results,
+                active_users_by_id=active_users_by_id,
             )
 
         await KRIDeadlineService._check_breach_notifications(
@@ -273,6 +342,7 @@ class KRIDeadlineService:
             now=now,
             config=config,
             results=results,
+            active_users_by_id=active_users_by_id,
         )
 
     @staticmethod
@@ -305,6 +375,15 @@ class KRIDeadlineService:
         # Fetch all ACTIVE (non-archived) KRIs with their relationships
         kris = await list_active_kris(db)
 
+        # Batch-load all active candidate owners once to avoid per-KRI User queries.
+        candidate_owner_ids: set[int] = set()
+        for kri in kris:
+            if kri.reporting_owner_id is not None:
+                candidate_owner_ids.add(kri.reporting_owner_id)
+            if kri.risk is not None and kri.risk.owner_id is not None:
+                candidate_owner_ids.add(kri.risk.owner_id)
+        active_users_by_id = await KRIDeadlineService._load_active_users_by_id(db, candidate_owner_ids)
+
         # Get all Risk Managers/CROs for escalation
         risk_managers = await KRIDeadlineService._get_risk_managers(db)
 
@@ -318,6 +397,7 @@ class KRIDeadlineService:
                 config=config,
                 risk_managers=risk_managers,
                 results=kri_results,
+                active_users_by_id=active_users_by_id,
             )
             return kri_results
 
@@ -343,6 +423,7 @@ class KRIDeadlineService:
         lookback_days: int = 7,
         now: datetime | None = None,
         message_contains: str | None = None,
+        user_id: int | None = None,
     ) -> bool:
         """Return whether a matching KRI notification was sent recently."""
         return await has_recent_deadline_notification(
@@ -353,6 +434,7 @@ class KRIDeadlineService:
             lookback_days=lookback_days,
             now=now or utc_now(),
             message_contains=message_contains,
+            user_id=user_id,
         )
 
     @staticmethod

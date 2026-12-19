@@ -35,6 +35,8 @@ def apply_auto_rejection(approval: ApprovalRequest, result: SideEffectResult) ->
     if result.reason is None:
         raise ValueError("Auto-rejected side-effect results require a reason")
     approval.status = ApprovalStatus.REJECTED
+    approval.privileged_approver_id = None
+    approval.privileged_approved_at = None
     approval.resolution_notes = (
         (approval.resolution_notes or "").rstrip() + f"\nAuto-rejected: {result.reason}"
     ).strip()

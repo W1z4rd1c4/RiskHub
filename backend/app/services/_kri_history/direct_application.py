@@ -55,10 +55,14 @@ def _kri_breach_idempotency_key(
     *,
     kri_id: int,
     period_end,
+    history_entry_id: int,
     recipient_user_id: int,
     breach_transition: str,
 ) -> str:
-    return f"kri.breach:{kri_id}:{period_end.isoformat()}:{recipient_user_id}:{breach_transition}"
+    return (
+        f"kri.breach:{kri_id}:{period_end.isoformat()}:"
+        f"entry:{history_entry_id}:{recipient_user_id}:{breach_transition}"
+    )
 
 
 async def apply_kri_value_directly(
@@ -158,6 +162,7 @@ async def apply_kri_value_directly(
                 idempotency_key=_kri_breach_idempotency_key(
                     kri_id=kri.id,
                     period_end=payload.period_end,
+                    history_entry_id=history_entry.id,
                     recipient_user_id=recipient_user_id,
                     breach_transition=payload.breach_transition,
                 ),

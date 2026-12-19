@@ -3,6 +3,7 @@
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError
 from app.core.external_identity_policy import external_directory_enabled
+from app.core.identity_policy import has_active_role
 from app.core.local_session import native_identity_selected
 from app.core.permissions import is_platform_admin
 from app.models import User
@@ -65,7 +66,7 @@ def target_identity_capabilities(actor: User, target: User, settings: Settings) 
             recoverable = True
     offline = bool(recoverable and privileged_recovery_target(target))
     return {
-        "can_reissue_invitation": bool(current.can_invite_users and pending),
+        "can_reissue_invitation": bool(current.can_invite_users and pending and has_active_role(target)),
         "can_cancel_invitation": bool(current.can_invite_users and pending),
         "can_request_password_reset": bool(current.can_invite_users and native_target and local_user_ready(target)),
         "can_initiate_recovery": bool(current.can_invite_users and recoverable and not offline),

@@ -95,6 +95,7 @@ async def import_directory_identity(
                 external_id=directory_user.external_id,
                 hashed_password=None,
                 role_id=role.id,
+                role=role,
                 is_active=True,
             )
             db.add(user)
@@ -119,6 +120,7 @@ async def import_directory_identity(
         ):
             await flag_orphaned_threats_for_ciso_role_loss(db, user=user)
         user.role_id = role.id
+        user.role = role
 
     try:
         try:

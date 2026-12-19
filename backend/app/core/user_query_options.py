@@ -5,7 +5,7 @@ Centralizes relationship-loading specifications used across user-related endpoin
 to reduce duplication while preserving exact loading semantics.
 """
 
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.models import Role, RolePermission, User
 
@@ -28,8 +28,21 @@ def user_selectinload_options(*, include_permissions: bool = False, include_mana
     """
     role_option = selectinload(User.role)
     if include_permissions:
-        role_option = role_option.selectinload(Role.permissions).selectinload(RolePermission.permission)
+        role_option = role_option.selectinload(Role.permissions).joinedload(RolePermission.permission)
     options = [role_option, selectinload(User.department)]
     if include_manager:
         options.append(selectinload(User.manager))
     return options
+
+
+def user_auth_load_options() -> list:
+    """Optimized eager-load options for single-user authentication lookups (no FOR UPDATE).
+
+    Joins many-to-one role/department/manager in the primary query while keeping
+    permissions in a single joined selectinload roundtrip.
+    """
+    return [
+        joinedload(User.role).selectinload(Role.permissions).joinedload(RolePermission.permission),
+        joinedload(User.department),
+        joinedload(User.manager),
+    ]

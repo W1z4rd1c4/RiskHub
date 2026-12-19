@@ -35,7 +35,7 @@ def kri_listing_criteria_dependency(
     department_id: int | None = Query(None, ge=1),
     reporting_owner_id: int | None = Query(None, ge=1),
     frequency: KRIFrequency | None = Query(None),
-    search: Optional[str] = Query(None, description="Search by metric name"),
+    search: Optional[str] = Query(None, max_length=200, description="Search by metric name"),
     breach_only: bool = Query(False, description="Only return breached KRIs"),
     include_archived: bool = Query(False, description="Include archived KRIs"),
     lifecycle: Literal["active", "archived", "all"] | None = Query(None),

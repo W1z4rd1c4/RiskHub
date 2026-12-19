@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { WizardStepFields } from '@/components/ui/WizardStepFields';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
-import { useTranslation } from '@/i18n/hooks';
+import { translateUiMessage, useTranslation } from '@/i18n/hooks';
 
 import { KriCreateDialogs } from './KriCreateDialogs';
 import { KriFormStepContent } from './KriFormStepContent';
@@ -12,12 +12,24 @@ import { KriFormErrorBanner, KriFormFooter, KriFormStepIndicator } from './KriFo
 import { KriVendorContextBanner } from './KriVendorContextBanner';
 import { buildDepartmentOptions, filterRisksForSelection, getDisplayedRisks, getEffectiveVendorIds, getKnownRisks, getUniqueCategories, getUniqueProcesses, isRiskLinkedToVendor } from './kriForm.selectors';
 import type { KRIFormProps } from './kriForm.types';
-import { mergeVendorOptions, syncSelectedVendorOptions, validateRiskSelection } from './kriForm.utils';
+import { syncSelectedVendorOptions, validateRiskSelection } from './kriForm.utils';
 import { createKriFormSnapshot, useKriFormState } from './useKriFormState';
 import { useKriDetailValidation } from './useKriDetailValidation';
 import { useKriLookups } from './useKriLookups';
 import { useKriSubmit } from './useKriSubmit';
 import { Card } from '@/components/ui/card';
+import type { KRIVendorOption } from '@/components/kri/KRIVendorSelector';
+
+function haveVendorOptionsChanged(left: KRIVendorOption[], right: KRIVendorOption[]): boolean {
+    return (
+        left.length !== right.length
+        || left.some((vendor, index) => (
+            vendor.id !== right[index]?.id
+            || vendor.name !== right[index]?.name
+            || vendor.is_archived !== right[index]?.is_archived
+        ))
+    );
+}
 
 export function KRIFormContainer({
     initialData,
@@ -52,18 +64,16 @@ export function KRIFormContainer({
     });
 
     useEffect(() => {
-        if (lookups.vendorOptions.length === 0) {
-            return;
+        if (lookups.vendorOptions.length === 0) return;
+        const syncedVendorOptions = syncSelectedVendorOptions(
+            state.selectedVendorIds,
+            selectedVendorOptions,
+            lookups.vendorOptions,
+        );
+        if (haveVendorOptionsChanged(syncedVendorOptions, selectedVendorOptions)) {
+            setStatePatch({ selectedVendorOptions: syncedVendorOptions });
         }
-        const mergedVendorOptions = mergeVendorOptions(selectedVendorOptions, lookups.vendorOptions);
-        const optionsChanged =
-            mergedVendorOptions.length !== selectedVendorOptions.length
-            || mergedVendorOptions.some((vendor, index) => vendor.id !== selectedVendorOptions[index]?.id);
-
-        if (optionsChanged) {
-            setStatePatch({ selectedVendorOptions: mergedVendorOptions });
-        }
-    }, [lookups.vendorOptions, selectedVendorOptions, setStatePatch]);
+    }, [lookups.vendorOptions, selectedVendorOptions, setStatePatch, state.selectedVendorIds]);
 
     const displayedRisks = useMemo(
         () => getDisplayedRisks({
@@ -216,7 +226,7 @@ export function KRIFormContainer({
             </form>
 
             <KriCreateDialogs
-                errorText={state.error ? t(state.error) : null}
+                errorText={state.error ? translateUiMessage(t, state.error) : null}
                 isMismatchDialogOpen={state.isMismatchDialogOpen}
                 isProtectedVendor={Boolean(vendorContext?.protectedChangeRequiresApproval)}
                 isSubmitting={state.isSubmitting}

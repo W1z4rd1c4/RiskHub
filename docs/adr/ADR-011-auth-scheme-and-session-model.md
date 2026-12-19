@@ -8,7 +8,7 @@ Accepted
 
 RiskHub authentication is implemented across `backend/app/api/v1/endpoints/auth/`, `backend/app/core/security.py`, and `backend/app/services/_auth_session/`. Protected endpoint authorization currently has three idioms in the codebase: the `require_permission(resource, action)` FastAPI dependency factory, body-call `_require_*` helpers, and inline `if not has_permission` branches that raise 403 responses.
 
-The mock-auth fallback in `backend/app/core/security.py` is intentionally available for local demo and test flows only. It must remain gated by both `settings.mock_auth_enabled` and `settings.debug`.
+The mock-auth fallback in `backend/app/api/deps.py` is intentionally available for local demo and test flows only. It must remain gated by both `settings.mock_auth_enabled` and `settings.debug`.
 
 ADR-002 records that the endpoint commit allowlist is empty. Microsoft Entra SSO enters through `backend/app/api/v1/endpoints/auth/sso.py`, while transport-neutral SSO challenge, identity, and session-lifetime decisions live under `backend/app/services/_auth_session/` and `_auth_session_workflow/`.
 
@@ -16,7 +16,7 @@ ADR-002 records that the endpoint commit allowlist is empty. Microsoft Entra SSO
 
 JWT bearer access tokens, refresh-token rotation, and the user `token_version` field are the canonical authentication scheme. Refresh tokens are single-use per rotation; replay and logout paths revoke server-side refresh state and rely on token-version checks for access-token invalidation.
 
-Production code imports authenticated-user dependencies from `app.api.deps`. `app.core.security.get_current_user` remains the lower-level implementation boundary and local mock-auth fallback, not the import target for protected endpoints. The mock-auth branch is valid only when `mock_auth_enabled and debug` are both true.
+Production code imports authenticated-user dependencies from `app.api.deps`. The legacy `app.core.security.get_current_user` helper has been retired; authenticated-user resolution and the local mock-auth fallback live exclusively in `app.api.deps.get_current_user`. The mock-auth branch is valid only when `mock_auth_enabled and debug` are both true.
 
 Endpoint authorization uses `require_permission(resource, action)` from `backend/app/core/security.py` as the canonical FastAPI adapter. ADR-001 keeps `Capabilities.can(action, resource, *, instance=None)` as the service-layer interface; this ADR elects `require_permission(resource, action)` as the endpoint adapter. Body-call `_require_*` helpers and inline `if not has_permission` 403 branches are frozen and must be non-increasing.
 

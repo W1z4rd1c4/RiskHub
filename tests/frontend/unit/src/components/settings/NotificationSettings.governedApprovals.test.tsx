@@ -37,6 +37,11 @@ const preferences: NotificationPreferences = {
     questionnaire_overdue: true,
     questionnaire_submitted: true,
     questionnaire_clarification_requested: true,
+    issue_assigned: true,
+    issue_due_soon: true,
+    issue_overdue: true,
+    issue_exception_requested: true,
+    issue_exception_approved: true,
 };
 
 describe('NotificationSettings governed approval preferences', () => {

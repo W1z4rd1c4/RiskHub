@@ -10,6 +10,8 @@ TRIVY_IMAGE = "aquasec/trivy:0.57.1@sha256:5c59e08f980b5d4d503329773480fcea2c9bd
 SYFT_IMAGE = "anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
 GRYPE_IMAGE = "anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
 GITLEAKS_IMAGE = "zricethezav/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055"
+POSTGRES_AUDIT_IMAGE = "postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d"
+REGISTRY_AUDIT_IMAGE = "registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373"
 
 
 @dataclass(frozen=True)
@@ -54,7 +56,7 @@ def _postgres_fixture_command(state: ProdReadinessRunState) -> str:
         'bind_host="${RISKHUB_AUDIT_POSTGRES_BIND_HOST:-0.0.0.0}"; '
         f"docker run -d --name {shlex.quote(state.postgres_container)} "
         "-e POSTGRES_USER=riskhub -e POSTGRES_PASSWORD=riskhub_audit "
-        f'-e POSTGRES_DB=riskhub -p "${{bind_host}}:{state.postgres_port}:5432" postgres:16'
+        f'-e POSTGRES_DB=riskhub -p "${{bind_host}}:{state.postgres_port}:5432" {POSTGRES_AUDIT_IMAGE}'
     )
 
 
@@ -488,7 +490,7 @@ def build_prod_readiness_phases(
                 ),
                 ProdReadinessCommand(
                     "bootstrap_frontend_dependencies",
-                    "cd frontend && npm ci --include=dev --legacy-peer-deps",
+                    "cd frontend && npm ci --include=dev",
                     timeout_sec=1800,
                 ),
             ),
@@ -594,7 +596,7 @@ def build_prod_readiness_phases(
                 ),
                 ProdReadinessCommand(
                     "p3_start_registry",
-                    f"docker run -d --name {registry_container} -p 127.0.0.1:{state.registry_port}:5000 registry:2",
+                    f"docker run -d --name {registry_container} -p 127.0.0.1:{state.registry_port}:5000 {REGISTRY_AUDIT_IMAGE}",
                     timeout_sec=300,
                 ),
                 ProdReadinessCommand(

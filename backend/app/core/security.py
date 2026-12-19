@@ -1,30 +1,24 @@
-import logging
 import re
 import secrets
 from datetime import timedelta
-from typing import Any, Final, Iterable, Optional
+from typing import Any, Final, Iterable
 
 import jwt
-from fastapi import Depends, Header
+from fastapi import Depends
 from jwt import InvalidTokenError
 from pwdlib import PasswordHash
 from pwdlib.exceptions import HashVerificationError, UnknownHashError
 from pwdlib.hashers.argon2 import Argon2Hasher
 from pwdlib.hashers.bcrypt import BcryptHasher
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.config import Settings, get_settings
 from app.core.datetime_utils import utc_now
-from app.core.exceptions import AuthenticationError, AuthorizationError
+from app.core.exceptions import AuthorizationError
 from app.core.permissions import ensure_business_view_access, has_permission
-from app.db.session import get_db
-from app.models import Role, RolePermission, User
+from app.models import User
 
 # New credentials use Argon2id; bcrypt remains a bounded legacy verifier.
 password_hasher = PasswordHash((Argon2Hasher(memory_cost=65536, time_cost=3, parallelism=1), BcryptHasher()))
-logger = logging.getLogger(__name__)
 # Use the current password policy for timing equalization, including after a cost change.
 DUMMY_PASSWORD_HASH: Final = password_hasher.hash(secrets.token_urlsafe(32))
 
@@ -139,38 +133,6 @@ def decode_access_token(token: str, *, settings: Settings | None = None) -> dict
     if payload.get("type") != ACCESS_TOKEN_TYPE:
         raise InvalidTokenError("Unexpected token type")
     return payload
-
-
-async def get_current_user(
-    db: AsyncSession = Depends(get_db),
-    x_mock_user_id: Optional[int] = Header(None, alias="X-Mock-User-Id"),
-) -> User:
-    """
-    Get the current user - mocked for development only.
-
-    In development with MOCK_AUTH_ENABLED=true, uses X-Mock-User-Id header.
-    In production, this endpoint is disabled - use deps.get_current_user with JWT.
-    """
-    current_settings = get_settings()
-    mock_auth_enabled = current_settings.mock_auth_enabled and current_settings.debug
-
-    # Only allow mock auth in explicit debug+mock mode
-    if mock_auth_enabled and x_mock_user_id:
-        # Eager load role -> permissions -> permission
-        permission_load = selectinload(User.role).selectinload(Role.permissions).selectinload(RolePermission.permission)
-
-        # Mock auth: get user by ID from header
-        result = await db.execute(select(User).options(permission_load).where(User.id == x_mock_user_id))
-        user = result.scalar_one_or_none()
-        if user:
-            return user
-
-    # Production: Mock auth not allowed - this function should not be used
-    # Use deps.get_current_user instead for JWT-based auth
-    raise AuthenticationError(
-        "Mock auth disabled. Use JWT authentication via /auth/login",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
 
 
 def check_permission(user: User, resource: str, action: str) -> bool:

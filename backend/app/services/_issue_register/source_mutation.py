@@ -103,27 +103,39 @@ async def resolve_contextual_issue_source(
     entity_id: int,
 ) -> ResolvedIssueSource:
     if entity_type == IssueContextEntityTypeEnum.risk:
-        row = (await db.execute(select(Risk.id, Risk.department_id).where(Risk.id == entity_id))).one_or_none()
+        row = (
+            await db.execute(select(Risk.id, Risk.department_id, Risk.is_archived).where(Risk.id == entity_id))
+        ).one_or_none()
         if row is None or not await can_read_risk_id(db, current_user, entity_id):
             raise NotFoundError("Source risk not found")
+        if row[2]:
+            raise ConflictError("Cannot create contextual issue for archived risk")
         return ResolvedIssueSource(row[1], IssueSourceType.manual, None, {"risk_id": entity_id})
 
     if entity_type == IssueContextEntityTypeEnum.control:
-        row = (await db.execute(select(Control.id, Control.department_id).where(Control.id == entity_id))).one_or_none()
+        row = (
+            await db.execute(
+                select(Control.id, Control.department_id, Control.is_archived).where(Control.id == entity_id)
+            )
+        ).one_or_none()
         if row is None or not await can_read_control_id(db, current_user, entity_id):
             raise NotFoundError("Source control not found")
+        if row[2]:
+            raise ConflictError("Cannot create contextual issue for archived control")
         return ResolvedIssueSource(row[1], IssueSourceType.manual, None, {"control_id": entity_id})
 
     if entity_type == IssueContextEntityTypeEnum.execution:
         execution_row = (
             await db.execute(
-                select(ControlExecution.id, ControlExecution.control_id, Control.department_id)
+                select(ControlExecution.id, ControlExecution.control_id, Control.department_id, Control.is_archived)
                 .join(Control, ControlExecution.control_id == Control.id)
                 .where(ControlExecution.id == entity_id)
             )
         ).one_or_none()
         if execution_row is None or not await can_read_control_id(db, current_user, execution_row[1]):
             raise NotFoundError("Source execution not found")
+        if execution_row[3]:
+            raise ConflictError("Cannot create contextual issue for archived control")
         return ResolvedIssueSource(
             execution_row[2],
             IssueSourceType.control_execution,
@@ -132,16 +144,20 @@ async def resolve_contextual_issue_source(
         )
 
     if entity_type == IssueContextEntityTypeEnum.kri:
-        row = (
+        kri_row = (
             await db.execute(
-                select(KeyRiskIndicator.id, Risk.department_id)
+                select(KeyRiskIndicator.id, Risk.department_id, KeyRiskIndicator.is_archived, Risk.is_archived)
                 .join(Risk, KeyRiskIndicator.risk_id == Risk.id)
                 .where(KeyRiskIndicator.id == entity_id)
             )
         ).one_or_none()
-        if row is None or not await can_read_kri_id(db, current_user, entity_id):
+        if kri_row is None or not await can_read_kri_id(db, current_user, entity_id):
             raise NotFoundError("Source KRI not found")
-        return ResolvedIssueSource(row[1], IssueSourceType.kri_breach, entity_id, {"kri_id": entity_id})
+        if kri_row[2]:
+            raise ConflictError("Cannot create contextual issue for archived KRI")
+        if kri_row[3]:
+            raise ConflictError("Cannot create contextual issue for archived risk")
+        return ResolvedIssueSource(kri_row[1], IssueSourceType.kri_breach, entity_id, {"kri_id": entity_id})
 
     if entity_type == IssueContextEntityTypeEnum.vendor:
         department_id = await resolve_vendor_department_and_access(db, current_user, entity_id)
@@ -170,13 +186,20 @@ async def resolve_issue_source_metadata(
     if value == IssueSourceType.control_execution.value:
         execution_row = (
             await db.execute(
-                select(ControlExecution.id, ControlExecution.control_id, Control.department_id)
+                select(
+                    ControlExecution.id,
+                    ControlExecution.control_id,
+                    Control.department_id,
+                    Control.is_archived,
+                )
                 .join(Control, ControlExecution.control_id == Control.id)
                 .where(ControlExecution.id == source_id)
             )
         ).one_or_none()
         if execution_row is None or not await can_read_control_id(db, current_user, execution_row[1]):
             raise NotFoundError("Source execution not found")
+        if execution_row[3]:
+            raise ConflictError("Cannot link issue to archived control")
         return ResolvedIssueSource(
             execution_row[2],
             IssueSourceType.control_execution,
@@ -187,13 +210,22 @@ async def resolve_issue_source_metadata(
     if value == IssueSourceType.kri_breach.value:
         row = (
             await db.execute(
-                select(KeyRiskIndicator.id, Risk.department_id)
+                select(
+                    KeyRiskIndicator.id,
+                    Risk.department_id,
+                    KeyRiskIndicator.is_archived,
+                    Risk.is_archived,
+                )
                 .join(Risk, KeyRiskIndicator.risk_id == Risk.id)
                 .where(KeyRiskIndicator.id == source_id)
             )
         ).one_or_none()
         if row is None or not await can_read_kri_id(db, current_user, source_id):
             raise NotFoundError("Source KRI not found")
+        if row[2]:
+            raise ConflictError("Cannot link issue to archived KRI")
+        if row[3]:
+            raise ConflictError("Cannot link issue to archived risk")
         return ResolvedIssueSource(row[1], IssueSourceType.kri_breach, source_id, {"kri_id": source_id})
 
     raise ValidationError("Unsupported source_type")

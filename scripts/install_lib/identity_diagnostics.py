@@ -38,7 +38,7 @@ def identity_diagnostics(
             if config.auth_mode == "password"
             else "unchecked",
         )
-    except ValueError:
+    except (ValueError, OSError):
         return result
     command = [
         str(paths.deploy_script),

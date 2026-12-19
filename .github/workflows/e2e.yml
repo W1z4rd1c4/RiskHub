@@ -10,6 +10,13 @@ on:
     branches: [main, develop, "feat/identity-group-*"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   e2e-scope:
     name: Classify Playwright E2E Scope
@@ -79,7 +86,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15@sha256:c635fa3e3b7421a659d34abdfd6d492f679cbe8149e261a501237b55c5a94212
+        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
         env:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
@@ -311,7 +318,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15@sha256:c635fa3e3b7421a659d34abdfd6d492f679cbe8149e261a501237b55c5a94212
+        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
         env:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test

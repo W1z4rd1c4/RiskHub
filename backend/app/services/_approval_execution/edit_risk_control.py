@@ -72,6 +72,9 @@ async def _apply_edit_risk_control(
         risk = risk_result.scalar_one_or_none()
         if not risk:
             return missing_resource_auto_rejection(approval, resource_label="Risk", logger=logger)
+        if risk.is_archived:
+            logger.warning("Approval #%s: Risk %s is archived; auto-rejecting edit", approval.id, approval.resource_id)
+            return SideEffectResult.auto_rejected("Risk was archived before approval could be applied.")
         if risk:
             allowed_fields = EDITABLE_FIELDS.get("risk", set())
             field_changes = await apply_whitelisted_pending_changes(
@@ -126,6 +129,13 @@ async def _apply_edit_risk_control(
         control = control_result.scalar_one_or_none()
         if not control:
             return missing_resource_auto_rejection(approval, resource_label="Control", logger=logger)
+        if control.is_archived:
+            logger.warning(
+                "Approval #%s: Control %s is archived; auto-rejecting edit",
+                approval.id,
+                approval.resource_id,
+            )
+            return SideEffectResult.auto_rejected("Control was archived before approval could be applied.")
         if control:
             allowed_fields = EDITABLE_FIELDS.get("control", set())
             field_changes = await apply_whitelisted_pending_changes(

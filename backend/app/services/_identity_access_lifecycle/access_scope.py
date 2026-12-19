@@ -78,7 +78,7 @@ async def update_access_profile(
         update_data=update_data,
     )
 
-    prepare_manual_activity_update(user=user, update_data=update_data, settings=settings)
+    prepare_manual_activity_update(user=user, update_data=update_data, settings=settings, new_role=new_role)
     await ensure_platform_admin_survives(db, user=user, update_data=update_data, settings=settings)
 
     is_deactivating = user.is_active is True and update_data.get("is_active") is False
@@ -157,6 +157,8 @@ async def update_access_profile(
         changes["reason"] = {"old": None, "new": reason}
     for field, value in update_data.items():
         setattr(user, field, value)
+    if new_role is not None:
+        user.role = new_role
 
     return await log_user_update_and_commit(
         db=db,

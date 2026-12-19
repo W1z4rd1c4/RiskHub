@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
+from typing import Literal, Protocol
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -36,6 +39,110 @@ from ._approval_execution import (
 __all__ = ["EDITABLE_FIELDS", "approve_request_workflow", "cancel_request_workflow", "reject_request_workflow"]
 
 
+class _GovernedResolutionHandler(Protocol):
+    def __call__(
+        self,
+        db: AsyncSession,
+        *,
+        approval_id: int,
+        current_user: User,
+        resolution_notes: str,
+    ) -> Awaitable[ApprovalRequest]: ...
+
+
+class _GovernedCancelHandler(Protocol):
+    def __call__(
+        self,
+        db: AsyncSession,
+        *,
+        approval_id: int,
+        current_user: User,
+    ) -> Awaitable[ApprovalRequest]: ...
+
+
+async def _dispatch_governed_mutation(
+    db: AsyncSession,
+    *,
+    approval_id: int,
+    current_user: User,
+    action: Literal["approve", "reject", "cancel"],
+    resolution_notes: str = "",
+) -> ApprovalRequest | None:
+    """Dispatch governed mutation proposals via one table-driven lookup; return None for legacy rows."""
+    from app.services._governed_mutations import (
+        approve_asset_mutation,
+        approve_extended_process_mutation,
+        approve_governed_mutation,
+        approve_threat_mutation,
+        approve_vendor_mutation,
+        cancel_asset_mutation,
+        cancel_extended_process_mutation,
+        cancel_governed_mutation,
+        cancel_threat_mutation,
+        cancel_vendor_mutation,
+        governed_proposal_dispatch_kind,
+        reject_asset_mutation,
+        reject_extended_process_mutation,
+        reject_governed_mutation,
+        reject_threat_mutation,
+        reject_vendor_mutation,
+    )
+
+    dispatch_kind = await governed_proposal_dispatch_kind(db, approval_id)
+    if dispatch_kind == "legacy":
+        return None
+    if dispatch_kind == "unsupported":
+        raise ValidationError(
+            "Unsupported governed mutation proposal",
+            code="governed_mutation_unsupported",
+        )
+
+    if action == "cancel":
+        cancel_handlers: dict[str, _GovernedCancelHandler] = {
+            "fixed_process": cancel_governed_mutation,
+            "fixed_process_extended": cancel_extended_process_mutation,
+            "fixed_asset": cancel_asset_mutation,
+            "fixed_vendor": cancel_vendor_mutation,
+            "fixed_threat": cancel_threat_mutation,
+        }
+        cancel_handler = cancel_handlers.get(dispatch_kind)
+        if cancel_handler is None:
+            raise ValidationError(
+                "Unsupported governed mutation proposal",
+                code="governed_mutation_unsupported",
+            )
+        return await cancel_handler(db, approval_id=approval_id, current_user=current_user)
+
+    resolution_tables: dict[Literal["approve", "reject"], dict[str, _GovernedResolutionHandler]] = {
+        "approve": {
+            "fixed_process": approve_governed_mutation,
+            "fixed_process_extended": approve_extended_process_mutation,
+            "fixed_asset": approve_asset_mutation,
+            "fixed_vendor": approve_vendor_mutation,
+            "fixed_threat": approve_threat_mutation,
+        },
+        "reject": {
+            "fixed_process": reject_governed_mutation,
+            "fixed_process_extended": reject_extended_process_mutation,
+            "fixed_asset": reject_asset_mutation,
+            "fixed_vendor": reject_vendor_mutation,
+            "fixed_threat": reject_threat_mutation,
+        },
+    }
+    resolution_handler = resolution_tables[action].get(dispatch_kind)
+    if resolution_handler is None:
+        raise ValidationError(
+            "Unsupported governed mutation proposal",
+            code="governed_mutation_unsupported",
+        )
+    return await resolution_handler(
+        db,
+        approval_id=approval_id,
+        current_user=current_user,
+        resolution_notes=resolution_notes,
+    )
+
+
 async def approve_request_workflow(
     db: AsyncSession,
     approval_id: int,
@@ -43,82 +150,16 @@ async def approve_request_workflow(
     resolution_notes: str,
 ) -> ApprovalRequest:
     """Approve a pending approval request and return the refreshed model."""
-    from app.services._governed_mutations import (
-        approve_governed_mutation,
-        governed_proposal_dispatch_kind,
+    governed = await _dispatch_governed_mutation(
+        db,
+        approval_id=approval_id,
+        current_user=current_user,
+        action="approve",
+        resolution_notes=resolution_notes,
     )
+    if governed is not None:
+        return governed
 
-    dispatch_kind = await governed_proposal_dispatch_kind(db, approval_id)
-    if dispatch_kind == "fixed_process":
-        try:
-            return await approve_governed_mutation(
-                db,
-                approval_id=approval_id,
-                current_user=current_user,
-                resolution_notes=resolution_notes,
-            )
-        except ValidationError as exc:
-            if exc.code != "governed_mutation_identity_invalid":
-                raise
-            from app.services._governed_mutations import (
-                approve_extended_process_mutation,
-            )
-
-            return await approve_extended_process_mutation(
-                db,
-                approval_id=approval_id,
-                current_user=current_user,
-                resolution_notes=resolution_notes,
-            )
-    if dispatch_kind == "fixed_process_extended":
-        from app.services._governed_mutations import (
-            approve_extended_process_mutation,
-        )
-
-        return await approve_extended_process_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "fixed_asset":
-        from app.services._governed_mutations import (
-            approve_asset_mutation,
-        )
-
-        return await approve_asset_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "fixed_vendor":
-        from app.services._governed_mutations import (
-            approve_vendor_mutation,
-        )
-
-        return await approve_vendor_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "fixed_threat":
-        from app.services._governed_mutations import (
-            approve_threat_mutation,
-        )
-
-        return await approve_threat_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "unsupported":
-        raise ValidationError(
-            "Unsupported governed mutation proposal",
-            code="governed_mutation_unsupported",
-        )
     approval = await load_approval(db, approval_id)
     is_privileged, is_primary_approver, is_scenario_approver = await assert_can_approve(db, approval, current_user)
     assert_valid_legacy_pending_changes(approval)
@@ -148,68 +189,16 @@ async def reject_request_workflow(
     resolution_notes: str,
 ) -> ApprovalRequest:
     """Reject a pending approval request and return the refreshed model."""
-    from app.services._governed_mutations import (
-        governed_proposal_dispatch_kind,
-        reject_governed_mutation,
+    governed = await _dispatch_governed_mutation(
+        db,
+        approval_id=approval_id,
+        current_user=current_user,
+        action="reject",
+        resolution_notes=resolution_notes,
     )
+    if governed is not None:
+        return governed
 
-    dispatch_kind = await governed_proposal_dispatch_kind(db, approval_id)
-    if dispatch_kind == "fixed_process":
-        return await reject_governed_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "fixed_process_extended":
-        from app.services._governed_mutations import (
-            reject_extended_process_mutation,
-        )
-
-        return await reject_extended_process_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "fixed_asset":
-        from app.services._governed_mutations import (
-            reject_asset_mutation,
-        )
-
-        return await reject_asset_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "fixed_vendor":
-        from app.services._governed_mutations import (
-            reject_vendor_mutation,
-        )
-
-        return await reject_vendor_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "fixed_threat":
-        from app.services._governed_mutations import (
-            reject_threat_mutation,
-        )
-
-        return await reject_threat_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-            resolution_notes=resolution_notes,
-        )
-    if dispatch_kind == "unsupported":
-        raise ValidationError(
-            "Unsupported governed mutation proposal",
-            code="governed_mutation_unsupported",
-        )
     approval = await load_approval(db, approval_id)
     await assert_can_reject(db, approval, current_user)
     assert_valid_legacy_pending_changes(approval)
@@ -247,63 +236,15 @@ async def cancel_request_workflow(
     current_user: User,
 ) -> ApprovalRequest:
     """Cancel a pending approval request and return the refreshed model."""
-    from app.services._governed_mutations import (
-        cancel_governed_mutation,
-        governed_proposal_dispatch_kind,
+    governed = await _dispatch_governed_mutation(
+        db,
+        approval_id=approval_id,
+        current_user=current_user,
+        action="cancel",
     )
+    if governed is not None:
+        return governed
 
-    dispatch_kind = await governed_proposal_dispatch_kind(db, approval_id)
-    if dispatch_kind == "fixed_process":
-        return await cancel_governed_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-        )
-    if dispatch_kind == "fixed_process_extended":
-        from app.services._governed_mutations import (
-            cancel_extended_process_mutation,
-        )
-
-        return await cancel_extended_process_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-        )
-    if dispatch_kind == "fixed_asset":
-        from app.services._governed_mutations import (
-            cancel_asset_mutation,
-        )
-
-        return await cancel_asset_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-        )
-    if dispatch_kind == "fixed_vendor":
-        from app.services._governed_mutations import (
-            cancel_vendor_mutation,
-        )
-
-        return await cancel_vendor_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-        )
-    if dispatch_kind == "fixed_threat":
-        from app.services._governed_mutations import (
-            cancel_threat_mutation,
-        )
-
-        return await cancel_threat_mutation(
-            db,
-            approval_id=approval_id,
-            current_user=current_user,
-        )
-    if dispatch_kind == "unsupported":
-        raise ValidationError(
-            "Unsupported governed mutation proposal",
-            code="governed_mutation_unsupported",
-        )
     approval = await load_approval(db, approval_id)
     tier = await assert_can_cancel(db, approval, current_user)
     assert_valid_legacy_pending_changes(approval)
@@ -355,6 +296,22 @@ async def _apply_approved_resolution(
 
         if approval.status == ApprovalStatus.APPROVED:
             await log_approval_approve(db, approval, current_user, previous_status)
+        elif approval.status == ApprovalStatus.REJECTED:
+            department_id = await get_approval_department_id(db, approval)
+            auto_reject_desc = f"Auto-rejected approval request: {side_effect_result.reason}"
+            await log_activity(
+                db,
+                entity_type=ActivityEntityType.APPROVAL,
+                entity_id=approval.id,
+                entity_name=approval_resource_label(approval),
+                action=ActivityAction.REJECT,
+                actor=current_user,
+                department_id=department_id,
+                changes={"status": {"old": previous_status.value, "new": approval.status.value}},
+                description=auto_reject_desc,
+                safe_description=auto_reject_desc,
+                safe_description_siem="Auto-rejected approval request",
+            )
 
         await db.flush()
 

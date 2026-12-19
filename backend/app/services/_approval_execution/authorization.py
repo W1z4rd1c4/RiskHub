@@ -48,7 +48,12 @@ async def assert_can_approve(
     else:
         raise ValidationError(f"Cannot approve request with status: {approval.status.value}")
 
-    return tier.is_privileged, tier.is_primary_approver, tier.scenario_match is True
+    effective_privileged = (
+        tier.is_privileged
+        if tier.privileged_scenario_match is None
+        else (tier.is_privileged and tier.privileged_scenario_match is True)
+    )
+    return effective_privileged, tier.is_primary_approver, tier.scenario_match is True
 
 
 async def assert_can_reject(db: AsyncSession, approval: ApprovalRequest, current_user: User) -> None:
@@ -56,11 +61,11 @@ async def assert_can_reject(db: AsyncSession, approval: ApprovalRequest, current
         raise ValidationError(f"Cannot reject request with status: {approval.status.value}")
 
     tier = await resolve_approval_privilege_tier(db, current_user, approval)
+    if tier.is_requester:
+        raise AuthorizationError("Requesters must cancel their own approval requests instead of rejecting them")
     if tier.scenario_match is None:
         if not tier.is_privileged:
             raise AuthorizationError("Only authorized approval resolvers can reject requests")
-    elif tier.is_requester:
-        raise AuthorizationError("Requesters must cancel their own approval requests instead of rejecting them")
     elif approval.status == ApprovalStatus.PENDING:
         if not tier.scenario_match:
             raise AuthorizationError("This approval scenario does not allow your role to reject this request")

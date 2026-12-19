@@ -8,31 +8,26 @@ import { ApprovalsPage } from '../pages/ApprovalsPage';
 import { expectSensitiveApproval } from './sensitiveApprovalAssertions';
 
 test.describe('Clearing to NULL Special Case (§6.3)', () => {
-    test.describe('Clear owner_id to NULL', () => {
-        test('Non-privileged user clearing owner field triggers approval request', async ({ riskManagerPage }) => {
-            await expectSensitiveApproval(riskManagerPage, E2E_SENSITIVE_APPROVALS.RISK_OWNER_CLEAR);
-        });
+    test('Pending owner_id NULL-clearing approval renders Old Value -> Not set diff and allows privileged resolution', async ({ riskManagerPage }) => {
+        await expectSensitiveApproval(riskManagerPage, E2E_SENSITIVE_APPROVALS.RISK_OWNER_CLEAR);
 
-        test('Verify approval notes mention removing owner', async ({ riskManagerPage }) => {
-            await expectSensitiveApproval(riskManagerPage, E2E_SENSITIVE_APPROVALS.RISK_OWNER_CLEAR);
-        });
+        const approvalsPage = new ApprovalsPage(riskManagerPage);
+        const index = await approvalsPage.findCardByReason(E2E_SENSITIVE_APPROVALS.RISK_OWNER_CLEAR.reason);
+        expect(index).toBeGreaterThanOrEqual(0);
+        expect(await approvalsPage.isApproveButtonVisible(index)).toBe(true);
+        expect(await approvalsPage.isRejectButtonVisible(index)).toBe(true);
     });
 
-    test.describe('Clear department_id Handling', () => {
-        test('Attempt to clear department is handled appropriately', async ({ riskManagerPage }) => {
-            const approvalsPage = new ApprovalsPage(riskManagerPage);
-            await approvalsPage.navigate();
+    test('Requester sees pending NULL-clearing request on My Requests with Cancel only', async ({ deptHeadPage }) => {
+        const approvalsPage = new ApprovalsPage(deptHeadPage);
+        await approvalsPage.navigate();
+        await approvalsPage.selectMyRequests();
 
-            const nullDepartmentApprovalIndex = await approvalsPage.findCardByReason(
-                'E2E-SENSITIVE: Clear department (set to NULL)',
-            );
-            expect(nullDepartmentApprovalIndex).toBe(-1);
-        });
-    });
-
-    test.describe('Approval Execution Applies NULL', () => {
-        test('Approving owner removal sets owner_id to NULL', async ({ riskManagerPage }) => {
-            await expectSensitiveApproval(riskManagerPage, E2E_SENSITIVE_APPROVALS.RISK_OWNER_CLEAR);
-        });
+        const index = await approvalsPage.findCardByReason(E2E_SENSITIVE_APPROVALS.RISK_OWNER_CLEAR.reason);
+        expect(index, 'Ops Dept Head should see their seeded owner NULL-clearing request').toBeGreaterThanOrEqual(0);
+        await approvalsPage.expectStatus(index, E2E_SENSITIVE_APPROVALS.RISK_OWNER_CLEAR.status);
+        expect(await approvalsPage.isApproveButtonVisible(index)).toBe(false);
+        expect(await approvalsPage.isRejectButtonVisible(index)).toBe(false);
+        expect(await approvalsPage.isCancelButtonVisible(index)).toBe(true);
     });
 });

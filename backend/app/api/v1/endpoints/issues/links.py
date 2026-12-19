@@ -28,42 +28,66 @@ async def _resolve_link_department_and_access(
     # A department-less risk/control yields None, which never matches the
     # (non-null) issue department and is rejected by the caller.
     if payload.risk_id is not None:
-        row = (await db.execute(select(Risk.id, Risk.department_id).where(Risk.id == payload.risk_id))).one_or_none()
+        row = (
+            await db.execute(select(Risk.id, Risk.department_id, Risk.is_archived).where(Risk.id == payload.risk_id))
+        ).one_or_none()
         if row is None or not await can_read_risk_id(db, current_user, payload.risk_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked risk not found")
+        if row[2]:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot link archived risk")
         return row[1]
 
     if payload.control_id is not None:
         row = (
-            await db.execute(select(Control.id, Control.department_id).where(Control.id == payload.control_id))
+            await db.execute(
+                select(Control.id, Control.department_id, Control.is_archived).where(Control.id == payload.control_id)
+            )
         ).one_or_none()
         if row is None or not await can_read_control_id(db, current_user, payload.control_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked control not found")
+        if row[2]:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot link archived control")
         return row[1]
 
     if payload.execution_id is not None:
         execution_row = (
             await db.execute(
-                select(ControlExecution.id, ControlExecution.control_id, Control.department_id)
+                select(
+                    ControlExecution.id,
+                    ControlExecution.control_id,
+                    Control.department_id,
+                    Control.is_archived,
+                )
                 .join(Control, ControlExecution.control_id == Control.id)
                 .where(ControlExecution.id == payload.execution_id)
             )
         ).one_or_none()
         if execution_row is None or not await can_read_control_id(db, current_user, execution_row[1]):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked execution not found")
+        if execution_row[3]:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot link archived control")
         return execution_row[2]
 
     if payload.kri_id is not None:
-        row = (
+        kri_row = (
             await db.execute(
-                select(KeyRiskIndicator.id, Risk.department_id)
+                select(
+                    KeyRiskIndicator.id,
+                    Risk.department_id,
+                    KeyRiskIndicator.is_archived,
+                    Risk.is_archived,
+                )
                 .join(Risk, KeyRiskIndicator.risk_id == Risk.id)
                 .where(KeyRiskIndicator.id == payload.kri_id)
             )
         ).one_or_none()
-        if row is None or not await can_read_kri_id(db, current_user, payload.kri_id):
+        if kri_row is None or not await can_read_kri_id(db, current_user, payload.kri_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked KRI not found")
-        return row[1]
+        if kri_row[2]:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot link archived KRI")
+        if kri_row[3]:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot link KRI on archived risk")
+        return kri_row[1]
 
     if payload.vendor_id is not None:
         return await resolve_vendor_department_and_access(db, current_user, payload.vendor_id)

@@ -6,6 +6,7 @@ from sqlalchemy import asc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import vendor_sub_outsourcing as audit_vendor_sub_outsourcing
+from app.core.exceptions import ValidationError
 from app.models import User, VendorSubOutsourcing
 from app.models._archivable import archived_clause
 from app.schemas.vendor_sub_outsourcing import (
@@ -130,6 +131,17 @@ async def update_vendor_sub_outsourcing_detail(
     new_predecessor_id = updates.get("predecessor_id", entry.predecessor_id)
     if "contract_id" in updates:
         await assert_chain_contract(db, vendor_id=vendor.id, contract_id=new_contract_id)
+        if new_contract_id != entry.contract_id:
+            child_exists = await db.scalar(
+                select(VendorSubOutsourcing.id)
+                .where(VendorSubOutsourcing.predecessor_id == entry.id)
+                .limit(1)
+            )
+            if child_exists is not None:
+                raise ValidationError(
+                    "Cannot change contract_id while successor sub-outsourcing entries reference this entry",
+                    status_code=422,
+                )
     if new_predecessor_id is not None and ("contract_id" in updates or "predecessor_id" in updates):
         await assert_chain_predecessor(
             db,

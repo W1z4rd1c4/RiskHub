@@ -26,7 +26,6 @@ on:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   public-repo-hygiene:
@@ -266,6 +265,9 @@ jobs:
   container-security:
     name: Container Scan (Trivy + SBOM Correlation)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -283,11 +285,38 @@ jobs:
           python3 -m pip install PyYAML==6.0.3
           python3 scripts/security/prod_readiness_audit/grype_policy.py --policy backend/security/grype-ignore.yaml
 
+      - name: Cache Docker BuildKit layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/.buildx-cache
+          key: buildx-container-security-${{ runner.os }}-${{ hashFiles('backend/Dockerfile', 'backend/locks/**', 'frontend/Dockerfile', 'frontend/package-lock.json') }}
+          restore-keys: |
+            buildx-container-security-${{ runner.os }}-
+
       - name: Build Backend Image
-        run: docker build -t riskhub-backend:scan -f backend/Dockerfile backend/
+        run: |
+          set -euo pipefail
+          docker buildx create --name riskhub-security-builder --driver docker-container --use
+          cache_args=()
+          if [ -f "$RUNNER_TEMP/.buildx-cache/backend/index.json" ]; then
+            cache_args=(--cache-from "type=local,src=$RUNNER_TEMP/.buildx-cache/backend")
+          fi
+          docker buildx build --load "${cache_args[@]}" --cache-to "type=local,dest=$RUNNER_TEMP/.buildx-cache-new/backend,mode=max" -t riskhub-backend:scan -f backend/Dockerfile backend/
+          rm -rf "$RUNNER_TEMP/.buildx-cache/backend"
+          mkdir -p "$RUNNER_TEMP/.buildx-cache"
+          mv "$RUNNER_TEMP/.buildx-cache-new/backend" "$RUNNER_TEMP/.buildx-cache/backend"
 
       - name: Build Frontend Image
-        run: docker build -t riskhub-frontend:scan -f frontend/Dockerfile frontend/
+        run: |
+          set -euo pipefail
+          cache_args=()
+          if [ -f "$RUNNER_TEMP/.buildx-cache/frontend/index.json" ]; then
+            cache_args=(--cache-from "type=local,src=$RUNNER_TEMP/.buildx-cache/frontend")
+          fi
+          docker buildx build --load "${cache_args[@]}" --cache-to "type=local,dest=$RUNNER_TEMP/.buildx-cache-new/frontend,mode=max" -t riskhub-frontend:scan -f frontend/Dockerfile frontend/
+          rm -rf "$RUNNER_TEMP/.buildx-cache/frontend"
+          mkdir -p "$RUNNER_TEMP/.buildx-cache"
+          mv "$RUNNER_TEMP/.buildx-cache-new/frontend" "$RUNNER_TEMP/.buildx-cache/frontend"
 
       - name: Run Trivy on Backend
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -439,8 +468,28 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Cache Docker BuildKit layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/.buildx-cache
+          key: buildx-dbtasks-security-${{ runner.os }}-${{ hashFiles('backend/Dockerfile', 'backend/locks/**', 'docker/redis/Dockerfile') }}
+          restore-keys: |
+            buildx-dbtasks-security-${{ runner.os }}-
+
+      - name: Set up Docker Buildx
+        run: docker buildx create --name riskhub-dbtasks-builder --driver docker-container --use
+
       - name: Build Backend DB Tasks Image
-        run: docker build --target dbtasks -t riskhub-dbtasks:scan -f backend/Dockerfile backend/
+        run: |
+          set -euo pipefail
+          cache_args=()
+          if [ -f "$RUNNER_TEMP/.buildx-cache/dbtasks/index.json" ]; then
+            cache_args=(--cache-from "type=local,src=$RUNNER_TEMP/.buildx-cache/dbtasks")
+          fi
+          docker buildx build --load "${cache_args[@]}" --cache-to "type=local,dest=$RUNNER_TEMP/.buildx-cache-new/dbtasks,mode=max" --target dbtasks -t riskhub-dbtasks:scan -f backend/Dockerfile backend/
+          rm -rf "$RUNNER_TEMP/.buildx-cache/dbtasks"
+          mkdir -p "$RUNNER_TEMP/.buildx-cache"
+          mv "$RUNNER_TEMP/.buildx-cache-new/dbtasks" "$RUNNER_TEMP/.buildx-cache/dbtasks"
 
       - name: Run Trivy on Backend DB Tasks
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -474,11 +523,38 @@ jobs:
             --config /repo/backend/security/grype-ignore.yaml \
             --fail-on high --show-suppressed -o table -o json=/repo/grype-dbtasks.json
 
+      - name: Build Redis Image
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          cache_args=()
+          if [ -f "$RUNNER_TEMP/.buildx-cache/redis/index.json" ]; then
+            cache_args=(--cache-from "type=local,src=$RUNNER_TEMP/.buildx-cache/redis")
+          fi
+          docker buildx build --load "${cache_args[@]}" --cache-to "type=local,dest=$RUNNER_TEMP/.buildx-cache-new/redis,mode=max" -t riskhub-redis:scan -f docker/redis/Dockerfile docker/redis/
+          rm -rf "$RUNNER_TEMP/.buildx-cache/redis"
+          mkdir -p "$RUNNER_TEMP/.buildx-cache"
+          mv "$RUNNER_TEMP/.buildx-cache-new/redis" "$RUNNER_TEMP/.buildx-cache/redis"
+
+      - name: Run Trivy on Redis
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: 'riskhub-redis:scan'
+          version: 'v0.77.0'
+          format: 'sarif'
+          output: 'trivy-redis.sarif'
+          scanners: 'vuln'
+          severity: 'CRITICAL,HIGH'
+          limit-severities-for-sarif: true
+          exit-code: '1'
+
       - name: Verify DB Tasks Security Evidence Files
         if: always()
         run: |
           set -euo pipefail
           test -s trivy-dbtasks.sarif
+          test -s trivy-redis.sarif
           test -s sbom-dbtasks.json
           test -s grype-dbtasks.json
           test -s cpython-dbtasks.vex.json
@@ -490,6 +566,7 @@ jobs:
           name: dbtasks-container-security-reports
           path: |
             trivy-dbtasks.sarif
+            trivy-redis.sarif
             sbom-dbtasks.json
             grype-dbtasks.json
             cpython-dbtasks.vex.json
@@ -550,12 +627,31 @@ jobs:
           mkdir zap
           tar -xzf zap.tar.gz -C zap --strip-components=1
 
+      - name: Cache Docker BuildKit layers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/.buildx-cache
+          key: buildx-zap-dast-${{ runner.os }}-${{ hashFiles('backend/Dockerfile', 'backend/locks/**', 'frontend/Dockerfile', 'frontend/package-lock.json') }}
+          restore-keys: |
+            buildx-zap-dast-${{ runner.os }}-
+
       - name: Build RiskHub images for the disposable stack
         run: |
           set -euo pipefail
-          docker build --target dbtasks -t riskhub-dbtasks:dast backend/
-          docker build -t riskhub-backend:dast backend/
-          docker build -t riskhub-frontend:dast frontend/
+          docker buildx create --name riskhub-dast-builder --driver docker-container --use
+          for pair in "dbtasks:--target dbtasks:riskhub-dbtasks:dast:backend/" "backend::riskhub-backend:dast:backend/" "frontend::riskhub-frontend:dast:frontend/"; do
+            IFS=: read -r name target_flag tag suffix context <<< "$pair"
+            image="${tag}:${suffix}"
+            cache_args=()
+            if [ -f "$RUNNER_TEMP/.buildx-cache/${name}/index.json" ]; then
+              cache_args=(--cache-from "type=local,src=$RUNNER_TEMP/.buildx-cache/${name}")
+            fi
+            # shellcheck disable=SC2086
+            docker buildx build --load "${cache_args[@]}" --cache-to "type=local,dest=$RUNNER_TEMP/.buildx-cache-new/${name},mode=max" ${target_flag} -t "${image}" "${context}"
+            rm -rf "$RUNNER_TEMP/.buildx-cache/${name}"
+            mkdir -p "$RUNNER_TEMP/.buildx-cache"
+            mv "$RUNNER_TEMP/.buildx-cache-new/${name}" "$RUNNER_TEMP/.buildx-cache/${name}"
+          done
 
       - name: Run passive DAST and check HTTPS responses
         run: PATH="$RUNNER_TEMP/zap:$PATH" python3 scripts/security/run_zap_dast.py

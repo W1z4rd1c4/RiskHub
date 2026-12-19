@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
+from app.core._permissions.entity_scope_clauses import is_platform_only_admin
 from app.core.audit import vendor as audit_vendor
 from app.core.audit import vendor_contract as audit_vendor_contract
 from app.core.audit import vendor_sub_outsourcing as audit_vendor_sub_outsourcing
@@ -269,12 +270,16 @@ async def _live_policy(
         )
     if not envelope_valid:
         return resolver, requester, vendor, "Governed Vendor approval envelope is malformed"
-    if proposal.mutation_kind == VENDOR_EDIT_KIND:
+    if proposal.mutation_kind in {VENDOR_CREATE_KIND, VENDOR_EDIT_KIND}:
         raw_after = proposal.proposed_changes["after"]
         proposed_owner_id = raw_after.get("outsourcing_owner_user_id")
         if type(proposed_owner_id) is int:
             proposed_owner = actors_by_id.get(proposed_owner_id)
-            if proposed_owner is None or not proposed_owner.is_active:
+            if (
+                proposed_owner is None
+                or not proposed_owner.is_active
+                or is_platform_only_admin(proposed_owner)
+            ):
                 return (
                     resolver,
                     requester,
@@ -298,6 +303,10 @@ async def _live_policy(
     ):
         return resolver, requester, vendor, "Governed Vendor roles changed after submission"
     if not requester.is_active:
+        return resolver, requester, vendor, "The governed Vendor requester is no longer authorized"
+    if proposal.mutation_kind == VENDOR_CREATE_KIND and (
+        is_platform_only_admin(requester) or not has_permission(requester, "vendors", "write")
+    ):
         return resolver, requester, vendor, "The governed Vendor requester is no longer authorized"
     if proposal.mutation_kind in VENDOR_CHILD_KINDS and not (
         has_permission(requester, "vendors", "read")
@@ -446,6 +455,17 @@ async def _assert_sub_outsourcing_edit_chain(
         vendor_id=vendor_id,
         contract_id=contract_id,
     )
+    if contract_id != entry.contract_id:
+        child_exists = await db.scalar(
+            select(VendorSubOutsourcing.id)
+            .where(VendorSubOutsourcing.predecessor_id == entry.id)
+            .limit(1)
+        )
+        if child_exists is not None:
+            raise ValidationError(
+                "Cannot change contract_id while successor sub-outsourcing entries reference this entry",
+                status_code=422,
+            )
     if predecessor_id is not None:
         await assert_chain_predecessor(
             db,

@@ -5,6 +5,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.key_risk_indicator import KeyRiskIndicator, KRIFrequency
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 pytest_plugins = ("tests.backend.pytest.kri_history_api_support",)
 
@@ -21,7 +22,7 @@ async def test_user_with_risks_write_without_kri_submit_is_denied(
 
     This proves that kri:submit is independent from risks:write.
     """
-    from app.models import Permission, Role, RolePermission, User
+    from app.models import Role, User
 
     # Create a role with risks:write but NOT kri:submit
     role = Role(
@@ -31,17 +32,8 @@ async def test_user_with_risks_write_without_kri_submit_is_denied(
     await db_session.commit()
 
     # Grant risks:write, risks:read only
-    perms = [
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="risks", action="write", description="Edit risks"),
-    ]
-    for p in perms:
-        db_session.add(p)
-    await db_session.commit()
-
-    for p in perms:
-        db_session.add(RolePermission(role_id=role.id, permission_id=p.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "risks", "read", description="Read risks")
+    await grant_role_permission(db_session, role, "risks", "write", description="Edit risks", commit=True)
 
     # Create user with this role
     user = User(
@@ -112,7 +104,7 @@ async def test_user_with_kri_submit_can_submit_returns_202(
     FULL MODALITY TEST: User with kri:submit (but not privileged) can submit
     and receives 202 with approval request.
     """
-    from app.models import Permission, Role, RolePermission, User
+    from app.models import Role, User
 
     # Create a role with kri:submit only
     role = Role(name="kri_submitter", display_name="KRI Submitter", description="Can submit KRI values")
@@ -120,12 +112,7 @@ async def test_user_with_kri_submit_can_submit_returns_202(
     await db_session.commit()
 
     # Grant kri:submit only
-    kri_submit = Permission(resource="kri", action="submit", description="Submit KRI values")
-    db_session.add(kri_submit)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=kri_submit.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "kri", "submit", description="Submit KRI values", commit=True)
 
     # Create user with this role
     user = User(
@@ -203,7 +190,7 @@ async def test_reporting_owner_without_kri_submit_can_submit(
     FULL MODALITY TEST: KRI reporting owner can submit values even without
     kri:submit permission. This is the cross-department exception.
     """
-    from app.models import Department, Permission, Role, RolePermission, User
+    from app.models import Department, Role, User
 
     # Create second department
     other_dept = Department(name="Other Department", code="OTHER-DEPT")
@@ -217,12 +204,7 @@ async def test_reporting_owner_without_kri_submit_can_submit(
     await db_session.commit()
 
     # Grant only risks:read (NOT kri:submit)
-    read_perm = Permission(resource="risks", action="read", description="Read risks")
-    db_session.add(read_perm)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=read_perm.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "risks", "read", description="Read risks", commit=True)
 
     # Create user in OTHER department with this role
     user = User(
@@ -298,7 +280,7 @@ async def test_approvals_write_without_kri_submit_is_denied(
 
     This proves approvals:write does not imply kri:submit.
     """
-    from app.models import Permission, Role, RolePermission, User
+    from app.models import Role, User
 
     # Create a role with approvals:write but NOT kri:submit
     role = Role(name="approver_only", display_name="Approver Only", description="Can approve but not submit")
@@ -306,12 +288,9 @@ async def test_approvals_write_without_kri_submit_is_denied(
     await db_session.commit()
 
     # Grant approvals:write only
-    approvals_perm = Permission(resource="approvals", action="write", description="Approve/reject requests")
-    db_session.add(approvals_perm)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=approvals_perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "approvals", "write", description="Approve/reject requests", commit=True
+    )
 
     # Create user with this role
     user = User(

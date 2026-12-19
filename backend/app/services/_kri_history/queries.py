@@ -135,7 +135,7 @@ async def get_overdue_kris(
         .join(Risk)
         .where(live_clause())
         .options(
-            selectinload(KeyRiskIndicator.risk),
+            selectinload(KeyRiskIndicator.risk).selectinload(Risk.owner),
             selectinload(KeyRiskIndicator.reporting_owner),
         )
     )
@@ -184,7 +184,7 @@ async def get_due_soon_kris(
         .join(Risk)
         .where(live_clause())
         .options(
-            selectinload(KeyRiskIndicator.risk),
+            selectinload(KeyRiskIndicator.risk).selectinload(Risk.owner),
             selectinload(KeyRiskIndicator.reporting_owner),
         )
     )
@@ -198,9 +198,10 @@ async def get_due_soon_kris(
         period_end = due_soon_period_end(frequency=kri.frequency, last_period_end=kri.last_period_end, today=today)
         if period_end is None:
             continue
+        due = due_date(period_end)
         due_soon.append(_build_kri_period_due_row(
-            kri, period_end=period_end, due=due_date(period_end),
-            metric_key="days_until_due", metric_value=(period_end - today).days,
+            kri, period_end=period_end, due=due,
+            metric_key="days_until_due", metric_value=(due - today).days,
         ))
 
     # Sort by days until due ascending (most urgent first)

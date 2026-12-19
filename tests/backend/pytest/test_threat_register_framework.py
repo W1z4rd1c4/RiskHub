@@ -9,8 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Department, Permission, Risk, Role, RolePermission, Threat, ThreatRiskLink, User
+from app.models import Department, Risk, Role, RolePermission, Threat, ThreatRiskLink, User
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 async def _ciso_steward(db_session: AsyncSession, *, department_id: int | None = None) -> User:
@@ -39,17 +40,9 @@ async def _user_with_permissions(
     role = Role(name=role_name, display_name=role_name.replace("_", " ").title())
     db_session.add(role)
     await db_session.flush()
-    permissions = []
     for key in permission_keys:
         resource, action = key.split(":", maxsplit=1)
-        permission = Permission(resource=resource, action=action, description=key)
-        db_session.add(permission)
-        permissions.append(permission)
-    await db_session.flush()
-    db_session.add_all(
-        RolePermission(role_id=role.id, permission_id=permission.id)
-        for permission in permissions
-    )
+        await grant_role_permission(db_session, role, resource, action, description=key)
     user = User(
         name="Threat Catalog Reader",
         email=f"{role_name}@test.local",

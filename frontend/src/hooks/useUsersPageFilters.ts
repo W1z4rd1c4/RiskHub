@@ -25,10 +25,13 @@ export const permissionActions = [
 // Check if user has specific permission
 export function hasPermission(perms: string[], resource: string, action: string): boolean {
     if (resource === 'all' && action === 'all') return true;
-    return perms.some(p => {
-        const [r, a] = p.split(':');
-        const matchesResource = resource === 'all' || r === resource;
-        const matchesAction = action === 'all' || a === action;
+    return perms.some((p) => {
+        const parts = p.split(':');
+        if (parts.length !== 2) return false;
+        const [r, a] = parts;
+        if (!r || !a) return false;
+        const matchesResource = resource === 'all' || r === '*' || r === resource;
+        const matchesAction = action === 'all' || a === '*' || a === action;
         return matchesResource && matchesAction;
     });
 }

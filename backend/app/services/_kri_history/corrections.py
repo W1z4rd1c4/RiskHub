@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from typing import Literal
+from uuid import uuid4
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -12,7 +15,10 @@ from app.models.issue import IssueSourceType, IssueStatus
 from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.kri_history import KRIValueHistory
 from app.services._monitoring_status import classify_kri_breach
+from app.services.outbox.payloads import KriBreachDetectedPayload
+from app.services.outbox.store import OutboxService
 
+from .governance import describe_kri_limit_breach
 from .logging import logger
 
 AUTO_CLOSED_KRI_BREACH_NOTE = "Auto-closed because corrected KRI breach is now within limits."
@@ -131,6 +137,66 @@ async def apply_history_correction(
     )
     if breach_status == "within":
         await _close_retracted_kri_breach_issues(db, entry=entry, actor=actor)
+    else:
+        breach_transition: Literal["lower", "upper"] = "lower" if breach_status == "below" else "upper"
+        breach_msg = describe_kri_limit_breach(
+            value=new_value,
+            lower_limit=entry.lower_limit,
+            upper_limit=entry.upper_limit,
+        )
+        if breach_msg is not None:
+            period_context = f"for period ending {entry.period_end.isoformat()}"
+            notification_payloads: list[tuple[int, KriBreachDetectedPayload]] = []
+            if locked_kri.reporting_owner_id:
+                reporting_owner_id = locked_kri.reporting_owner_id
+                notification_payloads.append(
+                    (
+                        reporting_owner_id,
+                        KriBreachDetectedPayload(
+                            kri_id=locked_kri.id,
+                            recipient_user_id=reporting_owner_id,
+                            period_end=entry.period_end,
+                            breach_transition=breach_transition,
+                            title="KRI Breach Detected",
+                            message=f"KRI '{locked_kri.metric_name}' breached limits {period_context}! {breach_msg}",
+                        ),
+                    )
+                )
+            if (
+                locked_kri.risk
+                and locked_kri.risk.owner_id
+                and locked_kri.risk.owner_id != locked_kri.reporting_owner_id
+            ):
+                risk_owner_id = locked_kri.risk.owner_id
+                notification_payloads.append(
+                    (
+                        risk_owner_id,
+                        KriBreachDetectedPayload(
+                            kri_id=locked_kri.id,
+                            recipient_user_id=risk_owner_id,
+                            period_end=entry.period_end,
+                            breach_transition=breach_transition,
+                            title="Risk KRI Breach",
+                            message=(
+                                f"KRI for your risk '{locked_kri.risk.risk_id_code}' breached limits "
+                                f"{period_context}! {breach_msg}"
+                            ),
+                        ),
+                    )
+                )
+            correction_token = uuid4().hex
+            for recipient_user_id, payload in notification_payloads:
+                await OutboxService.enqueue(
+                    db,
+                    event_type="kri.breach_detected",
+                    aggregate_type="kri",
+                    aggregate_id=locked_kri.id,
+                    idempotency_key=(
+                        f"kri.breach:{locked_kri.id}:{payload.period_end.isoformat()}:"
+                        f"correction:{entry.id}:{correction_token}:{recipient_user_id}:{payload.breach_transition}"
+                    ),
+                    payload=payload,
+                )
 
     # Check if this is the latest entry for the KRI
     latest_result = await db.execute(

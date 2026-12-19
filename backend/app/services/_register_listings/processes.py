@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.sql import Select
 
 from app.core.exceptions import ValidationError
 from app.core.permissions import visible_risk_ids
@@ -59,6 +60,7 @@ from app.services._ict_register_reference.process_values import (
     PROCESS_PRELIMINARY_CRITICALITY_CODES,
 )
 from app.services._vendor_workflow import apply_vendor_visibility_scope
+from app.services.report_export_limits import enforce_sync_export_row_limit, preflight_export_query
 
 _VALID_VIEWS = frozenset(("all", "department", "owner", "l0", "criticality", "vendor"))
 _VALID_GROUPS = _VALID_VIEWS - {"all"}
@@ -289,11 +291,40 @@ async def _load_visible_link_context(
     return ProcessLinkContext(dict(assets), dict(vendors), dict(risks), asset_labels, vendor_labels, risk_labels)
 
 
+def _apply_process_sql_filters(query: Select[Any], criteria: ProcessListCriteria) -> Select[Any]:
+    if criteria.lifecycle:
+        lifecycle_set = set(criteria.lifecycle)
+        if lifecycle_set == {"active"}:
+            query = query.where(Process.is_archived.is_(False))
+        elif lifecycle_set == {"archived"}:
+            query = query.where(Process.is_archived.is_(True))
+    elif not criteria.include_archived:
+        query = query.where(Process.is_archived.is_(False))
+    if criteria.department_ids:
+        query = query.where(Process.owning_department_id.in_(criteria.department_ids))
+    if criteria.owner_ids:
+        query = query.where(Process.process_owner_user_id.in_(criteria.owner_ids))
+    if criteria.l0_areas:
+        query = query.where(Process.l0_area.in_(criteria.l0_areas))
+    if criteria.licensed_activity:
+        query = query.where(Process.licensed_activity.in_(criteria.licensed_activity))
+    if criteria.bcm_link:
+        query = query.where(Process.bcm_link.in_(criteria.bcm_link))
+    if criteria.dr_test_result:
+        query = query.where(Process.dr_test_result.in_(criteria.dr_test_result))
+    if criteria.mtpd_min is not None:
+        query = query.where(Process.mtpd_hours.is_not(None), Process.mtpd_hours >= criteria.mtpd_min)
+    if criteria.mtpd_max is not None:
+        query = query.where(Process.mtpd_hours.is_not(None), Process.mtpd_hours <= criteria.mtpd_max)
+    return query
+
+
 async def build_process_listing(
     db: AsyncSession,
     *,
     current_user: User,
     criteria: ProcessListCriteria,
+    max_rows: int | None = None,
 ) -> ProcessListingResult:
     criteria = validate_process_criteria(criteria)
     query = select(Process).options(
@@ -304,7 +335,25 @@ async def build_process_listing(
     visibility = process_visibility_clause(current_user)
     if visibility is not None:
         query = query.where(visibility)
+    if max_rows is not None:
+        preflight_query: Select[Any] = select(Process.id)
+        if visibility is not None:
+            preflight_query = preflight_query.where(visibility)
+        preflight_query = _apply_process_sql_filters(preflight_query, criteria).order_by(Process.id)
+        candidate_ids = await preflight_export_query(db, preflight_query, maximum=max_rows)
+        if not candidate_ids:
+            return ProcessListingResult(
+                [],
+                [],
+                [],
+                [],
+                {},
+                ProcessLinkContext({}, {}, {}, {}, {}, {}),
+            )
+        query = query.where(Process.id.in_(candidate_ids))
     processes = list((await db.execute(query.order_by(Process.id))).scalars().unique().all())
+    if max_rows is not None:
+        enforce_sync_export_row_limit(len(processes), maximum=max_rows)
     links = await _load_visible_link_context(
         db, current_user=current_user, process_ids={process.id for process in processes}
     )
@@ -329,7 +378,10 @@ async def build_process_listing(
     ]
     matching_items = [item for item in all_items if _matches(item, criteria, links)]
     matching_items = _sort_items(matching_items, criteria)
-    facets = _build_facets(all_items, criteria, links)
+    if max_rows is not None:
+        facets: dict[str, list[Any]] = {}
+    else:
+        facets = _build_facets(all_items, criteria, links)
     groups = _build_groups(matching_items, criteria.group_by, links)
     if criteria.group_by and criteria.group_value:
         matching_items = [

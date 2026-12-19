@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import re
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import httpx
 
@@ -36,6 +37,9 @@ class DirectoryUserNotFoundError(DirectoryProviderError):
     """Raised when a requested directory user does not exist."""
 
 
+_DIRECTORY_OID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,254}$")
+
+
 class _ADEmulatorDirectoryService:
     """Optional dev fallback provider backed by an AD emulator HTTP API."""
 
@@ -67,7 +71,15 @@ class _ADEmulatorDirectoryService:
     async def get_user(self, external_id: str) -> DirectoryUserRead:
         if not self._base_url:
             raise DirectoryProviderUnavailableError("AD emulator base URL is not configured")
-        payload = await self._get_json(f"/users/{external_id.strip()}", not_found_is_error=True)
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in external_id):
+            raise DirectoryProviderError("Invalid directory object id")
+        oid = external_id.strip()
+        if not oid:
+            raise DirectoryUserNotFoundError("Missing directory object id")
+        if oid != external_id or not _DIRECTORY_OID_PATTERN.fullmatch(oid):
+            raise DirectoryProviderError("Invalid directory object id")
+        encoded_oid = quote(oid, safe="")
+        payload = await self._get_json(f"/users/{encoded_oid}", not_found_is_error=True)
         return self._to_directory_user(payload)
 
     async def find_user_by_login_identifier(self, identifier: str) -> list[DirectoryUserRead]:
@@ -117,7 +129,12 @@ class _ADEmulatorDirectoryService:
         if response.status_code >= 400:
             raise DirectoryProviderError(f"AD emulator request failed ({response.status_code}): {response.text[:200]}")
 
-        payload: dict[str, Any] = response.json()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise DirectoryProviderError("AD emulator response payload is not valid JSON") from exc
+        if not isinstance(payload, dict):
+            raise DirectoryProviderError("AD emulator response payload is invalid")
         return payload
 
     def _to_directory_user(self, payload: dict[str, Any]) -> DirectoryUserRead:

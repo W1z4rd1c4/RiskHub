@@ -7,6 +7,8 @@ const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, 'src');
 const DEFAULT_OUT_DIR = path.join(ROOT, '..', 'tests', 'results', 'quality', 'frontend', 'cleanup-audit');
 const RUNTIME_ENTRYPOINTS = ['main.tsx', 'prod-login-preview.tsx'];
+// Ratified unreachable allowlist (empty by default; any unallowlisted unreachable module fails the gate).
+const RATIFIED_UNREACHABLE_ALLOWLIST = new Set([]);
 
 const SOURCE_EXTS = new Set(['.ts', '.tsx']);
 const TEST_FILE_RE = /\.(test|spec)\.(ts|tsx)$/;
@@ -430,6 +432,15 @@ async function main() {
   await fs.writeFile(path.join(outDir, 'dormant.md'), `${dormantLines.join('\n')}\n`, 'utf8');
 
   console.log(`Wrote ${records.length} unreachable module records.`);
+
+  const unexpected = records.filter((record) => !RATIFIED_UNREACHABLE_ALLOWLIST.has(record.file));
+  if (!ARGS.includes('--report-only') && unexpected.length > 0) {
+    console.error(
+      `Cleanup deadcode gate failed: found ${unexpected.length} unexpected unreachable module(s):\n`
+      + unexpected.map((record) => `  - ${record.file} (${record.classification})`).join('\n'),
+    );
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {

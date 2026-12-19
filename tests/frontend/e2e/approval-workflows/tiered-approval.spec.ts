@@ -3,173 +3,89 @@
  * Tests BUSINESS_LOGIC.md §5.2 and §5.3 - Tiered Approval
  *
  * Coverage:
- * - Primary approval required for non-privileged users
- * - Approval UI surfaces requests already marked pending_privileged
- * - Control linked to high-risk can require privileged approval
- *
- * Note: this spec does not deterministically create the net-score threshold
- * delete scenario; backend pytest owns that regression coverage.
+ * - Primary approval routing for non-privileged delete requests
+ * - Escalated pending_privileged requests visible and resolvable by CRO and Risk Manager
+ * - Control archive approvals rendered with control entity type and approver actions
  */
-import { test, expect, DEMO_ACCOUNTS } from '../fixtures/auth.fixture';
+import { test, expect } from '../fixtures/auth.fixture';
+import { E2E_APPROVALS } from '../fixtures/e2e-data';
 import { ApprovalsPage } from '../pages/ApprovalsPage';
-import { RisksPage } from '../pages/RisksPage';
-import { waitForDataLoad } from '../helpers/wait';
-import { loginAsDemoUser } from '../helpers/login';
 
 test.describe('Tiered Approval Model', () => {
     test.describe('§5.2 Primary Approval', () => {
-        test('Non-privileged user deletion creates approval with primary approver', async ({ browser }) => {
-            // Login as Employee and try to delete a risk
-            const employeeContext = await browser.newContext();
-            const employeePage = await employeeContext.newPage();
-            await loginAsDemoUser(employeePage, DEMO_ACCOUNTS.EMPLOYEE_OPERATIONS);
+        test('Non-privileged employee delete request awaits primary approval from Department Head', async ({ employeePage, deptHeadPage }) => {
+            const employeeApprovals = new ApprovalsPage(employeePage);
+            await employeeApprovals.navigate();
+            await employeeApprovals.selectMyRequests();
 
-            const risksPage = new RisksPage(employeePage);
-            await risksPage.navigate();
+            const employeeIndex = await employeeApprovals.findCardByReason(E2E_APPROVALS.PENDING_RISK_DELETE.reason);
+            expect(employeeIndex, 'Employee should see pending risk delete on My Requests').toBeGreaterThanOrEqual(0);
+            await employeeApprovals.expectStatus(employeeIndex, E2E_APPROVALS.PENDING_RISK_DELETE.status);
+            expect(await employeeApprovals.isApproveButtonVisible(employeeIndex)).toBe(false);
+            expect(await employeeApprovals.isCancelButtonVisible(employeeIndex)).toBe(true);
 
-            const rowCount = await risksPage.getRowCount();
-            if (rowCount === 0) {
-                await employeeContext.close();
-                test.skip();
-                return;
-            }
+            const deptHeadApprovals = new ApprovalsPage(deptHeadPage);
+            await deptHeadApprovals.navigate();
 
-            // Go to first risk
-            await risksPage.clickFirstRow();
-            await waitForDataLoad(employeePage);
-
-            // Check for delete button
-            const deleteBtn = employeePage.locator('button:has-text("Delete"), button:has-text("Archive"), button:has(.lucide-trash)');
-            const hasDeleteBtn = await deleteBtn.isVisible().catch(() => false);
-
-            if (hasDeleteBtn) {
-                // Clicking delete should create an approval request
-                await deleteBtn.click();
-
-                // Handle confirmation dialog
-                const confirmDialog = employeePage.locator('[role="dialog"], [role="alertdialog"]');
-                if (await confirmDialog.isVisible().catch(() => false)) {
-                    const reasonInput = confirmDialog.locator('input, textarea').first();
-                    if (await reasonInput.isVisible().catch(() => false)) {
-                        await reasonInput.fill('E2E test: Primary approval required');
-                    }
-                    const confirmBtn = confirmDialog.locator('button:has-text("Delete"), button:has-text("Archive"), button:has-text("Confirm"), button:has-text("Yes")');
-                    if (await confirmBtn.isVisible().catch(() => false)) {
-                        await confirmBtn.click();
-                    }
-                }
-
-                await waitForDataLoad(employeePage);
-            }
-
-            await employeeContext.close();
+            const approverIndex = await deptHeadApprovals.findCardByReason(E2E_APPROVALS.PENDING_RISK_DELETE.reason);
+            expect(approverIndex, 'Department Head should see subordinate request on Pending Queue').toBeGreaterThanOrEqual(0);
+            await deptHeadApprovals.expectStatus(approverIndex, E2E_APPROVALS.PENDING_RISK_DELETE.status);
+            expect(await deptHeadApprovals.isApproveButtonVisible(approverIndex)).toBe(true);
+            expect(await deptHeadApprovals.isRejectButtonVisible(approverIndex)).toBe(false);
         });
 
-        test('Department Head can view approvals for their department', async ({ deptHeadPage }) => {
+        test('Department Head sees own escalated request on My Requests without approve rights', async ({ deptHeadPage }) => {
             const approvalsPage = new ApprovalsPage(deptHeadPage);
             await approvalsPage.navigate();
-
             await approvalsPage.expectPageVisible();
-
-            // Dept heads may or may not have pending approvals
             await approvalsPage.selectMyRequests();
-            await waitForDataLoad(deptHeadPage);
+
+            const index = await approvalsPage.findCardByReason(E2E_APPROVALS.PENDING_PRIORITY_DELETE.reason);
+            expect(index, 'Department Head should see own escalated priority delete request').toBeGreaterThanOrEqual(0);
+            await approvalsPage.expectStatus(index, E2E_APPROVALS.PENDING_PRIORITY_DELETE.status);
+            expect(await approvalsPage.isApproveButtonVisible(index)).toBe(false);
+            expect(await approvalsPage.isRejectButtonVisible(index)).toBe(false);
         });
     });
 
     test.describe('§5.3 Privileged Approval Triggers', () => {
-        test('Approval requests show requires_privileged indicator via status', async ({ riskManagerPage }) => {
-            const approvalsPage = new ApprovalsPage(riskManagerPage);
-            await approvalsPage.navigate();
-
-            const count = await approvalsPage.getApprovalCount();
-            if (count === 0) {
-                test.skip();
-                return;
-            }
-
-            // Check if any requests have pending_privileged status
-            for (let i = 0; i < count; i++) {
-                const status = await approvalsPage.getStatus(i);
-                if (status === 'pending_privileged') {
-                    // This confirms privileged approval is required
-                    const hasApprove = await approvalsPage.isApproveButtonVisible(i);
-                    expect(hasApprove).toBe(true);
-                    return;
-                }
-            }
-
-            // If no pending_privileged, check history
-            await approvalsPage.selectHistory();
-            await waitForDataLoad(riskManagerPage);
-        });
-
-        test('CRO can approve privileged requests', async ({ croPage }) => {
+        test('CRO sees pending_privileged status and Approve/Reject actions on escalated priority edit', async ({ croPage }) => {
             const approvalsPage = new ApprovalsPage(croPage);
             await approvalsPage.navigate();
 
-            const count = await approvalsPage.getApprovalCount();
-            if (count === 0) {
-                test.skip();
-                return;
-            }
-
-            // Find a pending_privileged request
-            for (let i = 0; i < count; i++) {
-                const status = await approvalsPage.getStatus(i);
-                if (status === 'pending_privileged') {
-                    const hasApprove = await approvalsPage.isApproveButtonVisible(i);
-                    expect(hasApprove).toBe(true);
-                    break;
-                }
-            }
+            const index = await approvalsPage.findCardByReason(E2E_APPROVALS.PENDING_PRIVILEGED_EDIT.reason);
+            expect(index, `Expected seeded privileged approval: ${E2E_APPROVALS.PENDING_PRIVILEGED_EDIT.reason}`).toBeGreaterThanOrEqual(0);
+            await approvalsPage.expectStatus(index, 'pending_privileged');
+            expect(await approvalsPage.isApproveButtonVisible(index)).toBe(true);
+            expect(await approvalsPage.isRejectButtonVisible(index)).toBe(true);
         });
 
-        test('Risk Manager can approve privileged requests', async ({ riskManagerPage }) => {
+        test('Risk Manager sees pending_privileged status and Approve/Reject actions on escalated priority edit', async ({ riskManagerPage }) => {
             const approvalsPage = new ApprovalsPage(riskManagerPage);
             await approvalsPage.navigate();
 
-            const count = await approvalsPage.getApprovalCount();
-            for (let i = 0; i < count; i++) {
-                const status = await approvalsPage.getStatus(i);
-                if (status === 'pending_privileged') {
-                    const hasApprove = await approvalsPage.isApproveButtonVisible(i);
-                    const hasReject = await approvalsPage.isRejectButtonVisible(i);
-                    expect(hasApprove).toBe(true);
-                    expect(hasReject).toBe(true);
-                    break;
-                }
-            }
+            const index = await approvalsPage.findCardByReason(E2E_APPROVALS.PENDING_PRIVILEGED_EDIT.reason);
+            expect(index, `Expected seeded privileged approval: ${E2E_APPROVALS.PENDING_PRIVILEGED_EDIT.reason}`).toBeGreaterThanOrEqual(0);
+            await approvalsPage.expectStatus(index, 'pending_privileged');
+            expect(await approvalsPage.isApproveButtonVisible(index)).toBe(true);
+            expect(await approvalsPage.isRejectButtonVisible(index)).toBe(true);
         });
     });
 
-    test.describe('Control Linked to High-Risk', () => {
-        test('Approval for control linked to priority risk', async ({ riskManagerPage }) => {
-            // Navigate to approvals and look for control-related requests
+    test.describe('Control Approval Routing', () => {
+        test('Control archive approval renders control entity type and allows privileged resolution', async ({ riskManagerPage }) => {
             const approvalsPage = new ApprovalsPage(riskManagerPage);
             await approvalsPage.navigate();
 
-            const count = await approvalsPage.getApprovalCount();
-            if (count === 0) {
-                test.skip();
-                return;
-            }
+            const index = await approvalsPage.findCardByReason(E2E_APPROVALS.PENDING_CONTROL_DELETE.reason);
+            expect(index, `Expected seeded control approval: ${E2E_APPROVALS.PENDING_CONTROL_DELETE.reason}`).toBeGreaterThanOrEqual(0);
 
-            // Check for control requests
-            for (let i = 0; i < count; i++) {
-                const card = approvalsPage.getCard(i);
-                // ApprovalList renders the entity type with the shared eyebrow token.
-                const resourceType = await card.locator('span.text-eyebrow').first().textContent();
-                if (resourceType && resourceType.toLowerCase().includes('control')) {
-                    // Found a control approval request
-                    const status = await approvalsPage.getStatus(i);
-                    if (status === 'pending' || status === 'pending_privileged') {
-                        const hasApprove = await approvalsPage.isApproveButtonVisible(i);
-                        expect(hasApprove).toBe(true);
-                    }
-                    break;
-                }
-            }
+            const card = approvalsPage.getCard(index);
+            const resourceType = await card.locator('span.text-eyebrow').first().textContent();
+            expect(resourceType ?? '').toMatch(/(control|kontrola)/i);
+            await approvalsPage.expectStatus(index, E2E_APPROVALS.PENDING_CONTROL_DELETE.status);
+            expect(await approvalsPage.isApproveButtonVisible(index)).toBe(true);
+            expect(await approvalsPage.isRejectButtonVisible(index)).toBe(true);
         });
     });
 });

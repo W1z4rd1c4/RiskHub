@@ -91,6 +91,9 @@ async def sso_exchange(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ):
+    if forbidden_response := validate_request_origin(request, settings):
+        return forbidden_response
+
     from app.api.v1.endpoints import auth as auth_pkg
 
     exchange = await resolve_sso_exchange(
@@ -128,12 +131,24 @@ async def sso_exchange(
         settings=settings,
         expires_delta=session_outcome.remaining_lifetime,
     )
-    token_response = _build_token_response(
-        user,
-        settings=settings,
-        session_expires_at=session_outcome.session_expires_at,
-        post_login_redirect_to=exchange.post_login_redirect_to,
-    )
+    try:
+        token_response = _build_token_response(
+            user,
+            settings=settings,
+            session_expires_at=session_outcome.session_expires_at,
+            post_login_redirect_to=exchange.post_login_redirect_to,
+            now=now,
+        )
+    except ValueError as exc:
+        if str(exc) != "session_expiring":
+            raise
+        await db.rollback()
+        expired_response = JSONResponse(
+            status_code=401,
+            content={"detail": "SSO token expired", "code": "SSO_TOKEN_EXPIRED"},
+        )
+        clear_sso_challenge_cookie(expired_response, settings)
+        return expired_response
     await _issue_refresh_session(
         db=db,
         request=request,

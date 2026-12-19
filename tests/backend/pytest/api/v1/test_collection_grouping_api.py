@@ -16,13 +16,11 @@ from app.models import (
     Issue,
     IssueLink,
     KeyRiskIndicator,
-    Permission,
     Process,
     ProcessAssetLink,
     ProcessVendorLink,
     Risk,
     Role,
-    RolePermission,
     User,
     Vendor,
     VendorControlLink,
@@ -30,6 +28,7 @@ from app.models import (
     VendorRiskLink,
 )
 from app.models.global_config import clear_config_cache
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 def _group_by_value(groups: list[dict], value: str) -> dict | None:
@@ -37,11 +36,7 @@ def _group_by_value(groups: list[dict], value: str) -> dict | None:
 
 
 async def _grant_permission(db_session: AsyncSession, role: Role, resource: str, action: str) -> None:
-    permission = Permission(resource=resource, action=action, description=f"{resource}:{action}")
-    db_session.add(permission)
-    await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, resource, action, commit=True)
     db_session.expire(role, ["permissions"])
 
 

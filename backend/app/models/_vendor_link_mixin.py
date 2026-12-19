@@ -17,7 +17,6 @@ class AbstractVendorLink:
     def vendor_id(cls) -> Mapped[int]:
         return mapped_column(
             ForeignKey("vendors.id", ondelete="CASCADE"),
-            index=True,
             nullable=False,
         )
 

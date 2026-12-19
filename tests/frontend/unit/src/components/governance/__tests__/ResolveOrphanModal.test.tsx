@@ -447,6 +447,7 @@ describe('ResolveOrphanModal', () => {
             },
         }));
 
+        expect(screen.getByRole('heading', { name: /Link to risk/i })).toBeInTheDocument();
         expect(screen.getByText(/Risk Linkage Required/i)).toBeInTheDocument();
         fireEvent.click(await screen.findByText('Target Risk'));
         fireEvent.click(screen.getByRole('button', { name: /Link risk/i }));
@@ -458,6 +459,39 @@ describe('ResolveOrphanModal', () => {
                 target_risk_id: 77,
             });
         });
+    });
+
+    it('resolves a KRI reporting-owner orphan without sending department_id or target_risk_id and uses resolve copy', async () => {
+        const { onClose, onResolved } = await openModal(orphan({
+            item_type: 'kri',
+            item_name: 'KRI Reporting Owner Orphan',
+            capabilities: {
+                can_resolve: true,
+                can_view_detail: true,
+                requires_department: false,
+                requires_owner: true,
+                requires_risk: false,
+            },
+        }));
+
+        expect(screen.getByRole('heading', { name: /Resolve orphaned item/i })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: /Link to risk/i })).not.toBeInTheDocument();
+        expect(screen.getByText(/Owner Selection Required/i)).toBeInTheDocument();
+        expect(screen.queryByText('Target Risk')).not.toBeInTheDocument();
+
+        fireEvent.click(await screen.findByText('Ops Owner'));
+        expect(screen.queryByRole('button', { name: /Link risk/i })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Resolve item/i }));
+
+        await waitFor(() => {
+            expect(mockResolveOrphan).toHaveBeenCalledWith(901, {
+                department_id: undefined,
+                new_owner_id: 7,
+                target_risk_id: undefined,
+            });
+        });
+        expect(onResolved).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     it('requires a risk when a control has no linked risks', async () => {
@@ -964,7 +998,7 @@ describe('ResolveOrphanModal', () => {
     ] as const)('logs %s owner-search failures with the matching entity name', async (itemType, lookupMock, entityName) => {
         await openModal(orphan({ item_type: itemType, item_name: `${entityName} lookup failure` }));
         await screen.findByTestId('resolve-orphan-ready');
-        await waitFor(() => expect(lookupMock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(lookupMock).toHaveBeenCalledTimes(1));
 
         const lookupError = new Error(`${itemType} lookup failed`);
         lookupMock.mockRejectedValueOnce(lookupError);

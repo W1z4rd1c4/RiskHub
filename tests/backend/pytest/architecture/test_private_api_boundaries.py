@@ -1184,6 +1184,10 @@ def test_seeded_private_package_drift_fails(tmp_path: Path, seed: str, expected:
         ('issue = "#254"', 'issue = "#254"\nexpires = 2027-01-31', "undeclared fields"),
         ('issue = "#254"', 'issue = "#1"', "undeclared issue"),
         ('reason = "Outside the #253 classification; follow-up."', 'reason = " "', "undeclared reason"),
+        ('owner = "RiskHub Maintainer"', 'owner = " "', "undeclared owner"),
+        ('expires_on = "2027-06-30"', 'expires_on = "2020-01-01"', "expired"),
+        ('expires_on = "2027-06-30"', 'expires_on = "not-a-date"', "invalid expires_on"),
+        ("max_external_leaf_imports = 1", "max_external_leaf_imports = -1", "max_external_leaf_imports"),
         ('package = "_config"', 'package = "_access_workflow"', "duplicate undeclared"),
         ('package = "_config"', 'package = "config"', "invalid undeclared package"),
     ],
@@ -1197,6 +1201,97 @@ def test_undeclared_registry_fails_closed(tmp_path: Path, old: str, new: str, di
     path.write_text(original.replace(old, new, 1))
     with pytest.raises(AssertionError, match=diagnostic):
         load_undeclared_packages(path)
+
+
+def test_undeclared_packages_external_leaf_imports_do_not_exceed_ratchet() -> None:
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        load_undeclared_package_ratchets,
+        undeclared_leaf_import_violations,
+    )
+
+    ratchets = load_undeclared_package_ratchets()
+    assert len(ratchets) <= UNDECLARED_PACKAGE_CEILING
+    assert undeclared_leaf_import_violations(ROOT, ratchets) == []
+
+
+def test_seeded_undeclared_leaf_import_growth_fails(tmp_path: Path) -> None:
+    from datetime import date
+
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        UndeclaredPackageRatchet,
+        undeclared_leaf_import_violations,
+    )
+
+    pkg = _seed_package(tmp_path, "_seeded_undeclared", '"""Undeclared."""\n')
+    (pkg / "leaf.py").write_text("VALUE = 1\n")
+    (tmp_path / "backend/scripts").mkdir(parents=True)
+    (tmp_path / "scripts").mkdir(parents=True)
+    ratchets = (
+        UndeclaredPackageRatchet(
+            package="_seeded_undeclared",
+            owner="RiskHub Maintainer",
+            expires_on=date(2027, 6, 30),
+            max_external_leaf_imports=0,
+            reason="Seeded ratchet.",
+            issue="#254",
+        ),
+    )
+    assert undeclared_leaf_import_violations(tmp_path, ratchets) == []
+    # Internal leaf import inside the same package does not count as external bypass.
+    (pkg / "other.py").write_text("from app.services._seeded_undeclared.leaf import VALUE\n")
+    assert undeclared_leaf_import_violations(tmp_path, ratchets) == []
+    # External leaf import exceeding the ratchet fails.
+    (tmp_path / "backend/app/services/caller.py").write_text(
+        "from app.services._seeded_undeclared.leaf import VALUE\n"
+    )
+    errors = undeclared_leaf_import_violations(tmp_path, ratchets)
+    assert errors == [
+        "private API undeclared _seeded_undeclared: external leaf imports 1 > max_external_leaf_imports=0"
+    ]
+
+
+def test_seeded_undeclared_from_package_leaf_import_fails(tmp_path: Path) -> None:
+    from datetime import date
+
+    from tests.backend.pytest.architecture._private_api_boundary import (
+        UndeclaredPackageRatchet,
+        undeclared_leaf_import_violations,
+    )
+
+    pkg = _seed_package(tmp_path, "_seeded_undeclared", '"""Undeclared."""\nPUBLIC_API = 1\n')
+    (pkg / "leaf.py").write_text("VALUE = 1\n")
+    subpkg = pkg / "subpkg"
+    subpkg.mkdir()
+    (subpkg / "__init__.py").write_text("SUB_VALUE = 2\n")
+    (tmp_path / "backend/scripts").mkdir(parents=True)
+    (tmp_path / "scripts").mkdir(parents=True)
+    ratchets = (
+        UndeclaredPackageRatchet(
+            package="_seeded_undeclared",
+            owner="RiskHub Maintainer",
+            expires_on=date(2027, 6, 30),
+            max_external_leaf_imports=0,
+            reason="Seeded ratchet.",
+            issue="#254",
+        ),
+    )
+
+    # Importing a non-module package-root symbol does not count as a leaf bypass.
+    caller_file = tmp_path / "backend/app/services/caller.py"
+    caller_file.write_text("from app.services._seeded_undeclared import PUBLIC_API\n")
+    assert undeclared_leaf_import_violations(tmp_path, ratchets) == []
+
+    # Importing a leaf module via `from pkg import leaf` MUST trigger a violation.
+    caller_file.write_text("from app.services._seeded_undeclared import leaf\n")
+    assert undeclared_leaf_import_violations(tmp_path, ratchets) == [
+        "private API undeclared _seeded_undeclared: external leaf imports 1 > max_external_leaf_imports=0"
+    ]
+
+    # Importing both a leaf module and a subpackage increments for each matching submodule.
+    caller_file.write_text("from app.services._seeded_undeclared import PUBLIC_API, leaf, subpkg\n")
+    assert undeclared_leaf_import_violations(tmp_path, ratchets) == [
+        "private API undeclared _seeded_undeclared: external leaf imports 2 > max_external_leaf_imports=0"
+    ]
 
 
 @pytest.mark.parametrize(

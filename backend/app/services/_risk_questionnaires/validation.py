@@ -1,4 +1,5 @@
 from app.models.risk_questionnaire import RiskQuestionnaireStatus
+from app.schemas.risk_questionnaire import validate_questionnaire_answers_payload
 
 QUESTIONNAIRE_TEMPLATE_KEY = "risk_owner_reassessment"
 # New sends use v2, but v1 questionnaires remain readable/valid.
@@ -41,14 +42,26 @@ def validate_submit_answers(
     """
     Minimal backend-side submission validation.
 
+    - enforces payload bounds (key count, depth, serialized size)
     - v1: enforce required keys exist
     - v2: enforce required keys exist + quantified fields are integers 1-5
     """
-    required = REQUIRED_KEYS_V1 if template_version == "v1" else REQUIRED_KEYS_V2
-    keys = set(answers.keys())
-    missing = required.difference(keys)
-
     invalid: dict[str, str] = {}
+    try:
+        validate_questionnaire_answers_payload(answers)
+    except ValueError as exc:
+        invalid["_payload"] = str(exc)
+
+    required = REQUIRED_KEYS_V1 if template_version == "v1" else REQUIRED_KEYS_V2
+    missing: set[str] = set()
+    for key in required:
+        if key not in answers:
+            missing.add(key)
+            continue
+        value = answers[key]
+        if value is None or (isinstance(value, str) and not value.strip()):
+            missing.add(key)
+
     if template_version == "v2":
         for key in ("risk_assessment.q11_likelihood_12m", "risk_assessment.q12_worst_case_impact"):
             value = answers.get(key)

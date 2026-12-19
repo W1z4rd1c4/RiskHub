@@ -87,6 +87,7 @@ class EntraTokenVerifier:
             or f"https://login.microsoftonline.com/{self._tenant_id}/v2.0/.well-known/openid-configuration"
         )
         self._discovery_host = extract_host(self._discovery_url)
+        self._issuer_host: str | None = None
 
         self._lock = asyncio.Lock()
         self._discovery: dict[str, Any] | None = None
@@ -95,8 +96,15 @@ class EntraTokenVerifier:
         self._jwks_fetched_at: float = 0.0
         self._jwks_refresh_after: float = 0.0
 
+    def _allowed_metadata_hosts(self) -> list[str] | None:
+        hosts: list[str] = []
+        for candidate in (self._discovery_host, self._issuer_host):
+            if candidate and candidate not in hosts:
+                hosts.append(candidate)
+        return hosts or None
+
     async def _fetch_json(self, url: str) -> dict[str, Any]:
-        allow_hosts = [self._discovery_host] if self._discovery_host else None
+        allow_hosts = self._allowed_metadata_hosts()
         try:
             await guard_resolved_outbound_url(url=url, settings=self._settings, allowed_hosts=allow_hosts)
         except OutboundRequestError as exc:
@@ -130,12 +138,8 @@ class EntraTokenVerifier:
             jwks_uri = discovery.get("jwks_uri")
             if not issuer or not jwks_uri:
                 raise SsoProviderUnavailableError("OIDC discovery missing issuer/jwks_uri")
-            allowed_hosts: list[str] = []
-            if self._discovery_host:
-                allowed_hosts.append(self._discovery_host)
             issuer_host = extract_host(str(issuer))
-            if issuer_host:
-                allowed_hosts.append(issuer_host)
+            allowed_hosts = list(dict.fromkeys(h for h in (self._discovery_host, issuer_host) if h))
             try:
                 await guard_resolved_outbound_url(
                     url=str(jwks_uri),
@@ -144,6 +148,7 @@ class EntraTokenVerifier:
                 )
             except OutboundRequestError as exc:
                 raise SsoProviderUnavailableError(str(exc)) from exc
+            self._issuer_host = issuer_host
             self._discovery = discovery
             self._discovery_fetched_at = now
             return discovery

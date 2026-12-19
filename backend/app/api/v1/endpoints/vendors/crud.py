@@ -31,15 +31,20 @@ from app.services._vendor_governance import (
     update_vendor_detail,
 )
 from app.services._vendor_governance import get_visible_vendor_risk_ids as _get_visible_risk_ids
+from app.services.report_export_limits import (
+    MAX_SYNC_EXPORT_ROWS,
+    enforce_sync_export_row_limit,
+)
 
 router = APIRouter()
+MAX_VENDOR_EXPORT_ROWS = MAX_SYNC_EXPORT_ROWS
 
 
 def vendor_list_criteria_dependency(
     offset: int = Query(0, ge=0),
     skip: int | None = Query(None, ge=0),
     limit: int = Query(50, ge=1, le=100),
-    search: Optional[str] = None,
+    search: Optional[str] = Query(None, max_length=200),
     include_archived: bool = Query(False),
     vendor_type: Optional[VendorTypeEnum] = None,
     dora_relevant: Optional[bool] = None,
@@ -166,7 +171,7 @@ async def export_vendors(
     export_criteria = replace(
         criteria,
         offset=0,
-        limit=1_000_000,
+        limit=MAX_VENDOR_EXPORT_ROWS + 1,
     )
     response = await list_vendor_governance(
         db=db,
@@ -181,7 +186,14 @@ async def export_vendors(
         check_permission_fn=check_permission,
         visible_risk_ids_loader=_get_visible_risk_ids,
     )
-    return render_vendor_register_csv(response.items, locale=locale)
+    enforce_sync_export_row_limit(
+        max(len(response.items), response.total),
+        maximum=MAX_VENDOR_EXPORT_ROWS,
+    )
+    export_response = render_vendor_register_csv(response.items, locale=locale)
+    export_response.headers["Cache-Control"] = "no-store"
+    export_response.headers["Pragma"] = "no-cache"
+    return export_response
 
 
 @router.post(

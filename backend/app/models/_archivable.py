@@ -6,7 +6,7 @@ from typing import Any, Callable
 from sqlalchemy import Boolean, DateTime, ForeignKey, and_, or_
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column
 
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import coerce_utc, utc_now
 
 
 class ArchivableMixin:
@@ -34,8 +34,10 @@ class ArchivableMixin:
         when: datetime | None = None,
         on_audit: Callable[[Any], None] | None = None,
     ) -> None:
+        if self.is_archived:
+            return
         self.is_archived = True
-        self.archived_at = when or utc_now()
+        self.archived_at = coerce_utc(when) or utc_now()
         self.archived_by_id = getattr(actor, "id", actor)
         if on_audit is not None:
             on_audit(self)

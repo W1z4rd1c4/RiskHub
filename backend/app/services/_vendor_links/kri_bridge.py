@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import AuthorizationError, NotFoundError, ValidationError
+from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.permissions import can_read_vendor, is_vendor_owner
 from app.models import KeyRiskIndicator, User, Vendor, VendorKRILink, VendorRiskLink
 from app.services._authorization_capabilities import has_capability, require_capability
@@ -35,6 +35,7 @@ async def validate_assignable_vendors(
     *,
     current_user: User,
     vendor_ids: Sequence[int] | None,
+    allow_archived_ids: Collection[int] = (),
 ) -> list[Vendor]:
     normalized_vendor_ids = normalize_vendor_ids(vendor_ids)
     if not normalized_vendor_ids:
@@ -47,12 +48,15 @@ async def validate_assignable_vendors(
 
     ordered_vendors: list[Vendor] = []
     has_vendor_write = has_capability(current_user, "vendors", "write")
+    allowed_archived = set(allow_archived_ids)
     for vendor_id in normalized_vendor_ids:
         vendor = vendors.get(vendor_id)
         if vendor is None or not can_read_vendor(vendor, current_user):
             raise NotFoundError("Vendor not found")
         if not has_vendor_write and not is_vendor_owner(vendor, current_user):
             raise AuthorizationError("Permission denied: vendors:write")
+        if vendor.is_archived and vendor.id not in allowed_archived:
+            raise ConflictError("Cannot link archived vendor")
         ordered_vendors.append(vendor)
 
     return ordered_vendors
@@ -137,12 +141,13 @@ async def assign_vendors_to_kri(
             vendor_id for vendor_id in normalized_parent_vendor_ids if vendor_id not in existing_risk_vendor_ids
         ]
 
+    vendor_ids_to_add = {*parent_vendor_ids_to_link, *vendor_ids_to_link}
     assignable_vendors = await validate_assignable_vendors(
         db,
         current_user=current_user,
         vendor_ids=[*parent_vendor_ids_to_link, *vendor_ids_to_unlink, *vendor_ids_to_link],
+        allow_archived_ids=vendor_ids_to_unlink - vendor_ids_to_add,
     )
-    vendor_ids_to_add = {*parent_vendor_ids_to_link, *vendor_ids_to_link}
     vendors_to_add = {vendor.id: vendor for vendor in assignable_vendors if vendor.id in vendor_ids_to_add}
     await assert_no_direct_protected_vendor_links(db, list(vendors_to_add.values()))
     vendors_to_remove = [vendor for vendor in assignable_vendors if vendor.id in vendor_ids_to_unlink]
@@ -169,6 +174,7 @@ async def assign_vendors_to_kri(
             current_user=current_user,
             kind="kri",
             entity_id=kri.id,
+            allow_archived_vendor=True,
         )
 
     for vendor_id in normalized_linked_vendor_ids:

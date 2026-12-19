@@ -18,7 +18,7 @@ const department = {
 
 async function card() {
     renderWithoutProviders(<MemoryRouter><DepartmentsPage /></MemoryRouter>);
-    return (await screen.findByRole('heading', { level: 3, name: 'Operations' })).closest('button') as HTMLElement;
+    return screen.findByRole('button', { name: /Operations/ });
 }
 
 describe('Department aggregate authority', () => {

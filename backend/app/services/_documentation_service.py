@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -189,13 +191,40 @@ def _audience_for_user(current_user: User) -> Literal["admin", "user"]:
     return "admin" if role == RoleType.ADMIN else "user"
 
 
-def get_documentation_response(
+@lru_cache(maxsize=256)
+def _load_documentation_entry_cached(
+    doc_path_str: str,
+    mtime_ns: int,
+    size: int,
+    audience: Literal["admin", "user"],
+    stem: str,
+) -> DocumentationEntry:
+    del mtime_ns, size
+    doc_path = Path(doc_path_str)
+    raw_content = doc_path.read_text(encoding="utf-8")
+    metadata, body_content = _parse_frontmatter(raw_content)
+    display_content = body_content.strip() or raw_content.strip()
+    title = _metadata_value(metadata, "title") or _extract_title(display_content, doc_path.name)
+    return DocumentationEntry(
+        id=f"{audience}_{stem}",
+        slug=stem,
+        title=title,
+        summary=_extract_summary(display_content, metadata),
+        version=_metadata_value(metadata, "version"),
+        last_updated=_metadata_value(metadata, "last_updated"),
+        source_of_truth=_metadata_value(metadata, "source_of_truth"),
+        content=display_content,
+        audience=audience,
+        tags=_extract_tags_from_metadata(metadata, stem),
+    )
+
+
+def _load_documentation_response(
     *,
-    current_user: User,
+    audience: Literal["admin", "user"],
     locale: str = "en",
 ) -> DocumentationResponse:
     docs_base = _resolve_docs_base()
-    audience = _audience_for_user(current_user)
     english_dir = docs_base / audience
 
     locale_suffix = "-cs" if locale == "cs" else ""
@@ -210,27 +239,16 @@ def get_documentation_response(
     for english_doc in sorted(english_dir.glob("*.md"), key=lambda path: path.name.lower()):
         localized_doc = locale_dir / english_doc.name
         doc_path = localized_doc if localized_doc.exists() else english_doc
-
-        raw_content = doc_path.read_text(encoding="utf-8")
-        metadata, body_content = _parse_frontmatter(raw_content)
-        display_content = body_content.strip() or raw_content.strip()
-
+        stat = doc_path.stat()
         stem = english_doc.stem.lower()
-        title = _metadata_value(metadata, "title") or _extract_title(display_content, doc_path.name)
-        documents.append(
-            DocumentationEntry(
-                id=f"{audience}_{stem}",
-                slug=stem,
-                title=title,
-                summary=_extract_summary(display_content, metadata),
-                version=_metadata_value(metadata, "version"),
-                last_updated=_metadata_value(metadata, "last_updated"),
-                source_of_truth=_metadata_value(metadata, "source_of_truth"),
-                content=display_content,
-                audience=audience,
-                tags=_extract_tags_from_metadata(metadata, stem),
-            )
+        entry = _load_documentation_entry_cached(
+            str(doc_path.resolve()),
+            stat.st_mtime_ns,
+            stat.st_size,
+            audience,
+            stem,
         )
+        documents.append(entry.model_copy(deep=True))
 
     priority_by_slug = {
         "incident-quick-reference": 0,
@@ -240,3 +258,21 @@ def get_documentation_response(
     }
     documents.sort(key=lambda entry: (priority_by_slug.get(entry.slug, 10), entry.title.lower()))
     return DocumentationResponse(documents=documents)
+
+
+def get_documentation_response(
+    *,
+    current_user: User,
+    locale: str = "en",
+) -> DocumentationResponse:
+    audience = _audience_for_user(current_user)
+    return _load_documentation_response(audience=audience, locale=locale)
+
+
+async def get_documentation_response_async(
+    *,
+    current_user: User,
+    locale: str = "en",
+) -> DocumentationResponse:
+    audience = _audience_for_user(current_user)
+    return await asyncio.to_thread(_load_documentation_response, audience=audience, locale=locale)

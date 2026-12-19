@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.rbac_seed_contract import RBAC_ROLE_PERMISSIONS, expand_permission_keys
-from app.models import Permission, Role, RolePermission, User
+from app.models import Role, RolePermission, User
 from app.models.user import AccessScope
 from app.services._ict_register_lifecycle.committee import (
     IctCommitteeGraph,
@@ -69,6 +69,7 @@ from app.services._ict_register_reference.parameters import (
     IctParameterValue,
     IctWorkbookParameterSet,
 )
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 # ---------------------------------------------------------------------------
 # Harness — parameter set and row builders (the DQ-suite shapes).
@@ -847,13 +848,9 @@ async def _seed_contract_user(db_session: AsyncSession, role_name: str) -> User:
     db_session.add(role)
     await db_session.commit()
 
-    permissions = []
     for key in sorted(expand_permission_keys(RBAC_ROLE_PERMISSIONS[role_name])):
         resource, action = key.split(":", maxsplit=1)
-        permissions.append(Permission(resource=resource, action=action, description=key))
-    db_session.add_all(permissions)
-    await db_session.commit()
-    db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
+        await grant_role_permission(db_session, role, resource, action, description=key)
     await db_session.commit()
 
     user = User(

@@ -41,8 +41,15 @@ async def load_department_dashboard_metrics(
     dept_query = select(Department).where(or_(Department.is_system.is_(True), Department.id.in_(active_dept_ids)))
 
     if dept_ids is not None:
-        dept_query = dept_query.where(Department.id.in_(dept_ids))
-    elif department_id:
+        if department_id is not None:
+            if department_id not in dept_ids:
+                return []
+            dept_query = dept_query.where(Department.id == department_id)
+        else:
+            if not dept_ids:
+                return []
+            dept_query = dept_query.where(Department.id.in_(dept_ids))
+    elif department_id is not None:
         dept_query = dept_query.where(Department.id == department_id)
 
     departments = list((await db.execute(dept_query)).scalars().all())

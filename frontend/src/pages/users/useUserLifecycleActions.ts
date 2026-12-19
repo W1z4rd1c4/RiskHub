@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 
+import { translateUiMessage } from '@/i18n/hooks';
 import { adminApi } from '@/services/adminApi';
 import { apiClient } from '@/services/apiClient';
 import { logError } from '@/services/logger';
@@ -7,6 +8,18 @@ import { userApi } from '@/services/userApi';
 import type { AccessUserRead } from '@/types/access';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+function resolveLifecycleErrorMessage(
+    error: unknown,
+    t: Translate,
+    fallbackKey: string,
+): string {
+    const messageKey = apiClient.toUiMessageKey(error);
+    if (messageKey === 'errorKeys.unknown' || messageKey === 'errorKeys.request_failed') {
+        return t(fallbackKey, { ns: 'admin' });
+    }
+    return translateUiMessage(t, messageKey);
+}
 
 interface UseUserLifecycleActionsOptions {
     refreshUsers: () => Promise<void>;
@@ -61,8 +74,7 @@ export function useUserLifecycleActions({
             logError('Failed to update user status.', error);
             setOutcome({
                 kind: 'alert',
-                message: apiClient.getRawErrorMessage(error)
-                    ?? t('users.user_status_update_failed', { ns: 'admin' }),
+                message: resolveLifecycleErrorMessage(error, t, 'users.user_status_update_failed'),
             });
         } finally {
             setIsToggling(false);
@@ -118,8 +130,7 @@ export function useUserLifecycleActions({
         } catch (error) {
             logError('Break-glass enable failed.', error);
             setBreakGlassError(
-                apiClient.getRawErrorMessage(error)
-                    ?? t('users.break_glass_failed', { ns: 'admin' }),
+                resolveLifecycleErrorMessage(error, t, 'users.break_glass_failed'),
             );
         } finally {
             isBreakGlassSubmittingRef.current = false;

@@ -2,10 +2,20 @@ from __future__ import annotations
 
 from typing import Literal
 
-from app.core.permissions import has_permission
-from app.models import Threat, User
+from app.core.permissions import can_access_department_id, has_permission, is_platform_admin
+from app.models import Risk, Threat, User
 from app.schemas.risk import RiskAssetLinkCapabilities, RiskProcessLinkCapabilities
 from app.schemas.threat import ThreatCapabilities, ThreatRiskLinkCapabilities
+
+
+def _can_write_risk_scope(current_user: User, risk: Risk | None) -> bool:
+    if risk is None:
+        return True
+    if is_platform_admin(current_user) and not has_permission(current_user, "*", "*"):
+        return False
+    if risk.owner_id == current_user.id:
+        return True
+    return can_access_department_id(current_user, risk.department_id)
 
 
 def threat_capabilities(
@@ -34,7 +44,11 @@ def threat_capabilities(
 
 
 def threat_risk_link_capabilities(
-    current_user: User, *, managed_from: Literal["threat", "risk"]
+    current_user: User,
+    *,
+    managed_from: Literal["threat", "risk"],
+    threat: Threat | None = None,
+    risk: Risk | None = None,
 ) -> ThreatRiskLinkCapabilities:
     """Per-row Threat<->Risk link capabilities (ADR-001 capability SSOT).
 
@@ -50,24 +64,39 @@ def threat_risk_link_capabilities(
         and has_permission(current_user, "risks", "read")
         and has_permission(current_user, write_resource, "write")
     )
+    if managed_from == "threat":
+        if threat is not None and threat.is_archived:
+            can_delete = False
+    elif risk is not None and (risk.is_archived or not _can_write_risk_scope(current_user, risk)):
+        can_delete = False
     return ThreatRiskLinkCapabilities(can_delete=bool(can_delete))
 
 
-def risk_process_link_capabilities(current_user: User) -> RiskProcessLinkCapabilities:
+def risk_process_link_capabilities(
+    current_user: User,
+    *,
+    risk: Risk | None = None,
+) -> RiskProcessLinkCapabilities:
     """Per-row Risk<->Process link capabilities — the managing end is the Risk."""
     can_delete = (
         has_permission(current_user, "risks", "read")
         and has_permission(current_user, "processes", "read")
         and has_permission(current_user, "risks", "write")
+        and (risk is None or (not risk.is_archived and _can_write_risk_scope(current_user, risk)))
     )
     return RiskProcessLinkCapabilities(can_delete=bool(can_delete))
 
 
-def risk_asset_link_capabilities(current_user: User) -> RiskAssetLinkCapabilities:
+def risk_asset_link_capabilities(
+    current_user: User,
+    *,
+    risk: Risk | None = None,
+) -> RiskAssetLinkCapabilities:
     """Per-row Risk<->Asset link capabilities — the managing end is the Risk."""
     can_delete = (
         has_permission(current_user, "risks", "read")
         and has_permission(current_user, "assets", "read")
         and has_permission(current_user, "risks", "write")
+        and (risk is None or (not risk.is_archived and _can_write_risk_scope(current_user, risk)))
     )
     return RiskAssetLinkCapabilities(can_delete=bool(can_delete))

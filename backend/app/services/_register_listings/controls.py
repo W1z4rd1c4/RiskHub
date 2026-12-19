@@ -531,19 +531,22 @@ async def build_control_listing_plan(
     linked_risk_visibility = await risk_visibility_clause(db, current_user)
 
     if search:
-        search_pattern = f"%{search}%"
+        if len(search) > 200:
+            raise ValidationError("Search query must be at most 200 characters", status_code=422)
+        escaped_search = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        search_pattern = f"%{escaped_search}%"
         base_query = base_query.where(
             or_(
-                Control.name.ilike(search_pattern),
-                Control.description.ilike(search_pattern),
-                Department.name.ilike(search_pattern),
+                Control.name.ilike(search_pattern, escape="\\"),
+                Control.description.ilike(search_pattern, escape="\\"),
+                Department.name.ilike(search_pattern, escape="\\"),
                 and_(
                     linked_risk_visibility if linked_risk_visibility is not None else true(),
                     or_(
-                        Risk.name.ilike(search_pattern),
-                        Risk.description.ilike(search_pattern),
-                        Risk.risk_id_code.ilike(search_pattern),
-                        risk_dept.name.ilike(search_pattern),
+                        Risk.name.ilike(search_pattern, escape="\\"),
+                        Risk.description.ilike(search_pattern, escape="\\"),
+                        Risk.risk_id_code.ilike(search_pattern, escape="\\"),
+                        risk_dept.name.ilike(search_pattern, escape="\\"),
                     ),
                 ),
             )

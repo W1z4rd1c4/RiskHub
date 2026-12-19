@@ -16,8 +16,9 @@ from app.core.permissions import (
     visible_risk_ids,
     visible_vendor_ids,
 )
-from app.models import ControlRiskLink, Department, Permission, Role, RolePermission, User
+from app.models import ControlRiskLink, Department, Role, RolePermission, User
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 from tests.backend.pytest.factories import (
     create_test_control,
     create_test_kri,
@@ -107,16 +108,8 @@ async def build_user_for_role(
     db_session.add(role_model)
     await db_session.flush()
 
-    permissions = [
-        Permission(resource=resource, action=action, description=f"{resource}:{action}")
-        for resource, action in permission_specs
-    ]
-    db_session.add_all(permissions)
-    await db_session.flush()
-    db_session.add_all(
-        RolePermission(role_id=role_model.id, permission_id=permission.id)
-        for permission in permissions
-    )
+    for resource, action in permission_specs:
+        await grant_role_permission(db_session, role_model, resource, action)
     await db_session.flush()
 
     scope = AccessScope.GLOBAL if role in GLOBAL_ROLES else AccessScope.DEPARTMENT

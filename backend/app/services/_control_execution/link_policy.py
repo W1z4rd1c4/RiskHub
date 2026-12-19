@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Literal
 
 from fastapi import HTTPException
@@ -73,10 +74,14 @@ async def create_control_risk_link_outcome(
     effectiveness: str,
     notes: str | None,
     response_owner: Literal["control", "risk"],
+    before_commit: Callable[[ControlRiskLink], Awaitable[None]] | None = None,
 ) -> ControlRiskLink:
     await assert_link_does_not_exist(db, control_id=control_id, risk_id=risk_id)
     link = ControlRiskLink(control_id=control_id, risk_id=risk_id, effectiveness=effectiveness, notes=notes)
     db.add(link)
+    await db.flush()
+    if before_commit is not None:
+        await before_commit(link)
     await commit_service_boundary(db, boundary="control_execution.link_create")
     await db.refresh(link)
     if response_owner == "control":
@@ -84,6 +89,13 @@ async def create_control_risk_link_outcome(
     return await reload_link_for_risk_response(db, link.id)
 
 
-async def delete_control_risk_link_plan(db: AsyncSession, link: ControlRiskLink) -> None:
+async def delete_control_risk_link_plan(
+    db: AsyncSession,
+    link: ControlRiskLink,
+    *,
+    before_commit: Callable[[ControlRiskLink], Awaitable[None]] | None = None,
+) -> None:
+    if before_commit is not None:
+        await before_commit(link)
     await db.delete(link)
     await commit_service_boundary(db, boundary="control_execution.link_delete")

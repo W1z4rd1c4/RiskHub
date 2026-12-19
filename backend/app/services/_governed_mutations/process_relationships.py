@@ -303,8 +303,6 @@ async def lock_process_relationship_targets(
     if any(by_id[process_id].process_owner_user_id != owner_id for process_id, owner_id in optimistic.items()):
         raise ConflictError("Process ownership changed concurrently; retry")
     requested = by_id[readable_process_id]
-    if requested.is_archived and not allow_archived:
-        raise ConflictError("Cannot mutate relationships of an archived Process")
     if not can_update_process_record(current_user, requested):
         # Risk/Asset-managed entrypoints require read, not Process write.
         await assert_process_readable(
@@ -312,6 +310,8 @@ async def lock_process_relationship_targets(
             process_id=readable_process_id,
             current_user=current_user,
         )
+    if requested.is_archived and not allow_archived:
+        raise ConflictError("Cannot mutate relationships of an archived Process")
     return by_id
 
 

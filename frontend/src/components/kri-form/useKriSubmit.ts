@@ -4,7 +4,7 @@ import type { NavigateFunction } from "react-router-dom";
 import { useApprovalQueued } from "@/hooks/useApprovalQueued";
 import { parseUpdateResult } from "@/lib/approvalUi";
 import { useVendorContextOutcome } from "@/pages/vendors/useVendorContextOutcome";
-import { ApiClientError } from "@/services/apiClient";
+import { apiClient, ApiClientError } from "@/services/apiClient";
 import { kriApi } from "@/services/kriApi";
 import { logError } from "@/services/logger";
 import { vendorLinkApi } from "@/services/vendorLinkApi";
@@ -160,7 +160,7 @@ export function useKriSubmit({
         void navigate(`/kris/${newKRI.id}`);
       } catch (error: unknown) {
         if (error instanceof ApiClientError) {
-          setStatePatch({ error: error.rawMessage ?? error.messageKey });
+          setStatePatch({ error: apiClient.toUiMessageKey(error) });
         } else {
           setStatePatch({ error: "errorKeys.save_kri_failed" });
         }
@@ -242,7 +242,7 @@ export function useKriSubmit({
         }
       } catch (error: unknown) {
         if (error instanceof ApiClientError) {
-          setStatePatch({ error: error.rawMessage ?? error.messageKey });
+          setStatePatch({ error: apiClient.toUiMessageKey(error) });
         } else {
           setStatePatch({ error: "errorKeys.save_kri_failed" });
         }

@@ -12,76 +12,8 @@ retries=30
 sleep_seconds=2
 host_header=""
 
-reliability_runtime_check_python() {
-  cat <<'PY'
-import asyncio
-import json
-import os
-from pathlib import Path
-
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
-
-REQUIRED_TABLES = {"scheduler_job_runs", "app_outbox_events"}
-
-
-async def main() -> None:
-    db_url = Path(os.environ["DATABASE_URL_FILE"]).read_text(encoding="utf-8").strip()
-    engine = create_async_engine(db_url)
-    try:
-        async with engine.connect() as conn:
-            table_names = set(
-                (
-                    await conn.execute(
-                        text(
-                            "SELECT tablename FROM pg_tables "
-                            "WHERE schemaname = 'public' "
-                            "AND tablename IN ('scheduler_job_runs', 'app_outbox_events')"
-                        )
-                    )
-                ).scalars()
-            )
-            missing_tables = sorted(REQUIRED_TABLES - table_names)
-            scheduler_runtime_rows = 0
-            dead_letter_count = 0
-            if not missing_tables:
-                scheduler_runtime_rows = int(
-                    (
-                        await conn.execute(
-                            text(
-                                "SELECT COUNT(*) FROM scheduler_job_runs "
-                                "WHERE job_name = '__scheduler_runtime__' AND status = 'running'"
-                            )
-                        )
-                    ).scalar_one()
-                )
-                dead_letter_count = int(
-                    (
-                        await conn.execute(
-                            text("SELECT COUNT(*) FROM app_outbox_events WHERE status = 'dead_letter'")
-                        )
-                    ).scalar_one()
-                )
-    finally:
-        await engine.dispose()
-
-    payload = {
-        "missing_tables": missing_tables,
-        "scheduler_runtime_rows": scheduler_runtime_rows,
-        "dead_letter_count": dead_letter_count,
-    }
-    print(json.dumps(payload, sort_keys=True))
-    if missing_tables or dead_letter_count != 0:
-        raise SystemExit(1)
-    if scheduler_runtime_rows == 0:
-        raise SystemExit(75)  # EX_TEMPFAIL: scheduler may still be starting.
-    if scheduler_runtime_rows != 1:
-        raise SystemExit(1)
-
-
-asyncio.run(main())
-PY
-}
+DB_PROBE_SCRIPT="${SCRIPT_DIR}/lib/db_probe.py"
+require_file "$DB_PROBE_SCRIPT"
 
 backend_http_code_python() {
   cat <<'PY'
@@ -239,9 +171,7 @@ if [[ "$DRY_RUN" == "true" ]]; then
   printf '+ curl -f -H "Host: %s" http://localhost:%s/api/v1/readyz\\n' "$resolved_host" "$host_port"
   printf "+ backend_http_code_python | docker exec -i %s python - http://localhost:8000/docs '%s'\\n" "$BACKEND_CONTAINER" "$resolved_host"
   printf "+ backend_http_code_python | docker exec -i %s python - http://localhost:8000/openapi.json '%s'\\n" "$BACKEND_CONTAINER" "$resolved_host"
-  printf "+ docker exec -i --user riskhub %s python - <<'PY'\\n" "$BACKEND_CONTAINER"
-  reliability_runtime_check_python
-  printf 'PY\\n'
+  printf "+ docker exec -i --user riskhub %s python - --mode smoke < %q\\n" "$BACKEND_CONTAINER" "$DB_PROBE_SCRIPT"
   exit 0
 fi
 
@@ -316,8 +246,7 @@ reliability_attempt=1
 reliability_report=""
 while [[ "$reliability_attempt" -le "$retries" ]]; do
   if reliability_report="$(
-    reliability_runtime_check_python \
-      | docker exec -i --user riskhub "$BACKEND_CONTAINER" python -
+    docker exec -i --user riskhub "$BACKEND_CONTAINER" python - --mode smoke <"$DB_PROBE_SCRIPT"
   )"; then
     break
   else

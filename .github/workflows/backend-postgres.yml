@@ -55,7 +55,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15@sha256:c635fa3e3b7421a659d34abdfd6d492f679cbe8149e261a501237b55c5a94212
+        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
         env:
           POSTGRES_USER: riskhub
           POSTGRES_PASSWORD: riskhub_test
@@ -140,6 +140,30 @@ jobs:
           ../tests/backend/pytest/test_asset_apply.py
           ../tests/backend/pytest/test_process_apply.py
           ../tests/backend/pytest/test_governed_asset_mixed_policy.py
+
+      - name: Run critical auth, RBAC, audit, outbox, and approval Postgres regressions
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test
+        run: >-
+          pytest -q --strict-markers --no-cov
+          ../tests/backend/pytest/test_auth_refresh.py
+          ../tests/backend/pytest/test_auth_session_lifecycle.py
+          ../tests/backend/pytest/test_auth_password_hardening.py
+          ../tests/backend/pytest/test_rbac_write_surface.py
+          ../tests/backend/pytest/test_reports_rbac.py
+          ../tests/backend/pytest/test_kris_rbac.py
+          ../tests/backend/pytest/test_risks_concurrency.py
+          ../tests/backend/pytest/test_governed_mutation_audit.py
+          ../tests/backend/pytest/test_identity_audit_projection.py
+          ../tests/backend/pytest/test_manager_transition_audit.py
+          ../tests/backend/pytest/test_governed_mutation_outbox.py
+          ../tests/backend/pytest/test_outbox_kri_notifications.py
+          ../tests/backend/pytest/test_w4b_outbox_atomicity_red.py
+          ../tests/backend/pytest/test_approval_execution.py
+          ../tests/backend/pytest/test_approval_uniqueness.py
+          ../tests/backend/pytest/test_approval_resolution.py
+          ../tests/backend/pytest/test_approval_edit_apply.py
 
       - name: Run PostgreSQL plugin and Python tooling compatibility probes
         if: ${{ !cancelled() && steps.backend-install.outcome == 'success' }}

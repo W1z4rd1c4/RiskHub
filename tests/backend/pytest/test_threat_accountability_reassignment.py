@@ -16,13 +16,13 @@ from app.models import (
     GovernedMutationImpactLock,
     Notification,
     NotificationType,
-    Permission,
     Role,
     RolePermission,
     Threat,
     User,
 )
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import get_or_create_permission, grant_role_permission
 
 
 async def _seed_accountability_scenario(db: AsyncSession) -> None:
@@ -279,23 +279,19 @@ async def test_postgres_threat_approval_reloads_requester_authority(
     if async_engine.dialect.name != "postgresql":
         pytest.skip("PostgreSQL request-session loading is authoritative")
     await _seed_accountability_scenario(db_session)
-    threat_write = Permission(
-        resource="threats",
-        action="write",
-        description="Write Threats as the current steward",
-    )
     requester_role = Role(
         name="ciso",
         display_name="Chief Information Security Officer",
         is_active=True,
     )
-    db_session.add_all([threat_write, requester_role])
+    db_session.add(requester_role)
     await db_session.flush()
-    db_session.add(
-        RolePermission(
-            role_id=requester_role.id,
-            permission_id=threat_write.id,
-        )
+    await grant_role_permission(
+        db_session,
+        requester_role,
+        "threats",
+        "write",
+        description="Write Threats as the current steward",
     )
     requester_user = User(
         name="Current Fresh-Session Steward",
@@ -973,20 +969,14 @@ async def test_postgres_crossed_threat_resolutions_do_not_deadlock(
     if async_engine.dialect.name != "postgresql":
         pytest.skip("PostgreSQL row locks are authoritative")
     await _seed_accountability_scenario(db_session)
-    threat_write_permission = Permission(
-        resource="threats",
-        action="write",
+    await grant_role_permission(
+        db_session,
+        test_user_risk_manager.role_id,
+        "threats",
+        "write",
         description="Write Threats during crossed resolution test",
+        commit=True,
     )
-    db_session.add(threat_write_permission)
-    await db_session.flush()
-    db_session.add(
-        RolePermission(
-            role_id=test_user_risk_manager.role_id,
-            permission_id=threat_write_permission.id,
-        )
-    )
-    await db_session.commit()
     db_session.expire(test_user_risk_manager.role, ["permissions"])
     ciso_role = Role(
         name="ciso",
@@ -1274,15 +1264,14 @@ async def test_postgres_threat_resolution_serializes_requester_permission_remova
         pytest.skip("PostgreSQL Role row locks are authoritative")
     await _seed_accountability_scenario(db_session)
     threat_permissions = [
-        Permission(
+        await get_or_create_permission(
+            db_session,
             resource="threats",
             action=action,
             description=f"{action.title()} Threats during permission serialization test",
         )
         for action in ("read", "write")
     ]
-    db_session.add_all(threat_permissions)
-    await db_session.flush()
     permission_by_action = {
         permission.action: permission
         for permission in threat_permissions

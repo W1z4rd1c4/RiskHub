@@ -2,13 +2,14 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import UtcAwareDatetime
 from app.core.security import require_business_permission
 from app.db.session import get_db
 from app.models import User
+from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.schemas.activity_log import ActivityLogActorLookup, ActivityLogListResponse
 from app.services._activity_log_query import (
     build_activity_log_query_criteria,
@@ -19,6 +20,38 @@ from app.services._activity_log_query import (
 )
 
 router = APIRouter()
+
+
+def _parse_activity_action(raw: str) -> str:
+    normalized = raw.strip()
+    try:
+        return ActivityAction(normalized.lower()).value
+    except ValueError:
+        pass
+    try:
+        return ActivityAction[normalized.upper()].value
+    except KeyError as exc:
+        allowed = ", ".join(item.value for item in ActivityAction)
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid action '{raw}'. Allowed values: {allowed}",
+        ) from exc
+
+
+def _parse_activity_entity_type(raw: str) -> str:
+    normalized = raw.strip()
+    try:
+        return ActivityEntityType(normalized.lower()).value
+    except ValueError:
+        pass
+    try:
+        return ActivityEntityType[normalized.upper()].value
+    except KeyError as exc:
+        allowed = ", ".join(item.value for item in ActivityEntityType)
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid entity_type '{raw}'. Allowed values: {allowed}",
+        ) from exc
 
 
 @router.get("", response_model=ActivityLogListResponse)
@@ -40,7 +73,9 @@ async def list_activity_logs(
     department_id: Optional[int] = Query(None, description="Filter by department"),
     action: Optional[str] = Query(None, description="Filter by action type"),
     search: Optional[str] = Query(
-        None, description="Fulltext search in sanitized entity labels, actor names, and change payloads"
+        None,
+        max_length=200,
+        description="Fulltext search in sanitized entity labels, actor names, and change payloads",
     ),
     date_from: UtcAwareDatetime | None = Query(None, description="Start date"),
     date_to: UtcAwareDatetime | None = Query(None, description="End date"),
@@ -54,14 +89,21 @@ async def list_activity_logs(
 
     Note: `search` defaults to the last 90 days unless an explicit date range is provided.
     """
+    normalized_action = _parse_activity_action(action) if (action is not None and action.strip()) else None
+    normalized_entity_types: list[str] | None = None
+    if entity_type is not None:
+        non_blank_types = [value for value in entity_type if value.strip()]
+        if non_blank_types:
+            normalized_entity_types = [_parse_activity_entity_type(value) for value in non_blank_types]
+
     criteria = build_activity_log_query_criteria(
         skip=skip,
         limit=limit,
-        entity_type=entity_type,
+        entity_type=normalized_entity_types,
         entity_id=entity_id,
         actor_id=actor_id,
         department_id=department_id,
-        action=action,
+        action=normalized_action,
         search=search,
         date_from=date_from,
         date_to=date_to,
@@ -99,7 +141,7 @@ async def get_actions(
 
 @router.get("/actors", response_model=list[ActivityLogActorLookup])
 async def get_actors(
-    q: str | None = None,
+    q: str | None = Query(None, max_length=200),
     department_id: int | None = Query(None, ge=1),
     limit: int = Query(100, ge=1, le=200),
     db: AsyncSession = Depends(get_db),

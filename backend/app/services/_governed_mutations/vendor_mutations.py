@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from sqlalchemy import or_, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.approval_helpers import build_approval_queued_response
@@ -22,18 +22,15 @@ from app.models import (
     Department,
     GovernedMutationImpactLock,
     GovernedMutationProposal,
-    Permission,
-    Role,
-    RolePermission,
     User,
     Vendor,
 )
-from app.models.user import AccessScope
 from app.schemas.vendor import VendorCreate, VendorUpdate
 from app.services._vendor_governance import load_vendor_derived_blocks
 from app.services.outbox import OutboxService
 from app.services.transaction_boundary import commit_service_boundary
 
+from ._shared_helpers import has_independent_approver, required_reason
 from .composite_policy import (
     effective_triggered_policy_roles,
     triggered_policy_snapshot,
@@ -70,15 +67,7 @@ async def acquire_vendor_creation_name_lock(
         )
 
 
-def _required_reason(value: str | None) -> str:
-    reason = (value or "").strip()
-    if not reason:
-        raise ValidationError(
-            "A request reason is mandatory for a protected Vendor mutation",
-            code="governed_mutation_reason_required",
-            status_code=422,
-        )
-    return reason
+_VENDOR_REASON_REQUIRED_DETAIL = "A request reason is mandatory for a protected Vendor mutation"
 
 
 def _impact(block) -> dict[str, object]:
@@ -140,31 +129,6 @@ async def protected_vendor_ids_requiring_approval(
         return []
     return protected_ids
 
-
-async def _has_independent_approver(
-    db: AsyncSession,
-    *,
-    requester_id: int,
-    roles: list[str],
-) -> bool:
-    return (
-        await db.scalar(
-            select(User.id)
-            .join(Role, Role.id == User.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(
-                User.is_active.is_(True),
-                User.id != requester_id,
-                User.access_scope == AccessScope.GLOBAL,
-                Role.is_active.is_(True),
-                Role.name.in_(roles),
-                or_(Permission.resource == "approvals", Permission.resource == "*"),
-                or_(Permission.action == "write", Permission.action == "*"),
-            )
-            .limit(1)
-        )
-    ) is not None
 
 
 async def _assert_no_duplicate_vendor_creation(
@@ -337,9 +301,9 @@ async def submit_vendor_creation_if_required(
     scenario = await load_fixed_vendor_scenario_for_update(db)
     if not scenario.requires_approval:
         return None
-    reason = _required_reason(payload.request_reason)
+    reason = required_reason(payload.request_reason, detail=_VENDOR_REASON_REQUIRED_DETAIL)
     roles = validated_fixed_vendor_roles(scenario)
-    if not await _has_independent_approver(
+    if not await has_independent_approver(
         db,
         requester_id=current_user.id,
         roles=roles,
@@ -456,9 +420,9 @@ async def submit_vendor_edit_if_required(
             )
     if not triggered_scenarios:
         return None
-    reason = _required_reason(payload.request_reason)
+    reason = required_reason(payload.request_reason, detail=_VENDOR_REASON_REQUIRED_DETAIL)
     roles = effective_triggered_policy_roles(triggered_policies)
-    if not await _has_independent_approver(
+    if not await has_independent_approver(
         db,
         requester_id=current_user.id,
         roles=roles,
@@ -584,9 +548,9 @@ async def submit_vendor_archive_if_required(
     scenario = await load_fixed_vendor_scenario_for_update(db)
     if not scenario.requires_approval:
         return None
-    reason = _required_reason(request_reason)
+    reason = required_reason(request_reason, detail=_VENDOR_REASON_REQUIRED_DETAIL)
     roles = validated_fixed_vendor_roles(scenario)
-    if not await _has_independent_approver(
+    if not await has_independent_approver(
         db,
         requester_id=current_user.id,
         roles=roles,
@@ -702,9 +666,9 @@ async def submit_vendor_child_mutation_if_required(
     scenario = await load_fixed_vendor_scenario_for_update(db)
     if not scenario.requires_approval:
         return None
-    reason = _required_reason(request_reason)
+    reason = required_reason(request_reason, detail=_VENDOR_REASON_REQUIRED_DETAIL)
     roles = validated_fixed_vendor_roles(scenario)
-    if not await _has_independent_approver(
+    if not await has_independent_approver(
         db,
         requester_id=current_user.id,
         roles=roles,
@@ -830,9 +794,9 @@ async def submit_vendor_relationship_mutation_if_required(
     scenario = await load_fixed_vendor_scenario_for_update(db)
     if not scenario.requires_approval:
         return None
-    reason = _required_reason(request_reason)
+    reason = required_reason(request_reason, detail=_VENDOR_REASON_REQUIRED_DETAIL)
     roles = validated_fixed_vendor_roles(scenario)
-    if not await _has_independent_approver(
+    if not await has_independent_approver(
         db,
         requester_id=current_user.id,
         roles=roles,

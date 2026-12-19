@@ -6,6 +6,7 @@ from starlette.responses import Response
 
 from app.core.config import Settings, get_settings
 from app.core.email import email_equals
+from app.core.identity_policy import can_authenticate_user
 from app.core.user_query_options import user_selectinload_options
 from app.db.session import get_db
 from app.models import User
@@ -45,7 +46,7 @@ async def _build_demo_response(
     settings: Settings,
     login_detail: str,
 ) -> TokenResponse:
-    if not user.is_active:
+    if not can_authenticate_user(user, settings=settings):
         raise HTTPException(status_code=403, detail="User account is inactive")
 
     token_response = _build_token_response(user, settings=settings)

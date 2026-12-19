@@ -5,6 +5,7 @@ from typing import Final
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import ConflictError
 from app.models import Asset
@@ -49,6 +50,7 @@ async def lock_asset_for_owner_mutation(
     asset = (
         await db.execute(
             select(Asset)
+            .options(selectinload(Asset.owning_department))
             .where(Asset.id == asset_id)
             .with_for_update()
             .execution_options(populate_existing=True)
@@ -82,7 +84,8 @@ async def lock_assets_for_owner_deactivation(
                     or_(
                         Asset.business_owner_user_id == user_id,
                         Asset.ict_owner_user_id == user_id,
-                    )
+                    ),
+                    Asset.live(),
                 )
                 .order_by(Asset.id)
                 .with_for_update()

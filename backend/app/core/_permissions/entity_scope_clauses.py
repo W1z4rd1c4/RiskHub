@@ -10,8 +10,16 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.models import Control, KeyRiskIndicator, Risk, User, Vendor
 from app.models.risk import ControlRiskLink
 
-from .evaluation import has_permission
+from .evaluation import has_permission, is_platform_admin
 from .scoping import get_user_department_ids
+
+
+def is_platform_only_admin(user: User) -> bool:
+    """Return True for canonical platform admins (RoleType.ADMIN without wildcard `*:*`)."""
+    return is_platform_admin(user) and not has_permission(user, "*", "*")
+
+
+_is_platform_only_admin = is_platform_only_admin
 
 
 def _department_strict_clause(
@@ -69,7 +77,7 @@ async def risk_visibility_clause(
     *,
     department_id: int | None = None,
 ) -> ColumnElement[bool] | None:
-    if not has_permission(user, "risks", "read"):
+    if _is_platform_only_admin(user) or not has_permission(user, "risks", "read"):
         return false()
 
     strict_clause = _department_strict_clause(
@@ -104,7 +112,7 @@ def control_visibility_clause(
     *,
     department_id: int | None = None,
 ) -> ColumnElement[bool] | None:
-    if not has_permission(user, "controls", "read"):
+    if _is_platform_only_admin(user) or not has_permission(user, "controls", "read"):
         return false()
 
     strict_clause = _department_strict_clause(
@@ -145,7 +153,7 @@ async def kri_visibility_clause(
     *,
     department_id: int | None = None,
 ) -> ColumnElement[bool] | None:
-    if not has_permission(user, "risks", "read"):
+    if _is_platform_only_admin(user) or not has_permission(user, "risks", "read"):
         return false()
 
     strict_clause = _department_strict_clause(
@@ -170,18 +178,45 @@ async def kri_visibility_clause(
 
 
 @overload
-def vendor_visibility_clause(user: User, *, department_id: int) -> ColumnElement[bool]: ...
+def vendor_visibility_clause(
+    user: User,
+    *,
+    department_id: int,
+    include_owner_without_permission: bool = False,
+) -> ColumnElement[bool]: ...
 @overload
 def vendor_visibility_clause(
-    user: User, *, department_id: int | None = None
+    user: User,
+    *,
+    department_id: int | None = None,
+    include_owner_without_permission: bool = False,
 ) -> ColumnElement[bool] | None: ...
 def vendor_visibility_clause(
     user: User,
     *,
     department_id: int | None = None,
+    include_owner_without_permission: bool = False,
 ) -> ColumnElement[bool] | None:
-    if not has_permission(user, "vendors", "read"):
+    if _is_platform_only_admin(user):
         return false()
+
+    if not has_permission(user, "vendors", "read"):
+        if not include_owner_without_permission:
+            return false()
+        dept_ids = get_user_department_ids(user)
+        owner_clause: ColumnElement[bool] = (
+            Vendor.outsourcing_owner_user_id == user.id
+            if dept_ids is None
+            else and_(
+                Vendor.outsourcing_owner_user_id == user.id,
+                Vendor.department_id.is_not(None),
+            )
+        )
+        if department_id is not None:
+            if dept_ids is not None and department_id not in dept_ids:
+                return false()
+            return and_(owner_clause, Vendor.department_id == department_id)
+        return owner_clause
 
     strict_clause = _department_strict_clause(
         user=user,

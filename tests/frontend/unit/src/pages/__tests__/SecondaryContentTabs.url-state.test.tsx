@@ -15,11 +15,19 @@ vi.mock('@/authz/useAuthz', () => ({
     useAuthz: () => ({ canViewAdminConsole: true, canViewRiskHub: true }),
 }));
 
-vi.mock('@/components/settings', () => ({
+vi.mock('@/components/settings/AppearanceSettings', () => ({
     AppearanceSettings: () => <div>Appearance content</div>,
+}));
+vi.mock('@/components/settings/DocumentationSettings', () => ({
     DocumentationSettings: () => <div>Documentation content</div>,
+}));
+vi.mock('@/components/settings/LocalizationSettings', () => ({
     LocalizationSettings: () => <div>Localization content</div>,
+}));
+vi.mock('@/components/settings/NotificationSettings', () => ({
     NotificationSettings: () => <div>Notification settings content</div>,
+}));
+vi.mock('@/components/settings/ProfileSettings', () => ({
     ProfileSettings: () => <div>Profile content</div>,
 }));
 

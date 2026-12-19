@@ -27,6 +27,7 @@ export function LogsPanel() {
     const { data: eventVocabulary, isError: isEventVocabularyError } = useQuery({
         queryKey: adminKeys.logEventTypes(limit),
         queryFn: () => adminApi.getTechnicalLogs({ event_type: undefined, limit }),
+        enabled: eventFilter !== '',
     });
     const {
         data: logs,
@@ -40,12 +41,20 @@ export function LogsPanel() {
     });
 
     useEffect(() => {
+        if (eventFilter === '') {
+            if (logs) {
+                setEventTypes([...new Set(logs.map((log) => log.event_type))]);
+            }
+            return;
+        }
         if (eventVocabulary) {
             setEventTypes([...new Set(eventVocabulary.map((log) => log.event_type))]);
             return;
         }
-        if (isEventVocabularyError && !eventFilter && logs) {
-            setEventTypes([...new Set(logs.map((log) => log.event_type))]);
+        if (isEventVocabularyError && logs) {
+            setEventTypes((current) => (
+                current.length > 0 ? current : [...new Set(logs.map((log) => log.event_type))]
+            ));
         }
     }, [eventFilter, eventVocabulary, isEventVocabularyError, logs]);
 

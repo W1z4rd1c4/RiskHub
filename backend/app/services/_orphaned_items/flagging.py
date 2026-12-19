@@ -3,9 +3,9 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.datetime_utils import utc_now
 from app.models.control import Control
 from app.models.department import Department
+from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.orphaned_item import OrphanedItem
 from app.models.risk import Risk
 from app.models.threat import Threat
@@ -23,7 +23,7 @@ from app.services._vendor_owner_lock import (
 )
 from app.services.transaction_boundary import commit_service_boundary
 
-from .core import _already_flagged, _create_orphan
+from .core import _already_flagged, _create_orphan, _create_orphan_idempotent
 from .logging import logger
 from .resolution import _get_fallback_owner_id
 
@@ -48,8 +48,8 @@ async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedIt
     await acquire_vendor_owner_identity_lock(db, user_id=user_id)
     created_records = []
 
-    # Find risks owned by this user
-    risks_result = await db.execute(select(Risk).where(Risk.owner_id == user_id))
+    # Find live risks owned by this user
+    risks_result = await db.execute(select(Risk).where(Risk.owner_id == user_id, Risk.live()))
     risks = risks_result.scalars().all()
 
     for risk in risks:
@@ -58,14 +58,32 @@ async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedIt
         orphan = await _create_orphan(db, "risk", risk.id, user_id)
         created_records.append(orphan)
 
-    # Find controls owned by this user
-    controls_result = await db.execute(select(Control).where(Control.control_owner_id == user_id))
+    # Find live controls owned by this user
+    controls_result = await db.execute(select(Control).where(Control.control_owner_id == user_id, Control.live()))
     controls = controls_result.scalars().all()
 
     for control in controls:
         if await _already_flagged(db, "control", control.id):
             continue
         orphan = await _create_orphan(db, "control", control.id, user_id)
+        created_records.append(orphan)
+
+    # Find live KRIs on live risks whose reporting owner is this user
+    kris_result = await db.execute(
+        select(KeyRiskIndicator)
+        .join(Risk, Risk.id == KeyRiskIndicator.risk_id)
+        .where(
+            KeyRiskIndicator.reporting_owner_id == user_id,
+            KeyRiskIndicator.live(),
+            Risk.live(),
+        )
+    )
+    kris = kris_result.scalars().all()
+
+    for kri in kris:
+        if await _already_flagged(db, "kri", kri.id):
+            continue
+        orphan = await _create_orphan(db, "kri", kri.id, user_id)
         created_records.append(orphan)
 
     threat_records, threat_count = await _flag_orphaned_threats(db, user_id=user_id)
@@ -84,7 +102,7 @@ async def flag_orphaned_items(db: AsyncSession, user_id: int) -> list[OrphanedIt
 
     logger.info(
         f"Flagged {len(created_records)} orphaned items for user {user_id}: "
-        f"{len(risks)} risks, {len(controls)} controls, {threat_count} threats, "
+        f"{len(risks)} risks, {len(controls)} controls, {len(kris)} kris, {threat_count} threats, "
         f"{process_count} processes, {asset_count} asset responsibilities, "
         f"{vendor_count} vendors"
     )
@@ -172,7 +190,7 @@ async def _flag_orphaned_threats(
     user_id: int,
 ) -> tuple[list[OrphanedItem], int]:
     threats_result = await db.execute(
-        select(Threat).where(Threat.threat_steward_user_id == user_id)
+        select(Threat).where(Threat.threat_steward_user_id == user_id, Threat.live())
     )
     threats = threats_result.scalars().all()
     created_records = []
@@ -226,7 +244,11 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
         OrphanedItem.status == "pending",
     )
 
-    risk_stmt = select(Risk).where(Risk.department_id == uncat_dept.id).where(Risk.id.not_in(pending_risk_ids_stmt))
+    risk_stmt = (
+        select(Risk)
+        .where(Risk.department_id == uncat_dept.id, Risk.live())
+        .where(Risk.id.not_in(pending_risk_ids_stmt))
+    )
 
     risk_result = await db.execute(risk_stmt)
     uncat_risks = risk_result.scalars().all()
@@ -240,15 +262,9 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
             logger.warning(f"Skipping headless Risk {risk.id} in Uncategorised - no owner or fallback admin found")
             continue
 
-        orphan = OrphanedItem(
-            item_type="risk",
-            item_id=risk.id,
-            previous_owner_id=prev_owner_id,
-            status="pending",
-            orphaned_at=utc_now(),
-        )
-        db.add(orphan)
-        new_orphans_count += 1
+        _orphan, created = await _create_orphan_idempotent(db, "risk", risk.id, prev_owner_id)
+        if created:
+            new_orphans_count += 1
         processed_risk_ids.add(risk.id)
 
     # 2. Scan Controls
@@ -258,7 +274,9 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
     )
 
     control_stmt = (
-        select(Control).where(Control.department_id == uncat_dept.id).where(Control.id.not_in(pending_control_ids_stmt))
+        select(Control)
+        .where(Control.department_id == uncat_dept.id, Control.live())
+        .where(Control.id.not_in(pending_control_ids_stmt))
     )
 
     control_result = await db.execute(control_stmt)
@@ -272,15 +290,9 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
             logger.warning(f"Skipping headless Control {control.id} in Uncategorised - no owner found")
             continue
 
-        orphan = OrphanedItem(
-            item_type="control",
-            item_id=control.id,
-            previous_owner_id=prev_owner_id,
-            status="pending",
-            orphaned_at=utc_now(),
-        )
-        db.add(orphan)
-        new_orphans_count += 1
+        _orphan, created = await _create_orphan_idempotent(db, "control", control.id, prev_owner_id)
+        if created:
+            new_orphans_count += 1
         processed_control_ids.add(control.id)
 
     # 3. Scan KRIs without Risks
@@ -298,13 +310,11 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
 
     from sqlalchemy.orm import selectinload
 
-    from app.models.key_risk_indicator import KeyRiskIndicator
-
     kri_stmt = (
         select(KeyRiskIndicator)
         .options(selectinload(KeyRiskIndicator.risk))
         .join(Risk)
-        .where(Risk.department_id == uncat_dept.id)
+        .where(Risk.department_id == uncat_dept.id, KeyRiskIndicator.live(), Risk.live())
         .where(KeyRiskIndicator.id.not_in(pending_kri_ids_stmt))
     )
 
@@ -319,15 +329,9 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
         if not prev_owner_id:
             continue
 
-        orphan = OrphanedItem(
-            item_type="kri",
-            item_id=kri.id,
-            previous_owner_id=prev_owner_id,
-            status="pending",
-            orphaned_at=utc_now(),
-        )
-        db.add(orphan)
-        new_orphans_count += 1
+        _orphan, created = await _create_orphan_idempotent(db, "kri", kri.id, prev_owner_id)
+        if created:
+            new_orphans_count += 1
 
     # 4. Scan Controls without Risk Linkage
 
@@ -338,7 +342,10 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
     linked_control_ids = select(ControlRiskLink.control_id).distinct()
 
     unlinked_control_stmt = (
-        select(Control).where(Control.id.not_in(linked_control_ids)).where(Control.id.not_in(pending_control_ids_stmt))
+        select(Control)
+        .where(Control.live())
+        .where(Control.id.not_in(linked_control_ids))
+        .where(Control.id.not_in(pending_control_ids_stmt))
     )
 
     unlinked_control_result = await db.execute(unlinked_control_stmt)
@@ -352,15 +359,9 @@ async def scan_uncategorised_items(db: AsyncSession) -> int:
         if not prev_owner_id:
             continue
 
-        orphan = OrphanedItem(
-            item_type="control",
-            item_id=control.id,
-            previous_owner_id=prev_owner_id,
-            status="pending",
-            orphaned_at=utc_now(),
-        )
-        db.add(orphan)
-        new_orphans_count += 1
+        _orphan, created = await _create_orphan_idempotent(db, "control", control.id, prev_owner_id)
+        if created:
+            new_orphans_count += 1
 
     if new_orphans_count > 0:
         await commit_service_boundary(db, boundary="orphaned_items.flag")

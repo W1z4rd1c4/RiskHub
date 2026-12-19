@@ -34,18 +34,20 @@ async def load_risk_distribution(
     visibility_clause = await risk_visibility_clause(db, current_user, department_id=department_id)
     if visibility_clause is not None:
         conditions.append(visibility_clause)
-    if risk_level:
-        risk_level_ranges = await get_configured_risk_level_ranges(db)
-        risk_level_cond = build_risk_level_condition_from_ranges(risk_level, risk_level_ranges)
-        if risk_level_cond is not None:
-            conditions.append(risk_level_cond)
-
     if risk_type == "gross":
         prob_col = Risk.gross_probability
         impact_col = Risk.gross_impact
+        score_col = Risk.gross_score
     else:
         prob_col = Risk.net_probability
         impact_col = Risk.net_impact
+        score_col = Risk.net_score
+
+    if risk_level:
+        risk_level_ranges = await get_configured_risk_level_ranges(db)
+        risk_level_cond = build_risk_level_condition_from_ranges(risk_level, risk_level_ranges, score_col)
+        if risk_level_cond is not None:
+            conditions.append(risk_level_cond)
 
     distribution_query = select(
         prob_col.label("probability"), impact_col.label("impact"), func.count(Risk.id).label("item_count")
@@ -95,7 +97,7 @@ async def load_risks_by_cell(
 
     if risk_level:
         ranges = await get_configured_risk_level_ranges(db)
-        level_condition = build_risk_level_condition_from_ranges(risk_level, ranges)
+        level_condition = build_risk_level_condition_from_ranges(risk_level, ranges, score_col)
         if level_condition is not None:
             conditions.append(level_condition)
 
@@ -105,7 +107,8 @@ async def load_risks_by_cell(
             Risk.risk_id_code,
             Risk.name.label("risk_name"),
             Risk.description,
-            score_col.label("score"),
+            Risk.gross_score.label("gross_score"),
+            Risk.net_score.label("net_score"),
             Department.name.label("department_name"),
             User.name.label("owner_name"),
         )
@@ -124,7 +127,8 @@ async def load_risks_by_cell(
             "description": row.description[:150] + "..."
             if row.description and len(row.description) > 150
             else (row.description or ""),
-            "net_score": row.score,
+            "gross_score": row.gross_score,
+            "net_score": row.net_score,
             "department_name": row.department_name or "Unassigned",
             "owner_name": row.owner_name or "Unassigned",
         }

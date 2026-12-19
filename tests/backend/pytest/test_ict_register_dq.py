@@ -1773,6 +1773,9 @@ def test_visible_dq_result_filters_rows_but_keeps_global_counts():
 
     scoped = DqViewerScope(
         readable_resources=frozenset({"processes", "assets", "vendor_contracts"}),
+        processes_unrestricted=False,
+        visible_process_ids=frozenset({1}),  # process 1 in scope
+        assets_unrestricted=True,
         vendors_unrestricted=False,
         visible_vendor_ids=frozenset(),  # vendor 7 out of scope
         risks_unrestricted=False,
@@ -1786,14 +1789,27 @@ def test_visible_dq_result_filters_rows_but_keeps_global_counts():
     ]
     assert filtered.finding_count == result.finding_count
 
-    # Unscoped process rows stay; the vendor-scoped and risk-scoped rows hide.
+    # Visible process rows stay; the vendor-scoped and risk-scoped rows hide.
     assert [row.entity_id for row in check(filtered, "DQ-01").violating_rows] == [1]
     assert check(filtered, "DQ-41").violating_rows == ()
     assert [row.entity_id for row in check(filtered, "DQ-20").violating_rows] == [31]
 
+    # Out-of-scope process rows hide too even with processes:read.
+    out_of_scope_process = DqViewerScope(
+        readable_resources=frozenset({"processes", "assets", "vendor_contracts"}),
+        processes_unrestricted=False,
+        visible_process_ids=frozenset(),
+        assets_unrestricted=True,
+        vendors_unrestricted=True,
+        risks_unrestricted=True,
+    )
+    assert check(visible_dq_result(result, out_of_scope_process), "DQ-01").violating_rows == ()
+
     # Permission gates: without processes:read the process rows hide too.
     no_process_read = DqViewerScope(
         readable_resources=frozenset({"assets", "vendor_contracts"}),
+        processes_unrestricted=True,
+        assets_unrestricted=True,
         vendors_unrestricted=True,
         risks_unrestricted=True,
     )
@@ -1802,6 +1818,8 @@ def test_visible_dq_result_filters_rows_but_keeps_global_counts():
     # The unrestricted (privileged) scope keeps every row.
     unrestricted = DqViewerScope(
         readable_resources=frozenset({"processes", "assets", "vendor_contracts"}),
+        processes_unrestricted=True,
+        assets_unrestricted=True,
         vendors_unrestricted=True,
         risks_unrestricted=True,
     )
@@ -1906,7 +1924,6 @@ async def test_dq_endpoint_scopes_rows_per_viewer_but_reports_global_counts(
         stored_process = await db_session.get(Process, process["id"])
         assert stored_process is not None
         stored_process.process_owner_user_id = None
-        stored_process.owning_department_id = None
         await db_session.commit()
         # An unassigned Vendor (department_id None): visible to privileged
         # users only, so its DQ rows must hide from the dept-scoped employee.
@@ -1996,7 +2013,7 @@ async def test_dq_endpoint_scopes_rows_per_viewer_but_reports_global_counts(
     assert checks_by_id["DQ-41"]["violating_rows"] == []
     assert "Demo Vendor" not in resp.text
 
-    # Unscoped entities stay visible: the ownerless process row lists as-is.
+    # In-department ownerless process stays visible to the dept-scoped employee.
     assert checks_by_id["DQ-01"]["count"] == 1
     assert [row["entity_id"] for row in checks_by_id["DQ-01"]["violating_rows"]] == [process["id"]]
 

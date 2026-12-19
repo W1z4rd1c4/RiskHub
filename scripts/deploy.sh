@@ -278,20 +278,72 @@ deploy_init() {
   log "Wrote config template: ${config_path}"
 }
 
-secrets_edit() {
-  local editor="${VISUAL:-${EDITOR:-}}"
-  [[ -n "$editor" ]] || die "Set \$EDITOR or \$VISUAL before running secrets-edit"
-
-  if [[ "$DRY_RUN" == "true" ]]; then
-    local dry_run_file
-    dry_run_file="$(secret_edit_parent_dir)/.riskhub-secrets-edit.XXXXXX/riskhub-secrets-edit.XXXXXX"
-    printf '+ %s %q\n' "$editor" "$dry_run_file"
+parse_editor_argv() {
+  local editor_raw="$1"
+  EDITOR_ARGV=()
+  [[ -n "$editor_raw" ]] || die "Set \$EDITOR or \$VISUAL before running secrets-edit"
+  if [[ "$editor_raw" == *$'\n'* || "$editor_raw" == *$'\r'* || "$editor_raw" == *';'* || "$editor_raw" == *'|'* || "$editor_raw" == *'&'* || "$editor_raw" == *'`'* || "$editor_raw" == *"\$("* || "$editor_raw" == *'<'* || "$editor_raw" == *'>'* ]]; then
+    die "Unsupported shell metacharacters in \$EDITOR/\$VISUAL"
+  fi
+  if [[ -x "$editor_raw" && ! -d "$editor_raw" ]]; then
+    EDITOR_ARGV=("$editor_raw")
     return 0
   fi
+  local parsed_output=""
+  local parsed_rc=0
+  parsed_output="$(
+    python3 - <<'PY' "$editor_raw"
+import shlex
+import sys
 
-  local edit_workspace=""
+try:
+    parts = shlex.split(sys.argv[1])
+except ValueError as exc:
+    print(f"Invalid EDITOR/VISUAL quoting: {exc}", file=sys.stderr)
+    raise SystemExit(1)
+
+if not parts or any("\n" in part or "\r" in part for part in parts):
+    raise SystemExit(1)
+
+for part in parts:
+    print(part)
+print("__RISKHUB_ARGV_END__")
+PY
+  )" || parsed_rc=$?
+  [[ "$parsed_rc" -eq 0 && -n "$parsed_output" ]] || die "Invalid \$EDITOR/\$VISUAL command"
+  mapfile -t EDITOR_ARGV <<<"$parsed_output"
+  local argv_count=${#EDITOR_ARGV[@]}
+  if [[ "$argv_count" -lt 2 || "${EDITOR_ARGV[$((argv_count - 1))]}" != "__RISKHUB_ARGV_END__" ]]; then
+    die "Invalid \$EDITOR/\$VISUAL command"
+  fi
+  EDITOR_ARGV=("${EDITOR_ARGV[@]:0:$((argv_count - 1))}")
+  [[ ${#EDITOR_ARGV[@]} -gt 0 && -n "${EDITOR_ARGV[0]}" ]] || die "Invalid \$EDITOR/\$VISUAL command"
+  command -v "${EDITOR_ARGV[0]}" >/dev/null 2>&1 || die "Editor command not found: ${EDITOR_ARGV[0]}"
+}
+
+secrets_edit() (
+  set -euo pipefail
+  local editor="${VISUAL:-${EDITOR:-}}"
+  local -a EDITOR_ARGV=()
+  parse_editor_argv "$editor"
+
+  if [[ "$DRY_RUN" == "true" ]]; then
+    local dry_run_file arg
+    dry_run_file="$(secret_edit_parent_dir)/.riskhub-secrets-edit.XXXXXX/riskhub-secrets-edit.XXXXXX"
+    printf '+'
+    for arg in "${EDITOR_ARGV[@]}"; do
+      printf ' %q' "$arg"
+    done
+    printf ' %q\n' "$dry_run_file"
+    exit 0
+  fi
+
+  edit_workspace=""
   local tmp_file=""
-  trap 'cleanup_secret_edit_workspace "$edit_workspace"; trap - RETURN' RETURN
+  trap 'rc=$?; set +e; cleanup_secret_edit_workspace "${edit_workspace:-}" || true; exit "$rc"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
 
   edit_workspace="$(make_secret_edit_workspace)"
   tmp_file="$(mktemp "${edit_workspace}/riskhub-secrets-edit.XXXXXX")"
@@ -306,7 +358,7 @@ EOF
     printf 'ENTRA_CLIENT_SECRET=%s\n' "$(secret_editor_file entra_client_secret)" >>"$tmp_file"
   fi
 
-  bash -lc "$editor \"\$1\"" _ "$tmp_file"
+  "${EDITOR_ARGV[@]}" "$tmp_file"
 
   local database_url secret_key entra_client_secret redis_password
   database_url="$(grep -E '^DATABASE_URL=' "$tmp_file" | tail -n 1 | cut -d= -f2- || true)"
@@ -326,7 +378,7 @@ EOF
   fi
   write_secret_file redis_password "${redis_password}"$'\n'
   log "Updated secret files under: ${SECRET_DIR}"
-}
+)
 
 check_secret_file_mode() {
   local path="$1"

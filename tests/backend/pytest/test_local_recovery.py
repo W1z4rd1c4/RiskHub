@@ -778,13 +778,13 @@ async def test_privileged_recovery_is_rejected_on_web(
     test_user.local_enrollment_state = "enrolled"
     target = test_user if role_kind == "admin" else test_user_cro
     if role_kind == "global_access":
-        from app.models import Permission, Role, RolePermission
+        from app.models import Role
+        from tests.backend.pytest._permission_test_support import grant_role_permission
 
         role = Role(name="custom_access_manager", display_name="Custom access manager")
-        permission = Permission(resource="users", action="write")
-        db_session.add_all([role, permission])
+        db_session.add(role)
         await db_session.flush()
-        db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+        await grant_role_permission(db_session, role, "users", "write")
         target = test_user_employee
         target.role_id, target.access_scope = role.id, AccessScope.GLOBAL
     target.local_email_verified_at = utc_now()

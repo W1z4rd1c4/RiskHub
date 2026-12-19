@@ -1,5 +1,5 @@
-import { useCallback, useState, useEffect, useId } from 'react';
-import { Bell, AlertTriangle } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { AlertTriangle, Bell, ClipboardList } from 'lucide-react';
 import { useFeedback } from '@/hooks/useFeedback';
 import { useTranslation } from '@/i18n/hooks';
 import { apiClient } from '@/services/apiClient';
@@ -42,8 +42,11 @@ export function NotificationSettings() {
     const feedback = useFeedback();
     const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
     const [loading, setLoading] = useState(true);
-    const [updating, setUpdating] = useState<string | null>(null);
+    const [updatingKeys, setUpdatingKeys] = useState<ReadonlySet<keyof NotificationPreferences>>(
+        () => new Set(),
+    );
     const [errorKey, setErrorKey] = useState<string | null>(null);
+    const inFlightKeysRef = useRef<Set<keyof NotificationPreferences>>(new Set());
 
     const loadPreferences = useCallback(async () => {
         try {
@@ -64,23 +67,34 @@ export function NotificationSettings() {
     }, [loadPreferences]);
 
     const handleToggle = async (key: keyof NotificationPreferences, value: boolean) => {
-        if (!preferences) return;
+        if (!preferences || inFlightKeysRef.current.has(key)) return;
 
-        // Optimistic update
+        // Optimistic update isolated per key so concurrent toggles never clobber one another.
         const previousValue = preferences[key];
-        setPreferences({ ...preferences, [key]: value });
-        setUpdating(key);
+        inFlightKeysRef.current.add(key);
+        setUpdatingKeys((prev) => {
+            const next = new Set(prev);
+            next.add(key);
+            return next;
+        });
+        setPreferences((prev) => (prev ? { ...prev, [key]: value } : prev));
 
         try {
             const updatedPrefs = await notificationsApi.updatePreferences({ [key]: value });
-            setPreferences(updatedPrefs);
+            setPreferences((prev) => (prev ? { ...prev, [key]: updatedPrefs[key] } : updatedPrefs));
         } catch (err) {
-            // Roll back and tell the user (GAP-C-14, D9): a failed save is never silent.
-            setPreferences({ ...preferences, [key]: previousValue });
+            // Roll back only this key and tell the user (GAP-C-14, D9): a failed save is never silent.
+            setPreferences((prev) => (prev ? { ...prev, [key]: previousValue } : prev));
             logError('Failed to update preference:', err);
             feedback.error({ title: t('notifications.save_failed'), messageKey: apiClient.toUiMessageKey(err) });
         } finally {
-            setUpdating(null);
+            inFlightKeysRef.current.delete(key);
+            setUpdatingKeys((prev) => {
+                if (!prev.has(key)) return prev;
+                const next = new Set(prev);
+                next.delete(key);
+                return next;
+            });
         }
     };
 
@@ -137,6 +151,14 @@ export function NotificationSettings() {
         { key: 'questionnaire_clarification_requested', labelKey: 'notifications.questionnaire_clarification_requested', descKey: 'notifications.questionnaire_clarification_requested_desc' },
     ];
 
+    const issueSettings: { key: keyof NotificationPreferences; labelKey: string; descKey: string }[] = [
+        { key: 'issue_assigned', labelKey: 'notifications.issue_assigned', descKey: 'notifications.issue_assigned_desc' },
+        { key: 'issue_due_soon', labelKey: 'notifications.issue_due_soon', descKey: 'notifications.issue_due_soon_desc' },
+        { key: 'issue_overdue', labelKey: 'notifications.issue_overdue', descKey: 'notifications.issue_overdue_desc' },
+        { key: 'issue_exception_requested', labelKey: 'notifications.issue_exception_requested', descKey: 'notifications.issue_exception_requested_desc' },
+        { key: 'issue_exception_approved', labelKey: 'notifications.issue_exception_approved', descKey: 'notifications.issue_exception_approved_desc' },
+    ];
+
     return (
         <div className="space-y-8">
             <div>
@@ -163,8 +185,8 @@ export function NotificationSettings() {
                             label={t(labelKey, key)}
                             description={t(descKey, '')}
                             checked={preferences[key]}
-                            onChange={(value) => handleToggle(key, value)}
-                            loading={updating === key}
+                            onChange={(value) => void handleToggle(key, value)}
+                            loading={updatingKeys.has(key)}
                         />
                     ))}
                 </div>
@@ -174,7 +196,7 @@ export function NotificationSettings() {
             <section className="bg-tint/5 rounded-xl p-6">
                 <div className="flex items-center gap-3 mb-4">
                     <div className="w-8 h-8 rounded-lg bg-warning/20 flex items-center justify-center">
-                        <AlertTriangle className="h-4 w-4 text-warning-text" />
+                        <AlertTriangle aria-hidden="true" className="h-4 w-4 text-warning-text" />
                     </div>
                     <h3 className="text-base font-semibold text-foreground">
                         {t('notifications.section_kri')}
@@ -187,8 +209,8 @@ export function NotificationSettings() {
                             label={t(labelKey, key)}
                             description={t(descKey, '')}
                             checked={preferences[key]}
-                            onChange={(value) => handleToggle(key, value)}
-                            loading={updating === key}
+                            onChange={(value) => void handleToggle(key, value)}
+                            loading={updatingKeys.has(key)}
                         />
                     ))}
                 </div>
@@ -198,7 +220,7 @@ export function NotificationSettings() {
             <section className="bg-tint/5 rounded-xl p-6">
                 <div className="flex items-center gap-3 mb-4">
                     <div className="w-8 h-8 rounded-lg bg-success/20 flex items-center justify-center">
-                        <Bell className="h-4 w-4 text-success-text" />
+                        <Bell aria-hidden="true" className="h-4 w-4 text-success-text" />
                     </div>
                     <h3 className="text-base font-semibold text-foreground">
                         {t('notifications.section_questionnaires')}
@@ -211,8 +233,32 @@ export function NotificationSettings() {
                             label={t(labelKey, key)}
                             description={t(descKey, '')}
                             checked={preferences[key]}
-                            onChange={(value) => handleToggle(key, value)}
-                            loading={updating === key}
+                            onChange={(value) => void handleToggle(key, value)}
+                            loading={updatingKeys.has(key)}
+                        />
+                    ))}
+                </div>
+            </section>
+
+            {/* Issue Notifications Section */}
+            <section className="bg-tint/5 rounded-xl p-6">
+                <div className="flex items-center gap-3 mb-4">
+                    <div className="w-8 h-8 rounded-lg bg-accent/20 flex items-center justify-center">
+                        <ClipboardList aria-hidden="true" className="h-4 w-4 text-accent-text" />
+                    </div>
+                    <h3 className="text-base font-semibold text-foreground">
+                        {t('notifications.section_issues')}
+                    </h3>
+                </div>
+                <div className="space-y-1">
+                    {issueSettings.map(({ key, labelKey, descKey }) => (
+                        <ToggleItem
+                            key={key}
+                            label={t(labelKey, key)}
+                            description={t(descKey, '')}
+                            checked={preferences[key]}
+                            onChange={(value) => void handleToggle(key, value)}
+                            loading={updatingKeys.has(key)}
                         />
                     ))}
                 </div>

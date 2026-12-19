@@ -25,7 +25,7 @@ linux_preflight() (
   linux_require_prerequisites
   runtime_dir=""
   runtime_dir="$(make_runtime_dir "$config_path" "linux")" || exit $?
-  trap 'cleanup_runtime_dir "$runtime_dir"' EXIT
+  trap 'rc=$?; set +e; cleanup_runtime_dir "${runtime_dir:-}" || true; exit "$rc"' EXIT
 
   source_metadata_env "$runtime_dir" || exit $?
   check_bind_port "$FRONTEND_BIND_PORT" "$allow_port_in_use" || exit $?
@@ -39,7 +39,7 @@ linux_install_release() (
   local release_version="$3"
   local release_dir="${LINUX_RELEASES_DIR}/${release_version}"
   extract_root="$(mktemp -d "${TMPDIR:-/tmp}/riskhub-linux-release.XXXXXX")"
-  trap 'rm -rf "$extract_root"' EXIT
+  trap 'rc=$?; set +e; rm -rf -- "${extract_root:-}" || true; exit "$rc"' EXIT
 
   run python3 "$RELEASE_BUNDLE_TOOL" extract \
     --bundle "$bundle_path" \
@@ -49,12 +49,14 @@ linux_install_release() (
 
   if [[ "$DRY_RUN" == "true" ]]; then
     run_privileged cp -a "${extract_root}/riskhub-linux-${release_version}/." "$release_dir"
+    run_privileged mkdir -p "${release_dir}/backend/logs"
     ensure_linux_user
     run_privileged chown -R "${LINUX_USER}:${LINUX_GROUP}" "$release_dir"
   else
     local extracted_dir="${extract_root}/riskhub-linux-${release_version}"
     require_file "${extracted_dir}/manifest.json"
     run_privileged cp -a "${extracted_dir}/." "$release_dir"
+    run_privileged mkdir -p "${release_dir}/backend/logs"
     ensure_linux_user
     run_privileged chown -R "${LINUX_USER}:${LINUX_GROUP}" "$release_dir"
   fi
@@ -75,13 +77,20 @@ linux_install_venvs() {
   local db_pip_bin="${release_dir}/db-venv/bin/pip"
   local runtime_requirements_file="${release_dir}/backend/requirements-runtime.txt"
   local db_requirements_file="${release_dir}/backend_db/requirements-db.txt"
+  local constraints_file="${release_dir}/backend/requirements-constraints.txt"
   local wheel_dir="${release_dir}/backend/wheels"
+  local constraint_display=""
+  local constraint_cmd=""
+  if [[ -f "$constraints_file" ]]; then
+    constraint_display=" -c ${constraints_file}"
+    constraint_cmd=" -c $(printf '%q' "$constraints_file")"
+  fi
   run_privileged_sh \
-    "${runtime_pip_bin} install --no-index --find-links ${wheel_dir} -r ${runtime_requirements_file}" \
-    "$(printf '%q' "$runtime_pip_bin") install --no-index --find-links $(printf '%q' "$wheel_dir") -r $(printf '%q' "$runtime_requirements_file")"
+    "${runtime_pip_bin} install --no-index --only-binary=:all: --find-links ${wheel_dir}${constraint_display} -r ${runtime_requirements_file}" \
+    "$(printf '%q' "$runtime_pip_bin") install --no-index --only-binary=:all: --find-links $(printf '%q' "$wheel_dir")${constraint_cmd} -r $(printf '%q' "$runtime_requirements_file")"
   run_privileged_sh \
-    "${db_pip_bin} install --no-index --find-links ${wheel_dir} -r ${db_requirements_file}" \
-    "$(printf '%q' "$db_pip_bin") install --no-index --find-links $(printf '%q' "$wheel_dir") -r $(printf '%q' "$db_requirements_file")"
+    "${db_pip_bin} install --no-index --only-binary=:all: --find-links ${wheel_dir}${constraint_display} -r ${db_requirements_file}" \
+    "$(printf '%q' "$db_pip_bin") install --no-index --only-binary=:all: --find-links $(printf '%q' "$wheel_dir")${constraint_cmd} -r $(printf '%q' "$db_requirements_file")"
   run_privileged chown -R "${LINUX_USER}:${LINUX_GROUP}" "${release_dir}/venv"
   run_privileged chown -R "${LINUX_USER}:${LINUX_GROUP}" "${release_dir}/db-venv"
 }
@@ -91,13 +100,9 @@ linux_render_runtime_files() (
   local config_path="$1"
   local runtime_dir="$2"
   tmp_runtime="$(make_temp_dir_in_parent_dir "$(dirname "$runtime_dir")" "riskhub-linux-runtime")"
-  trap 'cleanup_temp_dir "$tmp_runtime"' EXIT
+  trap 'rc=$?; set +e; cleanup_temp_dir "${tmp_runtime:-}" || true; exit "$rc"' EXIT
 
   render_runtime_dir "$config_path" "linux" "$tmp_runtime"
-  copy_runtime_file "${tmp_runtime}/backend.env" "$LINUX_BACKEND_ENV" 640
-  copy_runtime_file "${tmp_runtime}/frontend.env" "${runtime_dir}/frontend.env" 640
-  copy_runtime_file "${tmp_runtime}/metadata.env" "${runtime_dir}/metadata.env" 640
-  copy_runtime_file "${tmp_runtime}/redis_url" "${runtime_dir}/redis_url" 440
 
   local backend_unit_tmp="${tmp_runtime}/riskhub-backend.service"
   local scheduler_unit_tmp="${tmp_runtime}/riskhub-scheduler.service"
@@ -110,7 +115,13 @@ linux_render_runtime_files() (
   render_linux_site "$config_path" "$nginx_site_tmp"
   render_linux_nginx_full "$config_path" "$nginx_full_tmp"
 
+  # Validate rendered nginx config completely before mutating persistent runtime or system files.
   run nginx -t -c "$nginx_full_tmp" -p "$tmp_runtime"
+
+  copy_runtime_file "${tmp_runtime}/backend.env" "$LINUX_BACKEND_ENV" 640
+  copy_runtime_file "${tmp_runtime}/frontend.env" "${runtime_dir}/frontend.env" 640
+  copy_runtime_file "${tmp_runtime}/metadata.env" "${runtime_dir}/metadata.env" 640
+  copy_runtime_file "${tmp_runtime}/redis_url" "${runtime_dir}/redis_url" 440
 
   copy_file "$backend_unit_tmp" "/etc/systemd/system/${LINUX_BACKEND_SERVICE}.service" 644
   copy_file "$scheduler_unit_tmp" "/etc/systemd/system/${LINUX_SCHEDULER_SERVICE}.service" 644
@@ -215,6 +226,510 @@ linux_reload_services() {
   run_privileged systemctl restart nginx
 }
 
+LINUX_DEPLOY_LOCK_DIR=""
+LINUX_DEPLOY_LOCK_TOKEN=""
+LINUX_DEPLOY_RECLAIM_DIR=""
+LINUX_DEPLOY_RECLAIM_TOKEN=""
+
+_linux_lock_run() {
+  local lock_parent="$1"
+  shift
+  if [[ "$EUID" -eq 0 || -w "$lock_parent" ]]; then
+    "$@"
+  else
+    run_privileged "$@"
+  fi
+}
+
+_linux_lock_write_owner() {
+  local lock_parent="$1"
+  local lock_dir="$2"
+  local holder_pid="$3"
+  local token="$4"
+  _linux_lock_run "$lock_parent" python3 -c '
+import os, sys, time
+from pathlib import Path
+
+lock_dir = Path(sys.argv[1])
+pid = int(sys.argv[2])
+token = sys.argv[3]
+start_time = ""
+try:
+    raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    rparen = raw.rfind(")")
+    if rparen != -1:
+        fields = raw[rparen + 2 :].split()
+        if len(fields) >= 20:
+            start_time = fields[19]
+except OSError:
+    pass
+
+os.chmod(lock_dir, 0o755)
+tmp = lock_dir / f".owner.{pid}.tmp"
+tmp.write_text(
+    f"pid={pid}\nstart_time={start_time}\ntoken={token}\ntimestamp={int(time.time())}\n",
+    encoding="utf-8",
+)
+os.chmod(tmp, 0o644)
+os.replace(tmp, lock_dir / "owner")
+' "$lock_dir" "$holder_pid" "$token"
+}
+
+_linux_lock_probe_owner() {
+  local lock_parent="$1"
+  local lock_dir="$2"
+  local -a cmd=(python3 -c '
+import errno, os, sys, time
+from pathlib import Path
+
+lock_dir = Path(sys.argv[1])
+owner_file = lock_dir / "owner"
+
+def read_proc_stat(pid: int) -> tuple[str | None, str | None]:
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+    rparen = raw.rfind(")")
+    if rparen == -1:
+        return None, None
+    fields = raw[rparen + 2 :].split()
+    if len(fields) < 20:
+        return None, None
+    return fields[0], fields[19]
+
+ready = False
+for attempt in range(4):
+    if owner_file.is_file():
+        ready = True
+        break
+    if attempt < 3:
+        time.sleep(0.05)
+
+if not ready:
+    try:
+        age = time.time() - lock_dir.stat().st_mtime
+    except FileNotFoundError:
+        print("MISSING")
+        raise SystemExit(0)
+    except OSError:
+        print("ALIVE unknown")
+        raise SystemExit(0)
+    print("STALE missing-owner" if age > 30 else "ALIVE initializing")
+    raise SystemExit(0)
+
+meta: dict[str, str] = {}
+try:
+    for line in owner_file.read_text(encoding="utf-8").splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            meta[k.strip()] = v.strip()
+except OSError:
+    print("ALIVE unreadable-owner")
+    raise SystemExit(0)
+
+try:
+    pid = int(meta.get("pid", ""))
+    if pid <= 0:
+        raise ValueError("non-positive pid")
+except ValueError:
+    print("ALIVE invalid-pid")
+    raise SystemExit(0)
+
+recorded_start = meta.get("start_time", "")
+token = meta.get("token", "")
+alive = False
+try:
+    os.kill(pid, 0)
+    alive = True
+except ProcessLookupError:
+    alive = False
+except PermissionError:
+    alive = True
+except OSError as exc:
+    alive = exc.errno != errno.ESRCH
+
+if alive:
+    state, current_start = read_proc_stat(pid)
+    if state == "Z":
+        alive = False
+    elif recorded_start and current_start and current_start != recorded_start:
+        alive = False
+
+if alive:
+    print(f"ALIVE {pid}")
+else:
+    print(f"STALE {pid} {recorded_start} {token}")
+' "$lock_dir")
+  if [[ "$EUID" -eq 0 || ( -w "$lock_parent" && ( ! -d "$lock_dir" || -r "$lock_dir" ) ) ]]; then
+    "${cmd[@]}"
+  else
+    run_privileged "${cmd[@]}"
+  fi
+}
+
+_linux_lock_acquire_reclaim() {
+  local lock_parent="$1"
+  local reclaim_dir="$2"
+  local holder_pid="$3"
+  local reclaim_token="$4"
+  _linux_lock_run "$lock_parent" python3 -c '
+import errno, fcntl, os, shutil, sys, time
+from pathlib import Path
+
+reclaim_dir = Path(sys.argv[1])
+holder_pid = int(sys.argv[2])
+reclaim_token = sys.argv[3]
+
+
+def read_proc_stat(pid: int) -> tuple[str | None, str | None]:
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return None, None
+    rparen = raw.rfind(")")
+    if rparen == -1:
+        return None, None
+    fields = raw[rparen + 2 :].split()
+    if len(fields) < 20:
+        return None, None
+    return fields[0], fields[19]
+
+
+def write_owner(target_dir: Path, pid: int, token: str) -> None:
+    _, start_time = read_proc_stat(pid)
+    start_str = start_time or ""
+    os.chmod(target_dir, 0o755)
+    tmp = target_dir / f".owner.{pid}.tmp"
+    tmp.write_text(
+        f"pid={pid}\nstart_time={start_str}\ntoken={token}\ntimestamp={int(time.time())}\n",
+        encoding="utf-8",
+    )
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, target_dir / "owner")
+
+
+def probe_reclaim_state(target_dir: Path) -> str:
+    owner_file = target_dir / "owner"
+    ready = False
+    for attempt in range(4):
+        if owner_file.is_file():
+            ready = True
+            break
+        if attempt < 3:
+            time.sleep(0.05)
+
+    if not ready:
+        try:
+            age = time.time() - target_dir.stat().st_mtime
+        except FileNotFoundError:
+            return "missing"
+        except OSError:
+            return "alive"
+        return "stale" if age > 30 else "alive"
+
+    meta: dict[str, str] = {}
+    try:
+        for line in owner_file.read_text(encoding="utf-8").splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                meta[k.strip()] = v.strip()
+    except OSError:
+        try:
+            age = time.time() - target_dir.stat().st_mtime
+        except OSError:
+            return "alive"
+        return "stale" if age > 30 else "alive"
+
+    try:
+        pid = int(meta.get("pid", ""))
+        if pid <= 0:
+            raise ValueError("non-positive pid")
+    except ValueError:
+        try:
+            age = time.time() - target_dir.stat().st_mtime
+        except OSError:
+            return "alive"
+        return "stale" if age > 30 else "alive"
+
+    recorded_start = meta.get("start_time", "")
+    alive = False
+    try:
+        os.kill(pid, 0)
+        alive = True
+    except ProcessLookupError:
+        alive = False
+    except PermissionError:
+        alive = True
+    except OSError as exc:
+        alive = exc.errno != errno.ESRCH
+
+    if alive:
+        state, current_start = read_proc_stat(pid)
+        if state == "Z":
+            alive = False
+        elif recorded_start and current_start and current_start != recorded_start:
+            alive = False
+
+    return "alive" if alive else "stale"
+
+
+for _ in range(3):
+    try:
+        os.mkdir(reclaim_dir, 0o755)
+    except FileExistsError:
+        try:
+            fd = os.open(reclaim_dir, os.O_RDONLY | os.O_DIRECTORY)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise SystemExit(1)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise SystemExit(1)
+            try:
+                st_fd = os.fstat(fd)
+                st_path = os.stat(reclaim_dir)
+            except FileNotFoundError:
+                continue
+            if (st_fd.st_dev, st_fd.st_ino) != (st_path.st_dev, st_path.st_ino):
+                continue
+            state = probe_reclaim_state(reclaim_dir)
+            if state == "missing":
+                continue
+            if state != "stale":
+                raise SystemExit(1)
+            tomb = reclaim_dir.parent / f"{reclaim_dir.name}.stale.{holder_pid}.{time.time_ns()}"
+            try:
+                os.rename(reclaim_dir, tomb)
+            except FileNotFoundError:
+                continue
+            shutil.rmtree(tomb, ignore_errors=True)
+        finally:
+            os.close(fd)
+    else:
+        write_owner(reclaim_dir, holder_pid, reclaim_token)
+        raise SystemExit(0)
+
+raise SystemExit(1)
+' "$reclaim_dir" "$holder_pid" "$reclaim_token"
+}
+
+_linux_lock_release_dir() {
+  local lock_parent="$1"
+  local target_dir="$2"
+  local lock_token="${3:-}"
+  local require_owner="${4:-0}"
+  local -a cmd=(python3 -c '
+import shutil, sys
+from pathlib import Path
+
+target_dir = Path(sys.argv[1])
+expected_token = sys.argv[2]
+require_owner = sys.argv[3] == "1"
+
+if not target_dir.is_dir():
+    raise SystemExit(0)
+
+owner_file = target_dir / "owner"
+if expected_token:
+    if owner_file.is_file():
+        try:
+            lines = owner_file.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            raise SystemExit(0)
+        if f"token={expected_token}" not in lines:
+            raise SystemExit(0)
+    elif require_owner:
+        raise SystemExit(0)
+
+shutil.rmtree(target_dir, ignore_errors=True)
+' "$target_dir" "$lock_token" "$require_owner")
+  if [[ "$EUID" -eq 0 || ( -w "$lock_parent" && ( ! -e "$target_dir" || ( -r "$target_dir" && -w "$target_dir" ) ) ) ]]; then
+    _linux_lock_run "$lock_parent" "${cmd[@]}"
+  else
+    run_privileged "${cmd[@]}"
+  fi
+}
+
+linux_acquire_deploy_lock() {
+  if [[ "$DRY_RUN" == "true" ]]; then
+    return 0
+  fi
+  local lock_parent
+  lock_parent="$(dirname "$LINUX_RELEASES_DIR")"
+  ensure_dir "$lock_parent"
+
+  local lock_dir="${lock_parent}/.riskhub-linux-deploy.lock.d"
+  local holder_pid="${BASHPID:-$$}"
+  local token=""
+  token="${holder_pid}-$(date +%s%N 2>/dev/null || date +%s)-${RANDOM}"
+
+  if _linux_lock_run "$lock_parent" mkdir "$lock_dir" 2>/dev/null; then
+    LINUX_DEPLOY_LOCK_DIR="$lock_dir"
+    LINUX_DEPLOY_LOCK_TOKEN="$token"
+    _linux_lock_write_owner "$lock_parent" "$lock_dir" "$holder_pid" "$token"
+    return 0
+  fi
+
+  local probe_out=""
+  probe_out="$(_linux_lock_probe_owner "$lock_parent" "$lock_dir" 2>/dev/null || printf 'ALIVE unknown\n')"
+  if [[ "$probe_out" == "MISSING" ]]; then
+    if _linux_lock_run "$lock_parent" mkdir "$lock_dir" 2>/dev/null; then
+      LINUX_DEPLOY_LOCK_DIR="$lock_dir"
+      LINUX_DEPLOY_LOCK_TOKEN="$token"
+      _linux_lock_write_owner "$lock_parent" "$lock_dir" "$holder_pid" "$token"
+      return 0
+    fi
+  elif [[ "$probe_out" == STALE\ * ]]; then
+    local stale_sig="${probe_out#STALE }"
+    local reclaim_dir="${lock_dir}.reclaim"
+    local reclaim_token="reclaim-${token}"
+    LINUX_DEPLOY_RECLAIM_DIR="$reclaim_dir"
+    LINUX_DEPLOY_RECLAIM_TOKEN="$reclaim_token"
+    if _linux_lock_acquire_reclaim "$lock_parent" "$reclaim_dir" "$holder_pid" "$reclaim_token" 2>/dev/null; then
+      local probe_recheck=""
+      probe_recheck="$(_linux_lock_probe_owner "$lock_parent" "$lock_dir" 2>/dev/null || printf 'ALIVE unknown\n')"
+      if [[ "$probe_recheck" == "STALE ${stale_sig}" ]]; then
+        warn "Recovering stale Linux deployment lock (${lock_dir}; ${stale_sig})"
+        _linux_lock_run "$lock_parent" rm -rf -- "$lock_dir"
+      fi
+      _linux_lock_release_dir "$lock_parent" "$reclaim_dir" "$reclaim_token" 1 || true
+      LINUX_DEPLOY_RECLAIM_DIR=""
+      LINUX_DEPLOY_RECLAIM_TOKEN=""
+      if _linux_lock_run "$lock_parent" mkdir "$lock_dir" 2>/dev/null; then
+        LINUX_DEPLOY_LOCK_DIR="$lock_dir"
+        LINUX_DEPLOY_LOCK_TOKEN="$token"
+        _linux_lock_write_owner "$lock_parent" "$lock_dir" "$holder_pid" "$token"
+        return 0
+      fi
+    else
+      LINUX_DEPLOY_RECLAIM_DIR=""
+      LINUX_DEPLOY_RECLAIM_TOKEN=""
+    fi
+  fi
+
+  die "Another Linux deployment or rollback is already in progress (lock: ${lock_dir})"
+}
+
+linux_release_deploy_lock() {
+  if [[ -n "${LINUX_DEPLOY_RECLAIM_DIR:-}" ]]; then
+    local reclaim_dir="$LINUX_DEPLOY_RECLAIM_DIR"
+    local reclaim_token="${LINUX_DEPLOY_RECLAIM_TOKEN:-}"
+    local reclaim_parent
+    reclaim_parent="$(dirname "$reclaim_dir")"
+    LINUX_DEPLOY_RECLAIM_DIR=""
+    LINUX_DEPLOY_RECLAIM_TOKEN=""
+    _linux_lock_release_dir "$reclaim_parent" "$reclaim_dir" "$reclaim_token" 1 || true
+  fi
+  if [[ -z "${LINUX_DEPLOY_LOCK_DIR:-}" ]]; then
+    return 0
+  fi
+  local lock_dir="$LINUX_DEPLOY_LOCK_DIR"
+  local lock_token="${LINUX_DEPLOY_LOCK_TOKEN:-}"
+  local lock_parent
+  lock_parent="$(dirname "$lock_dir")"
+  LINUX_DEPLOY_LOCK_DIR=""
+  LINUX_DEPLOY_LOCK_TOKEN=""
+  _linux_lock_release_dir "$lock_parent" "$lock_dir" "$lock_token" 0 || true
+}
+
+_linux_probe_config_path() {
+  local src="$1"
+  python3 -c '
+import os, stat, sys
+
+path = sys.argv[1]
+try:
+    st = os.stat(path)
+except FileNotFoundError:
+    print("missing")
+except NotADirectoryError:
+    print("missing")
+except PermissionError:
+    print("privileged_unknown")
+else:
+    if not stat.S_ISREG(st.st_mode):
+        print("missing")
+    elif os.access(path, os.R_OK):
+        print("readable")
+    else:
+        print("privileged_exists")
+' "$src"
+}
+
+linux_snapshot_active_config() {
+  local snapshot_dir="$1"
+  mkdir -p "${snapshot_dir}/files"
+  chmod 700 "${snapshot_dir}/files"
+  : >"${snapshot_dir}/manifest.tsv"
+  chmod 600 "${snapshot_dir}/manifest.tsv"
+
+  local idx=0 entry kind mode src state backup
+  # shellcheck disable=SC2153 # RUNTIME_DIR is a sourced global from deploy/lib/common.sh.
+  local -a entries=(
+    "runtime|640|${LINUX_BACKEND_ENV}"
+    "runtime|640|${RUNTIME_DIR}/frontend.env"
+    "runtime|640|${RUNTIME_DIR}/metadata.env"
+    "runtime|440|${RUNTIME_DIR}/redis_url"
+    "system|644|/etc/systemd/system/${LINUX_BACKEND_SERVICE}.service"
+    "system|644|/etc/systemd/system/${LINUX_SCHEDULER_SERVICE}.service"
+    "system|644|/etc/systemd/system/${LINUX_REDIS_SERVICE}.service"
+    "system|644|${LINUX_NGINX_SITE}"
+  )
+  for entry in "${entries[@]}"; do
+    IFS='|' read -r kind mode src <<<"$entry"
+    state="$(_linux_probe_config_path "$src")"
+    case "$state" in
+      readable)
+        idx=$((idx + 1))
+        backup="${snapshot_dir}/files/${idx}"
+        cp -- "$src" "$backup"
+        chmod 600 "$backup"
+        printf '%s\t%s\t%s\t%s\n' "${idx}" "${kind}" "${mode}" "${src}" >>"${snapshot_dir}/manifest.tsv"
+        ;;
+      privileged_exists)
+        idx=$((idx + 1))
+        backup="${snapshot_dir}/files/${idx}"
+        run_privileged cp -- "$src" "$backup"
+        run_privileged chown "${EUID}:$(id -g)" "$backup"
+        run_privileged chmod 600 "$backup"
+        printf '%s\t%s\t%s\t%s\n' "${idx}" "${kind}" "${mode}" "${src}" >>"${snapshot_dir}/manifest.tsv"
+        ;;
+      privileged_unknown)
+        if run_privileged test -f "$src"; then
+          idx=$((idx + 1))
+          backup="${snapshot_dir}/files/${idx}"
+          run_privileged cp -- "$src" "$backup"
+          run_privileged chown "${EUID}:$(id -g)" "$backup"
+          run_privileged chmod 600 "$backup"
+          printf '%s\t%s\t%s\t%s\n' "${idx}" "${kind}" "${mode}" "${src}" >>"${snapshot_dir}/manifest.tsv"
+        fi
+        ;;
+      missing)
+        ;;
+    esac
+  done
+}
+
+linux_restore_active_config() {
+  local snapshot_dir="$1"
+  [[ -n "$snapshot_dir" && -f "${snapshot_dir}/manifest.tsv" ]] || return 0
+  local idx kind mode dest backup
+  while IFS=$'\t' read -r idx kind mode dest; do
+    [[ -n "$idx" && -n "$kind" && -n "$mode" && -n "$dest" ]] || continue
+    backup="${snapshot_dir}/files/${idx}"
+    [[ -f "$backup" ]] || continue
+    if [[ "$kind" == "runtime" ]]; then
+      copy_runtime_file "$backup" "$dest" "$mode" || true
+    else
+      copy_file "$backup" "$dest" "$mode" || true
+    fi
+  done <"${snapshot_dir}/manifest.tsv"
+}
+
 linux_deploy_or_upgrade() (
   set -e
   local action="$1"
@@ -224,19 +739,41 @@ linux_deploy_or_upgrade() (
   require_file "$bundle_path"
   [[ "$bundle_sha256" =~ ^(sha256:)?[0-9a-fA-F]{64}$ ]] || die "--bundle-sha256 must be a SHA-256 digest"
 
-  local verified_root
-  verified_root="$(mktemp -d "${TMPDIR:-/tmp}/riskhub-linux-verified.XXXXXX")"
-  local verified_bundle="${verified_root}/bundle.tar.gz"
-  local release_dir=""
-  local candidate_owned="false"
+  verified_root=""
+  config_snapshot=""
+  release_dir=""
+  candidate_owned="false"
+  snapshot_taken="false"
+  services_stopped="false"
+  activated="false"
   trap '
     rc=$?
-    rm -rf -- "$verified_root"
-    if [[ "$rc" -ne 0 && "$candidate_owned" == "true" && "$DRY_RUN" != "true" && "$(readlink "$LINUX_CURRENT_LINK" || true)" != "$release_dir" && "$(readlink "$LINUX_PREVIOUS_LINK" || true)" != "$release_dir" ]]; then
-      run_privileged rm -rf -- "$release_dir"
+    set +e
+    if [[ "$rc" -ne 0 && "$DRY_RUN" != "true" && "$activated" != "true" ]]; then
+      if [[ "$snapshot_taken" == "true" ]]; then
+        linux_restore_active_config "${config_snapshot:-}" || true
+      fi
+      if [[ "$services_stopped" == "true" ]]; then
+        run_privileged systemctl daemon-reload || true
+        run_privileged systemctl start "$LINUX_BACKEND_SERVICE" "$LINUX_SCHEDULER_SERVICE" || true
+      fi
     fi
+    cleanup_temp_dir "${config_snapshot:-}" || true
+    if [[ -n "${verified_root:-}" && -d "$verified_root" ]]; then
+      rm -rf -- "$verified_root" || true
+    fi
+    if [[ "$rc" -ne 0 && "$candidate_owned" == "true" && "$DRY_RUN" != "true" && "$(readlink "$LINUX_CURRENT_LINK" 2>/dev/null || true)" != "$release_dir" && "$(readlink "$LINUX_PREVIOUS_LINK" 2>/dev/null || true)" != "$release_dir" ]]; then
+      run_privileged rm -rf -- "$release_dir" || true
+    fi
+    linux_release_deploy_lock || true
     exit "$rc"
   ' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+
+  verified_root="$(mktemp -d "${TMPDIR:-/tmp}/riskhub-linux-verified.XXXXXX")"
+  local verified_bundle="${verified_root}/bundle.tar.gz"
   cp -- "$bundle_path" "$verified_bundle"
 
   local release_version
@@ -253,6 +790,7 @@ linux_deploy_or_upgrade() (
 
   linux_preflight "$config_path" "$allow_port_in_use"
   confirm_or_die "Run linux ${action} using the SHA-256 verified release bundle?"
+  linux_acquire_deploy_lock
 
   release_dir="${LINUX_RELEASES_DIR}/${release_version}"
   [[ ! -e "$release_dir" && ! -L "$release_dir" ]] || die "Release directory already exists: ${release_dir}"
@@ -269,11 +807,17 @@ linux_deploy_or_upgrade() (
   linux_install_release "$verified_bundle" "$bundle_sha256" "$release_version"
   linux_install_venvs "$release_dir"
   linux_identity_preflight "$release_dir" "$config_path"
-  # shellcheck disable=SC2153 # RUNTIME_DIR is a sourced global from deploy/lib/common.sh.
   if [[ -n "$previous_target" ]]; then
+    if [[ "$DRY_RUN" != "true" ]]; then
+      config_snapshot="$(make_temp_dir_in_parent_dir "$(runtime_parent_dir)" "riskhub-linux-snapshot")"
+      linux_snapshot_active_config "$config_snapshot"
+      snapshot_taken="true"
+    fi
     log "Stopping API and scheduler writers before schema and identity changes..."
     run_privileged systemctl stop "$LINUX_BACKEND_SERVICE" "$LINUX_SCHEDULER_SERVICE"
+    services_stopped="true"
   fi
+  # shellcheck disable=SC2153 # RUNTIME_DIR is a sourced global from deploy/lib/common.sh.
   linux_render_runtime_files "$config_path" "$RUNTIME_DIR"
   if [[ "$(python3 "$RENDERER" identity-choice --config "$config_path")" == "custom" ]]; then
     prepare_native_handoff_directory
@@ -286,6 +830,7 @@ linux_deploy_or_upgrade() (
     run_privileged ln -sfn "$previous_target" "$LINUX_PREVIOUS_LINK"
   fi
   run_privileged ln -sfn "$release_dir" "$LINUX_CURRENT_LINK"
+  activated="true"
   linux_reload_services
   linux_smoke "$config_path"
 )
@@ -363,79 +908,36 @@ linux_smoke() {
       local release_dir
       release_dir="$(readlink "$LINUX_CURRENT_LINK")"
       local python_bin="${release_dir}/venv/bin/python"
-      local reliability_report
-      reliability_report="$(
-        linux_run_release_command \
-          "${release_dir}/backend" \
-          "cd ${release_dir}/backend && ${python_bin} reliability runtime check" \
-          "$(cat <<EOF
-$(printf '%q' "$python_bin") - <<'PY'
-import asyncio
-import json
-import os
-from pathlib import Path
-
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
-
-REQUIRED_TABLES = {"scheduler_job_runs", "app_outbox_events"}
-
-
-async def main() -> None:
-    db_url = Path(os.environ["DATABASE_URL_FILE"]).read_text(encoding="utf-8").strip()
-    engine = create_async_engine(db_url)
-    try:
-        async with engine.connect() as conn:
-            table_names = set(
-                (
-                    await conn.execute(
-                        text(
-                            "SELECT tablename FROM pg_tables "
-                            "WHERE schemaname = 'public' "
-                            "AND tablename IN ('scheduler_job_runs', 'app_outbox_events')"
-                        )
-                    )
-                ).scalars()
-            )
-            missing_tables = sorted(REQUIRED_TABLES - table_names)
-            scheduler_runtime_rows = 0
-            dead_letter_count = 0
-            if not missing_tables:
-                scheduler_runtime_rows = int(
-                    (
-                        await conn.execute(
-                            text(
-                                "SELECT COUNT(*) FROM scheduler_job_runs "
-                                "WHERE job_name = '__scheduler_runtime__' AND status = 'running'"
-                            )
-                        )
-                    ).scalar_one()
-                )
-                dead_letter_count = int(
-                    (
-                        await conn.execute(
-                            text("SELECT COUNT(*) FROM app_outbox_events WHERE status = 'dead_letter'")
-                        )
-                    ).scalar_one()
-                )
-    finally:
-        await engine.dispose()
-
-    payload = {
-        "missing_tables": missing_tables,
-        "scheduler_runtime_rows": scheduler_runtime_rows,
-        "dead_letter_count": dead_letter_count,
-    }
-    if missing_tables or scheduler_runtime_rows != 1 or dead_letter_count != 0:
-        raise SystemExit(json.dumps(payload, sort_keys=True))
-    print(json.dumps(payload, sort_keys=True))
-
-
-asyncio.run(main())
-PY
-EOF
-)"
-      )"
+      local db_probe="${REPO_ROOT}/scripts/prod/lib/db_probe.py"
+      require_file "$db_probe"
+      local reliability_report=""
+      local reliability_attempt=1
+      local reliability_retries=15
+      local reliability_status=0
+      while [[ "$reliability_attempt" -le "$reliability_retries" ]]; do
+        if reliability_report="$(
+          linux_run_release_command \
+            "${release_dir}/backend" \
+            "cd ${release_dir}/backend && ${python_bin} reliability runtime check" \
+            "$(printf '%q' "$python_bin") - --mode smoke" \
+            <"$db_probe"
+        )"; then
+          reliability_status=0
+          break
+        else
+          reliability_status=$?
+        fi
+        if [[ "$reliability_status" -ne 75 ]]; then
+          die "Smoke: reliability runtime check failed (${reliability_report:-no output})"
+        fi
+        reliability_attempt=$((reliability_attempt + 1))
+        if [[ "$reliability_attempt" -le "$reliability_retries" ]]; then
+          sleep 2
+        fi
+      done
+      if [[ "$reliability_status" -ne 0 ]]; then
+        die "Smoke: reliability runtime check did not become ready (${reliability_report:-no output})"
+      fi
       log "Smoke: reliability runtime OK ${reliability_report}"
     fi
   } || rc=$?
@@ -444,19 +946,48 @@ EOF
   return "$rc"
 }
 
-linux_rollback() {
+linux_rollback() (
+  set -e
   local config_path="$1"
+  config_snapshot=""
+  snapshot_taken="false"
+  switched="false"
+  trap '
+    rc=$?
+    set +e
+    if [[ "$rc" -ne 0 && "$DRY_RUN" != "true" && "$switched" != "true" && "$snapshot_taken" == "true" ]]; then
+      linux_restore_active_config "${config_snapshot:-}" || true
+    fi
+    cleanup_temp_dir "${config_snapshot:-}" || true
+    linux_release_deploy_lock || true
+    exit "$rc"
+  ' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
+
   [[ -L "$LINUX_CURRENT_LINK" ]] || die "Current linux deployment not found."
   [[ -L "$LINUX_PREVIOUS_LINK" ]] || die "Previous linux deployment not found."
   linux_preflight "$config_path" "true"
   confirm_or_die "Rollback linux deployment to the previous release? (DB will NOT be downgraded)"
+  linux_acquire_deploy_lock
 
   local current_target previous_target
   current_target="$(readlink "$LINUX_CURRENT_LINK")"
   previous_target="$(readlink "$LINUX_PREVIOUS_LINK")"
   linux_identity_preflight "$previous_target" "$config_path"
+  if [[ "$DRY_RUN" != "true" ]]; then
+    config_snapshot="$(make_temp_dir_in_parent_dir "$(runtime_parent_dir)" "riskhub-linux-snapshot")"
+    linux_snapshot_active_config "$config_snapshot"
+    snapshot_taken="true"
+  fi
+  # Re-render runtime config, systemd units, and nginx site before flipping links
+  # so a rollback also reverts runtime/unit/nginx configuration cleanly.
+  # shellcheck disable=SC2153 # RUNTIME_DIR is a sourced global from deploy/lib/common.sh.
+  linux_render_runtime_files "$config_path" "$RUNTIME_DIR"
   run_privileged ln -sfn "$previous_target" "$LINUX_CURRENT_LINK"
   run_privileged ln -sfn "$current_target" "$LINUX_PREVIOUS_LINK"
+  switched="true"
   linux_reload_services
   linux_smoke "$config_path"
-}
+)

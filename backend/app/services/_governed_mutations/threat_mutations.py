@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.approval_helpers import build_approval_queued_response
@@ -17,16 +17,13 @@ from app.models import (
     ApprovalStatus,
     GovernedMutationImpactLock,
     GovernedMutationProposal,
-    Permission,
-    Role,
-    RolePermission,
     Threat,
     User,
 )
-from app.models.user import AccessScope
 from app.services.outbox import OutboxService
 from app.services.transaction_boundary import commit_service_boundary
 
+from ._shared_helpers import has_independent_approver, required_reason
 from .fixed_accountability_policy import (
     ACCOUNTABILITY_SCENARIO_KEY,
     load_fixed_accountability_scenario_for_update,
@@ -34,42 +31,7 @@ from .fixed_accountability_policy import (
 )
 from .threat_identity import THREAT_EDIT_KIND
 
-
-def _required_reason(value: str | None) -> str:
-    reason = (value or "").strip()
-    if not reason:
-        raise ValidationError(
-            "A request reason is mandatory for a Threat Steward reassignment",
-            code="governed_mutation_reason_required",
-            status_code=422,
-        )
-    return reason
-
-
-async def _has_independent_approver(
-    db: AsyncSession,
-    *,
-    requester_id: int,
-    roles: list[str],
-) -> bool:
-    return (
-        await db.scalar(
-            select(User.id)
-            .join(Role, Role.id == User.role_id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, Permission.id == RolePermission.permission_id)
-            .where(
-                User.is_active.is_(True),
-                User.id != requester_id,
-                User.access_scope == AccessScope.GLOBAL,
-                Role.is_active.is_(True),
-                Role.name.in_(roles),
-                or_(Permission.resource == "approvals", Permission.resource == "*"),
-                or_(Permission.action == "write", Permission.action == "*"),
-            )
-            .limit(1)
-        )
-    ) is not None
+_THREAT_REASON_REQUIRED_DETAIL = "A request reason is mandatory for a Threat Steward reassignment"
 
 
 async def assert_no_pending_threat_mutation(
@@ -108,9 +70,9 @@ async def submit_threat_steward_edit_if_required(
     scenario = await load_fixed_accountability_scenario_for_update(db)
     if not scenario.requires_approval:
         return None
-    reason = _required_reason(request_reason)
+    reason = required_reason(request_reason, detail=_THREAT_REASON_REQUIRED_DETAIL)
     roles = validated_fixed_accountability_roles(scenario)
-    if not await _has_independent_approver(
+    if not await has_independent_approver(
         db,
         requester_id=current_user.id,
         roles=roles,

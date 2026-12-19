@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.audit import asset as audit_asset
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
@@ -44,10 +45,9 @@ from .asset_policy import (
     assert_asset_update_allowed,
     assert_locked_asset_ordinary_mutation_allowed,
     can_read_asset_record,
-    load_asset,
 )
 from .derivation import process_display_name
-from .policy import assert_process_readable, can_read_process_record, load_process
+from .policy import assert_process_readable, can_read_process_record
 
 
 async def _process_names_by_id(db: AsyncSession, process_ids: set[int]) -> dict[int, str]:
@@ -151,6 +151,7 @@ async def _lock_asset_link_targets(
         (
             await db.execute(
                 select(Asset)
+                .options(selectinload(Asset.owning_department))
                 .where(Asset.id.in_(ordered_ids))
                 .order_by(Asset.id)
                 .with_for_update()
@@ -184,12 +185,13 @@ async def list_asset_process_links(
         select(ProcessAssetLink).where(ProcessAssetLink.asset_id == asset_id).order_by(ProcessAssetLink.id)
     )
     links = list(result.scalars().all())
-    processes = [
-        process
-        for link in links
-        if (process := await load_process(db, link.process_id)) is not None
-        and can_read_process_record(current_user, process)
-    ]
+    candidate_process_ids = {link.process_id for link in links}
+    processes: list[Process] = []
+    if candidate_process_ids:
+        process_rows = (
+            await db.execute(select(Process).where(Process.id.in_(candidate_process_ids)))
+        ).scalars().all()
+        processes = [process for process in process_rows if can_read_process_record(current_user, process)]
     readable_process_ids = {process.id for process in processes}
     process_names = {
         process.id: process_display_name(process.l1_process, process.l2_subprocess) for process in processes
@@ -224,11 +226,17 @@ async def list_process_asset_links(
         select(ProcessAssetLink).where(ProcessAssetLink.process_id == process_id).order_by(ProcessAssetLink.id)
     )
     links = list(result.scalars().all())
-    assets = [
-        asset
-        for link in links
-        if (asset := await load_asset(db, link.asset_id)) is not None and can_read_asset_record(current_user, asset)
-    ]
+    candidate_asset_ids = {link.asset_id for link in links}
+    assets: list[Asset] = []
+    if candidate_asset_ids:
+        asset_rows = (
+            await db.execute(
+                select(Asset)
+                .options(selectinload(Asset.owning_department))
+                .where(Asset.id.in_(candidate_asset_ids))
+            )
+        ).scalars().all()
+        assets = [asset for asset in asset_rows if can_read_asset_record(current_user, asset)]
     readable_asset_ids = {asset.id for asset in assets}
     asset_names = {asset.id: asset.name for asset in assets}
     process_name = process_display_name(process.l1_process, process.l2_subprocess)
@@ -596,7 +604,17 @@ async def list_asset_asset_links(
     )
     links = list(result.scalars().all())
     candidate_ids = {link.dependent_asset_id for link in links} | {link.supporting_asset_id for link in links}
-    candidates = [asset for candidate_id in candidate_ids if (asset := await load_asset(db, candidate_id)) is not None]
+    candidates: list[Asset] = []
+    if candidate_ids:
+        candidates = list(
+            (
+                await db.execute(
+                    select(Asset)
+                    .options(selectinload(Asset.owning_department))
+                    .where(Asset.id.in_(candidate_ids))
+                )
+            ).scalars().all()
+        )
     readable_ids = {
         candidate.id
         for candidate in candidates

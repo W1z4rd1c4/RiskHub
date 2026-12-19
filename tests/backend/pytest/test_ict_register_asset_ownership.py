@@ -23,16 +23,15 @@ from app.models import (
     GovernedMutationImpactLock,
     GovernedMutationProposal,
     OrphanedItem,
-    Permission,
     Process,
     ProcessAssetLink,
     Role,
-    RolePermission,
     User,
     Vendor,
 )
 from app.models.user import AccessScope
 from app.services._orphaned_items import flag_orphaned_items, resolve_orphan
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 def _payload(
@@ -56,15 +55,7 @@ async def _grant(
     resource: str,
     action: str,
 ) -> None:
-    permission = Permission(
-        resource=resource,
-        action=action,
-        description=f"{resource}:{action}",
-    )
-    db_session.add(permission)
-    await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, resource, action, commit=True)
     db_session.expire(role, ["permissions"])
 
 
@@ -483,17 +474,23 @@ async def test_asset_accepts_active_platform_admin_owner_and_rejects_inactive_re
             ),
         )
     assert platform_lookup.status_code == 200, platform_lookup.text
-    assert [owner["id"] for owner in platform_lookup.json()] == [
-        test_user_platform_admin.id
-    ]
-    assert platform_owner.status_code == 201, platform_owner.text
+    assert platform_lookup.json() == []
+    assert platform_owner.status_code == 400, platform_owner.text
+
+    legacy_admin_asset = Asset(
+        name="Legacy Platform-admin-owned Asset",
+        business_owner_user_id=test_user_platform_admin.id,
+        ict_owner_user_id=test_user_employee.id,
+        owning_department_id=test_department.id,
+    )
+    db_session.add(legacy_admin_asset)
+    await db_session.commit()
+    await db_session.refresh(legacy_admin_asset)
 
     async with client_factory(user=test_user_platform_admin) as client:
-        assigned_detail = await client.get(
-            f"/api/v1/assets/{platform_owner.json()['id']}"
-        )
+        assigned_detail = await client.get(f"/api/v1/assets/{legacy_admin_asset.id}")
         assigned_update = await client.patch(
-            f"/api/v1/assets/{platform_owner.json()['id']}",
+            f"/api/v1/assets/{legacy_admin_asset.id}",
             json={"name": "Platform-admin-owned Asset"},
         )
         assigned_platform_lookup = await client.get(
@@ -501,13 +498,9 @@ async def test_asset_accepts_active_platform_admin_owner_and_rejects_inactive_re
             params={"q": test_user_employee.email},
         )
 
-    assert assigned_detail.status_code == 200, assigned_detail.text
-    assert assigned_detail.json()["capabilities"]["can_update"] is True
-    assert assigned_update.status_code == 200, assigned_update.text
-    assert assigned_platform_lookup.status_code == 200, assigned_platform_lookup.text
-    assert [row["id"] for row in assigned_platform_lookup.json()] == [
-        test_user_employee.id
-    ]
+    assert assigned_detail.status_code == 404, assigned_detail.text
+    assert assigned_update.status_code == 404, assigned_update.text
+    assert assigned_platform_lookup.status_code == 403, assigned_platform_lookup.text
 
     test_user_employee.is_active = False
     await db_session.commit()

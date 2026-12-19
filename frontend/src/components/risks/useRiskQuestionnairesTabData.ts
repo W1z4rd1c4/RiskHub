@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useFeedback } from '@/hooks/useFeedback';
-import { apiClient, isSingleRecordUnavailableError } from '@/services/apiClient';
+import { apiClient, ApiClientError, isSingleRecordUnavailableError } from '@/services/apiClient';
 import { isAbortError } from '@/services/api/requestRuntime';
 import { riskQuestionnairesApi } from '@/services/riskQuestionnairesApi';
 import type { RiskQuestionnaireDetail, RiskQuestionnaireListItem } from '@/types/riskQuestionnaire';
@@ -151,7 +151,7 @@ export function useRiskQuestionnairesTabData({
         return () => latestSubmittedControllerRef.current?.abort();
     }, [latestSubmittedId, latestSubmittedRefreshKey, loadLatestSubmitted]);
 
-    const loadQuestionnaires = useCallback(async (mode: QuestionnaireListLoadMode) => {
+    const loadQuestionnaires = useCallback(async (mode: QuestionnaireListLoadMode): Promise<RiskQuestionnaireListItem[] | null> => {
         refreshControllerRef.current?.abort();
         const controller = new AbortController();
         refreshControllerRef.current = controller;
@@ -163,19 +163,20 @@ export function useRiskQuestionnairesTabData({
         }
         try {
             const data = await riskQuestionnairesApi.listForRisk(ownerId, { signal: controller.signal });
-            if (controller.signal.aborted || ownerRef.current !== ownerId) return;
+            if (controller.signal.aborted || ownerRef.current !== ownerId) return null;
             setItemsOwner(ownerId);
             setItems(data);
             hasSuccessfulLoadRef.current = true;
             setLoadOutcome('content');
             setLatestSubmittedRefreshKey((current) => current + 1);
+            return data;
         } catch (error) {
-            if (isAbortError(error) || controller.signal.aborted || ownerRef.current !== ownerId) return;
+            if (isAbortError(error) || controller.signal.aborted || ownerRef.current !== ownerId) return null;
             setErrorKey(apiClient.toUiMessageKey(error));
             if (isSingleRecordUnavailableError(error)) {
                 if (mode === 'reconcile') {
                     setLoadOutcome('stale-with-error');
-                    return;
+                    return null;
                 }
                 setItems([]);
                 setItemsOwner(null);
@@ -186,9 +187,10 @@ export function useRiskQuestionnairesTabData({
                 setLatestSubmittedLoading(false);
                 setLatestSubmittedOutcome('empty');
                 setLoadOutcome('denied');
-                return;
+                return null;
             }
             setLoadOutcome(hasSuccessfulLoadRef.current ? 'stale-with-error' : 'fatal-error');
+            return null;
         } finally {
             if (!controller.signal.aborted && ownerRef.current === ownerId) {
                 setLoading(false);
@@ -243,11 +245,20 @@ export function useRiskQuestionnairesTabData({
             await refresh();
         } catch (error) {
             if (isAbortError(error) || controller.signal.aborted || ownerRef.current !== ownerId) return;
-            const messageText = error instanceof Error ? error.message : '';
-            if (messageText.toLowerCase().includes('open questionnaire already exists')) {
+            const rawText = error instanceof ApiClientError
+                ? (error.rawMessage ?? error.message)
+                : (error instanceof Error ? error.message : '');
+            const isOpenQuestionnaireConflict =
+                (error instanceof ApiClientError && error.status === 409)
+                || rawText.toLowerCase().includes('open questionnaire already exists');
+            if (isOpenQuestionnaireConflict) {
                 setOpenExistsNotice(t('risks:questionnaires.send_open_exists'));
-                await refresh();
-                if (openItem) setSelectedId(openItem.id);
+                const refreshed = await refresh();
+                if (controller.signal.aborted || ownerRef.current !== ownerId) return;
+                const refreshedOpen = refreshed
+                    ? refreshed.find((item) => item.status === 'sent' || item.status === 'in_progress')
+                    : openItem;
+                if (refreshedOpen) setSelectedId(refreshedOpen.id);
                 return;
             }
             setErrorKey(apiClient.toUiMessageKey(error));

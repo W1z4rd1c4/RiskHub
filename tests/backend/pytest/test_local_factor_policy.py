@@ -83,7 +83,11 @@ def test_factor_policy_truth_table_is_separate_from_readiness(policy, factor_sta
         external_id=None, restore_quarantined=False, local_suspended=False,
         local_recovery_pending=False, local_email_verified_at=utc_now(),
         local_enrollment_state=enrollment_state, is_active=True,
+        role=SimpleNamespace(is_active=True),
     )
     assert local_user_ready(user) == (enrollment_state == "enrolled")
+    user.role.is_active = False
+    assert not local_user_ready(user)
+    user.role.is_active = True
     user.local_recovery_pending = True
     assert not local_user_ready(user)

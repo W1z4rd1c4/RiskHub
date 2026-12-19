@@ -58,7 +58,7 @@ export function ResolveOrphanFooter({
             : 'governance.resolve_modal.resolving';
     } else if (isProcessReassignment) {
         submitLabelKey = 'governance.resolve_modal.submit_for_approval';
-    } else if (isKri) {
+    } else if (isKri && shouldShowRisk) {
         submitLabelKey = 'governance.resolve_modal.link_risk';
     }
 

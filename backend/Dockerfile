@@ -35,20 +35,22 @@ ADD --checksum=sha256:efb5500ad241df147b57690a31fa69227e2db2d1e560c1b58acae33f14
 COPY security/build_cpython.sh security/cpython.patch /tmp/
 RUN --network=none sh /tmp/build_cpython.sh
 
-FROM builder-base AS builder-runtime
-
+# Bootstrap hashed pip once for wheel-only Python dependency lanes without
+# invalidating builder-cpython when requirements-pip.lock changes.
+FROM builder-base AS builder-pip
 COPY locks/cpython313-alpine324-x86_64/requirements-pip.lock ./requirements-pip.lock
+RUN python -m pip install --force-reinstall --no-cache-dir --require-hashes --only-binary=:all: -r requirements-pip.lock
+
+FROM builder-pip AS builder-runtime
+
 COPY locks/cpython313-alpine324-x86_64/requirements-runtime.lock ./requirements-runtime.lock
-RUN python -m pip install --force-reinstall --no-cache-dir --require-hashes --only-binary=:all: -r requirements-pip.lock && \
-    python -m pip install --force-reinstall --no-cache-dir --user --require-hashes --only-binary=:all: -r requirements-runtime.lock && \
+RUN python -m pip install --force-reinstall --no-cache-dir --user --require-hashes --only-binary=:all: -r requirements-runtime.lock && \
     python -m pip check
 
-FROM builder-base AS builder-dbtasks
+FROM builder-pip AS builder-dbtasks
 
-COPY locks/cpython313-alpine324-x86_64/requirements-pip.lock ./requirements-pip.lock
 COPY locks/cpython313-alpine324-x86_64/requirements-dbtasks.lock ./requirements-dbtasks.lock
-RUN python -m pip install --force-reinstall --no-cache-dir --require-hashes --only-binary=:all: -r requirements-pip.lock && \
-    python -m pip install --force-reinstall --no-cache-dir --user --require-hashes --only-binary=:all: -r requirements-dbtasks.lock && \
+RUN python -m pip install --force-reinstall --no-cache-dir --user --require-hashes --only-binary=:all: -r requirements-dbtasks.lock && \
     python -m pip check
 
 # =============================================================================

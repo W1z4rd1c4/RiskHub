@@ -70,7 +70,7 @@ export class ApprovalsPage {
     }
 
     get dialogCancelButton(): Locator {
-        return this.resolutionDialog.locator('button:has-text("Cancel"), button:has-text("Zrušit")');
+        return this.resolutionDialog.getByRole('button', { name: /^(Close|Zavřít|Cancel|Zrušit)$/i });
     }
 
     // ─────────────────────────────────────────────────────────────

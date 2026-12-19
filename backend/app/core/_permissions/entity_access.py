@@ -1,5 +1,6 @@
 from app.models import User
 
+from .entity_scope_clauses import is_platform_only_admin
 from .evaluation import has_permission
 from .ownership import (
     is_control_owner,
@@ -15,7 +16,7 @@ async def can_read_risk_id(db, user: User, risk_id: int) -> bool:
     - Must have risks:read permission
     - Must be in-scope by department OR directly own the risk OR be a KRI reporting owner OR control owner on the risk
     """
-    if not has_permission(user, "risks", "read"):
+    if is_platform_only_admin(user) or not has_permission(user, "risks", "read"):
         return False
 
     if await is_risk_kri_reporting_owner(db, user.id, risk_id):
@@ -42,7 +43,7 @@ async def can_read_control_id(db, user: User, control_id: int) -> bool:
     - Must have controls:read permission
     - Must be in-scope by department OR be the control owner
     """
-    if not has_permission(user, "controls", "read"):
+    if is_platform_only_admin(user) or not has_permission(user, "controls", "read"):
         return False
 
     if await is_control_owner(db, user.id, control_id):
@@ -67,7 +68,7 @@ async def can_read_vendor_id(db, user: User, vendor_id: int) -> bool:
     - Privileged users: all vendors
     - Dept-scoped users: vendors in their department(s) OR where they are outsourcing owner
     """
-    if not has_permission(user, "vendors", "read"):
+    if is_platform_only_admin(user) or not has_permission(user, "vendors", "read"):
         return False
 
     from sqlalchemy import select
@@ -102,7 +103,7 @@ async def can_read_kri_id(db, user: User, kri_id: int) -> bool:
     - Must have risks:read
     - Must be able to read the linked risk by department/ownership rules
     """
-    if not has_permission(user, "risks", "read"):
+    if is_platform_only_admin(user) or not has_permission(user, "risks", "read"):
         return False
 
     from sqlalchemy import select
