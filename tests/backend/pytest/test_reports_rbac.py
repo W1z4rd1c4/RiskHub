@@ -461,6 +461,16 @@ class TestUnifiedExportEndpoints:
         second_department: Department,
         test_user_employee: User,
     ):
+        other_owner = User(
+            name="Other Dept Owner",
+            email="other.dept.owner@test.com",
+            department_id=second_department.id,
+            role_id=test_user_employee.role_id,
+            is_active=True,
+        )
+        db_session.add(other_owner)
+        await db_session.flush()
+
         own_risk = Risk(
             risk_id_code="EMP-R-001",
             name="Employee Dept Risk",
@@ -483,7 +493,7 @@ class TestUnifiedExportEndpoints:
             description="Must stay hidden",
             category="Financial",
             department_id=second_department.id,
-            owner_id=test_user_employee.id + 1000,
+            owner_id=other_owner.id,
             risk_type="operational",
             gross_probability=3,
             gross_impact=3,

@@ -5,21 +5,22 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import raiseload, selectinload
 
 from app.core.audit.issue import issue_exception_status_changed, issue_status_changed
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.permissions import can_read_issue_id
 from app.core.user_query_options import user_selectinload_options
-from app.models import Issue, Role, RolePermission, User
+from app.models import Issue, IssueException, IssueRemediationPlan, Role, RolePermission, User
 from app.models.global_config import ConfigDefaults, get_config_int
 from app.models.issue import IssueExceptionStatus, IssueStatus
 from app.models.notification import NotificationType
 from app.models.role import Permission, RoleType
 from app.services import issue_deadline_decisions as deadline_decisions
 from app.services._deadline_execution import (
+    DEADLINE_DEDUPE_JITTER_BUFFER,
     DeadlineNotificationExecutionPlan,
     execute_deadline_notification_plan,
     increment_deadline_results,
@@ -84,17 +85,20 @@ class IssueDeadlineService:
     @staticmethod
     async def _escalation_recipients(db: AsyncSession) -> list[User]:
         role_names = [RoleType.RISK_MANAGER.value, RoleType.CRO.value]
+        has_issue_read_permission = exists(
+            select(RolePermission.id)
+            .join(Permission, RolePermission.permission_id == Permission.id)
+            .where(RolePermission.role_id == User.role_id)
+            .where(Permission.resource.in_(("issues", "*")))
+            .where(Permission.action.in_(("read", "*")))
+        )
         stmt = (
             select(User)
             .join(Role, User.role_id == Role.id)
-            .join(RolePermission, RolePermission.role_id == Role.id)
-            .join(Permission, RolePermission.permission_id == Permission.id)
             .where(User.is_active.is_(True))
             .where(Role.name.in_(role_names))
-            .where(Permission.resource.in_(("issues", "*")))
-            .where(Permission.action.in_(("read", "*")))
+            .where(has_issue_read_permission)
             .options(*user_selectinload_options(include_permissions=True))
-            .distinct()
         )
         return list((await db.execute(stmt)).scalars().all())
 
@@ -148,8 +152,10 @@ class IssueDeadlineService:
             )
 
         if expired_count:
-            if status_value(issue.status) == IssueStatus.closed.value and not is_remediation_complete(
-                issue.remediation_plan
+            if (
+                status_value(issue.status) == IssueStatus.closed.value
+                and not is_remediation_complete(issue.remediation_plan)
+                and IssueDeadlineService._active_exception(issue, now) is None
             ):
                 issue.status = IssueStatus.in_progress
                 issue.closed_at = None
@@ -307,6 +313,13 @@ class IssueDeadlineService:
             increment_deadline_results(issue_results, "notifications_created", count=created_count)
 
     @staticmethod
+    def _backoff_cutoff(now: datetime, days: int) -> datetime:
+        delta = timedelta(days=days)
+        if days > 0:
+            delta = max(timedelta(0), delta - DEADLINE_DEDUPE_JITTER_BUFFER)
+        return now - delta
+
+    @staticmethod
     async def check_issue_deadlines(db: AsyncSession, *, now: datetime | None = None) -> dict[str, int]:
         now = now or utc_now()
         config = await IssueDeadlineService._load_config(db)
@@ -322,13 +335,25 @@ class IssueDeadlineService:
         }
 
         due_soon_cutoff = now + timedelta(days=config["due_soon_days"])
-        due_soon_backoff = now - timedelta(days=config["due_soon_days"])
-        overdue_cutoff = now - timedelta(days=config["overdue_reminder_days"])
-        escalation_cutoff = now - timedelta(days=config["escalation_reminder_days"])
+        due_soon_backoff = IssueDeadlineService._backoff_cutoff(now, config["due_soon_days"])
+        overdue_cutoff = IssueDeadlineService._backoff_cutoff(now, config["overdue_reminder_days"])
+        escalation_cutoff = IssueDeadlineService._backoff_cutoff(now, config["escalation_reminder_days"])
 
-        stmt = select(Issue).options(
-            selectinload(Issue.remediation_plan),
-            selectinload(Issue.exceptions),
+        stmt = (
+            select(Issue)
+            .where(
+                (Issue.status != IssueStatus.closed)
+                | Issue.exceptions.any(IssueException.status == IssueExceptionStatus.approved)
+            )
+            .options(
+                raiseload(Issue.department),
+                raiseload(Issue.owner),
+                raiseload(Issue.created_by),
+                raiseload(Issue.links),
+                selectinload(Issue.remediation_plan).raiseload(IssueRemediationPlan.owner),
+                selectinload(Issue.exceptions).raiseload(IssueException.requested_by),
+                selectinload(Issue.exceptions).raiseload(IssueException.approved_by),
+            )
         )
         issues = list((await db.execute(stmt)).scalars().all())
 

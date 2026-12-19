@@ -39,8 +39,8 @@ async def test_outbox_mark_success_failure_does_not_commit_succeeded_status(asyn
 
     original_mark_succeeded = OutboxService.mark_succeeded
 
-    async def fail_after_success_mark(db: AsyncSession, event_id: int) -> None:
-        await original_mark_succeeded(db, event_id)
+    async def fail_after_success_mark(db: AsyncSession, event_id: str, *args, **kwargs) -> bool:
+        await original_mark_succeeded(db, event_id, *args, **kwargs)
         raise RuntimeError("simulated mark_succeeded failure")
 
     monkeypatch.setattr(OutboxService, "mark_succeeded", fail_after_success_mark)
@@ -85,9 +85,10 @@ async def test_outbox_success_commit_failure_is_not_counted_as_processed(async_e
     original_aexit = AsyncSessionTransaction.__aexit__
     state = {"success_marked": False, "raised": False}
 
-    async def track_mark_succeeded(db: AsyncSession, event_id: int) -> None:
-        await original_mark_succeeded(db, event_id)
+    async def track_mark_succeeded(db: AsyncSession, event_id: str, *args, **kwargs) -> bool:
+        owned = await original_mark_succeeded(db, event_id, *args, **kwargs)
         state["success_marked"] = True
+        return owned
 
     async def fail_processing_commit_once(self, exc_type, exc, traceback):
         if state["success_marked"] and not state["raised"] and exc_type is None:

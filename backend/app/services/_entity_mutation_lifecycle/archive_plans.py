@@ -13,14 +13,14 @@ from sqlalchemy.orm import joinedload
 from app.core.approval_helpers import (
     build_approval_queued_response,
     get_control_delete_approval_metadata,
-    get_primary_approver_for_risk,
+    get_kri_delete_approval_metadata,
     get_risk_delete_approval_metadata,
 )
 from app.core.audit.control import control_archived
 from app.core.audit.kri import kri_archived
 from app.core.audit.risk import risk_archived
 from app.core.datetime_utils import utc_now
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError
 from app.core.permissions import check_department_access
 from app.models import (
     ApprovalActionType,
@@ -129,6 +129,8 @@ async def archive_risk_no_commit(
     include_changes: bool = False,
     description: str | None = None,
 ) -> None:
+    if risk.is_archived:
+        return
     old_is_archived = risk.is_archived
     risk.mark_archived(current_user)
     await risk_archived(
@@ -148,6 +150,8 @@ async def archive_control_no_commit(
     include_changes: bool = False,
     description: str | None = None,
 ) -> None:
+    if control.is_archived:
+        return
     old_is_archived = control.is_archived
     control.mark_archived(current_user)
     control.updated_by_id = current_user.id
@@ -168,6 +172,8 @@ async def archive_kri_no_commit(
     include_changes: bool = False,
     description: str | None = None,
 ) -> None:
+    if kri.is_archived:
+        return
     old_is_archived = kri.is_archived
     kri.mark_archived(current_user, when=utc_now())
     await kri_archived(
@@ -212,8 +218,7 @@ async def _control_delete_metadata(db: AsyncSession, entity: Any, requester_id: 
 
 
 async def _kri_delete_metadata(db: AsyncSession, entity: Any, requester_id: int) -> tuple[int | None, bool]:
-    primary_approver_id = await get_primary_approver_for_risk(db, entity.risk_id, requester_id=requester_id)
-    return primary_approver_id, False
+    return await get_kri_delete_approval_metadata(db, kri=entity, requester_id=requester_id)
 
 
 def _risk_delete_reason(entity: Any, reason: str) -> str:
@@ -292,6 +297,9 @@ async def _archive_detail(
             await db.rollback()
             raise
         return EntityMutationOutcome(kind="applied", response=Response(status_code=status.HTTP_204_NO_CONTENT))
+
+    if getattr(entity, "is_archived", False):
+        raise ConflictError("Resource is already archived")
 
     entity_id = descriptor.resource_id(entity)
     await assert_no_existing_pending_delete_request(

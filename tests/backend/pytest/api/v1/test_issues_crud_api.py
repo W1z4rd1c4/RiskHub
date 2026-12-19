@@ -23,6 +23,7 @@ from app.models import (
     User,
     Vendor,
 )
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 from .issues_api_helpers import _create_department_scoped_user, _grant
 
@@ -106,12 +107,9 @@ async def test_issue_list_collection_export_capability_tracks_reports_read(
     test_user_employee: User,
     test_role_employee: Role,
 ):
-    issues_read = Permission(resource="issues", action="read", description="Read issues")
-    db_session.add(issues_read)
-    await db_session.commit()
-    await db_session.refresh(issues_read)
-    db_session.add(RolePermission(role_id=test_role_employee.id, permission_id=issues_read.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, test_role_employee, "issues", "read", description="Read issues", commit=True
+    )
     db_session.expire(test_role_employee, ["permissions"])
 
     headers = {"X-Mock-User-Id": str(test_user_employee.id)}

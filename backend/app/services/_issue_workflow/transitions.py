@@ -36,6 +36,15 @@ def _completion_updates(remediation: IssueRemediationPlan, now: datetime) -> dic
     return updates
 
 
+def _reopening_updates(remediation: IssueRemediationPlan, *, target_status: str) -> dict[str, object]:
+    updates: dict[str, object] = {}
+    if status_value(remediation.status) != target_status:
+        updates["status"] = target_status
+    if remediation.completed_at is not None:
+        updates["completed_at"] = None
+    return updates
+
+
 def _normalized_note(value: str) -> str | None:
     """A provided empty/whitespace note clears the field; text is kept trimmed."""
     return value.strip() or None

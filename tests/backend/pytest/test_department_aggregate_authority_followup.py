@@ -2,8 +2,9 @@
 
 import pytest
 
-from app.models import Permission, Role, RolePermission, User
+from app.models import Role, User
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 from tests.backend.pytest.factories import create_test_control, create_test_risk
 
 
@@ -15,14 +16,13 @@ async def test_department_list_domain_aggregates_match_detail_authority(
     client, db_session, test_department, can_read_risks, can_read_controls, monkeypatch
 ):
     role = Role(name="department_aggregate_reader", display_name="Department aggregate reader")
-    permissions = [Permission(resource="departments", action="read")]
-    if can_read_risks:
-        permissions.append(Permission(resource="risks", action="read"))
-    if can_read_controls:
-        permissions.append(Permission(resource="controls", action="read"))
-    db_session.add_all([role, *permissions])
+    db_session.add(role)
     await db_session.flush()
-    db_session.add_all([RolePermission(role_id=role.id, permission_id=p.id) for p in permissions])
+    await grant_role_permission(db_session, role, "departments", "read")
+    if can_read_risks:
+        await grant_role_permission(db_session, role, "risks", "read")
+    if can_read_controls:
+        await grant_role_permission(db_session, role, "controls", "read")
     actor = User(
         name="Aggregate reader",
         email="aggregate-reader@example.test",
@@ -76,10 +76,9 @@ async def test_department_list_domain_aggregates_match_detail_authority(
 @pytest.mark.asyncio
 async def test_department_list_user_count_matches_denied_roster_authority(client, db_session, test_department):
     role = Role(name="department_shell_only", display_name="Department shell only")
-    permission = Permission(resource="departments", action="read")
-    db_session.add_all([role, permission])
+    db_session.add(role)
     await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    await grant_role_permission(db_session, role, "departments", "read")
     actor = User(
         name="Shell reader",
         email="shell-reader@example.test",
@@ -114,15 +113,13 @@ async def test_department_list_roster_count_reuses_target_and_admin_concealment(
     employee_role = Role(name=RoleType.EMPLOYEE, display_name="Employee")
     own = Department(name="Roster count target", code="COUNT-TARGET", is_system=True)
     empty = Department(name="Roster count empty", code="COUNT-EMPTY", is_system=True)
-    dept_read = Permission(resource="departments", action="read")
-    users_read = Permission(resource="users", action="read")
-    db_session.add_all([*roles.values(), employee_role, own, empty, dept_read, users_read])
+    db_session.add_all([*roles.values(), employee_role, own, empty])
     await db_session.flush()
     is_head = actor_kind.startswith("department_head")
     actor_role = roles["department_head" if is_head else actor_kind]
-    db_session.add(RolePermission(role_id=actor_role.id, permission_id=dept_read.id))
+    await grant_role_permission(db_session, actor_role, "departments", "read")
     if not is_head:
-        db_session.add(RolePermission(role_id=actor_role.id, permission_id=users_read.id))
+        await grant_role_permission(db_session, actor_role, "users", "read")
     actor = User(
         name="Roster count actor",
         email="roster-count-actor@example.test",

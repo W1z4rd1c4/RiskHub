@@ -18,9 +18,9 @@ class SchedulerJobRun(Base):
     __tablename__ = "scheduler_job_runs"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    job_name: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    job_name: Mapped[str] = mapped_column(String(100), nullable=False)
     run_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
     trigger_type: Mapped[str] = mapped_column(String(20), nullable=False, default="scheduled")
     instance_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -33,4 +33,5 @@ class SchedulerJobRun(Base):
     __table_args__ = (
         Index("ix_scheduler_job_runs_job_started", "job_name", "started_at"),
         Index("ix_scheduler_job_runs_status_started", "status", "started_at"),
+        Index("ix_scheduler_job_runs_started_at", "started_at"),
     )

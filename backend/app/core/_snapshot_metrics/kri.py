@@ -48,7 +48,7 @@ async def count_overdue_kris(db: AsyncSession, department_ids: list[int] | None)
 
 
 async def count_risks_without_kri(db: AsyncSession, department_ids: list[int] | None) -> int:
-    risks_with_kri = select(KeyRiskIndicator.risk_id).distinct()
+    risks_with_kri = select(KeyRiskIndicator.risk_id).where(KeyRiskIndicator.live()).distinct()
     query = select(func.count(Risk.id)).where(
         Risk.status == RiskStatus.active.value,
         Risk.live(),

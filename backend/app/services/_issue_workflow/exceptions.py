@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.activity_logger import build_change_set
@@ -128,21 +129,36 @@ async def revoke_exception(
     )
 
     if status_value(issue.status) == IssueStatus.closed.value and not is_remediation_complete(issue.remediation_plan):
-        issue_updates = {
-            "status": IssueStatus.in_progress.value,
-            "closed_at": None,
-        }
-        issue_changes = build_change_set(issue, issue_updates)
-        for key, issue_value in issue_updates.items():
-            setattr(issue, key, issue_value)
-        db.add(issue)
-
-        await issue_status_changed(
-            db,
-            actor=actor,
-            issue=issue,
-            changes=issue_changes,
-            description=f"Re-opened issue after exception revocation: {issue.title}",
+        now = utc_now()
+        remaining_approved = (
+            await db.execute(
+                select(IssueException).where(
+                    IssueException.issue_id == issue.id,
+                    IssueException.id != exception.id,
+                    IssueException.status == IssueExceptionStatus.approved.value,
+                )
+            )
+        ).scalars().all()
+        has_other_active_exception = any(
+            (other_exp := coerce_utc(other.expires_at)) is not None and other_exp > now
+            for other in remaining_approved
         )
+        if not has_other_active_exception:
+            issue_updates = {
+                "status": IssueStatus.in_progress.value,
+                "closed_at": None,
+            }
+            issue_changes = build_change_set(issue, issue_updates)
+            for key, issue_value in issue_updates.items():
+                setattr(issue, key, issue_value)
+            db.add(issue)
+
+            await issue_status_changed(
+                db,
+                actor=actor,
+                issue=issue,
+                changes=issue_changes,
+                description=f"Re-opened issue after exception revocation: {issue.title}",
+            )
 
     return exception

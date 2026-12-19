@@ -13,8 +13,10 @@ from tests.backend.pytest.test_dashboard_risk_range_destinations import seed_ran
 @pytest.mark.parametrize(
     "risk_type,level,expected_codes",
     [
-        ("gross", "critical", {"CELL-critical"}),
-        ("gross", "high", {"CELL-high"}),
+        # C-A3-19: gross mode filters risk_level on gross_score
+        # (both live risks at (5,5) have gross_score=25 -> critical).
+        ("gross", "critical", {"CELL-critical", "CELL-high"}),
+        ("gross", "high", set()),
         ("gross", None, {"CELL-critical", "CELL-high"}),
         ("net", "critical", {"CELL-critical"}),
     ],
@@ -97,17 +99,17 @@ async def test_configured_cell_matrix_preserves_applicable_filters_and_archive_r
                 owner_id=test_user_cro.id,
                 risk_id_code=f"CELL-{band}-{archived}",
                 overrides={
-                    "gross_probability": 5,
-                    "gross_impact": 5,
-                    "gross_score": 25,
+                    "gross_probability": probability,
+                    "gross_impact": impact,
+                    "gross_score": probability * impact,
                     "net_probability": probability,
                     "net_impact": impact,
                     "net_score": probability * impact,
                     "is_archived": archived,
                 },
             )
-    probability, impact = (5, 5) if risk_type == "gross" else points[level or "critical"]
-    selected_bands = [level] if level else (list(points) if risk_type == "gross" else ["critical"])
+    probability, impact = points[level or "critical"]
+    selected_bands = [level] if level else ["critical"]
     expected = {
         f"CELL-{band}-{archived}"
         for band in selected_bands
@@ -153,15 +155,15 @@ async def test_cell_current_threshold_changes_use_existing_configuration_owner(
         owner_id=test_user_cro.id,
         risk_id_code="CELL-threshold",
         overrides={
-            "gross_probability": 5,
-            "gross_impact": 5,
-            "gross_score": 25,
+            "gross_probability": 4,
+            "gross_impact": 4,
+            "gross_score": 16,
             "net_probability": 4,
             "net_impact": 4,
             "net_score": 16,
         },
     )
-    params = {"probability": 5, "impact": 5, "risk_type": "gross", "risk_level": "critical"}
+    params = {"probability": 4, "impact": 4, "risk_type": "gross", "risk_level": "critical"}
     try:
         async with client_factory(current_user=test_user_cro) as client:
             before = await client.get("/api/v1/dashboard/risks-by-cell", params=params)

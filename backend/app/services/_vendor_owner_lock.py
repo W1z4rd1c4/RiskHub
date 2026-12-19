@@ -74,7 +74,7 @@ async def lock_vendors_for_owner_deactivation(
         (
             await db.execute(
                 select(Vendor)
-                .where(Vendor.outsourcing_owner_user_id == user_id)
+                .where(Vendor.outsourcing_owner_user_id == user_id, Vendor.live())
                 .order_by(Vendor.id)
                 .with_for_update()
                 .execution_options(populate_existing=True)

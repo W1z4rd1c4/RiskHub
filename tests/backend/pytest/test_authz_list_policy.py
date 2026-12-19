@@ -1,16 +1,15 @@
 import pytest
 from httpx import AsyncClient
 
-from app.models import Department, Permission, Role, RolePermission, User
+from app.models import Department, Role, User
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 async def _grant(db_session, role: Role, resource: str, action: str) -> None:
-    permission = Permission(resource=resource, action=action, description=f"Test {resource}:{action}")
-    db_session.add(permission)
-    await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, resource, action, description=f"Test {resource}:{action}", commit=True
+    )
     db_session.expire(role, ["permissions"])
 
 

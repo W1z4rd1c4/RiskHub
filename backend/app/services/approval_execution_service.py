@@ -355,6 +355,22 @@ async def _apply_approved_resolution(
 
         if approval.status == ApprovalStatus.APPROVED:
             await log_approval_approve(db, approval, current_user, previous_status)
+        elif approval.status == ApprovalStatus.REJECTED:
+            department_id = await get_approval_department_id(db, approval)
+            auto_reject_desc = f"Auto-rejected approval request: {side_effect_result.reason}"
+            await log_activity(
+                db,
+                entity_type=ActivityEntityType.APPROVAL,
+                entity_id=approval.id,
+                entity_name=approval_resource_label(approval),
+                action=ActivityAction.REJECT,
+                actor=current_user,
+                department_id=department_id,
+                changes={"status": {"old": previous_status.value, "new": approval.status.value}},
+                description=auto_reject_desc,
+                safe_description=auto_reject_desc,
+                safe_description_siem="Auto-rejected approval request",
+            )
 
         await db.flush()
 

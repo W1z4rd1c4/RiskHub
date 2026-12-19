@@ -222,6 +222,7 @@ def contract_derivation_input(contract: VendorContract) -> VendorContractInput:
         roi_scope=contract.roi_scope,
         start_date=contract.start_date,
         end_date=contract.end_date,
+        is_archived=bool(contract.is_archived),
     )
 
 

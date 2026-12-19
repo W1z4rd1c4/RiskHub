@@ -30,8 +30,12 @@ class OrphanResolutionPlan:
     requirements: dict[str, bool]
 
 
-def resolution_requirements_for_item_type(item_type: str) -> dict[str, bool]:
-    return orphan_resolution_requirements(item_type)
+def resolution_requirements_for_item_type(
+    item_type: str,
+    *,
+    kri_reporting_owner: bool = False,
+) -> dict[str, bool]:
+    return orphan_resolution_requirements(item_type, kri_reporting_owner=kri_reporting_owner)
 
 
 async def build_resolution_plan(
@@ -61,5 +65,8 @@ def resolution_plan_from_context(
         new_owner_id=request.new_owner_id,
         department_id=context.target_department_id,
         target_risk_id=target_risk_id,
-        requirements=resolution_requirements_for_item_type(context.orphan.item_type),
+        requirements=resolution_requirements_for_item_type(
+            context.orphan.item_type,
+            kri_reporting_owner=context.is_kri_reporting_owner,
+        ),
     )

@@ -7,11 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.approval_display import approval_resource_label
-from app.models import ApprovalRequest, NotificationType, User
+from app.models import ApprovalRequest, ApprovalStatus, Notification, NotificationType, User
 from app.services._governed_mutations import (
     InvalidGovernedProcessNotificationIdentity,
     strict_governed_process_notification_identity,
 )
+from app.services._notification_approval_helpers import eligible_approval_notification_recipients
+from app.services.approval_scenario_policy import approval_privilege_tier
 from app.services.notification_service import NotificationService
 from app.services.outbox.handlers.common import run_notification_operation
 from app.services.outbox.payloads import (
@@ -67,8 +69,51 @@ async def handle_approval_request_created(db: AsyncSession, payload: ApprovalReq
         return
 
     action_label = "delete" if approval.action_type.value == "delete" else "edit"
+    resource_label = approval_resource_label(approval)
+    if approval.status == ApprovalStatus.PENDING_PRIVILEGED:
+        recipients, _skipped = await eligible_approval_notification_recipients(
+            db,
+            approval,
+            exclude_user_id=approval.requested_by_id,
+        )
+        escalation_title = f"Privileged {action_label} approval required"
+        escalation_message = (
+            f"{approval.resource_type.value.upper()} {action_label} request for "
+            f"'{resource_label}' requires privileged approval."
+        )
+        for approver in recipients:
+            tier = approval_privilege_tier(approver, approval)
+            if not tier.is_privileged or tier.privileged_scenario_match is False:
+                continue
+            existing = (
+                await db.execute(
+                    select(Notification.id)
+                    .where(
+                        Notification.user_id == approver.id,
+                        Notification.type == NotificationType.APPROVAL_PENDING,
+                        Notification.resource_type == "approval",
+                        Notification.resource_id == approval.id,
+                        Notification.title == escalation_title,
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                continue
+            await run_notification_operation(
+                NotificationService.create_notification(
+                    db=db,
+                    user_id=approver.id,
+                    notification_type=NotificationType.APPROVAL_PENDING,
+                    title=escalation_title,
+                    message=escalation_message,
+                    resource_type="approval",
+                    resource_id=approval.id,
+                )
+            )
+        return
+
     if approval.primary_approver_id and approval.primary_approver_id != approval.requested_by_id:
-        resource_label = approval_resource_label(approval)
         await run_notification_operation(
             NotificationService.create_notification_once(
                 db=db,

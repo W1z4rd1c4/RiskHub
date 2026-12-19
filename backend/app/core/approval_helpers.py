@@ -8,7 +8,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Control, ControlRiskLink, KeyRiskIndicator, Risk
+from app.models import Control, ControlRiskLink, KeyRiskIndicator, Risk, User
+
+
+async def _is_active_user(db: AsyncSession, user_id: int | None) -> bool:
+    if user_id is None:
+        return False
+    return bool(
+        await db.scalar(select(User.id).where(User.id == user_id, User.is_active.is_(True)).limit(1))
+    )
 
 
 def build_approval_queued_response(
@@ -49,12 +57,12 @@ async def get_primary_approver_for_control(
     """
     Get the primary approver for a Control edit.
 
-    Returns the owner_id of the highest-priority linked Risk.
+    Returns the owner_id of the highest-priority live linked Risk with an active owner.
     Priority is determined by:
     1. is_priority = True (highest priority)
     2. gross_score descending (secondary sort)
 
-    Fallback: department head if no linked risks or no risk owner.
+    Fallback: active department head if no linked live risks or no active risk owner.
     Self-approval prevention: if requester_id matches a potential approver, skip them.
 
     Args:
@@ -73,25 +81,34 @@ async def get_primary_approver_for_control(
     if not control:
         return None
 
-    # Query linked risks ordered by priority
+    # Query live linked risks with active owners ordered by priority
     # First by is_priority (True first), then by gross_score descending
-    linked_risks_result = await db.execute(
-        select(Risk)
+    linked_owner_ids_result = await db.execute(
+        select(Risk.owner_id)
         .join(ControlRiskLink, ControlRiskLink.risk_id == Risk.id)
-        .where(ControlRiskLink.control_id == control_id)
+        .join(User, User.id == Risk.owner_id)
+        .where(
+            ControlRiskLink.control_id == control_id,
+            Risk.live(),
+            User.is_active.is_(True),
+        )
         .order_by(Risk.is_priority.desc(), Risk.gross_score.desc())
     )
-    linked_risks = linked_risks_result.scalars().all()
+    linked_owner_ids = linked_owner_ids_result.scalars().all()
 
-    # Return owner of highest-priority risk (skip self)
-    for risk in linked_risks:
-        if risk.owner_id:
-            if requester_id and risk.owner_id == requester_id:
+    # Return active owner of highest-priority live risk (skip self)
+    for owner_id in linked_owner_ids:
+        if owner_id is not None:
+            if requester_id and owner_id == requester_id:
                 continue  # Skip self-approval
-            return risk.owner_id
+            return owner_id
 
-    # Fallback: department head (skip self)
-    if control.department and control.department.manager_id:
+    # Fallback: active department head (skip self)
+    if (
+        control.department
+        and control.department.manager_id
+        and await _is_active_user(db, control.department.manager_id)
+    ):
         if requester_id and control.department.manager_id == requester_id:
             return None  # Force escalation to privileged approvers
         return control.department.manager_id
@@ -103,7 +120,7 @@ async def check_control_requires_privileged_approval(db: AsyncSession, control_i
     """
     Check if a control edit requires privileged approval.
 
-    Returns True if control is linked to any high-risk (or priority) risk.
+    Returns True if control is linked to any live high-risk (or priority) risk.
 
     Args:
         db: Database session
@@ -114,11 +131,11 @@ async def check_control_requires_privileged_approval(db: AsyncSession, control_i
     """
     from app.core.permissions import is_high_risk_for_approval_async
 
-    # Query linked risks
+    # Query live linked risks
     linked_risks_result = await db.execute(
         select(Risk)
         .join(ControlRiskLink, ControlRiskLink.risk_id == Risk.id)
-        .where(ControlRiskLink.control_id == control_id)
+        .where(ControlRiskLink.control_id == control_id, Risk.live())
     )
 
     for risk in linked_risks_result.scalars():
@@ -132,7 +149,7 @@ async def control_privileged_approval_requirements(
     db: AsyncSession,
     control_ids: set[int],
 ) -> dict[int, bool]:
-    """Return whether each control has any linked risk requiring privileged approval."""
+    """Return whether each control has any live linked risk requiring privileged approval."""
     from app.models.global_config import ConfigDefaults, get_config_int
 
     if not control_ids:
@@ -142,7 +159,7 @@ async def control_privileged_approval_requirements(
     result = await db.execute(
         select(ControlRiskLink.control_id, Risk.is_priority, Risk.net_score)
         .join(Risk, ControlRiskLink.risk_id == Risk.id)
-        .where(ControlRiskLink.control_id.in_(control_ids))
+        .where(ControlRiskLink.control_id.in_(control_ids), Risk.live())
     )
     requirements = {control_id: False for control_id in control_ids}
     for control_id, is_priority, net_score in result.all():
@@ -166,17 +183,24 @@ async def get_primary_approver_for_risk(
         User ID of the primary approver, or None if no approver found
     """
 
-    risk_result = await db.execute(select(Risk).options(selectinload(Risk.department)).where(Risk.id == risk_id))
+    risk_result = await db.execute(
+        select(Risk).options(selectinload(Risk.department)).where(Risk.id == risk_id, Risk.live())
+    )
     risk = risk_result.scalar_one_or_none()
     if not risk:
         return None
 
-    # Risk owner is primary approver (unless they're the requester)
-    if risk.owner_id and risk.owner_id != requester_id:
+    # Active risk owner is primary approver (unless they're the requester)
+    if risk.owner_id and risk.owner_id != requester_id and await _is_active_user(db, risk.owner_id):
         return risk.owner_id
 
-    # Fallback: department head (unless they're the requester)
-    if risk.department and risk.department.manager_id and risk.department.manager_id != requester_id:
+    # Fallback: active department head (unless they're the requester)
+    if (
+        risk.department
+        and risk.department.manager_id
+        and risk.department.manager_id != requester_id
+        and await _is_active_user(db, risk.department.manager_id)
+    ):
         return risk.department.manager_id
 
     return None
@@ -217,8 +241,22 @@ async def get_kri_edit_approval_metadata(
 
     primary_approver_id = await get_primary_approver_for_risk(db, kri.risk_id, requester_id=requester_id)
     risk = await db.get(Risk, kri.risk_id)
-    requires_privileged = await is_high_risk_for_approval_async(risk, db) if risk is not None else False
+    requires_privileged = (
+        await is_high_risk_for_approval_async(risk, db)
+        if risk is not None and not risk.is_archived
+        else False
+    )
     return primary_approver_id, requires_privileged
+
+
+async def get_kri_delete_approval_metadata(
+    db: AsyncSession,
+    *,
+    kri: KeyRiskIndicator,
+    requester_id: Optional[int] = None,
+) -> tuple[Optional[int], bool]:
+    """Return primary-approver routing and privileged escalation for a KRI delete request."""
+    return await get_kri_edit_approval_metadata(db, kri=kri, requester_id=requester_id)
 
 
 async def get_control_delete_approval_metadata(

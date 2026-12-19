@@ -1,9 +1,15 @@
 """Scheduler job definitions and registration."""
 
+from __future__ import annotations
+
 import os
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from sqlalchemy import and_, delete, exists, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.datetime_utils import utc_now
@@ -18,6 +24,7 @@ from app.core.scheduler_registry import (
     DEFAULT_SCHEDULER_JOB_PROFILE,
     OUTBOX_ONLY_SCHEDULER_JOB_IDS,
     SCHEDULER_JOB_PROFILE_ENV,
+    SCHEDULER_RUNTIME_JOB_NAME,
 )
 from app.core.scheduler_runtime import (
     execute_tracked_job,
@@ -25,11 +32,25 @@ from app.core.scheduler_runtime import (
     outbox_dispatch_state,
     runtime_state,
 )
+from app.models.local_auth import LocalAuthDelivery, LocalAuthGrant
+from app.models.local_bootstrap import LocalBootstrapTarget
+from app.models.notification import Notification
+from app.models.outbox_event import OutboxEvent
+from app.models.refresh_token import RefreshToken
+from app.models.scheduler_job_run import SchedulerJobRun
 from app.services._orphaned_items import scan_uncategorised_items
 from app.services.issue_deadline_service import IssueDeadlineService
 from app.services.kri_deadline_service import KRIDeadlineService
 from app.services.outbox import OUTBOX_DISPATCH_INTERVAL_SECONDS, dispatch_pending_outbox_events
 from app.services.questionnaire_deadline_service import QuestionnaireDeadlineService
+
+RETENTION_BATCH_SIZE = 500
+RETENTION_MAX_BATCHES_PER_TABLE = 20
+SCHEDULER_JOB_RUN_RETENTION_DAYS = 30
+OUTBOX_SUCCEEDED_RETENTION_DAYS = 14
+REFRESH_TOKEN_RETENTION_DAYS = 30
+NOTIFICATION_EXPIRED_RETENTION_DAYS = 30
+LOCAL_AUTH_RETENTION_DAYS = 30
 
 # Re-assigned by scheduler_runtime.setup_scheduler before job registration.
 scheduler = runtime_state.scheduler
@@ -125,6 +146,150 @@ async def run_orphan_scan(*, trigger_type: str = "scheduled"):
     return await execute_tracked_job("orphan_scan", _orphan_scan_job, trigger_type=trigger_type)
 
 
+async def _prune_table_in_batches(
+    db: AsyncSession,
+    *,
+    model: type[Any],
+    pk_col: Any,
+    condition: Any,
+    batch_size: int,
+    max_batches: int,
+) -> int:
+    deleted_total = 0
+    for _ in range(max_batches):
+        batch_ids = list((await db.execute(select(pk_col).where(condition).limit(batch_size))).scalars().all())
+        if not batch_ids:
+            break
+        await db.execute(delete(model).where(pk_col.in_(batch_ids)))
+        await db.commit()
+        deleted_total += len(batch_ids)
+        if len(batch_ids) < batch_size:
+            break
+    return deleted_total
+
+
+async def operational_retention_cleanup(
+    db: AsyncSession,
+    *,
+    now: datetime | None = None,
+    batch_size: int = RETENTION_BATCH_SIZE,
+    max_batches: int = RETENTION_MAX_BATCHES_PER_TABLE,
+) -> dict[str, int]:
+    """Prune expired/historical operational records in bounded batches."""
+    current_time = now or utc_now()
+    scheduler_cutoff = current_time - timedelta(days=SCHEDULER_JOB_RUN_RETENTION_DAYS)
+    outbox_cutoff = current_time - timedelta(days=OUTBOX_SUCCEEDED_RETENTION_DAYS)
+    refresh_cutoff = current_time - timedelta(days=REFRESH_TOKEN_RETENTION_DAYS)
+    notification_cutoff = current_time - timedelta(days=NOTIFICATION_EXPIRED_RETENTION_DAYS)
+    local_auth_cutoff = current_time - timedelta(days=LOCAL_AUTH_RETENTION_DAYS)
+
+    scheduler_conditions = [
+        SchedulerJobRun.started_at < scheduler_cutoff,
+        or_(
+            SchedulerJobRun.job_name != SCHEDULER_RUNTIME_JOB_NAME,
+            SchedulerJobRun.status != "running",
+        ),
+    ]
+    if runtime_state.runtime_run_id is not None:
+        scheduler_conditions.append(SchedulerJobRun.run_id != runtime_state.runtime_run_id)
+
+    scheduler_runs_deleted = await _prune_table_in_batches(
+        db,
+        model=SchedulerJobRun,
+        pk_col=SchedulerJobRun.id,
+        condition=and_(*scheduler_conditions),
+        batch_size=batch_size,
+        max_batches=max_batches,
+    )
+    outbox_deleted = await _prune_table_in_batches(
+        db,
+        model=OutboxEvent,
+        pk_col=OutboxEvent.id,
+        condition=and_(
+            OutboxEvent.status == "succeeded",
+            func.coalesce(OutboxEvent.processed_at, OutboxEvent.created_at) < outbox_cutoff,
+        ),
+        batch_size=batch_size,
+        max_batches=max_batches,
+    )
+    refresh_tokens_deleted = await _prune_table_in_batches(
+        db,
+        model=RefreshToken,
+        pk_col=RefreshToken.id,
+        condition=or_(
+            RefreshToken.expires_at < refresh_cutoff,
+            and_(RefreshToken.revoked_at.is_not(None), RefreshToken.revoked_at < refresh_cutoff),
+        ),
+        batch_size=batch_size,
+        max_batches=max_batches,
+    )
+    notifications_deleted = await _prune_table_in_batches(
+        db,
+        model=Notification,
+        pk_col=Notification.id,
+        condition=and_(
+            Notification.expires_at.is_not(None),
+            Notification.expires_at < notification_cutoff,
+        ),
+        batch_size=batch_size,
+        max_batches=max_batches,
+    )
+    # Delete deliveries before grants to honor local_auth_deliveries.grant_id FK,
+    # while preserving any delivery still referenced by local_bootstrap_targets.delivery_id.
+    deliveries_deleted = await _prune_table_in_batches(
+        db,
+        model=LocalAuthDelivery,
+        pk_col=LocalAuthDelivery.id,
+        condition=and_(
+            LocalAuthDelivery.expires_at < local_auth_cutoff,
+            ~exists(
+                select(LocalBootstrapTarget.delivery_id).where(
+                    LocalBootstrapTarget.delivery_id == LocalAuthDelivery.id
+                )
+            ),
+        ),
+        batch_size=batch_size,
+        max_batches=max_batches,
+    )
+    grants_deleted = await _prune_table_in_batches(
+        db,
+        model=LocalAuthGrant,
+        pk_col=LocalAuthGrant.id,
+        condition=and_(
+            or_(
+                LocalAuthGrant.expires_at < local_auth_cutoff,
+                and_(LocalAuthGrant.consumed_at.is_not(None), LocalAuthGrant.consumed_at < local_auth_cutoff),
+                and_(LocalAuthGrant.revoked_at.is_not(None), LocalAuthGrant.revoked_at < local_auth_cutoff),
+            ),
+            ~exists(select(LocalAuthDelivery.id).where(LocalAuthDelivery.grant_id == LocalAuthGrant.id)),
+        ),
+        batch_size=batch_size,
+        max_batches=max_batches,
+    )
+    return {
+        "scheduler_job_runs": scheduler_runs_deleted,
+        "outbox_events": outbox_deleted,
+        "refresh_tokens": refresh_tokens_deleted,
+        "notifications": notifications_deleted,
+        "local_auth_deliveries": deliveries_deleted,
+        "local_auth_grants": grants_deleted,
+    }
+
+
+async def _operational_retention_cleanup_job() -> object:
+    async with get_db_context() as db:
+        return await operational_retention_cleanup(db)
+
+
+async def run_operational_retention_cleanup(*, trigger_type: str = "scheduled"):
+    """Background job: Prune aged operational telemetry, outbox, token, notification, and grant rows."""
+    return await execute_tracked_job(
+        "operational_retention_cleanup",
+        _operational_retention_cleanup_job,
+        trigger_type=trigger_type,
+    )
+
+
 async def run_outbox_dispatch() -> None:
     """Dispatch queued outbox events without flooding the scheduler run ledger."""
     if _db_sessionmaker_ref is None:
@@ -178,24 +343,25 @@ def register_full_scheduler_jobs(settings) -> tuple[str, ...]:
         "questionnaire_deadline_check",
         "issue_deadline_check",
         "orphan_scan",
+        "operational_retention_cleanup",
     ]
     scheduler.add_job(
         run_kri_check,
-        CronTrigger(hour=8, minute=0),
+        CronTrigger(hour=8, minute=0, timezone=UTC),
         id="kri_deadline_check",
         name="Daily KRI Deadline Check",
         replace_existing=True,
     )
     scheduler.add_job(
         run_questionnaire_check,
-        CronTrigger(hour=8, minute=5),
+        CronTrigger(hour=8, minute=5, timezone=UTC),
         id="questionnaire_deadline_check",
         name="Daily Questionnaire Deadline Check",
         replace_existing=True,
     )
     scheduler.add_job(
         run_issue_deadline_check,
-        CronTrigger(hour=8, minute=10),
+        CronTrigger(hour=8, minute=10, timezone=UTC),
         id="issue_deadline_check",
         name="Daily Issue Deadline Check",
         replace_existing=True,
@@ -211,9 +377,16 @@ def register_full_scheduler_jobs(settings) -> tuple[str, ...]:
         registered_job_ids.insert(3, "ad_deprovision_check")
     scheduler.add_job(
         run_orphan_scan,
-        CronTrigger(hour=8, minute=15),
+        CronTrigger(hour=8, minute=15, timezone=UTC),
         id="orphan_scan",
         name="Daily Orphan Governance Scan",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        run_operational_retention_cleanup,
+        CronTrigger(hour=3, minute=15, timezone=UTC),
+        id="operational_retention_cleanup",
+        name="Daily Operational Retention Cleanup",
         replace_existing=True,
     )
     if sso_enabled(settings) and settings.entra_tenant_id and settings.entra_client_id:

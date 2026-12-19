@@ -14,12 +14,10 @@ from app.models import (
     Department,
     Issue,
     KeyRiskIndicator,
-    Permission,
     Process,
     ProcessVendorLink,
     Risk,
     Role,
-    RolePermission,
     User,
     Vendor,
 )
@@ -27,6 +25,7 @@ from app.models.global_config import clear_config_cache
 from app.models.issue import IssueStatus
 from app.models.risk import RiskStatus
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest.mark.asyncio
@@ -370,14 +369,13 @@ async def test_department_health_secondary_counts_are_null_without_domain_read_p
     db_session: AsyncSession,
     test_department: Department,
 ):
-    department_read = Permission(resource="departments", action="read")
     role = Role(
         name="department_health_without_domain_reads",
         display_name="Department health without domain reads",
     )
-    db_session.add_all([department_read, role])
+    db_session.add(role)
     await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=department_read.id))
+    await grant_role_permission(db_session, role, "departments", "read")
     caller = User(
         name="Department health shell reader",
         email="department-health-shell-reader@test.com",
@@ -414,29 +412,21 @@ async def test_department_critical_vendor_count_is_unavailable_when_canonical_ti
     client_factory,
     db_session: AsyncSession,
 ):
-    permissions = [
-        Permission(resource=resource, action="read")
-        for resource in (
-            "departments",
-            "vendors",
-            "processes",
-            "assets",
-            "vendor_contracts",
-        )
-    ]
     role = Role(
         name="department_vendor_derivation_reader",
         display_name="Department Vendor derivation reader",
     )
     department = Department(name="Scoped Vendor health", code="SCOPED-VENDOR-HEALTH")
-    db_session.add_all([*permissions, role, department])
+    db_session.add_all([role, department])
     await db_session.flush()
-    db_session.add_all(
-        [
-            RolePermission(role_id=role.id, permission_id=permission.id)
-            for permission in permissions
-        ]
-    )
+    for resource in (
+        "departments",
+        "vendors",
+        "processes",
+        "assets",
+        "vendor_contracts",
+    ):
+        await grant_role_permission(db_session, role, resource, "read")
     caller = User(
         name="Scoped Vendor health reader",
         email="scoped-vendor-health-reader@test.com",

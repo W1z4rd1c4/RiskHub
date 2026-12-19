@@ -111,7 +111,7 @@ class ProcessVendorLink(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     process_id: Mapped[int] = mapped_column(
-        ForeignKey("processes.id", ondelete="CASCADE"), index=True, nullable=False
+        ForeignKey("processes.id", ondelete="CASCADE"), nullable=False
     )
     vendor_id: Mapped[int] = mapped_column(
         ForeignKey("vendors.id", ondelete="CASCADE"), index=True, nullable=False

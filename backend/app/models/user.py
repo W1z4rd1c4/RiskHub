@@ -79,15 +79,15 @@ class User(Base):
     hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Role relationship
-    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"))
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), index=True)
     role: Mapped["Role"] = relationship("Role", back_populates="users")
 
     # Department relationship (optional)
-    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True)
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True, index=True)
     department: Mapped["Department"] = relationship("Department", back_populates="users", foreign_keys=[department_id])
 
     # Manager-employee hierarchy
-    manager_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    manager_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     manager: Mapped["User | None"] = relationship(
         "User", remote_side=[id], back_populates="subordinates", foreign_keys="User.manager_id"
     )

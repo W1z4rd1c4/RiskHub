@@ -221,6 +221,11 @@ async def test_cell_population_mutants_fail_the_unchanged_http_oracle(
             return await original(**{**kwargs, "risk_level": None})
 
         monkeypatch.setattr(route, "load_risks_by_cell", ignore_level)
+    level, expected = (
+        ("critical", {"CELL-critical", "CELL-high"})
+        if mutation == "archive_bypass"
+        else ("high", set())
+    )
     with pytest.raises(AssertionError) as failed:
         await test_matrix_cell_opens_the_filtered_population_it_counted(
             db_session,
@@ -229,8 +234,8 @@ async def test_cell_population_mutants_fail_the_unchanged_http_oracle(
             test_user_cro,
             monkeypatch,
             "gross",
-            "critical",
-            {"CELL-critical"},
+            level,
+            expected,
         )
     last = traceback.extract_tb(failed.value.__traceback__)[-1]
     assert last.name == "test_matrix_cell_opens_the_filtered_population_it_counted"
@@ -333,6 +338,8 @@ async def test_issue_population_mutants_fail_existing_dashboard_destination_orac
 ):
     import traceback
 
+    from sqlalchemy import true
+
     from app.services import _dashboard_metrics
     from tests.backend.pytest.test_dashboard_drillthrough_existing_contracts import (
         test_existing_dashboard_destinations_match_their_counted_populations,
@@ -342,19 +349,19 @@ async def test_issue_population_mutants_fail_existing_dashboard_destination_orac
     if mutation == "department":
         original = implementation._load_scoped_issues
 
-        async def ignore_selection(db, current_user, *, department_id):
-            return await original(db, current_user, department_id=None)
+        async def ignore_selection(db, current_user, *, department_id, **kwargs):
+            return await original(db, current_user, department_id=None, **kwargs)
 
         monkeypatch.setattr(implementation, "_load_scoped_issues", ignore_selection)
     elif mutation == "active_exception":
         monkeypatch.setattr(
-            implementation, "issue_has_active_approved_exception", lambda *args: False
+            implementation, "unsuppressed_issue_clause", lambda _now: true()
         )
     else:
         original = implementation._build_issue_metrics_bundle
 
-        def ignore_severity(issues, now):
-            bundle = original(issues, now)
+        def ignore_severity(issues, now, **kwargs):
+            bundle = original(issues, now, **kwargs)
             bundle.summary.high_severity_open = bundle.summary.open_issues
             return bundle
 

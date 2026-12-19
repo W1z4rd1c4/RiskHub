@@ -24,6 +24,7 @@ from app.models import (
 )
 from app.models.global_config import clear_config_cache
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 def _quarter_start(dt: datetime) -> datetime:
@@ -399,12 +400,9 @@ async def test_dashboard_overview_cache_key_tracks_permission_changes(
     test_user_employee: User,
     test_role_employee: Role,
 ):
-    issues_read = Permission(resource="issues", action="read", description="Read issues")
-    db_session.add(issues_read)
-    await db_session.commit()
-    await db_session.refresh(issues_read)
-    db_session.add(RolePermission(role_id=test_role_employee.id, permission_id=issues_read.id))
-    await db_session.commit()
+    issues_read = await grant_role_permission(
+        db_session, test_role_employee, "issues", "read", description="Read issues", commit=True
+    )
     db_session.expire(test_role_employee, ["permissions"])
 
     headers = {"X-Mock-User-Id": str(test_user_employee.id)}
@@ -823,7 +821,8 @@ async def test_control_trends_sqlite_week_label_has_unquoted_week_marker(
 
     assert response.status_code == 200
     periods = {item["period"] for item in response.json()}
-    assert "2026-W16" in periods
+    # 2026-04-20 is Monday of ISO-8601 week 17 (matches PostgreSQL IYYY-"W"IW).
+    assert "2026-W17" in periods
     assert all('"' not in period for period in periods)
 
 
@@ -1013,19 +1012,10 @@ async def test_committee_summary_scoped_for_department_head(client: AsyncClient,
     await db_session.commit()
     await db_session.refresh(role)
 
-    perm = Permission(resource="risks", action="read", description="Read risks")
-    activity_perm = Permission(resource="activity_log", action="read", description="Read activity log")
-    db_session.add_all([perm, activity_perm])
-    await db_session.commit()
-    await db_session.refresh(perm)
-    await db_session.refresh(activity_perm)
-    db_session.add_all(
-        [
-            RolePermission(role_id=role.id, permission_id=perm.id),
-            RolePermission(role_id=role.id, permission_id=activity_perm.id),
-        ]
+    await grant_role_permission(db_session, role, "risks", "read", description="Read risks")
+    await grant_role_permission(
+        db_session, role, "activity_log", "read", description="Read activity log", commit=True
     )
-    await db_session.commit()
     db_session.expire(role, ["permissions"])
 
     dept_head = User(
@@ -1587,12 +1577,7 @@ async def test_quarterly_comparison_scoped_for_department_head(client: AsyncClie
     await db_session.commit()
     await db_session.refresh(role)
 
-    perm = Permission(resource="risks", action="read", description="Read risks")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "risks", "read", description="Read risks", commit=True)
     db_session.expire(role, ["permissions"])
 
     dept_head = User(

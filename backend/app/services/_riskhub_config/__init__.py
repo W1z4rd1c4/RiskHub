@@ -27,6 +27,9 @@ if TYPE_CHECKING:
     from app.services._riskhub_config.departments import (
         get_department_dependency_counts as get_department_dependency_counts,
     )
+    from app.services._riskhub_config.departments import (
+        get_department_dependency_counts_batch as get_department_dependency_counts_batch,
+    )
     from app.services._riskhub_config.departments import load_department_for_update as load_department_for_update
     from app.services._riskhub_config.departments import validate_department_manager as validate_department_manager
     from app.services._riskhub_config.global_config import (
@@ -62,6 +65,7 @@ CALLER_EXPORTS = {
     "department_to_read": ("service", "config_adapter"),
     "department_update_audit_plan": ("service", "config_adapter"),
     "get_department_dependency_counts": ("service", "config_adapter"),
+    "get_department_dependency_counts_batch": ("service", "config_adapter"),
     "load_department_for_update": ("service", "config_adapter"),
     "validate_department_manager": ("service", "config_adapter"),
     "ensure_total_assets_value_config": ("service", "config_adapter"),
@@ -126,6 +130,9 @@ _BINDINGS = {
     "get_department_dependency_counts": lambda: import_module(
         "app.services._riskhub_config.departments"
     ).get_department_dependency_counts,
+    "get_department_dependency_counts_batch": lambda: import_module(
+        "app.services._riskhub_config.departments"
+    ).get_department_dependency_counts_batch,
     "load_department_for_update": lambda: import_module(
         "app.services._riskhub_config.departments"
     ).load_department_for_update,

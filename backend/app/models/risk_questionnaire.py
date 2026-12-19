@@ -43,8 +43,8 @@ class RiskQuestionnaire(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
-    risk_id: Mapped[int] = mapped_column(Integer, ForeignKey("risks.id"), nullable=False, index=True)
-    assigned_to_user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    risk_id: Mapped[int] = mapped_column(Integer, ForeignKey("risks.id"), nullable=False)
+    assigned_to_user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     sent_by_user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
 
     status: Mapped[RiskQuestionnaireStatus] = mapped_column(
@@ -107,7 +107,6 @@ class RiskQuestionnaireClarification(Base):
         Integer,
         ForeignKey("risk_questionnaires.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
 
     section_key: Mapped[str] = mapped_column(String(200), nullable=False)

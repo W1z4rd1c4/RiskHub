@@ -27,7 +27,7 @@ class GovernedMutationProposal(Base):
     __tablename__ = "governed_mutation_proposals"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    proposal_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    proposal_id: Mapped[str] = mapped_column(String(36), nullable=False)
     proposal_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     approval_request_id: Mapped[int] = mapped_column(

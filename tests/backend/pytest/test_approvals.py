@@ -30,7 +30,6 @@ from app.models import (
     GlobalConfig,
     KeyRiskIndicator,
     OutboxEvent,
-    Permission,
     Risk,
     Role,
     RolePermission,
@@ -48,6 +47,7 @@ from app.services.approval_execution_service import (
     cancel_request_workflow,
     reject_request_workflow,
 )
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 async def _count_outbox_events(db_session: AsyncSession) -> int:
@@ -1548,15 +1548,8 @@ async def _create_same_department_read_only_user(
     await db_session.commit()
     await db_session.refresh(role)
 
-    permissions: list[Permission] = []
     for resource, action, description in granted_permissions:
-        permission = Permission(resource=resource, action=action, description=description)
-        db_session.add(permission)
-        permissions.append(permission)
-    await db_session.commit()
-
-    for permission in permissions:
-        db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+        await grant_role_permission(db_session, role, resource, action, description=description)
     await db_session.commit()
 
     user = User(

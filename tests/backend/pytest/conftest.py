@@ -42,7 +42,7 @@ from uuid import UUID
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 from syrupy.assertion import SnapshotAssertion
@@ -62,6 +62,7 @@ from app.models import Department, Risk, Role, User
 from app.models.risk import RiskStatus
 from app.models.user import AccessScope
 from tests.backend.pytest._app_state_test_support import StatePatch
+from tests.backend.pytest._permission_test_support import get_or_create_permission
 
 _ALEMBIC_INI_PATH = _BACKEND_ROOT / "alembic.ini"
 _USING_POSTGRES = TEST_DATABASE_URL.startswith("postgresql")
@@ -74,20 +75,65 @@ class AlembicLiveDb:
     head_revision: str | None
 
 
+def _to_sync_database_url(url: str) -> str:
+    """Convert an async database URL to its synchronous Alembic/SQLAlchemy counterpart."""
+    if url.startswith("postgresql+asyncpg://"):
+        return url.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg2://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    if url.startswith("sqlite+aiosqlite://"):
+        return url.replace("sqlite+aiosqlite://", "sqlite://", 1)
+    return url
+
+
 @pytest.fixture
 def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[AlembicLiveDb, None, None]:
-    """Create a disposable migration-versioned DB and report revision state.
+    """Yield a migration-versioned DB and report revision state.
 
-    SQLite cannot execute several historical ALTER CONSTRAINT migrations. The fast
-    harness therefore creates metadata and stamps the disposable DB at head. The
-    Postgres gate remains responsible for exercising the real Alembic migration
-    chain against a production-like dialect.
+    When ``TEST_DATABASE_URL`` points at PostgreSQL, this fixture uses the real
+    Alembic-upgraded PostgreSQL database (never ``Base.metadata.create_all()``)
+    so ``alembic check`` genuinely compares applied migrations against
+    ``Base.metadata``.
+
+    On SQLite, historical migrations such as ``f1a2b3c4d5e6_add_user_auth_fields``
+    execute ``ALTER TABLE ... ADD CONSTRAINT`` / PostgreSQL-specific DDL that
+    SQLite's dialect does not support; the fast SQLite lane therefore builds
+    metadata with ``PRAGMA foreign_keys=ON`` and stamps head, while the
+    PostgreSQL lane exercises the full zero-to-head Alembic chain.
     """
+    from alembic import command
     from alembic.config import Config
     from alembic.runtime.migration import MigrationContext
     from alembic.script import ScriptDirectory
 
     from app.core.settings import get_settings
+
+    alembic_cfg = Config()
+    alembic_cfg.set_main_option("script_location", str(_BACKEND_ROOT / "alembic"))
+    script = ScriptDirectory.from_config(alembic_cfg)
+    head_revision = script.get_current_head()
+
+    if _USING_POSTGRES:
+        sync_url = _to_sync_database_url(TEST_DATABASE_URL)
+        monkeypatch.setenv("DATABASE_URL", sync_url)
+        monkeypatch.setenv("TEST_DATABASE_URL", TEST_DATABASE_URL)
+        get_settings.cache_clear()
+        command.upgrade(alembic_cfg, "head")
+        engine = create_engine(sync_url)
+        try:
+            with engine.connect() as connection:
+                current_revision = MigrationContext.configure(connection).get_current_revision()
+            yield AlembicLiveDb(
+                database_url=sync_url,
+                current_revision=current_revision,
+                head_revision=head_revision,
+            )
+        finally:
+            engine.dispose()
+            get_settings.cache_clear()
+        return
 
     db_path = tmp_path / "riskhub-alembic-live.db"
     database_url = f"sqlite:///{db_path}"
@@ -95,13 +141,10 @@ def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generato
     monkeypatch.setenv("TEST_DATABASE_URL", database_url.replace("sqlite://", "sqlite+aiosqlite://", 1))
     get_settings.cache_clear()
 
-    alembic_cfg = Config(str(_ALEMBIC_INI_PATH))
-    script = ScriptDirectory.from_config(alembic_cfg)
-    head_revision = script.get_current_head()
-
     engine = create_engine(database_url)
     try:
         with engine.begin() as connection:
+            connection.execute(text("PRAGMA foreign_keys=ON"))
             Base.metadata.create_all(connection)
             connection.execute(text("CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) NOT NULL)"))
             connection.execute(text("DELETE FROM alembic_version"))
@@ -110,6 +153,7 @@ def alembic_live_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generato
                 {"revision": head_revision},
             )
         with engine.connect() as connection:
+            connection.execute(text("PRAGMA foreign_keys=ON"))
             current_revision = MigrationContext.configure(connection).get_current_revision()
         yield AlembicLiveDb(
             database_url=database_url,
@@ -325,12 +369,20 @@ async def async_engine():
         poolclass=StaticPool,
     )
 
+    @event.listens_for(engine.sync_engine, "connect")
+    def _set_sqlite_foreign_keys_pragma(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
     yield engine
 
-    async with engine.begin() as conn:
+    async with engine.connect() as conn:
+        await conn.execution_options(isolation_level="AUTOCOMMIT")
+        await conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
         await conn.run_sync(Base.metadata.drop_all)
 
     await engine.dispose()
@@ -417,18 +469,34 @@ async def seed_risk_types(db_session: AsyncSession):
     return risk_types
 
 
+async def _get_or_create_permission(
+    db_session: AsyncSession,
+    *,
+    resource: str,
+    action: str,
+    description: str | None = None,
+):
+    return await get_or_create_permission(
+        db_session,
+        resource=resource,
+        action=action,
+        description=description,
+    )
+
+
 @pytest_asyncio.fixture
 async def test_role(db_session: AsyncSession) -> Role:
     """Legacy wildcard superuser role fixture (backward-compatible)."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="admin", display_name="Administrator", description="Admin role for testing")
     db_session.add(role)
     await db_session.commit()  # Commit to get ID
 
-    # Create wildcard permission
-    perm = Permission(resource="*", action="*", description="Super admin access")
-    db_session.add(perm)
+    # Create or reuse wildcard permission
+    perm = await _get_or_create_permission(
+        db_session, resource="*", action="*", description="Super admin access"
+    )
     await db_session.commit()
 
     # Link
@@ -449,7 +517,7 @@ async def test_role_superuser_wildcard(test_role: Role) -> Role:
 @pytest_asyncio.fixture
 async def test_role_platform_admin(db_session: AsyncSession) -> Role:
     """Create a canonical platform-admin role fixture (non-wildcard)."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="admin", display_name="Administrator", description="Platform admin role for testing")
     db_session.add(role)
@@ -462,11 +530,10 @@ async def test_role_platform_admin(db_session: AsyncSession) -> Role:
         ("departments", "read", "View departments"),
         ("admin", "session.revoke", "Revoke user sessions"),
     ]
-    permissions: list[Permission] = []
-    for resource, action, description in permission_specs:
-        perm = Permission(resource=resource, action=action, description=description)
-        db_session.add(perm)
-        permissions.append(perm)
+    permissions = [
+        await _get_or_create_permission(db_session, resource=resource, action=action, description=description)
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for perm in permissions:
@@ -554,26 +621,28 @@ async def test_user_platform_admin(
 @pytest_asyncio.fixture
 async def test_role_employee(db_session: AsyncSession) -> Role:
     """Create the canonical seeded employee role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="employee", display_name="Employee", description="Standard employee role")
     db_session.add(role)
     await db_session.commit()
 
-    permissions = [
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="controls", action="read", description="Read controls"),
-        Permission(resource="controls", action="execute", description="Execute controls"),
-        Permission(resource="vendors", action="read", description="Read vendors"),
-        Permission(resource="vendor_contracts", action="read", description="Read vendor contracts"),
-        Permission(resource="processes", action="read", description="Read ICT Register processes"),
-        Permission(resource="assets", action="read", description="Read ICT Register assets"),
-        Permission(resource="threats", action="read", description="Read ICT Register threats"),
-        Permission(resource="departments", action="read", description="Read departments"),
-        Permission(resource="reports", action="read", description="Read reports"),
+    permission_specs = [
+        ("risks", "read", "Read risks"),
+        ("controls", "read", "Read controls"),
+        ("controls", "execute", "Execute controls"),
+        ("vendors", "read", "Read vendors"),
+        ("vendor_contracts", "read", "Read vendor contracts"),
+        ("processes", "read", "Read ICT Register processes"),
+        ("assets", "read", "Read ICT Register assets"),
+        ("threats", "read", "Read ICT Register threats"),
+        ("departments", "read", "Read departments"),
+        ("reports", "read", "Read reports"),
     ]
-    for p in permissions:
-        db_session.add(p)
+    permissions = [
+        await _get_or_create_permission(db_session, resource=resource, action=action, description=description)
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for p in permissions:
@@ -616,7 +685,7 @@ async def test_user_employee(db_session: AsyncSession, test_department: Departme
 @pytest_asyncio.fixture
 async def test_role_approval_requester(db_session: AsyncSession) -> Role:
     """Create a department-scoped non-privileged user that can initiate approval-bound edits/deletes."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(
         name="approval_requester",
@@ -626,20 +695,22 @@ async def test_role_approval_requester(db_session: AsyncSession) -> Role:
     db_session.add(role)
     await db_session.commit()
 
-    permissions = [
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="risks", action="write", description="Request risk edits"),
-        Permission(resource="risks", action="delete", description="Request risk deletions"),
-        Permission(resource="controls", action="read", description="Read controls"),
-        Permission(resource="controls", action="write", description="Request control edits"),
-        Permission(resource="controls", action="delete", description="Request control deletions"),
-        Permission(resource="controls", action="execute", description="Execute controls"),
-        Permission(resource="vendors", action="read", description="Read vendors"),
-        Permission(resource="departments", action="read", description="Read departments"),
-        Permission(resource="reports", action="read", description="Read reports"),
+    permission_specs = [
+        ("risks", "read", "Read risks"),
+        ("risks", "write", "Request risk edits"),
+        ("risks", "delete", "Request risk deletions"),
+        ("controls", "read", "Read controls"),
+        ("controls", "write", "Request control edits"),
+        ("controls", "delete", "Request control deletions"),
+        ("controls", "execute", "Execute controls"),
+        ("vendors", "read", "Read vendors"),
+        ("departments", "read", "Read departments"),
+        ("reports", "read", "Read reports"),
     ]
-    for permission in permissions:
-        db_session.add(permission)
+    permissions = [
+        await _get_or_create_permission(db_session, resource=resource, action=action, description=description)
+        for resource, action, description in permission_specs
+    ]
     await db_session.commit()
 
     for permission in permissions:
@@ -686,14 +757,15 @@ async def test_user_approval_requester(
 @pytest_asyncio.fixture
 async def test_role_directory_reader(db_session: AsyncSession) -> Role:
     """Create a test-only directory reader role with users:read and no access-view powers."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="directory_reader", display_name="Directory Reader", description="Test-only directory reader role")
     db_session.add(role)
     await db_session.commit()
 
-    permission = Permission(resource="users", action="read", description="Read user directory")
-    db_session.add(permission)
+    permission = await _get_or_create_permission(
+        db_session, resource="users", action="read", description="Read user directory"
+    )
     await db_session.commit()
 
     db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
@@ -741,21 +813,22 @@ async def test_user_directory_reader(
 @pytest_asyncio.fixture
 async def test_role_risk_manager(db_session: AsyncSession) -> Role:
     """Create a risk manager role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="risk_manager", display_name="Risk Manager", description="Risk Manager role")
     db_session.add(role)
     await db_session.commit()
 
-    perms = [
-        Permission(resource="approvals", action="*", description="Manage approvals"),
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="users", action="read", description="View user directory"),
+    perm_specs = [
+        ("approvals", "*", "Manage approvals"),
+        ("risks", "read", "Read risks"),
+        ("users", "read", "View user directory"),
     ]
-    db_session.add_all(perms)
+    perms = [
+        await _get_or_create_permission(db_session, resource=resource, action=action, description=description)
+        for resource, action, description in perm_specs
+    ]
     await db_session.commit()
-    for p in perms:
-        await db_session.refresh(p)
 
     db_session.add_all([RolePermission(role_id=role.id, permission_id=p.id) for p in perms])
     await db_session.commit()
@@ -798,15 +871,16 @@ async def test_user_risk_manager(
 @pytest_asyncio.fixture
 async def test_role_cro(db_session: AsyncSession) -> Role:
     """Create a CRO role."""
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
     role = Role(name="cro", display_name="CRO", description="CRO role")
     db_session.add(role)
     await db_session.commit()
 
     # CRO has full wildcard access like admin
-    perm = Permission(resource="*", action="*", description="Full access")
-    db_session.add(perm)
+    perm = await _get_or_create_permission(
+        db_session, resource="*", action="*", description="Full access"
+    )
     await db_session.commit()
 
     db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
@@ -852,12 +926,12 @@ async def test_role_department_head(db_session: AsyncSession) -> Role:
     db_session.add(role)
     await db_session.commit()
     # Dashboard and committee endpoints require risks:read.
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
 
-    perm = Permission(resource="risks", action="read", description="Read risks")
-    db_session.add(perm)
+    perm = await _get_or_create_permission(
+        db_session, resource="risks", action="read", description="Read risks"
+    )
     await db_session.commit()
-    await db_session.refresh(perm)
     db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
     await db_session.commit()
     return role

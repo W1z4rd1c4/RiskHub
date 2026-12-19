@@ -236,7 +236,10 @@ async def prepare_kri_update(
     current_vendor_ids = sorted(link.vendor_id for link in getattr(kri, "vendor_links", []) or [])
     if normalized_vendor_ids is not None:
         assignable_vendors = await validate_assignable_vendors(
-            db, current_user=current_user, vendor_ids=normalized_vendor_ids
+            db,
+            current_user=current_user,
+            vendor_ids=normalized_vendor_ids,
+            allow_archived_ids=current_vendor_ids,
         )
         added_vendor_ids = set(normalized_vendor_ids) - set(current_vendor_ids)
         await assert_no_direct_protected_vendor_links(
@@ -252,10 +255,11 @@ async def prepare_kri_update(
     if "current_value" in update_data:
         raise ValidationError("Cannot update current_value via PUT. Use POST /kris/{id}/values to record new values.")
 
-    new_lower = update_data.get("lower_limit", kri.lower_limit)
-    new_upper = update_data.get("upper_limit", kri.upper_limit)
-    if new_lower >= new_upper:
-        raise ValidationError("lower_limit must be less than upper_limit")
+    if "lower_limit" in update_data or "upper_limit" in update_data:
+        new_lower = update_data.get("lower_limit", kri.lower_limit)
+        new_upper = update_data.get("upper_limit", kri.upper_limit)
+        if new_lower is not None and new_upper is not None and new_lower > new_upper:
+            raise ValidationError("lower_limit must be less than or equal to upper_limit")
 
     await assert_no_pending_delete(
         db,

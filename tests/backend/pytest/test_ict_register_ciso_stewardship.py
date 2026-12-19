@@ -26,7 +26,6 @@ from app.models import (
     GovernedMutationImpactLock,
     GovernedMutationProposal,
     OrphanedItem,
-    Permission,
     Risk,
     Role,
     RolePermission,
@@ -36,6 +35,7 @@ from app.models import (
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.user import AccessScope
 from app.services._orphaned_items import flag_orphaned_items, resolve_orphan
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 EXPECTED_CISO_PERMISSIONS = {
     "threats:read",
@@ -60,16 +60,9 @@ async def ciso_user(db_session: AsyncSession, test_department) -> User:
     role = Role(name="ciso", display_name="Chief Information Security Officer")
     db_session.add(role)
     await db_session.flush()
-    permissions = []
     for key in sorted(EXPECTED_CISO_PERMISSIONS):
         resource, action = key.split(":", maxsplit=1)
-        permission = Permission(resource=resource, action=action, description=key)
-        db_session.add(permission)
-        permissions.append(permission)
-    await db_session.flush()
-    db_session.add_all(
-        RolePermission(role_id=role.id, permission_id=p.id) for p in permissions
-    )
+        await grant_role_permission(db_session, role, resource, action, description=key)
     user = User(
         name="Clara Security",
         email="ciso@test.local",

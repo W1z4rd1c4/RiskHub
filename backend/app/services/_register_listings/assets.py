@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -231,88 +232,105 @@ def _validate_codes(name: str, values: tuple[str, ...], allowed: tuple[str, ...]
         raise ValidationError(f"Invalid Asset {name} value")
 
 
+_ALL_ASSET_LINK_DOMAINS = frozenset(("processes", "assets", "vendors", "risks"))
+
+
 async def _load_visible_link_context(
     db: AsyncSession,
     *,
     current_user: User,
     asset_ids: set[int],
+    domains: Collection[str] | None = None,
 ) -> AssetLinkContext:
     processes: dict[int, set[int]] = defaultdict(set)
     assets: dict[int, set[int]] = defaultdict(set)
     vendors: dict[int, set[int]] = defaultdict(set)
     risks: dict[int, set[int]] = defaultdict(set)
+    process_labels: dict[int, str] = {}
+    asset_labels: dict[int, str] = {}
+    vendor_labels: dict[int, str] = {}
+    risk_labels: dict[int, str] = {}
     if not asset_ids:
         return AssetLinkContext(processes, assets, vendors, risks, {}, {}, {}, {})
 
-    process_query = (
-        select(ProcessAssetLink.asset_id, Process.id, Process.f_code)
-        .join(Process, Process.id == ProcessAssetLink.process_id)
-        .where(ProcessAssetLink.asset_id.in_(asset_ids))
-    )
-    process_clause = process_visibility_clause(current_user)
-    if process_clause is not None:
-        process_query = process_query.where(process_clause)
-    process_rows = (await db.execute(process_query)).all()
-    process_labels = {process_id: label for _, process_id, label in process_rows}
-    for asset_id, process_id, _ in process_rows:
-        processes[asset_id].add(process_id)
+    active_domains = _ALL_ASSET_LINK_DOMAINS if domains is None else frozenset(domains)
 
-    asset_link_rows = (
-        await db.execute(
-            select(AssetAssetLink.dependent_asset_id, AssetAssetLink.supporting_asset_id).where(
-                or_(
-                    AssetAssetLink.dependent_asset_id.in_(asset_ids),
-                    AssetAssetLink.supporting_asset_id.in_(asset_ids),
+    if "processes" in active_domains:
+        process_query = (
+            select(ProcessAssetLink.asset_id, Process.id, Process.f_code)
+            .join(Process, Process.id == ProcessAssetLink.process_id)
+            .where(ProcessAssetLink.asset_id.in_(asset_ids))
+        )
+        process_clause = process_visibility_clause(current_user)
+        if process_clause is not None:
+            process_query = process_query.where(process_clause)
+        process_rows = (await db.execute(process_query)).all()
+        process_labels = {process_id: label for _, process_id, label in process_rows}
+        for asset_id, process_id, _ in process_rows:
+            processes[asset_id].add(process_id)
+
+    if "assets" in active_domains:
+        asset_link_rows = (
+            await db.execute(
+                select(AssetAssetLink.dependent_asset_id, AssetAssetLink.supporting_asset_id).where(
+                    or_(
+                        AssetAssetLink.dependent_asset_id.in_(asset_ids),
+                        AssetAssetLink.supporting_asset_id.in_(asset_ids),
+                    )
                 )
             )
-        )
-    ).all()
-    candidate_asset_ids = {
-        counterpart_id
-        for dependent_id, supporting_id in asset_link_rows
-        for counterpart_id in (dependent_id, supporting_id)
-    }
-    asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(candidate_asset_ids))
-    asset_clause = asset_visibility_clause(current_user)
-    if asset_clause is not None:
-        asset_query = asset_query.where(asset_clause)
-    asset_labels: dict[int, str] = (
-        dict((await db.execute(asset_query)).all()) if candidate_asset_ids else {}
-    )
-    readable_asset_ids = set(asset_labels)
-    for dependent_id, supporting_id in asset_link_rows:
-        if dependent_id in asset_ids and supporting_id in readable_asset_ids:
-            assets[dependent_id].add(supporting_id)
-        if supporting_id in asset_ids and dependent_id in readable_asset_ids:
-            assets[supporting_id].add(dependent_id)
+        ).all()
+        candidate_asset_ids = {
+            counterpart_id
+            for dependent_id, supporting_id in asset_link_rows
+            for counterpart_id in (dependent_id, supporting_id)
+        }
+        if candidate_asset_ids:
+            asset_query = select(Asset.id, Asset.name).where(Asset.id.in_(candidate_asset_ids))
+            asset_clause = asset_visibility_clause(current_user)
+            if asset_clause is not None:
+                asset_query = asset_query.where(asset_clause)
+            asset_labels = dict((await db.execute(asset_query)).all())
+        readable_asset_ids = set(asset_labels)
+        for dependent_id, supporting_id in asset_link_rows:
+            if dependent_id in asset_ids and supporting_id in readable_asset_ids:
+                assets[dependent_id].add(supporting_id)
+            if supporting_id in asset_ids and dependent_id in readable_asset_ids:
+                assets[supporting_id].add(dependent_id)
 
-    vendor_rows = (
-        await db.execute(
-            select(AssetVendorLink.asset_id, AssetVendorLink.vendor_id).where(AssetVendorLink.asset_id.in_(asset_ids))
-        )
-    ).all()
-    candidate_vendor_ids = {vendor_id for _, vendor_id in vendor_rows}
-    readable_vendor_ids = await visible_vendor_ids(db, current_user, candidate_vendor_ids)
-    vendor_labels = dict(
-        (await db.execute(select(Vendor.id, Vendor.name).where(Vendor.id.in_(readable_vendor_ids)))).all()
-    )
-    for asset_id, vendor_id in vendor_rows:
-        if vendor_id in readable_vendor_ids:
-            vendors[asset_id].add(vendor_id)
+    if "vendors" in active_domains:
+        vendor_rows = (
+            await db.execute(
+                select(AssetVendorLink.asset_id, AssetVendorLink.vendor_id).where(
+                    AssetVendorLink.asset_id.in_(asset_ids)
+                )
+            )
+        ).all()
+        candidate_vendor_ids = {vendor_id for _, vendor_id in vendor_rows}
+        readable_vendor_ids = await visible_vendor_ids(db, current_user, candidate_vendor_ids)
+        if readable_vendor_ids:
+            vendor_labels = dict(
+                (await db.execute(select(Vendor.id, Vendor.name).where(Vendor.id.in_(readable_vendor_ids)))).all()
+            )
+        for asset_id, vendor_id in vendor_rows:
+            if vendor_id in readable_vendor_ids:
+                vendors[asset_id].add(vendor_id)
 
-    risk_rows = (
-        await db.execute(
-            select(RiskAssetLink.asset_id, RiskAssetLink.risk_id).where(RiskAssetLink.asset_id.in_(asset_ids))
-        )
-    ).all()
-    candidate_risk_ids = {risk_id for _, risk_id in risk_rows}
-    readable_risk_ids = await visible_risk_ids(db, current_user, candidate_risk_ids)
-    risk_labels = dict(
-        (await db.execute(select(Risk.id, Risk.risk_id_code).where(Risk.id.in_(readable_risk_ids)))).all()
-    )
-    for asset_id, risk_id in risk_rows:
-        if risk_id in readable_risk_ids:
-            risks[asset_id].add(risk_id)
+    if "risks" in active_domains:
+        risk_rows = (
+            await db.execute(
+                select(RiskAssetLink.asset_id, RiskAssetLink.risk_id).where(RiskAssetLink.asset_id.in_(asset_ids))
+            )
+        ).all()
+        candidate_risk_ids = {risk_id for _, risk_id in risk_rows}
+        readable_risk_ids = await visible_risk_ids(db, current_user, candidate_risk_ids)
+        if readable_risk_ids:
+            risk_labels = dict(
+                (await db.execute(select(Risk.id, Risk.risk_id_code).where(Risk.id.in_(readable_risk_ids)))).all()
+            )
+        for asset_id, risk_id in risk_rows:
+            if risk_id in readable_risk_ids:
+                risks[asset_id].add(risk_id)
 
     return AssetLinkContext(
         dict(processes),
@@ -771,19 +789,20 @@ async def asset_filter_lookups(
     selected_ids: tuple[int, ...],
     limit: int,
 ) -> list[AssetLookupOption]:
-    query = select(Asset).options(
-        selectinload(Asset.business_owner).selectinload(User.department),
-        selectinload(Asset.ict_owner).selectinload(User.department),
-        selectinload(Asset.owning_department),
-    )
+    valid_kinds = {"business-owners", "ict-owners", "departments"} | _ALL_ASSET_LINK_DOMAINS
+    if kind not in valid_kinds:
+        raise ValidationError("Invalid Asset lookup kind")
+
     visibility = asset_visibility_clause(current_user)
-    if visibility is not None:
-        query = query.where(visibility)
-    asset_rows = list((await db.execute(query)).scalars().unique().all())
-    asset_ids = {asset.id for asset in asset_rows}
-    links = await _load_visible_link_context(db, current_user=current_user, asset_ids=asset_ids)
     rows: list[tuple[int, str, str | None, int]] = []
     if kind in {"business-owners", "ict-owners"}:
+        owner_loader = (
+            selectinload(Asset.business_owner) if kind == "business-owners" else selectinload(Asset.ict_owner)
+        )
+        query = select(Asset).options(owner_loader)
+        if visibility is not None:
+            query = query.where(visibility)
+        asset_rows = list((await db.execute(query)).scalars().unique().all())
         id_attribute = "business_owner_user_id" if kind == "business-owners" else "ict_owner_user_id"
         owner_attribute = "business_owner" if kind == "business-owners" else "ict_owner"
         counts = Counter(getattr(asset, id_attribute) for asset in asset_rows if getattr(asset, id_attribute))
@@ -798,6 +817,10 @@ async def asset_filter_lookups(
             if getattr(asset, id_attribute) and getattr(asset, owner_attribute)
         ]
     elif kind == "departments":
+        query = select(Asset).options(selectinload(Asset.owning_department))
+        if visibility is not None:
+            query = query.where(visibility)
+        asset_rows = list((await db.execute(query)).scalars().unique().all())
         counts = Counter(asset.owning_department_id for asset in asset_rows if asset.owning_department_id)
         rows = [
             (
@@ -810,14 +833,22 @@ async def asset_filter_lookups(
             if asset.owning_department_id and asset.owning_department
         ]
     else:
+        asset_id_query = select(Asset.id)
+        if visibility is not None:
+            asset_id_query = asset_id_query.where(visibility)
+        asset_ids = set((await db.execute(asset_id_query)).scalars().all())
+        links = await _load_visible_link_context(
+            db,
+            current_user=current_user,
+            asset_ids=asset_ids,
+            domains=(kind,),
+        )
         context_values = {
             "processes": (links.processes, links.process_labels),
             "assets": (links.assets, links.asset_labels),
             "vendors": (links.vendors, links.vendor_labels),
             "risks": (links.risks, links.risk_labels),
         }
-        if kind not in context_values:
-            raise ValidationError("Invalid Asset lookup kind")
         memberships, labels = context_values[kind]
         counts = Counter(entity_id for asset_id in asset_ids for entity_id in memberships.get(asset_id, set()))
         rows = [(entity_id, label, None, counts[entity_id]) for entity_id, label in labels.items()]

@@ -42,8 +42,13 @@ from app.services.approval_scenario_policy import (
 PENDING_APPROVAL_STATUSES = (ApprovalStatus.PENDING, ApprovalStatus.PENDING_PRIVILEGED)
 
 
+def _escape_like_literal(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _json_role_contains(role_name: str):
-    return cast(ApprovalRequest.scenario_approver_roles, String).contains(f'"{role_name}"')
+    escaped = _escape_like_literal(f'"{role_name}"')
+    return cast(ApprovalRequest.scenario_approver_roles, String).like(f"%{escaped}%", escape="\\")
 
 
 def _scenario_role_match_clause(current_user: User):

@@ -142,7 +142,7 @@ class ProcessAssetLink(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    process_id: Mapped[int] = mapped_column(ForeignKey("processes.id", ondelete="CASCADE"), index=True, nullable=False)
+    process_id: Mapped[int] = mapped_column(ForeignKey("processes.id", ondelete="CASCADE"), nullable=False)
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True, nullable=False)
 
     # "Význam vazby pro proces" — closed list VyznamVazby.
@@ -170,7 +170,7 @@ class AssetAssetLink(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     dependent_asset_id: Mapped[int] = mapped_column(
-        ForeignKey("assets.id", ondelete="CASCADE"), index=True, nullable=False
+        ForeignKey("assets.id", ondelete="CASCADE"), nullable=False
     )
     supporting_asset_id: Mapped[int] = mapped_column(
         ForeignKey("assets.id", ondelete="CASCADE"), index=True, nullable=False
@@ -202,7 +202,7 @@ class AssetVendorLink(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True, nullable=False)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), nullable=False)
     vendor_id: Mapped[int] = mapped_column(ForeignKey("vendors.id", ondelete="CASCADE"), index=True, nullable=False)
 
     # "Role dodavatele" — closed list RoleDodavatele.

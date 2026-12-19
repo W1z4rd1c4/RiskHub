@@ -79,6 +79,13 @@ async def _apply_edit_kri(
     if not kri:
         logger.warning("Approval #%s: KRI %s no longer exists", approval.id, approval.resource_id)
         return SideEffectResult.auto_rejected("Resource was deleted before approval could be applied.")
+    if kri.is_archived or (kri.risk is not None and kri.risk.is_archived):
+        logger.warning(
+            "Approval #%s: KRI %s or parent Risk is archived; auto-rejecting edit",
+            approval.id,
+            approval.resource_id,
+        )
+        return SideEffectResult.auto_rejected("KRI or its parent Risk was archived before approval could be applied.")
 
     edit_kind = classify_kri_edit_kind(changes)
     handler = KRI_EDIT_HANDLERS[edit_kind]

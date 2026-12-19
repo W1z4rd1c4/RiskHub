@@ -62,7 +62,7 @@ export function ResolveOrphanModal({
             size="workspace"
         >
             <DialogHeader
-                title={isKri
+                title={isKri && shouldShowRisk
                     ? tAdmin('governance.resolve_modal.link_to_risk')
                     : tAdmin('governance.resolve_modal.resolve_orphaned_item')}
                 description={(orphan.item_type === 'asset' || orphan.item_type === 'vendor') && orphan.responsibility_role

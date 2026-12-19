@@ -1,15 +1,20 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.asset import Asset
 from app.models.control import Control
 from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.orphaned_item import OrphanedItem
+from app.models.process import Process
 from app.models.risk import Risk
+from app.models.vendor import Vendor
 
 
 async def count_orphaned_items(db: AsyncSession, department_ids: list[int] | None) -> int:
     if department_ids is None:
         return await db.scalar(select(func.count(OrphanedItem.id)).where(OrphanedItem.resolved_at.is_(None))) or 0
+    if not department_ids:
+        return 0
 
     orphaned_risks = await db.scalar(
         select(func.count(OrphanedItem.id))
@@ -32,4 +37,26 @@ async def count_orphaned_items(db: AsyncSession, department_ids: list[int] | Non
         .join(Risk, Risk.id == KeyRiskIndicator.risk_id)
         .where(OrphanedItem.resolved_at.is_(None), Risk.department_id.in_(department_ids))
     )
-    return (orphaned_risks or 0) + (orphaned_controls or 0) + (orphaned_kris or 0)
+    orphaned_processes = await db.scalar(
+        select(func.count(OrphanedItem.id))
+        .join(Process, (OrphanedItem.item_type == "process") & (OrphanedItem.item_id == Process.id))
+        .where(OrphanedItem.resolved_at.is_(None), Process.owning_department_id.in_(department_ids))
+    )
+    orphaned_assets = await db.scalar(
+        select(func.count(OrphanedItem.id))
+        .join(Asset, (OrphanedItem.item_type == "asset") & (OrphanedItem.item_id == Asset.id))
+        .where(OrphanedItem.resolved_at.is_(None), Asset.owning_department_id.in_(department_ids))
+    )
+    orphaned_vendors = await db.scalar(
+        select(func.count(OrphanedItem.id))
+        .join(Vendor, (OrphanedItem.item_type == "vendor") & (OrphanedItem.item_id == Vendor.id))
+        .where(OrphanedItem.resolved_at.is_(None), Vendor.department_id.in_(department_ids))
+    )
+    return (
+        (orphaned_risks or 0)
+        + (orphaned_controls or 0)
+        + (orphaned_kris or 0)
+        + (orphaned_processes or 0)
+        + (orphaned_assets or 0)
+        + (orphaned_vendors or 0)
+    )

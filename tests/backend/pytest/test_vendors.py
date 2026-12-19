@@ -8,11 +8,9 @@ from app.core.user_query_options import user_selectinload_options
 from app.models import (
     Asset,
     Department,
-    Permission,
     Process,
     Risk,
     Role,
-    RolePermission,
     User,
     Vendor,
     VendorRiskLink,
@@ -27,6 +25,7 @@ from app.services._vendor_governance.lifecycle import (
     restore_vendor_detail,
     update_vendor_detail,
 )
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest.mark.asyncio
@@ -83,13 +82,7 @@ async def test_vendor_archive_restore_commit_failure_rolls_back_before_returning
 
 
 async def _grant(db_session: AsyncSession, role: Role, resource: str, action: str) -> None:
-    perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, resource, action, commit=True)
     # Ensure subsequent request-scoped loads see updated role->permissions in the same session.
     db_session.expire(role, ["permissions"])
 
@@ -128,6 +121,7 @@ async def test_vendors_list_scoping_includes_cross_department_owner(
     test_department: Department,
     test_role_employee: Role,
     test_user_employee: User,
+    test_user_cro: User,
 ):
     await _grant(db_session, test_role_employee, "vendors", "read")
 
@@ -169,7 +163,7 @@ async def test_vendors_list_scoping_includes_cross_department_owner(
         process="IT",
         subprocess=None,
         department_id=other_dept.id,
-        outsourcing_owner_user_id=test_user_employee.id + 999,
+        outsourcing_owner_user_id=test_user_cro.id,
         vendor_type="ict",
         risk_score_1_5=2,
         supports_important_core_insurance_function=False,

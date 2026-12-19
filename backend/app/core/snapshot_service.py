@@ -10,6 +10,7 @@ from typing import Any, Optional
 from typing import cast as typing_cast
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core._snapshot_metrics import capture_snapshot_metrics
@@ -67,6 +68,26 @@ def get_quarter_end(year: int, quarter_num: int) -> datetime:
     return _get_quarter_end(year, quarter_num)
 
 
+def _apply_snapshot_update(
+    snapshot: QuarterlyMetricSnapshot,
+    *,
+    metrics: dict,
+    captured_at: datetime,
+    snapshot_type: SnapshotType,
+    captured_by_user_id: Optional[int],
+    notes: Optional[str],
+) -> QuarterlyMetricSnapshot:
+    writable_snapshot = typing_cast(Any, snapshot)
+    writable_snapshot.metrics = metrics
+    writable_snapshot.captured_at = captured_at
+    writable_snapshot.snapshot_type = snapshot_type
+    if captured_by_user_id:
+        writable_snapshot.captured_by_user_id = captured_by_user_id
+    if notes:
+        writable_snapshot.notes = notes
+    return snapshot
+
+
 async def save_quarter_snapshot(
     db: AsyncSession,
     quarter_label: str,
@@ -105,45 +126,66 @@ async def save_quarter_snapshot(
             raise ValueError("Invalid snapshot type")
 
     snapshot_captured_at = coerce_utc(captured_at) or utc_now()
-
-    # Check if snapshot already exists
-    existing = await db.execute(
-        select(QuarterlyMetricSnapshot).where(
-            QuarterlyMetricSnapshot.quarter == quarter_label,
-            QuarterlyMetricSnapshot.department_id == department_id
-            if department_id
-            else QuarterlyMetricSnapshot.department_id.is_(None),
-        )
+    department_predicate = (
+        QuarterlyMetricSnapshot.department_id == department_id
+        if department_id is not None
+        else QuarterlyMetricSnapshot.department_id.is_(None)
     )
+    lookup_stmt = (
+        select(QuarterlyMetricSnapshot)
+        .where(
+            QuarterlyMetricSnapshot.quarter == quarter_label,
+            department_predicate,
+        )
+        .with_for_update()
+    )
+
+    existing = await db.execute(lookup_stmt)
     snapshot = existing.scalar_one_or_none()
 
-    if snapshot:
-        writable_snapshot = typing_cast(Any, snapshot)
-        # Update existing snapshot
-        writable_snapshot.metrics = metrics
-        writable_snapshot.captured_at = snapshot_captured_at
-        writable_snapshot.snapshot_type = snapshot_type
-        if captured_by_user_id:
-            writable_snapshot.captured_by_user_id = captured_by_user_id
-        if notes:
-            writable_snapshot.notes = notes
-    else:
-        # Create new snapshot
-        snapshot = QuarterlyMetricSnapshot(
-            quarter=quarter_label,
-            year=year,
-            quarter_number=quarter_number,
-            snapshot_type=snapshot_type,
-            department_id=department_id,
+    if snapshot is not None:
+        _apply_snapshot_update(
+            snapshot,
             metrics=metrics,
             captured_at=snapshot_captured_at,
+            snapshot_type=snapshot_type,
             captured_by_user_id=captured_by_user_id,
             notes=notes,
         )
-        db.add(snapshot)
+        await db.flush()
+        return snapshot
 
-    await db.flush()
-    return snapshot
+    new_snapshot = QuarterlyMetricSnapshot(
+        quarter=quarter_label,
+        year=year,
+        quarter_number=quarter_number,
+        snapshot_type=snapshot_type,
+        department_id=department_id,
+        metrics=metrics,
+        captured_at=snapshot_captured_at,
+        captured_by_user_id=captured_by_user_id,
+        notes=notes,
+    )
+    try:
+        async with db.begin_nested():
+            db.add(new_snapshot)
+            await db.flush()
+        return new_snapshot
+    except IntegrityError:
+        retry_existing = await db.execute(lookup_stmt)
+        snapshot = retry_existing.scalar_one_or_none()
+        if snapshot is None:
+            raise
+        _apply_snapshot_update(
+            snapshot,
+            metrics=metrics,
+            captured_at=snapshot_captured_at,
+            snapshot_type=snapshot_type,
+            captured_by_user_id=captured_by_user_id,
+            notes=notes,
+        )
+        await db.flush()
+        return snapshot
 
 
 async def get_quarter_snapshot(
@@ -166,7 +208,7 @@ async def get_quarter_snapshot(
         select(QuarterlyMetricSnapshot).where(
             QuarterlyMetricSnapshot.quarter == quarter_label,
             QuarterlyMetricSnapshot.department_id == department_id
-            if department_id
+            if department_id is not None
             else QuarterlyMetricSnapshot.department_id.is_(None),
         )
     )

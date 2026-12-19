@@ -195,24 +195,23 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         checked_with_redis = False
         if redis is not None:
             try:
-                for identity, check_bucket, check_max_requests, check_window in checks:
-                    allowed, retry_after = await self._redis_backend.check(
-                        redis=redis,
-                        redis_key_prefix=self.redis_key_prefix,
-                        client_ip=identity,
-                        path=check_bucket,
-                        max_requests=check_max_requests,
-                        window_seconds=check_window,
+                allowed, retry_after, failed_index = await self._redis_backend.check_many(
+                    redis=redis,
+                    redis_key_prefix=self.redis_key_prefix,
+                    checks=checks,
+                )
+                if not allowed:
+                    _, _, check_max_requests, check_window = checks[
+                        failed_index if 0 <= failed_index < len(checks) else 0
+                    ]
+                    logger.warning(
+                        "rate_limit_exceeded",
+                        client_ip=client_ip,
+                        path=path,
+                        limit=check_max_requests,
+                        window=check_window,
                     )
-                    if not allowed:
-                        logger.warning(
-                            "rate_limit_exceeded",
-                            client_ip=client_ip,
-                            path=path,
-                            limit=check_max_requests,
-                            window=check_window,
-                        )
-                        return build_rate_limit_response(retry_after=retry_after)
+                    return build_rate_limit_response(retry_after=retry_after)
                 checked_with_redis = True
             except (RedisError, TimeoutError, OSError, RuntimeError) as exc:
                 logger.warning("rate_limit_redis_error", client_ip=client_ip, path=path, error=str(exc))
@@ -223,21 +222,20 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if checked_with_redis:
             return await call_next(request)
 
-        for identity, check_bucket, check_max_requests, check_window in checks:
-            allowed, retry_after = self._memory_backend.check(
-                client_ip=identity,
-                path=check_bucket,
-                max_requests=check_max_requests,
+        allowed, retry_after, failed_index = self._memory_backend.check_many(
+            checks=checks,
+            now=now,
+        )
+        if not allowed:
+            _, _, check_max_requests, check_window = checks[
+                failed_index if 0 <= failed_index < len(checks) else 0
+            ]
+            logger.warning(
+                "rate_limit_exceeded",
+                client_ip=client_ip,
+                path=path,
+                limit=check_max_requests,
                 window=check_window,
-                now=now,
             )
-            if not allowed:
-                logger.warning(
-                    "rate_limit_exceeded",
-                    client_ip=client_ip,
-                    path=path,
-                    limit=check_max_requests,
-                    window=check_window,
-                )
-                return build_rate_limit_response(retry_after=retry_after)
+            return build_rate_limit_response(retry_after=retry_after)
         return await call_next(request)

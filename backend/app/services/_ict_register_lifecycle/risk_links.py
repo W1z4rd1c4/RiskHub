@@ -19,12 +19,13 @@ from __future__ import annotations
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.audit import risk as audit_risk
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.permissions import visible_risk_ids
 from app.core.security import check_permission
-from app.models import Process, Risk, RiskAssetLink, RiskProcessLink, User
+from app.models import Asset, Process, Risk, RiskAssetLink, RiskProcessLink, User
 from app.schemas.risk import (
     RiskAssetLinkCreate,
     RiskAssetLinkRead,
@@ -371,11 +372,17 @@ async def list_risk_asset_links(
     )
     result = await db.execute(select(RiskAssetLink).where(RiskAssetLink.risk_id == risk_id).order_by(RiskAssetLink.id))
     links = list(result.scalars().all())
-    readable_assets = [
-        asset
-        for link in links
-        if (asset := await load_asset(db, link.asset_id)) is not None and can_read_asset_record(current_user, asset)
-    ]
+    candidate_asset_ids = {link.asset_id for link in links}
+    readable_assets: list[Asset] = []
+    if candidate_asset_ids:
+        asset_rows = (
+            await db.execute(
+                select(Asset)
+                .options(selectinload(Asset.owning_department))
+                .where(Asset.id.in_(candidate_asset_ids))
+            )
+        ).scalars().all()
+        readable_assets = [asset for asset in asset_rows if can_read_asset_record(current_user, asset)]
     readable_asset_ids = {asset.id for asset in readable_assets}
     asset_names = {asset.id: asset.name for asset in readable_assets}
     return [

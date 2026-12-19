@@ -7,6 +7,7 @@ import pytest
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import coerce_utc
 from app.core.exceptions import ValidationError
 from app.models import ApprovalActionType, ApprovalRequest, ApprovalResourceType, Department, User
 from app.services._entity_mutation_lifecycle import archive_plans
@@ -105,13 +106,16 @@ async def test_archive_detail_existing_archived_entities_keep_no_content_contrac
     )
 
     for entity, archive_detail, kwargs in cases:
+        original_archived_at = entity.archived_at
         outcome = await archive_detail(db=db_session, current_user=test_user_cro, **kwargs)
 
         assert outcome.kind == "applied"
         assert outcome.response.status_code == status.HTTP_204_NO_CONTENT
         await db_session.refresh(entity)
         assert entity.is_archived is True
-        assert entity.archived_by_id == test_user_cro.id
+        # C-A3-07: already-archived entities keep 204 idempotency without overwriting original archive metadata.
+        assert entity.archived_by_id == test_user_approval_requester.id
+        assert coerce_utc(entity.archived_at) == coerce_utc(original_archived_at)
 
 
 @pytest.mark.asyncio

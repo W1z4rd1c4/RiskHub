@@ -23,16 +23,15 @@ from app.models import (
     GovernedMutationImpactLock,
     GovernedMutationProposal,
     OrphanedItem,
-    Permission,
     Process,
     ProcessAssetLink,
     Role,
-    RolePermission,
     User,
     Vendor,
 )
 from app.models.user import AccessScope
 from app.services._orphaned_items import flag_orphaned_items, resolve_orphan
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 def _payload(
@@ -56,15 +55,7 @@ async def _grant(
     resource: str,
     action: str,
 ) -> None:
-    permission = Permission(
-        resource=resource,
-        action=action,
-        description=f"{resource}:{action}",
-    )
-    db_session.add(permission)
-    await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, resource, action, commit=True)
     db_session.expire(role, ["permissions"])
 
 

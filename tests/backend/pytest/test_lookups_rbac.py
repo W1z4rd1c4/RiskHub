@@ -8,14 +8,13 @@ from app.models import (
     ControlRiskLink,
     Department,
     KeyRiskIndicator,
-    Permission,
     Risk,
     Role,
-    RolePermission,
     User,
 )
 from app.models.risk import ControlEffectiveness
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest.mark.asyncio
@@ -30,12 +29,9 @@ async def test_lookups_risk_filters_requires_risks_read(
     await db_session.refresh(role)
 
     # Intentionally do NOT grant risks:read.
-    perm = Permission(resource="departments", action="read", description="Read departments")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "departments", "read", description="Read departments", commit=True
+    )
 
     user = User(
         name="No Risks Read User",

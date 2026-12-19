@@ -17,7 +17,6 @@ from app.models import (
     GovernedMutationImpactLock,
     GovernedMutationProposal,
     OrphanedItem,
-    Permission,
     Process,
     ProcessAssetLink,
     Role,
@@ -31,6 +30,7 @@ from app.services._governed_mutations.asset_identity import (
     valid_asset_governed_envelope,
 )
 from app.services._orphaned_items import flag_orphaned_items
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 async def _accountability_scenario(
@@ -82,18 +82,14 @@ async def _users_write_only_operator(
         name="delegated_orphan_operator",
         display_name="Delegated orphan operator",
     )
-    permission = Permission(
-        resource="users",
-        action="write",
-        description="Operate delegated governance workflows",
-    )
-    db.add_all([role, permission])
+    db.add(role)
     await db.flush()
-    db.add(
-        RolePermission(
-            role_id=role.id,
-            permission_id=permission.id,
-        )
+    await grant_role_permission(
+        db,
+        role,
+        "users",
+        "write",
+        description="Operate delegated governance workflows",
     )
     operator = User(
         name="Delegated orphan operator",

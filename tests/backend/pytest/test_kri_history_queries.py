@@ -94,7 +94,9 @@ async def test_due_soon_kri_period_row_preserves_shape(
         "frequency": KRIFrequency.monthly.value,
         "period_end": "2025-01-31",
         "due_date": "2025-02-15",
-        "days_until_due": 3,
+        # C-A3-03: days_until_due aligns with due_date (2025-02-15 - 2025-01-28 = 18),
+        # matching days_overdue = (today - due_date).days rather than period_end.
+        "days_until_due": 18,
         "reporting_owner_id": test_user_cro.id,
         "reporting_owner_name": test_user_cro.name,
         "risk_id": test_risk.id,

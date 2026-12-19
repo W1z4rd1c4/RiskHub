@@ -17,8 +17,17 @@ from app.core.audit.risk import risk_display_name
 from app.core.audit.types import AuditLogActivity
 from app.core.audit.vendor import vendor_link_created, vendor_link_deleted
 from app.core.datetime_utils import utc_now
-from app.core.exceptions import ConflictError
-from app.core.permissions import can_read_control_id, can_read_kri_id, can_read_risk_id
+from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError
+from app.core.permissions import (
+    can_read_control_id,
+    can_read_kri_id,
+    can_read_risk_id,
+    can_read_vendor,
+    is_vendor_owner,
+    visible_control_ids,
+    visible_kri_ids,
+    visible_risk_ids,
+)
 from app.models import (
     Control,
     KeyRiskIndicator,
@@ -31,6 +40,7 @@ from app.models import (
 )
 from app.schemas.control import ControlStatusEnum as ControlReadStatusEnum
 from app.schemas.vendor_links import LinkedControlRead, LinkedKRIRead, LinkedRiskRead
+from app.services._authorization_capabilities import has_capability, require_capability
 from app.services._monitoring_response import (
     load_monitoring_response_context,
     serialize_control_brief_for_link,
@@ -205,11 +215,16 @@ async def list_vendor_linked_risks(
         .options(selectinload(VendorRiskLink.risk).selectinload(Risk.department))
         .where(VendorRiskLink.vendor_id == vendor_id)
     )
-    links = result.scalars().all()
+    links = list(result.scalars().all())
+    readable_risk_ids = await visible_risk_ids(
+        db,
+        current_user,
+        (link.risk.id for link in links if link.risk is not None),
+    )
 
     visible: list[LinkedRiskRead] = []
     for link in links:
-        if link.risk and await _can_read_risk(db, current_user, link.risk.id):
+        if link.risk and link.risk.id in readable_risk_ids:
             risk = link.risk
             visible.append(
                 LinkedRiskRead(
@@ -247,13 +262,18 @@ async def list_vendor_linked_controls(
         )
         .where(VendorControlLink.vendor_id == vendor_id)
     )
-    links = result.scalars().all()
+    links = list(result.scalars().all())
+    readable_control_ids = await visible_control_ids(
+        db,
+        current_user,
+        (link.control.id for link in links if link.control is not None),
+    )
     now = utc_now()
     context = await load_monitoring_response_context(db, now=now, today=now.astimezone(UTC).date())
 
     visible: list[LinkedControlRead] = []
     for link in links:
-        if link.control and await _can_read_control(db, current_user, link.control):
+        if link.control and link.control.id in readable_control_ids:
             control = link.control
             control_brief = serialize_control_brief_for_link(control, context)
             visible.append(
@@ -293,14 +313,19 @@ async def list_vendor_linked_kris(
         )
         .where(VendorKRILink.vendor_id == vendor_id)
     )
-    links = result.scalars().all()
+    links = list(result.scalars().all())
+    readable_kri_ids = await visible_kri_ids(
+        db,
+        current_user,
+        (link.kri.id for link in links if link.kri is not None),
+    )
     now = utc_now()
     context = await load_monitoring_response_context(db, now=now, today=now.astimezone(UTC).date())
 
     visible: list[LinkedKRIRead] = []
     for link in links:
         kri = link.kri
-        if kri is None or not await _can_read_kri(db, current_user, kri.id):
+        if kri is None or kri.id not in readable_kri_ids:
             continue
         brief = serialize_kri_response(kri, context)
         visible.append(
@@ -507,6 +532,31 @@ async def unlink_vendor_target(
         raise
 
 
+async def _prepare_archived_vendor_unlink_mutation(
+    db: AsyncSession,
+    *,
+    vendor: Vendor,
+    current_user: User,
+    kind: VendorLinkKind,
+    entity_id: int,
+) -> tuple[VendorLinkTarget, Vendor, str]:
+    target = vendor_link_target(kind)
+    require_capability(current_user, "vendors", "read")
+    require_capability(current_user, target.entity_permission, "read")
+    if not can_read_vendor(vendor, current_user):
+        raise NotFoundError("Vendor not found")
+    if not (has_capability(current_user, "vendors", "write") or is_vendor_owner(vendor, current_user)):
+        raise AuthorizationError("Permission denied: vendors:write")
+    entity_name = await visible_vendor_link_target_label(
+        db,
+        current_user=current_user,
+        target=target,
+        entity_id=entity_id,
+        require_live=False,
+    )
+    return target, vendor, entity_name
+
+
 async def unlink_vendor_target_no_commit(
     db: AsyncSession,
     *,
@@ -516,14 +566,34 @@ async def unlink_vendor_target_no_commit(
     kind: VendorLinkKind,
     entity_id: int,
     log_activity_func: AuditLogActivity = log_activity,
+    allow_archived_vendor: bool = False,
 ) -> None:
-    target, vendor, entity_name = await _prepare_vendor_link_mutation(
-        db,
-        vendor_id=vendor_id,
-        current_user=current_user,
-        kind=kind,
-        entity_id=entity_id,
-    )
+    if allow_archived_vendor:
+        archived_candidate = (await db.execute(select(Vendor).where(Vendor.id == vendor_id))).scalar_one_or_none()
+        if archived_candidate is not None and archived_candidate.is_archived:
+            target, vendor, entity_name = await _prepare_archived_vendor_unlink_mutation(
+                db,
+                vendor=archived_candidate,
+                current_user=current_user,
+                kind=kind,
+                entity_id=entity_id,
+            )
+        else:
+            target, vendor, entity_name = await _prepare_vendor_link_mutation(
+                db,
+                vendor_id=vendor_id,
+                current_user=current_user,
+                kind=kind,
+                entity_id=entity_id,
+            )
+    else:
+        target, vendor, entity_name = await _prepare_vendor_link_mutation(
+            db,
+            vendor_id=vendor_id,
+            current_user=current_user,
+            kind=kind,
+            entity_id=entity_id,
+        )
     await _unlink_vendor_target_prepared_no_commit(
         db,
         vendor_id=vendor_id,

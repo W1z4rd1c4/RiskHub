@@ -17,11 +17,9 @@ from app.models import (
     GlobalConfig,
     Issue,
     KeyRiskIndicator,
-    Permission,
     Process,
     Risk,
     Role,
-    RolePermission,
     User,
     Vendor,
 )
@@ -30,6 +28,7 @@ from app.models.issue import IssueStatus
 from app.models.risk import RiskStatus as RiskStatusEnum
 from app.models.role import RoleType
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest.mark.asyncio
@@ -37,16 +36,12 @@ async def test_unassigned_global_cro_explicit_department_roster_matches_overview
     client: AsyncClient,
     db_session: AsyncSession,
 ):
-    department_read = Permission(resource="departments", action="read")
-    users_read = Permission(resource="users", action="read")
     cro_role = Role(name=RoleType.CRO, display_name="CRO")
     employee_role = Role(name=RoleType.EMPLOYEE, display_name="Employee")
     admin_role = Role(name=RoleType.ADMIN, display_name="Platform Admin")
     department = Department(name="Explicit Roster Target", code="EXPLICIT-ROSTER")
     db_session.add_all(
         [
-            department_read,
-            users_read,
             cro_role,
             employee_role,
             admin_role,
@@ -54,12 +49,8 @@ async def test_unassigned_global_cro_explicit_department_roster_matches_overview
         ]
     )
     await db_session.flush()
-    db_session.add_all(
-        [
-            RolePermission(role_id=cro_role.id, permission_id=department_read.id),
-            RolePermission(role_id=cro_role.id, permission_id=users_read.id),
-        ]
-    )
+    await grant_role_permission(db_session, cro_role, "departments", "read")
+    await grant_role_permission(db_session, cro_role, "users", "read")
     caller = User(
         name="Unassigned Global CRO",
         email="unassigned-global-cro@test.com",
@@ -122,8 +113,6 @@ async def test_department_overview_user_count_matches_department_head_access_ros
     client: AsyncClient,
     db_session: AsyncSession,
 ):
-    department_read = Permission(resource="departments", action="read")
-    users_read = Permission(resource="users", action="read")
     department_head_role = Role(
         name=RoleType.DEPARTMENT_HEAD,
         display_name="Department Head",
@@ -135,8 +124,6 @@ async def test_department_overview_user_count_matches_department_head_access_ros
     cro_department = Department(name="CRO Department", code="CRO-ROSTER")
     db_session.add_all(
         [
-            department_read,
-            users_read,
             department_head_role,
             employee_role,
             admin_role,
@@ -146,18 +133,11 @@ async def test_department_overview_user_count_matches_department_head_access_ros
         ]
     )
     await db_session.flush()
-    db_session.add_all(
-        [
-            RolePermission(
-                role_id=department_head_role.id,
-                permission_id=department_read.id,
-            ),
-            RolePermission(role_id=admin_role.id, permission_id=department_read.id),
-            RolePermission(role_id=admin_role.id, permission_id=users_read.id),
-            RolePermission(role_id=cro_role.id, permission_id=department_read.id),
-            RolePermission(role_id=cro_role.id, permission_id=users_read.id),
-        ]
-    )
+    await grant_role_permission(db_session, department_head_role, "departments", "read")
+    await grant_role_permission(db_session, admin_role, "departments", "read")
+    await grant_role_permission(db_session, admin_role, "users", "read")
+    await grant_role_permission(db_session, cro_role, "departments", "read")
+    await grant_role_permission(db_session, cro_role, "users", "read")
     await db_session.flush()
 
     caller = User(
@@ -249,18 +229,15 @@ async def test_department_overview_does_not_publish_domain_counts_to_departments
     db_session: AsyncSession,
     test_department: Department,
 ):
-    department_read = Permission(
-        resource="departments",
-        action="read",
-        description="Read Departments only",
-    )
     role = Role(
         name="department_overview_without_domain_reads",
         display_name="Department Overview without domain reads",
     )
-    db_session.add_all([department_read, role])
+    db_session.add(role)
     await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=department_read.id))
+    await grant_role_permission(
+        db_session, role, "departments", "read", description="Read Departments only"
+    )
     await db_session.flush()
     caller = User(
         name="Department Overview Reader",
@@ -366,8 +343,6 @@ async def test_department_overview_partial_permissions_count_only_canonical_visi
     client: AsyncClient,
     db_session: AsyncSession,
 ):
-    department_read = Permission(resource="departments", action="read")
-    asset_read = Permission(resource="assets", action="read")
     role = Role(
         name=RoleType.DEPARTMENT_HEAD,
         display_name="Department Head",
@@ -377,14 +352,10 @@ async def test_department_overview_partial_permissions_count_only_canonical_visi
         code="INACTIVE-COUNT-SCOPE",
         is_active=False,
     )
-    db_session.add_all([department_read, asset_read, role, department])
+    db_session.add_all([role, department])
     await db_session.flush()
-    db_session.add_all(
-        [
-            RolePermission(role_id=role.id, permission_id=department_read.id),
-            RolePermission(role_id=role.id, permission_id=asset_read.id),
-        ]
-    )
+    await grant_role_permission(db_session, role, "departments", "read")
+    await grant_role_permission(db_session, role, "assets", "read")
     caller = User(
         name="Inactive Department Head",
         email="inactive-department-head@test.com",

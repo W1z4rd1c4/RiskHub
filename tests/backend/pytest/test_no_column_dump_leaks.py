@@ -2,19 +2,14 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Department, Permission, Role, RolePermission, User, Vendor
+from app.models import Department, Role, User, Vendor
 from app.schemas.risk import RiskSummary
 from app.schemas.vendor import VendorRead
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 async def _grant(db_session: AsyncSession, role: Role, resource: str, action: str) -> None:
-    perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, resource, action, commit=True)
     db_session.expire(role, ["permissions"])
 
 

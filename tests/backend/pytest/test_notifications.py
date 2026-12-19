@@ -14,12 +14,10 @@ from app.models import (
     Department,
     Issue,
     Notification,
-    Permission,
     Process,
     Risk,
     RiskQuestionnaire,
     Role,
-    RolePermission,
     User,
 )
 from app.models.approval_request import (
@@ -36,6 +34,7 @@ from app.services._governed_mutations.process_identity import (
 )
 from app.services.kri_deadline_service import KRIDeadlineService
 from app.services.notification_service import NotificationService
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest.mark.asyncio
@@ -336,11 +335,7 @@ async def _create_issue_for_notifications(
 
 
 async def _grant_issues_read(db_session: AsyncSession, role: Role) -> None:
-    permission = Permission(resource="issues", action="read", description="Read issues")
-    db_session.add(permission)
-    await db_session.flush()
-    db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
-    await db_session.commit()
+    await grant_role_permission(db_session, role, "issues", "read", description="Read issues", commit=True)
     db_session.expire(role, ["permissions"])
 
 
@@ -962,18 +957,14 @@ async def test_governed_process_notification_inbox_uses_fixed_resolver_policy(
         display_name="Excluded Notification Approver",
         description="Global approval writer outside fixed Process roles",
     )
-    approval_permission = Permission(
-        resource="approvals",
-        action="write",
-        description="Resolve approvals",
-    )
-    db_session.add_all([hidden_department, excluded_role, approval_permission])
+    db_session.add_all([hidden_department, excluded_role])
     await db_session.flush()
-    db_session.add(
-        RolePermission(
-            role_id=excluded_role.id,
-            permission_id=approval_permission.id,
-        )
+    await grant_role_permission(
+        db_session,
+        excluded_role,
+        "approvals",
+        "write",
+        description="Resolve approvals",
     )
     excluded_user = User(
         name="Excluded Notification Approver",

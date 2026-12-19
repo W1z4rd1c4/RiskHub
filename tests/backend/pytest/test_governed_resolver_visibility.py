@@ -27,6 +27,7 @@ from app.models import (
 )
 from app.models.notification import NotificationType
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import get_or_create_permission
 
 FAMILIES = ("process", "process_extended", "asset", "vendor", "threat")
 
@@ -674,14 +675,15 @@ async def test_asset_vendor_link_visibility_uses_both_actual_policies(
         replaceability="not_substitutable",
     )
     # Ordinary resource read permission is separate from governed diff access.
-    permission = Permission(resource="assets", action="read", description="Read Assets")
-    db_session.add(permission)
-    await db_session.flush()
+    permission = await get_or_create_permission(
+        db_session, resource="assets", action="read", description="Read Assets"
+    )
     for user in (test_user_cro, test_user_risk_manager):
-        role_permission = RolePermission(role_id=user.role_id, permission_id=permission.id)
-        role_permission.permission = permission
-        db_session.add(role_permission)
-        user.role.permissions.append(role_permission)
+        if not any(rp.permission_id == permission.id for rp in user.role.permissions):
+            role_permission = RolePermission(role_id=user.role_id, permission_id=permission.id)
+            role_permission.permission = permission
+            db_session.add(role_permission)
+            user.role.permissions.append(role_permission)
     db_session.add_all([*policies, outsider, asset, vendor])
     await db_session.commit()
     async with client_factory(user=test_user_cro) as requester:

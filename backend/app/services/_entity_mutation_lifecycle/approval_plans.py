@@ -55,7 +55,9 @@ def build_pending_changes(target: object, update_data: dict[str, Any]) -> dict[s
 
 
 async def first_high_risk_linked_risk(db: AsyncSession, control_id: int) -> tuple[bool, Risk | None]:
-    result = await db.execute(select(Risk).join(ControlRiskLink).where(ControlRiskLink.control_id == control_id))
+    result = await db.execute(
+        select(Risk).join(ControlRiskLink).where(ControlRiskLink.control_id == control_id, Risk.live())
+    )
     for risk in result.scalars():
         if await is_high_risk_for_approval_async(risk, db):
             return True, risk
@@ -92,7 +94,11 @@ async def create_risk_edit_approval_if_required(
             default_roles=list(APPROVER_ROLES),
         )
         if not scenario_policy.requires_approval:
-            return None
+            if not has_sensitive:
+                return None
+            # Priority-risk scenario is disabled, but sensitive-field governance still applies.
+            scenario_policy = None
+            is_priority_risk_edit = False
 
     existing = await db.execute(
         select(ApprovalRequest).where(
@@ -215,7 +221,7 @@ async def create_control_edit_approval_if_required(
     if existing.scalar_one_or_none():
         raise ValidationError("Edit request already pending for this control")
 
-    primary_approver_id = await get_primary_approver_for_control(db, control.id)
+    primary_approver_id = await get_primary_approver_for_control(db, control.id, requester_id=current_user.id)
     if primary_approver_id == current_user.id:
         primary_approver_id = None
 

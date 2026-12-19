@@ -13,15 +13,14 @@ from app.models import (
     ControlRiskLink,
     Department,
     KeyRiskIndicator,
-    Permission,
     Risk,
     Role,
-    RolePermission,
     User,
 )
 from app.models.control import ControlStatus
 from app.models.risk import RiskStatus
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 def _uniq(prefix: str) -> str:
@@ -78,19 +77,8 @@ async def _create_role_with_permissions(
     await db_session.commit()
     await db_session.refresh(role)
 
-    permission_rows: list[Permission] = []
     for resource, action in permissions:
-        permission = Permission(
-            resource=resource,
-            action=action,
-            description=f"{resource}:{action}",
-        )
-        db_session.add(permission)
-        permission_rows.append(permission)
-    await db_session.commit()
-
-    for permission in permission_rows:
-        db_session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+        await grant_role_permission(db_session, role, resource, action)
     await db_session.commit()
     await db_session.refresh(role)
     return role

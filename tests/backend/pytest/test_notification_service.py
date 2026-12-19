@@ -20,13 +20,14 @@ from app.models import (
 )
 from app.models.notification import Notification, NotificationType
 from app.models.risk import RiskStatus
-from app.models.role import Permission, Role, RolePermission
+from app.models.role import Role, RolePermission
 from app.models.user import AccessScope
 from app.services._governed_mutations.process_identity import (
     new_governed_process_proposal,
 )
 from app.services.notification_creation_helpers import find_existing_notification, notification_type_is_enabled
 from app.services.notification_service import ExpectedNotificationDeliveryError, NotificationService
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 # Production runs on Postgres. The Postgres case of a dual-dialect test is selected by the
 # CI Postgres lane (`-m postgres`); the SQLite lane deselects it.
@@ -328,12 +329,9 @@ async def test_notify_approvers_filters_recipients_without_risk_visibility(
     db_session.add(role)
     await db_session.commit()
 
-    perm = Permission(resource="approvals", action="write", description="Approvals write")
-    db_session.add(perm)
-    await db_session.commit()
-    await db_session.refresh(perm)
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "approvals", "write", description="Approvals write", commit=True
+    )
 
     user = User(
         name="Approver No Risk Read",

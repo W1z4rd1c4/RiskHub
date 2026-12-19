@@ -29,6 +29,7 @@ from app.models.key_risk_indicator import KRIFrequency
 from app.models.risk import RiskStatus
 from app.services._riskhub_config.approval_scenario_roles import APPROVER_ROLES, set_approval_scenario_roles
 from app.services._vendor_links import kri_bridge
+from tests.backend.pytest._permission_test_support import grant_role_permission
 from tests.backend.pytest.factories import create_test_kri, create_test_risk, create_test_vendor
 
 
@@ -620,19 +621,15 @@ async def test_kri_restore_rejects_not_archived(auth_client: AsyncClient, test_k
 @pytest_asyncio.fixture
 async def test_role_no_write(db_session):
     """Create a role with only risks:read (no write/delete)."""
-    from app.models import Permission, RolePermission
     from app.models import Role as RoleModel
 
     role = RoleModel(name="readonly", display_name="Read Only", description="Read only role")
     db_session.add(role)
     await db_session.commit()
 
-    perm = Permission(resource="risks", action="read", description="Read risks only")
-    db_session.add(perm)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "risks", "read", description="Read risks only", commit=True
+    )
 
     return role
 

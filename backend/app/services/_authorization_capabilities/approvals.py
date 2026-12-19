@@ -44,12 +44,17 @@ def approval_capabilities(
     is_pending = approval.status in PENDING_APPROVAL_STATUSES
     scenario_match = tier.scenario_match
     privileged_scenario_match = tier.privileged_scenario_match
+    effective_privileged = (
+        is_privileged
+        if privileged_scenario_match is None
+        else bool(is_privileged and privileged_scenario_match is True)
+    )
     if scenario_match is None:
         can_approve = not is_requester and (
             (approval.status == ApprovalStatus.PENDING and (is_primary_approver or is_privileged))
             or (approval.status == ApprovalStatus.PENDING_PRIVILEGED and is_privileged)
         )
-        can_reject = bool(is_pending and is_privileged)
+        can_reject = bool(is_pending and not is_requester and is_privileged)
     else:
         can_approve = not is_requester and (
             (approval.status == ApprovalStatus.PENDING and scenario_match)
@@ -79,7 +84,7 @@ def approval_capabilities(
     would_apply_side_effects_on_approve = bool(
         can_approve
         and (
-            is_privileged
+            effective_privileged
             or (
                 approval.status == ApprovalStatus.PENDING
                 and is_first_stage_approver

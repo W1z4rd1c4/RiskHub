@@ -1,5 +1,24 @@
 # Authorization Capability Contract
 
+On 2026-12-19, Wave 2 domain-workflow and persistence remediation tightened approval
+authorization, workflow invariants, and visibility queries: `assert_can_approve` and
+`approval_capabilities` require `privileged_scenario_match` when `scenario_approver_roles`
+is configured so primary `risk_owner` approvals escalate to `PENDING_PRIVILEGED` for CRO
+instead of finalizing directly; `assert_can_reject` and `approval_capabilities` block
+requester self-rejection even when `scenario_approver_roles` is null; disabling
+`risk_edit_priority` no longer bypasses sensitive-field approval on priority Risks;
+legacy edit/delete approval executors auto-reject archived targets without mutating
+archive attribution; KRI generic edit approvals re-validate `lower_limit < upper_limit`,
+evaluate vendor assignment against the requester, and reject archived vendors at intake;
+KRI delete intake computes priority/high-risk privileged requirements consistently and
+approval helpers filter live Risks and active Users; notification and approval role
+visibility predicates escape SQL `LIKE` wildcards (`_`, `%`, `\`) and hide expired
+notifications; snapshot metrics exclude archived Controls/KRIs and include ICT
+entities in department scope; `get_orphan_stats` scopes Threat counts to 0 for
+department-scoped callers; and database partial unique / unique / check constraints
+enforce singleton global snapshots, null-role pending orphans, active approved issue
+exceptions, permission uniqueness, and valid KRI/Control bounds.
+
 On 2026-12-18, Wave 1 security and authorization remediation tightened authentication,
 session, RBAC, row-level visibility, separation-of-duties, and middleware controls:
 native invitation endpoints authorize enrolled Platform Administrators before target

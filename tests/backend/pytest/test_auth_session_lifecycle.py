@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.core.datetime_utils import utc_now
 from app.db.session import create_engine
 from app.main import create_app
-from app.models import User
+from app.models import Role, User
 
 
 class _UserResult:
@@ -70,12 +70,14 @@ async def test_statement_echo_override_is_scoped_to_canonical_e2e_runtime(
 
 @pytest.mark.asyncio
 async def test_stale_last_active_write_releases_the_auth_transaction(monkeypatch: pytest.MonkeyPatch) -> None:
+    role = Role(id=1, name="employee", display_name="Employee", is_active=True)
     user = User(
         id=7,
         email="active@example.com",
         hashed_password="hash",
         name="Active User",
-        role_id=1,
+        role_id=role.id,
+        role=role,
         is_active=True,
         token_version=0,
         last_active_at=utc_now() - timedelta(minutes=2),

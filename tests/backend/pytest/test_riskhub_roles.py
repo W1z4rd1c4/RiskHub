@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.role import Permission, Role, RolePermission, RoleType
+from tests.backend.pytest._permission_test_support import get_or_create_permission
 
 
 @pytest.mark.asyncio
@@ -245,16 +246,11 @@ async def test_create_role_with_valid_permissions(
     db_session: AsyncSession,
 ):
     """Test that creating a role with valid non-restricted permission IDs succeeds."""
-    from app.models.role import Permission
-
     business_perms = [
-        Permission(resource="risks", action="read", description="Read risks"),
-        Permission(resource="controls", action="read", description="Read controls"),
+        await get_or_create_permission(db_session, resource="risks", action="read", description="Read risks"),
+        await get_or_create_permission(db_session, resource="controls", action="read", description="Read controls"),
     ]
-    db_session.add_all(business_perms)
     await db_session.commit()
-    for perm in business_perms:
-        await db_session.refresh(perm)
 
     perm_ids = [p.id for p in business_perms]
     data = {"name": "valid_perms", "display_name": "Valid Perms Role", "permission_ids": perm_ids}

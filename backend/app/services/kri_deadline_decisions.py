@@ -56,7 +56,9 @@ def build_kri_reporting_notification_plan(
 
     days_overdue = (today - due).days
     overdue_weeks = days_overdue // 7
-    if overdue_weeks <= 0 or overdue_weeks % config["overdue_reminder_weeks"] != 0:
+    raw_interval = config.get("overdue_reminder_weeks", 1)
+    interval_weeks = max(1, int(1 if raw_interval is None else raw_interval))
+    if overdue_weeks <= 0 or overdue_weeks % interval_weeks != 0:
         return None
 
     return KriDeadlineNotificationPlan(

@@ -302,9 +302,11 @@ export function useResolveOrphanWorkflow({
         }) && staleTarget.canSubmit
         : false;
 
+    const isKriReportingOwnerOrphan = orphan?.item_type === 'kri' && !requirements?.requiresRisk;
+
     function handleSelectUser(user: OrphanUserOption) {
         setSelectedUserId(user.id);
-        if (orphan?.item_type !== 'vendor') {
+        if (orphan?.item_type !== 'vendor' && !isKriReportingOwnerOrphan) {
             setSelectedDepartmentId((current) => (
                 orphan?.item_type === 'process' || orphan?.item_type === 'asset' ? current ?? user.department_id : user.department_id
             ));
@@ -331,10 +333,12 @@ export function useResolveOrphanWorkflow({
         try {
             const request: ResolveOrphanRequest = {
                 new_owner_id: selectedUserId || undefined,
-                department_id: orphan.item_type === 'threat' || orphan.item_type === 'vendor'
+                department_id: orphan.item_type === 'threat'
+                    || orphan.item_type === 'vendor'
+                    || isKriReportingOwnerOrphan
                     ? undefined
                     : selectedDepartmentId || undefined,
-                target_risk_id: selectedRiskId || undefined,
+                target_risk_id: isKriReportingOwnerOrphan ? undefined : selectedRiskId || undefined,
             };
             if (requestReasonRequired) {
                 Object.assign(request, reasonField(requestReason));

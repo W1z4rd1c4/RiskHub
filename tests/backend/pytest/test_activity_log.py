@@ -22,7 +22,6 @@ from app.models import (
     ActivityLog,
     ApprovalScenario,
     Department,
-    Permission,
     Risk,
     Role,
     RolePermission,
@@ -31,6 +30,7 @@ from app.models import (
 from app.models.activity_log import ActivityAction, ActivityEntityType
 from app.models.user import AccessScope
 from app.services._entity_mutation_lifecycle.archive_plans import archive_risk_detail
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 
 @pytest.mark.asyncio
@@ -1261,11 +1261,9 @@ async def test_activity_log_department_scoping(db_session, client_factory):
     role = Role(name="dept_head", display_name="Dept Head", description="Dept Head")
     db_session.add(role)
     await db_session.commit()
-    perm = Permission(resource="activity_log", action="read", description="Read activity log")
-    db_session.add(perm)
-    await db_session.commit()
-    db_session.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, role, "activity_log", "read", description="Read activity log", commit=True
+    )
 
     scoped_user = User(
         name="Dept User",

@@ -33,6 +33,7 @@ from app.models.user import AccessScope
 from app.services._kri_history.periods import latest_closed_period_for_date
 from app.services._kri_history.service import KRIHistoryService
 from app.services._riskhub_config.approval_scenario_roles import APPROVER_ROLES, set_approval_scenario_roles
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 pytest_plugins = ("tests.backend.pytest.kri_history_api_support",)
 
@@ -527,19 +528,16 @@ async def test_non_privileged_value_submission_returns_202(
 ):
     """Test POST /kris/{id}/values by non-privileged user returns 202 with approval."""
     import app.services._kri_history.clock as kri_clock
-    from app.models import Department, Permission, RolePermission, User
+    from app.models import Department, User
 
     # Pin the submission date; the queued period_end expectation is derived from
     # it below via the period SSOT, so this test cannot rot with the calendar.
     submission_date = date(2026, 5, 10)
     monkeypatch.setattr(kri_clock, "today", lambda: submission_date)
 
-    kri_submit = Permission(resource="kri", action="submit", description="Submit KRI values")
-    db_session.add(kri_submit)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=test_role_employee.id, permission_id=kri_submit.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, test_role_employee, "kri", "submit", description="Submit KRI values", commit=True
+    )
 
     # Create a non-privileged user
     dept = Department(name="Test Dept", code="TEST-DEPT")
@@ -836,17 +834,15 @@ async def test_non_privileged_value_submission_uses_kri_history_clock(
 ):
     """Latest closed period for non-privileged submissions should be driven by the injectable KRI clock."""
     import app.services._kri_history.clock as kri_clock
-    from app.models import Department, Permission, Risk, RolePermission, User
+    from app.models import Department, Risk, User
     from app.models.risk import RiskStatus
     from app.models.user import AccessScope
 
     monkeypatch.setattr(kri_clock, "today", lambda: date(2026, 4, 10))
 
-    kri_submit = Permission(resource="kri", action="submit", description="Submit KRI values")
-    db_session.add(kri_submit)
-    await db_session.commit()
-    db_session.add(RolePermission(role_id=test_role_employee.id, permission_id=kri_submit.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, test_role_employee, "kri", "submit", description="Submit KRI values", commit=True
+    )
 
     dept = Department(name="Clock Dept", code="CLOCK", is_active=True)
     db_session.add(dept)
@@ -916,14 +912,11 @@ async def test_non_privileged_cannot_specify_period_end(
     test_role_employee,
 ):
     """Test non-privileged users cannot specify custom period_end."""
-    from app.models import Department, Permission, RolePermission, User
+    from app.models import Department, User
 
-    kri_submit = Permission(resource="kri", action="submit", description="Submit KRI values")
-    db_session.add(kri_submit)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=test_role_employee.id, permission_id=kri_submit.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, test_role_employee, "kri", "submit", description="Submit KRI values", commit=True
+    )
 
     # Create a non-privileged user
     dept = Department(name="Test Dept 2", code="TEST-DEPT-2")

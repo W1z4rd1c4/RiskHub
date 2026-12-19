@@ -22,6 +22,7 @@ from .transitions import (
     _ensure_remediation_transition,
     _get_or_init_remediation,
     _normalized_note,
+    _reopening_updates,
     is_remediation_complete,
     status_value,
 )
@@ -88,12 +89,15 @@ async def update_progress(
         _conflict(f"Issue must be in progress to update remediation (current={issue.status})")
 
     remediation_updates: dict[str, object] = {}
-    target_status = status_value(remediation_status)
+    target_status = status_value(remediation_status) if remediation_status is not None else None
+    current_remediation_status = status_value(remediation.status)
     if progress_percent is not None:
         if progress_percent < 0 or progress_percent > 100:
             raise ValidationError("progress_percent must be between 0 and 100")
         remediation_updates["progress_percent"] = progress_percent
-    if progress_percent == 100 and target_status in {
+
+    effective_progress = progress_percent if progress_percent is not None else int(remediation.progress_percent or 0)
+    if effective_progress == 100 and target_status in {
         IssueRemediationStatus.active.value,
         IssueRemediationStatus.blocked.value,
     }:
@@ -105,15 +109,29 @@ async def update_progress(
     ):
         _conflict("Completed remediation requires 100% progress")
 
-    if remediation_status is not None:
+    if target_status is not None:
         reactivating_ready_issue = (
             status_value(issue.status) == IssueStatus.ready_for_validation.value
-            and status_value(remediation.status) == IssueRemediationStatus.completed.value
+            and current_remediation_status == IssueRemediationStatus.completed.value
             and target_status in {IssueRemediationStatus.active.value, IssueRemediationStatus.blocked.value}
         )
         if not reactivating_ready_issue:
-            _ensure_remediation_transition(remediation.status, remediation_status)
-        remediation_updates["status"] = target_status
+            _ensure_remediation_transition(remediation.status, target_status)
+        if (
+            current_remediation_status == IssueRemediationStatus.completed.value
+            and target_status != IssueRemediationStatus.completed.value
+        ):
+            remediation_updates.update(_reopening_updates(remediation, target_status=target_status))
+        else:
+            remediation_updates["status"] = target_status
+    elif (
+        current_remediation_status == IssueRemediationStatus.completed.value
+        and progress_percent is not None
+        and progress_percent < 100
+    ):
+        remediation_updates.update(
+            _reopening_updates(remediation, target_status=IssueRemediationStatus.active.value)
+        )
     if blocker_reason is not None:
         remediation_updates["blocker_reason"] = _normalized_note(blocker_reason)
     if completion_notes is not None:

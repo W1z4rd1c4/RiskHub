@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from enum import Enum
 from typing import Any
 
 from sqlalchemy import String, asc, case, desc, false, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.datetime_utils import coerce_utc
 from app.core.exceptions import ValidationError
 from app.core.permissions import (
     get_user_department_ids,
@@ -266,12 +270,16 @@ def vendor_criteria_from_filters(
     return replace(criteria, group_by=group)
 
 
+_ALL_VENDOR_LINK_DOMAINS = frozenset(("assets", "processes", "risks", "controls", "kris"))
+
+
 async def _load_visible_vendor_link_context(
     db: AsyncSession,
     *,
     current_user: User,
     vendor_ids: set[int],
     check_permission_fn=check_permission,
+    domains: Collection[str] | None = None,
 ) -> VendorLinkContext:
     """Load only linked-register identities the caller may independently read."""
     processes: dict[int, set[int]] = defaultdict(set)
@@ -303,7 +311,9 @@ async def _load_visible_vendor_link_context(
     if not vendor_ids or not check_permission_fn(current_user, "vendors", "read"):
         return empty
 
-    if check_permission_fn(current_user, "assets", "read"):
+    active_domains = _ALL_VENDOR_LINK_DOMAINS if domains is None else frozenset(domains)
+
+    if "assets" in active_domains and check_permission_fn(current_user, "assets", "read"):
         asset_query = (
             select(AssetVendorLink.vendor_id, Asset.id, Asset.name)
             .join(Asset, Asset.id == AssetVendorLink.asset_id)
@@ -316,7 +326,7 @@ async def _load_visible_vendor_link_context(
             assets[vendor_id].add(asset_id)
             asset_labels[asset_id] = label
 
-    if check_permission_fn(current_user, "processes", "read"):
+    if "processes" in active_domains and check_permission_fn(current_user, "processes", "read"):
         direct_query = (
             select(ProcessVendorLink.vendor_id, Process.id, Process.f_code, Process.l1_process)
             .join(Process, Process.id == ProcessVendorLink.process_id)
@@ -346,7 +356,7 @@ async def _load_visible_vendor_link_context(
             processes[vendor_id].add(process_id)
             process_labels[process_id] = f"{code}: {name}"
 
-    if check_permission_fn(current_user, "risks", "read"):
+    if "risks" in active_domains and check_permission_fn(current_user, "risks", "read"):
         risk_rows = (
             await db.execute(
                 select(VendorRiskLink.vendor_id, Risk.id, Risk.risk_id_code, Risk.name)
@@ -360,7 +370,7 @@ async def _load_visible_vendor_link_context(
                 risks[vendor_id].add(risk_id)
                 risk_labels[risk_id] = f"{code}: {name}"
 
-    if check_permission_fn(current_user, "controls", "read"):
+    if "controls" in active_domains and check_permission_fn(current_user, "controls", "read"):
         control_rows = (
             await db.execute(
                 select(VendorControlLink.vendor_id, Control.id, Control.name)
@@ -374,7 +384,7 @@ async def _load_visible_vendor_link_context(
                 controls[vendor_id].add(control_id)
                 control_labels[control_id] = name
 
-    if check_permission_fn(current_user, "risks", "read"):
+    if "kris" in active_domains and check_permission_fn(current_user, "risks", "read"):
         kri_rows = (
             await db.execute(
                 select(VendorKRILink.vendor_id, KeyRiskIndicator.id, KeyRiskIndicator.metric_name)
@@ -699,19 +709,16 @@ async def vendor_filter_lookups(
     limit: int,
 ) -> list[VendorLookupOption]:
     """Resolve remote Vendor filters without crossing the caller's list scope."""
-    vendor_query = apply_vendor_visibility_scope(select(Vendor), current_user).options(
-        selectinload(Vendor.department),
-        selectinload(Vendor.outsourcing_owner),
-    )
-    vendors = list((await db.execute(vendor_query)).scalars().unique().all())
-    vendor_ids = {vendor.id for vendor in vendors}
-    links = await _load_visible_vendor_link_context(
-        db,
-        current_user=current_user,
-        vendor_ids=vendor_ids,
-    )
+    valid_kinds = {"outsourcing-owners", "departments"} | _ALL_VENDOR_LINK_DOMAINS
+    if kind not in valid_kinds:
+        raise ValidationError("Invalid Vendor lookup kind")
+
     rows: list[tuple[int, str, str | None, int]] = []
     if kind == "outsourcing-owners":
+        vendor_query = apply_vendor_visibility_scope(select(Vendor), current_user).options(
+            selectinload(Vendor.outsourcing_owner),
+        )
+        vendors = list((await db.execute(vendor_query)).scalars().unique().all())
         counts = Counter(vendor.outsourcing_owner_user_id for vendor in vendors)
         rows = [
             (
@@ -724,6 +731,10 @@ async def vendor_filter_lookups(
             if vendor.outsourcing_owner
         ]
     elif kind == "departments":
+        vendor_query = apply_vendor_visibility_scope(select(Vendor), current_user).options(
+            selectinload(Vendor.department),
+        )
+        vendors = list((await db.execute(vendor_query)).scalars().unique().all())
         counts = Counter(vendor.department_id for vendor in vendors if vendor.department_id)
         rows = [
             (vendor.department_id, vendor.department.name, vendor.department.code, counts[vendor.department_id])
@@ -731,6 +742,14 @@ async def vendor_filter_lookups(
             if vendor.department_id and vendor.department
         ]
     else:
+        vendor_id_query = apply_vendor_visibility_scope(select(Vendor.id), current_user)
+        vendor_ids = set((await db.execute(vendor_id_query)).scalars().all())
+        links = await _load_visible_vendor_link_context(
+            db,
+            current_user=current_user,
+            vendor_ids=vendor_ids,
+            domains=(kind,),
+        )
         contexts = {
             "processes": (links.processes, links.process_labels),
             "assets": (links.assets, links.asset_labels),
@@ -738,8 +757,6 @@ async def vendor_filter_lookups(
             "controls": (links.controls, links.control_labels),
             "kris": (links.kris, links.kri_labels),
         }
-        if kind not in contexts:
-            raise ValidationError("Invalid Vendor lookup kind")
         memberships, labels = contexts[kind]
         counts = Counter(entity_id for vendor_id in vendor_ids for entity_id in memberships.get(vendor_id, set()))
         rows = [(entity_id, label, None, counts[entity_id]) for entity_id, label in labels.items()]
@@ -1269,6 +1286,7 @@ async def list_vendor_governance(
         check_permission_fn=check_permission_fn,
     )
     derived: dict[int, dict[str, Any]] = {}
+    graph = None
     if can_view_full_derivation and candidates:
         parameters = await load_ict_workbook_parameter_set(db)
         graph = await load_ict_register_graph(db, vendors=candidates)
@@ -1281,27 +1299,41 @@ async def list_vendor_governance(
     roi_vendor_ids: set[int] = set()
     sub_outsourcing_vendor_ids: set[int] = set()
     if can_view_contract_context and candidate_ids:
-        roi_vendor_ids = set(
-            (
-                await db.execute(
-                    select(VendorContract.vendor_id).where(
-                        VendorContract.vendor_id.in_(candidate_ids),
-                        archived_clause(VendorContract, archived=False),
-                        VendorContract.roi_scope == "Ano",
+        if graph is not None:
+            roi_vendor_ids = {
+                contract.vendor_id
+                for contract in graph.contracts
+                if contract.vendor_id in candidate_ids
+                and contract.roi_scope == "Ano"
+                and not contract.is_archived
+            }
+            sub_outsourcing_vendor_ids = {
+                entry.vendor_id
+                for entry in graph.sub_outsourcing
+                if entry.vendor_id in candidate_ids
+            }
+        else:
+            roi_vendor_ids = set(
+                (
+                    await db.execute(
+                        select(VendorContract.vendor_id).where(
+                            VendorContract.vendor_id.in_(candidate_ids),
+                            archived_clause(VendorContract, archived=False),
+                            VendorContract.roi_scope == "Ano",
+                        )
                     )
-                )
-            ).scalars()
-        )
-        sub_outsourcing_vendor_ids = set(
-            (
-                await db.execute(
-                    select(VendorSubOutsourcing.vendor_id).where(
-                        VendorSubOutsourcing.vendor_id.in_(candidate_ids),
-                        archived_clause(VendorSubOutsourcing, archived=False),
+                ).scalars()
+            )
+            sub_outsourcing_vendor_ids = set(
+                (
+                    await db.execute(
+                        select(VendorSubOutsourcing.vendor_id).where(
+                            VendorSubOutsourcing.vendor_id.in_(candidate_ids),
+                            archived_clause(VendorSubOutsourcing, archived=False),
+                        )
                     )
-                )
-            ).scalars()
-        )
+                ).scalars()
+            )
     matching_candidates = [
         vendor
         for vendor in candidates
@@ -1331,44 +1363,7 @@ async def list_vendor_governance(
         processes_allowed=can_view_process_context,
         allowed_department_ids=allowed_department_ids,
     )
-    base_query = apply_vendor_visibility_scope(
-        select(Vendor),
-        current_user,
-        department_id=criteria.department_id,
-    ).where(Vendor.id.in_(eligible_ids))
-    if scoped_department_ids is not None:
-        base_query = base_query.where(
-            Vendor.department_id.in_(scoped_department_ids) if scoped_department_ids else false()
-        )
     total = len(eligible_ids)
-    computed_sort_fields = {"department", "outsourcing_owner", "tier", "cif"}
-    if criteria.sort_by in computed_sort_fields:
-
-        def computed_value(vendor: Vendor) -> str:
-            if criteria.sort_by == "department":
-                return vendor.department.name if vendor.department else ""
-            if criteria.sort_by == "outsourcing_owner":
-                return vendor.outsourcing_owner.name if vendor.outsourcing_owner else ""
-            return str((derived.get(vendor.id) or {}).get(criteria.sort_by or "", ""))
-
-        sorted_for_order = sorted(
-            matching_candidates,
-            key=lambda vendor: (computed_value(vendor).casefold(), vendor.id),
-            reverse=criteria.sort_order == "desc",
-        )
-        order_column = case(
-            {vendor.id: index for index, vendor in enumerate(sorted_for_order)},
-            value=Vendor.id,
-            else_=len(sorted_for_order),
-        )
-        direction = asc
-    else:
-        order_column = vendor_order_column(criteria.sort_by)
-        direction = desc if criteria.sort_order == "desc" else asc
-    base_query = base_query.order_by(direction(order_column), direction(Vendor.id))
-
-    filtered_vendor_ids = base_query.with_only_columns(Vendor.id).order_by(None).subquery()
-    ordered_query = base_query.options(*query_options)
 
     async def serialize_vendors(vendors):
         items = await serialize_vendor_reads(
@@ -1386,6 +1381,94 @@ async def list_vendor_governance(
             else item
             for item in items
         ]
+
+    if criteria.sort_by is not None and criteria.sort_by not in _VALID_VENDOR_SORTS:
+        raise ValidationError("Invalid sort_by value")
+
+    computed_sort_fields = {"department", "outsourcing_owner", "tier", "cif"}
+    reverse_order = criteria.sort_order == "desc"
+
+    def _in_memory_sort_key(vendor: Vendor) -> tuple[Any, ...]:
+        sort_by_value = criteria.sort_by or "name"
+        if sort_by_value == "department":
+            return ((vendor.department.name if vendor.department else "").casefold(), vendor.id)
+        if sort_by_value == "outsourcing_owner":
+            return ((vendor.outsourcing_owner.name if vendor.outsourcing_owner else "").casefold(), vendor.id)
+        if sort_by_value in {"tier", "cif"}:
+            return (str((derived.get(vendor.id) or {}).get(sort_by_value, "")).casefold(), vendor.id)
+        if sort_by_value in {"risk_score", "risk_score_1_5"}:
+            return (vendor.risk_score_1_5 if vendor.risk_score_1_5 is not None else -1, vendor.id)
+        if sort_by_value == "created_at":
+            return (coerce_utc(vendor.created_at) or datetime.min.replace(tzinfo=UTC), vendor.id)
+        raw_str = getattr(vendor, sort_by_value, None)
+        if raw_str is None:
+            return (1 if not reverse_order else 0, "", vendor.id)
+        return (
+            0 if not reverse_order else 1,
+            raw_str.value if isinstance(raw_str, Enum) else str(raw_str),
+            vendor.id,
+        )
+
+    if collection_query.group_by is None:
+        sorted_matching = sorted(matching_candidates, key=_in_memory_sort_key, reverse=reverse_order)
+        page_vendors = sorted_matching[collection_query.offset : collection_query.offset + collection_query.limit]
+        items = await serialize_vendors(page_vendors)
+        return VendorListResponse(
+            items=items,
+            total=total,
+            offset=collection_query.offset,
+            limit=collection_query.limit,
+            capabilities=collection_capabilities,
+            groups=None,
+            facets=facets,
+        )
+
+    if collection_query.group_by == "process":
+        sorted_matching = sorted(matching_candidates, key=_in_memory_sort_key, reverse=reverse_order)
+        page_vendors, grouped_total, groups = vendor_process_in_memory_grouped_page(
+            sorted_matching,
+            collection_query,
+            links=links,
+        )
+        items = await serialize_vendors(page_vendors) if collection_query.group_value else []
+        return VendorListResponse(
+            items=items,
+            total=grouped_total,
+            offset=collection_query.offset,
+            limit=collection_query.limit,
+            capabilities=collection_capabilities,
+            groups=groups,
+            facets=facets,
+        )
+
+    base_query = apply_vendor_visibility_scope(
+        select(Vendor),
+        current_user,
+        department_id=criteria.department_id,
+    ).where(Vendor.id.in_(eligible_ids))
+    if scoped_department_ids is not None:
+        base_query = base_query.where(
+            Vendor.department_id.in_(scoped_department_ids) if scoped_department_ids else false()
+        )
+    if criteria.sort_by in computed_sort_fields:
+        sorted_for_order = sorted(
+            matching_candidates,
+            key=_in_memory_sort_key,
+            reverse=reverse_order,
+        )
+        order_column = case(
+            {vendor.id: index for index, vendor in enumerate(sorted_for_order)},
+            value=Vendor.id,
+            else_=len(sorted_for_order),
+        )
+        direction = asc
+    else:
+        order_column = vendor_order_column(criteria.sort_by)
+        direction = desc if reverse_order else asc
+    base_query = base_query.order_by(direction(order_column), direction(Vendor.id))
+
+    filtered_vendor_ids = base_query.with_only_columns(Vendor.id).order_by(None).subquery()
+    ordered_query = base_query.options(*query_options)
 
     async def serialize_grouped_vendors(vendors):
         response = await serialize_vendor_list_items(

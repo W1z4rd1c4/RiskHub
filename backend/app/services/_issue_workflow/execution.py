@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
 from app.core.activity_logger import build_change_set
-from app.core.audit.issue import issue_created, issue_linked, issue_updated
+from app.core.audit.issue import issue_created, issue_exception_status_changed, issue_linked, issue_updated
 from app.core.datetime_utils import coerce_utc, utc_now
 from app.core.exceptions import AuthorizationError, ConflictError, NotFoundError, ValidationError
 from app.core.permissions import can_access_department_id
 from app.models import Issue, IssueRemediationPlan, User
-from app.models.issue import IssueRemediationStatus, IssueStatus
+from app.models.issue import IssueExceptionStatus, IssueRemediationStatus, IssueStatus
 from app.schemas.issue import (
     IssueAssignRequest,
     IssueCloseRequest,
@@ -401,26 +404,70 @@ async def approve_exception_detail(
     current_user: User,
 ) -> IssueWorkflowOutcome[IssueExceptionRead]:
     issue = await get_readable_issue_or_404(db, issue_id, current_user)
+    locked_issue = (
+        await db.execute(
+            select(Issue)
+            .where(Issue.id == issue.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if locked_issue is None:
+        raise NotFoundError("Issue not found")
+    await db.refresh(locked_issue, attribute_names=["exceptions"])
+    issue = locked_issue
+
     active = active_exception(issue)
     if active is not None:
         raise ConflictError("Issue already has an active approved exception")
+
+    now = utc_now()
+    stale_expired = False
+    for existing in issue.exceptions:
+        if existing.status != IssueExceptionStatus.approved.value:
+            continue
+        existing_expires_at = coerce_utc(existing.expires_at)
+        if existing_expires_at is None or existing_expires_at <= now:
+            old_status = (
+                existing.status.value
+                if isinstance(existing.status, IssueExceptionStatus)
+                else str(existing.status)
+            )
+            existing.status = IssueExceptionStatus.expired
+            db.add(existing)
+            stale_expired = True
+            await issue_exception_status_changed(
+                db,
+                actor=None,
+                issue=issue,
+                exception=existing,
+                changes={"status": {"old": old_status, "new": IssueExceptionStatus.expired.value}},
+                description=f"Issue exception expired for {issue.title}",
+            )
+    if stale_expired:
+        await db.flush()
 
     selection = await select_exception_for_approval(db, issue_id=issue.id, exception_id=payload.exception_id)
     if selection.exception is None:
         raise NotFoundError("Requested exception not found")
 
-    approved = await approve_exception(
-        db,
-        issue=issue,
-        exception=selection.exception,
-        expires_at=payload.expires_at,
-        actor=current_user,
-    )
-    await enqueue_issue_outbox(
-        db,
-        issue_exception_approved_outbox_plan(issue=issue, approved=approved, actor_id=current_user.id),
-    )
-    await db.commit()
+    try:
+        approved = await approve_exception(
+            db,
+            issue=issue,
+            exception=selection.exception,
+            expires_at=payload.expires_at,
+            actor=current_user,
+        )
+        await db.flush()
+        await enqueue_issue_outbox(
+            db,
+            issue_exception_approved_outbox_plan(issue=issue, approved=approved, actor_id=current_user.id),
+        )
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ConflictError("Issue already has an active approved exception") from exc
     await db.refresh(approved)
     response = await serialize_exception_with_user_names(db, approved)
     return IssueWorkflowOutcome(response=response)

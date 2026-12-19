@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -20,13 +20,26 @@ NON_POSTGRES_OUTBOX_SINGLE_WORKER_ERROR = (
 )
 
 
-def _claimable_events_condition(*, now, reclaim_before):
+def _claimable_events_condition(*, now: datetime, reclaim_before: datetime):
     return or_(
         (OutboxEvent.status == "pending") & (OutboxEvent.available_at <= now),
         (OutboxEvent.status == "processing")
         & (OutboxEvent.locked_at.is_not(None))
-        & (OutboxEvent.locked_at <= reclaim_before),
+        & (OutboxEvent.locked_at <= reclaim_before)
+        & (OutboxEvent.attempt_count < OUTBOX_MAX_ATTEMPTS),
     )
+
+
+def _lock_owner_conditions(event_id: str, lock_owner: str | None) -> list:
+    conditions: list = [OutboxEvent.id == event_id]
+    if lock_owner is not None:
+        conditions.extend(
+            [
+                OutboxEvent.status == "processing",
+                OutboxEvent.locked_by == lock_owner,
+            ]
+        )
+    return conditions
 
 
 class OutboxService:
@@ -58,13 +71,45 @@ class OutboxService:
         return event
 
     @staticmethod
+    async def dead_letter_exhausted_stale_events(
+        db: AsyncSession,
+        *,
+        now: datetime | None = None,
+    ) -> int:
+        current_time = now or utc_now()
+        reclaim_before = current_time - OUTBOX_RECLAIM_AFTER
+        result = await db.execute(
+            update(OutboxEvent)
+            .where(
+                OutboxEvent.status == "processing",
+                OutboxEvent.locked_at.is_not(None),
+                OutboxEvent.locked_at <= reclaim_before,
+                OutboxEvent.attempt_count >= OUTBOX_MAX_ATTEMPTS,
+            )
+            .values(
+                status="dead_letter",
+                processed_at=current_time,
+                locked_at=None,
+                locked_by=None,
+                last_error=func.coalesce(
+                    OutboxEvent.last_error,
+                    f"Exhausted max attempts ({OUTBOX_MAX_ATTEMPTS}) after stale processing lock",
+                ),
+            )
+            .returning(OutboxEvent.id)
+        )
+        dead_lettered_ids = list(result.scalars().all())
+        await db.flush()
+        return len(dead_lettered_ids)
+
+    @staticmethod
     async def _claim_batch_postgres(
         db: AsyncSession,
         *,
         batch_size: int,
         lock_owner: str,
-        now,
-        reclaim_before,
+        now: datetime,
+        reclaim_before: datetime,
     ) -> list[str]:
         claimable_ids = (
             select(OutboxEvent.id)
@@ -93,8 +138,8 @@ class OutboxService:
         *,
         batch_size: int,
         lock_owner: str,
-        now,
-        reclaim_before,
+        now: datetime,
+        reclaim_before: datetime,
     ) -> list[str]:
         result = await db.execute(
             select(OutboxEvent)
@@ -146,50 +191,96 @@ class OutboxService:
         return event_ids
 
     @staticmethod
-    async def mark_succeeded(db: AsyncSession, event_id: str) -> None:
-        event = await db.get(OutboxEvent, event_id)
-        if event is None:
-            return
-        event.status = "succeeded"
-        event.processed_at = utc_now()
-        event.locked_at = None
-        event.locked_by = None
-        event.last_error = None
-        db.add(event)
+    async def mark_succeeded(
+        db: AsyncSession,
+        event_id: str,
+        *,
+        lock_owner: str | None = None,
+    ) -> bool:
+        result = await db.execute(
+            update(OutboxEvent)
+            .where(*_lock_owner_conditions(event_id, lock_owner))
+            .values(
+                status="succeeded",
+                processed_at=utc_now(),
+                locked_at=None,
+                locked_by=None,
+                last_error=None,
+            )
+            .returning(OutboxEvent.id)
+        )
+        updated = result.scalar_one_or_none() is not None
         await db.flush()
+        return updated
 
     @staticmethod
-    async def mark_dead_letter(db: AsyncSession, event_id: str, *, error_message: str) -> None:
-        event = await db.get(OutboxEvent, event_id)
-        if event is None:
-            return
-        event.status = "dead_letter"
-        event.processed_at = utc_now()
-        event.locked_at = None
-        event.locked_by = None
-        event.last_error = error_message
-        db.add(event)
+    async def mark_dead_letter(
+        db: AsyncSession,
+        event_id: str,
+        *,
+        error_message: str,
+        lock_owner: str | None = None,
+    ) -> bool:
+        result = await db.execute(
+            update(OutboxEvent)
+            .where(*_lock_owner_conditions(event_id, lock_owner))
+            .values(
+                status="dead_letter",
+                processed_at=utc_now(),
+                locked_at=None,
+                locked_by=None,
+                last_error=error_message,
+            )
+            .returning(OutboxEvent.id)
+        )
+        updated = result.scalar_one_or_none() is not None
         await db.flush()
+        return updated
 
     @staticmethod
-    async def mark_retry(db: AsyncSession, event_id: str, *, error_message: str) -> None:
-        event = await db.get(OutboxEvent, event_id)
+    async def mark_retry(
+        db: AsyncSession,
+        event_id: str,
+        *,
+        error_message: str,
+        lock_owner: str | None = None,
+    ) -> bool:
+        select_stmt = (
+            select(OutboxEvent)
+            .where(OutboxEvent.id == event_id)
+            .execution_options(populate_existing=True)
+        )
+        if db.get_bind().dialect.name == "postgresql":
+            select_stmt = select_stmt.with_for_update()
+        event = (await db.execute(select_stmt)).scalar_one_or_none()
         if event is None:
-            return
+            return False
+        if lock_owner is not None and (event.status != "processing" or event.locked_by != lock_owner):
+            return False
 
+        now = utc_now()
+        values: dict[str, object] = {
+            "locked_at": None,
+            "locked_by": None,
+            "last_error": error_message,
+        }
         if event.attempt_count >= OUTBOX_MAX_ATTEMPTS:
-            event.status = "dead_letter"
-            event.processed_at = utc_now()
+            values["status"] = "dead_letter"
+            values["processed_at"] = now
         else:
             delay_seconds = min(300, 2 ** max(0, event.attempt_count - 1))
-            event.status = "pending"
-            event.available_at = utc_now() + timedelta(seconds=delay_seconds)
+            values["status"] = "pending"
+            values["available_at"] = now + timedelta(seconds=delay_seconds)
 
-        event.locked_at = None
-        event.locked_by = None
-        event.last_error = error_message
-        db.add(event)
+        result = await db.execute(
+            update(OutboxEvent)
+            .where(*_lock_owner_conditions(event_id, lock_owner))
+            .values(**values)
+            .returning(OutboxEvent.id)
+        )
+        updated = result.scalar_one_or_none() is not None
         await db.flush()
+        return updated
 
 
 def ensure_outbox_runtime_supported(*, dialect_name: str, worker_count: int) -> None:

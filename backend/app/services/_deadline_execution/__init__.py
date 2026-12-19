@@ -15,12 +15,16 @@ if TYPE_CHECKING:
     )
     from app.services._deadline_execution.executor import run_deadline_items as run_deadline_items
     from app.services._deadline_execution.plans import (
+        DEADLINE_DEDUPE_JITTER_BUFFER as DEADLINE_DEDUPE_JITTER_BUFFER,
+    )
+    from app.services._deadline_execution.plans import (
         has_recent_deadline_notification as has_recent_deadline_notification,
     )
     from app.services._deadline_execution.results import increment_deadline_results as increment_deadline_results
 
 # Caller-facing names are declared once; implementation modules may move.
 CALLER_EXPORTS = {
+    "DEADLINE_DEDUPE_JITTER_BUFFER": ("service",),
     "DeadlineNotificationExecutionPlan": ("service",),
     "DeadlineNotificationPlan": ("service",),
     "VisibilityCheck": ("service",),
@@ -35,6 +39,9 @@ CALLER_FACADES = ()
 __all__ = list(CALLER_EXPORTS)
 
 _BINDINGS = {
+    "DEADLINE_DEDUPE_JITTER_BUFFER": lambda: import_module(
+        "app.services._deadline_execution.plans"
+    ).DEADLINE_DEDUPE_JITTER_BUFFER,
     "DeadlineNotificationExecutionPlan": lambda: import_module(
         "app.services._deadline_execution.contracts"
     ).DeadlineNotificationExecutionPlan,

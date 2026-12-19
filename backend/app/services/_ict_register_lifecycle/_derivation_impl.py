@@ -316,6 +316,7 @@ class VendorContractInput:
     roi_scope: str | None = None
     start_date: date | None = None
     end_date: date | None = None
+    is_archived: bool = False
 
 
 @dataclass(frozen=True)

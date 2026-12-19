@@ -209,17 +209,19 @@ async def test_scoped_panels_preserve_permissions_and_owned_outside_scope(
 async def test_issue_only_reader_keeps_panel_access_without_overview_access(
     db_session, client_factory, test_user_employee, population
 ):
-    from app.models import Permission, RolePermission
+    from app.models import RolePermission
+    from tests.backend.pytest._permission_test_support import get_or_create_permission
 
-    permission = Permission(resource="issues", action="read", description="Panel-only reader")
-    db_session.add(permission)
-    await db_session.flush()
+    permission = await get_or_create_permission(
+        db_session, resource="issues", action="read", description="Panel-only reader"
+    )
     test_user_employee.role.permissions = [
         grant for grant in test_user_employee.role.permissions if grant.permission.resource != "risks"
     ]
-    test_user_employee.role.permissions.append(
-        RolePermission(role_id=test_user_employee.role_id, permission=permission)
-    )
+    if not any(rp.permission_id == permission.id for rp in test_user_employee.role.permissions):
+        test_user_employee.role.permissions.append(
+            RolePermission(role_id=test_user_employee.role_id, permission=permission)
+        )
     await db_session.commit()
     async with client_factory(current_user=test_user_employee) as client:
         response = await client.get("/api/v1/dashboard/overview")

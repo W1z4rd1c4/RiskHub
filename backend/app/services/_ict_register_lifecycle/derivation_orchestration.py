@@ -123,35 +123,38 @@ def derive_ict_register(graph: IctRegisterGraph, parameters: IctWorkbookParamete
 
     # --- The derived §2 records (11 §2 columns), from the row-local results.
     vendor_names_by_id = {vendor.id: vendor.name for vendor in graph.vendors}
-    transitive_records: list[TransitiveProcessVendorLink] = []
+    transitive_by_process: dict[int, list[TransitiveProcessVendorLink]] = {}
+    transitive_by_vendor: dict[int, list[TransitiveProcessVendorLink]] = {}
     for av_link, pal_link in raw_transitive_pairs:
         process_row = processes_by_id.get(pal_link.process_id)
         process_result = processes.get(pal_link.process_id)
-        transitive_records.append(
-            TransitiveProcessVendorLink(
-                process_id=pal_link.process_id,
-                process_name=(
-                    process_display_name(process_row.l1_process, process_row.l2_subprocess)
-                    if process_row is not None
-                    else UNKNOWN_LOOKUP
-                ),
-                process_cif=process_result.cif if process_result is not None else None,
-                process_criticality=(
-                    process_result.criticality_class if process_result is not None else None
-                ),
-                vendor_id=av_link.vendor_id,
-                vendor_name=(
-                    av_link.vendor_name
-                    or vendor_names_by_id.get(av_link.vendor_id, UNKNOWN_LOOKUP)
-                ),
-                via_asset_id=av_link.asset_id,
-                via_asset_name=asset_names_by_id.get(av_link.asset_id, UNKNOWN_LOOKUP),
-            )
+        record = TransitiveProcessVendorLink(
+            process_id=pal_link.process_id,
+            process_name=(
+                process_display_name(process_row.l1_process, process_row.l2_subprocess)
+                if process_row is not None
+                else UNKNOWN_LOOKUP
+            ),
+            process_cif=process_result.cif if process_result is not None else None,
+            process_criticality=(
+                process_result.criticality_class if process_result is not None else None
+            ),
+            vendor_id=av_link.vendor_id,
+            vendor_name=(
+                av_link.vendor_name
+                or vendor_names_by_id.get(av_link.vendor_id, UNKNOWN_LOOKUP)
+            ),
+            via_asset_id=av_link.asset_id,
+            via_asset_name=asset_names_by_id.get(av_link.asset_id, UNKNOWN_LOOKUP),
         )
-    for process_id, result in processes.items():
-        records = tuple(r for r in transitive_records if r.process_id == process_id)
-        if records:
-            processes[process_id] = replace(result, transitive_vendor_links=records)
+        transitive_by_process.setdefault(pal_link.process_id, []).append(record)
+        transitive_by_vendor.setdefault(av_link.vendor_id, []).append(record)
+    for process_id, process_records in transitive_by_process.items():
+        if process_id in processes:
+            processes[process_id] = replace(
+                processes[process_id],
+                transitive_vendor_links=tuple(process_records),
+            )
 
     # --- Vendor-side maps.
     vendor_asset_link_map: dict[int, list[AssetVendorLinkInput]] = {}
@@ -204,6 +207,23 @@ def derive_ict_register(graph: IctRegisterGraph, parameters: IctWorkbookParamete
         for sub in graph.sub_outsourcing
     }
 
+    # --- Pre-index sub-outsourcing rows by subcontractor vendor and parent vendor.
+    sub_by_sub_vendor_id: dict[int, list[SubOutsourcingInput]] = {}
+    sub_parent_vendor_ids_by_id: dict[int, set[int]] = {}
+    for sub in graph.sub_outsourcing:
+        if sub.sub_provider_vendor_id is not None:
+            sub_by_sub_vendor_id.setdefault(sub.sub_provider_vendor_id, []).append(sub)
+            sub_parent_vendor_ids_by_id.setdefault(sub.id, set()).add(sub.sub_provider_vendor_id)
+    direct_sub_by_parent_vendor_id: dict[int, list[SubOutsourcingInput]] = {}
+    for sub in graph.sub_outsourcing:
+        if sub.predecessor_id is None:
+            prime_vendor_id = contract_vendor_ids.get(sub.contract_id)
+            if prime_vendor_id is not None:
+                direct_sub_by_parent_vendor_id.setdefault(prime_vendor_id, []).append(sub)
+        else:
+            for parent_vendor_id in sub_parent_vendor_ids_by_id.get(sub.predecessor_id, ()):
+                direct_sub_by_parent_vendor_id.setdefault(parent_vendor_id, []).append(sub)
+
     # --- Full Vendor blocks.
     vendors: dict[int, VendorDerivation] = {}
     for vendor in graph.vendors:
@@ -222,15 +242,15 @@ def derive_ict_register(graph: IctRegisterGraph, parameters: IctWorkbookParamete
             vendor_asset_links=tuple(vendor_asset_link_map.get(vendor.id, ())),
             manual_process_link_count=len(manual_links),
             manual_cif_process_link_count=manual_cif_hits,
-            transitive_links=tuple(
-                record for record in transitive_records if record.vendor_id == vendor.id
-            ),
+            transitive_links=tuple(transitive_by_vendor.get(vendor.id, ())),
             asset_results=assets,
             contracts=tuple(vendor_contract_map.get(vendor.id, ())),
             contract_cif=contract_cif,
             sub_rows=graph.sub_outsourcing,
             sub_ranks=sub_ranks,
             contract_vendor_ids=contract_vendor_ids,
+            rows_as_subcontractor=tuple(sub_by_sub_vendor_id.get(vendor.id, ())),
+            direct_sub_rows=tuple(direct_sub_by_parent_vendor_id.get(vendor.id, ())),
         )
 
     # --- Contract blocks (need the chain ranks for the S display).

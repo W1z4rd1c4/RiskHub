@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -24,13 +25,16 @@ from app.core.scheduler_tracking import execute_tracked_job_with_session as _exe
 
 logger = get_logger("scheduler")
 
+SCHEDULER_LOCK_WATCHDOG_INTERVAL_SECONDS = 15.0
+
 
 @dataclass
 class SchedulerRuntimeState:
-    scheduler: AsyncIOScheduler = field(default_factory=AsyncIOScheduler)
+    scheduler: AsyncIOScheduler = field(default_factory=lambda: AsyncIOScheduler(timezone=UTC))
     db_sessionmaker: async_sessionmaker[AsyncSession] | None = None
     db_engine: AsyncEngine | None = None
     lock_provider: SchedulerLockProvider | None = None
+    lock_watchdog_task: asyncio.Task[None] | None = None
     runtime_run_id: str | None = None
     process_instance_id: str = field(default_factory=lambda: str(uuid4()))
     process_started_at: datetime = field(default_factory=utc_now)
@@ -194,6 +198,61 @@ async def release_lock_provider(*, suppress_exceptions: bool) -> None:
         runtime_state.lock_provider = None
 
 
+async def verify_scheduler_lock_liveness() -> bool:
+    """Verify the held scheduler lock is still alive; shut down scheduler cleanly if lost."""
+    provider = runtime_state.lock_provider
+    if provider is None:
+        return False
+    alive = await provider.verify_lock_alive()
+    if alive:
+        return True
+
+    logger.error(
+        "scheduler_lock_lost",
+        instance_id=runtime_state.process_instance_id,
+        lock_provider=provider.provider_name,
+    )
+    if runtime_state.scheduler.running:
+        try:
+            runtime_state.scheduler.shutdown(wait=False)
+        except Exception:
+            logger.exception(
+                "scheduler_shutdown_failed_after_lock_loss",
+                instance_id=runtime_state.process_instance_id,
+            )
+    try:
+        await mark_runtime_stopped()
+    except Exception:
+        logger.exception(
+            "scheduler_runtime_stop_mark_failed_after_lock_loss",
+            instance_id=runtime_state.process_instance_id,
+        )
+    runtime_state.runtime_run_id = None
+    return False
+
+
+async def _lock_watchdog_loop() -> None:
+    try:
+        while runtime_state.scheduler.running:
+            await asyncio.sleep(SCHEDULER_LOCK_WATCHDOG_INTERVAL_SECONDS)
+            if not runtime_state.scheduler.running:
+                return
+            if not await verify_scheduler_lock_liveness():
+                return
+    except asyncio.CancelledError:
+        return
+
+
+async def _stop_lock_watchdog() -> None:
+    task = runtime_state.lock_watchdog_task
+    runtime_state.lock_watchdog_task = None
+    if task is None or task.done():
+        return
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
+
+
 def setup_scheduler() -> tuple[str, tuple[str, ...]]:
     from app.core import scheduler_jobs
     from app.core.config import get_settings
@@ -293,6 +352,7 @@ async def start_scheduler_async() -> None:
         runtime_state.scheduler.start()
         await mark_runtime_started()
     except Exception:
+        await _stop_lock_watchdog()
         if runtime_state.scheduler.running:
             try:
                 runtime_state.scheduler.shutdown(wait=False)
@@ -305,6 +365,9 @@ async def start_scheduler_async() -> None:
         runtime_state.runtime_run_id = None
         await release_lock_provider(suppress_exceptions=True)
         raise
+
+    await _stop_lock_watchdog()
+    runtime_state.lock_watchdog_task = asyncio.create_task(_lock_watchdog_loop())
 
     logger.info(
         "scheduler_started",
@@ -319,6 +382,7 @@ async def start_scheduler_async() -> None:
 
 async def stop_scheduler_async() -> None:
     try:
+        await _stop_lock_watchdog()
         if runtime_state.scheduler.running:
             try:
                 runtime_state.scheduler.shutdown(wait=False)

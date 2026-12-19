@@ -17,12 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     ApprovalScenario,
     KRIFrequency,
-    Permission,
     Risk,
     Role,
-    RolePermission,
     User,
 )
+from tests.backend.pytest._permission_test_support import grant_role_permission
 from tests.backend.pytest.factories import create_test_control, create_test_kri
 
 VENDOR_LINK_KINDS = (
@@ -58,12 +57,7 @@ async def _scenario(db: AsyncSession, *, enabled: bool = True) -> ApprovalScenar
 
 
 async def _grant(db: AsyncSession, role: Role, resource: str, action: str) -> None:
-    perm = Permission(resource=resource, action=action, description=f"{resource}:{action}")
-    db.add(perm)
-    await db.commit()
-    await db.refresh(perm)
-    db.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    await db.commit()
+    await grant_role_permission(db, role, resource, action, commit=True)
     db.expire(role, ["permissions"])
 
 

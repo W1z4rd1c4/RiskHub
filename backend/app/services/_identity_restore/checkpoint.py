@@ -154,6 +154,18 @@ async def capture_checkpoint(
                 factor_last_step=factor.last_time_step if factor else None,
             )
         )
+    audit_rows = (
+        await db.execute(
+            select(
+                ActivityLog.id,
+                ActivityLog.created_at,
+                ActivityLog.entity_type,
+                ActivityLog.entity_id,
+                ActivityLog.action,
+                ActivityLog.actor_id,
+            ).order_by(ActivityLog.id)
+        )
+    ).all()
     return SecurityCheckpoint(
         installation_id=binding.installation_id,
         auth_mode="password" if binding.auth_mode == "password" else "microsoft_sso",
@@ -171,6 +183,6 @@ async def capture_checkpoint(
                 "action": str(row.action),
                 "actor_id": row.actor_id,
             }
-            for row in await db.scalars(select(ActivityLog).order_by(ActivityLog.id))
+            for row in audit_rows
         ],
     )

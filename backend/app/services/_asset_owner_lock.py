@@ -84,7 +84,8 @@ async def lock_assets_for_owner_deactivation(
                     or_(
                         Asset.business_owner_user_id == user_id,
                         Asset.ict_owner_user_id == user_id,
-                    )
+                    ),
+                    Asset.live(),
                 )
                 .order_by(Asset.id)
                 .with_for_update()

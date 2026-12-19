@@ -55,6 +55,7 @@ FULL_PROFILE_JOB_IDS = frozenset(
         "issue_deadline_check",
         "ad_deprovision_check",
         "orphan_scan",
+        "operational_retention_cleanup",
         "outbox_dispatch",
     }
 )

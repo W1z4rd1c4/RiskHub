@@ -14,11 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import Control, Department, KeyRiskIndicator, Permission, Risk, Role, RolePermission, User
+from app.models import Control, Department, KeyRiskIndicator, Risk, Role, RolePermission, User
 from app.models.control import ControlStatus
 from app.models.control_execution import ControlExecution
 from app.models.risk import ControlRiskLink, RiskStatus
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 # =============================================================================
 # Fixtures for Cross-Department Testing
@@ -108,13 +109,8 @@ async def _create_link_role_user(
     db_session.add(role)
     await db_session.flush()
 
-    permissions = [
-        Permission(resource=resource, action=action, description=f"{resource}:{action}")
-        for resource, action in permission_keys
-    ]
-    db_session.add_all(permissions)
-    await db_session.flush()
-    db_session.add_all(RolePermission(role=role, permission=permission) for permission in permissions)
+    for resource, action in permission_keys:
+        await grant_role_permission(db_session, role, resource, action)
 
     user = User(
         name=role.display_name,

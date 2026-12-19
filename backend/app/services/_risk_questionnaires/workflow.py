@@ -67,8 +67,12 @@ async def send_questionnaire_for_risk(
     risk = await load_risk(db, risk_id, for_update=True)
     if risk is None or not await can_read_risk_id(db, current_user, risk_id):
         raise HTTPException(status_code=404, detail="Risk not found")
+    if risk.is_archived:
+        raise HTTPException(status_code=409, detail="Cannot send a questionnaire for an archived risk")
     if risk.owner_id is None:
         raise HTTPException(status_code=400, detail="Risk owner must be set before sending a questionnaire")
+    if risk.owner is None or not risk.owner.is_active:
+        raise HTTPException(status_code=400, detail="Risk owner must be active before sending a questionnaire")
 
     existing_open = await find_open_questionnaire_for_risk(db, risk_id)
     if existing_open is not None:

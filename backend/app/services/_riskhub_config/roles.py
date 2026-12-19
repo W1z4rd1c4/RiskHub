@@ -30,7 +30,6 @@ async def load_role_for_update(db: AsyncSession, role_id: int) -> Role:
         select(Role)
         .options(
             selectinload(Role.permissions).selectinload(RolePermission.permission),
-            selectinload(Role.users),
         )
         .where(Role.id == role_id)
         .with_for_update()

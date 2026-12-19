@@ -53,8 +53,14 @@ def validate_submit_answers(
         invalid["_payload"] = str(exc)
 
     required = REQUIRED_KEYS_V1 if template_version == "v1" else REQUIRED_KEYS_V2
-    keys = set(answers.keys())
-    missing = required.difference(keys)
+    missing: set[str] = set()
+    for key in required:
+        if key not in answers:
+            missing.add(key)
+            continue
+        value = answers[key]
+        if value is None or (isinstance(value, str) and not value.strip()):
+            missing.add(key)
 
     if template_version == "v2":
         for key in ("risk_assessment.q11_likelihood_12m", "risk_assessment.q12_worst_case_impact"):

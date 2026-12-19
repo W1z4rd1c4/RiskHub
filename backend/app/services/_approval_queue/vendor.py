@@ -66,6 +66,8 @@ async def live_vendor_resolver_approval_ids(
     current_user: User,
     proposals: dict[int, GovernedMutationProposal],
 ) -> frozenset[int]:
+    if not proposals:
+        return frozenset()
     scenarios = await load_vendor_visibility_scenarios(db)
     return frozenset(
         approval_id

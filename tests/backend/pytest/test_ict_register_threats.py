@@ -32,8 +32,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.rbac_seed_contract import RBAC_ROLE_PERMISSIONS, expand_permission_keys
-from app.models import Permission, Role, RolePermission, User
+from app.models import Role, RolePermission, User
 from app.models.user import AccessScope
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 _CISO_STEWARD_ID: int | None = None
 
@@ -66,13 +67,9 @@ async def test_user_seeded_risk_manager(db_session: AsyncSession) -> User:
     db_session.add(role)
     await db_session.commit()
 
-    permissions = []
     for key in sorted(expand_permission_keys(RBAC_ROLE_PERMISSIONS["risk_manager"])):
         resource, action = key.split(":", maxsplit=1)
-        permissions.append(Permission(resource=resource, action=action, description=key))
-    db_session.add_all(permissions)
-    await db_session.commit()
-    db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
+        await grant_role_permission(db_session, role, resource, action, description=key)
     await db_session.commit()
 
     user = User(
@@ -674,14 +671,8 @@ async def test_threat_risk_link_mutations_follow_the_managing_end_write_permissi
     role = Role(name="risk_writer", display_name="Risk Writer", description="risks:write without threats:write")
     db_session.add(role)
     await db_session.commit()
-    permissions = [
-        Permission(resource="risks", action="read", description="risks:read"),
-        Permission(resource="risks", action="write", description="risks:write"),
-        Permission(resource="threats", action="read", description="threats:read"),
-    ]
-    db_session.add_all(permissions)
-    await db_session.commit()
-    db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
+    for resource, action in (("risks", "read"), ("risks", "write"), ("threats", "read")):
+        await grant_role_permission(db_session, role, resource, action)
     await db_session.commit()
     user = User(
         name="Risk Writer",
@@ -1087,14 +1078,12 @@ async def test_user_scoped_threat_maintainer(
     db_session.add(role)
     await db_session.commit()
 
-    permissions = [
-        Permission(resource="threats", action="read", description="Read threats"),
-        Permission(resource="threats", action="write", description="Write threats"),
-        Permission(resource="risks", action="read", description="Read risks"),
-    ]
-    db_session.add_all(permissions)
-    await db_session.commit()
-    db_session.add_all(RolePermission(role_id=role.id, permission_id=p.id) for p in permissions)
+    for resource, action, description in (
+        ("threats", "read", "Read threats"),
+        ("threats", "write", "Write threats"),
+        ("risks", "read", "Read risks"),
+    ):
+        await grant_role_permission(db_session, role, resource, action, description=description)
     await db_session.commit()
 
     user = User(

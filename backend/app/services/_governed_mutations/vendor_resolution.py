@@ -455,6 +455,17 @@ async def _assert_sub_outsourcing_edit_chain(
         vendor_id=vendor_id,
         contract_id=contract_id,
     )
+    if contract_id != entry.contract_id:
+        child_exists = await db.scalar(
+            select(VendorSubOutsourcing.id)
+            .where(VendorSubOutsourcing.predecessor_id == entry.id)
+            .limit(1)
+        )
+        if child_exists is not None:
+            raise ValidationError(
+                "Cannot change contract_id while successor sub-outsourcing entries reference this entry",
+                status_code=422,
+            )
     if predecessor_id is not None:
         await assert_chain_predecessor(
             db,

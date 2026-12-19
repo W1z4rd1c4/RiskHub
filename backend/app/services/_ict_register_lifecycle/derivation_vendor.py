@@ -186,6 +186,8 @@ def _derive_vendor(
     sub_rows: tuple[SubOutsourcingInput, ...],
     sub_ranks: Mapping[int, int | None],
     contract_vendor_ids: Mapping[int, int],
+    rows_as_subcontractor: tuple[SubOutsourcingInput, ...] | None = None,
+    direct_sub_rows: tuple[SubOutsourcingInput, ...] | None = None,
 ) -> VendorDerivation:
     # kat_zeme — =IF(zeme="","",IFERROR(INDEX(ZemeKategorie,MATCH(zeme,
     # ZemeList,0)),"?")) (builder sheets_vendors.py:65-67).
@@ -226,9 +228,10 @@ def _derive_vendor(
 
     # Chain memberships: rows whose SUBCONTRACTOR is this vendor (09!F=this).
     # Production-inert with inline sub-provider identity — see module docstring.
-    rows_as_subcontractor = tuple(
-        sub for sub in sub_rows if sub.sub_provider_vendor_id == row.id
-    )
+    if rows_as_subcontractor is None:
+        rows_as_subcontractor = tuple(
+            sub for sub in sub_rows if sub.sub_provider_vendor_id == row.id
+        )
     # cif_ret — builder :124-126, verbatim:
     #   =IF(cif="Ano","Ano",IF(COUNTIFS(09.F,this,09.J,"Ano")>0,"Ano","Ne"))
     # 09!J carries the contract's prime-vendor CIF propagated uniformly.
@@ -272,21 +275,22 @@ def _derive_vendor(
     # subdod / subdod_n — builder :120-123: rows whose PARENT provider (09!E)
     # is this vendor — the direct rows under its contracts (parent = prime
     # vendor) plus rows whose predecessor's subcontractor is this vendor.
-    direct_sub_rows = tuple(
-        sub
-        for sub in sub_rows
-        if (
-            sub.predecessor_id is None
-            and contract_vendor_ids.get(sub.contract_id) == row.id
-        )
-        or (
-            sub.predecessor_id is not None
-            and any(
-                parent.id == sub.predecessor_id and parent.sub_provider_vendor_id == row.id
-                for parent in sub_rows
+    if direct_sub_rows is None:
+        subcontractor_row_ids = {
+            sub.id for sub in sub_rows if sub.sub_provider_vendor_id == row.id
+        }
+        direct_sub_rows = tuple(
+            sub
+            for sub in sub_rows
+            if (
+                sub.predecessor_id is None
+                and contract_vendor_ids.get(sub.contract_id) == row.id
+            )
+            or (
+                sub.predecessor_id is not None
+                and sub.predecessor_id in subcontractor_row_ids
             )
         )
-    )
     direct_sub_provider_names = tuple(
         sub.sub_provider_name for sub in direct_sub_rows if sub.sub_provider_name
     )

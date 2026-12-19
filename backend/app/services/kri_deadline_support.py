@@ -7,13 +7,41 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.user_query_options import user_selectinload_options
-from app.models.global_config import ConfigDefaults, get_config_float, get_config_int
+from app.models.global_config import ConfigDefaults, GlobalConfig
 from app.models.key_risk_indicator import KeyRiskIndicator
 from app.models.risk import Risk
 from app.models.role import Role, RoleType
 from app.models.user import User
 from app.services._kri_history import REPORTING_GRACE_DAYS as DEFAULT_REPORTING_GRACE_DAYS
 from app.services.kri_populations import live_clause
+
+_KRI_DEADLINE_CONFIG_KEYS: tuple[str, ...] = (
+    "kri_warning_upper_margin_ratio",
+    "near_breach_threshold",
+    "kri_reminder_days_before",
+    "advance_reminder_days",
+    "overdue_reminder_weeks",
+    "duplicate_lookback_days",
+    "reporting_grace_days",
+)
+
+
+def _parse_float(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
+def _parse_int(value: object) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
 
 
 def initialize_results() -> dict[str, int]:
@@ -29,20 +57,52 @@ def initialize_results() -> dict[str, int]:
 
 
 async def load_kri_deadline_config(db: AsyncSession) -> dict[str, float | int]:
+    rows = (
+        await db.execute(select(GlobalConfig).where(GlobalConfig.key.in_(_KRI_DEADLINE_CONFIG_KEYS)))
+    ).scalars().all()
+    values: dict[str, object] = {}
+    for row in rows:
+        try:
+            values[row.key] = row.get_typed_value()
+        except (TypeError, ValueError):
+            values[row.key] = row.value
+
+    margin = _parse_float(values.get("kri_warning_upper_margin_ratio"))
+    if margin is not None:
+        near_breach_threshold = 1.0 - min(max(margin, 0.0), 1.0)
+    else:
+        parsed_near_breach = _parse_float(values.get("near_breach_threshold"))
+        near_breach_threshold = (
+            parsed_near_breach if parsed_near_breach is not None else ConfigDefaults.NEAR_BREACH_THRESHOLD
+        )
+
+    parsed_reminder_days = _parse_int(values.get("kri_reminder_days_before"))
+    if parsed_reminder_days is None:
+        parsed_reminder_days = _parse_int(values.get("advance_reminder_days"))
+    advance_reminder_days = (
+        parsed_reminder_days if parsed_reminder_days is not None else ConfigDefaults.ADVANCE_REMINDER_DAYS
+    )
+
+    parsed_overdue_weeks = _parse_int(values.get("overdue_reminder_weeks"))
+    overdue_reminder_weeks = max(
+        1,
+        parsed_overdue_weeks if parsed_overdue_weeks is not None else ConfigDefaults.OVERDUE_REMINDER_WEEKS,
+    )
+
+    parsed_lookback = _parse_int(values.get("duplicate_lookback_days"))
+    duplicate_lookback_days = (
+        parsed_lookback if parsed_lookback is not None else ConfigDefaults.DUPLICATE_LOOKBACK_DAYS
+    )
+
+    parsed_grace = _parse_int(values.get("reporting_grace_days"))
+    reporting_grace_days = parsed_grace if parsed_grace is not None else DEFAULT_REPORTING_GRACE_DAYS
+
     return {
-        "near_breach_threshold": await get_config_float(
-            db, "near_breach_threshold", ConfigDefaults.NEAR_BREACH_THRESHOLD
-        ),
-        "duplicate_lookback_days": await get_config_int(
-            db, "duplicate_lookback_days", ConfigDefaults.DUPLICATE_LOOKBACK_DAYS
-        ),
-        "reporting_grace_days": await get_config_int(db, "reporting_grace_days", DEFAULT_REPORTING_GRACE_DAYS),
-        "advance_reminder_days": await get_config_int(
-            db, "advance_reminder_days", ConfigDefaults.ADVANCE_REMINDER_DAYS
-        ),
-        "overdue_reminder_weeks": await get_config_int(
-            db, "overdue_reminder_weeks", ConfigDefaults.OVERDUE_REMINDER_WEEKS
-        ),
+        "near_breach_threshold": near_breach_threshold,
+        "duplicate_lookback_days": duplicate_lookback_days,
+        "reporting_grace_days": reporting_grace_days,
+        "advance_reminder_days": advance_reminder_days,
+        "overdue_reminder_weeks": overdue_reminder_weeks,
     }
 
 

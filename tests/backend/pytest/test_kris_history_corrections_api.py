@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.key_risk_indicator import KeyRiskIndicator, KRIFrequency
 from app.models.kri_history import KRIValueHistory
+from tests.backend.pytest._permission_test_support import grant_role_permission
 
 pytest_plugins = ("tests.backend.pytest.kri_history_api_support",)
 
@@ -22,16 +23,13 @@ async def test_kri_correction_requires_privileged_approval(
     test_user_cro,
 ):
     """Test PATCH /kris/{id}/history/{entry_id} sets requires_privileged_approval=True per §5.3."""
-    from app.models import ApprovalRequest, Permission, RolePermission, User
+    from app.models import ApprovalRequest, User
     from app.models.user import AccessScope
     from app.services._kri_history.service import KRIHistoryService
 
-    risks_write = Permission(resource="risks", action="write", description="Edit risks")
-    db_session.add(risks_write)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=test_role_employee.id, permission_id=risks_write.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, test_role_employee, "risks", "write", description="Edit risks", commit=True
+    )
 
     # Create employee user with risks:write permission
     employee = User(
@@ -330,17 +328,14 @@ async def test_kri_initial_submission_non_priority_doesnt_require_privileged(
     test_department,
 ):
     """Test initial submission to non-priority risk doesn't require privileged approval (only correction does)."""
-    from app.models import Permission, Risk, RolePermission, User
+    from app.models import Risk, User
     from app.models.risk import RiskStatus
     from app.models.user import AccessScope
 
     # Create employee user with kri:submit permission
-    kri_submit = Permission(resource="kri", action="submit", description="Submit KRI values")
-    db_session.add(kri_submit)
-    await db_session.commit()
-
-    db_session.add(RolePermission(role_id=test_role_employee.id, permission_id=kri_submit.id))
-    await db_session.commit()
+    await grant_role_permission(
+        db_session, test_role_employee, "kri", "submit", description="Submit KRI values", commit=True
+    )
 
     employee = User(
         name="Initial Submission Employee",
