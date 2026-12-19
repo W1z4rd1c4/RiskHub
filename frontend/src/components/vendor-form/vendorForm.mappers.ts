@@ -1,5 +1,6 @@
 import { governedReasonRequirement } from '@/lib/governedReasonRequirement';
 import { getRoleLabel } from '@/lib/roleLabels';
+import { searchText } from '@/lib/searchText';
 import type { SafeTFunction } from '@/i18n/hooks';
 import type {
     Vendor,
@@ -72,8 +73,8 @@ export function buildDepartmentOptions(
 }
 
 export function filterSuggestions(items: string[], query: string | null | undefined): string[] {
-    const normalizedQuery = (query ?? '').toLowerCase();
-    return items.filter((item) => item.toLowerCase().includes(normalizedQuery));
+    const normalizedQuery = searchText(query);
+    return items.filter((item) => searchText(item).includes(normalizedQuery));
 }
 
 export function validateVendorFormFields(

@@ -15,6 +15,7 @@ import type { RiskSummary } from '@/types/risk';
 type DashboardQueryParams = Record<string, string | number | boolean | undefined>;
 
 export interface DashboardRiskByCellItem extends Pick<RiskSummary, 'id' | 'risk_id_code' | 'name' | 'description'> {
+    gross_score?: number;
     net_score: number;
     department_name: string;
     owner_name?: string;

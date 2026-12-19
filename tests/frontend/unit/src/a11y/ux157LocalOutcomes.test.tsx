@@ -447,7 +447,9 @@ describe('UX-157 local outcomes', () => {
         dialog = await screen.findByRole('alertdialog', { name: 'Deactivate User' });
         await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('Status update rejected');
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Server error. Please try again later.');
+        expect(screen.queryByText('Status update rejected')).not.toBeInTheDocument();
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
         expect(screen.getAllByRole('alert')).toHaveLength(1);
         await waitFor(() => expect(toggleButton).toHaveFocus());
@@ -505,7 +507,9 @@ describe('UX-157 local outcomes', () => {
         expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveValue('Retry handoff');
         releaseBreakGlass();
 
-        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Break-glass rejected');
+        const dialogAlert = await within(dialog).findByRole('alert');
+        expect(dialogAlert).toHaveTextContent('Server error. Please try again later.');
+        expect(within(dialog).queryByText('Break-glass rejected')).not.toBeInTheDocument();
         expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveValue('Retry handoff');
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
         expect(screen.getAllByRole('alert')).toHaveLength(1);

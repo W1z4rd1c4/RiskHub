@@ -548,23 +548,23 @@ async function runBootstrapAuthSession(initialOwner: SessionOwnershipSnapshot): 
     }
 
     const refreshedToken = await trySilentSessionRefresh(owner);
+    if (refreshedToken) {
+        const refreshedSnapshot = getSessionSnapshot();
+        if (refreshedSnapshot.token !== refreshedToken || !refreshedSnapshot.user) {
+            return { token: null, user: null };
+        }
+        owner = getSessionOwnershipSnapshot();
+        if (isExplicitLogoutSuppressed()) {
+            clearBootstrapSessionIfOwned(owner);
+            return { token: null, user: null };
+        }
+        return { token: refreshedToken, user: refreshedSnapshot.user };
+    }
     if (!isSessionOwnershipCurrent(owner)) {
         return { token: null, user: null };
     }
-    if (!refreshedToken) {
-        clearBootstrapSessionIfOwned(owner);
-        return { token: null, user: null };
-    }
-
-    const user = await authApi.getCurrentUser(refreshedToken);
-    if (!isSessionOwnershipCurrent(owner)) {
-        return { token: null, user: null };
-    }
-    if (isExplicitLogoutSuppressed()) {
-        clearBootstrapSessionIfOwned(owner);
-        return { token: null, user: null };
-    }
-    return { token: refreshedToken, user };
+    clearBootstrapSessionIfOwned(owner);
+    return { token: null, user: null };
 }
 
 export function bootstrapAuthSession(): Promise<BootstrapResult> {

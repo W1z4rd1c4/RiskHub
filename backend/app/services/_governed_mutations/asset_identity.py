@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from typing import Any
-from uuid import UUID
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +17,7 @@ from app.models import (
     GovernedMutationProposal,
 )
 
+from ._shared_helpers import canonical_uuid4
 from .composite_policy import strict_triggered_policy_snapshots
 from .fixed_accountability_policy import ACCOUNTABILITY_SCENARIO_KEY
 from .fixed_asset_policy import ASSET_SCENARIO_KEY
@@ -61,15 +61,6 @@ def _bounded_json_shape(value: object) -> bool:
         return False
     return True
 
-
-def _canonical_uuid4(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    try:
-        parsed = UUID(value)
-    except (AttributeError, ValueError):
-        return False
-    return parsed.version == 4 and str(parsed) == value
 
 
 def is_asset_governed_kind(value: object) -> bool:
@@ -480,7 +471,7 @@ def valid_asset_governed_envelope(
             )
         )
     return bool(
-        _canonical_uuid4(proposal.proposal_id)
+        canonical_uuid4(proposal.proposal_id)
         and proposal.primary_resource_type == "asset"
         and proposal.proposal_version == 1
         and proposal.schema_version == 1

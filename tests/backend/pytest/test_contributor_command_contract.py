@@ -161,6 +161,7 @@ def test_ci_contract_records_exact_branch_path_tag_and_schedule_filters():
         "scripts/quality/**",
         "scripts/tools/**",
         "frontend/scripts/**",
+        "frontend/src/**",
         "backend/mypy.ini",
         "backend/ruff.toml",
         ".github/workflows/**",

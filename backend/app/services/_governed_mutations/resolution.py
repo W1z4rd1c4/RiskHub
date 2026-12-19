@@ -44,6 +44,7 @@ from app.services._process_owner_lock import acquire_process_owner_identity_lock
 from app.services.approval_scenario_policy import can_resolve_process_approval
 from app.services.transaction_boundary import commit_service_boundary
 
+from ._shared_helpers import is_positive_int
 from .fixed_accountability_policy import (
     validated_fixed_accountability_roles,
 )
@@ -91,10 +92,6 @@ class _GovernedResolutionContext:
 class _GovernedAuditIdentity:
     proposal_id: str
     proposal_version: int
-
-
-def _is_positive_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 def _governed_envelope_stale_reason(
@@ -220,8 +217,8 @@ async def _load_governed_resolution(
 
     proposed_owner_value = proposed_after.get("process_owner_user_id")
     proposed_department_value = proposed_after.get("owning_department_id")
-    proposed_owner_id = proposed_owner_value if _is_positive_int(proposed_owner_value) else None
-    proposed_department_id = proposed_department_value if _is_positive_int(proposed_department_value) else None
+    proposed_owner_id = proposed_owner_value if is_positive_int(proposed_owner_value) else None
+    proposed_department_id = proposed_department_value if is_positive_int(proposed_department_value) else None
     await acquire_process_owner_identity_locks(
         db,
         user_ids=(process_snapshot.process_owner_user_id, proposed_owner_id),

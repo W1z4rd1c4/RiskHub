@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 
 import { MainLayout } from '@/components/layout';
+import { MotionPreferences } from '@/components/ui/MotionPreferences';
 import { DashboardFilterProvider } from '@/contexts/DashboardFilterContext';
 import { protectedAppRoutes, type AppRouteDef } from '@/routing';
 
@@ -16,17 +17,19 @@ function renderRoute(route: AppRouteDef) {
 
 export default function ProtectedApplication() {
     return (
-        <Routes>
-            <Route
-                path="/"
-                element={(
-                    <DashboardFilterProvider>
-                        <MainLayout />
-                    </DashboardFilterProvider>
-                )}
-            >
-                {protectedAppRoutes.map(renderRoute)}
-            </Route>
-        </Routes>
+        <MotionPreferences>
+            <Routes>
+                <Route
+                    path="/"
+                    element={(
+                        <DashboardFilterProvider>
+                            <MainLayout />
+                        </DashboardFilterProvider>
+                    )}
+                >
+                    {protectedAppRoutes.map(renderRoute)}
+                </Route>
+            </Routes>
+        </MotionPreferences>
     );
 }

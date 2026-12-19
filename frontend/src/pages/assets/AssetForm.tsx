@@ -9,6 +9,7 @@ import { Input, type InputProps } from '@/components/ui/input';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { Textarea } from '@/components/ui/textarea';
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import { useSubmitErrorFocus } from '@/hooks/useFocusFirstInvalidField';
 import { useTranslation } from '@/i18n/hooks';
@@ -218,19 +219,23 @@ export function AssetForm({ initialData, isEdit = false, onSaved, onApprovalQueu
         staleTime: 5 * 60_000,
     });
 
+    const debouncedBusinessOwnerSearch = useDebouncedValue(businessOwnerSearch, 250);
+    const debouncedIctOwnerSearch = useDebouncedValue(ictOwnerSearch, 250);
+    const debouncedDepartmentSearch = useDebouncedValue(departmentSearch, 250);
+
     const businessOwnerQuery = useQuery({
-        queryKey: ictRegisterKeys.assetOwnerLookup('business_owner', businessOwnerSearch),
-        queryFn: () => lookupApi.getAssetOwners({ q: businessOwnerSearch || undefined, limit: 50 }),
+        queryKey: ictRegisterKeys.assetOwnerLookup('business_owner', debouncedBusinessOwnerSearch),
+        queryFn: () => lookupApi.getAssetOwners({ q: debouncedBusinessOwnerSearch || undefined, limit: 50 }),
         staleTime: 5 * 60_000,
     });
     const ictOwnerQuery = useQuery({
-        queryKey: ictRegisterKeys.assetOwnerLookup('ict_owner', ictOwnerSearch),
-        queryFn: () => lookupApi.getAssetOwners({ q: ictOwnerSearch || undefined, limit: 50 }),
+        queryKey: ictRegisterKeys.assetOwnerLookup('ict_owner', debouncedIctOwnerSearch),
+        queryFn: () => lookupApi.getAssetOwners({ q: debouncedIctOwnerSearch || undefined, limit: 50 }),
         staleTime: 5 * 60_000,
     });
     const departmentQuery = useQuery({
-        queryKey: ictRegisterKeys.assetDepartmentLookup(departmentSearch),
-        queryFn: () => lookupApi.getAssetDepartments({ q: departmentSearch || undefined, limit: 50 }),
+        queryKey: ictRegisterKeys.assetDepartmentLookup(debouncedDepartmentSearch),
+        queryFn: () => lookupApi.getAssetDepartments({ q: debouncedDepartmentSearch || undefined, limit: 50 }),
         staleTime: 5 * 60_000,
     });
 

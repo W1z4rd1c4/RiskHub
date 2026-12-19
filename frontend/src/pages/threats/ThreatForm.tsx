@@ -10,6 +10,7 @@ import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
 import { useTranslation } from '@/i18n/hooks';
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import { useSubmitErrorFocus } from '@/hooks/useFocusFirstInvalidField';
 import { ictRegisterKeys } from '@/lib/queryKeys';
@@ -123,9 +124,11 @@ export function ThreatForm({
         fieldRefs.current[field] = element;
     };
 
+    const debouncedStewardSearch = useDebouncedValue(stewardSearch, 250);
+
     const cisoQuery = useQuery({
-        queryKey: ictRegisterKeys.threatStewardLookup(stewardSearch),
-        queryFn: () => lookupApi.getThreatStewards({ q: stewardSearch || undefined, limit: 50 }),
+        queryKey: ictRegisterKeys.threatStewardLookup(debouncedStewardSearch),
+        queryFn: () => lookupApi.getThreatStewards({ q: debouncedStewardSearch || undefined, limit: 50 }),
         staleTime: 5 * 60_000,
     });
 

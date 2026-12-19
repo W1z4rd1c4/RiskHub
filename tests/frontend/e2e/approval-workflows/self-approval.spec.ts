@@ -1,50 +1,30 @@
 /**
  * E2E Tests for Self-Approval Prevention & Cancellation
- * Tests BUSINESS_LOGIC.md §5.4 and §5.5
+ * Tests BUSINESS_LOGIC.md §5.4 and §5.6
  *
  * Coverage:
- * - Self-approval prevention
- * - Escalation to Department Head when owner is requester
- * - Cancellation by creator
- * - Cancellation by privileged user
- * - Cannot cancel terminal states (approved/rejected/cancelled)
+ * - Self-approval prevention for Employee and Department Head requesters
+ * - Cancellation visibility for request creator and privileged resolvers
+ * - Cannot cancel or resolve terminal states (approved/rejected/cancelled)
+ * - History shows semantic resolution metadata for resolved requests
  */
-import { test, expect, DEMO_ACCOUNTS } from '../fixtures/auth.fixture';
+import { test, expect } from '../fixtures/auth.fixture';
 import { E2E_APPROVALS } from '../fixtures/e2e-data';
 import { ApprovalsPage } from '../pages/ApprovalsPage';
-import { loginAsDemoUser } from '../helpers/login';
 
 test.describe('Self-Approval Prevention & Cancellation', () => {
     test.describe('§5.4 Self-Approval Prevention', () => {
-        test('User cannot approve their own request', async ({ browser }) => {
-            // Login as Employee who may have created requests
-            const employeeContext = await browser.newContext();
-            const employeePage = await employeeContext.newPage();
-            await loginAsDemoUser(employeePage, DEMO_ACCOUNTS.EMPLOYEE_OPERATIONS);
-
+        test('User cannot approve their own request', async ({ employeePage }) => {
             const approvalsPage = new ApprovalsPage(employeePage);
             await approvalsPage.navigate();
             await approvalsPage.selectMyRequests();
 
-            const count = await approvalsPage.getApprovalCount();
-            if (count === 0) {
-                await employeeContext.close();
-                test.skip();
-                return;
-            }
+            const index = await approvalsPage.findCardByReason(E2E_APPROVALS.PENDING_RISK_DELETE.reason);
+            expect(index, 'Employee should see their own pending risk delete request').toBeGreaterThanOrEqual(0);
+            await approvalsPage.expectStatus(index, E2E_APPROVALS.PENDING_RISK_DELETE.status);
 
-            // On own requests, approve/reject buttons should NOT be visible.
-            for (let i = 0; i < count; i++) {
-                const status = await approvalsPage.getStatus(i);
-                if (status === 'pending' || status === 'pending_privileged') {
-                    const hasApprove = await approvalsPage.isApproveButtonVisible(i);
-                    const hasReject = await approvalsPage.isRejectButtonVisible(i);
-                    expect(hasApprove).toBe(false);
-                    expect(hasReject).toBe(false);
-                }
-            }
-
-            await employeeContext.close();
+            expect(await approvalsPage.isApproveButtonVisible(index)).toBe(false);
+            expect(await approvalsPage.isRejectButtonVisible(index)).toBe(false);
         });
 
         test('Department Head cannot approve own department requests if they are requester', async ({ deptHeadPage }) => {
@@ -52,50 +32,26 @@ test.describe('Self-Approval Prevention & Cancellation', () => {
             await approvalsPage.navigate();
             await approvalsPage.selectMyRequests();
 
-            const count = await approvalsPage.getApprovalCount();
-            if (count === 0) {
-                test.skip();
-                return;
-            }
+            const index = await approvalsPage.findCardByReason(E2E_APPROVALS.PENDING_PRIORITY_DELETE.reason);
+            expect(index, 'Dept Head should see their own pending priority delete request').toBeGreaterThanOrEqual(0);
+            await approvalsPage.expectStatus(index, E2E_APPROVALS.PENDING_PRIORITY_DELETE.status);
 
-            // Dept heads are non-privileged, so they cannot resolve their own requests.
-            for (let i = 0; i < count; i++) {
-                const status = await approvalsPage.getStatus(i);
-                if (status === 'pending' || status === 'pending_privileged') {
-                    const hasApprove = await approvalsPage.isApproveButtonVisible(i);
-                    const hasReject = await approvalsPage.isRejectButtonVisible(i);
-                    expect(hasApprove).toBe(false);
-                    expect(hasReject).toBe(false);
-                }
-            }
+            expect(await approvalsPage.isApproveButtonVisible(index)).toBe(false);
+            expect(await approvalsPage.isRejectButtonVisible(index)).toBe(false);
         });
     });
 
-    test.describe('§5.5 Request Cancellation', () => {
-        test('Creator can cancel their pending request', async ({ browser }) => {
-            const employeeContext = await browser.newContext();
-            const employeePage = await employeeContext.newPage();
-            await loginAsDemoUser(employeePage, DEMO_ACCOUNTS.EMPLOYEE_OPERATIONS);
-
+    test.describe('§5.6 Request Cancellation & History', () => {
+        test('Creator can cancel their pending request', async ({ employeePage }) => {
             const approvalsPage = new ApprovalsPage(employeePage);
             await approvalsPage.navigate();
             await approvalsPage.selectMyRequests();
 
-            const count = await approvalsPage.getApprovalCount();
-            if (count === 0) {
-                await employeeContext.close();
-                test.skip();
-                return;
-            }
+            const index = await approvalsPage.findCardByReason(E2E_APPROVALS.PENDING_RISK_DELETE.reason);
+            expect(index, 'Employee should see their own pending request').toBeGreaterThanOrEqual(0);
+            await approvalsPage.expectStatus(index, E2E_APPROVALS.PENDING_RISK_DELETE.status);
 
-            // Check if cancel button is visible on pending request
-            const status = await approvalsPage.getStatus(0);
-            if (status === 'pending' || status === 'pending_privileged') {
-                const canCancel = await approvalsPage.isCancelButtonVisible(0);
-                expect(canCancel).toBe(true);
-            }
-
-            await employeeContext.close();
+            expect(await approvalsPage.isCancelButtonVisible(index)).toBe(true);
         });
 
         test('Privileged resolver sees cancellation on an independent legacy request', async ({ riskManagerPage }) => {
@@ -117,27 +73,20 @@ test.describe('Self-Approval Prevention & Cancellation', () => {
             await approvalsPage.selectHistory();
 
             const count = await approvalsPage.getApprovalCount();
-            if (count === 0) {
-                test.skip();
-                return;
-            }
+            expect(count, 'Expected seeded resolved approval history records').toBeGreaterThan(0);
 
-            // Check for terminal state requests
+            let checkedTerminal = false;
             for (let i = 0; i < count; i++) {
                 const status = await approvalsPage.getStatus(i);
                 if (status === 'approved' || status === 'rejected' || status === 'cancelled') {
-                    // Cancel button should NOT be visible
-                    const canCancel = await approvalsPage.isCancelButtonVisible(i);
-                    expect(canCancel).toBe(false);
-
-                    // Approve/Reject buttons should NOT be visible
-                    const hasApprove = await approvalsPage.isApproveButtonVisible(i);
-                    const hasReject = await approvalsPage.isRejectButtonVisible(i);
-                    expect(hasApprove).toBe(false);
-                    expect(hasReject).toBe(false);
+                    expect(await approvalsPage.isCancelButtonVisible(i)).toBe(false);
+                    expect(await approvalsPage.isApproveButtonVisible(i)).toBe(false);
+                    expect(await approvalsPage.isRejectButtonVisible(i)).toBe(false);
+                    checkedTerminal = true;
                     break;
                 }
             }
+            expect(checkedTerminal, 'Expected at least one terminal approval in History tab').toBe(true);
         });
 
         test('History shows resolution details for resolved requests', async ({ riskManagerPage }) => {
@@ -146,25 +95,20 @@ test.describe('Self-Approval Prevention & Cancellation', () => {
             await approvalsPage.selectHistory();
 
             const count = await approvalsPage.getApprovalCount();
-            if (count === 0) {
-                test.skip();
-                return;
-            }
+            expect(count, 'Expected seeded resolved approval history records').toBeGreaterThan(0);
 
-            // Check that resolved requests show resolution info
+            let checkedResolved = false;
             for (let i = 0; i < count; i++) {
                 const status = await approvalsPage.getStatus(i);
                 if (status === 'approved' || status === 'rejected') {
                     const card = approvalsPage.getCard(i);
-                    // Look for resolution details (date, by whom)
-                    const resolutionInfo = card.locator('.text-emerald-400, .text-rose-400').first();
-                    const hasResolutionInfo = await resolutionInfo.isVisible().catch(() => false);
-                    if (hasResolutionInfo) {
-                        expect(await resolutionInfo.textContent()).toBeTruthy();
-                    }
+                    const resolutionInfo = card.getByText(/Approved on|Rejected on|Schváleno|Zamítnuto/i).first();
+                    await expect(resolutionInfo).toBeVisible();
+                    checkedResolved = true;
                     break;
                 }
             }
+            expect(checkedResolved, 'Expected at least one approved or rejected record in History tab').toBe(true);
         });
     });
 });

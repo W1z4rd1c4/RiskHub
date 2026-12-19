@@ -316,22 +316,29 @@ def test_backend_dockerfile_keeps_builder_pip_out_of_runtime_images() -> None:
     ]
     assert len(pip_pins) == 1
     assert re.fullmatch(r"pip==26\.3\.1 --hash=sha256:[0-9a-f]{64}", pip_pins[0])
+    bootstrap_copy = f"COPY {lock_path}/requirements-pip.lock ./requirements-pip.lock"
+    bootstrap_install = (
+        "python -m pip install --force-reinstall --no-cache-dir "
+        "--require-hashes --only-binary=:all: -r requirements-pip.lock"
+    )
+    builder_base_body = stage_bodies["builder-base"]
+    assert bootstrap_copy not in builder_base_body
+    assert bootstrap_install not in builder_base_body
+    assert "FROM builder-base AS builder-cpython" in dockerfile_lines
+    assert "FROM builder-base AS builder-pip" in dockerfile_lines
+    builder_pip_body = stage_bodies["builder-pip"]
+    assert builder_pip_body.count(bootstrap_copy) == 1
+    assert builder_pip_body.count(bootstrap_install) == 1
+    assert builder_pip_body.index(bootstrap_copy) < builder_pip_body.index(bootstrap_install)
     for builder_stage, lane in (("builder-runtime", "runtime"), ("builder-dbtasks", "dbtasks")):
+        assert f"FROM builder-pip AS {builder_stage}" in dockerfile_lines
         builder_body = stage_bodies[builder_stage]
-        bootstrap_copy = f"COPY {lock_path}/requirements-pip.lock ./requirements-pip.lock"
-        bootstrap_install = (
-            "python -m pip install --force-reinstall --no-cache-dir "
-            "--require-hashes --only-binary=:all: -r requirements-pip.lock"
-        )
         lane_install = (
             "python -m pip install --force-reinstall --no-cache-dir --user "
             f"--require-hashes --only-binary=:all: -r requirements-{lane}.lock"
         )
-        assert builder_body.count(bootstrap_copy) == 1
-        assert builder_body.count(bootstrap_install) == 1
+        assert bootstrap_install not in builder_body
         assert builder_body.count(lane_install) == 1
-        assert builder_body.index(bootstrap_copy) < builder_body.index(bootstrap_install)
-        assert builder_body.index(bootstrap_install) < builder_body.index(lane_install)
         assert builder_body.index(lane_install) < builder_body.index("python -m pip check")
     for runtime_stage in ("runtime", "dbtasks"):
         runtime_body = stage_bodies[runtime_stage]
@@ -476,9 +483,10 @@ def test_install_frontend_applies_capability_hardening() -> None:
     assert "--cap-add NET_BIND_SERVICE" in text
 
 
-def test_frontend_dockerfile_uses_legacy_peer_resolution_for_container_builds() -> None:
+def test_frontend_dockerfile_uses_strict_npm_ci_for_container_builds() -> None:
     text = _read(FRONTEND_DOCKERFILE)
-    assert "npm ci --include=dev --legacy-peer-deps" in text
+    assert "RUN npm ci --include=dev\n" in text
+    assert "--legacy-peer-deps" not in text
 
 
 def test_frontend_dockerfile_pins_runtime_base_digests() -> None:
@@ -851,14 +859,14 @@ def test_prod_readiness_security_probe_owns_bounded_local_runtime() -> None:
 
 
 def _runtime_verifier_python():
-    payload = _script_text("verify_runtime.sh").split("<<'PY'\n", 1)[1]
-    return payload.rsplit("\nPY", 1)[0]
+    return (PROD_SCRIPTS_DIR / "lib" / "db_probe.py").read_text(encoding="utf-8")
 
 
 def _runtime_verifier_probe(tmp_path, monkeypatch, jobs, *, fail_query=False):
     """Execute the real container Python payload with PostgreSQL-shaped rows."""
     script = tmp_path / "runtime_verifier.py"
     script.write_text(_runtime_verifier_python(), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [str(script), "--mode", "verify"])
     database_file = tmp_path / "database_url"
     database_file.write_text("synthetic-readonly-database", encoding="utf-8")
     monkeypatch.setenv("DATABASE_URL_FILE", str(database_file))
@@ -926,7 +934,7 @@ def test_runtime_verifier_serializes_job_instants_as_utc(
         monkeypatch,
         [{"job_name": "kri_deadlines", "status": "success", "started_at": started_at}],
     )
-    runpy.run_path(str(script))
+    runpy.run_path(str(script), run_name="__main__")
     assert state["disposed"] is True
     assert json.loads(capsys.readouterr().out) == {
         "scheduler_runtime_rows": 1,
@@ -946,7 +954,7 @@ def test_runtime_verifier_serializes_job_instants_as_utc(
 
 def test_runtime_verifier_empty_jobs_remain_empty(tmp_path, monkeypatch, capsys):
     script, state = _runtime_verifier_probe(tmp_path, monkeypatch, [])
-    runpy.run_path(str(script))
+    runpy.run_path(str(script), run_name="__main__")
     assert json.loads(capsys.readouterr().out)["latest_jobs"] == []
     assert state["disposed"] is True
 
@@ -956,7 +964,7 @@ def test_runtime_verifier_preserves_query_failure_and_disposes_engine(
 ):
     script, state = _runtime_verifier_probe(tmp_path, monkeypatch, [], fail_query=True)
     with pytest.raises(RuntimeError, match="fixture query failed"):
-        runpy.run_path(str(script))
+        runpy.run_path(str(script), run_name="__main__")
     assert state["disposed"] is True
     assert capsys.readouterr().out == ""
 
@@ -970,7 +978,7 @@ def test_runtime_verifier_does_not_stringify_unknown_payload_types(
         [{"job_name": object(), "status": "success", "started_at": None}],
     )
     with pytest.raises(TypeError, match="not JSON serializable"):
-        runpy.run_path(str(script))
+        runpy.run_path(str(script), run_name="__main__")
     assert state["disposed"] is True
     assert capsys.readouterr().out == ""
 
@@ -1064,10 +1072,11 @@ def test_package_dependent_runtime_probes_execute_as_riskhub_user() -> None:
     verify_script = _script_text("verify_runtime.sh")
 
     assert (
-        '| docker exec -i --user riskhub "$BACKEND_CONTAINER" python -' in smoke_script
+        'docker exec -i --user riskhub "$BACKEND_CONTAINER" python - --mode smoke <"$DB_PROBE_SCRIPT"'
+        in smoke_script
     )
     assert (
-        "docker exec -i --user riskhub \"$BACKEND_CONTAINER\" python - <<'PY'"
+        'docker exec -i --user riskhub "$BACKEND_CONTAINER" python - --mode verify <"$db_probe_script"'
         in verify_script
     )
 
@@ -1111,7 +1120,8 @@ def test_prod_readiness_phase_plan_bootstraps_tracked_only_candidate_dependencie
     assert "pip install --upgrade pip" not in backend_bootstrap
     assert "pip-audit==2.10.1" in backend_bootstrap
     assert "pip-audit>=" not in backend_bootstrap
-    assert "npm ci --include=dev --legacy-peer-deps" in frontend_bootstrap
+    assert "npm ci --include=dev" in frontend_bootstrap
+    assert "--legacy-peer-deps" not in frontend_bootstrap
     assert command_ids.index("bootstrap_backend_audit_venv") < command_ids.index(
         "p2_prod_guard_pytests"
     )

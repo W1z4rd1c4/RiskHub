@@ -7,7 +7,11 @@ __pycache__/
 venv/
 .venv/
 
-# Test and lint caches
+# Test suites, local environment files, and lint caches
+tests/
+app/tests/
+.env
+.env.*
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useId } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardApi } from '../../services/dashboardApi';
@@ -19,6 +19,7 @@ interface RiskInCell {
     risk_id_code?: string;
     name: string;
     description?: string;
+    gross_score?: number;
     net_score: number;
     department_name: string;
     owner_name?: string;
@@ -42,7 +43,9 @@ export function RiskDrilldownModal({ isOpen, onClose, probability, impact, riskT
     const [risks, setRisks] = useState<RiskInCell[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const requestSeqRef = useRef(0);
     const fetchRisks = useCallback(async () => {
+        const requestId = ++requestSeqRef.current;
         if (!isOpen) return;
 
         setIsLoading(true);
@@ -50,18 +53,30 @@ export function RiskDrilldownModal({ isOpen, onClose, probability, impact, riskT
 
         try {
             const data = await dashboardApi.fetchRisksByCell(probability, impact, filters, riskType);
+            if (requestSeqRef.current !== requestId) return;
             setRisks(data);
         } catch (err) {
+            if (requestSeqRef.current !== requestId) return;
             logError('Error fetching risks:', err);
             setError(t('errors.load_failed'));
         } finally {
-            setIsLoading(false);
+            if (requestSeqRef.current === requestId) {
+                setIsLoading(false);
+            }
         }
     }, [filters, impact, isOpen, probability, riskType, t]);
 
     useEffect(() => {
+        if (!isOpen) {
+            requestSeqRef.current += 1;
+            setIsLoading(false);
+            return;
+        }
         void fetchRisks();
-    }, [fetchRisks]);
+        return () => {
+            requestSeqRef.current += 1;
+        };
+    }, [fetchRisks, isOpen]);
 
     const score = probability * impact;
     const getSeverityColor = () => {
@@ -114,7 +129,10 @@ export function RiskDrilldownModal({ isOpen, onClose, probability, impact, riskT
                 >
                     <div className="space-y-2">
                         {risks.map((risk) => {
-                            const band = classifyRiskScore(risk.net_score, thresholds);
+                            const displayedScore = riskType === 'gross'
+                                ? (risk.gross_score ?? risk.net_score)
+                                : risk.net_score;
+                            const band = classifyRiskScore(displayedScore, thresholds);
                             return (
                                 // One action per row: a nested inner panel (Card as="button", §4.10)
                                 // inside the dialog surface; the hover nudge is CSS (reduced-motion safe).
@@ -146,9 +164,9 @@ export function RiskDrilldownModal({ isOpen, onClose, probability, impact, riskT
                                                 {/* D1: the band label travels with the band colour. */}
                                                 <SeverityBadge band={band} label={t(`risk_levels.${band}`)} size="sm" />
                                                 <span
-                                                    className={`text-sm font-bold ${riskScoreVariantClass('text', risk.net_score, thresholds)}`}
+                                                    className={`text-sm font-bold ${riskScoreVariantClass('text', displayedScore, thresholds)}`}
                                                 >
-                                                    {t('risk_drilldown.score_value', { score: risk.net_score })}
+                                                    {t('risk_drilldown.score_value', { score: displayedScore })}
                                                 </span>
                                                 <ExternalLink aria-hidden="true" className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
                                             </span>

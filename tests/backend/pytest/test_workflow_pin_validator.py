@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -1346,7 +1347,7 @@ def _run_make_target(
     record = tmp_path / "argv.jsonl"
     recorder = bin_dir / "record-argv"
     recorder.write_text(
-        f"#!{shutil.which('python3')}\n"
+        f"#!{os.path.realpath(sys.executable)}\n"
         "import json, os, sys\n"
         f"with open({str(record)!r}, 'a', encoding='utf-8') as handle:\n"
         "    handle.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + '\\n')\n",
@@ -1943,7 +1944,7 @@ def test_security_workflow_trivy_scans_share_one_explicit_scanner_version() -> N
         if str(step.get("uses", "")).startswith("aquasecurity/trivy-action@")
     ]
 
-    assert len(trivy_steps) == 3
+    assert len(trivy_steps) == 4
     assert len({step["uses"] for step in trivy_steps}) == 1
     versions = {step.get("with", {}).get("version") for step in trivy_steps}
     assert len(versions) == 1

@@ -144,7 +144,7 @@ test-architecture-locks:
 
 # Run backend tests with coverage
 test-cov:
-	cd backend && $(BACKEND_PYTHON) -m pytest --cov=app --cov-report=html:../tests/results/backend/coverage_html -v
+	cd backend && $(BACKEND_PYTHON) -m pytest --cov=app --cov-report=term-missing --cov-report=html:../tests/results/backend/coverage_html --cov-fail-under=69 -v
 
 # Run E2E tests
 test-e2e:
@@ -168,7 +168,7 @@ quality-suppression-budget:
 
 quality-repo-contracts:
 	bash -n scripts/install.sh scripts/compose.sh scripts/dev.sh scripts/deploy.sh
-	python3 -m py_compile backend/scripts/migrate_controls.py backend/scripts/migrate_kris.py backend/scripts/migrate_risks.py backend/scripts/seed_users.py backend/scripts/seed_demo.py
+	python3 -m py_compile backend/scripts/migrate_controls.py backend/scripts/migrate_kris.py backend/scripts/migrate_risks.py backend/scripts/seed_users.py backend/scripts/seed_demo.py backend/scripts/seed_all.py
 	python3 scripts/security/validate_authz_capability_contract.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"
 	python3 scripts/quality/validate_additive_evidence_docs.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"
 	cd backend && $(BACKEND_PYTHON) -m pytest -q ../tests/backend/pytest/test_repo_hygiene_contracts.py ../tests/backend/pytest/test_additive_evidence_docs_validator.py ../tests/backend/pytest/test_contributor_command_contract.py ../tests/backend/pytest/test_dependabot_cooldown.py ../tests/backend/pytest/test_workflow_pin_validator.py ../tests/backend/pytest/test_frontend_container_security_contract.py ../tests/backend/pytest/test_tooling_security.py

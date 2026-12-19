@@ -148,7 +148,11 @@ ensure_network() {
     return 0
   fi
   if [[ -n "$expected_subnet" ]]; then
-    run docker network create --subnet "$expected_subnet" "$name" >/dev/null
+    if [[ "$expected_subnet" == *:* ]]; then
+      run docker network create --ipv6 --subnet "$expected_subnet" "$name" >/dev/null
+    else
+      run docker network create --subnet "$expected_subnet" "$name" >/dev/null
+    fi
     log "Created docker network: $name ($expected_subnet)"
     return 0
   fi

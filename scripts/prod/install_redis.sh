@@ -98,6 +98,15 @@ run_redacted \
   --name "$REDIS_CONTAINER" \
   --restart unless-stopped \
   --security-opt no-new-privileges \
+  --cap-drop ALL \
+  --read-only \
+  --tmpfs /run/riskhub:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0700,size=16m \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+  --pids-limit 128 \
+  --memory "${RISKHUB_REDIS_MEMORY_LIMIT:-512m}" \
+  --log-driver json-file \
+  --log-opt max-size=20m \
+  --log-opt max-file=5 \
   --label com.riskhub.managed_by=scripts/prod \
   --label com.riskhub.role=redis \
   --network "$NETWORK_NAME" \

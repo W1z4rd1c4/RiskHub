@@ -118,13 +118,18 @@ export function useIssuesPageState(language: SupportedLanguage = 'en') {
     const exportIssueEvaluation = useCallback(async ({ format, asOfDate }: ExportDialogSubmitPayload) => {
         setIsExporting(true);
         try {
-            await reportApi.exportIssues({ format, asOfDate, filters: {
-                ...buildIssueExportFilters({
-                    statusFilter: filters.status, severityFilter: filters.severity,
-                    overdueOnly: filters.overdue, excludeActiveExceptions: filters.exclude_active_exceptions,
+            await reportApi.exportIssues({
+                format,
+                asOfDate,
+                filters: buildIssueExportFilters({
+                    departmentId: departmentScope?.departmentId ?? filters.department_id,
+                    statusFilter: filters.status,
+                    severityFilter: filters.severity,
+                    ownerUserId: filters.owner_user_id,
+                    overdueOnly: filters.overdue,
+                    excludeActiveExceptions: filters.exclude_active_exceptions,
                 }),
-                departmentId: departmentScope?.departmentId,
-            } });
+            });
         } finally { setIsExporting(false); }
     }, [departmentScope?.departmentId, filters]);
 

@@ -7,6 +7,7 @@ import { Input, type InputProps } from '@/components/ui/input';
 import { SearchableEntitySelect } from '@/components/ui/SearchableEntitySelect';
 import { Textarea } from '@/components/ui/textarea';
 import { useAccountabilityReassignmentScenario } from '@/hooks/useAccountabilityReassignmentScenario';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import { useSubmitErrorFocus } from '@/hooks/useFocusFirstInvalidField';
 import { getRoleLabel } from '@/lib/roleLabels';
@@ -241,15 +242,18 @@ export function ProcessForm({
         staleTime: 5 * 60_000,
     });
 
+    const debouncedOwnerSearch = useDebouncedValue(ownerSearch, 250);
+    const debouncedDepartmentSearch = useDebouncedValue(departmentSearch, 250);
+
     const ownerQuery = useQuery({
-        queryKey: ictRegisterKeys.processOwnerLookup(ownerSearch),
-        queryFn: () => lookupApi.getProcessOwners({ q: ownerSearch || undefined, limit: 50 }),
+        queryKey: ictRegisterKeys.processOwnerLookup(debouncedOwnerSearch),
+        queryFn: () => lookupApi.getProcessOwners({ q: debouncedOwnerSearch || undefined, limit: 50 }),
         staleTime: 5 * 60_000,
     });
 
     const departmentQuery = useQuery({
-        queryKey: ictRegisterKeys.processDepartmentLookup(departmentSearch),
-        queryFn: () => lookupApi.getProcessDepartments({ q: departmentSearch || undefined, limit: 50 }),
+        queryKey: ictRegisterKeys.processDepartmentLookup(debouncedDepartmentSearch),
+        queryFn: () => lookupApi.getProcessDepartments({ q: debouncedDepartmentSearch || undefined, limit: 50 }),
         staleTime: 5 * 60_000,
     });
 

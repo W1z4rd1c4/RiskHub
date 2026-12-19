@@ -20,6 +20,7 @@ from __future__ import annotations
 import ast
 import re
 from dataclasses import dataclass
+from datetime import date
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -192,21 +193,136 @@ def load_pending_declarations(path: Path = PENDING_DECLARATIONS) -> tuple[str, .
 UNDECLARED_PACKAGES = Path(__file__).with_name("_private_api_undeclared_packages.toml")
 
 
-def load_undeclared_packages(path: Path = UNDECLARED_PACKAGES) -> tuple[str, ...]:
-    """The exact, shrink-only list of private packages outside the #253 classification (no expiry)."""
+@dataclass(frozen=True)
+class UndeclaredPackageRatchet:
+    package: str
+    owner: str
+    expires_on: date
+    max_external_leaf_imports: int
+    reason: str
+    issue: str
+
+
+def load_undeclared_package_ratchets(
+    path: Path = UNDECLARED_PACKAGES,
+    *,
+    today: date | None = None,
+) -> tuple[UndeclaredPackageRatchet, ...]:
+    """Load undeclared private packages with owner, expiry, and external leaf-import ratchets."""
     registry = load_architecture_registry(path, decision="ARC-05")
     assert set(registry) == {"schema_version", "kind", "decision", "undeclared"}, sorted(registry)
     entries = registry["undeclared"]
     assert isinstance(entries, list), "private API undeclared entries must be a list"
-    packages = []
+    current_day = today if today is not None else date.today()
+    expected_fields = {"package", "reason", "issue", "owner", "expires_on", "max_external_leaf_imports"}
+    ratchets: list[UndeclaredPackageRatchet] = []
+    packages: list[str] = []
     for entry in entries:
-        assert isinstance(entry, dict) and set(entry) == {"package", "reason", "issue"}, (
+        assert isinstance(entry, dict) and set(entry) == expected_fields, (
             f"private API undeclared fields: {entry!r}"
         )
         assert isinstance(entry["reason"], str) and entry["reason"].strip(), f"private API undeclared reason: {entry!r}"
         assert entry["issue"] == "#254", f"private API undeclared issue reference: {entry!r}"
+        assert isinstance(entry["owner"], str) and entry["owner"].strip(), f"private API undeclared owner: {entry!r}"
+        raw_expiry = entry["expires_on"]
+        assert isinstance(raw_expiry, str) and raw_expiry.strip(), f"private API undeclared expires_on: {entry!r}"
+        try:
+            expiry = date.fromisoformat(raw_expiry)
+        except ValueError as exc:
+            raise AssertionError(f"private API undeclared invalid expires_on: {entry!r}") from exc
+        assert expiry >= current_day, f"private API undeclared expires_on={expiry} expired: {entry!r}"
+        max_imports = entry["max_external_leaf_imports"]
+        assert type(max_imports) is int and max_imports >= 0, (
+            f"private API undeclared max_external_leaf_imports: {entry!r}"
+        )
         packages.append(entry["package"])
-    return _package_names(packages, "undeclared")
+        ratchets.append(
+            UndeclaredPackageRatchet(
+                package=entry["package"],
+                owner=entry["owner"],
+                expires_on=expiry,
+                max_external_leaf_imports=max_imports,
+                reason=entry["reason"],
+                issue=entry["issue"],
+            )
+        )
+    _package_names(packages, "undeclared")
+    return tuple(ratchets)
+
+
+def load_undeclared_packages(
+    path: Path = UNDECLARED_PACKAGES,
+    *,
+    today: date | None = None,
+) -> tuple[str, ...]:
+    """The exact, shrink-only list of private packages outside the #253 classification."""
+    return tuple(ratchet.package for ratchet in load_undeclared_package_ratchets(path, today=today))
+
+
+def undeclared_external_leaf_import_counts(root: Path, packages: tuple[str, ...]) -> dict[str, int]:
+    """Count external leaf-submodule imports targeting each undeclared private service package."""
+    counts = {package: 0 for package in packages}
+    if not packages:
+        return counts
+    services_root = root / "backend" / "app" / "services"
+    package_children: dict[str, set[str]] = {}
+    for package in packages:
+        pkg_dir = services_root / package
+        children: set[str] = set()
+        if pkg_dir.is_dir():
+            for entry in pkg_dir.iterdir():
+                if entry.is_file() and entry.suffix == ".py" and entry.stem != "__init__":
+                    children.add(entry.stem)
+                elif entry.is_dir() and (entry / "__init__.py").is_file():
+                    children.add(entry.name)
+        package_children[package] = children
+
+    for caller, path in production_modules(root):
+        is_pkg = path.name == "__init__.py"
+        pkg_ctx = caller if is_pkg else caller.rpartition(".")[0]
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            leaf_mods: list[str] = []
+            if isinstance(node, ast.Import):
+                leaf_mods.extend(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if node.level:
+                    try:
+                        mod = resolve_name("." * node.level + mod, pkg_ctx)
+                    except (ImportError, ValueError):
+                        continue
+                if mod:
+                    leaf_mods.append(mod)
+                    if mod.startswith("app.services."):
+                        pkg_name = mod.removeprefix("app.services.")
+                        children = package_children.get(pkg_name)
+                        if children:
+                            for alias in node.names:
+                                if alias.name in children:
+                                    leaf_mods.append(f"{mod}.{alias.name}")
+            for mod in leaf_mods:
+                for package in packages:
+                    prefix = f"app.services.{package}"
+                    if caller == prefix or caller.startswith(prefix + "."):
+                        continue
+                    if mod.startswith(prefix + "."):
+                        counts[package] += 1
+    return counts
+
+
+def undeclared_leaf_import_violations(
+    root: Path,
+    ratchets: tuple[UndeclaredPackageRatchet, ...],
+) -> list[str]:
+    """Return violations for any undeclared package whose external leaf imports exceed its ratchet."""
+    counts = undeclared_external_leaf_import_counts(root, tuple(r.package for r in ratchets))
+    return [
+        f"private API undeclared {ratchet.package}: external leaf imports "
+        f"{counts[ratchet.package]} > max_external_leaf_imports={ratchet.max_external_leaf_imports}"
+        for ratchet in ratchets
+        if counts[ratchet.package] > ratchet.max_external_leaf_imports
+    ]
 
 
 def private_package_drift(

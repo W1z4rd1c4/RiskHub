@@ -38,13 +38,12 @@ export function useAuthActions({
                 throw new AuthRequestError({ code: 'AUTH_REQUEST_FAILED', message: 'Complete native authentication first' });
             }
             applyAuthenticatedSession(response);
-            markPreferencesReady(false);
             void hydratePreferences();
             return response.user;
         } catch (err) {
             throw new Error(err instanceof Error ? err.message : 'Login failed', { cause: err });
         }
-    }, [hydratePreferences, markPreferencesReady]);
+    }, [hydratePreferences]);
 
     const logout = useCallback(async () => {
         setLogoutPendingState(true);

@@ -1,4 +1,4 @@
-import { useState, useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Save, Activity, Calendar } from 'lucide-react';
 import { DialogBody, DialogFooter, DialogHeader, DialogShell } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
@@ -28,20 +28,31 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
     const [errorKey, setErrorKey] = useState<string | null>(null);
     const [submitResult, setSubmitResult] = useState<'success' | 'pending_approval' | null>(null);
 
-    const [formData, setFormData] = useState<KRIRecordValue>({
-        value: kri.current_value,
-    });
+    const [valueInput, setValueInput] = useState<string>(() => String(kri.current_value));
+    const [periodEnd, setPeriodEnd] = useState<string | undefined>(undefined);
 
     // PG-22: a typed value is never discarded silently (Escape, backdrop, close or Cancel).
     const { acceptCurrentSnapshot, confirmationDialog, requestLocalLeave } = useDirtyTaskGuard({
         busy: isSaving,
-        currentSnapshot: JSON.stringify(formData),
+        currentSnapshot: JSON.stringify({ valueInput, periodEnd }),
         enabled: isOpen,
     });
 
     const titleId = useId();
     const subtitleId = useId();
     const valueInputRef = useRef<HTMLInputElement>(null);
+    const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearCloseTimer = useCallback(() => {
+        if (closeTimerRef.current !== null) {
+            clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => () => {
+        clearCloseTimer();
+    }, [clearCloseTimer]);
 
     const canSubmitBackdatedValue = resolveCapabilityFlag(kri.capabilities, 'can_submit_backdated_value');
     const canRequestValueSubmissionApproval = resolveCapabilityFlag(
@@ -50,20 +61,36 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
     );
 
     const handleSave = async () => {
+        if (isSaving || submitResult !== null) {
+            return;
+        }
+        const trimmedValue = valueInput.trim();
+        const parsedValue = trimmedValue === '' ? Number.NaN : Number(trimmedValue);
+        if (!Number.isFinite(parsedValue)) {
+            setErrorKey('errorKeys.validation');
+            return;
+        }
+
+        const payload: KRIRecordValue = periodEnd
+            ? { value: parsedValue, period_end: periodEnd }
+            : { value: parsedValue };
+
         try {
             setIsSaving(true);
             setErrorKey(null);
             setSubmitResult(null);
 
-            const response = await kriApi.recordValue(kri.id, formData);
+            const response = await kriApi.recordValue(kri.id, payload);
             acceptCurrentSnapshot();
 
             if (isApprovalCreatedResponse(response)) {
                 setSubmitResult('pending_approval');
             } else {
                 setSubmitResult('success');
+                clearCloseTimer();
                 // For immediate success, trigger refresh and close
-                setTimeout(() => {
+                closeTimerRef.current = setTimeout(() => {
+                    closeTimerRef.current = null;
                     onSuccess();
                     onClose();
                 }, 1500);
@@ -77,7 +104,9 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
     };
 
     const handleClose = () => {
-        if (submitResult === 'pending_approval') {
+        const hadPendingAutoClose = closeTimerRef.current !== null;
+        clearCloseTimer();
+        if (submitResult === 'pending_approval' || hadPendingAutoClose) {
             onSuccess(); // Refresh parent to update UI
         }
         setSubmitResult(null);
@@ -159,9 +188,12 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
                                     {...field}
                                     ref={valueInputRef}
                                     type="number"
-                                    step="0.01"
-                                    value={formData.value}
-                                    onChange={e => setFormData({ ...formData, value: parseFloat(e.target.value) || 0 })}
+                                    step="any"
+                                    value={valueInput}
+                                    onChange={(e) => {
+                                        setValueInput(e.target.value);
+                                        if (errorKey) setErrorKey(null);
+                                    }}
                                     className="font-mono text-lg"
                                 />
                             )}
@@ -182,8 +214,8 @@ export function KRIValueModal({ kri, isOpen, onClose, onSuccess }: KRIValueModal
                                     <Input
                                         {...field}
                                         type="date"
-                                        value={formData.period_end || ''}
-                                        onChange={e => setFormData({ ...formData, period_end: e.target.value || undefined })}
+                                        value={periodEnd || ''}
+                                        onChange={(e) => setPeriodEnd(e.target.value || undefined)}
                                     />
                                 )}
                             </Field>

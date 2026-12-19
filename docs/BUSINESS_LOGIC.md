@@ -46,16 +46,16 @@ Use this document as policy truth. Use the guides below for operational workflow
 
 | Role | Display Name | Category | Business Data Access | Platform Admin | Risk Hub Config |
 |------|--------------|----------|---------------------|----------------|-----------------|
-| `ceo` | CEO | C-Suite | ✅ Privileged | ❌ | ❌ |
-| `cfo` | CFO | C-Suite | ✅ Privileged | ❌ | ❌ |
-| `cro` | CRO | C-Suite | ✅ Privileged | ❌ | ✅ **Only CRO** |
-| `ciso` | Chief Information Security Officer | C-Suite | ✅ Threat stewardship and contextual read | ❌ | ❌ |
-| `coo` | COO | C-Suite | ❌ | ❌ | ❌ |
+| `ceo` | Chief Executive Officer | C-Suite | ✅ Executive oversight (`ict_committee:read` only in canonical seed) | ❌ | ❌ |
+| `cfo` | Chief Financial Officer | C-Suite | ✅ Executive oversight (`ict_committee:read` only in canonical seed) | ❌ | ❌ |
+| `cro` | Chief Risk Officer | C-Suite | ✅ Privileged (`*:*`) | ❌ | ✅ **Only CRO** |
+| `ciso` | Chief Information Security Officer | C-Suite | ✅ Threat stewardship (`threats:*`) and contextual read | ❌ | ❌ |
+| `coo` | Chief Operating Officer | C-Suite | ✅ Executive oversight (`ict_committee:read` only in canonical seed) | ❌ | ❌ |
 | `risk_manager` | Risk Manager | Governance | ✅ Privileged | ❌ | ❌ |
-| `compliance` | Compliance | Governance | ✅ Privileged | ❌ | ❌ |
-| `legal` | Legal | Governance | ✅ Privileged | ❌ | ❌ |
-| `internal_audit` | Internal Audit | Governance | ✅ Privileged | ❌ | ❌ |
-| `actuarial` | Actuarial | Governance | ✅ Privileged | ❌ | ❌ |
+| `compliance` | Compliance Officer | Governance | ✅ Privileged (read + control write/execute + ICT Committee) | ❌ | ❌ |
+| `legal` | Legal | Governance | Reserved / optional (not seeded in default `rbac_seed_contract.py`) | ❌ | ❌ |
+| `internal_audit` | Internal Audit | Governance | ✅ Privileged (read + control execute + ICT Committee) | ❌ | ❌ |
+| `actuarial` | Actuarial Function | Governance | ✅ Privileged (read + control write/execute) | ❌ | ❌ |
 | `department_head` | Department Head | Department | ❌ Department-scoped | ❌ | ❌ |
 | `CONTROL_OWNER` | **Reserved** Control Owner | Department | Reserved for future granular control ownership workflow | ❌ | ❌ |
 | `employee` | Employee | Department | ❌ Department-scoped | ❌ | ❌ |
@@ -63,7 +63,7 @@ Use this document as policy truth. Use the guides below for operational workflow
 | `viewer` | Viewer | System | ❌ Read-only | ❌ | ❌ |
 
 > [!NOTE]
-> Some deployments do not use a separate `legal` role. `CONTROL_OWNER` is reserved for a future granular control ownership workflow and is not seeded as an active role today. Vendor contract governance permissions are reserved for a future DORA contract-governance workflow.
+> `legal` and `CONTROL_OWNER` are reserved / optional roles and are not seeded as active roles in `backend/app/db/rbac_seed_contract.py`. Vendor contract permissions (`vendor_contracts:read` and `vendor_contracts:write`) are live seeded permissions in the canonical RBAC contract.
 
 The CISO role is deliberately narrow: it owns the full Threat lifecycle and Threat-to-Risk links, with read-only context across related ICT registers, reports, the committee view, Departments, and activity history. It has no User/platform administration, approval authority, or write access to non-Threat registers. Because Threat Steward eligibility depends on this canonical role, its permission contract is protected from runtime role editing or deletion. Every new Threat names one active CISO as Threat Steward. CISO deactivation or role loss preserves the former assignment, raises an orphan-governance record, and requires explicit reassignment to another active CISO.
 
@@ -84,8 +84,9 @@ Each user has an `access_scope` that determines data visibility:
 │                    PRIVILEGED USERS                         │
 │  (access_scope = GLOBAL for business-data roles)            │
 │                                                             │
-│  CEO, CFO, CRO, Risk Manager, Compliance, Legal,           │
+│  CRO, Risk Manager, CISO (Threat stewardship), Compliance,  │
 │  Internal Audit, Actuarial                                  │
+│  (CEO, CFO, COO: executive ICT Risk Committee read-only)    │
 └─────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -376,12 +377,16 @@ presentation and recovery contract does not change backend authorization policy.
 | Approval queue read (no standalone permission) | Requester, primary approver, matching scenario approver, or `approvals:write` resolver | Identity/scenario scoped |
 | `approvals:write` | Approve/reject requests | CRO, Risk Manager |
 | `users:read` | View `/users` directory mode and user directory API | Admin, CRO, Risk Manager |
-| `users:write` | Create/edit users | Admin only |
-| `activity_log:read` | View activity log | CRO, Risk Manager, Department Head |
+| `users:write` | Create/edit users | Admin, CRO (`*:*` subject to field-ownership split) |
+| `admin:session.revoke` | Revoke active user refresh sessions | Admin, CRO (`*:*`) |
+| `activity_log:read` | View activity log | CRO, Risk Manager, CISO, Department Head |
+| `departments:read` | View departments | Admin, CRO, Risk Manager, CISO, Internal Audit, Department Head, Employee, Viewer |
+| `departments:write` | Create/edit departments | CRO |
+| `reports:read` | View and export reports | CRO, Risk Manager, CISO, Compliance, Internal Audit, Actuarial, Department Head, Employee, Viewer |
 | `vendors:read` | View vendors (Vendor Risk Management) | Governance + business users (scoped) |
-| `vendors:write` | Create/edit vendors | Outsourcing Owners, Risk Manager, Department Head |
-| `vendors:delete` | Archive vendors | Privileged users only |
-| `vendor_contracts:read` | View ICT Register Contracts and Sub-outsourcing chains inside a Vendor's detail (one governed surface: the fourth-party contract chain, issue #45) | Every vendors:read holder (CRO, Risk Manager, Compliance, Internal Audit, Actuarial, Dept Head, Employee, Viewer) |
+| `vendors:write` | Create/edit vendors | CRO, Risk Manager, Department Head (and record-specific Outsourcing Owners) |
+| `vendors:delete` | Archive vendors | CRO, Risk Manager |
+| `vendor_contracts:read` | View ICT Register Contracts and Sub-outsourcing chains inside a Vendor's detail (one governed surface: the fourth-party contract chain, issue #45) | CRO, Risk Manager, CISO, Compliance, Internal Audit, Actuarial, Department Head, Employee, Viewer |
 | `vendor_contracts:write` | Create/edit/archive/restore ICT Register Contracts and Sub-outsourcing entries | CRO, Risk Manager |
 | `processes:read` | View ICT Register processes | Business users within canonical Department scope; assigned Process Owners receive record-specific access |
 | `processes:write` | Create/edit ICT Register processes | CRO, Risk Manager; assigned Process Owner and Owning Department Head for that active record |
@@ -389,7 +394,11 @@ presentation and recovery contract does not change backend authorization policy.
 | `assets:read` | View ICT Register assets | Business users within canonical Department scope; either assigned Asset Owner receives record-specific access |
 | `assets:write` | Create/edit ICT Register assets | CRO, Risk Manager; either assigned Asset Owner and Owning Department Head for that active record |
 | `assets:delete` | Archive/restore ICT Register assets | CRO, Risk Manager |
-| `issues:read` | View issues/findings | CRO, Risk Manager, Compliance, Internal Audit, Dept Head (scoped) |
+| `threats:read` | View ICT Register threats | CRO, Risk Manager, CISO, Compliance, Internal Audit, Actuarial, Department Head, Employee, Viewer |
+| `threats:write` | Create/edit ICT Register threats | CRO, Risk Manager, CISO |
+| `threats:delete` | Archive/restore ICT Register threats | CRO, Risk Manager, CISO |
+| `ict_committee:read` | View the ICT Risk Committee page | CRO, CEO, CFO, COO, CISO, Risk Manager, Compliance, Internal Audit |
+| `issues:read` | View issues/findings | CRO, Risk Manager, CISO, Compliance, Internal Audit, Dept Head (scoped) |
 | `issues:write` | Create/edit issues and remediation | CRO, Risk Manager, Dept Head (scoped) |
 | `issues:approve` | Approve issue exceptions | CRO, Risk Manager (global approvers) |
 
@@ -440,17 +449,19 @@ Orphaned item governance uses backend workflow helpers:
 
 ### 4.2 Role-Permission Grid
 
-| Role | Risks / KRI Design | Controls | KRI Values | Approvals | Users | Risk Hub / Departments |
-|------|--------------------|----------|------------|-----------|-------|------------------------|
-| CRO | Full | Full | Submit | Resolve | Read | Configure + department lifecycle |
-| Risk Manager | Full | Full | Submit | Resolve | Read | Read departments |
-| Compliance | Read | Read/write/execute | No seeded submit | No | No | Vendor contracts |
-| Internal Audit | Read | Read/execute | No seeded submit | No | No | Read departments |
-| Actuarial | Read | Read/write/execute | No seeded submit | No | No | No seeded department read |
-| Dept Head | Read | Read/write/execute | Submit | No | No | Read departments |
-| Employee | Read | Read/execute | No seeded submit | No | No | Read departments |
-| Viewer | Read | Read | No seeded submit | No | No | Read departments |
-| Admin | No business data | No business data | No | No | Write | Platform only, read departments |
+| Role | Risks / KRI Design | Controls | KRI Values | Threats / ICT Registers | Approvals | Users | Risk Hub / Departments / Committee |
+|------|--------------------|----------|------------|-------------------------|-----------|-------|------------------------------------|
+| CRO | Full (`*:*`) | Full (`*:*`) | Submit | Full (`*:*`) | Resolve | Read / business access | Configure + department lifecycle + ICT Committee |
+| Risk Manager | Full | Full | Submit | Full (Processes/Assets/Threats/Vendors/Contracts) | Resolve | Read | Read departments + ICT Committee |
+| CISO | Read | Read | No seeded submit | Full Threats (`threats:*`); read Processes/Assets/Vendors/Contracts/Issues | No | No | Read departments + Activity Log + ICT Committee |
+| CEO / CFO / COO | No seeded grant | No seeded grant | No seeded submit | No seeded register grant | No | No | ICT Committee read-only (`ict_committee:read`) |
+| Compliance | Read | Read/write/execute | No seeded submit | Read Processes/Assets/Threats/Vendors/Contracts/Issues | No | No | No seeded department read; ICT Committee read |
+| Internal Audit | Read | Read/execute | No seeded submit | Read Processes/Assets/Threats/Vendors/Contracts/Issues | No | No | Read departments + ICT Committee |
+| Actuarial | Read | Read/write/execute | No seeded submit | Read Processes/Assets/Threats/Vendors/Contracts | No | No | No seeded department read |
+| Dept Head | Read | Read/write/execute | Submit | Read Processes/Assets/Threats/Contracts; read/write Vendors & Issues | No | No | Read departments + Activity Log |
+| Employee | Read | Read/execute | No seeded submit | Read Processes/Assets/Threats/Vendors/Contracts | No | No | Read departments |
+| Viewer | Read | Read | No seeded submit | Read Processes/Assets/Threats/Vendors/Contracts | No | No | Read departments |
+| Admin | No business data | No business data | No | No business data | No | `users:*` + `admin:session.revoke` | Platform only, read departments |
 
 ---
 

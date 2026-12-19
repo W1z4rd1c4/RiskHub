@@ -4,7 +4,6 @@ exclude = [
   "alembic",
   "tests",
   "app/tests",
-  "scripts",
   "venv",
   "coverage_html",
   "logs",

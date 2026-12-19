@@ -5,6 +5,7 @@ import * as PopoverPrimitive from "@radix-ui/react-popover"
 import { ChevronDown, Search, X } from "lucide-react"
 
 import { useTranslation } from "@/i18n/hooks"
+import { searchText } from "@/lib/searchText"
 import { cn } from "@/lib/utils"
 import { Badge } from "./badge"
 import { Checkbox } from "./checkbox"
@@ -102,9 +103,9 @@ const MultiSelect = React.forwardRef<HTMLButtonElement, MultiSelectProps>(functi
     ? resolvedPlaceholder
     : (formatSummary?.(value.length) ?? t("multi_select.selected_count", { count: value.length }))
 
-  const normalizedQuery = query.trim().toLocaleLowerCase()
+  const normalizedQuery = searchText(query)
   const visibleOptions = normalizedQuery
-    ? options.filter((option) => option.label.toLocaleLowerCase().includes(normalizedQuery))
+    ? options.filter((option) => searchText(option.label).includes(normalizedQuery))
     : options
 
   const labelFor = (optionValue: string) =>

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { motion } from 'framer-motion';
+import type { MotionProps } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -80,12 +80,121 @@ export const Card = React.forwardRef<HTMLElement, CardProps>(
 );
 Card.displayName = 'Card';
 
+export type MotionCardProps = Omit<CardProps, keyof MotionProps> & MotionProps & {
+    children?: React.ReactNode;
+};
+
+type MotionCardComponent = React.ComponentType<MotionCardProps & React.RefAttributes<HTMLElement>>;
+
+const MOTION_ONLY_PROPS = new Set([
+    'animate',
+    'custom',
+    'drag',
+    'dragConstraints',
+    'dragControls',
+    'dragDirectionLock',
+    'dragElastic',
+    'dragListener',
+    'dragMomentum',
+    'dragPropagation',
+    'dragSnapToOrigin',
+    'dragTransition',
+    'exit',
+    'inherit',
+    'initial',
+    'layout',
+    'layoutDependency',
+    'layoutId',
+    'layoutRoot',
+    'layoutScroll',
+    'onAnimationComplete',
+    'onAnimationStart',
+    'onDirectionLock',
+    'onDrag',
+    'onDragEnd',
+    'onDragStart',
+    'onDragTransitionEnd',
+    'onHoverEnd',
+    'onHoverStart',
+    'onLayoutAnimationComplete',
+    'onLayoutAnimationStart',
+    'onPan',
+    'onPanEnd',
+    'onPanSessionStart',
+    'onPanStart',
+    'onTap',
+    'onTapCancel',
+    'onTapStart',
+    'onUpdate',
+    'onViewportEnter',
+    'onViewportLeave',
+    'transformTemplate',
+    'transition',
+    'variants',
+    'viewport',
+    'whileDrag',
+    'whileFocus',
+    'whileHover',
+    'whileInView',
+    'whileTap',
+]);
+
+let resolvedMotionCard: MotionCardComponent | null = null;
+let motionCardPromise: Promise<MotionCardComponent | null> | null = null;
+
+function loadMotionCard(): Promise<MotionCardComponent | null> {
+    if (!motionCardPromise) {
+        motionCardPromise = import('framer-motion')
+            .then(({ motion: framerMotion }) => {
+                const component = framerMotion.create(Card) as unknown as MotionCardComponent;
+                component.displayName = 'MotionCard';
+                resolvedMotionCard = component;
+                return component;
+            })
+            .catch(() => {
+                motionCardPromise = null;
+                return null;
+            });
+    }
+    return motionCardPromise;
+}
+
+function stripMotionProps(props: MotionCardProps): CardProps {
+    const clean: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(props)) {
+        if (!MOTION_ONLY_PROPS.has(key)) {
+            clean[key] = value;
+        }
+    }
+    return clean as CardProps;
+}
+
 /**
  * `Card` driven by Framer Motion (`initial` / `animate` / `variants` / `exit`), for
  * a card that is itself the animated element, so the motion wrapper never adds
- * a second box around the surface.
+ * a second box around the surface. Loads Framer Motion lazily so pages that only
+ * import `Card` (such as Login) do not pull Framer's runtime into the initial bundle.
  */
-export const MotionCard = motion.create(Card);
+export const MotionCard = React.forwardRef<HTMLElement, MotionCardProps>((props, ref) => {
+    const [AnimatedCard, setAnimatedCard] = React.useState<MotionCardComponent | null>(() => resolvedMotionCard);
+
+    React.useEffect(() => {
+        if (AnimatedCard) return;
+        let active = true;
+        void loadMotionCard().then((component) => {
+            if (active && component) setAnimatedCard(() => component);
+        });
+        return () => {
+            active = false;
+        };
+    }, [AnimatedCard]);
+
+    if (AnimatedCard) {
+        return <AnimatedCard {...props} ref={ref} />;
+    }
+
+    return <Card {...stripMotionProps(props)} ref={ref} />;
+});
 MotionCard.displayName = 'MotionCard';
 
 /**

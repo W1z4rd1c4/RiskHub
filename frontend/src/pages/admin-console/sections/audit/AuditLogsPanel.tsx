@@ -42,6 +42,7 @@ export function AuditLogsPanel() {
     } = useQuery({
         queryKey: adminKeys.auditLogEventTypes(lines),
         queryFn: () => adminApi.getAuditLogs({ lines, event_type: undefined }),
+        enabled: eventFilter !== '',
         refetchInterval: autoRefresh ? 5000 : false,
     });
 
@@ -55,6 +56,15 @@ export function AuditLogsPanel() {
         ? eventVocabularyState.eventTypes
         : [];
     useEffect(() => {
+        if (eventFilter === '') {
+            if (data) {
+                setEventVocabularyState({
+                    lines,
+                    eventTypes: getAuditEventTypes(data.entries),
+                });
+            }
+            return;
+        }
         if (eventVocabulary) {
             setEventVocabularyState({
                 lines,
@@ -62,11 +72,15 @@ export function AuditLogsPanel() {
             });
             return;
         }
-        if (isEventVocabularyError && !eventFilter && data) {
-            setEventVocabularyState({
-                lines,
-                eventTypes: getAuditEventTypes(data.entries),
-            });
+        if (isEventVocabularyError && data) {
+            setEventVocabularyState((current) => (
+                current.lines === lines
+                    ? current
+                    : {
+                        lines,
+                        eventTypes: getAuditEventTypes(data.entries),
+                    }
+            ));
         }
     }, [data, eventFilter, eventVocabulary, isEventVocabularyError, lines]);
     const auditUserIds = useMemo(
@@ -175,7 +189,11 @@ export function AuditLogsPanel() {
                         type="button"
                         variant="secondary"
                         size="icon"
-                        onClick={() => void Promise.all([refetchLogs(), refetchEventVocabulary()])}
+                        onClick={() => void (
+                            eventFilter !== ''
+                                ? Promise.all([refetchLogs(), refetchEventVocabulary()])
+                                : refetchLogs()
+                        )}
                         isLoading={isFetching}
                         title={t('console.manual_refresh')}
                         aria-label={t('console.manual_refresh')}

@@ -43,7 +43,7 @@ This guide defines the current testing matrix for backend, frontend unit tests, 
 | Backend broad | `make -f scripts/Makefile test` | Full backend regression excluding the `benchmark` marker |
 | Backend fast (SQLite) | `make -f scripts/Makefile test-fast` | Fast backend regression on the default SQLite harness |
 | Backend PR CI (SQLite) | `cd backend && pytest -m "not postgres and not benchmark" -q` | Blocking PR lane for broad backend regression on the default fast harness |
-| Backend lint (maintainer lane) | `make -f scripts/Makefile lint-backend` | Maintainer-focused Ruff plus suppression budget visibility; not part of the protected PR path in Phase 253 |
+| Backend lint & typecheck (PR-blocking) | `make -f scripts/Makefile lint-backend lint-types` | PR-blocking `Backend Quality` job in `.github/workflows/lint.yml`: Ruff (`app`, `tests`, `scripts`), mypy (`app`), and backend suppression budget |
 | Backend Postgres marker | `cd backend && TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_dev@localhost:5432/riskhub_test pytest -m postgres -v` | Postgres-sensitive behavior against a dedicated test database |
 | Backend PR CI (Postgres) | `TEST_DATABASE_URL=postgresql+asyncpg://riskhub:riskhub_test@localhost:5432/riskhub_test make -f scripts/Makefile test-postgres-ci` | Blocking PR lane for Postgres marker coverage plus the broader DB-sensitive regression contract |
 | Backend Redis integration marker | `cd backend && pytest -m redis_integration -q` | Redis fault-injection resilience checks (Docker-backed) |
@@ -102,11 +102,11 @@ This guide defines the current testing matrix for backend, frontend unit tests, 
 
 ## Backend Testing Notes
 
-- `backend/pytest.ini` defines discovery and default coverage settings.
+- `backend/pytest.ini` defines test discovery, `asyncio_default_fixture_loop_scope = function`, and plugin exclusions (`-p no:postgresql`); explicit coverage measurement runs via `make -f scripts/Makefile test-cov`.
 - SQLite in-memory is used by the default fast path unless `TEST_DATABASE_URL` is set.
 - Postgres-specific tests are marked with `@pytest.mark.postgres`.
-- PR CI runs a broad SQLite lane, a blocking Postgres regression contract, a blocking frontend Vitest lane, frontend lint/type/build, and repo/security validators.
-- Backend Ruff/mypy debt remains visible in maintainer workflows, but is not part of the protected PR path in this phase.
+- PR CI runs a broad SQLite lane, a blocking Postgres regression contract, a blocking `Backend Quality` gate (Ruff across `app`/`tests`/`scripts`, mypy on `app`, and backend suppression budget), a blocking frontend Vitest lane, frontend lint/type/build, and repo/security validators.
+- Backend Ruff, mypy, and suppression budget are PR-blocking in `.github/workflows/lint.yml` (`Backend Quality`); scheduled/informational full-tree reports also run in `.github/workflows/maintenance-governance.yml`.
 - Installer regression coverage is anchored to the public `./scripts/install.sh` contract even though the implementation now routes through `scripts/install_cli.py` and `scripts/install_lib/`.
 - Schema-sensitive changes should keep the dedicated Postgres pytest lane green; do not rely on browser E2E as the only Postgres signal.
 - When the Docker app stack is using the live `riskhub` database, point Postgres marker runs at a sibling `riskhub_test` database instead; Postgres-mode truncates tables between tests.
@@ -120,7 +120,7 @@ This guide defines the current testing matrix for backend, frontend unit tests, 
 - Issue workflow changes should cover completion normalization, contradictory payload conflicts, progress downgrade from `ready_for_validation`, close prerequisites, and exception expiry/revoke behavior.
 - Report export changes should cover post-replay final-row filtering, explicit department strictness, and unfiltered ownership/reporting-owner exceptions.
 - Committee dashboard changes should cover selected-quarter validation, live-vs-stored snapshot source selection, scoped snapshots, and missing snapshot metric metadata.
-- CI publishes maintainer-only backend quality visibility for suppression budget, full-tree Ruff, and full-tree mypy.
+- `.github/workflows/maintenance-governance.yml` also publishes scheduled/informational backend quality visibility alongside the PR-blocking `Backend Quality` gate in `.github/workflows/lint.yml`.
 - Redis integration tests are marked with `@pytest.mark.redis_integration` and require Docker-backed test dependencies.
 - For docs endpoint behavior, keep role-scoped fixtures (`client_platform_admin`, `client_cro`, `client_employee`) green.
 

@@ -42,7 +42,7 @@ export function KRIVendorSelector({
     const optionIdPrefix = useId();
 
     const selectedVendors = useMemo(
-        () => (selectedVendorOptions ?? vendors.filter((vendor) => selectedVendorIds.includes(vendor.id))),
+        () => (selectedVendorOptions ?? vendors).filter((vendor) => selectedVendorIds.includes(vendor.id)),
         [selectedVendorIds, selectedVendorOptions, vendors],
     );
 
@@ -94,7 +94,7 @@ export function KRIVendorSelector({
                             key={vendor.id}
                             variant="outline"
                             size="compact"
-                            onClick={() => toggleVendor(vendor.id)}
+                            onClick={() => onChange(selectedVendorIds.filter((id) => id !== vendor.id))}
                             aria-label={t('common:actions.remove_named', { name: vendor.name })}
                             className="rounded-full border-accent/30 bg-accent/10 text-accent-text"
                         >

@@ -44,25 +44,6 @@ class RoleType(StrEnum):
     VIEWER = "viewer"
 
     @classmethod
-    def privileged_roles(cls) -> set["RoleType"]:
-        """Roles with business data access (risks, controls, KRIs).
-
-        Note: ADMIN is intentionally excluded - they have platform access only.
-        Use system_admin_roles() for IT/platform administration checks.
-        """
-        return {
-            cls.CEO,
-            cls.CFO,
-            cls.CRO,
-            cls.CISO,
-            cls.RISK_MANAGER,
-            cls.COMPLIANCE,
-            cls.LEGAL,
-            cls.INTERNAL_AUDIT,
-            cls.ACTUARIAL,
-        }
-
-    @classmethod
     def system_admin_roles(cls) -> set["RoleType"]:
         """Roles with platform administration access (users, logs, health).
 

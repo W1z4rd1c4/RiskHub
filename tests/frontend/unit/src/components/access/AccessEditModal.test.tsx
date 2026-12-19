@@ -258,7 +258,8 @@ describe('AccessEditModal', () => {
         });
         expect(onSaved).not.toHaveBeenCalled();
         expect(onClose).not.toHaveBeenCalled();
-        expect(screen.getByText('Email already registered')).toBeInTheDocument();
+        expect(screen.getByText('Request failed. Please try again.')).toBeInTheDocument();
+        expect(screen.queryByText('Email already registered')).not.toBeInTheDocument();
         expect(screen.getByDisplayValue('Pending User')).toBeInTheDocument();
         expect(screen.getByDisplayValue('duplicate@riskhub.test')).toBeInTheDocument();
     });
@@ -293,7 +294,8 @@ describe('AccessEditModal', () => {
         await user.click(screen.getByRole('radio', { name: /administrator/i }));
         await user.click(screen.getByRole('button', { name: /save/i }));
 
-        expect(await screen.findByText('Email already registered')).toBeInTheDocument();
+        expect(await screen.findByText('Request failed. Please try again.')).toBeInTheDocument();
+        expect(screen.queryByText('Email already registered')).not.toBeInTheDocument();
 
         rerender(
             <AccessEditModal
@@ -313,7 +315,7 @@ describe('AccessEditModal', () => {
         );
 
         await screen.findByDisplayValue('user@riskhub.test');
-        expect(screen.queryByText('Email already registered')).not.toBeInTheDocument();
+        expect(screen.queryByText('Request failed. Please try again.')).not.toBeInTheDocument();
     });
 
     it('submits business access edits for CRO without platform fields or Admin role', async () => {

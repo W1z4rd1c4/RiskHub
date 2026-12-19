@@ -436,8 +436,8 @@ def test_contract_validator_rejects_extra_frontend_scan_inputs(
     ("anchor", "injected"),
     [
         (
-            "permissions:\n  contents: read\n  security-events: write\n",
-            "permissions:\n  contents: read\n  security-events: write\n\n"
+            "permissions:\n  contents: read\n",
+            "permissions:\n  contents: read\n\n"
             "env:\n  TRIVY_SKIP_FILES: usr/lib/vulnerable.so\n",
         ),
         (
@@ -762,11 +762,14 @@ def test_contract_validator_rejects_pre_scan_trivy_injection(
     tmp_path: Path,
     injection: str,
 ) -> None:
+    anchor = (
+        '          docker buildx build --load "${cache_args[@]}" '
+        '--cache-to "type=local,dest=$RUNNER_TEMP/.buildx-cache-new/frontend,mode=max" '
+        "-t riskhub-frontend:scan -f frontend/Dockerfile frontend/\n"
+    )
     workflow = SECURITY_WORKFLOW.read_text(encoding="utf-8").replace(
-        "        run: docker build -t riskhub-frontend:scan -f frontend/Dockerfile frontend/\n",
-        "        run: |\n"
-        "          docker build -t riskhub-frontend:scan -f frontend/Dockerfile frontend/\n"
-        f"          {injection}\n",
+        anchor,
+        f"{anchor}          {injection}\n",
         1,
     )
     errors = _validate_workflow_text(tmp_path, workflow)

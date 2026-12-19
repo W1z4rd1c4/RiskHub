@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
 import { useFormat, useTranslation } from '@/i18n/hooks';
@@ -9,7 +10,7 @@ import type { OrphanedItem } from '@/types/orphanedItem';
 import type { ApprovalCreatedResponse } from '@/types/approval';
 import { OrphanedItemsTable, ResolveOrphanModal, OrphanQuickViewModal } from '@/components/governance';
 import { GOVERNANCE_POLL_MS } from '@/config/constants';
-import { governanceKeys } from '@/lib/queryKeys';
+import { dashboardKeys, governanceKeys } from '@/lib/queryKeys';
 import { ApprovalQueuedNotice } from '@/components/approvals/ApprovalQueuedNotice';
 import { useApprovalQueued } from '@/hooks/useApprovalQueued';
 import { ErrorState, LoadingState } from '@/components/ui/state';
@@ -56,6 +57,7 @@ const SECTION_TITLE_KEYS: Readonly<Record<GovernanceItemType, string>> = {
 };
 
 function GovernancePageInner() {
+    const queryClient = useContext(QueryClientContext);
     const { t } = useTranslation('admin');
     const format = useFormat();
     const announceApprovalQueued = useApprovalQueued();
@@ -92,6 +94,7 @@ function GovernancePageInner() {
 
     const handleResolved = () => {
         void overviewQuery.refresh();
+        void queryClient?.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
     };
 
     // D12 / PM-2: the user stays on Governance (the orphan row stays pending)
@@ -101,6 +104,7 @@ function GovernancePageInner() {
         setIsModalOpen(false);
         announceApprovalQueued({ approvalId: response.approval_id });
         void overviewQuery.refresh();
+        void queryClient?.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
     };
 
     // D7: the page title is the route's `h1` and `document.title` in every state.
@@ -227,15 +231,15 @@ function GovernancePageInner() {
     const statCardContents = (bar: typeof statBars[number], isActive: boolean): ReactNode => (
         <>
             {isActive && (
-                <motion.div
+                <motion.span
                     layoutId="activeBar"
-                    className="absolute inset-0 bg-accent/5 pointer-events-none"
+                    className="block absolute inset-0 bg-accent/5 pointer-events-none"
                 />
             )}
-            <div className="flex flex-wrap justify-between items-start gap-2 mb-4 relative z-10">
-                <div className={cn(bar.bg, 'p-3 rounded-xl')}>
+            <span className="flex flex-wrap justify-between items-start gap-2 mb-4 relative z-10">
+                <span className={cn('block', bar.bg, 'p-3 rounded-xl')}>
                     <bar.icon className={cn('h-6 w-6', bar.color)} aria-hidden="true" />
-                </div>
+                </span>
                 {bar.clickable && bar.value === 0 ? (
                     <Badge tone="success" icon={CheckCircle2} className="h-auto whitespace-normal py-1">
                         {t('governance.no_action')}
@@ -243,12 +247,12 @@ function GovernancePageInner() {
                 ) : (
                     <span className="text-xs font-bold text-muted-foreground">{bar.trend}</span>
                 )}
-            </div>
-            <div className="relative z-10">
-                <p className="text-eyebrow mb-1">{bar.subtitle}</p>
-                <p className="text-sm font-bold text-muted-foreground mb-2">{bar.title}</p>
-                <p className="text-4xl font-bold text-foreground tracking-tight">{bar.value}</p>
-            </div>
+            </span>{' '}
+            <span className="block relative z-10">
+                <span className="block text-eyebrow mb-1">{bar.subtitle}</span>{' '}
+                <span className="block text-sm font-bold text-muted-foreground mb-2">{bar.title}</span>{' '}
+                <span className="block text-4xl font-bold text-foreground tracking-tight">{bar.value}</span>
+            </span>
         </>
     );
 

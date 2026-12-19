@@ -998,7 +998,7 @@ describe('ResolveOrphanModal', () => {
     ] as const)('logs %s owner-search failures with the matching entity name', async (itemType, lookupMock, entityName) => {
         await openModal(orphan({ item_type: itemType, item_name: `${entityName} lookup failure` }));
         await screen.findByTestId('resolve-orphan-ready');
-        await waitFor(() => expect(lookupMock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(lookupMock).toHaveBeenCalledTimes(1));
 
         const lookupError = new Error(`${itemType} lookup failed`);
         lookupMock.mockRejectedValueOnce(lookupError);

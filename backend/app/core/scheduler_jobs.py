@@ -43,6 +43,7 @@ from app.services.issue_deadline_service import IssueDeadlineService
 from app.services.kri_deadline_service import KRIDeadlineService
 from app.services.outbox import OUTBOX_DISPATCH_INTERVAL_SECONDS, dispatch_pending_outbox_events
 from app.services.questionnaire_deadline_service import QuestionnaireDeadlineService
+from app.services.transaction_boundary import commit_service_boundary
 
 RETENTION_BATCH_SIZE = 500
 RETENTION_MAX_BATCHES_PER_TABLE = 20
@@ -161,7 +162,7 @@ async def _prune_table_in_batches(
         if not batch_ids:
             break
         await db.execute(delete(model).where(pk_col.in_(batch_ids)))
-        await db.commit()
+        await commit_service_boundary(db, boundary="scheduler.operational_retention_cleanup")
         deleted_total += len(batch_ids)
         if len(batch_ids) < batch_size:
             break

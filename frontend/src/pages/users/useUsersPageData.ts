@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getSessionOwnershipSnapshot, isSessionOwnershipCurrent } from '@/services/session';
 import { useUsersPageFilters } from '@/hooks/useUsersPageFilters';
@@ -27,20 +27,89 @@ export function useUsersPageData({
     pageMode,
 }: UseUsersPageDataOptions) {
     const request = useRef<AbortController | null>(null);
+    const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const debouncedDirectoryQueryRef = useRef('');
+    const latestSearchTermRef = useRef('');
     const [users, setUsers] = useState<AccessUserRead[]>([]);
     const [directoryUsers, setDirectoryUsers] = useState<UserDirectoryEntry[]>([]);
     const [directoryAvailableRoles, setDirectoryAvailableRoles] = useState<UserDirectoryRoleFacet[]>([]);
     const [directoryCapabilities, setDirectoryCapabilities] = useState<UserDirectoryCapabilities | null>(null);
     const [directoryTotal, setDirectoryTotal] = useState(0);
     const [directoryPage, setDirectoryPage] = useState(1);
+    const [debouncedDirectoryQuery, setDebouncedDirectoryQuery] = useState('');
     const [isLoading, setIsLoading] = useState(true);
     const [loadErrorKey, setLoadErrorKey] = useState<string | null>(null);
 
     const isDirectoryMode = pageMode === 'directory';
-    const filters = useUsersPageFilters({
+    const rawFilters = useUsersPageFilters({
         accessUsers: users,
         directoryUsers,
     });
+    const { setSearchTerm: rawSetSearchTerm, setRoleFilter: rawSetRoleFilter } = rawFilters;
+
+    useEffect(() => {
+        latestSearchTermRef.current = rawFilters.searchTerm;
+    }, [rawFilters.searchTerm]);
+
+    useEffect(() => {
+        if (searchDebounceRef.current !== null) {
+            clearTimeout(searchDebounceRef.current);
+            searchDebounceRef.current = null;
+        }
+        const syncedQuery = latestSearchTermRef.current.trim().toLowerCase();
+        if (debouncedDirectoryQueryRef.current !== syncedQuery) {
+            debouncedDirectoryQueryRef.current = syncedQuery;
+            setDebouncedDirectoryQuery(syncedQuery);
+            setDirectoryPage(1);
+        }
+        return () => {
+            if (searchDebounceRef.current !== null) {
+                clearTimeout(searchDebounceRef.current);
+                searchDebounceRef.current = null;
+            }
+        };
+    }, [isDirectoryMode]);
+
+    const setSearchTerm = useCallback((term: string) => {
+        latestSearchTermRef.current = term;
+        rawSetSearchTerm(term);
+        if (searchDebounceRef.current !== null) {
+            clearTimeout(searchDebounceRef.current);
+            searchDebounceRef.current = null;
+        }
+        const nextQuery = term.trim().toLowerCase();
+        if (!isDirectoryMode) {
+            if (debouncedDirectoryQueryRef.current !== nextQuery) {
+                debouncedDirectoryQueryRef.current = nextQuery;
+                setDebouncedDirectoryQuery(nextQuery);
+                setDirectoryPage(1);
+            }
+            return;
+        }
+        searchDebounceRef.current = setTimeout(() => {
+            searchDebounceRef.current = null;
+            if (debouncedDirectoryQueryRef.current === nextQuery) return;
+            debouncedDirectoryQueryRef.current = nextQuery;
+            setDebouncedDirectoryQuery(nextQuery);
+            setDirectoryPage(1);
+        }, 250);
+    }, [isDirectoryMode, rawSetSearchTerm]);
+
+    const setRoleFilter = useCallback((role: string) => {
+        rawSetRoleFilter(role);
+        if (isDirectoryMode) {
+            setDirectoryPage(1);
+        }
+    }, [isDirectoryMode, rawSetRoleFilter]);
+
+    const filters = useMemo(
+        () => ({
+            ...rawFilters,
+            setSearchTerm,
+            setRoleFilter,
+        }),
+        [rawFilters, setRoleFilter, setSearchTerm],
+    );
 
     const resetDirectoryData = useCallback(() => {
         setDirectoryUsers([]);
@@ -50,8 +119,9 @@ export function useUsersPageData({
 
     // Access mode already has the full authorized collection. Local filtering
     // must not refetch the list and its capabilities on every keystroke.
-    const query = isDirectoryMode ? filters.searchTerm.trim().toLowerCase() : '';
-    const directoryRole = isDirectoryMode && filters.roleFilter !== 'all' ? filters.roleFilter : undefined;
+    const query = isDirectoryMode ? debouncedDirectoryQuery : '';
+    const effectiveDirectoryPage = isDirectoryMode ? directoryPage : 1;
+    const directoryRole = isDirectoryMode && rawFilters.roleFilter !== 'all' ? rawFilters.roleFilter : undefined;
     const fetchUsers = useCallback(async () => {
         request.current?.abort();
         const controller = new AbortController();
@@ -83,7 +153,7 @@ export function useUsersPageData({
             if (pageMode === 'directory') {
                 const data = await userDirectoryApi.listDirectoryUsers({ q: query || undefined,
                     role_name: directoryRole,
-                    skip: (directoryPage - 1) * DIRECTORY_PAGE_SIZE, limit: DIRECTORY_PAGE_SIZE,
+                    skip: (effectiveDirectoryPage - 1) * DIRECTORY_PAGE_SIZE, limit: DIRECTORY_PAGE_SIZE,
                 }, { signal: controller.signal });
                 if (!current()) return;
                 setUsers([]); setDirectoryUsers(data.items);
@@ -100,7 +170,7 @@ export function useUsersPageData({
         } finally {
             if (current()) setIsLoading(false);
         }
-    }, [directoryPage, departmentId, directoryRole, query, loadDirectoryCapabilities, pageMode, resetDirectoryData]);
+    }, [effectiveDirectoryPage, departmentId, directoryRole, query, loadDirectoryCapabilities, pageMode, resetDirectoryData]);
 
     const applyCommittedUser = useCallback((updated: AccessUserRead) => {
         request.current?.abort();
@@ -114,12 +184,6 @@ export function useUsersPageData({
         }
         return () => request.current?.abort();
     }, [currentUserLoaded, fetchUsers, pageMode]);
-
-    useEffect(() => {
-        if (isDirectoryMode) {
-            setDirectoryPage(1);
-        }
-    }, [directoryRole, query, isDirectoryMode]);
 
     return {
         directoryAvailableRoles,

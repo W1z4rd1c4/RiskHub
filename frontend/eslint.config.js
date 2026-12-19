@@ -266,9 +266,8 @@ export default defineConfig([
       "@typescript-eslint/no-unsafe-return": "error",
       "@typescript-eslint/prefer-promise-reject-errors": "error",
       "@typescript-eslint/require-await": "error",
-      // Keep the rule enabled but non-blocking; the codebase still has a few
-      // legitimate escape hatches where `unknown` is not ergonomic.
-      "@typescript-eslint/no-explicit-any": "warn",
+      // Enforced as an error alongside the zero-exception debt budget.
+      "@typescript-eslint/no-explicit-any": "error",
       // This is a React guidance rule; in this codebase it produces false positives
       // (e.g. page-reset patterns) and blocks lint.
       "react-hooks/set-state-in-effect": "off",

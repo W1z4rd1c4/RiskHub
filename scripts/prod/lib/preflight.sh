@@ -197,6 +197,34 @@ preflight_frontend_env() {
     fi
   fi
 
+  local frontend_static_ip network_subnet
+  frontend_static_ip="$(envfile_get "$frontend_env" "FRONTEND_STATIC_IP" || true)"
+  network_subnet="$(envfile_get "$frontend_env" "DOCKER_NETWORK_SUBNET" || true)"
+  if [[ -n "$frontend_static_ip" ]]; then
+    python3 - <<'PY' "$frontend_static_ip" "$network_subnet"
+import ipaddress
+import sys
+
+try:
+    addr = ipaddress.ip_address(sys.argv[1])
+except ValueError as exc:
+    raise SystemExit(f"Invalid FRONTEND_STATIC_IP: {exc}") from exc
+
+if sys.argv[2]:
+    network = ipaddress.ip_network(sys.argv[2], strict=False)
+    gateway = network.network_address + 1 if network.num_addresses > 2 else None
+    if (
+        addr not in network
+        or addr == network.network_address
+        or addr == network.broadcast_address
+        or (gateway is not None and addr == gateway)
+    ):
+        raise SystemExit(
+            f"FRONTEND_STATIC_IP ({addr}) must be a usable non-gateway host IP within DOCKER_NETWORK_SUBNET ({network})"
+        )
+PY
+  fi
+
   local in_use_rc=0
   if port_in_use "$host_port"; then
     if [[ "$allow_port_in_use" == "true" ]]; then
@@ -256,6 +284,12 @@ preflight_check_db_connectivity() {
   identity_secret_mounts "$backend_env"
   log "Checking external PostgreSQL connectivity (SELECT 1)..."
   run docker run --platform linux/amd64 --rm -i \
+    --security-opt no-new-privileges \
+    --cap-drop ALL \
+    --read-only \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+    --tmpfs /app/logs:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0750,size=16m \
+    --pids-limit 128 \
     --add-host host.docker.internal:host-gateway \
     "${SECRET_MOUNT_ARGS[@]}" \
     -v "${RUNTIME_DIR}:${RUNTIME_DIR}:ro" \

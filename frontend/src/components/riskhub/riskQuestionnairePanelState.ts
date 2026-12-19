@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 import { apiClient } from '@/services/apiClient';
 import { logError } from '@/services/logger';
@@ -25,15 +27,17 @@ export function useRiskQuestionnaireFilters() {
     const [process, setProcess] = useState('');
     const [category, setCategory] = useState('');
     const [status, setStatus] = useState<RiskStatus | ''>('active');
+    const debouncedProcess = useDebouncedValue(process, 250);
+    const debouncedCategory = useDebouncedValue(category, 250);
 
     const filters = useMemo<RiskQuestionnaireFilters>(() => {
         return {
             department_id: departmentId ? Number(departmentId) : undefined,
-            process: process.trim() || undefined,
-            category: category.trim() || undefined,
+            process: debouncedProcess.trim() || undefined,
+            category: debouncedCategory.trim() || undefined,
             status: status || undefined,
         };
-    }, [category, departmentId, process, status]);
+    }, [debouncedCategory, debouncedProcess, departmentId, status]);
 
     return {
         category,
@@ -97,9 +101,15 @@ export function useRiskQuestionnaireRisks(filters: RiskQuestionnaireFilters) {
     // GAP-C-11: a failed load is its own state, so the table never reads it as "no risks".
     const [loadFailed, setLoadFailed] = useState(false);
     const [risks, setRisks] = useState<RiskSummary[]>([]);
+    const requestSeqRef = useRef(0);
+
+    useEffect(() => () => {
+        requestSeqRef.current += 1;
+    }, []);
 
     const fetchRisks = useCallback(
         async (onBeforeLoad?: () => void) => {
+            const requestId = ++requestSeqRef.current;
             setLoading(true);
             onBeforeLoad?.();
             try {
@@ -111,13 +121,21 @@ export function useRiskQuestionnaireRisks(filters: RiskQuestionnaireFilters) {
                     category: filters.category,
                     status: filters.status,
                 });
+                if (requestSeqRef.current !== requestId) {
+                    return;
+                }
                 setRisks(response.items);
                 setLoadFailed(false);
             } catch (error) {
+                if (requestSeqRef.current !== requestId) {
+                    return;
+                }
                 setLoadFailed(true);
                 logError('Failed to load questionnaire risks.', error);
             } finally {
-                setLoading(false);
+                if (requestSeqRef.current === requestId) {
+                    setLoading(false);
+                }
             }
         },
         [filters.category, filters.department_id, filters.process, filters.status]

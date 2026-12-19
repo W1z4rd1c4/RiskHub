@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 
+import i18n from '@/i18n';
+import { toSafeT, useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import type { AccessUserRead } from '@/types/access';
 
@@ -42,9 +44,9 @@ type AccessUserActionModelOptions = {
     defaultAllowed?: boolean;
 };
 
-function unknownText(label: string): string {
-    return `Unknown ${label}`;
-}
+type AccessUserTranslator = (key: string) => string;
+
+const defaultTranslate: AccessUserTranslator = (key) => toSafeT(i18n.t)(key);
 
 function resolveStatusChangeCapability(
     capabilities: AccessUserRead['capabilities'],
@@ -85,12 +87,15 @@ export function buildAccessUserActionModel(
     };
 }
 
-export function buildAccessUserPresentationModel(user: AccessUserRead): AccessUserPresentationModel {
+export function buildAccessUserPresentationModel(
+    user: AccessUserRead,
+    t: AccessUserTranslator = defaultTranslate,
+): AccessUserPresentationModel {
     return {
-        safeName: user.name?.trim() || unknownText('user'),
-        emailText: user.email?.trim() || unknownText('email'),
-        roleText: user.role?.display_name || user.role?.name || unknownText('role'),
-        departmentText: user.department_name || unknownText('department'),
+        safeName: user.name?.trim() || t('common:fallbacks.unknown_user'),
+        emailText: user.email?.trim() || t('common:fallbacks.unknown_email'),
+        roleText: user.role?.display_name || user.role?.name || t('common:fallbacks.unknown_role'),
+        departmentText: user.department_name || t('common:fallbacks.unknown_department'),
         scopeText: user.scope_label || user.access_scope,
         directoryStatus: user.directory_sync_status ?? null,
     };
@@ -119,6 +124,7 @@ export function resolveImportedUserTransition({
 
 export function useAccessUsersWorkflow(options: AccessUsersWorkflowOptions): AccessUsersWorkflowState {
     const { importedUserId, importedUserName, isAccessMode, users } = options;
+    const { t } = useTranslation('common');
     const importedUserTransition = useMemo(
         () => resolveImportedUserTransition({ importedUserId, importedUserName, isAccessMode, users }),
         [importedUserId, importedUserName, isAccessMode, users],
@@ -128,8 +134,8 @@ export function useAccessUsersWorkflow(options: AccessUsersWorkflowOptions): Acc
         [users],
     );
     const presentationModelsByUserId = useMemo(
-        () => new Map(users.map((user) => [user.id, buildAccessUserPresentationModel(user)])),
-        [users],
+        () => new Map(users.map((user) => [user.id, buildAccessUserPresentationModel(user, t)])),
+        [t, users],
     );
 
     return {

@@ -11,6 +11,7 @@ on:
       - 'scripts/quality/**'
       - 'scripts/tools/**'
       - 'frontend/scripts/**'
+      - 'frontend/src/**'
       - 'backend/mypy.ini'
       - 'backend/ruff.toml'
       - '.github/workflows/**'
@@ -153,7 +154,10 @@ jobs:
         run: python3 scripts/tools/suppression_budget.py | tee maintenance-backend-suppression-budget.log
 
       - name: Run full backend Ruff report (informational)
-        run: ruff check --config backend/ruff.toml backend --output-format=github
+        run: |
+          set -euo pipefail
+          cd backend
+          ruff check --config ruff.toml app ../tests/backend/pytest scripts --output-format=github
 
       - name: Run informational full-tree mypy
         run: |

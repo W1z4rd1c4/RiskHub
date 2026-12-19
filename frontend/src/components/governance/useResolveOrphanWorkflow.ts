@@ -68,6 +68,7 @@ export function useResolveOrphanWorkflow({
     const [riskSearchQuery, setRiskSearchQuery] = useState('');
     const [selectedDeptFilter, setSelectedDeptFilter] = useState<string | null>(null);
     const [isInitialized, setIsInitialized] = useState(false);
+    const [initFailed, setInitFailed] = useState(false);
     const [selectedRiskDept, setSelectedRiskDept] = useState('');
     const [requestReason, setRequestReason] = useState('');
     const [requestReasonInvalid, setRequestReasonInvalid] = useState(false);
@@ -80,6 +81,8 @@ export function useResolveOrphanWorkflow({
     const ownerRequestRef = useRef(0);
     const departmentSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const departmentRequestRef = useRef(0);
+    const lastLoadedOwnerQueryRef = useRef<string | null>(null);
+    const lastLoadedDeptQueryRef = useRef<string | null>(null);
     const modalGenerationRef = useRef(0);
 
     // A server-side policy change can mount the reason control for the first time.
@@ -100,10 +103,12 @@ export function useResolveOrphanWorkflow({
         }
     }, []);
 
-    const fetchControlStatus = useCallback(async () => {
+    const fetchControlStatus = useCallback(async (generation = modalGenerationRef.current) => {
         if (orphanItemType === 'control' && orphanItemId !== undefined) {
             const risks = await controlApi.getLinkedRisks(orphanItemId);
-            setLinkedRisks(risks);
+            if (generation === modalGenerationRef.current) {
+                setLinkedRisks(risks);
+            }
         }
     }, [orphanItemId, orphanItemType]);
 
@@ -130,9 +135,11 @@ export function useResolveOrphanWorkflow({
         if (generation === modalGenerationRef.current) setAllDepartments(departments);
     }, [orphanItemType]);
 
-    const loadRisks = useCallback(async () => {
+    const loadRisks = useCallback(async (generation = modalGenerationRef.current) => {
         const response = await riskApi.getRisks({ limit: 100 });
-        setAllRisks(response.items);
+        if (generation === modalGenerationRef.current) {
+            setAllRisks(response.items);
+        }
     }, []);
 
     const loadUsers = useCallback(async (query?: string, generation = modalGenerationRef.current) => {
@@ -181,10 +188,13 @@ export function useResolveOrphanWorkflow({
     }, [orphanItemType]);
 
     useEffect(() => {
-        if (!isOpen || !isInitialized || !['process', 'asset', 'vendor', 'threat'].includes(orphan?.item_type ?? '')) return;
+        if (!isOpen || !isInitialized || initFailed || !['process', 'asset', 'vendor', 'threat'].includes(orphan?.item_type ?? '')) return;
+        if (lastLoadedOwnerQueryRef.current === searchQuery) return;
         const generation = modalGenerationRef.current;
         if (ownerSearchTimerRef.current) clearTimeout(ownerSearchTimerRef.current);
         ownerSearchTimerRef.current = setTimeout(() => {
+            if (generation !== modalGenerationRef.current) return;
+            lastLoadedOwnerQueryRef.current = searchQuery;
             void loadUsers(searchQuery, generation).catch((err) => {
                 if (generation !== modalGenerationRef.current) return;
                 logError(ownerLookupFailureMessage(orphan?.item_type), err);
@@ -194,13 +204,16 @@ export function useResolveOrphanWorkflow({
         return () => {
             if (ownerSearchTimerRef.current) clearTimeout(ownerSearchTimerRef.current);
         };
-    }, [isInitialized, isOpen, loadUsers, orphan?.item_type, searchQuery]);
+    }, [initFailed, isInitialized, isOpen, loadUsers, orphan?.item_type, searchQuery]);
 
     useEffect(() => {
-        if (!isOpen || !isInitialized || (orphan?.item_type !== 'process' && orphan?.item_type !== 'asset')) return;
+        if (!isOpen || !isInitialized || initFailed || (orphan?.item_type !== 'process' && orphan?.item_type !== 'asset')) return;
+        if (lastLoadedDeptQueryRef.current === departmentSearchQuery) return;
         const generation = modalGenerationRef.current;
         if (departmentSearchTimerRef.current) clearTimeout(departmentSearchTimerRef.current);
         departmentSearchTimerRef.current = setTimeout(() => {
+            if (generation !== modalGenerationRef.current) return;
+            lastLoadedDeptQueryRef.current = departmentSearchQuery;
             void loadDepartments(departmentSearchQuery, generation).catch((err) => {
                 if (generation !== modalGenerationRef.current) return;
                 logError('Failed to search Process departments:', err);
@@ -210,7 +223,7 @@ export function useResolveOrphanWorkflow({
         return () => {
             if (departmentSearchTimerRef.current) clearTimeout(departmentSearchTimerRef.current);
         };
-    }, [departmentSearchQuery, isInitialized, isOpen, loadDepartments, orphan?.item_type]);
+    }, [departmentSearchQuery, initFailed, isInitialized, isOpen, loadDepartments, orphan?.item_type]);
 
     const initializeData = useCallback(async (generation: number) => {
         try {
@@ -220,25 +233,45 @@ export function useResolveOrphanWorkflow({
             ];
 
             if (orphanItemType === 'control' || orphanItemType === 'kri') {
-                promises.push(loadRisks());
+                promises.push(loadRisks(generation));
             }
 
             if (orphanItemType === 'control') {
-                promises.push(fetchControlStatus());
+                promises.push(fetchControlStatus(generation));
             }
 
             await Promise.all(promises);
             if (generation !== modalGenerationRef.current) return;
+            lastLoadedOwnerQueryRef.current = '';
+            lastLoadedDeptQueryRef.current = '';
             clearInitTimer();
             initTimerRef.current = setTimeout(() => {
-                if (generation === modalGenerationRef.current) setIsInitialized(true);
+                if (generation === modalGenerationRef.current) {
+                    setInitFailed(false);
+                    setIsInitialized(true);
+                }
             }, 150);
         } catch (err) {
             if (generation !== modalGenerationRef.current) return;
             logError('Failed to initialize resolution data:', err);
+            clearInitTimer();
             setErrorKey(apiClient.toUiMessageKey(err));
+            setInitFailed(true);
+            setIsInitialized(true);
         }
     }, [clearInitTimer, fetchControlStatus, loadDepartments, loadRisks, loadUsers, orphanItemType]);
+
+    const retryInit = useCallback(() => {
+        if (!isOpen || !orphan) return;
+        const generation = ++modalGenerationRef.current;
+        clearInitTimer();
+        lastLoadedOwnerQueryRef.current = null;
+        lastLoadedDeptQueryRef.current = null;
+        setIsInitialized(false);
+        setInitFailed(false);
+        setErrorKey(null);
+        void initializeData(generation);
+    }, [clearInitTimer, initializeData, isOpen, orphan]);
 
     useEffect(() => {
         const generation = ++modalGenerationRef.current;
@@ -249,7 +282,10 @@ export function useResolveOrphanWorkflow({
             };
         }
 
+        lastLoadedOwnerQueryRef.current = null;
+        lastLoadedDeptQueryRef.current = null;
         setIsInitialized(false);
+        setInitFailed(false);
         setLinkedRisks([]);
         setSelectedUserId(null);
         setSelectedDepartmentId(null);
@@ -290,7 +326,7 @@ export function useResolveOrphanWorkflow({
 
     const staleTarget = resolveOrphanStaleTarget({ stale: errorKey === 'orphaned_items.errors.stale_target' });
     const safeOrphanLabel = buildOrphanResolutionLabel(orphan?.item_name, orphan?.item_type ?? 'item');
-    const canSubmit = orphan && requirements
+    const canSubmit = orphan && requirements && !initFailed
         ? canSubmitOrphanResolution({
             isInitialized,
             isSubmitting,
@@ -377,6 +413,7 @@ export function useResolveOrphanWorkflow({
         handleSelectUser,
         handleRequestReasonChange,
         handleSubmit,
+        initFailed,
         isInitialized,
         isSubmitting,
         requirements,
@@ -384,6 +421,7 @@ export function useResolveOrphanWorkflow({
         requestReasonInvalid,
         requestReasonRef,
         requestReasonRequired,
+        retryInit,
         riskSearchQuery,
         safeOrphanLabel,
         searchQuery,

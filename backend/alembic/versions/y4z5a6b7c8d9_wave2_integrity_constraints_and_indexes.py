@@ -62,26 +62,16 @@ _REDUNDANT_INDEXES_TO_DROP: tuple[tuple[str, str], ...] = (
 )
 
 
-def _add_pg_constraint_if_missing(table_name: str, constraint_name: str, constraint_clause: str) -> None:
-    """Idempotently add a PostgreSQL table constraint using pg_constraint guard."""
-    op.execute(
+def _pg_constraint_exists(bind: sa.Connection, table_name: str, constraint_name: str) -> bool:
+    """Check whether a PostgreSQL table constraint already exists using parameterized pg_constraint lookup."""
+    row = bind.execute(
         sa.text(
-            f"""
-            DO $$
-            BEGIN
-                IF NOT EXISTS (
-                    SELECT 1
-                    FROM pg_constraint
-                    WHERE conname = '{constraint_name}'
-                      AND conrelid = '{table_name}'::regclass
-                ) THEN
-                    ALTER TABLE {table_name}
-                    ADD CONSTRAINT {constraint_name} {constraint_clause};
-                END IF;
-            END $$;
-            """
-        )
-    )
+            "SELECT 1 FROM pg_constraint "
+            "WHERE conname = :conname AND conrelid = to_regclass(:table_name)"
+        ),
+        {"conname": constraint_name, "table_name": table_name},
+    ).first()
+    return row is not None
 
 
 def _deduplicate_before_constraints(bind: sa.Connection) -> None:
@@ -129,13 +119,12 @@ def _deduplicate_before_constraints(bind: sa.Connection) -> None:
     )
 
     # C-A3-18: preserve audit history by revoking older duplicate approved exceptions per issue.
-    now_expr = "NOW()" if bind.dialect.name == "postgresql" else "CURRENT_TIMESTAMP"
     bind.execute(
         sa.text(
-            f"""
+            """
             UPDATE issue_exceptions
             SET status = 'revoked',
-                updated_at = {now_expr}
+                updated_at = CURRENT_TIMESTAMP
             WHERE id IN (
                 SELECT id FROM (
                     SELECT id,
@@ -290,27 +279,31 @@ def upgrade() -> None:
 
     # 2. Check & Unique constraints (C-A3-09, C-A4-15, C-A4-19)
     if is_postgres:
-        _add_pg_constraint_if_missing(
-            "key_risk_indicators",
-            "ck_key_risk_indicators_limit_order",
-            "CHECK (lower_limit IS NULL OR upper_limit IS NULL OR lower_limit <= upper_limit)",
-        )
-        _add_pg_constraint_if_missing(
-            "permissions",
-            "uq_permissions_resource_action",
-            "UNIQUE (resource, action)",
-        )
-        _add_pg_constraint_if_missing(
-            "role_permissions",
-            "uq_role_permissions_role_permission",
-            "UNIQUE (role_id, permission_id)",
-        )
-        _add_pg_constraint_if_missing(
-            "controls",
-            "ck_controls_frequency_allowed_values",
-            "CHECK (frequency IN ('daily', 'weekly', 'monthly', 'quarterly', "
-            "'semi-annually', 'annually', 'ad_hoc', 'continuous'))",
-        )
+        if not _pg_constraint_exists(bind, "key_risk_indicators", "ck_key_risk_indicators_limit_order"):
+            op.create_check_constraint(
+                "ck_key_risk_indicators_limit_order",
+                "key_risk_indicators",
+                "lower_limit IS NULL OR upper_limit IS NULL OR lower_limit <= upper_limit",
+            )
+        if not _pg_constraint_exists(bind, "permissions", "uq_permissions_resource_action"):
+            op.create_unique_constraint(
+                "uq_permissions_resource_action",
+                "permissions",
+                ["resource", "action"],
+            )
+        if not _pg_constraint_exists(bind, "role_permissions", "uq_role_permissions_role_permission"):
+            op.create_unique_constraint(
+                "uq_role_permissions_role_permission",
+                "role_permissions",
+                ["role_id", "permission_id"],
+            )
+        if not _pg_constraint_exists(bind, "controls", "ck_controls_frequency_allowed_values"):
+            op.create_check_constraint(
+                "ck_controls_frequency_allowed_values",
+                "controls",
+                "frequency IN ('daily', 'weekly', 'monthly', 'quarterly', "
+                "'semi-annually', 'annually', 'ad_hoc', 'continuous')",
+            )
 
         # Reconcile pre-existing Postgres metadata drift so `alembic check` is 100% clean.
         bind.execute(sa.text("UPDATE vendor_control_links SET created_at = NOW() WHERE created_at IS NULL"))

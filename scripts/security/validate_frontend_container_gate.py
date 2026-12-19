@@ -61,6 +61,7 @@ EXPECTED_PRODUCTION_STEP_NAMES = [
     None,
     "Set up policy validator Python",
     "Validate Grype policy and expiry",
+    "Cache Docker BuildKit layers",
     "Build Backend Image",
     "Build Frontend Image",
     "Run Trivy on Backend",
@@ -104,6 +105,7 @@ EXPECTED_ENFORCEMENT_COMMAND = (
     "--status-file trivy-frontend-status.json"
 )
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 SETUP_PYTHON_ACTION = (
     "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
 )
@@ -216,12 +218,18 @@ def _validate_mandatory_job_schema(
     job: dict,
     *,
     expected_name: str,
+    expected_permissions: dict[str, str] | None = None,
 ) -> None:
-    _require_exact_keys(errors, subject, job, {"name", "runs-on", "steps"})
+    expected_keys = {"name", "runs-on", "steps"}
+    if expected_permissions is not None:
+        expected_keys.add("permissions")
+    _require_exact_keys(errors, subject, job, expected_keys)
     if job.get("name") != expected_name:
         errors.append(f"{subject} name must match exactly")
     if job.get("runs-on") != "ubuntu-latest":
         errors.append(f"{subject} runner must be ubuntu-latest")
+    if expected_permissions is not None and job.get("permissions") != expected_permissions:
+        errors.append(f"{subject} permissions must match exactly")
 
 
 def _normalize_run_command(command: object) -> str:
@@ -326,12 +334,50 @@ def _validate_pre_scan_steps(
             ),
         },
         {
+            "name": "Cache Docker BuildKit layers",
+            "uses": CACHE_ACTION,
+            "with": {
+                "path": "${{ runner.temp }}/.buildx-cache",
+                "key": (
+                    "buildx-container-security-${{ runner.os }}-"
+                    "${{ hashFiles('backend/Dockerfile', 'backend/locks/**', "
+                    "'frontend/Dockerfile', 'frontend/package-lock.json') }}"
+                ),
+                "restore-keys": "buildx-container-security-${{ runner.os }}-\n",
+            },
+        },
+        {
             "name": "Build Backend Image",
-            "run": "docker build -t riskhub-backend:scan -f backend/Dockerfile backend/",
+            "run": (
+                "set -euo pipefail "
+                "docker buildx create --name riskhub-security-builder --driver docker-container --use "
+                "cache_args=() "
+                'if [ -f "$RUNNER_TEMP/.buildx-cache/backend/index.json" ]; then '
+                'cache_args=(--cache-from "type=local,src=$RUNNER_TEMP/.buildx-cache/backend") '
+                "fi "
+                'docker buildx build --load "${cache_args[@]}" '
+                '--cache-to "type=local,dest=$RUNNER_TEMP/.buildx-cache-new/backend,mode=max" '
+                "-t riskhub-backend:scan -f backend/Dockerfile backend/ "
+                'rm -rf "$RUNNER_TEMP/.buildx-cache/backend" '
+                'mkdir -p "$RUNNER_TEMP/.buildx-cache" '
+                'mv "$RUNNER_TEMP/.buildx-cache-new/backend" "$RUNNER_TEMP/.buildx-cache/backend"'
+            ),
         },
         {
             "name": "Build Frontend Image",
-            "run": "docker build -t riskhub-frontend:scan -f frontend/Dockerfile frontend/",
+            "run": (
+                "set -euo pipefail "
+                "cache_args=() "
+                'if [ -f "$RUNNER_TEMP/.buildx-cache/frontend/index.json" ]; then '
+                'cache_args=(--cache-from "type=local,src=$RUNNER_TEMP/.buildx-cache/frontend") '
+                "fi "
+                'docker buildx build --load "${cache_args[@]}" '
+                '--cache-to "type=local,dest=$RUNNER_TEMP/.buildx-cache-new/frontend,mode=max" '
+                "-t riskhub-frontend:scan -f frontend/Dockerfile frontend/ "
+                'rm -rf "$RUNNER_TEMP/.buildx-cache/frontend" '
+                'mkdir -p "$RUNNER_TEMP/.buildx-cache" '
+                'mv "$RUNNER_TEMP/.buildx-cache-new/frontend" "$RUNNER_TEMP/.buildx-cache/frontend"'
+            ),
         },
         {
             "name": "Run Trivy on Backend",
@@ -647,13 +693,14 @@ def validate() -> list[str]:
         errors,
         "production security workflow",
         workflow,
-        expected_permissions={"contents": "read", "security-events": "write"},
+        expected_permissions={"contents": "read"},
     )
     _validate_mandatory_job_schema(
         errors,
         "production container-security job",
         container_job,
         expected_name="Container Scan (Trivy + SBOM Correlation)",
+        expected_permissions={"contents": "read", "security-events": "write"},
     )
     _reject_run_defaults(errors, "production security workflow", workflow)
     _reject_run_defaults(errors, "production container-security job", container_job)

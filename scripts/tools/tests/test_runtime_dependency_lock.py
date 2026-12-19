@@ -191,13 +191,15 @@ class RuntimeLockTests(unittest.TestCase):
             target = Path(tmp) / "Dockerfile"
             lock.candidate_dockerfile(Path(tmp), target)
             content = target.read_text()
-            self.assertEqual(content.count("--require-hashes --only-binary=:all:"), 4)
-            self.assertEqual(content.count("--force-reinstall"), 4)
+            self.assertEqual(content.count("--require-hashes --only-binary=:all:"), 3)
+            self.assertEqual(content.count("--force-reinstall"), 3)
             self.assertEqual(content.count("python -m pip check"), 2)
             self.assertNotIn("-r requirements-runtime.txt", content)
             self.assertNotIn("-r requirements-db.txt", content)
             self.assertNotIn("requirements-dev", content)
-            self.assertIn("FROM builder-base AS builder-dbtasks", content)
+            self.assertIn("FROM builder-base AS builder-cpython", content)
+            self.assertIn("FROM builder-base AS builder-pip", content)
+            self.assertIn("FROM builder-pip AS builder-dbtasks", content)
             self.assertIn('RUN test "$TARGETPLATFORM" = "linux/amd64"', content)
             self.assertLess(content.index("ARG TARGETPLATFORM"), content.index("RUN apk upgrade"))
 
@@ -240,7 +242,7 @@ class RuntimeLockTests(unittest.TestCase):
             self.assertIn(f'run docker pull --platform linux/amd64 "${image}"', deploy)
         release = (lock.ROOT / ".github/workflows/release.yml").read_text()
         commands = [line.strip() for line in release.splitlines()
-                    if line.strip().startswith("docker build ") and "-f backend/Dockerfile backend" in line]
+                    if line.strip().startswith(("docker build ", "docker buildx build ")) and "-f backend/Dockerfile backend" in line]
         self.assertEqual(len(commands), 2)
         for command in commands:
             self.assertIn("--platform linux/amd64", command)

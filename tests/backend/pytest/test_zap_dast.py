@@ -155,7 +155,7 @@ def test_nginx_header_fallbacks_match_on_linux_and_docker():
         ]
 
     assert "upgrade-insecure-requests;" in linux and "upgrade-insecure-requests;" not in snippet
-    assert directives(linux) == directives(snippet)
+    assert directives(linux) == directives(snippet + "\n" + docker)
 
 
 def test_zap_scanner_failure_never_uses_an_old_report(tmp_path, monkeypatch, dast, evidence):

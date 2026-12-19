@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
+import { useState, useEffect, useCallback, useContext, useLayoutEffect, useRef } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Bell, Check } from 'lucide-react';
 import { useFormat, useTranslation } from '@/i18n/hooks';
@@ -19,9 +20,11 @@ import { logError } from '@/services/logger';
 import { notificationTabs, useNotificationsPageQuery } from '@/pages/notifications/useNotificationsPageQuery';
 import { resolveCollectionOutcome, useCollectionDataState } from '@/pages/shared/collectionPageState';
 import { cardClassName } from '@/components/ui/card';
+import { dashboardKeys } from '@/lib/queryKeys';
 import { cn } from '@/lib/utils';
 
 export function NotificationsPage() {
+    const queryClient = useContext(QueryClientContext);
     const { t } = useTranslation('notifications');
     const { t: tCommon } = useTranslation('common');
     const format = useFormat();
@@ -168,6 +171,7 @@ export function NotificationsPage() {
             const { unread_count } = notification.is_read
                 ? await notificationsApi.markAsUnread(notification.id)
                 : await notificationsApi.markAsRead(notification.id);
+            void queryClient?.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
             if (
                 latestListRequestRef.current !== mutationListRequestId
                 || !isQueryCurrent(mutationQueryKey)
@@ -227,6 +231,7 @@ export function NotificationsPage() {
         const mutationListRequestId = latestListRequestRef.current;
         try {
             await notificationsApi.markAllAsRead();
+            void queryClient?.invalidateQueries({ queryKey: dashboardKeys.shellSummaryRoot() });
             if (
                 latestListRequestRef.current !== mutationListRequestId
                 || !isQueryCurrent(mutationQueryKey)

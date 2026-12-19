@@ -444,9 +444,9 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
         fireEvent.change(reasonInput, { target: { value: 'Govern the parent Risk first' } });
         fireEvent.click(within(reasonDialog).getByRole('button', { name: /Continue|Pokračovat/i }));
 
-        expect(await within(reasonDialog).findByRole('alert')).toHaveTextContent(
-            'A governed Vendor change is already pending',
-        );
+        const dialogAlert = await within(reasonDialog).findByRole('alert');
+        expect(dialogAlert).toHaveTextContent(i18n.t('errorKeys:unknown'));
+        expect(within(reasonDialog).queryByText('A governed Vendor change is already pending')).not.toBeInTheDocument();
         expect(screen.getAllByRole('alert')).toHaveLength(1);
         expect(reasonInput).toHaveValue('Govern the parent Risk first');
 
@@ -499,9 +499,9 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
             target: { value: 'Discard this rationale' },
         });
         fireEvent.click(within(rejectedDialog).getByRole('button', { name: /Continue|Pokračovat/i }));
-        expect(await within(rejectedDialog).findByRole('alert')).toHaveTextContent(
-            'A governed Vendor change is already pending',
-        );
+        const rejectedAlert = await within(rejectedDialog).findByRole('alert');
+        expect(rejectedAlert).toHaveTextContent(i18n.t('errorKeys:unknown'));
+        expect(within(rejectedDialog).queryByText('A governed Vendor change is already pending')).not.toBeInTheDocument();
 
         fireEvent.click(within(rejectedDialog).getByRole('button', { name: /Cancel|Zrušit/i }));
         await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -652,7 +652,8 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
         fireEvent.click(screen.getByRole('button', { name: /Create KRI|Vytvořit KRI/i }));
 
         const alert = await screen.findByRole('alert');
-        expect(alert).toHaveTextContent(/linked-kris/);
+        expect(alert).toHaveTextContent(i18n.t('errorKeys:unknown'));
+        expect(alert).not.toHaveTextContent(/linked-kris/);
         expect(mockLinkKRI).not.toHaveBeenCalled();
         expect(mockNavigate).not.toHaveBeenCalled();
     });
@@ -684,7 +685,9 @@ describe('KRIForm vendor and vendor-assignment flows', () => {
         fireEvent.click(vendorCheckbox);
         fireEvent.click(screen.getByRole('button', { name: /Create KRI|Vytvořit KRI/i }));
 
-        await screen.findByText('You are not allowed to assign this vendor.');
+        const validationAlert = await screen.findByRole('alert');
+        expect(validationAlert).toHaveTextContent(i18n.t('errorKeys:unknown'));
+        expect(screen.queryByText('You are not allowed to assign this vendor.')).not.toBeInTheDocument();
         expect(mockCreateKri).toHaveBeenCalledWith(
             expect.objectContaining({
                 risk_id: 101,

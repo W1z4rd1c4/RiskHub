@@ -40,10 +40,16 @@ function quoteCsv(value: unknown): string {
 }
 
 function triggerDownload(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
+    link.href = url;
     link.download = filename;
     link.click();
+    setTimeout(() => {
+        if (typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(url);
+        }
+    }, 0);
 }
 
 export function buildAuditCsv(entries: RecentLogEntry[]): string {

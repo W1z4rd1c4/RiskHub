@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from uuid import UUID
-
 from app.models import (
     ApprovalActionType,
     ApprovalResourceType,
@@ -12,25 +10,12 @@ from app.models import (
     GovernedMutationProposal,
 )
 
+from ._shared_helpers import canonical_uuid4, is_positive_int
 from .fixed_accountability_policy import ACCOUNTABILITY_SCENARIO_KEY
 
 THREAT_EDIT_KIND = "threat.edit"
 _SAFE_FIELD = "threat_steward"
 _RAW_FIELD = "threat_steward_user_id"
-
-
-def _canonical_uuid4(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    try:
-        parsed = UUID(value)
-    except (AttributeError, ValueError):
-        return False
-    return parsed.version == 4 and str(parsed) == value
-
-
-def _positive_int(value: object) -> bool:
-    return type(value) is int and value > 0
 
 
 def strict_threat_mutation_kind(
@@ -63,16 +48,16 @@ def strict_threat_mutation_kind(
     }
     if not (
         approval is not None
-        and _canonical_uuid4(proposal.proposal_id)
+        and canonical_uuid4(proposal.proposal_id)
         and proposal.proposal_version == 1
         and proposal.schema_version == 1
         and proposal.primary_resource_type == "threat"
-        and _positive_int(proposal.primary_resource_id)
+        and is_positive_int(proposal.primary_resource_id)
         and isinstance(proposal.primary_resource_name, str)
         and bool(proposal.primary_resource_name.strip())
         and proposal.base_versions
         == {"threat": proposal.base_versions.get("threat")}
-        and _positive_int(proposal.base_versions.get("threat"))
+        and is_positive_int(proposal.base_versions.get("threat"))
         and isinstance(scenario, dict)
         and set(scenario) == {"key", "requires_approval", "approver_roles"}
         and scenario.get("key") == ACCOUNTABILITY_SCENARIO_KEY
@@ -90,9 +75,9 @@ def strict_threat_mutation_kind(
         and set(raw_after) == {_RAW_FIELD}
         and (
             raw_before[_RAW_FIELD] is None
-            or _positive_int(raw_before[_RAW_FIELD])
+            or is_positive_int(raw_before[_RAW_FIELD])
         )
-        and _positive_int(raw_after[_RAW_FIELD])
+        and is_positive_int(raw_after[_RAW_FIELD])
         and raw_before[_RAW_FIELD] != raw_after[_RAW_FIELD]
         and proposal.derived_impact_snapshot == {"before": {}, "after": {}}
         and isinstance(impact, dict)

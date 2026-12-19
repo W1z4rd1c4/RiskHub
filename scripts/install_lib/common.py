@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -100,9 +101,13 @@ def port_listening(port: int) -> bool:
 
 
 def read_envfile_value(path: Path, key: str) -> str | None:
-    if not path.exists():
+    try:
+        if not path.exists():
+            return None
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
         return None
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
+    for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -132,14 +137,25 @@ CONFIG_PROMPTS = {
     "BOOTSTRAP_CRO_EMAIL": "Bootstrap CRO email",
 }
 
+_CANONICAL_LINUX_BUNDLE_RE = re.compile(r"^riskhub-linux-(?P<version>[A-Za-z0-9][A-Za-z0-9._+-]*)$")
+_SEMVER_BUNDLE_SUFFIX_RE = re.compile(r"(?:^|-)(?P<version>v?\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9._+-]+)?)$")
+
+
 def bundle_version_guess(bundle: str | None) -> str | None:
     if not bundle:
         return None
     bundle_name = Path(bundle).name
-    parts = bundle_name.replace(".tar.gz", "").replace(".tgz", "").split("-")
-    for part in parts:
-        if part.startswith("v"):
-            return part
+    stem = bundle_name
+    for suffix in (".tar.gz", ".tgz"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    canonical = _CANONICAL_LINUX_BUNDLE_RE.fullmatch(stem)
+    if canonical is not None:
+        return canonical.group("version")
+    semver = _SEMVER_BUNDLE_SUFFIX_RE.search(stem)
+    if semver is not None:
+        return semver.group("version")
     return None
 
 

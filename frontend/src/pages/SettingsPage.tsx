@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { User, Palette, Globe, BookOpen, Bell, Settings } from 'lucide-react';
@@ -5,10 +6,20 @@ import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useTranslation } from '@/i18n/hooks';
 import { useAuth } from '@/contexts/AuthContext';
-import { ProfileSettings, AppearanceSettings, LocalizationSettings, DocumentationSettings, NotificationSettings } from '@/components/settings';
+import { ProfileSettings } from '@/components/settings/ProfileSettings';
+import { AppearanceSettings } from '@/components/settings/AppearanceSettings';
+import { LocalizationSettings } from '@/components/settings/LocalizationSettings';
+import { NotificationSettings } from '@/components/settings/NotificationSettings';
 import { useContentTabQuery } from '@/hooks/useContentTabQuery';
 import { Card } from '@/components/ui/card';
+import { LoadingState } from '@/components/ui/state';
 import { TabList, TabPanel } from '@/components/ui/tabs';
+
+const DocumentationSettings = lazy(() =>
+    import('@/components/settings/DocumentationSettings').then((module) => ({
+        default: module.DocumentationSettings,
+    })),
+);
 
 const settingsTabs = ['profile', 'appearance', 'localization', 'notifications', 'documentation'] as const;
 type TabId = (typeof settingsTabs)[number];
@@ -54,7 +65,11 @@ export function SettingsPage() {
                             {tab === 'appearance' ? <AppearanceSettings /> : null}
                             {tab === 'localization' ? <LocalizationSettings /> : null}
                             {tab === 'notifications' ? <NotificationSettings /> : null}
-                            {tab === 'documentation' ? <DocumentationSettings /> : null}
+                            {tab === 'documentation' ? (
+                                <Suspense fallback={<LoadingState label={t('documentation.loading')} />}>
+                                    <DocumentationSettings />
+                                </Suspense>
+                            ) : null}
                         </Card>
                     ) : null}
                 </TabPanel>

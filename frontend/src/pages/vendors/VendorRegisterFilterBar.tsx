@@ -2,15 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { RegisterFilterCard } from '@/components/ict-register/RegisterFilterCard';
 import { RegisterListToolbar, type RegisterFilterChip } from '@/components/ict-register/RegisterListToolbar';
+import { RemoteMultiFilter } from '@/components/tables/RemoteMultiFilter';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { ThemedSelect } from '@/components/ui/ThemedSelect';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useTranslation } from '@/i18n/hooks';
 import { vendorValueLabel } from '@/lib/vendorValues';
 import { vendorApi } from '@/services/vendorApi';
-import type { VendorFacetKey, VendorFacetOption, VendorFacets, VendorLookupOption } from '@/types/vendor';
+import type { VendorFacetKey, VendorFacetOption, VendorFacets } from '@/types/vendor';
 
 import {
     VENDOR_REGISTER_CONFIG,
@@ -54,77 +53,6 @@ const emptyValue = (key: VendorFilterKey): VendorRegisterFilters[VendorFilterKey
         : []
 );
 
-interface RemoteProps {
-    definition: VendorRegisterFilterDefinition;
-    label: string;
-    onChange: (value: number[]) => void;
-    selectedIds: number[];
-}
-
-function RemoteMultiFilter({ definition, label, onChange, selectedIds }: RemoteProps) {
-    const { t } = useTranslation('vendors');
-    const [search, setSearch] = useState('');
-    const debouncedSearch = useDebouncedValue(search, 250);
-    // URL parsing recreates arrays; preserve order while comparing selected IDs by value.
-    const selectedIdsKey = selectedIds.join(',');
-    const [options, setOptions] = useState<VendorLookupOption[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
-
-    useEffect(() => {
-        if (!definition.lookup) return;
-        let active = true;
-        setIsLoading(true);
-        void vendorApi.getLookupOptions(definition.lookup, {
-            search: debouncedSearch.trim() || undefined,
-            selectedIds: selectedIdsKey ? selectedIdsKey.split(',').map(Number) : [],
-        }).then((result) => { if (active) setOptions(result); })
-            .catch(() => { if (active) setOptions([]); })
-            .finally(() => { if (active) setIsLoading(false); });
-        return () => { active = false; };
-    }, [debouncedSearch, definition.lookup, selectedIdsKey]);
-
-    return (
-        <fieldset className="space-y-2" data-testid={`vendors-filter-control-${definition.key}`}>
-            <legend className="text-xs font-bold text-foreground">{label}</legend>
-            <Input
-                type="search"
-                size="compact"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t('register.filters.search_options')}
-                aria-label={t('register.filters.search_options_for', { label })}
-                data-testid={`vendors-filter-${definition.key}-search`}
-            />
-            <div className="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-border p-2" aria-busy={isLoading}>
-                {options.map((option) => {
-                    const checked = selectedIds.includes(option.id);
-                    return (
-                        <label key={option.id} className="flex items-start gap-2 rounded p-1.5 text-xs text-foreground hover:bg-tint/5">
-                            <Checkbox value={option.id}
-                                checked={checked}
-                                disabled={option.disabled && !checked}
-                                data-testid={`vendors-filter-${definition.key}-option-${option.id}`}
-                                onChange={() => onChange(
-                                    checked
-                                        ? selectedIds.filter((id) => id !== option.id)
-                                        : [...selectedIds, option.id],
-                                )}
-                                className="mt-0.5"
-                            />
-                            <span className="min-w-0">
-                                <span className="block truncate">{option.label}</span>
-                                {option.secondary_label ? <span className="block truncate text-muted-foreground">{option.secondary_label}</span> : null}
-                            </span>
-                        </label>
-                    );
-                })}
-                {!isLoading && options.length === 0 ? (
-                    <p className="p-1.5 text-xs text-muted-foreground">{t('register.filters.no_options')}</p>
-                ) : null}
-            </div>
-        </fieldset>
-    );
-}
 
 function FacetMultiFilter({
     definition,
@@ -221,13 +149,20 @@ export function VendorRegisterFilterBar({
     const renderControl = (definition: VendorRegisterFilterDefinition) => {
         const label = labels[definition.key];
         if (definition.kind === 'remote') {
+            const lookup = definition.lookup;
             return (
                 <RemoteMultiFilter
                     key={definition.key}
-                    definition={definition}
+                    filterKey={definition.key}
+                    lookupKey={lookup ?? ''}
                     label={label}
                     selectedIds={filters[definition.key] as number[]}
                     onChange={(value) => onFilterChange(definition.key, value)}
+                    loadOptions={(params) => lookup ? vendorApi.getLookupOptions(lookup, params) : Promise.resolve([])}
+                    searchPlaceholder={t('register.filters.search_options')}
+                    searchAriaLabel={t('register.filters.search_options_for', { label })}
+                    emptyLabel={t('register.filters.no_options')}
+                    testIdPrefix="vendors"
                 />
             );
         }

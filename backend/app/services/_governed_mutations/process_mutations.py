@@ -6,7 +6,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, cast
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
@@ -35,6 +35,7 @@ from app.schemas.process import ProcessCreate
 from app.services.outbox import OutboxService
 from app.services.transaction_boundary import commit_service_boundary
 
+from ._shared_helpers import canonical_uuid4, parse_positive_int, required_reason
 from .composite_policy import (
     effective_triggered_policy_roles,
     strict_triggered_policy_snapshots,
@@ -154,10 +155,6 @@ class ExtendedProcessMutationIdentity:
     triggered_policy_snapshots: tuple[dict[str, Any], ...]
 
 
-def _positive_int(value: object) -> int | None:
-    return value if type(value) is int and value > 0 else None
-
-
 def _canonical_process_impact_rows(
     rows: object,
     *,
@@ -177,8 +174,8 @@ def _canonical_process_impact_rows(
                 "base_governance_version",
             }
             and row.get("resource_type") in allowed_types
-            and (resource_id := _positive_int(row.get("resource_id"))) is not None
-            and _positive_int(row.get("base_governance_version")) is not None
+            and (resource_id := parse_positive_int(row.get("resource_id"))) is not None
+            and parse_positive_int(row.get("base_governance_version")) is not None
             and _canonical_display_label(row.get("resource_name"))
         ):
             return False
@@ -204,7 +201,7 @@ def _canonical_asset_derived_rows(
         return False
     identities: list[int] = []
     for row, impact in zip(rows, asset_impacts, strict=True):
-        resource_id = _positive_int(row.get("resource_id")) if isinstance(row, dict) else None
+        resource_id = parse_positive_int(row.get("resource_id")) if isinstance(row, dict) else None
         if not (
             isinstance(row, dict)
             and set(row) == {"resource_id", "before", "after"}
@@ -214,7 +211,7 @@ def _canonical_asset_derived_rows(
             and impact.get("resource_type") == "asset"
             and impact.get("resource_id") == resource_id
             and _canonical_display_label(impact.get("resource_name"))
-            and _positive_int(impact.get("base_governance_version")) is not None
+            and parse_positive_int(impact.get("base_governance_version")) is not None
             and base_versions.get(f"asset:{resource_id}") == impact.get("base_governance_version")
         ):
             return False
@@ -237,7 +234,7 @@ def _canonical_vendor_derived_rows(
         return False
     identities: list[int] = []
     for row, impact in zip(rows, vendor_impacts, strict=True):
-        resource_id = _positive_int(row.get("resource_id")) if isinstance(row, dict) else None
+        resource_id = parse_positive_int(row.get("resource_id")) if isinstance(row, dict) else None
         if not (
             isinstance(row, dict)
             and set(row) == {"resource_id", "before", "after"}
@@ -250,22 +247,12 @@ def _canonical_vendor_derived_rows(
             )
             and impact.get("resource_id") == resource_id
             and _canonical_display_label(impact.get("resource_name"))
-            and _positive_int(impact.get("base_governance_version")) is not None
+            and parse_positive_int(impact.get("base_governance_version")) is not None
             and base_versions.get(f"vendor:{resource_id}") == impact.get("base_governance_version")
         ):
             return False
         identities.append(resource_id)
     return identities == sorted(set(identities))
-
-
-def _canonical_uuid4(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    try:
-        parsed = UUID(value)
-    except (AttributeError, ValueError):
-        return False
-    return parsed.version == 4 and str(parsed) == value
 
 
 def is_extended_process_kind(kind: object) -> bool:
@@ -399,7 +386,7 @@ def _valid_lifecycle_evidence(approval: ApprovalRequest) -> bool:
         ApprovalStatus.EXPIRED,
     }:
         return bool(
-            _positive_int(approval.resolved_by_id)
+            parse_positive_int(approval.resolved_by_id)
             and resolved_at is not None
             and resolved_at >= created_at
             and (
@@ -462,12 +449,12 @@ def _strict_extended_process_identity(
     roles = scenario.get("approver_roles") if isinstance(scenario, dict) else None
     common_valid = bool(
         proposal.primary_resource_type == "process"
-        and _canonical_uuid4(proposal.proposal_id)
+        and canonical_uuid4(proposal.proposal_id)
         and proposal.proposal_version == PROPOSAL_VERSION
         and proposal.schema_version == PROPOSAL_SCHEMA_VERSION
         and _normalized_utc_datetime(proposal.created_at) is not None
-        and _positive_int(proposal.approval_request_id)
-        and _positive_int(proposal.requested_by_id)
+        and parse_positive_int(proposal.approval_request_id)
+        and parse_positive_int(proposal.requested_by_id)
         and isinstance(proposal.primary_resource_name, str)
         and proposal.primary_resource_name == proposal.primary_resource_name.strip()
         and 0 < len(proposal.primary_resource_name) <= PROCESS_DISPLAY_NAME_MAX_LENGTH
@@ -534,7 +521,7 @@ def _strict_extended_process_identity(
         )
         action = ApprovalActionType.CREATE
     elif kind == PROCESS_ARCHIVE_KIND:
-        process_id = _positive_int(proposal.primary_resource_id)
+        process_id = parse_positive_int(proposal.primary_resource_id)
         base_version = proposal.base_versions.get("process") if isinstance(proposal.base_versions, dict) else None
         process_impact = {
             "resource_type": "process",
@@ -586,7 +573,7 @@ def _strict_extended_process_identity(
         )
         valid = bool(
             process_id
-            and _positive_int(base_version)
+            and parse_positive_int(base_version)
             and proposal.before_snapshot == {"is_archived": False}
             and proposal.after_snapshot == {"is_archived": True}
             and proposal.proposed_changes
@@ -614,8 +601,8 @@ def _strict_extended_process_identity(
             and (simple_derived or composite_derived)
             and all(
                 item.get("resource_type") in {"asset", "vendor"}
-                and _positive_int(item.get("resource_id"))
-                and _positive_int(item.get("base_governance_version"))
+                and parse_positive_int(item.get("resource_id"))
+                and parse_positive_int(item.get("base_governance_version"))
                 and proposal.base_versions.get(f"{item['resource_type']}:{item['resource_id']}")
                 == item["base_governance_version"]
                 for item in extra_impacts
@@ -623,7 +610,7 @@ def _strict_extended_process_identity(
         )
         action = ApprovalActionType.DELETE
     else:
-        process_id = _positive_int(proposal.primary_resource_id)
+        process_id = parse_positive_int(proposal.primary_resource_id)
         operation = proposal.proposed_changes.get("operation")
         try:
             validated_operation = validate_process_relationship_operation(
@@ -822,7 +809,7 @@ async def valid_extended_process_approval_ids(
     )
     if approval_ids is not None:
         # Invariant: subtracting {None} leaves only positive int ids.
-        ids = sorted(cast("set[int]", {_positive_int(value) for value in approval_ids} - {None}))
+        ids = sorted(cast("set[int]", {parse_positive_int(value) for value in approval_ids} - {None}))
         if not ids:
             return frozenset()
         statement = statement.where(GovernedMutationProposal.approval_request_id.in_(ids))
@@ -1025,15 +1012,7 @@ async def _queue(
     )
 
 
-def _required_reason(value: str | None) -> str:
-    reason = (value or "").strip()
-    if not reason:
-        raise ValidationError(
-            "A request reason is mandatory for a protected Process mutation",
-            code="governed_mutation_reason_required",
-            status_code=422,
-        )
-    return reason
+_PROCESS_REASON_REQUIRED_DETAIL = "A request reason is mandatory for a protected Process mutation"
 
 
 async def submit_process_creation_if_required(
@@ -1074,7 +1053,7 @@ async def submit_process_creation_if_required(
         mutation_kind=PROCESS_CREATE_KIND,
         resource_id=None,
         resource_name=resource_name,
-        reason=_required_reason(payload.request_reason),
+        reason=required_reason(payload.request_reason, detail=_PROCESS_REASON_REQUIRED_DETAIL),
         current_user=current_user,
         roles=roles,
         pending_changes=pending,
@@ -1159,7 +1138,7 @@ async def submit_process_archive_if_required(
         mutation_kind=PROCESS_ARCHIVE_KIND,
         resource_id=process.id,
         resource_name=name,
-        reason=_required_reason(request_reason),
+        reason=required_reason(request_reason, detail=_PROCESS_REASON_REQUIRED_DETAIL),
         current_user=current_user,
         roles=roles,
         pending_changes=pending,
@@ -1271,7 +1250,7 @@ async def submit_process_relationship_mutation(
     provided_impacts = {
         int(item["resource_id"]): item
         for item in impacted_resources
-        if item.get("resource_type") == "process" and _positive_int(item.get("resource_id"))
+        if item.get("resource_type") == "process" and parse_positive_int(item.get("resource_id"))
     }
     if set(provided_impacts) != set(impact_ids) or any(
         not isinstance(item.get("resource_name"), str) for item in provided_impacts.values()
@@ -1419,7 +1398,7 @@ async def submit_process_relationship_mutation(
         mutation_kind=mutation_kind,
         resource_id=process.id,
         resource_name=name,
-        reason=_required_reason(request_reason),
+        reason=required_reason(request_reason, detail=_PROCESS_REASON_REQUIRED_DETAIL),
         current_user=current_user,
         roles=roles,
         pending_changes=pending,

@@ -1073,7 +1073,7 @@ describe('ApprovalsPage workbench continuity', () => {
             target: { value: 'vendor' },
         });
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('q=vendor'));
-        await user.click(screen.getByRole('button', { name: 'Next page' }));
+        await user.click(await screen.findByRole('button', { name: 'Next page' }));
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('page=2'));
         await user.click(screen.getByRole('tab', { name: 'My Requests' }));
         await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('tab=mine'));

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from pathlib import Path
@@ -7,13 +8,13 @@ from pathlib import Path
 from install_lib.common import (
     InstallPaths,
     SharedOptions,
-    bundle_version_guess,
     prompt_value,
 )
 from install_lib.runtime_state import load_install_state
 
 IMAGE_DIGEST_RE = re.compile(r"@sha256:[0-9a-fA-F]{64}$")
 BUNDLE_DIGEST_RE = re.compile(r"^(?:sha256:)?([0-9a-fA-F]{64})$")
+MAX_PRODUCTION_STATE_BACKUPS = 10
 METADATA_ENV_BACKUP_ALLOWLIST = {
     "AUTH_MODE",
     "DIRECTORY_PROVIDER",
@@ -32,6 +33,7 @@ METADATA_ENV_BACKUP_ALLOWLIST = {
     "ENTRA_GRAPH_CREDENTIAL_MODE",
     "API_WORKERS",
     "FRONTEND_BIND_PORT",
+    "FRONTEND_STATIC_IP",
     "BACKEND_BIND_HOST",
     "BACKEND_BIND_PORT",
     "SCHEDULER_BIND_HOST",
@@ -107,19 +109,73 @@ def ensure_production_release_input(
     return version, prompted_bundle, match.group(1).lower()
 
 
-def backup_non_secret_production_state(config_path: Path, runtime_dir: Path, backup_id: str) -> None:
-    backup_root = runtime_dir / "backups" / backup_id
-    (backup_root / "config").mkdir(parents=True, exist_ok=True)
-    (backup_root / "runtime").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(config_path, backup_root / "config" / config_path.name)
+def _write_private_text(destination: Path, content: str, mode: int = 0o600) -> None:
+    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+    finally:
+        os.chmod(destination, mode)
+
+
+def _copy_private_file(source: Path, destination: Path, mode: int = 0o600) -> None:
+    content = source.read_bytes()
+    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
+    finally:
+        os.chmod(destination, mode)
+
+
+def _prune_old_backups(backups_dir: Path, *, keep: int, preserve: Path) -> None:
+    if keep < 1 or not backups_dir.is_dir():
+        return
+    entries = sorted(
+        (entry for entry in backups_dir.iterdir() if entry.is_dir() and not entry.is_symlink()),
+        key=lambda entry: (entry.stat().st_mtime_ns, entry.name),
+    )
+    excess = len(entries) - keep
+    if excess <= 0:
+        return
+    for candidate in entries:
+        if excess <= 0:
+            break
+        if candidate.resolve() == preserve.resolve():
+            continue
+        shutil.rmtree(candidate)
+        excess -= 1
+
+
+def backup_non_secret_production_state(
+    config_path: Path,
+    runtime_dir: Path,
+    backup_id: str,
+    *,
+    max_backups: int = MAX_PRODUCTION_STATE_BACKUPS,
+) -> None:
+    backups_dir = runtime_dir / "backups"
+    backups_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(backups_dir, 0o700)
+
+    backup_root = backups_dir / backup_id
+    config_backup_dir = backup_root / "config"
+    runtime_backup_dir = backup_root / "runtime"
+    for directory in (backup_root, config_backup_dir, runtime_backup_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+        os.chmod(directory, 0o700)
+
+    _copy_private_file(config_path, config_backup_dir / config_path.name, mode=0o600)
     for runtime_name in ("backend.env", "frontend.env", "metadata.env", "install-state.json"):
         runtime_file = runtime_dir / runtime_name
         if runtime_file.exists():
-            destination = backup_root / "runtime" / runtime_name
+            destination = runtime_backup_dir / runtime_name
             if runtime_name == "metadata.env":
                 _write_sanitized_metadata_backup(runtime_file, destination)
             else:
-                shutil.copy2(runtime_file, destination)
+                _copy_private_file(runtime_file, destination, mode=0o600)
+
+    _prune_old_backups(backups_dir, keep=max_backups, preserve=backup_root)
 
 
 def _write_sanitized_metadata_backup(source: Path, destination: Path) -> None:
@@ -131,7 +187,11 @@ def _write_sanitized_metadata_backup(source: Path, destination: Path) -> None:
         key, value = raw_line.split("=", 1)
         if key.strip() in METADATA_ENV_BACKUP_ALLOWLIST:
             sanitized_lines.append(f"{key.strip()}={value}")
-    destination.write_text("\n".join(sanitized_lines) + ("\n" if sanitized_lines else ""), encoding="utf-8")
+    _write_private_text(
+        destination,
+        "\n".join(sanitized_lines) + ("\n" if sanitized_lines else ""),
+        mode=0o600,
+    )
 
 
 def production_existing_install_detected(

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from uuid import UUID
-
 from app.models import (
     ApprovalActionType,
     ApprovalResourceType,
@@ -12,6 +10,7 @@ from app.models import (
     GovernedMutationProposal,
 )
 
+from ._shared_helpers import canonical_uuid4, is_positive_int
 from .composite_policy import strict_triggered_policy_snapshots
 from .fixed_accountability_policy import ACCOUNTABILITY_SCENARIO_KEY
 from .fixed_vendor_policy import VENDOR_SCENARIO_KEY
@@ -35,20 +34,6 @@ _REFERENCE_SNAPSHOT_FIELDS = {
     "outsourcing_owner_user_id": "outsourcing_owner",
     "department_id": "owning_department",
 }
-
-
-def _canonical_uuid4(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    try:
-        parsed = UUID(value)
-    except (AttributeError, ValueError):
-        return False
-    return parsed.version == 4 and str(parsed) == value
-
-
-def _positive_int(value: object) -> bool:
-    return type(value) is int and value > 0
 
 
 def _valid_impact_block(value: object) -> bool:
@@ -128,10 +113,10 @@ def _valid_action_payload(proposal: GovernedMutationProposal) -> bool:
         (create and proposal.primary_resource_id is None and proposal.base_versions == {})
         or (
             existing
-            and _positive_int(proposal.primary_resource_id)
+            and is_positive_int(proposal.primary_resource_id)
             and proposal.base_versions
             == {"vendor": proposal.base_versions.get("vendor")}
-            and _positive_int(proposal.base_versions.get("vendor"))
+            and is_positive_int(proposal.base_versions.get("vendor"))
             and _valid_existing_vendor_impact(proposal)
         )
     ):
@@ -197,7 +182,7 @@ def _valid_action_payload(proposal: GovernedMutationProposal) -> bool:
             set(proposal.proposed_changes) == {"operation"}
             and isinstance(operation, dict)
             and set(operation) == {"entity_id", "entity_name"}
-            and _positive_int(operation.get("entity_id"))
+            and is_positive_int(operation.get("entity_id"))
             and isinstance(operation.get("entity_name"), str)
             and bool(operation["entity_name"].strip())
             and proposal.before_snapshot
@@ -245,14 +230,14 @@ def _valid_action_payload(proposal: GovernedMutationProposal) -> bool:
             )
             or (
                 action == "edit"
-                and _positive_int(child_id)
+                and is_positive_int(child_id)
                 and isinstance(before, dict)
                 and isinstance(after, dict)
                 and bool(after)
             )
             or (
                 action == "archive"
-                and _positive_int(child_id)
+                and is_positive_int(child_id)
                 and before == {"is_archived": False}
                 and after == {"is_archived": True}
             )
@@ -334,8 +319,8 @@ def _valid_accountability_payload(
         and isinstance(raw_after, dict)
         and "outsourcing_owner_user_id" in raw_before
         and set(raw_before) == set(raw_after)
-        and _positive_int(raw_before["outsourcing_owner_user_id"])
-        and _positive_int(raw_after["outsourcing_owner_user_id"])
+        and is_positive_int(raw_before["outsourcing_owner_user_id"])
+        and is_positive_int(raw_after["outsourcing_owner_user_id"])
         and raw_before["outsourcing_owner_user_id"]
         != raw_after["outsourcing_owner_user_id"]
     ):
@@ -357,7 +342,7 @@ def strict_vendor_mutation_kind(
     scenario_keys = vendor_triggered_scenarios(proposal)
     if not (
         approval is not None
-        and _canonical_uuid4(proposal.proposal_id)
+        and canonical_uuid4(proposal.proposal_id)
         and proposal.proposal_version == 1
         and proposal.schema_version == 1
         and proposal.primary_resource_type == "vendor"

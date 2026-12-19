@@ -56,7 +56,7 @@ export function CollectionGroupDrillDown<T>({
 }: CollectionGroupDrillDownProps<T>) {
     const { t } = useTranslation('common');
     const groupCards = buildRegisterGroupCards(groups, {
-        fallbackLabel: t('empty.unknown_group', { defaultValue: 'Unknown group' }),
+        fallbackLabel: t('empty.unknown_group'),
         groupLabel,
         hideActive,
         hideHighlighted,
@@ -64,7 +64,7 @@ export function CollectionGroupDrillDown<T>({
     const selectedGroup = groupCards.find((group) => group.value === selectedGroupValue);
 
     if (selectedGroupValue) {
-        const label = selectedGroup?.label || selectedGroupLabel || t('empty.unknown_group', { defaultValue: 'Unknown group' });
+        const label = selectedGroup?.label || selectedGroupLabel || t('empty.unknown_group');
 
         return (
             <div className={cn('space-y-4', className)}>
@@ -120,38 +120,53 @@ export function CollectionGroupDrillDown<T>({
                         onClick={() => onSelectGroup(card.value, card.label)}
                         className="group"
                     >
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-bold text-foreground group-hover:text-accent-text transition-colors">
+                        <span className="flex items-center justify-between mb-4">
+                            <span className="block text-lg font-bold text-foreground group-hover:text-accent-text transition-colors">
                                 {card.label}
-                            </h3>
+                            </span>
                             <ChevronRight aria-hidden="true" className="h-5 w-5 text-muted-foreground group-hover:text-accent-text group-hover:translate-x-1 transition-[color,transform,translate]" />
-                        </div>
-
-                        {renderGroupBody && <div className="mb-4">{renderGroupBody(card.group)}</div>}
-
-                        <div className="flex items-center justify-between gap-4">
-                            <div className="flex items-center gap-6">
-                                <div>
-                                    <p className="text-3xl font-bold text-foreground">{card.count}</p>
-                                    <p className="text-xs text-muted-foreground uppercase tracking-wider">{t('tables.items')}</p>
-                                </div>
+                        </span>
+                        {' '}
+                        {renderGroupBody && (
+                            <>
+                                <span className="block mb-4">{renderGroupBody(card.group)}</span>
+                                {' '}
+                            </>
+                        )}
+                        <span className="flex items-center justify-between gap-4">
+                            <span className="flex items-center gap-6">
+                                <span className="block">
+                                    <span className="block text-3xl font-bold text-foreground">{card.count}</span>{' '}
+                                    <span className="block text-xs text-muted-foreground uppercase tracking-wider">{t('tables.items')}</span>
+                                </span>
                                 {card.showActive && (
-                                    <div>
-                                        <p className="text-xl font-bold text-success-text">{card.activeCount}</p>
-                                        <p className="text-xs text-muted-foreground uppercase tracking-wider">{t('tables.active')}</p>
-                                    </div>
+                                    <>
+                                        {' '}
+                                        <span className="block">
+                                            <span className="block text-xl font-bold text-success-text">{card.activeCount}</span>{' '}
+                                            <span className="block text-xs text-muted-foreground uppercase tracking-wider">{t('tables.active')}</span>
+                                        </span>
+                                    </>
                                 )}
                                 {card.showHighlighted && (
-                                    <div>
-                                        <p className="text-xl font-bold text-destructive">{card.highlightedCount}</p>
-                                        <p className="text-xs text-muted-foreground uppercase tracking-wider">
-                                            {t('tables.high_risk')}
-                                        </p>
-                                    </div>
+                                    <>
+                                        {' '}
+                                        <span className="block">
+                                            <span className="block text-xl font-bold text-destructive">{card.highlightedCount}</span>{' '}
+                                            <span className="block text-xs text-muted-foreground uppercase tracking-wider">
+                                                {t('tables.high_risk')}
+                                            </span>
+                                        </span>
+                                    </>
                                 )}
-                            </div>
-                            {renderGroupExtra && <div className="shrink-0">{renderGroupExtra(card.group)}</div>}
-                        </div>
+                            </span>
+                            {renderGroupExtra && (
+                                <>
+                                    {' '}
+                                    <span className="block shrink-0">{renderGroupExtra(card.group)}</span>
+                                </>
+                            )}
+                        </span>
                     </Card>
                 );
             })}

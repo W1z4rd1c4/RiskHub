@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, cast
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import JSON, Boolean, Integer, String, and_, case, false, func, literal, or_, select
@@ -23,6 +23,7 @@ from app.models import (
 from app.schemas.process import ProcessUpdate
 from app.services._ict_register_reference import PROCESS_CONTROLLED_CODES_BY_FIELD
 
+from ._shared_helpers import canonical_uuid4, parse_positive_int
 from .composite_policy import strict_triggered_policy_snapshots, triggered_policy_snapshot
 from .fixed_accountability_policy import ACCOUNTABILITY_SCENARIO_KEY
 from .fixed_asset_policy import ASSET_SCENARIO_KEY
@@ -193,24 +194,8 @@ def is_exact_governed_process_proposal(
     )
 
 
-def _positive_int(value: object) -> int | None:
-    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
-        return value
-    return None
-
-
 def _supported_plain_int(value: object, expected: int) -> bool:
     return type(value) is int and value == expected
-
-
-def _canonical_uuid4(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    try:
-        parsed = UUID(value)
-    except (AttributeError, ValueError):
-        return False
-    return parsed.version == 4 and str(parsed) == value
 
 
 def _canonical_process_update_payload(value: dict[str, Any]) -> bool:
@@ -251,7 +236,7 @@ def _required_process_fields_are_valid(
     for field in _REQUIRED_PROCESS_ID_FIELDS & value.keys():
         if value[field] is None and not require_identity_ids:
             continue
-        if _positive_int(value[field]) is None:
+        if parse_positive_int(value[field]) is None:
             return False
     return True
 
@@ -502,9 +487,9 @@ def _strict_governed_process_identity(
 
     base_versions = proposal.base_versions
     base_version = base_versions.get("process") if isinstance(base_versions, dict) else None
-    primary_resource_id = _positive_int(proposal.primary_resource_id)
-    requested_by_id = _positive_int(proposal.requested_by_id)
-    approval_request_id = _positive_int(proposal.approval_request_id)
+    primary_resource_id = parse_positive_int(proposal.primary_resource_id)
+    requested_by_id = parse_positive_int(proposal.requested_by_id)
+    approval_request_id = parse_positive_int(proposal.approval_request_id)
     raw_resource_name = proposal.primary_resource_name
     resource_name = raw_resource_name if _canonical_identity_text(raw_resource_name) else ""
     expected_impact = [
@@ -538,8 +523,8 @@ def _strict_governed_process_identity(
                 "base_governance_version",
             }
             and item.get("resource_type") in {"asset", "vendor"}
-            and _positive_int(item.get("resource_id"))
-            and _positive_int(item.get("base_governance_version"))
+            and parse_positive_int(item.get("resource_id"))
+            and parse_positive_int(item.get("base_governance_version"))
             and _canonical_identity_text(item.get("resource_name"))
             for item in extra_impacts
         )
@@ -573,7 +558,7 @@ def _strict_governed_process_identity(
         )
     )
     if (
-        not _canonical_uuid4(proposal.proposal_id)
+        not canonical_uuid4(proposal.proposal_id)
         or not _supported_plain_int(proposal.proposal_version, PROPOSAL_VERSION)
         or not _supported_plain_int(proposal.schema_version, PROPOSAL_SCHEMA_VERSION)
         or approval_request_id is None
@@ -585,7 +570,7 @@ def _strict_governed_process_identity(
         or not roles
         or len(roles) != len(set(roles))
         or not set(roles).issubset(PROCESS_ALLOWED_APPROVER_ROLES)
-        or _positive_int(base_version) is None
+        or parse_positive_int(base_version) is None
         or not (
             (
                 not extra_impacts
@@ -623,7 +608,7 @@ def _strict_governed_process_identity(
         primary_resource_type=PROCESS_RESOURCE_TYPE,
         primary_resource_id=primary_resource_id,
         primary_resource_name=resource_name,
-        # Invariant: the identity guard above raised unless _positive_int(base_version) held.
+        # Invariant: the identity guard above raised unless parse_positive_int(base_version) held.
         base_governance_version=cast(int, base_version),
         action_type=ApprovalActionType.EDIT,
         pending_changes=pending_changes,

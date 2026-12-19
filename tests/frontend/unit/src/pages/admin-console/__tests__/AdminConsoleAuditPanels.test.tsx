@@ -406,34 +406,29 @@ describe('AuditLogsPanel', () => {
         expect(screen.getByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
     });
 
-    it('falls back to loaded rows when the event-vocabulary request fails', async () => {
-        getAuditLogsMock
-            .mockRejectedValueOnce(new Error('event vocabulary unavailable'))
-            .mockResolvedValue(auditLogsPayload());
-
+    it('reuses the single unfiltered log request for event vocabulary when no event filter is active', async () => {
         renderAuditLogsPanel();
 
         expect(await screen.findByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'audit.events.user_update' })).toBeInTheDocument();
+        expect(getAuditLogsMock).toHaveBeenCalledTimes(1);
+        expect(getAuditLogsMock).toHaveBeenCalledWith({ lines: 100, event_type: undefined });
     });
 
-    it('keeps the unfiltered fallback vocabulary after the filtered response loads', async () => {
-        getAuditLogsMock
-            .mockRejectedValueOnce(new Error('event vocabulary unavailable'))
-            .mockResolvedValue(auditLogsPayload());
+    it('keeps the unfiltered vocabulary after selecting a filter when the separate vocabulary request fails', async () => {
         renderAuditLogsPanel();
         expect(await screen.findByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
 
-        getAuditLogsMock.mockImplementation((params?: { event_type?: string }) => Promise.resolve(
+        getAuditLogsMock.mockImplementation((params?: { event_type?: string }) => (
             params?.event_type
-                ? {
+                ? Promise.resolve({
                     ...auditLogsPayload(),
                     entries: [{
                         ...auditLogsPayload().entries[0],
                         timestamp: '2026-04-25T12:00:00Z',
                     }],
-                }
-                : auditLogsPayload(),
+                })
+                : Promise.reject(new Error('event vocabulary unavailable'))
         ));
         fireEvent.change(screen.getByLabelText('audit.all_events'), { target: { value: 'user_update' } });
 
@@ -441,16 +436,14 @@ describe('AuditLogsPanel', () => {
         expect(screen.getByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
     });
 
-    it('replaces the old vocabulary with same-window fallback rows when the lines window changes', async () => {
+    it('replaces the old vocabulary with same-window rows when the lines window changes', async () => {
         renderAuditLogsPanel();
         expect(await screen.findByRole('option', { name: 'audit.events.risk_create' })).toBeInTheDocument();
 
-        getAuditLogsMock
-            .mockRejectedValueOnce(new Error('new vocabulary unavailable'))
-            .mockResolvedValueOnce({
-                ...auditLogsPayload(),
-                entries: [{ ...auditLogsPayload().entries[0], event: 'control_update' }],
-            });
+        getAuditLogsMock.mockResolvedValueOnce({
+            ...auditLogsPayload(),
+            entries: [{ ...auditLogsPayload().entries[0], event: 'control_update' }],
+        });
         fireEvent.change(screen.getByLabelText('audit.last_n: 100'), { target: { value: '50' } });
 
         await waitFor(() => {
@@ -514,7 +507,7 @@ describe('AuditLogsPanel', () => {
         expect(createObjectURLMock).toHaveBeenNthCalledWith(1, expect.any(Blob));
         expect(createObjectURLMock).toHaveBeenNthCalledWith(2, expect.any(Blob));
         expect(clickMock).toHaveBeenCalledTimes(2);
-        expect(getAuditLogsMock).toHaveBeenCalledTimes(2);
+        expect(getAuditLogsMock).toHaveBeenCalledTimes(1);
         clickMock.mockRestore();
     });
 

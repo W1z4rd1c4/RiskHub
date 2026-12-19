@@ -50,6 +50,10 @@ mutations defined by [ADR-016](../../../../docs/adr/ADR-016-governed-mutation-pr
   approval/proposal/impact-lock loading and terminal response reloads. A corrupt
   unresolved proposal may only expire through its family's authorized bounded
   cleanup; terminal replay cannot create a second audit/outbox suffix.
+- `_shared_helpers.py` owns package-internal validation and reviewer-eligibility
+  primitives shared across governed mutation families (`canonical_uuid4`,
+  `is_positive_int`, `parse_positive_int`, `required_reason`, and
+  `has_independent_approver`).
 
 ## Operational application and versions
 

@@ -47,9 +47,9 @@ describe('DepartmentsPage cards', () => {
             </MemoryRouter>,
         );
 
-        const heading = await screen.findByRole('heading', { level: 3, name: 'Operations' });
-        const card = heading.closest('button') as HTMLElement;
-        expect(card).not.toBeNull();
+        const card = await screen.findByRole('button', { name: /Operations/ });
+        const title = within(card).getByText('Operations');
+        expect(card.querySelector('h1, h2, h3, h4, h5, h6, div, p')).toBeNull();
         expect(within(card).getByText('OPS')).toBeInTheDocument();
 
         const breaching = within(card).getByText(/^1\s/);
@@ -59,7 +59,7 @@ describe('DepartmentsPage cards', () => {
         expect(critical).toHaveAttribute('data-severity', 'critical');
         // `break-words` overrides `anywhere` in Tailwind 4 and restores a long
         // flex item's unbroken min-content width. Keep only intrinsic wrapping.
-        for (const text of [heading, within(card).getByText('OPS'), breaching, critical]) {
+        for (const text of [title, within(card).getByText('OPS'), breaching, critical]) {
             expect(text).toHaveClass('[overflow-wrap:anywhere]');
             expect(text).not.toHaveClass('break-words');
         }
@@ -74,7 +74,7 @@ describe('DepartmentsPage cards', () => {
     it('renders unavailable KRI counts without inventing zero or a breach badge', async () => {
         getDepartments.mockResolvedValue([{ ...department, kri_count: null, breaching_kri_count: null }]);
         renderWithoutProviders(<MemoryRouter><DepartmentsPage /></MemoryRouter>);
-        const card = (await screen.findByRole('heading', { level: 3, name: 'Operations' })).closest('button') as HTMLElement;
+        const card = await screen.findByRole('button', { name: /Operations/ });
         expect(within(card).getByText('N/A')).toBeInTheDocument();
         expect(card.querySelector('[data-tone="warning"]')).toBeNull();
         expect(within(card).queryByText('0')).not.toBeInTheDocument();
@@ -95,7 +95,7 @@ describe('DepartmentsPage cards', () => {
             </MemoryRouter>,
         );
 
-        const card = (await screen.findByRole('heading', { level: 3, name: 'Operations' })).closest('button') as HTMLElement;
+        const card = await screen.findByRole('button', { name: /Operations/ });
         for (const name of expected) {
             expect(card.querySelector(`svg.${name}`), name).not.toBeNull();
         }

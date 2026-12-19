@@ -108,67 +108,67 @@ export function DepartmentsPage() {
                             onClick={() => navigate(`/departments/${dept.id}`)}
                             className="group hover:border-accent/40"
                         >
-                            <div className="mb-6 flex min-w-0 flex-wrap items-start justify-between gap-3">
-                                <div className="flex min-w-0 flex-1 items-center gap-4">
-                                    <div className="shrink-0 bg-tint/5 p-3 rounded-xl group-hover:bg-accent/10 transition-colors">
+                            <span className="mb-6 flex min-w-0 flex-wrap items-start justify-between gap-3">
+                                <span className="flex min-w-0 flex-1 items-center gap-4">
+                                    <span className="shrink-0 bg-tint/5 p-3 rounded-xl group-hover:bg-accent/10 transition-colors">
                                         <ENTITY_ICONS.department aria-hidden="true" className="size-6 text-muted-foreground group-hover:text-accent-text" />
-                                    </div>
-                                    <div className="min-w-0">
-                                        <h3 className="max-w-full text-lg font-bold text-foreground [overflow-wrap:anywhere] group-hover:text-accent-text transition-colors">
+                                    </span>
+                                    <span className="block min-w-0">
+                                        <span className="block max-w-full text-lg font-bold text-foreground [overflow-wrap:anywhere] group-hover:text-accent-text transition-colors">
                                             {dept.name}
-                                        </h3>
-                                        <p className="max-w-full text-xs text-muted-foreground [overflow-wrap:anywhere] font-mono">{dept.code}</p>
-                                    </div>
-                                </div>
-                                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                                        </span>{' '}
+                                        <span className="block max-w-full text-xs text-muted-foreground [overflow-wrap:anywhere] font-mono">{dept.code}</span>
+                                    </span>
+                                </span>{' '}
+                                <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                                     {/* Each badge sits in its own wrapper so the card keeps one status element per slot. */}
                                     {dept.breaching_kri_count != null && dept.breaching_kri_count > 0 && (
-                                        <div className="max-w-full">
+                                        <span className="block max-w-full">
                                             <Badge tone="warning" className={DEPARTMENT_BADGE_CLASS}>
                                                 {dept.breaching_kri_count} {t('kris:status.breached')}
                                             </Badge>
-                                        </div>
-                                    )}
+                                        </span>
+                                    )}{' '}
                                     {dept.high_risk_count != null && dept.high_risk_count > 0 && (
-                                        <div className="max-w-full">
+                                        <span className="block max-w-full">
                                             <SeverityBadge
                                                 band="critical"
                                                 className={DEPARTMENT_BADGE_CLASS}
                                                 label={`${dept.high_risk_count} ${t('dashboard:risk_levels.critical')}`}
                                             />
-                                        </div>
+                                        </span>
                                     )}
-                                </div>
-                            </div>
+                                </span>
+                            </span>{' '}
 
                             {/* Metrics Grid */}
-                            <div className="grid min-w-0 grid-cols-2 gap-2 text-center xl:grid-cols-5 [&>div]:min-w-0 [&_span]:max-w-full [&_span]:[overflow-wrap:anywhere]">
-                                <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
+                            <span className="grid min-w-0 grid-cols-2 gap-2 text-center xl:grid-cols-5 [&>span]:min-w-0 [&_span]:max-w-full [&_span]:[overflow-wrap:anywhere]">
+                                <span className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
                                     <Users aria-hidden="true" className="h-4 w-4 text-accent-text" />
-                                    <span className="text-lg font-bold text-foreground">{dept.user_count ?? t('common:fallbacks.not_available')}</span>
+                                    <span className="text-lg font-bold text-foreground">{dept.user_count ?? t('common:fallbacks.not_available')}</span>{' '}
                                     <span className="text-xs font-bold text-muted-foreground uppercase">{t('dashboard:department_exposure.people')}</span>
-                                </div>
-                                <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
+                                </span>{' '}
+                                <span className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
                                     <ENTITY_ICONS.risk aria-hidden="true" className="h-4 w-4 text-severity-high-text" />
-                                    <span className="text-lg font-bold text-foreground">{dept.risk_count ?? t('common:fallbacks.not_available')}</span>
+                                    <span className="text-lg font-bold text-foreground">{dept.risk_count ?? t('common:fallbacks.not_available')}</span>{' '}
                                     <span className="text-xs font-bold text-muted-foreground uppercase">{t('risks:title')}</span>
-                                </div>
-                                <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
+                                </span>{' '}
+                                <span className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
                                     <ENTITY_ICONS.control aria-hidden="true" className="h-4 w-4 text-chart-2" />
-                                    <span className="text-lg font-bold text-foreground">{dept.control_count ?? t('common:fallbacks.not_available')}</span>
+                                    <span className="text-lg font-bold text-foreground">{dept.control_count ?? t('common:fallbacks.not_available')}</span>{' '}
                                     <span className="text-xs font-bold text-muted-foreground uppercase">{t('controls:title')}</span>
-                                </div>
-                                <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
+                                </span>{' '}
+                                <span className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
                                     <ENTITY_ICONS.kri aria-hidden="true" className="h-4 w-4 text-success-text" />
-                                    <span className="text-lg font-bold text-foreground">{dept.kri_count ?? t('common:fallbacks.not_available')}</span>
+                                    <span className="text-lg font-bold text-foreground">{dept.kri_count ?? t('common:fallbacks.not_available')}</span>{' '}
                                     <span className="text-xs font-bold text-muted-foreground uppercase">{t('kris:title')}</span>
-                                </div>
-                                <div className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
+                                </span>{' '}
+                                <span className="flex flex-col items-center gap-1 p-2 rounded-lg bg-tint/5">
                                     <TrendingUp aria-hidden="true" className="h-4 w-4 text-destructive" />
-                                    <span className="text-lg font-bold text-foreground">{dept.total_net_score ?? t('common:fallbacks.not_available')}</span>
+                                    <span className="text-lg font-bold text-foreground">{dept.total_net_score ?? t('common:fallbacks.not_available')}</span>{' '}
                                     <span className="text-xs font-bold text-muted-foreground uppercase">{t('dashboard:department_exposure.risk_sum')}</span>
-                                </div>
-                            </div>
+                                </span>
+                            </span>
                         </Card>
                     ))}
                 </div>

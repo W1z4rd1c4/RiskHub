@@ -46,7 +46,11 @@ export function Sidebar() {
         + (shellSummaryQuery.data?.questionnaire_inbox_count ?? 0);
     const orphanCount = authz.canViewGovernance ? (shellSummaryQuery.data?.orphan_total_count ?? 0) : 0;
     const unreadNotificationCount = shellSummaryQuery.data?.unread_notifications_count ?? 0;
-    const [notificationCountOverride, setNotificationCountOverride] = useState<number | null>(null);
+    const shellSummaryUpdatedAt = shellSummaryQuery.dataUpdatedAt;
+    const [notificationCountOverride, setNotificationCountOverride] = useState<{
+        count: number;
+        baseUpdatedAt: number;
+    } | null>(null);
     const notificationRefreshTimeoutRef = useRef<number | null>(null);
     const navigationRef = useRef<HTMLElement>(null);
     const [navigationOverflow, setNavigationOverflow] = useState<'none' | 'below' | 'end'>('none');
@@ -64,15 +68,26 @@ export function Sidebar() {
     }, []);
 
     useEffect(() => {
-        if (notificationCountOverride !== null && unreadNotificationCount === notificationCountOverride) {
+        if (
+            notificationCountOverride !== null
+            && (
+                shellSummaryUpdatedAt > notificationCountOverride.baseUpdatedAt
+                || unreadNotificationCount === notificationCountOverride.count
+            )
+        ) {
             setNotificationCountOverride(null);
         }
-    }, [notificationCountOverride, unreadNotificationCount]);
+    }, [notificationCountOverride, shellSummaryUpdatedAt, unreadNotificationCount]);
 
-    const displayedUnreadNotificationCount = notificationCountOverride ?? unreadNotificationCount;
+    const displayedUnreadNotificationCount = (
+        notificationCountOverride !== null
+        && shellSummaryUpdatedAt <= notificationCountOverride.baseUpdatedAt
+    )
+        ? notificationCountOverride.count
+        : unreadNotificationCount;
 
     const handleUnreadCountChange = useCallback((count: number) => {
-        setNotificationCountOverride(count);
+        setNotificationCountOverride({ count, baseUpdatedAt: shellSummaryUpdatedAt });
         if (notificationRefreshTimeoutRef.current !== null) {
             window.clearTimeout(notificationRefreshTimeoutRef.current);
         }
@@ -80,7 +95,7 @@ export function Sidebar() {
             notificationRefreshTimeoutRef.current = null;
             void refetchShellSummary();
         }, 150);
-    }, [refetchShellSummary]);
+    }, [refetchShellSummary, shellSummaryUpdatedAt]);
 
     useEffect(() => {
         return () => {

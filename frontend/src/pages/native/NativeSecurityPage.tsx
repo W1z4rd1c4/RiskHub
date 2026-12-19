@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { resolveNativeRoute } from '@/routing/public';
 import { nativeAuthApi, NativeAuthError } from '@/services/nativeAuthApi';
-import { applyAuthenticatedSession, clearExplicitLogoutSuppressed, getSessionOwnershipSnapshot, isSessionOwnershipCurrent, useSessionSnapshot } from '@/services/session';
+import { applyAuthenticatedSession, clearExplicitLogoutSuppressed, getSessionOwnershipSnapshot, getSessionSnapshot, isSessionOwnershipCurrent, useSessionSnapshot } from '@/services/session';
 import type { FactorSetupResponse, LocalAuthChallenge, RecentAuthenticationRequest } from '@/types/localAuth.generated';
 import { useAuthConfigLoader } from '@/pages/login/useAuthConfigLoader';
 import { NativeFrame } from './NativeFrame';
@@ -60,20 +60,24 @@ export default function NativeSecurityPage() {
     );
     const config = useAuthConfigLoader({ unavailableServiceMessage: t('native.errors.unavailable'), unavailableConfigMessage: t('native.errors.unavailable') });
     const canManage = resolveCapabilityFlag(session.user?.me_capabilities?.identity, 'can_manage_own_credentials');
+    const hasSessionToken = Boolean(session.token);
+    const sessionUserId = session.user?.id ?? null;
     useEffect(() => {
-        if (!session.token || !canManage) return;
+        const token = getSessionSnapshot().token;
+        if (!hasSessionToken || !token || !canManage) return;
         const controller = new AbortController();
         const owner = getSessionOwnershipSnapshot();
-        void nativeAuthApi.account(session.token, controller.signal).then((value) => {
+        setAccountError(false);
+        void nativeAuthApi.account(token, controller.signal).then((value) => {
             if (!controller.signal.aborted && isSessionOwnershipCurrent(owner)) { setAccount(value); setAccountError(false); }
         }).catch(() => { if (!controller.signal.aborted && isSessionOwnershipCurrent(owner)) setAccountError(true); });
         return () => controller.abort();
-    }, [session.token, canManage, retry]);
+    }, [hasSessionToken, sessionUserId, canManage, retry]);
     const leave = () => { action.cancel(); setGrant(''); setPassword(''); setFactor(''); setNewPassword(''); setChallenge(null); setCodes(null); void navigate('/login', { replace: true }); };
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
-        if (!account || !session.user || !session.token || action.pending || uncertain) return;
-        const token = session.token;
+        const token = getSessionSnapshot().token ?? session.token;
+        if (!account || !session.user || !token || action.pending || uncertain) return;
         const targetUser = session.user.id;
         const currentPassword = password;
         const currentFactor = factor;
@@ -81,25 +85,27 @@ export default function NativeSecurityPage() {
         const intendedEmail = email;
         setPassword(''); setFactor(''); setNewPassword(''); setUnchanged(false);
         void action.run(async (signal) => {
-            const options = { token, signal };
             const proof = await nativeAuthApi.recentAuth({
                 password: currentPassword, factor: account.factor_required ? currentFactor : undefined,
                 method, target_user_id: targetUser, operation,
                 intended_password: operation === 'password_change' ? intendedPassword : undefined,
                 intended_email: operation === 'email_change' ? intendedEmail : undefined,
-            }, options);
+            }, { token, signal });
             if (signal.aborted) throw new NativeAuthError('uncertain');
+            const activeToken = getSessionSnapshot().token ?? token;
+            const nextOptions = { token: activeToken, signal };
             const body = { recent_auth_proof: proof.proof };
-            if (operation === 'password_change') return nativeAuthApi.changePassword({ ...body, password: intendedPassword }, options);
+            if (operation === 'password_change') return nativeAuthApi.changePassword({ ...body, password: intendedPassword }, nextOptions);
             if (operation === 'email_change') {
-                if (verifyingEmail) return nativeAuthApi.confirmEmail({ ...body, grant }, options);
-                return nativeAuthApi.changeEmail({ ...body, new_email: intendedEmail }, options);
+                if (verifyingEmail) return nativeAuthApi.confirmEmail({ ...body, grant }, nextOptions);
+                return nativeAuthApi.changeEmail({ ...body, new_email: intendedEmail }, nextOptions);
             }
-            if (operation === 'factor_enroll') return nativeAuthApi.enrollFactor(body, options);
-            if (operation === 'factor_replace') return nativeAuthApi.replaceFactor(body, options);
-            return nativeAuthApi.regenerateCodes(body, options);
+            if (operation === 'factor_enroll') return nativeAuthApi.enrollFactor(body, nextOptions);
+            if (operation === 'factor_replace') return nativeAuthApi.replaceFactor(body, nextOptions);
+            return nativeAuthApi.regenerateCodes(body, nextOptions);
         }, (result) => {
-            if ('challenge' in result) setChallenge({ value: result, mode: operation === 'factor_enroll' ? 'enrollment' : 'replacement', token });
+            const activeToken = getSessionSnapshot().token ?? token;
+            if ('challenge' in result) setChallenge({ value: result, mode: operation === 'factor_enroll' ? 'enrollment' : 'replacement', token: activeToken });
             else if ('recovery_codes' in result) { action.clearSession(); setNotificationFailed(result.notification_status === 'failed'); setCodes(result.recovery_codes); }
             else if (result.status === 'accepted') setEmailSent(true);
             else if (operation === 'password_change' && result.reauthentication_required === false) setUnchanged(true);

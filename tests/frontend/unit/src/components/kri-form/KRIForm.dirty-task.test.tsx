@@ -291,7 +291,8 @@ describe('KRI create dirty-task protection', () => {
             target: { value: 'Changed KRI' },
         });
         fireEvent.click(screen.getByRole('button', { name: 'Create KRI' }));
-        expect(await screen.findByText(/KRI save failed/i)).toBeInTheDocument();
+        expect(await screen.findByRole('alert')).toHaveTextContent('Server error. Please try again later.');
+        expect(screen.queryByText(/KRI save failed/i)).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('link', { name: 'Leave route' }));
 
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();

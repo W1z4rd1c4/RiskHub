@@ -8,7 +8,7 @@ import { useTranslation } from '@/i18n/hooks';
 import { resolveCapabilityFlag } from '@/lib/capabilities';
 import { nativeAdminApi } from '@/services/nativeAdminApi';
 import { nativeAuthApi } from '@/services/nativeAuthApi';
-import { getSessionOwnershipSnapshot, isSessionOwnershipCurrent, useSessionSnapshot } from '@/services/session';
+import { getSessionOwnershipSnapshot, getSessionSnapshot, isSessionOwnershipCurrent, useSessionSnapshot } from '@/services/session';
 import type { AccessUserRead } from '@/types/access';
 import type { AssistedRecoveryRequest, LocalAccountSecurityResponse, LocalIdentityStatusResponse } from '@/types/localAuth.generated';
 import { useNativeAction } from '@/pages/native/useNativeAction';
@@ -50,21 +50,24 @@ export function NativeUserLifecyclePanel({ user, onBusy, onCommitted, onRefresh,
     const pending = action.pending;
     useEffect(() => { onBusy(pending); return () => onBusy(false); }, [pending, onBusy]);
     useEffect(() => { if (outcome || action.error) focus.current?.focus(); }, [outcome, action.error]);
+    const hasSessionToken = Boolean(session.token);
+    const sessionUserId = session.user?.id ?? null;
     useEffect(() => {
-        if (!session.token) return;
+        const token = getSessionSnapshot().token;
+        if (!hasSessionToken || !token) return;
         const controller = new AbortController();
         const owner = getSessionOwnershipSnapshot();
         setLoading(true); setLoadFailed(false);
         void Promise.all([
-            nativeAdminApi.status(user.id, { token: session.token, signal: controller.signal }),
-            nativeAuthApi.account(session.token, controller.signal),
+            nativeAdminApi.status(user.id, { token, signal: controller.signal }),
+            nativeAuthApi.account(token, controller.signal),
         ]).then(([nextStatus, nextAccount]) => {
             if (!controller.signal.aborted && isSessionOwnershipCurrent(owner)) { setStatus(nextStatus); setAccount(nextAccount); }
         }).catch(() => {
             if (!controller.signal.aborted && isSessionOwnershipCurrent(owner)) { setStatus(null); setLoadFailed(true); }
         }).finally(() => { if (!controller.signal.aborted && isSessionOwnershipCurrent(owner)) setLoading(false); });
         return () => controller.abort();
-    }, [user.id, session.user?.id, session.token, reload]);
+    }, [user.id, sessionUserId, hasSessionToken, reload]);
     const allowed = (next: Operation) => {
         const caps = user.capabilities;
         if (next === 'resend') return resolveCapabilityFlag(caps, 'can_reissue_invitation');
@@ -77,8 +80,8 @@ export function NativeUserLifecyclePanel({ user, onBusy, onCommitted, onRefresh,
     const refresh = () => { setReload((value) => value + 1); onRefresh(); };
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
-        if (!operation || !allowed(operation) || !status || !account || !session.token || loading || loadFailed || pending || blocked || unresolved || uncertain) return;
-        const token = session.token;
+        const token = getSessionSnapshot().token ?? session.token;
+        if (!operation || !allowed(operation) || !status || !account || !token || loading || loadFailed || pending || blocked || unresolved || uncertain) return;
         const target = user.id;
         const version = status.authority_version;
         const body = { reason: reason.trim() };
@@ -95,7 +98,8 @@ export function NativeUserLifecyclePanel({ user, onBusy, onCommitted, onRefresh,
             if (operation === 'cancel') return nativeAdminApi.cancel(target, body, options);
             if (operation === 'reset') return nativeAdminApi.reset(target, body, options);
             const proof = await nativeAuthApi.recentAuth(recent, options);
-            return nativeAdminApi.recover(target, { ...recovery, recent_auth_proof: proof.proof }, options);
+            const activeToken = getSessionSnapshot().token ?? token;
+            return nativeAdminApi.recover(target, { ...recovery, recent_auth_proof: proof.proof }, { token: activeToken, signal });
         }, (result) => {
             if ('capabilities' in result) onCommitted(result);
             const delivery = 'delivery_status' in result ? ` ${t(`native_users.delivery.${result.delivery_status}`)}` : '';

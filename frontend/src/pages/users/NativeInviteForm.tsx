@@ -5,6 +5,7 @@ import { InlineMessage } from '@/components/ui/inline-message';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useDirtyTaskGuard } from '@/hooks/useDirtyTaskGuard';
 import { useFeedback } from '@/hooks/useFeedback';
 import { useTranslation } from '@/i18n/hooks';
@@ -45,6 +46,7 @@ export function NativeInviteForm() {
     const action = useNativeAction(() => { setName(''); setEmail(''); setResult(null); setManagers([]); setManagerQuery(''); setManagerId(null); setRoleId(null); setDepartmentId(null); setUncertain(false); });
     const guard = useDirtyTaskGuard({ currentSnapshot: JSON.stringify({ name, email, roleId, departmentId, managerId }), busy: action.pending, enabled: !result && !uncertain });
     const normalizedQuery = managerQuery.trim().toLowerCase();
+    const debouncedNormalizedQuery = useDebouncedValue(normalizedQuery, 250);
     useEffect(() => {
         let cancelled = false;
         const controller = new AbortController();
@@ -63,12 +65,12 @@ export function NativeInviteForm() {
         const controller = new AbortController();
         const owner = getSessionOwnershipSnapshot();
         setManagerPending(true); setManagerError(false);
-        void userApi.listVisibleUsers({ q: normalizedQuery || undefined, limit: 50 }, { signal: controller.signal }).then((users) => {
+        void userApi.listVisibleUsers({ q: debouncedNormalizedQuery || undefined, limit: 50 }, { signal: controller.signal }).then((users) => {
             if (!cancelled && isSessionOwnershipCurrent(owner)) setManagers(users);
         }).catch(() => { if (!cancelled && isSessionOwnershipCurrent(owner)) { setManagers([]); setManagerError(true); } })
             .finally(() => { if (!cancelled && isSessionOwnershipCurrent(owner)) setManagerPending(false); });
         return () => { cancelled = true; controller.abort(); };
-    }, [normalizedQuery, session.user?.id, retry]);
+    }, [debouncedNormalizedQuery, session.user?.id, retry]);
     useEffect(() => { if (result || action.error) notice.current?.focus(); }, [result, action.error]);
     const submit = (event: React.FormEvent) => {
         event.preventDefault();

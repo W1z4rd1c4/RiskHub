@@ -179,7 +179,8 @@ REPO_CONTRACTS_REQUIRED_TESTS = (
 EXPECTED_REPO_CONTRACTS_RECIPE = (
     "bash -n scripts/install.sh scripts/compose.sh scripts/dev.sh scripts/deploy.sh",
     "python3 -m py_compile backend/scripts/migrate_controls.py backend/scripts/migrate_kris.py"
-    " backend/scripts/migrate_risks.py backend/scripts/seed_users.py backend/scripts/seed_demo.py",
+    " backend/scripts/migrate_risks.py backend/scripts/seed_users.py backend/scripts/seed_demo.py"
+    " backend/scripts/seed_all.py",
     'python3 scripts/security/validate_authz_capability_contract.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"',
     'python3 scripts/quality/validate_additive_evidence_docs.py --base-ref="$$AUTHZ_CONTRACT_BASE_REF"',
     "cd backend && $(BACKEND_PYTHON) -m pytest -q " + " ".join(REPO_CONTRACTS_REQUIRED_TESTS),

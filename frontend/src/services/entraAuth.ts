@@ -10,6 +10,8 @@ import { clearAuthConfigCache, getAuthConfig } from '@/services/authConfig';
 
 let msalApp: PublicClientApplication | null = null;
 let msalKey: string | null = null;
+let msalInitInFlight: { key: string; promise: Promise<PublicClientApplication> } | null = null;
+let handleRedirectInFlight: Promise<AuthenticationResult | null> | null = null;
 
 function getRedirectUri(): string {
     return `${window.location.origin}/auth/sso/callback`;
@@ -27,32 +29,48 @@ async function getMsalApp(): Promise<{ app: PublicClientApplication; scopes: str
         throw new Error('SSO is disabled');
     }
 
+    const authority = config.sso.authority;
+    const clientId = config.sso.client_id;
     const redirectUri = getRedirectUri();
-    const key = `${config.sso.authority}|${config.sso.client_id}|${redirectUri}`;
+    const key = `${authority}|${clientId}|${redirectUri}`;
+    const scopes = config.sso.scopes?.length ? config.sso.scopes : ['openid', 'profile', 'email'];
 
-    if (!msalApp || msalKey !== key) {
-        msalKey = key;
-        const app = new PublicClientApplication({
-            auth: {
-                authority: config.sso.authority,
-                clientId: config.sso.client_id,
-                redirectUri,
-            },
-            cache: {
-                cacheLocation: 'sessionStorage',
-            },
-        });
-
-        // Support MSAL versions that require an explicit initialize() call.
-        const maybeInitialize = (app as unknown as { initialize?: () => Promise<void> }).initialize;
-        if (typeof maybeInitialize === 'function') {
-            await maybeInitialize.call(app);
-        }
-
-        msalApp = app;
+    if (msalApp && msalKey === key) {
+        return { app: msalApp, scopes };
     }
 
-    return { app: msalApp, scopes: config.sso.scopes?.length ? config.sso.scopes : ['openid', 'profile', 'email'] };
+    if (!msalInitInFlight || msalInitInFlight.key !== key) {
+        const initPromise = (async () => {
+            const app = new PublicClientApplication({
+                auth: {
+                    authority,
+                    clientId,
+                    redirectUri,
+                },
+                cache: {
+                    cacheLocation: 'sessionStorage',
+                },
+            });
+
+            // Support MSAL versions that require an explicit initialize() call.
+            const maybeInitialize = (app as unknown as { initialize?: () => Promise<void> }).initialize;
+            if (typeof maybeInitialize === 'function') {
+                await maybeInitialize.call(app);
+            }
+
+            msalKey = key;
+            msalApp = app;
+            return app;
+        })().finally(() => {
+            if (msalInitInFlight?.promise === initPromise) {
+                msalInitInFlight = null;
+            }
+        });
+        msalInitInFlight = { key, promise: initPromise };
+    }
+
+    const app = await msalInitInFlight.promise;
+    return { app, scopes };
 }
 
 function ensureActiveAccount(app: PublicClientApplication): AccountInfo | null {
@@ -107,15 +125,26 @@ export const entraAuth = {
         await app.loginRedirect(request);
     },
 
-    async handleRedirect(): Promise<AuthenticationResult | null> {
-        const { app } = await getMsalApp();
-        const result = await app.handleRedirectPromise();
-        if (result?.account) {
-            app.setActiveAccount(result.account);
-        } else {
-            ensureActiveAccount(app);
+    handleRedirect(): Promise<AuthenticationResult | null> {
+        if (handleRedirectInFlight) {
+            return handleRedirectInFlight;
         }
-        return result ?? null;
+        const flight = (async () => {
+            const { app } = await getMsalApp();
+            const result = await app.handleRedirectPromise();
+            if (result?.account) {
+                app.setActiveAccount(result.account);
+            } else {
+                ensureActiveAccount(app);
+            }
+            return result ?? null;
+        })().finally(() => {
+            if (handleRedirectInFlight === flight) {
+                handleRedirectInFlight = null;
+            }
+        });
+        handleRedirectInFlight = flight;
+        return flight;
     },
 
     async logoutRedirect(): Promise<void> {
@@ -133,5 +162,7 @@ export const entraAuth = {
         clearAuthConfigCache();
         msalApp = null;
         msalKey = null;
+        msalInitInFlight = null;
+        handleRedirectInFlight = null;
     },
 };

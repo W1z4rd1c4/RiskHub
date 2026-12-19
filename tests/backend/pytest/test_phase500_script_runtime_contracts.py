@@ -6,7 +6,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import textwrap
 import threading
 import time
 import uuid
@@ -30,11 +29,20 @@ def _smoke_backend_http_code_probe() -> str:
 
 
 def _smoke_reliability_runtime_classifier() -> str:
-    script = (PROD_SCRIPTS_DIR / "smoke_test.sh").read_text(encoding="utf-8")
-    classifier = script.split("    payload = {\n", 1)[1].split(
-        "\n\n\nasyncio.run(main())", 1
-    )[0]
-    return textwrap.dedent("    payload = {\n" + classifier)
+    probe_path = PROD_SCRIPTS_DIR / "lib" / "db_probe.py"
+    return (
+        "import importlib.util, json, sys\n"
+        f"spec = importlib.util.spec_from_file_location('db_probe', {str(probe_path)!r})\n"
+        "mod = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(mod)\n"
+        "payload, code = mod.classify_smoke_payload(\n"
+        "    missing_tables=missing_tables,\n"
+        "    scheduler_runtime_rows=scheduler_runtime_rows,\n"
+        "    dead_letter_count=dead_letter_count,\n"
+        ")\n"
+        "print(json.dumps(payload, sort_keys=True))\n"
+        "raise SystemExit(code)\n"
+    )
 
 
 def _docker_available() -> bool:

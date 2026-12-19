@@ -6,14 +6,12 @@ from typing import Any
 
 from app.models import GovernedMutationProposal
 
+from ._shared_helpers import parse_positive_int
+
 _IDENTITY_FIELDS = (
     ("process_owner_user_id", "Unknown user"),
     ("owning_department_id", "Unknown department"),
 )
-
-
-def _positive_int(value: object) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
 def _operation_side(proposal: GovernedMutationProposal, side: str) -> dict[str, Any]:
@@ -54,8 +52,8 @@ def actor_safe_process_snapshots(
             before[field] = _safe_label(before[field], fallback)
         if field not in after:
             continue
-        before_reference = _positive_int(before_operation.get(field))
-        after_reference = _positive_int(after_operation.get(field))
+        before_reference = parse_positive_int(before_operation.get(field))
+        after_reference = parse_positive_int(after_operation.get(field))
         reference_changed = (
             before_reference is None
             or after_reference is None

@@ -1,56 +1,71 @@
 """Concurrency tests for Risk ID generation."""
 
 import asyncio
+import os
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import Department, User
 
+_USING_POSTGRES = os.environ.get("TEST_DATABASE_URL", "").startswith("postgresql")
 
+
+@pytest.mark.postgres
 @pytest.mark.asyncio
-@pytest.mark.skip(reason="SQLite in test mode doesn't support true concurrent writes; run with PostgreSQL")
 async def test_concurrent_risk_creation_no_duplicates(
-    auth_client: AsyncClient,
+    async_engine,
+    client_factory,
     test_user: User,
     test_department: Department,
     seed_risk_types,
 ):
     """
-    Verify that 10 concurrent risk creations all succeed with unique IDs.
+    Verify that 12 truly concurrent same-prefix risk creations all succeed with unique IDs.
 
-    This tests the atomic-retry pattern for Risk ID generation.
+    Exercises PostgreSQL transaction-scoped advisory locking per prefix without client throttling.
     """
+    if not _USING_POSTGRES:
+        pytest.skip("Requires PostgreSQL TEST_DATABASE_URL for true concurrent writes")
 
-    # Create 10 risks concurrently with same process
-    async def create_risk(i: int):
-        response = await auth_client.post(
-            "/api/v1/risks",
-            json={
-                "name": f"Concurrent Risk {i}",
-                "process": "CONCURRENCY",  # Same process = same prefix
-                "risk_type": "operational",
-                "description": f"Test risk {i} for concurrency",
-                "department_id": test_department.id,
-                "gross_probability": 3,
-                "gross_impact": 3,
-                "net_probability": 2,
-                "net_impact": 2,
-                "status": "active",
-            },
-        )
-        return response
+    session_maker = async_sessionmaker(async_engine, class_=AsyncSession, expire_on_commit=False)
 
-    # Fire all 10 requests concurrently
-    results = await asyncio.gather(*[create_risk(i) for i in range(10)])
+    async def independent_db():
+        async with session_maker() as session:
+            yield session
 
-    # All should succeed (201 Created)
+    burst_size = 12
+    async with client_factory(current_user=test_user, db_override=independent_db) as ac:
+
+        async def create_risk(i: int):
+            return await ac.post(
+                "/api/v1/risks",
+                json={
+                    "name": f"Concurrent Risk {i}",
+                    "process": "CONCURRENCY",  # Same process = same prefix
+                    "risk_type": "operational",
+                    "description": f"Test risk {i} for concurrency",
+                    "department_id": test_department.id,
+                    "gross_probability": 3,
+                    "gross_impact": 3,
+                    "net_probability": 2,
+                    "net_impact": 2,
+                    "status": "active",
+                },
+            )
+
+        # Fire all requests truly concurrently across independent DB sessions
+        results = await asyncio.gather(*[create_risk(i) for i in range(burst_size)])
+
+    # All should succeed (201 Created) with 0 HTTP 503 retries exhausted
+    assert all(r.status_code != 503 for r in results), f"Unexpected 503s: {[r.status_code for r in results]}"
     for i, response in enumerate(results):
-        assert response.status_code == 201, f"Request {i} failed: {response.json()}"
+        assert response.status_code == 201, f"Request {i} failed: {response.text}"
 
     # All IDs should be unique
     risk_ids = [r.json()["risk_id_code"] for r in results]
-    assert len(set(risk_ids)) == 10, f"Duplicate IDs found: {risk_ids}"
+    assert len(set(risk_ids)) == burst_size, f"Duplicate IDs found: {risk_ids}"
 
     # All should follow pattern CONC-RNN
     for rid in risk_ids:

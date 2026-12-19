@@ -171,7 +171,8 @@ describe('KRI edit modal dirty-task protection', () => {
         changeMetricName();
 
         fireEvent.click(screen.getByRole('button', { name: /Save|Uložit/i }));
-        expect(await screen.findByText('Save rejected')).toBeInTheDocument();
+        expect(await screen.findByText(/Failed to save KRI|Uložení KRI selhalo/i)).toBeInTheDocument();
+        expect(screen.queryByText('Save rejected')).not.toBeInTheDocument();
         requestClose('footer');
 
         expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
